@@ -3,41 +3,222 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mobius Workspace</title>
-  <meta name="description" content="Mobius Workspace is an AI workspace for Windows: your everyday apps in one app, with an agent that works across all of them.">
+  <title>Mobius Workspace: every app, one agent</title>
+  <meta name="description" content="Mail, documents, music, code and more in one window, with one agent that works in all of them. Free and open source, for Windows.">
+  <link rel="canonical" href="https://mobiusworkspace.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Mobius Workspace: every app, one agent">
+  <meta property="og:description" content="Mail, documents, music, code and more in one window, with one agent that works in all of them. Free and open source, for Windows.">
+  <meta property="og:url" content="https://mobiusworkspace.com/">
+  <meta property="og:image" content="https://mobiusworkspace.com/assets/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/site.js" defer></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-mail" viewBox="0 0 20 20"><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="m3.5 6 6.5 5 6.5-5" /></symbol>
+  <symbol id="i-calendar" viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="12" rx="2" /><path d="M3.5 8.5h13M7 3v3M13 3v3M7 11.5h2M11 11.5h2M7 14h2" /></symbol>
+  <symbol id="i-messages" viewBox="0 0 20 20"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h0A1.5 1.5 0 0 1 4 11.5z" /><path d="M7 7.5h6M7 10h4" /></symbol>
+  <symbol id="i-contacts" viewBox="0 0 20 20"><circle cx="10" cy="7.5" r="3" /><path d="M4.5 16.5c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5" /></symbol>
+  <symbol id="i-tasks" viewBox="0 0 20 20"><rect x="3.5" y="4" width="5" height="5" rx="1" /><path d="m4.8 6.5 1 1 1.6-2M11 6.5h5.5M11 13.5h5.5" /><rect x="3.5" y="11" width="5" height="5" rx="1" /></symbol>
+  <symbol id="i-notes" viewBox="0 0 20 20"><rect x="4.5" y="4" width="11" height="13" rx="1.5" /><path d="M7.5 2.5v3M10 2.5v3M12.5 2.5v3M7.5 9.5h5M7.5 12.5h3.5" /></symbol>
+  <symbol id="i-files" viewBox="0 0 20 20"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5h5.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z" /></symbol>
+  <symbol id="i-browser" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" /><path d="m12.8 7.2-1.6 4-4 1.6 1.6-4z" /></symbol>
+  <symbol id="i-passwords" viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /><path d="M10 12.5v1.5" /></symbol>
+  <symbol id="i-media" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="10" rx="1.5" /><path d="M8.5 7v4l3.5-2Z" /><path d="M7 17h6" /></symbol>
+  <symbol id="i-docs" viewBox="0 0 20 20"><path d="M5.5 3h6l3 3v11h-9z" /><path d="M11.5 3v3h3M7.5 9.5h5M7.5 12h5M7.5 14.5h3" /></symbol>
+  <symbol id="i-sheets" viewBox="0 0 20 20"><rect x="3.5" y="4" width="13" height="12" rx="2" /><path d="M3.5 8h13M3.5 12h13M8 4v12" /></symbol>
+  <symbol id="i-slides" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="9.5" rx="1.5" /><path d="M10 13.5V16M7 16.5h6M8.5 7l3 1.8-3 1.8z" /></symbol>
+  <symbol id="i-database" viewBox="0 0 20 20"><ellipse cx="10" cy="5.5" rx="6" ry="2.5" /><path d="M4 5.5v9c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-9M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" /></symbol>
+  <symbol id="i-board" viewBox="0 0 20 20"><rect x="3" y="3.5" width="6" height="6" rx="1" /><rect x="11" y="10.5" width="6" height="6" rx="1" /><path d="M9 6.5h3.5a1.5 1.5 0 0 1 1.5 1.5v2.5" /></symbol>
+  <symbol id="i-money" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="1.5" /><circle cx="10" cy="10" r="2.2" /><path d="M5 8v4M15 8v4" /></symbol>
+  <symbol id="i-photo" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="11" rx="2" /><path d="m3.5 13.5 4-4 3 3 2-2 4 4" /><circle cx="13" cy="8" r="1.3" /></symbol>
+  <symbol id="i-canvas" viewBox="0 0 20 20"><path d="M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0z" /><path d="M7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7" /></symbol>
+  <symbol id="i-design" viewBox="0 0 20 20"><path d="M4 16l1-4 8.5-8.5a2.1 2.1 0 0 1 3 3L8 15z" /><path d="M12 5l3 3M4 16h5" /></symbol>
+  <symbol id="i-video" viewBox="0 0 20 20"><rect x="3" y="5" width="10.5" height="10" rx="2" /><path d="m13.5 8.5 3.5-2v7l-3.5-2" /></symbol>
+  <symbol id="i-music" viewBox="0 0 20 20"><path d="M8 15.5V5l8-1.5V14" /><circle cx="6" cy="15.5" r="2" /><circle cx="14" cy="14" r="2" /></symbol>
+  <symbol id="i-scene" viewBox="0 0 20 20"><circle cx="8" cy="11.5" r="4.5" /><path d="M12.5 4.5h5v5h-5z" /><path d="M2.5 17.5h15" /></symbol>
+  <symbol id="i-cad" viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z" /><path d="M3.5 6 10 9.5 16.5 6M10 9.5v8" /></symbol>
+  <symbol id="i-rooms" viewBox="0 0 20 20"><path d="M3 17V8.5L10 3l7 5.5V17z" /><path d="M10 17v-5h4v5M3 11h7" /></symbol>
+  <symbol id="i-code" viewBox="0 0 20 20"><path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4.5l-2 11" /></symbol>
+</defs></svg>
+<header class="nav">
+  <nav aria-label="Main">
+    <a class="brand" href="/"><svg class="mark" viewBox="1.6 -.5 28.8 28.8" aria-hidden="true"><path class="b1" d="M24.55 16.10 L25.03 16.57 L25.45 17.06 L25.81 17.56 L26.11 18.06 L26.36 18.56 L26.54 19.04 L26.67 19.52 L26.74 19.98 L26.76 20.42 L26.73 20.83 L26.66 21.22 L26.54 21.58 L26.38 21.92 L26.18 22.24 L25.93 22.53 L25.65 22.80 L25.31 23.04 L24.94 23.25 L24.52 23.43 L24.06 23.57 L23.55 23.67 L23.01 23.72 L22.43 23.73 L21.83 23.68 L21.20 23.57 L20.56 23.41 L19.90 23.19 L19.23 22.92 L18.57 22.58 L17.90 22.19 L17.25 21.75 L16.62 21.26 L16.00 20.71 L15.41 20.12 L14.85 19.49 L14.32 18.82 L13.83 18.11 L13.39 17.38 L12.99 16.61 L12.62 16.13 L12.10 15.83 L11.50 15.75 L10.91 15.90 L10.43 16.27 L10.13 16.79 L10.05 17.39 L10.20 17.98 L10.69 18.90 L11.23 19.79 L11.82 20.65 L12.47 21.47 L13.15 22.24 L13.87 22.97 L14.63 23.64 L15.43 24.26 L16.24 24.81 L17.08 25.31 L17.94 25.73 L18.81 26.10 L19.69 26.39 L20.57 26.61 L21.44 26.75 L22.31 26.82 L23.16 26.82 L23.99 26.74 L24.80 26.58 L25.57 26.35 L26.30 26.04 L26.99 25.65 L27.62 25.20 L28.18 24.67 L28.67 24.08 L29.09 23.43 L29.42 22.73 L29.66 22.00 L29.80 21.24 L29.86 20.46 L29.83 19.67 L29.70 18.88 L29.49 18.10 L29.20 17.33 L28.83 16.57 L28.39 15.84 L27.87 15.13 L27.29 14.46 L26.64 13.82 L26.13 13.50 L25.53 13.41 L24.94 13.55 L24.45 13.91 L24.14 14.43 L24.05 15.03 L24.19 15.61 Z"/><path class="b2" d="M11.81 8.58 L11.98 7.93 L12.19 7.31 L12.43 6.75 L12.71 6.23 L13.02 5.77 L13.35 5.36 L13.70 5.01 L14.06 4.72 L14.43 4.48 L14.81 4.30 L15.18 4.16 L15.56 4.08 L15.93 4.05 L16.31 4.07 L16.68 4.13 L17.06 4.24 L17.44 4.41 L17.81 4.63 L18.17 4.90 L18.53 5.23 L18.86 5.62 L19.18 6.06 L19.47 6.56 L19.73 7.11 L19.96 7.71 L20.14 8.35 L20.28 9.03 L20.37 9.75 L20.42 10.49 L20.41 11.26 L20.35 12.05 L20.24 12.85 L20.08 13.65 L19.86 14.46 L19.59 15.27 L19.27 16.06 L18.90 16.84 L18.49 17.59 L18.03 18.32 L17.79 18.88 L17.79 19.48 L18.02 20.04 L18.45 20.47 L19.00 20.71 L19.61 20.71 L20.17 20.48 L20.60 20.05 L21.16 19.17 L21.66 18.25 L22.11 17.31 L22.50 16.34 L22.83 15.36 L23.10 14.37 L23.30 13.37 L23.44 12.38 L23.51 11.39 L23.52 10.41 L23.46 9.45 L23.34 8.52 L23.15 7.61 L22.90 6.74 L22.59 5.91 L22.22 5.12 L21.79 4.38 L21.30 3.70 L20.76 3.08 L20.17 2.53 L19.53 2.05 L18.86 1.65 L18.14 1.34 L17.40 1.11 L16.64 0.98 L15.87 0.95 L15.10 1.02 L14.35 1.18 L13.61 1.43 L12.91 1.78 L12.25 2.21 L11.62 2.71 L11.05 3.29 L10.53 3.93 L10.06 4.63 L9.65 5.38 L9.30 6.19 L9.01 7.03 L8.78 7.92 L8.77 8.52 L8.99 9.09 L9.41 9.52 L9.96 9.76 L10.57 9.78 L11.13 9.56 L11.56 9.14 Z"/><path class="b3" d="M11.66 23.35 L11.00 23.53 L10.37 23.65 L9.76 23.72 L9.17 23.73 L8.62 23.69 L8.10 23.61 L7.62 23.48 L7.19 23.31 L6.80 23.11 L6.45 22.88 L6.15 22.62 L5.90 22.33 L5.68 22.02 L5.51 21.69 L5.38 21.33 L5.29 20.95 L5.24 20.54 L5.25 20.11 L5.30 19.66 L5.42 19.18 L5.58 18.70 L5.81 18.20 L6.10 17.70 L6.44 17.20 L6.85 16.71 L7.32 16.23 L7.84 15.77 L8.41 15.33 L9.04 14.92 L9.71 14.54 L10.42 14.20 L11.17 13.89 L11.95 13.63 L12.76 13.42 L13.59 13.25 L14.44 13.13 L15.29 13.07 L16.16 13.05 L17.02 13.09 L17.62 13.01 L18.14 12.71 L18.51 12.23 L18.67 11.65 L18.60 11.05 L18.30 10.52 L17.82 10.15 L17.24 9.99 L16.19 9.95 L15.15 9.97 L14.10 10.05 L13.07 10.20 L12.06 10.40 L11.06 10.66 L10.10 10.98 L9.17 11.36 L8.27 11.79 L7.42 12.27 L6.62 12.80 L5.87 13.37 L5.18 13.99 L4.55 14.64 L3.98 15.32 L3.48 16.04 L3.06 16.78 L2.71 17.54 L2.44 18.32 L2.25 19.10 L2.16 19.89 L2.15 20.68 L2.23 21.46 L2.40 22.21 L2.67 22.94 L3.02 23.62 L3.46 24.25 L3.98 24.83 L4.56 25.34 L5.21 25.78 L5.91 26.14 L6.66 26.43 L7.44 26.64 L8.26 26.77 L9.10 26.83 L9.96 26.81 L10.83 26.71 L11.71 26.54 L12.59 26.30 L13.12 26.01 L13.50 25.54 L13.67 24.96 L13.60 24.36 L13.31 23.83 L12.84 23.45 L12.26 23.28 Z"/></svg><span>Mobius</span></a>
+    <a class="nav-link" href="#magic">Magic</a>
+    <a class="nav-link" href="#apps">Apps</a>
+    <a class="nav-link" href="#studio">Studio</a>
+    <a class="nav-link" href="#yours">Privacy</a>
+    <a class="nav-link" href="https://github.com/BevActual/mobius">GitHub</a>
+    <a class="btn small" href="https://github.com/BevActual/mobius/releases/latest">Download</a>
+  </nav>
+</header>
 <main>
-  <header><img src="/assets/mark.svg" alt=""><a href="/">Mobius Workspace</a></header>
 
-  <h1>Every app. One agent.</h1>
-  <p class="lead">Mobius Workspace is an AI workspace for your computer: Notes, Tasks, Calendar, Mail, Docs, Files, a browser and
-  more in one app, with an agent that works across all of them.</p>
+  <section class="hero">
+    <div class="sky" aria-hidden="true">
+      <span class="tile" data-app="mail" style="--x:9;--y:20;--s:76"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-mail"/></svg></span>
+      <span class="tile" data-app="music" style="--x:19;--y:9;--s:52"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-music"/></svg></span>
+      <span class="tile" data-app="calendar" style="--x:4;--y:46;--s:60"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+      <span class="tile" data-app="photo" style="--x:16;--y:40;--s:92"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-photo"/></svg></span>
+      <span class="tile" data-app="code" style="--x:7;--y:72;--s:50"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-code"/></svg></span>
+      <span class="tile" data-app="notes" style="--x:22;--y:66;--s:64"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-notes"/></svg></span>
+      <span class="tile" data-app="files" style="--x:26;--y:22;--s:44"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-files"/></svg></span>
+      <span class="tile" data-app="contacts" style="--x:12;--y:90;--s:56"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-contacts"/></svg></span>
+      <span class="tile" data-app="media" style="--x:25;--y:90;--s:44"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-media"/></svg></span>
+      <span class="tile" data-app="cad" style="--x:2;--y:8;--s:42"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-cad"/></svg></span>
+      <span class="tile" data-app="rooms" style="--x:31;--y:5;--s:38"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-rooms"/></svg></span>
+      <span class="tile" data-app="board" style="--x:1;--y:64;--s:38"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-board"/></svg></span>
+      <span class="tile" data-app="docs" style="--x:90;--y:18;--s:84"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-docs"/></svg></span>
+      <span class="tile" data-app="messages" style="--x:80;--y:8;--s:54"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-messages"/></svg></span>
+      <span class="tile" data-app="video" style="--x:96;--y:44;--s:58"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-video"/></svg></span>
+      <span class="tile" data-app="tasks" style="--x:83;--y:38;--s:68"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-tasks"/></svg></span>
+      <span class="tile" data-app="design" style="--x:93;--y:70;--s:72"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-design"/></svg></span>
+      <span class="tile" data-app="browser" style="--x:77;--y:64;--s:56"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-browser"/></svg></span>
+      <span class="tile" data-app="sheets" style="--x:74;--y:22;--s:46"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-sheets"/></svg></span>
+      <span class="tile" data-app="slides" style="--x:86;--y:90;--s:50"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-slides"/></svg></span>
+      <span class="tile" data-app="canvas" style="--x:74;--y:88;--s:58"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-canvas"/></svg></span>
+      <span class="tile" data-app="scene" style="--x:97;--y:8;--s:46"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-scene"/></svg></span>
+      <span class="tile" data-app="database" style="--x:69;--y:5;--s:40"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-database"/></svg></span>
+      <span class="tile" data-app="money" style="--x:99;--y:90;--s:42"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-money"/></svg></span>
+      <span class="tile" data-app="passwords" style="--x:88;--y:56;--s:38"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-passwords"/></svg></span>
+    </div>
+    <div class="hero-words">
+      <h1>Every app.<br>One agent.</h1>
+      <p>Mail, documents, music, code and twenty-one more in one window, with one agent that works in all of them.</p>
+      <div class="acts"><a class="btn" href="https://github.com/BevActual/mobius/releases/latest">Download for Windows</a><a class="more" href="#magic">See the magic</a></div>
+      <p class="fine">Free and open source. Windows 10 and 11.</p>
+    </div>
+    <div class="hero-window"><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/home-dark.webp"><img class="window" src="/assets/shots/home.webp" width="2160" height="1350" alt="Home in Mobius: Good morning, then what needs you and what is on today, from every app"></picture></div>
+  </section>
 
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="/assets/hero-dark.png">
-    <img src="/assets/hero-light.png" alt="The Mobius window, with an app on the left and the Mobius panel on the right" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line)">
-  </picture>
+  <section class="magic" id="magic">
+    <div class="magic-stay">
+      <h2>One email. Three things done.</h2>
+      <p class="sub">Press Take care of this. The call goes in your calendar, the promise goes on your list, and the brief is started.</p>
+      <div class="scene">
+        <article class="email">
+          <h3>Motor call</h3>
+          <div class="from"><span class="face">SO</span><div><b>Sam Okafor</b> to you<br><span>Monday, 9:42 PM</span></div></div>
+          <p>Hi,</p>
+          <p>Axion can do <mark data-for="event">Thursday at 10:00</mark> for the motor call. Could you <mark data-for="task">send me the load figures</mark> before the end of Wednesday? It would help to go in with a <mark data-for="doc">one-page brief</mark> of what we want from them.</p>
+          <p>Sam</p>
+          <div class="care"><svg class="mark" viewBox="1.6 -.5 28.8 28.8" aria-hidden="true"><path class="b1" d="M24.55 16.10 L25.03 16.57 L25.45 17.06 L25.81 17.56 L26.11 18.06 L26.36 18.56 L26.54 19.04 L26.67 19.52 L26.74 19.98 L26.76 20.42 L26.73 20.83 L26.66 21.22 L26.54 21.58 L26.38 21.92 L26.18 22.24 L25.93 22.53 L25.65 22.80 L25.31 23.04 L24.94 23.25 L24.52 23.43 L24.06 23.57 L23.55 23.67 L23.01 23.72 L22.43 23.73 L21.83 23.68 L21.20 23.57 L20.56 23.41 L19.90 23.19 L19.23 22.92 L18.57 22.58 L17.90 22.19 L17.25 21.75 L16.62 21.26 L16.00 20.71 L15.41 20.12 L14.85 19.49 L14.32 18.82 L13.83 18.11 L13.39 17.38 L12.99 16.61 L12.62 16.13 L12.10 15.83 L11.50 15.75 L10.91 15.90 L10.43 16.27 L10.13 16.79 L10.05 17.39 L10.20 17.98 L10.69 18.90 L11.23 19.79 L11.82 20.65 L12.47 21.47 L13.15 22.24 L13.87 22.97 L14.63 23.64 L15.43 24.26 L16.24 24.81 L17.08 25.31 L17.94 25.73 L18.81 26.10 L19.69 26.39 L20.57 26.61 L21.44 26.75 L22.31 26.82 L23.16 26.82 L23.99 26.74 L24.80 26.58 L25.57 26.35 L26.30 26.04 L26.99 25.65 L27.62 25.20 L28.18 24.67 L28.67 24.08 L29.09 23.43 L29.42 22.73 L29.66 22.00 L29.80 21.24 L29.86 20.46 L29.83 19.67 L29.70 18.88 L29.49 18.10 L29.20 17.33 L28.83 16.57 L28.39 15.84 L27.87 15.13 L27.29 14.46 L26.64 13.82 L26.13 13.50 L25.53 13.41 L24.94 13.55 L24.45 13.91 L24.14 14.43 L24.05 15.03 L24.19 15.61 Z"/><path class="b2" d="M11.81 8.58 L11.98 7.93 L12.19 7.31 L12.43 6.75 L12.71 6.23 L13.02 5.77 L13.35 5.36 L13.70 5.01 L14.06 4.72 L14.43 4.48 L14.81 4.30 L15.18 4.16 L15.56 4.08 L15.93 4.05 L16.31 4.07 L16.68 4.13 L17.06 4.24 L17.44 4.41 L17.81 4.63 L18.17 4.90 L18.53 5.23 L18.86 5.62 L19.18 6.06 L19.47 6.56 L19.73 7.11 L19.96 7.71 L20.14 8.35 L20.28 9.03 L20.37 9.75 L20.42 10.49 L20.41 11.26 L20.35 12.05 L20.24 12.85 L20.08 13.65 L19.86 14.46 L19.59 15.27 L19.27 16.06 L18.90 16.84 L18.49 17.59 L18.03 18.32 L17.79 18.88 L17.79 19.48 L18.02 20.04 L18.45 20.47 L19.00 20.71 L19.61 20.71 L20.17 20.48 L20.60 20.05 L21.16 19.17 L21.66 18.25 L22.11 17.31 L22.50 16.34 L22.83 15.36 L23.10 14.37 L23.30 13.37 L23.44 12.38 L23.51 11.39 L23.52 10.41 L23.46 9.45 L23.34 8.52 L23.15 7.61 L22.90 6.74 L22.59 5.91 L22.22 5.12 L21.79 4.38 L21.30 3.70 L20.76 3.08 L20.17 2.53 L19.53 2.05 L18.86 1.65 L18.14 1.34 L17.40 1.11 L16.64 0.98 L15.87 0.95 L15.10 1.02 L14.35 1.18 L13.61 1.43 L12.91 1.78 L12.25 2.21 L11.62 2.71 L11.05 3.29 L10.53 3.93 L10.06 4.63 L9.65 5.38 L9.30 6.19 L9.01 7.03 L8.78 7.92 L8.77 8.52 L8.99 9.09 L9.41 9.52 L9.96 9.76 L10.57 9.78 L11.13 9.56 L11.56 9.14 Z"/><path class="b3" d="M11.66 23.35 L11.00 23.53 L10.37 23.65 L9.76 23.72 L9.17 23.73 L8.62 23.69 L8.10 23.61 L7.62 23.48 L7.19 23.31 L6.80 23.11 L6.45 22.88 L6.15 22.62 L5.90 22.33 L5.68 22.02 L5.51 21.69 L5.38 21.33 L5.29 20.95 L5.24 20.54 L5.25 20.11 L5.30 19.66 L5.42 19.18 L5.58 18.70 L5.81 18.20 L6.10 17.70 L6.44 17.20 L6.85 16.71 L7.32 16.23 L7.84 15.77 L8.41 15.33 L9.04 14.92 L9.71 14.54 L10.42 14.20 L11.17 13.89 L11.95 13.63 L12.76 13.42 L13.59 13.25 L14.44 13.13 L15.29 13.07 L16.16 13.05 L17.02 13.09 L17.62 13.01 L18.14 12.71 L18.51 12.23 L18.67 11.65 L18.60 11.05 L18.30 10.52 L17.82 10.15 L17.24 9.99 L16.19 9.95 L15.15 9.97 L14.10 10.05 L13.07 10.20 L12.06 10.40 L11.06 10.66 L10.10 10.98 L9.17 11.36 L8.27 11.79 L7.42 12.27 L6.62 12.80 L5.87 13.37 L5.18 13.99 L4.55 14.64 L3.98 15.32 L3.48 16.04 L3.06 16.78 L2.71 17.54 L2.44 18.32 L2.25 19.10 L2.16 19.89 L2.15 20.68 L2.23 21.46 L2.40 22.21 L2.67 22.94 L3.02 23.62 L3.46 24.25 L3.98 24.83 L4.56 25.34 L5.21 25.78 L5.91 26.14 L6.66 26.43 L7.44 26.64 L8.26 26.77 L9.10 26.83 L9.96 26.81 L10.83 26.71 L11.71 26.54 L12.59 26.30 L13.12 26.01 L13.50 25.54 L13.67 24.96 L13.60 24.36 L13.31 23.83 L12.84 23.45 L12.26 23.28 Z"/></svg><span class="care-ask">Take care of this</span><span class="care-now">On it</span><span class="care-done">Done from this email. Nothing was sent.</span></div>
+        </article>
+        <div class="made">
+          <article class="card" data-card="event"><span class="tile" data-app="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-calendar"/></svg></span><div><h4>Motor call with Sam</h4><p>Thursday, 10:00 to 10:30</p></div>
+            <div class="day" aria-hidden="true"><i>9 AM</i><i>10 AM</i><i>11 AM</i><span class="ev old">Team standup</span><span class="ev new">Motor call with Sam</span></div>
+          </article>
+          <article class="card" data-card="task"><span class="tile" data-app="tasks"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-tasks"/></svg></span><div><h4>Send Sam the load figures</h4><p>Due Wednesday</p></div></article>
+          <article class="card" data-card="doc"><span class="tile" data-app="docs"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-docs"/></svg></span><div><h4>Motor call brief</h4><p>Started from Sam’s email and your build plan</p></div>
+            <div class="lines" aria-hidden="true"><i></i><i></i><i></i></div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <h2>Yours, on your computer</h2>
-  <p>Mobius is a desktop app. Your notes, documents, tasks, mail and settings are files on your own computer. It works
-  with services you already use, such as your mail account, your calendar server and your cloud drive, and it signs in
-  to them directly. There is no Mobius account and no Mobius server.</p>
+  <section class="moments" aria-labelledby="moments-h">
+    <div class="moments-top"><h2 id="moments-h">Little things that feel like magic.</h2>
+      <div class="arrows"><button type="button" data-go="-1" aria-label="Previous" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.5 6.5 10l5.500 5.500"/></svg></button><button type="button" data-go="1" aria-label="Next"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4.500 13.500 10 8 15.500"/></svg></button></div></div>
+    <ul class="reel" tabindex="0" aria-label="Moments">
+      <li><h3>A message knows when you’re free.</h3><p>Press “after lunch” and see the gap in your day, with the reply ready.</p><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/moment-free-dark.webp"><img class="at-free" src="/assets/shots/moment-free.webp" width="2160" height="1440" alt="A message asks for ten minutes after lunch. A card over it says: You’re free at 2:30 PM" loading="lazy" decoding="async"></picture></li>
+      <li><h3>Hold a name to see who it is.</h3><p>In a document, an email or a list. Let go and it’s gone.</p><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/moment-name-dark.webp"><img class="at-name" src="/assets/shots/moment-name.webp" width="2160" height="1440" alt="Sam Okafor’s card, grown out of their name in a document" loading="lazy" decoding="async"></picture></li>
+      <li><h3>A receipt finds its payment.</h3><p>Drop it on Money. Same shop, same day, same amount: filed.</p><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/moment-receipt-dark.webp"><img class="at-receipt" src="/assets/shots/moment-receipt.webp" width="2160" height="1440" alt="A receipt matched to a $34.75 payment at Hilltop Hardware" loading="lazy" decoding="async"></picture></li>
+      <li><h3>Slide a page back through time.</h3><p>Watch it change, find the version you miss, and go back to it.</p><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/moment-time-dark.webp"><img class="at-time" src="/assets/shots/moment-time.webp" width="2160" height="1440" alt="A document as it was this morning, with a slider through its earlier versions" loading="lazy" decoding="async"></picture></li>
+    </ul>
+  </section>
 
-  <h2>Bring your own AI</h2>
-  <p>You choose the model service Mobius talks to, or run a model on your own computer. Changes Mobius makes show as
-  drafts until you keep them.</p>
+  <section class="apps" id="apps">
+    <h2>Twenty-five apps.<br>They all know each other.</h2>
+    <div class="app-view" id="app-view" role="tabpanel" aria-labelledby="tab-calendar"><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/calendar-dark.webp"><img class="window" src="/assets/shots/calendar.webp" width="2160" height="1350" alt="Calendar in Mobius" loading="lazy" decoding="async"></picture></div>
+    <p class="app-line" aria-live="polite"><b>Calendar</b> <span>Your week, with your tasks and deadlines in it.</span></p>
+    <div class="dock-wrap"><div class="dock" role="tablist" aria-label="Apps">
+        <div class="dock-group" role="presentation"><span class="dock-name" aria-hidden="true">Every day</span>
+          <button type="button" role="tab" id="tab-mail" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Sorts itself. Mobius writes the draft, you press Send." title="Mail" aria-label="Mail"><span class="tile" data-app="mail"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-mail"/></svg></span></button>
+          <button type="button" role="tab" id="tab-calendar" aria-controls="app-view" aria-selected="true" tabindex="0" data-line="Your week, with your tasks and deadlines in it." title="Calendar" aria-label="Calendar"><span class="tile" data-app="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-calendar"/></svg></span></button>
+          <button type="button" role="tab" id="tab-messages" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Slack, Matrix, Teams chats and Telegram in one list." title="Messages" aria-label="Messages"><span class="tile" data-app="messages"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-messages"/></svg></span></button>
+          <button type="button" role="tab" id="tab-contacts" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Everyone you know, with their mail and meetings beside them." title="Contacts" aria-label="Contacts"><span class="tile" data-app="contacts"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-contacts"/></svg></span></button>
+          <button type="button" role="tab" id="tab-tasks" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="What to do today, and what can wait." title="Tasks" aria-label="Tasks"><span class="tile" data-app="tasks"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-tasks"/></svg></span></button>
+          <button type="button" role="tab" id="tab-notes" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Quick pages, study cards and what your team knows." title="Notes" aria-label="Notes"><span class="tile" data-app="notes"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-notes"/></svg></span></button>
+          <button type="button" role="tab" id="tab-files" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Your whole workspace as a drive." title="Files" aria-label="Files"><span class="tile" data-app="files"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-files"/></svg></span></button>
+          <button type="button" role="tab" id="tab-browser" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="A full web browser, with a reader built in." title="Browser" aria-label="Browser"><span class="tile" data-app="browser"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-browser"/></svg></span></button>
+          <button type="button" role="tab" id="tab-passwords" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="A vault of your own, in the open KeePass format." title="Passwords" aria-label="Passwords"><span class="tile" data-app="passwords"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-passwords"/></svg></span></button>
+          <button type="button" role="tab" id="tab-media" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Films, music and audiobooks, right where you stopped." title="Media" aria-label="Media"><span class="tile" data-app="media"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-media"/></svg></span></button>
+        </div>
+        <div class="dock-group" role="presentation"><span class="dock-name" aria-hidden="true">Work</span>
+          <button type="button" role="tab" id="tab-docs" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Long documents, PDFs and Word files." title="Docs" aria-label="Docs"><span class="tile" data-app="docs"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-docs"/></svg></span></button>
+          <button type="button" role="tab" id="tab-sheets" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Budgets and tables, and Excel files too." title="Sheets" aria-label="Sheets"><span class="tile" data-app="sheets"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-sheets"/></svg></span></button>
+          <button type="button" role="tab" id="tab-slides" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Decks to present, and PowerPoint files too." title="Slides" aria-label="Slides"><span class="tile" data-app="slides"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-slides"/></svg></span></button>
+          <button type="button" role="tab" id="tab-database" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Tables, forms and live dashboards." title="Database" aria-label="Database"><span class="tile" data-app="database"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-database"/></svg></span></button>
+          <button type="button" role="tab" id="tab-board" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Room to think with other people." title="Board" aria-label="Board"><span class="tile" data-app="board"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-board"/></svg></span></button>
+          <button type="button" role="tab" id="tab-money" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Where it went, and what is coming up." title="Money" aria-label="Money"><span class="tile" data-app="money"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-money"/></svg></span></button>
+        </div>
+        <div class="dock-group" role="presentation"><span class="dock-name" aria-hidden="true">Studio</span>
+          <button type="button" role="tab" id="tab-photo" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Edits you can always take back." title="Photo" aria-label="Photo"><span class="tile" data-app="photo"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-photo"/></svg></span></button>
+          <button type="button" role="tab" id="tab-canvas" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Paint, with real brushes and layers." title="Canvas" aria-label="Canvas"><span class="tile" data-app="canvas"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-canvas"/></svg></span></button>
+          <button type="button" role="tab" id="tab-design" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Screens and layouts, from first box to hand off." title="Design" aria-label="Design"><span class="tile" data-app="design"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-design"/></svg></span></button>
+          <button type="button" role="tab" id="tab-video" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Cut a film, title it, mix the sound." title="Video" aria-label="Video"><span class="tile" data-app="video"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-video"/></svg></span></button>
+          <button type="button" role="tab" id="tab-music" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="From the first beat to the finished song." title="Music" aria-label="Music"><span class="tile" data-app="music"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-music"/></svg></span></button>
+          <button type="button" role="tab" id="tab-scene" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Model, light and render in 3D." title="Scene" aria-label="Scene"><span class="tile" data-app="scene"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-scene"/></svg></span></button>
+          <button type="button" role="tab" id="tab-cad" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Parts to print and make, to the millimeter." title="CAD" aria-label="CAD"><span class="tile" data-app="cad"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-cad"/></svg></span></button>
+          <button type="button" role="tab" id="tab-rooms" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Draw the plan, then look around in 3D." title="Rooms" aria-label="Rooms"><span class="tile" data-app="rooms"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-rooms"/></svg></span></button>
+          <button type="button" role="tab" id="tab-code" aria-controls="app-view" aria-selected="false" tabindex="-1" data-line="Write it, test it and run it." title="Code" aria-label="Code"><span class="tile" data-app="code"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-code"/></svg></span></button>
+        </div>
+      </div></div>
+  </section>
 
-  <h2>Open source</h2>
-  <p>Mobius is free and open source under the MIT licence. The code, releases and documentation are on
-  <a href="https://github.com/BevActual/mobius">GitHub</a>.</p>
+  <section class="studio" id="studio" data-dark>
+    <h2>And a whole studio.</h2>
+    <p class="sub">Write the song. Grade the photo. Cut the film. Model the part. Mobius works in here too, on the same tracks and layers you do.</p>
+    <figure class="wide"><img class="window" src="/assets/shots/music-dark.webp" width="2160" height="1350" alt="Music in Mobius: drums, bass, keys and a lead on a timeline, with a pad Mobius suggested" loading="lazy" decoding="async"></figure>
+    <div class="pair">
+      <figure><img class="window" src="/assets/shots/cad-dark.webp" width="2160" height="1350" alt="CAD in Mobius: a motor bracket with its hole sizes marked" loading="lazy" decoding="async"><figcaption><b>CAD.</b> Pull a face, print the part.</figcaption></figure>
+      <figure><img class="window" src="/assets/shots/canvas-dark.webp" width="2160" height="1350" alt="Canvas in Mobius: a painting of a harbor at sunset" loading="lazy" decoding="async"><figcaption><b>Canvas.</b> Real brushes, real layers.</figcaption></figure>
+    </div>
+  </section>
 
-  <footer>
-    <a href="/privacy/">Privacy policy</a> · <a href="https://github.com/BevActual/mobius">GitHub</a> ·
-    <a href="mailto:hello@mobiusworkspace.com">hello@mobiusworkspace.com</a>
-  </footer>
+  <section class="decide">
+    <div class="decide-words">
+      <h2>It suggests.<br>You decide.</h2>
+      <p class="sub">What Mobius changes is marked until you keep it. Out of the box it asks before it pays, sends, deletes or runs anything.</p>
+    </div>
+    <div class="try" data-state="new">
+      <h3>Build brief</h3>
+      <p>Two running chassis on the sled by Friday afternoon, with the battery packs fitted and the motor tested at full load.</p>
+      <p class="change"><span>Veltro holds eight packs for us until the deposit is paid on the 14th.</span></p>
+      <div class="try-bar"><svg class="mark" viewBox="1.6 -.5 28.8 28.8" aria-hidden="true"><path class="b1" d="M24.55 16.10 L25.03 16.57 L25.45 17.06 L25.81 17.56 L26.11 18.06 L26.36 18.56 L26.54 19.04 L26.67 19.52 L26.74 19.98 L26.76 20.42 L26.73 20.83 L26.66 21.22 L26.54 21.58 L26.38 21.92 L26.18 22.24 L25.93 22.53 L25.65 22.80 L25.31 23.04 L24.94 23.25 L24.52 23.43 L24.06 23.57 L23.55 23.67 L23.01 23.72 L22.43 23.73 L21.83 23.68 L21.20 23.57 L20.56 23.41 L19.90 23.19 L19.23 22.92 L18.57 22.58 L17.90 22.19 L17.25 21.75 L16.62 21.26 L16.00 20.71 L15.41 20.12 L14.85 19.49 L14.32 18.82 L13.83 18.11 L13.39 17.38 L12.99 16.61 L12.62 16.13 L12.10 15.83 L11.50 15.75 L10.91 15.90 L10.43 16.27 L10.13 16.79 L10.05 17.39 L10.20 17.98 L10.69 18.90 L11.23 19.79 L11.82 20.65 L12.47 21.47 L13.15 22.24 L13.87 22.97 L14.63 23.64 L15.43 24.26 L16.24 24.81 L17.08 25.31 L17.94 25.73 L18.81 26.10 L19.69 26.39 L20.57 26.61 L21.44 26.75 L22.31 26.82 L23.16 26.82 L23.99 26.74 L24.80 26.58 L25.57 26.35 L26.30 26.04 L26.99 25.65 L27.62 25.20 L28.18 24.67 L28.67 24.08 L29.09 23.43 L29.42 22.73 L29.66 22.00 L29.80 21.24 L29.86 20.46 L29.83 19.67 L29.70 18.88 L29.49 18.10 L29.20 17.33 L28.83 16.57 L28.39 15.84 L27.87 15.13 L27.29 14.46 L26.64 13.82 L26.13 13.50 L25.53 13.41 L24.94 13.55 L24.45 13.91 L24.14 14.43 L24.05 15.03 L24.19 15.61 Z"/><path class="b2" d="M11.81 8.58 L11.98 7.93 L12.19 7.31 L12.43 6.75 L12.71 6.23 L13.02 5.77 L13.35 5.36 L13.70 5.01 L14.06 4.72 L14.43 4.48 L14.81 4.30 L15.18 4.16 L15.56 4.08 L15.93 4.05 L16.31 4.07 L16.68 4.13 L17.06 4.24 L17.44 4.41 L17.81 4.63 L18.17 4.90 L18.53 5.23 L18.86 5.62 L19.18 6.06 L19.47 6.56 L19.73 7.11 L19.96 7.71 L20.14 8.35 L20.28 9.03 L20.37 9.75 L20.42 10.49 L20.41 11.26 L20.35 12.05 L20.24 12.85 L20.08 13.65 L19.86 14.46 L19.59 15.27 L19.27 16.06 L18.90 16.84 L18.49 17.59 L18.03 18.32 L17.79 18.88 L17.79 19.48 L18.02 20.04 L18.45 20.47 L19.00 20.71 L19.61 20.71 L20.17 20.48 L20.60 20.05 L21.16 19.17 L21.66 18.25 L22.11 17.31 L22.50 16.34 L22.83 15.36 L23.10 14.37 L23.30 13.37 L23.44 12.38 L23.51 11.39 L23.52 10.41 L23.46 9.45 L23.34 8.52 L23.15 7.61 L22.90 6.74 L22.59 5.91 L22.22 5.12 L21.79 4.38 L21.30 3.70 L20.76 3.08 L20.17 2.53 L19.53 2.05 L18.86 1.65 L18.14 1.34 L17.40 1.11 L16.64 0.98 L15.87 0.95 L15.10 1.02 L14.35 1.18 L13.61 1.43 L12.91 1.78 L12.25 2.21 L11.62 2.71 L11.05 3.29 L10.53 3.93 L10.06 4.63 L9.65 5.38 L9.30 6.19 L9.01 7.03 L8.78 7.92 L8.77 8.52 L8.99 9.09 L9.41 9.52 L9.96 9.76 L10.57 9.78 L11.13 9.56 L11.56 9.14 Z"/><path class="b3" d="M11.66 23.35 L11.00 23.53 L10.37 23.65 L9.76 23.72 L9.17 23.73 L8.62 23.69 L8.10 23.61 L7.62 23.48 L7.19 23.31 L6.80 23.11 L6.45 22.88 L6.15 22.62 L5.90 22.33 L5.68 22.02 L5.51 21.69 L5.38 21.33 L5.29 20.95 L5.24 20.54 L5.25 20.11 L5.30 19.66 L5.42 19.18 L5.58 18.70 L5.81 18.20 L6.10 17.70 L6.44 17.20 L6.85 16.71 L7.32 16.23 L7.84 15.77 L8.41 15.33 L9.04 14.92 L9.71 14.54 L10.42 14.20 L11.17 13.89 L11.95 13.63 L12.76 13.42 L13.59 13.25 L14.44 13.13 L15.29 13.07 L16.16 13.05 L17.02 13.09 L17.62 13.01 L18.14 12.71 L18.51 12.23 L18.67 11.65 L18.60 11.05 L18.30 10.52 L17.82 10.15 L17.24 9.99 L16.19 9.95 L15.15 9.97 L14.10 10.05 L13.07 10.20 L12.06 10.40 L11.06 10.66 L10.10 10.98 L9.17 11.36 L8.27 11.79 L7.42 12.27 L6.62 12.80 L5.87 13.37 L5.18 13.99 L4.55 14.64 L3.98 15.32 L3.48 16.04 L3.06 16.78 L2.71 17.54 L2.44 18.32 L2.25 19.10 L2.16 19.89 L2.15 20.68 L2.23 21.46 L2.40 22.21 L2.67 22.94 L3.02 23.62 L3.46 24.25 L3.98 24.83 L4.56 25.34 L5.21 25.78 L5.91 26.14 L6.66 26.43 L7.44 26.64 L8.26 26.77 L9.10 26.83 L9.96 26.81 L10.83 26.71 L11.71 26.54 L12.59 26.30 L13.12 26.01 L13.50 25.54 L13.67 24.96 L13.60 24.36 L13.31 23.83 L12.84 23.45 L12.26 23.28 Z"/></svg><span class="try-say" role="status">Mobius added this</span><button type="button" data-do="gone">Discard</button><button type="button" class="ink" data-do="kept">Keep</button><button type="button" data-do="new">Undo</button></div>
+    </div>
+  </section>
+
+  <section class="yours" id="yours">
+    <h2>Yours, all of it.</h2>
+    <dl>
+      <div><dt>Your AI</dt><dd>Use the ChatGPT, Claude or GitHub Copilot plan you already have, an API key, or a model that runs on your own computer.</dd></div>
+      <div><dt>Your files</dt><dd>Notes, documents and calendars are ordinary files in a folder on your computer. Other apps can open them.</dd></div>
+      <div><dt>Your privacy</dt><dd>There is no Mobius account, no ads and no tracking. <a href="/privacy/">Read the privacy policy</a></dd></div>
+      <div><dt>Your code, too</dt><dd>Mobius is free and open source under the MIT license. <a href="https://github.com/BevActual/mobius">See it on GitHub</a></dd></div>
+    </dl>
+  </section>
+
+  <section class="last">
+    <svg class="mark" viewBox="1.6 -.5 28.8 28.8" aria-hidden="true"><path class="b1" d="M24.55 16.10 L25.03 16.57 L25.45 17.06 L25.81 17.56 L26.11 18.06 L26.36 18.56 L26.54 19.04 L26.67 19.52 L26.74 19.98 L26.76 20.42 L26.73 20.83 L26.66 21.22 L26.54 21.58 L26.38 21.92 L26.18 22.24 L25.93 22.53 L25.65 22.80 L25.31 23.04 L24.94 23.25 L24.52 23.43 L24.06 23.57 L23.55 23.67 L23.01 23.72 L22.43 23.73 L21.83 23.68 L21.20 23.57 L20.56 23.41 L19.90 23.19 L19.23 22.92 L18.57 22.58 L17.90 22.19 L17.25 21.75 L16.62 21.26 L16.00 20.71 L15.41 20.12 L14.85 19.49 L14.32 18.82 L13.83 18.11 L13.39 17.38 L12.99 16.61 L12.62 16.13 L12.10 15.83 L11.50 15.75 L10.91 15.90 L10.43 16.27 L10.13 16.79 L10.05 17.39 L10.20 17.98 L10.69 18.90 L11.23 19.79 L11.82 20.65 L12.47 21.47 L13.15 22.24 L13.87 22.97 L14.63 23.64 L15.43 24.26 L16.24 24.81 L17.08 25.31 L17.94 25.73 L18.81 26.10 L19.69 26.39 L20.57 26.61 L21.44 26.75 L22.31 26.82 L23.16 26.82 L23.99 26.74 L24.80 26.58 L25.57 26.35 L26.30 26.04 L26.99 25.65 L27.62 25.20 L28.18 24.67 L28.67 24.08 L29.09 23.43 L29.42 22.73 L29.66 22.00 L29.80 21.24 L29.86 20.46 L29.83 19.67 L29.70 18.88 L29.49 18.10 L29.20 17.33 L28.83 16.57 L28.39 15.84 L27.87 15.13 L27.29 14.46 L26.64 13.82 L26.13 13.50 L25.53 13.41 L24.94 13.55 L24.45 13.91 L24.14 14.43 L24.05 15.03 L24.19 15.61 Z"/><path class="b2" d="M11.81 8.58 L11.98 7.93 L12.19 7.31 L12.43 6.75 L12.71 6.23 L13.02 5.77 L13.35 5.36 L13.70 5.01 L14.06 4.72 L14.43 4.48 L14.81 4.30 L15.18 4.16 L15.56 4.08 L15.93 4.05 L16.31 4.07 L16.68 4.13 L17.06 4.24 L17.44 4.41 L17.81 4.63 L18.17 4.90 L18.53 5.23 L18.86 5.62 L19.18 6.06 L19.47 6.56 L19.73 7.11 L19.96 7.71 L20.14 8.35 L20.28 9.03 L20.37 9.75 L20.42 10.49 L20.41 11.26 L20.35 12.05 L20.24 12.85 L20.08 13.65 L19.86 14.46 L19.59 15.27 L19.27 16.06 L18.90 16.84 L18.49 17.59 L18.03 18.32 L17.79 18.88 L17.79 19.48 L18.02 20.04 L18.45 20.47 L19.00 20.71 L19.61 20.71 L20.17 20.48 L20.60 20.05 L21.16 19.17 L21.66 18.25 L22.11 17.31 L22.50 16.34 L22.83 15.36 L23.10 14.37 L23.30 13.37 L23.44 12.38 L23.51 11.39 L23.52 10.41 L23.46 9.45 L23.34 8.52 L23.15 7.61 L22.90 6.74 L22.59 5.91 L22.22 5.12 L21.79 4.38 L21.30 3.70 L20.76 3.08 L20.17 2.53 L19.53 2.05 L18.86 1.65 L18.14 1.34 L17.40 1.11 L16.64 0.98 L15.87 0.95 L15.10 1.02 L14.35 1.18 L13.61 1.43 L12.91 1.78 L12.25 2.21 L11.62 2.71 L11.05 3.29 L10.53 3.93 L10.06 4.63 L9.65 5.38 L9.30 6.19 L9.01 7.03 L8.78 7.92 L8.77 8.52 L8.99 9.09 L9.41 9.52 L9.96 9.76 L10.57 9.78 L11.13 9.56 L11.56 9.14 Z"/><path class="b3" d="M11.66 23.35 L11.00 23.53 L10.37 23.65 L9.76 23.72 L9.17 23.73 L8.62 23.69 L8.10 23.61 L7.62 23.48 L7.19 23.31 L6.80 23.11 L6.45 22.88 L6.15 22.62 L5.90 22.33 L5.68 22.02 L5.51 21.69 L5.38 21.33 L5.29 20.95 L5.24 20.54 L5.25 20.11 L5.30 19.66 L5.42 19.18 L5.58 18.70 L5.81 18.20 L6.10 17.70 L6.44 17.20 L6.85 16.71 L7.32 16.23 L7.84 15.77 L8.41 15.33 L9.04 14.92 L9.71 14.54 L10.42 14.20 L11.17 13.89 L11.95 13.63 L12.76 13.42 L13.59 13.25 L14.44 13.13 L15.29 13.07 L16.16 13.05 L17.02 13.09 L17.62 13.01 L18.14 12.71 L18.51 12.23 L18.67 11.65 L18.60 11.05 L18.30 10.52 L17.82 10.15 L17.24 9.99 L16.19 9.95 L15.15 9.97 L14.10 10.05 L13.07 10.20 L12.06 10.40 L11.06 10.66 L10.10 10.98 L9.17 11.36 L8.27 11.79 L7.42 12.27 L6.62 12.80 L5.87 13.37 L5.18 13.99 L4.55 14.64 L3.98 15.32 L3.48 16.04 L3.06 16.78 L2.71 17.54 L2.44 18.32 L2.25 19.10 L2.16 19.89 L2.15 20.68 L2.23 21.46 L2.40 22.21 L2.67 22.94 L3.02 23.62 L3.46 24.25 L3.98 24.83 L4.56 25.34 L5.21 25.78 L5.91 26.14 L6.66 26.43 L7.44 26.64 L8.26 26.77 L9.10 26.83 L9.96 26.81 L10.83 26.71 L11.71 26.54 L12.59 26.30 L13.12 26.01 L13.50 25.54 L13.67 24.96 L13.60 24.36 L13.31 23.83 L12.84 23.45 L12.26 23.28 Z"/></svg>
+    <h2>See what it does for your day.</h2>
+    <div class="acts"><a class="btn" href="https://github.com/BevActual/mobius/releases/latest">Download for Windows</a></div>
+    <p class="fine">Windows 10 and 11, 64-bit. Mobius is an early preview, so expect a few rough edges and <a href="https://github.com/BevActual/mobius/issues">tell us about them</a>.</p>
+  </section>
 </main>
+<footer class="foot">
+  <span>Mobius Workspace</span>
+  <a href="https://github.com/BevActual/mobius/releases">What’s new</a>
+  <a href="https://github.com/BevActual/mobius/tree/main/docs">Docs</a>
+  <a href="https://github.com/BevActual/mobius">GitHub</a>
+  <a href="/privacy/">Privacy policy</a>
+  <a href="mailto:hello@mobiusworkspace.com">hello@mobiusworkspace.com</a>
+</footer>
 </body>
 </html>

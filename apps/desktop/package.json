@@ -13,6 +13,7 @@
     "app": "node scripts/app.mjs",
     "ui-shots": "node scripts/ui-shots.mjs",
     "readme-shots": "node scripts/readme-shots.mjs",
+    "site-shots": "node scripts/site-shots.mjs",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run --passWithNoTests",
     "e2e": "npm run build && playwright test",

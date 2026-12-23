@@ -3,8 +3,8 @@
 The home page and the privacy policy. Google needs both on a domain the publisher owns before Mobius can offer Sign in
 with Google (Drive first, Calendar later).
 
-**Not published yet.** The site is for **mobiusworkspace.com**, the public name being Mobius Workspace (build plan,
-#496). The domain is registered at Cloudflare, with its DNS pointing at GitHub Pages. To publish:
+**Live at mobiusworkspace.com** (the public name is Mobius Workspace). Merging a change here does not publish it: someone
+runs the workflow by hand. The domain is registered at Cloudflare, with its DNS pointing at GitHub Pages. To publish:
 
 1. Check that `privacy/index.html` still matches the app (its date and publisher are filled in),
    including which Google scopes Mobius asks for and anything new that leaves the computer.
@@ -38,4 +38,20 @@ above. Links use root paths (`/assets/style.css`), so the site expects to be ser
 
 The privacy policy covers only what Mobius does today. Any paid service or account adds a section to it before launch.
 
-Plain HTML and one stylesheet, with no build step. The pictures are copies of `docs/readme/` files.
+Plain HTML, one stylesheet and one script, with no build step. To look at it: `cd site && python3 -m http.server 8000`.
+
+## The home page
+
+It looks and speaks the way the app does ([guide](../docs/design/guide.md)): big type, few words, real pictures, color only
+from the apps, and the mark in ink until Mobius works. Light and dark follow the system; the studio part is always dark.
+
+- **The order:** every app and one agent, one email that becomes three things, the moments, the 25 apps, the studio,
+  Keep or Discard to try, what stays yours, the download.
+- **Movement** is `assets/site.js`. The apps gather behind the window as you scroll, and the email's cards grow out of the
+  words that asked for them. On a phone that part plays by itself. Without the script, or for people who ask for less
+  motion, everything is simply there.
+- **Pictures** are in `assets/shots/`, each with a `-dark` twin: `npm run site-shots` in `apps/desktop` takes them from the
+  app with its sample data. CAD's are taken in the real app, because its solids need the kernel.
+- **Say only what the published version does.** Take the pictures and check the words again with each release that
+  changes them. The email, the four moments and the redrawn apps came with PRs 1805 and 1807.
+- **Nothing loads from anyone else:** Inter is in `assets/fonts/`, and there is no tracking.
