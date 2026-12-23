@@ -520,6 +520,8 @@ impl Bridge {
         }
         if mobius_workspace::files::is_file_tool(tool) {
             let path = args.get("path").and_then(Value::as_str).unwrap_or("").replace('\\', "/");
+            // Where a new page with no folder goes, so the app it lands in hears of it by its real path.
+            let path = if tool == "files.write" { self.workspace.in_a_folder(&path).unwrap_or(path) } else { path };
             let looked_at = matches!(tool, "files.write" | "files.edit") && ((path.starts_with("slides/") && path.ends_with(".md")) || (path.starts_with("designs/") && path.ends_with(".json")));
             let checked = matches!(tool, "files.write" | "files.edit") && path.ends_with(".md");
             let before = if looked_at || checked { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };

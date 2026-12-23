@@ -801,3 +801,16 @@
 .studio-clip:hover .studio-clip-fade, .studio-clip-fade[data-on] { opacity: 0.85; }
 .studio-clip-fade:hover { opacity: 1; transform: scale(1.3); }
 @media (prefers-reduced-motion: reduce) { .studio-clip-fade { transition: none; } }
+/* The new look (new-look.css): where the song is, its tempo, meter and key stand over the tracks, and what Mobius proposes has
+   its colored edge. */
+.app[data-one] .studio-page .studio-clip[data-proposed], .app[data-one] .studio-page .studio-clip[data-proposed]:hover:not(:disabled) { border: 0; color: var(--ink); background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
+.studio-arrange-head[data-over] { gap: var(--sp-3); min-height: var(--panel-head-h, 40px); height: auto; padding-block: var(--sp-1); flex-wrap: wrap; }
+.studio-over-song { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.studio-over-song .studio-readouts { border: 0; padding-left: 0; background: none; }
+.app[data-app="studio"] .one-tool[aria-label="Record"][aria-pressed="true"] { color: var(--danger); }
+/* Play, Stop and Record are one set of keys: no line or space between them. */
+.app[data-app="studio"] .one-group:not([data-folds]) + .one-group:has([aria-label="Stop"], [aria-label="Record"]) { margin-left: 0; padding-left: 0; }
+.app[data-app="studio"] .one-group:not([data-folds]) + .one-group:has([aria-label="Stop"], [aria-label="Record"])::before { display: none; }
+/* A small window keeps the views and what leaves the app in sight: Pause and Enter stop the song too. */
+@media (max-width: 860px) { .app[data-app="studio"] .one-group:has([aria-label="Stop"]) { display: none; } }
+.app[data-one] .ui-dock[data-dock="left"] .studio-browser-place[aria-current] { background: var(--pick); color: var(--tint-ink); }

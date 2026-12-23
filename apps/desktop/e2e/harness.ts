@@ -368,23 +368,14 @@ export function freePort(): Promise<number> {
   });
 }
 
-/** Whether Chromium draws Mobius's window in this run: on Windows, unless the run or the test asks for the web view. */
-export const chromiumDrawsWindow = (env: Record<string, string | undefined> = {}): boolean => {
-  const engine = env.MOBIUS_UI_ENGINE || process.env.MOBIUS_UI_ENGINE;
-  return engine ? engine === 'cef' : process.platform === 'win32';
-};
-
 async function launchTauri(startUrl: string, userData: string, env: Record<string, string>): Promise<Launched> {
   const exe = path.resolve(root, '../../target/debug', process.platform === 'win32' ? 'mobius-shell.exe' : 'mobius-shell');
-  // A port no one is using now: a web view of the test before can still be listening on its port for a moment, and
-  // connecting there would drive that one as it closes.
-  // Chromium draws the window on Windows, as it does for a person, and everything is on its one debugging port.
-  // MOBIUS_UI_ENGINE=webview drives the system web view instead, which Mobius still ships as its fallback.
-  const chromiumWindow = chromiumDrawsWindow(env);
-  const port = chromiumWindow && env.MOBIUS_REMOTE_DEBUGGING_PORT ? Number(env.MOBIUS_REMOTE_DEBUGGING_PORT) : await freePort();
-  const ownWindow: Record<string, string> = chromiumWindow ? { MOBIUS_UI_ENGINE: 'cef', MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection' } : { MOBIUS_UI_ENGINE: 'webview' };
+  // Chromium draws the window on Windows, and everything is on its one debugging port. A port no one is using now: the
+  // app of the test before can still be listening on its port for a moment, and connecting there would drive that one as
+  // it closes.
+  const port = env.MOBIUS_REMOTE_DEBUGGING_PORT ? Number(env.MOBIUS_REMOTE_DEBUGGING_PORT) : await freePort();
   const child = spawn(exe, [], {
-    env: { ...process.env, MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, MOBIUS_START_URL: startUrl, MOBIUS_HIDE_WINDOW: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=msSmartScreenProtection --safebrowsing-disable-download-protection --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`, WEBVIEW2_USER_DATA_FOLDER: path.join(userData, 'webview'), ...ownWindow, ...env },
+    env: { ...process.env, MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, MOBIUS_START_URL: startUrl, MOBIUS_HIDE_WINDOW: '1', MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection', ...env },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   // Everything the host says goes to MOBIUS_TAURI_LOG when set (CI keeps it with a failed run). It is read here too,
@@ -405,16 +396,14 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   // How long each phase of starting takes, printed per test, so a slow machine shows where the time goes.
   const started = Date.now();
   const phase = (what: string, since: number) => console.log(`[e2e timing] ${test.info().titlePath.slice(1).join(" › ")}: ${what} ${Date.now() - since} ms`);
-  // A fresh machine (CI) starts its first web view slowly; MOBIUS_E2E_START_MS gives it longer than the usual 15 seconds.
+  // A fresh machine (CI) starts Chromium slowly; MOBIUS_E2E_START_MS gives it longer than the usual 15 seconds.
   const waitMs = Number(process.env.MOBIUS_E2E_START_MS) > 0 ? Number(process.env.MOBIUS_E2E_START_MS) : 15_000;
   for (const until = Date.now() + waitMs; Date.now() < until && !browser;) {
     await new Promise((resolve) => setTimeout(resolve, 150));
     // Chromium's port opens before the window's page is there, and that page is in a profile of its own: Playwright
     // sees the pages of other profiles only if they are there when it connects.
-    if (chromiumWindow) {
-      const open = (await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => [])) as Array<{ url: string }>;
-      if (!open.some((page) => page.url.includes('tauri.localhost'))) continue;
-    }
+    const open = (await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => [])) as Array<{ url: string }>;
+    if (!open.some((page) => page.url.includes('tauri.localhost'))) continue;
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
   }
   // Playwright closes a page's alert by itself unless something listens for it, and on Chromium it sees the web pages
@@ -448,7 +437,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   const session = await browser.newBrowserCDPSession();
   await session.send('Browser.setDownloadBehavior' as never, { behavior: 'default' } as never).catch(() => undefined);
   const handle: AppHandle = {};
-  tauriParts.set(handle, { browser: browser!, shell, ...(chromiumWindow ? { chromiumPort: port } : {}) });
+  tauriParts.set(handle, { browser: browser!, shell, chromiumPort: port });
   return {
     app: handle,
     shell,
@@ -469,16 +458,8 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
         try { execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: 'ignore' }); } catch { child.kill(); }
       }
       if (killed) await new Promise((resolve) => setTimeout(resolve, 400));
-      // The system web view's own processes let go of its profile (webview/EBWebView) a moment after the app ends
-      // (CI showed no process left by then): try again every 100 ms for up to 3 s before looking for what holds it.
-      if (closeOptions.keepUserData) {
-        // The app starts again on the same folder: wait until its web view has let go of its profile (its lockfile
-        // can be removed), or the next start finds it still in use and cannot open its window.
-        const lock = path.join(userData, 'webview', 'EBWebView', 'lockfile');
-        for (let i = 0; i < 50 && fs.existsSync(lock); i++) {
-          try { fs.rmSync(lock, { force: true }); } catch { await new Promise((resolve) => setTimeout(resolve, 100)); }
-        }
-      }
+      // Chromium's processes let go of its profile a moment after the app ends: try again every 100 ms for up to 3 s
+      // before looking for what holds it.
       let gone = closeOptions.keepUserData === true || removeTestDataSoon(userData);
       for (let i = 0; !gone && i < 30; i++) {
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -551,7 +532,7 @@ export const takeGlobalShortcut = async (app: AppHandle, accelerator: string): P
   await testHook(app, 'takeShortcut', [accelerator]);
 };
 
-/** Deletes a test's data folder. WebView2 can hold its files a moment after it ends, so this keeps trying; a folder it
+/** Deletes a test's data folder. Chromium can hold its files a moment after it ends, so this keeps trying; a folder it
  *  still holds after that is left in the temporary folder, since a leftover never makes a test fail. */
 /** Removes a test's data folder if nothing holds it, in one try. True when it is gone. */
 function removeTestDataSoon(folder: string): boolean {
@@ -694,7 +675,7 @@ export async function choose(scope: Locator, name: string, option: string): Prom
 export const barTools = (shell: Page) => shell.getByRole('toolbar', { name: 'Tools' });
 export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').first();
 /** Where a tool that is not in the bar itself stands: under the file's name, Add, Style or Review, or on the email. */
-const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'More tools'] as const;
+const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'Shape', 'Retouch', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
 /** Runs a tool of the one-row bar by its name, opening the menu it is in as a person would. */
 export async function runTool(shell: Page, name: string | RegExp): Promise<void> {
   const bar = shell.locator('.one-bar');
@@ -703,10 +684,12 @@ export async function runTool(shell: Page, name: string | RegExp): Promise<void>
   for (const menu of TOOL_MENUS) {
     const opener = (menu === 'More for this email' ? shell : bar).getByRole('button', { name: menu, ...(typeof menu === 'string' ? { exact: true } : {}) }).first();
     if (!(await opener.isVisible())) continue;
+    // Export is a menu in some apps and exports at once in others.
+    if (menu === 'Export' && !(await opener.getAttribute('aria-haspopup'))) continue;
     // The menu used last may still be on its way out.
-    await expect(shell.locator('.ui-menu, .ui-popover')).toHaveCount(0);
+    await expect(shell.locator('.ui-menu:visible, .ui-popover:visible')).toHaveCount(0);
     await opener.click();
-    const box = shell.locator('.ui-menu, .ui-popover').last();
+    const box = shell.locator('.ui-menu:visible, .ui-popover:visible').last();
     await box.waitFor();
     const find = () => box.locator('[role^="menuitem"], button').filter({ hasText: name }).or(box.getByRole('button', { name })).first();
     // Style keeps fonts, sizes and colors behind its last row.

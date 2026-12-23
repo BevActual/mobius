@@ -3,7 +3,7 @@
 //
 //   node scripts/install-upgrade.mjs make  --port 9555 --out tabs.json --shot before.png
 //     opens a few work tabs (three apps from the launcher and a new tab), then writes what the window shows.
-//   node scripts/install-upgrade.mjs check --port 9555 --expect tabs.json --shot after.png --label webview
+//   node scripts/install-upgrade.mjs check --port 9555 --expect tabs.json --shot after.png --label new
 //     reads what the window shows and fails unless the same tabs are open, in the same order, at the same side
 //     (--order any: in any order).
 //   node scripts/install-upgrade.mjs tooltip --port 9555 --shot tip.png

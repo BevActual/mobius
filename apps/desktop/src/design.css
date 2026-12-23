@@ -341,3 +341,11 @@
 .design-corners-toggle:hover { color: var(--ink); background: var(--soft); }
 .design-corners-toggle[aria-pressed='true'] { color: var(--ink); background: var(--field); }
 .design-corners-toggle svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+/* The new look (new-look.css): the canvas starts under the bar, and the zoom stands at its corner. */
+.app[data-one] .design-page { background: none; }
+.design-body { position: relative; }
+.design-zoom-over { position: absolute; z-index: 4; right: var(--sp-4); bottom: var(--sp-4); display: flex; align-items: center; padding: 3px; border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 4px 14px rgb(0 0 0 / 0.08); }
+.design-zoom-over .design-tool { width: 30px; height: 30px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.app[data-one] .ui-dock[data-dock="left"] :is(.design-layer, .design-layer-row)[aria-current] { background: var(--pick); color: var(--tint-ink); }
+.app[data-one] .ui-dock[data-dock="left"] .design-layer-row[aria-current] .design-layer { background: none; }
+.app[data-one] .design-history { top: var(--bar-h); }

@@ -75,7 +75,7 @@ import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
 import './docs-one.css';
-import { afterPaint } from './ui/frame';
+import { afterPaint, askingMobius } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
 
 export const DEFAULT_FOLDER = 'Documents';
@@ -1034,6 +1034,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     }
     // Not while a dialog is open (the launcher): a page that loads late must not take the keys from it.
     if (!autoFocus || document.querySelector('dialog[open]:not([data-leaving])')) return;
+    if (opened && askingMobius()) return;
     // A new document: its title is chosen, so what is typed first names it.
     const at = untitledHeading(editor);
     if (at) editor.chain().focus().setTextSelection(at).run();

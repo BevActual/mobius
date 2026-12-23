@@ -14,9 +14,10 @@ This builds the interface, the core and the shell, then runs Tauri's bundler. On
 `Mobius_<version>_x64-setup.exe`: a per-user NSIS installer of about 190 MB (most of it Chromium), with the core (`mobius-cored.exe`) and
 `mobius-inert-mcp.exe` (which the Claude Code and Copilot connections start) installed beside the app. Release-only settings are in `crates/mobius-shell/tauri.release.conf.json`.
 
-The Browser's tabs run on Chromium (CEF), packaged since 2026-12-07 (about 330 MB installed): `scripts/package.mjs` stages CEF's
+Mobius's window and the Browser's tabs run on Chromium (CEF), about 330 MB installed: `scripts/package.mjs` stages CEF's
 files in `target/cef-bundle`, the release workflow signs the DLLs among them that are not already signed, and the installer
-puts them beside the shell. The rest of the window stays on the system web view (WebView2). The build needs CMake and Ninja
+puts them beside the shell. The installer does not install WebView2, and
+leaves the one on the computer alone. The build needs CMake and Ninja
 (the workflows take them from Visual Studio) and downloads CEF once per version into `CEF_PATH` (cached).
 
 ## Choosing the commit to release
