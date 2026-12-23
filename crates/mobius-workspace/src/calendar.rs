@@ -1070,7 +1070,7 @@ pub fn tool_descriptions() -> Vec<Value> {
 
 fn tool_list() -> Vec<Value> {
     let when = "A day as YYYY-MM-DD for an all-day event, or a local time as YYYY-MM-DDTHH:MM.";
-    let weekday = json!({ "type": "string", "description": "The weekday of start, such as Tuesday: the one the person said, if they said one. A start on another day is refused, with the right date." });
+    let weekday = json!({ "type": "string", "description": "The weekday of start: the one the person said, if they did." });
     let with = json!({ "type": "array", "description": "What the event goes with, shown on it so the person can open each: the email it came from, a document or task made for it. Only things that exist; they are added to what is there.",
         "items": { "type": "object", "properties": {
             "kind": { "type": "string", "enum": ["mail", "task", "doc", "note"] },
