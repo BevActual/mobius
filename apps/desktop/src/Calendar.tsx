@@ -969,7 +969,7 @@ function RepeatScopeDialog({ asking, onDone }: { asking: Asking | null; onDone: 
   );
 }
 
-function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
+function EventEditor({ calendar, editing, onClose, onDeleted, onPlaced, onMeeting, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** A new event's hours as its fields have them now; null while it lasts all day. */ onPlaced?: (at: Pending | null) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
   const original = 'event' in editing ? editing.event : null;
   const startText = 'event' in editing ? editing.event.start : editing.start;
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
@@ -1027,6 +1027,9 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const writable = calendar.calendars.filter((c) => !calendar.readOnly(c));
   const [into, setInto] = useState(original?.calendar ?? writable.find((c) => !calendar.hidden.has(c)) ?? 'Calendar');
   const locked = original?.readOnly === true;
+  useLayoutEffect(() => {
+    if (!original) onPlaced?.(allDay ? null : { start: `${startDay}T${startTime}`, end: `${endDay}T${endTime}` });
+  }, [original, onPlaced, allDay, startDay, startTime, endDay, endTime]);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   // What the event is now, as far as this editor knows: what it opened with, then what it last kept. The docked panel
@@ -1569,10 +1572,10 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     shownFor.current = show.n;
     open(event);
   }, [show, calendar.events]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A new event being made is drawn on the grid where it will go, until it is added or let go.
-  const pending: Pending | null = editing && !('event' in editing) && !editing.allDay
-    ? { start: editing.start, end: editing.end ?? isoTime(new Date(localDate(editing.start).getTime() + eventLengthMs())) }
-    : null;
+  // A new event being made is drawn on the grid where it will go, until it is added or let go: as its box has it now, so
+  // the block moves as the day and time are changed or typed.
+  const [placed, setPlaced] = useState<Pending | null>(null);
+  const pending = editing && !('event' in editing) ? placed : null;
 
   /** What is on screen for a picked-out key, and where it is drawn, for the editor to open beside. */
   const find = (key: string | null) => (key ? onScreen(calendar).find((e) => keyOf(e) === key) : undefined);
@@ -1781,7 +1784,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
       {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
       {scopeDialog}
-      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
+      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}
       {person && <PanelTab id="person" name="Person" shown><ContactPanel person={person} empty="Pick someone invited to an event to see who they are." onOpenEvent={(event) => setEditing({ event })} /></PanelTab>}
     </section>

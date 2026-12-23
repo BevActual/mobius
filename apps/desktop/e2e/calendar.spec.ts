@@ -646,6 +646,9 @@ test('a new event is named and timed by its title, repeats when said, and its bo
   await shell().keyboard.press('Control+n');
   const editor = shell().getByRole('dialog', { name: 'New event' });
   const title = editor.getByRole('textbox', { name: 'Title' });
+  // The block on the grid stands where the words say.
+  await title.fill('Lunch today 12:15-1pm');
+  await expect(page().locator('.cal-sweep[data-pending]')).toHaveText(new RegExp(at('12:15')));
   await title.fill('Coffee with Ana tomorrow 10-10:30');
   await expect(editor.getByText('Named “Coffee with Ana”')).toBeVisible();
   await expect(editor.getByRole('combobox', { name: 'Start time' })).toHaveValue(new RegExp(at('10:00')));
