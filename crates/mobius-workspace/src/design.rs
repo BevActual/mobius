@@ -135,10 +135,14 @@ fn line(v: &Value) -> String {
 }
 
 /// Written as the Design app writes it: the styles, then each frame's head on a line and each layer on a line of its own.
+/// Whatever else the design holds (its modes, text styles, pages, comments) is written back as it was read.
 fn write(doc: &Value) -> String {
     let styles: Vec<String> = doc["styles"].as_array().into_iter().flatten().map(|s| format!("    {}", line(s))).collect();
     let mut lines = vec!["{".to_owned(), "  \"version\": 1,".to_owned()];
     lines.push(format!("  \"styles\": [{}],", if styles.is_empty() { String::new() } else { format!("\n{}\n  ", styles.join(",\n")) }));
+    for (key, value) in doc.as_object().into_iter().flatten().filter(|(k, _)| !matches!(k.as_str(), "version" | "styles" | "frames")) {
+        lines.push(format!("  {}: {value},", Value::String(key.clone())));
+    }
     lines.push("  \"frames\": [".to_owned());
     let frames = doc["frames"].as_array().cloned().unwrap_or_default();
     for (i, f) in frames.iter().enumerate() {
@@ -295,6 +299,28 @@ mod tests {
         fs::write(&file, START).unwrap();
         let designs = Designs::new(dir.path());
         (dir, designs, file)
+    }
+
+    #[test]
+    fn a_change_keeps_everything_else_the_design_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join(FOLDER).join("App");
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("Home.json");
+        let before = json!({
+            "version": 1, "library": true, "modes": ["Light", "Dark"],
+            "styles": [{ "name": "Ink", "color": "#1d1d1f", "modes": { "Dark": "#ffffff" } }],
+            "textStyles": [{ "name": "Title", "size": 32, "weight": 700 }],
+            "pages": [{ "id": "p1", "name": "Screens" }, { "id": "p2", "name": "Parts" }],
+            "frames": [{ "id": "f1", "name": "Home", "page": "p2", "w": 390, "h": 844, "children": [{ "id": "l1", "type": "rect", "x": 0, "y": 0, "w": 10, "h": 10 }] }],
+            "comments": [{ "id": "c1", "text": "Bigger?" }],
+        });
+        fs::write(&file, before.to_string()).unwrap();
+        Designs::new(dir.path()).run("design.edit", &json!({ "design": "App/Home", "update": [{ "id": "l1", "set": { "w": 20 } }] })).unwrap();
+        let mut after: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(after["frames"][0]["children"][0]["w"].as_f64(), Some(20.0));
+        after["frames"][0]["children"][0]["w"] = json!(10);
+        assert_eq!(after, before);
     }
 
     #[test]
