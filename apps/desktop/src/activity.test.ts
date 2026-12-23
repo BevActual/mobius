@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { activityOf, appOfTool, appOfTurn, sayWhileWaiting, toolLabel } from './activity';
+import { describeAction, pastAction } from './actions';
+import { windowOfStep } from './ChatPanel';
 import { initialConversation, type ConversationState, type Item } from './conversation';
 
 const busy = (items: Item[]): ConversationState => ({ ...initialConversation('c'), items, busy: true });
@@ -52,9 +54,7 @@ describe('tools and apps', () => {
 });
 
 describe('Mobius in other programs', () => {
-  it('names the program it is working in, and says what each step did', async () => {
-    const { pastAction, describeAction } = await import('./actions');
-    const { windowOfStep } = await import('./ChatPanel');
+  it('names the program it is working in, and says what each step did', () => {
     expect(toolLabel('computer.click', { app: 'excel', window: 7, control: 'Bold' })).toBe('Clicking in Excel');
     expect(toolLabel('computer.windows', {})).toBe('Looking at your windows');
     expect(describeAction('computer.commit', { app: 'outlook', window: 3, control: 'Send' })).toBe('press “Send” in Outlook');
