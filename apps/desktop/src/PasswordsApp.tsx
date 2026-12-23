@@ -4,7 +4,7 @@
  * details beside them. A password is shown only when asked, and copied from the host, never through this page.
  * Mobius has no part here: nothing on this page is sent to it.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { PasswordImportRead, PasswordVersion } from '@mobius/shared';
 import type { PasswordsState } from './passwords-state';
 import {
@@ -12,6 +12,7 @@ import {
   type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
 } from './passwords-format';
 import { AppMenu, AppSidebar, barIcon, Button, Checkbox, Confirm, Dialog, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from './ui';
+import { hueOf } from './Face';
 import './passwords-app.css';
 
 export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
@@ -143,7 +144,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
             {pw.binned.length === 0 && <li className="pw-empty">Deleted entries wait here until you empty the bin.</li>}
             {pw.binned.map((e) => (
               <li key={e.id} className="pw-bin-row">
-                <span className="pw-mark" aria-hidden="true">{(e.title || siteOf(e.url) || '?').slice(0, 1).toUpperCase()}</span>
+                <SiteMark name={e.title || siteOf(e.url) || '?'} />
                 <span className="pw-row-text"><span className="pw-row-title">{e.title || siteOf(e.url) || 'Untitled'}</span><span className="pw-row-sub">{[e.username, e.from ? `from ${e.from}` : null].filter(Boolean).join(' · ')}</span></span>
                 <Button kind="quiet" onClick={() => void pw.restore(e.id)} aria-label={`Restore ${e.title || 'entry'}`}>Restore</Button>
               </li>
@@ -163,7 +164,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
           {shown.map((e) => (
             <li key={e.id}>
               <button type="button" className="pw-row" aria-current={pw.chosen === e.id || undefined} onClick={() => { pw.setChosen(e.id); setEditing(null); }}>
-                <span className="pw-mark" aria-hidden="true">{entryTitle(e).slice(0, 1).toUpperCase()}</span>
+                <SiteMark name={entryTitle(e)} />
                 <span className="pw-row-text"><span className="pw-row-title">{entryTitle(e)}</span><span className="pw-row-sub">{e.username || siteOf(e.url)}</span></span>
                 {pw.place === 'check' ? <span className="pw-chip pw-chip-warn" title={issuesOf(pw.checks.get(e.id)).join(' · ')}>{issueChip(pw.checks.get(e.id))}</span> : e.hasOtp && <span className="pw-chip" title="Has a one-time code">Code</span>}
               </button>
@@ -183,6 +184,16 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
       {bringing && <ImportDialog read={bringing} pw={pw} onClose={() => setBringing(null)} />}
     </section>
   );
+}
+
+/** A site's mark: its first letter on a colour of its own. Its real icon is not fetched, so no site learns what is kept here. */
+function SiteMark({ name, big = false }: { name: string; big?: boolean }) {
+  return <span className={big ? 'pw-mark pw-mark-big' : 'pw-mark'} aria-hidden="true" style={{ '--hue': hueOf(name) } as CSSProperties}>{name.slice(0, 1).toUpperCase()}</span>;
+}
+
+/** A shown password with its digits and symbols coloured, so an l is not taken for a 1. */
+function Spelled({ text }: { text: string }) {
+  return <>{[...text].map((ch, i) => <span key={i} data-ch={/\p{L}/u.test(ch) ? undefined : /\d/.test(ch) ? 'digit' : 'symbol'}>{ch}</span>)}</>;
 }
 
 function LockedScreen({ pw }: { pw: PasswordsState }) {
@@ -219,8 +230,8 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
   };
 
   return (
-    <form className="pw-lock" onSubmit={(e) => void submit(e)} aria-label={making ? 'Make a vault' : 'Unlock'}>
-      <span className="pw-lock-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg></span>
+    <form className="pw-lock" data-making={making || undefined} data-wrong={!!problem || undefined} data-busy={busy || undefined} onSubmit={(e) => void submit(e)} aria-label={making ? 'Make a vault' : 'Unlock'}>
+      <span className="pw-lock-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path className="pw-shackle" d="M7 9.5V6.5a3 3 0 0 1 6 0v3" /><rect x="4.5" y="9" width="11" height="8" rx="1.5" /></svg></span>
       {making ? (
         <>
           <h2>Make a vault</h2>
@@ -240,7 +251,7 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
               <select value={which} onChange={(e) => { setWhich(Number(e.target.value)); setProblem(null); }}>{vaults.map((v, i) => <option key={v.path} value={i}>{v.name}</option>)}</select>
             </label>
           )}
-          <label className="pw-field"><span>Main password</span><input ref={field} autoFocus type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <label className="pw-field pw-main"><span>Main password</span><input ref={field} autoFocus placeholder="Main password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           <div className="pw-keyfile" role="group" aria-label="Key file">
             {vaults[which]?.keyFile ? (
               <>
@@ -299,23 +310,23 @@ function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: P
   return (
     <article className="pw-card" aria-label={entryTitle(entry)}>
       <header className="pw-card-head">
-        <span className="pw-mark pw-mark-big" aria-hidden="true">{entryTitle(entry).slice(0, 1).toUpperCase()}</span>
-        <div><h2>{entryTitle(entry)}</h2>{group && <p className="pw-faint">{group.name}</p>}</div>
+        <SiteMark name={entryTitle(entry)} big />
+        <div><h2>{entryTitle(entry)}</h2><p className="pw-faint">{[siteOf(entry.url), group?.name].filter(Boolean).join(' · ')}</p></div>
         <Button onClick={onEdit}>Edit</Button>
       </header>
       {issuesOf(pw.checks.get(entry.id)).length > 0 && (
         <p className="pw-findings" role="note"><strong>{issuesOf(pw.checks.get(entry.id)).join(' · ')}.</strong> Change it on the site, then here with Edit (a strong one is made for you).</p>
       )}
+      {entry.hasOtp && <div className="pw-code"><OtpCode pw={pw} id={entry.id} /></div>}
       <dl className="pw-fields">
         {entry.username && <Row label="User name"><span className="pw-value">{entry.username}</span><CopyButton label="Copy user name" onCopy={() => void pw.copy(entry.id, 'username')} /></Row>}
         {entry.hasPassword && (
           <Row label="Password">
-            <span className="pw-value pw-secret" aria-label={shown === null ? 'Hidden password' : 'Password'}>{shown ?? '••••••••••••'}</span>
+            <span className="pw-value pw-secret" aria-label={shown === null ? 'Hidden password' : 'Password'}>{shown === null ? '••••••••••••' : <Spelled text={shown} />}</span>
             <button type="button" className="pw-text-btn" onClick={() => void reveal()}>{shown === null ? 'Show' : 'Hide'}</button>
             <CopyButton label="Copy password" onCopy={() => void pw.copy(entry.id, 'password')} />
           </Row>
         )}
-        {entry.hasOtp && <Row label="One-time code"><OtpCode pw={pw} id={entry.id} /></Row>}
         {entry.url && <Row label="Website"><span className="pw-value">{entry.url}</span></Row>}
         {entry.notes && <Row label="Notes"><span className="pw-value pw-notes">{entry.notes}</span></Row>}
         {entry.tags.length > 0 && <Row label="Tags"><span className="pw-value">{entry.tags.join(', ')}</span></Row>}
@@ -356,7 +367,7 @@ function EntryHistory({ pw, entry }: { pw: PasswordsState; entry: PasswordEntry 
               <li key={v.index} className="pw-version">
                 <span className="pw-version-when">{date(v.modified)}{v.passwordChanged && <span className="pw-tag">Password changed after</span>}{was && <small className="pw-faint">{was}</small>}</span>
                 {v.hasPassword && <>
-                  <span className="pw-value pw-secret" aria-label={shown?.index === v.index ? 'Old password' : 'Hidden old password'}>{shown?.index === v.index ? shown.password : '••••••••'}</span>
+                  <span className="pw-value pw-secret" aria-label={shown?.index === v.index ? 'Old password' : 'Hidden old password'}>{shown?.index === v.index ? <Spelled text={shown.password} /> : '••••••••'}</span>
                   <button type="button" className="pw-text-btn" aria-label={`${shown?.index === v.index ? 'Hide' : 'Show'} the password from ${date(v.modified)}`} onClick={() => void show(v.index)}>{shown?.index === v.index ? 'Hide' : 'Show'}</button>
                 </>}
               </li>
