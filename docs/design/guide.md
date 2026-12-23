@@ -272,12 +272,13 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **The bar has no band and no line.** Its tools float in a few rounded groups, and what scrolls up under them fades away.
 - **One recipe** (`--glass`, `--glass-blur` and `--lit-edge` in `new-look.css`; `--float-bg` and `--float-blur` for
   menus): see-through enough to carry the color beneath, blurred enough to read on, lit along its top edge. An app's own
-  controls that stand over a picture, a film or a scene wear `.glass-over`.
+  controls that stand over a picture, a film or a scene wear `.glass-over`. On a canvas, what is chosen has its choices
+  in one glass capsule beside it, and a tool in hand has its own at the bottom middle.
 - **Rounder than what is docked.** Groups in the bar are capsules; menus and pop-ups have `--radius-float`, and their rows
   sit inside that corner evenly.
 - **It turns solid** for anyone who asks for less transparency or more contrast, and where there is no graphics card. A web page is drawn by the system over
   the window, so nothing over it can be glass, and in the Browser the page starts under the bar.
-- **Color is for finding things**: the left panel's tint, icons, folders, faces, what is picked. Never behind text you
+- **Color is for finding things**: icons, folders, faces, what is picked. Never behind text you
   read for long. Text on a tint keeps 4.5:1.
 - **Say a thing once.** A name in the bar isn't also a heading in the panel, and a button isn't in two places on screen.
 
