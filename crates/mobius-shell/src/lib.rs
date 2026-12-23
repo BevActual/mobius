@@ -362,6 +362,8 @@ fn card_to_work_screen(app: &tauri::AppHandle, card: &tauri::Window) {
 
 fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quiet: bool) -> Result<Value, Value> {
     let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
+    // Closing it goes back to the program the person was in last.
+    front::follow(app);
     if let Some(mini) = app.get_window(MINI) {
         let _ = mini.unminimize();
         if quiet {
@@ -406,7 +408,12 @@ fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quie
     }
     // Its place is kept as it is moved or resized.
     let (placed, file) = (mini.clone(), place_file.to_path_buf());
+    let handle = app.clone();
     mini.on_window_event(move |event| {
+        // However it is closed (Escape, its X, back to the Live bar): the program the person was in has the keyboard again.
+        if let tauri::WindowEvent::CloseRequested { .. } = event {
+            front::back_from(&[MINI, live_float::LABEL].iter().filter_map(|label| handle.get_window(label)).collect::<Vec<_>>());
+        }
         if !matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
             return;
         }

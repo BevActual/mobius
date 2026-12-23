@@ -19,6 +19,11 @@ export function shellCalls(): ShellBridge {
     },
     computer: {
       focus: (app, window) => call('computer', 'focus', [app, window], () => undefined),
+      pointing: (speaking) => call('computer', 'pointing', [speaking], () => undefined),
+      watch: () => call('computer', 'watch', [], () => ({ everywhere: false })),
+      watched: (place, what) => call('computer', 'watched', [place, what], () => undefined),
+      stopWatching: () => call('computer', 'stopWatching', [], () => []),
+      onWatching: (listener) => on<{ steps?: unknown }>('mobius:watching', (told) => { if (typeof told.steps === 'number') listener(told.steps); }),
       reflex: (said) => call('computer', 'reflex', [said], () => ({ done: false })),
     },
     // The Browser's pages are drawn in the main window: a work window never moves them.

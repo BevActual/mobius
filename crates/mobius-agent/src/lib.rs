@@ -12,6 +12,7 @@ pub mod fallback;
 pub mod host;
 pub mod message;
 pub mod openai;
+pub mod proof;
 pub mod provider;
 pub mod responses;
 pub mod review;

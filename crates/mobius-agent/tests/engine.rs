@@ -202,6 +202,41 @@ fn an_answer_that_claims_a_change_nothing_made_is_sent_back_once() {
 }
 
 #[test]
+fn a_done_after_a_step_that_may_not_have_worked_is_looked_at_once_before_the_turn_ends() {
+    let mut w = world(10);
+    for (name, capability, gives) in [
+        ("computer.click", "computer.act", "Clicked button \"Save\" in excel. Nothing in the window changed within 0.7 seconds."),
+        ("computer.read", "computer.read", "text \"Not saved\""),
+        ("computer.keys", "computer.act", "Pressed ctrl+s in excel.\nNow shown: text \"Saved\""),
+    ] {
+        w.core.register_tool(ToolSpec::new(name, "", capability).unwrap(), Box::new(move |_| Ok(json!(gives)))).unwrap();
+    }
+    allow_always(&mut w, "computer.click");
+    allow_always(&mut w, "computer.read");
+    let click = || calls("", vec![call("c1", "computer.click", json!({ "app": "excel", "window": 1, "control": "Save" }))]);
+    let provider = ScriptedProvider::new(vec![click(), text("Saved."), calls("", vec![call("c2", "computer.read", json!({}))]), calls("", vec![call("c3", "computer.keys", json!({}))]), text("It is saved now.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "save it", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 5);
+    assert!(checks(&requests[1]).is_empty());
+    let last = requests[2].messages.len() - 1;
+    assert!(matches!(&requests[2].messages[last], Message::User { text, .. } if text.contains("you have not looked since")));
+    assert_eq!(checks(&requests[4]), [last]);
+    assert!(!turn.messages().iter().any(|m| matches!(m, Message::User { text, .. } if text.contains("A check by Mobius"))), "the conversation does not keep it");
+
+    // Once a turn, and never when the program answered the step.
+    let provider = ScriptedProvider::new(vec![click(), text("Saved."), text("Saved.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "save it", 2);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 3);
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c4", "computer.keys", json!({}))]), text("Saved.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "save it", 3);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 2);
+}
+
+#[test]
 fn a_tool_that_needs_approval_parks_the_turn_and_resumes_when_approved() {
     let mut w = world(10);
     let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({ "text": "hi" }))]), text("Done.")]);

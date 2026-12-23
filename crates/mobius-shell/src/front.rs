@@ -4,7 +4,7 @@
 //! Chromium's page inside the window, so Tauri's answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{Behind, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, title_row_pressed, watch};
+pub use windows_front::{Behind, back_from, follow, hide, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, title_row_pressed, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
@@ -32,6 +32,27 @@ impl Behind {
     pub fn to_front(self) {}
 }
 
+/// From now on, remember which windows were in front. Only Windows needs it, for `back_from`.
+#[cfg(not(windows))]
+pub fn follow(_app: &tauri::AppHandle) {}
+
+/// `leaving` are about to go: if one of them is in front, the window the person was in before comes forward. Elsewhere
+/// the system sees to it.
+#[cfg(not(windows))]
+pub fn back_from(_leaving: &[tauri::Window]) {}
+
+/// Shows a window without it coming to the front.
+#[cfg(not(windows))]
+pub fn show_behind(window: &tauri::Window) {
+    let _ = window.show();
+}
+
+/// Hides a window shown by `show_behind`.
+#[cfg(not(windows))]
+pub fn hide(window: &tauri::Window) {
+    let _ = window.hide();
+}
+
 /// Calls `told` on the main thread each time `window` comes to the front (`true`) or goes behind another (`false`).
 #[cfg(not(windows))]
 pub fn watch(window: &tauri::Window, told: impl Fn(bool) + Send + Sync + 'static) {
@@ -50,11 +71,12 @@ mod windows_front {
     use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetFocus, SetFocus, VK_LBUTTON, VK_RBUTTON};
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SM_SWAPBUTTON, SetForegroundWindow, WA_INACTIVE, WM_ACTIVATE,
-        WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW,
+        EVENT_SYSTEM_FOREGROUND, GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SHOW_WINDOW_CMD, SM_SWAPBUTTON, SW_HIDE, SW_SHOWNOACTIVATE,
+        SetForegroundWindow, ShowWindow, WA_INACTIVE, WINEVENT_OUTOFCONTEXT, WM_ACTIVATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW,
     };
     use windows::core::w;
 
@@ -79,6 +101,81 @@ mod windows_front {
                     let _ = SetForegroundWindow(window);
                 }
             }
+        }
+    }
+
+    /// The windows that were in front, the latest last. More than one is kept, as the latest may be Windows' own
+    /// switcher, or have closed since.
+    static BEEN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+    const BEEN_MOST: usize = 8;
+
+    fn note(been: &mut Vec<isize>, window: isize) {
+        if window == 0 {
+            return;
+        }
+        been.retain(|w| *w != window);
+        been.push(window);
+        if been.len() > BEEN_MOST {
+            been.remove(0);
+        }
+    }
+
+    unsafe extern "system" fn came_forward(_: HWINEVENTHOOK, _: u32, window: HWND, _: i32, _: i32, _: u32, _: u32) {
+        note(&mut BEEN.lock().unwrap_or_else(PoisonError::into_inner), window.0 as isize);
+    }
+
+    /// From now on, remember which windows were in front, for `back_from`.
+    pub fn follow(app: &tauri::AppHandle) {
+        static FOLLOWING: AtomicBool = AtomicBool::new(false);
+        // SAFETY: only asks Windows which window is in front.
+        note(&mut BEEN.lock().unwrap_or_else(PoisonError::into_inner), unsafe { GetForegroundWindow() }.0 as isize);
+        if FOLLOWING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        // On the main thread, whose messages bring the news, for as long as Mobius runs.
+        let _ = app.run_on_main_thread(|| {
+            // SAFETY: the callback is a plain function that lives as long as the program.
+            let hook = unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(came_forward), 0, 0, WINEVENT_OUTOFCONTEXT) };
+            if hook.is_invalid() {
+                FOLLOWING.store(false, Ordering::SeqCst);
+            }
+        });
+    }
+
+    /// `leaving` are about to go: if one of them is in front, the window the person was in before comes forward. Left
+    /// to Windows it is another of Mobius's own, or none, and what is typed next goes nowhere. Called while they are
+    /// still there: Windows lets only the program in front choose the next one.
+    pub fn back_from(leaving: &[tauri::Window]) {
+        let leaving: Vec<isize> = leaving.iter().filter_map(handle).collect();
+        // SAFETY: only asks Windows which window is in front, and whose it is.
+        let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) }.0 as isize;
+        if !leaving.contains(&front) {
+            return;
+        }
+        let been = BEEN.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        // SAFETY: only asks Windows about windows, which may be gone.
+        let there = |w: HWND| unsafe { !leaving.contains(&(GetAncestor(w, GA_ROOTOWNER).0 as isize)) && !IsIconic(w).as_bool() } && crate::computer::win::on_this_desktop(w);
+        if let Some(before) = been.into_iter().rev().find(|w| there(HWND(*w as *mut _))) {
+            Behind(before).to_front();
+        }
+    }
+
+    /// Shows a window without it coming to the front. Asked through Tauri, Windows activates it whenever Mobius may
+    /// choose the front window, as it may just after a key was pressed in it. Tauri doesn't know it is shown then, so it
+    /// is hidden by `hide`.
+    pub fn show_behind(window: &tauri::Window) {
+        show(window, SW_SHOWNOACTIVATE);
+    }
+
+    /// Hides a window shown by `show_behind`.
+    pub fn hide(window: &tauri::Window) {
+        show(window, SW_HIDE);
+    }
+
+    fn show(window: &tauri::Window, how: SHOW_WINDOW_CMD) {
+        if let Some(window) = handle(window) {
+            // SAFETY: shows or hides Mobius's own window.
+            let _ = unsafe { ShowWindow(HWND(window as *mut _), how) };
         }
     }
 
@@ -270,6 +367,19 @@ mod windows_front {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn the_windows_that_were_in_front_are_kept_once_each_the_latest_last() {
+            let mut been = Vec::new();
+            for window in [1, 2, 0, 1, 3] {
+                note(&mut been, window);
+            }
+            assert_eq!(been, [2, 1, 3]);
+            for window in 10..30 {
+                note(&mut been, window);
+            }
+            assert_eq!((been.len(), been.last()), (BEEN_MOST, Some(&29)));
+        }
 
         #[test]
         fn a_press_on_the_title_row_gives_the_keyboard_back_only_to_the_page_it_took_it_from() {

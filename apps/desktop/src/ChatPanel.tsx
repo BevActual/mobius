@@ -29,6 +29,7 @@ import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from './LiveBar';
 import { askOf } from './live-ask';
+import { useShownOnce } from './shown-once';
 import { setLive, useLiveStatus } from './live-state';
 import { createPortal } from 'react-dom';
 import { WorkingIndicator } from './Working';
@@ -773,6 +774,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const liveTold = useRef(onLive);
   liveTold.current = onLive;
   const liveOn = useLiveStatus() !== 'off';
+  // An Ability written from what Mobius was shown waits on the Live bar with its steps.
+  const shownOnce = useShownOnce(state.conversation, state.busy);
   useEffect(() => { liveTold.current?.(liveOn); }, [liveOn]);
   useEffect(() => () => liveTold.current?.(false), []);
   useEffect(() => {
@@ -1166,7 +1169,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               speaking={speech.state === 'speaking'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
-              ask={askOf(state.items, onAnswer)}
+              ask={askOf(state.items, onAnswer) ?? shownOnce}
               silent={liveSilent}
               onVoice={() => void preferences.set({ speakReplies: liveSilent ? (speakReplies === 'never' ? 'auto' : 'always') : 'never' })}
               onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}
