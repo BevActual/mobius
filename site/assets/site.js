@@ -103,33 +103,49 @@ if (scene) {
   const bar = $('.live-bar'), says = $('.live-says'), words = $('span', says), count = $('i', says), again = $('.talk-again');
   let playing = 0;
   const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
-  const say = (at, text, { step = '', quote = false, working = false } = {}) => {
+  const glass = $('.live-glass', bar);
+  /** One body that changes shape: the glass goes from its old size to its new one, and the new words come into focus. */
+  const say = (at, text, { step = '', quote = false, working = false, app = '', reach = 0 } = {}) => {
+    const was = glass.getBoundingClientRect();
     scene.dataset.at = at;
     words.textContent = quote ? `“${text}”` : text;
     count.textContent = step;
     says.toggleAttribute('data-words', at === 'said');
     bar.classList.toggle('working', working);
-    bar.removeAttribute('data-new'); void bar.offsetWidth; bar.dataset.new = '';
-  };
-  /** You are talking: the mark moves with your voice. */
-  const hear = async (ms) => {
-    say('hear', 'Hearing you');
-    for (let t = 0; t < ms; t += 110) { bar.style.setProperty('--voice', calm ? 0 : Math.random().toFixed(2)); await wait(110); }
+    bar.toggleAttribute('data-lit', at !== 'ask');
+    bar.dataset.app = app;
+    bar.style.setProperty('--reach', reach);
     bar.style.setProperty('--voice', 0);
+    if (calm) return;
+    glass.getAnimations().forEach((a) => a.cancel());
+    const now = bar.getBoundingClientRect();
+    glass.animate([{ inset: `${was.top - now.top}px ${now.right - was.right}px ${now.bottom - was.bottom}px ${was.left - now.left}px` }, { inset: '0px' }], { duration: 520, easing: 'cubic-bezier(.25,1.15,.4,1)' });
+    (at === 'ask' ? $$('.live-ask > *', bar) : [says]).forEach((e) => e.animate([{ opacity: 0, filter: 'blur(5px)' }, { opacity: 1, filter: 'blur(0px)' }], { duration: 320, delay: now.height - was.height > 40 ? 150 : 70, fill: 'backwards', easing: 'ease-out' }));
+  };
+  /** You are talking: the light follows your voice. */
+  const hear = async (ms) => {
+    say('hear', 'Hearing you', { reach: 0.25 });
+    let voice = 0;
+    for (let t = 0; t < ms; t += 120) {
+      voice += ((calm ? 0.4 : 0.15 + 0.85 * Math.random()) - voice) * 0.6;
+      bar.style.setProperty('--voice', voice.toFixed(2));
+      bar.style.setProperty('--reach', (0.25 + 0.75 * voice).toFixed(2));
+      await wait(120);
+    }
   };
   const play = async (steps) => {
     const mine = ++playing;
     for (const step of steps) { if (mine !== playing) return; await step(); }
   };
   const week = (n) => () => { scene.dataset.week = n; };
-  const changing = () => say('work', 'Changing an event', { step: '1 of 2', working: true });
+  const changing = () => say('work', 'Changing an event', { step: '1 of 2', working: true, app: 'calendar', reach: 0.5 });
   const start = () => {
     again.hidden = true;
     return play([
       week(1), () => say('listen', 'Listening'), () => wait(900),
-      () => hear(1700), () => say('said', 'Move the design review to Friday at two and tell Priya', { quote: true }), () => wait(2700),
+      () => hear(1700), () => say('said', 'Move the design review to Friday at two and tell Priya', { quote: true, working: true, reach: 0.3 }), () => wait(2700),
       changing, () => wait(1300), week(2), () => wait(1300),
-      () => hear(1000), () => say('said', 'Actually, make it three', { quote: true }), () => wait(2100),
+      () => hear(1000), () => say('said', 'Actually, make it three', { quote: true, working: true, app: 'calendar', reach: 0.5 }), () => wait(2100),
       changing, () => wait(1000), week(3), () => wait(1300),
       () => say('ask', ''),
     ]);
@@ -137,8 +153,8 @@ if (scene) {
   const end = [() => wait(3600), () => say('listen', 'Listening'), () => { again.hidden = false; }];
   scene.addEventListener('click', (e) => {
     const send = e.target.closest('[data-send]')?.dataset.send;
-    if (send === 'yes') play([() => say('work', 'Working', { step: '2 of 2', working: true }), () => wait(1500), () => say('said', 'Done. It’s Friday at three, and Priya knows.'), ...end]);
-    if (send === 'no') play([() => say('said', 'All right. It’s moved, and nothing was sent.'), ...end]);
+    if (send === 'yes') play([() => say('work', 'Sending an email', { step: '2 of 2', working: true, app: 'mail', reach: 1 }), () => wait(1500), () => say('said', 'Done. It’s Friday at three, and Priya knows.', { reach: 1 }), ...end]);
+    if (send === 'no') play([() => say('said', 'All right. It’s moved, and nothing was sent.', { reach: 1 }), ...end]);
   });
   again.addEventListener('click', start);
   if (!calm) {

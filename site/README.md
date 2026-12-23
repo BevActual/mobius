@@ -52,9 +52,11 @@ from the apps, and the mark in ink until Mobius works. Light and dark follow the
   motion, everything is simply there.
 - **Mobius Live** plays by itself once it is in view, then waits on its question for a real press. The three pictures of the
   week are `live-1`, `live-2` and `live-3`. The bar over them is drawn in HTML so it can move: its look is the one
-  `.live-bar` block in `style.css`, copied from `apps/desktop/src/LiveBar.tsx`. When the app's bar changes, change that block.
+  `.live-bar` block in `style.css`, copied from the app's `live.css` and `LiveBar.tsx`. When the app's bar changes, change that block.
 - **Pictures** are in `assets/shots/`, each with a `-dark` twin: `npm run site-shots` in `apps/desktop` takes them from the
   app with its sample data. CAD's are taken in the real app, because its solids need the kernel.
 - **Say only what the published version does.** Take the pictures and check the words again with each release that
   changes them. The email, the four moments and the redrawn apps came with PRs 1805 and 1807.
+- **The mark** is ink and never moves. While Mobius works, a light in the app icon's colors goes round it (`.lit` in
+  `style.css`, the colors of `ui/trefoilFluid.ts`). `assets/icon.webp` is the app icon.
 - **Nothing loads from anyone else:** Inter is in `assets/fonts/`, and there is no tracking.
