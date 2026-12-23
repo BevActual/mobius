@@ -7,14 +7,15 @@
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
 import { DEFAULT_MATERIAL, apply, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
-export type Look = 'solid' | 'lit';
+/** Rendered (scene-trace.ts) follows the light itself: this view then draws only the lines and edges over it. */
+export type Look = 'solid' | 'lit' | 'rendered';
 /** Most lights the Lit look adds up; any more are left out. */
 export const MAX_LIGHTS = 8;
 /** Half the width of a spot light's cone, in degrees (Blender's 45° spot). */
 const SPOT_HALF = 22.5;
 
-const hex = (c: string): Vec3 => [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
-const linear = (c: Vec3): Vec3 => c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as Vec3;
+export const hex = (c: string): Vec3 => [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
+export const linear = (c: Vec3): Vec3 => c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as Vec3;
 
 /** The shape of a Scene picture: 16:9, as Blender's 1920 × 1080. */
 export const PICTURE: [number, number] = [1920, 1080];

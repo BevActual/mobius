@@ -10,7 +10,9 @@ import { readAnimation, readKeys, type Animation, type Key } from './scene-anim'
 
 export type Vec3 = [number, number, number];
 export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'mesh' | 'light' | 'camera';
-export type LightKind = 'sun' | 'point' | 'spot';
+export type LightKind = 'sun' | 'point' | 'spot' | 'area';
+/** What is all round the scene: one plain color, a photographer's studio (soft boxes for shiny things to show), or a day's sky under the scene's sun. */
+export type SkyKind = 'plain' | 'studio' | 'day';
 
 export interface Material {
   colour: string;
@@ -20,6 +22,10 @@ export interface Material {
   rough: number;
   /** Light it gives off, 0 to 10. */
   emit?: number;
+  /** 0 (solid) to 1 (clear glass, tinted by its colour); seen in the Rendered look. */
+  glass?: number;
+  /** A clear, shiny coat over it, as on car paint or lacquer, 0 to 1; seen in the Rendered look. */
+  coat?: number;
   /** A picture over its surface (its colour tints it): the picture's place among the scene's files, as `attach` gave it. */
   texture?: string;
 }
@@ -53,8 +59,10 @@ export interface SceneObject {
   /** Shaded smooth (normals shared at corners) rather than flat. */
   smooth?: boolean;
   hidden?: boolean;
-  light?: { type: LightKind; power: number; colour: string };
-  camera?: { lens: number };
+  /** `size` is how large the light is in metres (across, for an area light; for a sun, in degrees): the larger, the softer its shadows. */
+  light?: { type: LightKind; power: number; colour: string; size?: number };
+  /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops. */
+  camera?: { lens: number; fstop?: number; focus?: number; exposure?: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
   mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[] };
   /** What changes its shape, top first (not for lights and cameras). */
@@ -66,13 +74,16 @@ export interface SceneObject {
 export interface SceneDoc {
   version: 1;
   /** The light all round: its colour and how strong (0 to 2). */
-  world: { colour: string; strength: number };
+  world: { colour: string; strength: number; sky?: SkyKind };
   objects: SceneObject[];
   /** The camera a picture is taken through. */
   camera?: string;
   /** Frames a second, and the frames it runs from and to (Blender's 24, 1 and 120 when missing). */
   animation?: Animation;
 }
+
+/** How large a light is when the file does not say: a lamp's bulb, a square metre, the sun's half degree. */
+export const lightSize = (l: { type: LightKind; size?: number }): number => l.size ?? (l.type === 'sun' ? 0.5 : l.type === 'area' ? 1 : 0.2);
 
 export const DEFAULT_MATERIAL: Material = { colour: '#c8c8c8', metal: 0, rough: 0.5 };
 export const KIND_NAMES: Record<ObjectKind, string> = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', torus: 'Torus', plane: 'Plane', mesh: 'Mesh', light: 'Light', camera: 'Camera' };
@@ -148,14 +159,17 @@ function readObject(o: unknown, seen: Set<string>): SceneObject | null {
   };
   if (kind === 'light') {
     const l = (r.light ?? {}) as Record<string, unknown>;
-    const type: LightKind = l.type === 'point' || l.type === 'spot' ? l.type : 'sun';
-    out.light = { type, power: num(l.power, type === 'sun' ? 3 : 1000, 0, 1e6), colour: colour(l.colour, '#ffffff') };
+    const type: LightKind = l.type === 'point' || l.type === 'spot' || l.type === 'area' ? l.type : 'sun';
+    out.light = { type, power: num(l.power, type === 'sun' ? 3 : 1000, 0, 1e6), colour: colour(l.colour, '#ffffff'), ...(typeof l.size === 'number' ? { size: num(l.size, 0.2, 0, 100) } : {}) };
   } else if (kind === 'camera') {
     const c = (r.camera ?? {}) as Record<string, unknown>;
-    out.camera = { lens: num(c.lens, 50, 1, 500) };
+    out.camera = {
+      lens: num(c.lens, 50, 1, 500), ...(num(c.fstop, 0) > 0 ? { fstop: num(c.fstop, 0, 0.1, 64) } : {}), ...(num(c.focus, 0) > 0 ? { focus: num(c.focus, 0, 0.001, 1e5) } : {}),
+      ...(num(c.exposure, 0) !== 0 ? { exposure: num(c.exposure, 0, -10, 10) } : {}),
+    };
   } else {
     const m = (r.material ?? {}) as Record<string, unknown>;
-    out.material = { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}) };
+    out.material = { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}) };
     if (r.smooth === true) out.smooth = true;
   }
   if (kind === 'mesh') {
@@ -185,7 +199,7 @@ export function parseScene(text: string): SceneDoc {
   const w = (raw.world ?? {}) as Record<string, unknown>;
   const seen = new Set<string>();
   const objects = (Array.isArray(raw.objects) ? raw.objects : []).map((o) => readObject(o, seen)).filter((o): o is SceneObject => o !== null);
-  const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2) }, objects };
+  const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2), ...(w.sky === 'studio' || w.sky === 'day' ? { sky: w.sky } : {}) }, objects };
   if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
   const animation = readAnimation(raw.animation);
   if (animation) doc.animation = animation;
@@ -214,7 +228,7 @@ export function writeScene(doc: SceneDoc): string {
 /** A new object of `kind` at `at`, named and numbered as Blender does. */
 export function newObject(objects: readonly SceneObject[], kind: Exclude<ObjectKind, 'mesh'>, at: Vec3 = [0, 0, 0], light: LightKind = 'point'): SceneObject {
   const base: SceneObject = { id: freshId(objects), name: freshName(objects, KIND_NAMES[kind]), kind, at, turn: [0, 0, 0], scale: [1, 1, 1] };
-  if (kind === 'light') return { ...base, at: light === 'sun' ? [at[0], at[1], Math.max(at[2], 5)] : at, turn: light === 'sun' ? [30, 0, 30] : [0, 0, 0], light: { type: light, power: light === 'sun' ? 3 : 1000, colour: '#ffffff' } };
+  if (kind === 'light') return { ...base, at: light === 'sun' ? [at[0], at[1], Math.max(at[2], 5)] : at, turn: light === 'sun' ? [30, 0, 30] : [0, 0, 0], light: { type: light, power: light === 'sun' ? 3 : light === 'area' ? 400 : 1000, colour: '#ffffff', ...(light === 'area' ? { size: 1 } : {}) } };
   if (kind === 'camera') return { ...base, camera: { lens: 50 } };
   return { ...base, material: { ...DEFAULT_MATERIAL }, ...(kind === 'sphere' || kind === 'torus' ? { smooth: true } : {}) };
 }
@@ -236,7 +250,9 @@ export function starterScene(): SceneDoc {
 /** `uvs` place a picture: u across, v down (as glTF's), 0 to 1. */
 export interface Geometry { positions: Float32Array; normals: Float32Array; indices: Uint32Array; uvs?: Float32Array }
 
-const SEGMENTS = 32;
+/** How many flat pieces go round a shape: enough for the view; the Rendered look asks for more, so round edges are round. */
+let SEGMENTS = 32;
+export const FINE_SEGMENTS = 128;
 
 function grid(rows: number, cols: number, at: (i: number, j: number) => { p: Vec3; n: Vec3 }): Geometry {
   const positions: number[] = [], normals: number[] = [], indices: number[] = [], uvs: number[] = [];
@@ -336,6 +352,13 @@ export function smoothNormals(positions: ArrayLike<number>, indices: ArrayLike<n
   }
   for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) || 1; n[i] = n[i]! / l; n[i + 1] = n[i + 1]! / l; n[i + 2] = n[i + 2]! / l; }
   return n;
+}
+
+/** The same shape with finer round sides, for the Rendered look (a smooth shape of Scene's own only: a mesh keeps its corners). */
+export function fineGeometryOf(o: SceneObject): Geometry | null {
+  if (!o.smooth || o.kind === 'mesh') return geometryOf(o);
+  SEGMENTS = FINE_SEGMENTS;
+  try { return geometryOf(o); } finally { SEGMENTS = 32; }
 }
 
 /** The shape of an object, in its own space: a cube 2 m across, a sphere of radius 1, and so on, as Blender's. */
