@@ -135,7 +135,7 @@ export interface OneBarProps {
   fixed?: readonly BarTool[];
   groups?: readonly (readonly BarTool[])[];
   name?: readonly MenuEntry[];
-  /** Rows of the shell's that the bar already has elsewhere, by name (what the Browser's Share holds). */
+  /** Rows of the shell's and panels that the bar already has elsewhere, by name (what the Browser's Share holds, Code's Terminal). */
   omit?: readonly string[];
   tools?: readonly ToolList[];
 }
@@ -160,7 +160,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const file = name.length ? [...name, ...rest.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))] : shell.name;
     const own: ToolList[] = [...(add.length ? [{ label: 'Add', entries: add }] : []), ...(file.length ? [{ label: 'File', entries: file }] : []), ...tools];
     const listed = new Set(file.map((e) => e.label));
-    const show = panels.length > 1 ? panels.filter((e) => !listed.has(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
+    const show = panels.length > 1 ? panels.filter((e) => !listed.has(e.label) && !omit.includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
     setBar(id, { app, name: [...file, ...show], tools: onceEach(own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });
   useEffect(() => () => dropBar(id), [id]);

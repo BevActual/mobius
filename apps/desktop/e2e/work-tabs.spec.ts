@@ -1207,7 +1207,9 @@ test('Code keeps one tab per project: a project chosen from its list gets a tab 
   const codeTabs = () => shell().locator('.work-tab').filter({ has: shell().locator('svg[data-app="code"]') }).locator('.work-tab-label');
   await projects.getByRole('button', { name: 'offsite-planner', exact: true }).click();
   await expect(shell().getByRole('tree', { name: 'Files in offsite-planner' })).toBeVisible();
-  await projects.getByRole('button', { name: 'garden-log', exact: true }).click();
+  // With a project open, the others are under the file's name.
+  await shell().getByRole('button', { name: /^File: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'garden-log', exact: true }).click();
   await expect(shell().getByRole('tree', { name: 'Files in garden-log' })).toBeVisible();
   await expect(codeTabs()).toHaveText(['offsite-planner', 'garden-log']);
   // Each tab goes back to its project.
