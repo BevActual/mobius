@@ -171,8 +171,10 @@ const HEAD_W = 196;
 const ROLL_BEAT_W = 40;
 const KEYS_W = 64;
 const ROW_H = 14;
-const MELODY_TOP = 84;
-const MELODY_BOTTOM = 36;
+const MELODY_TOP = 108;
+const MELODY_BOTTOM = 21;
+/** Where a piano roll with no notes opens, as if this were its highest: C6 is the top row then. */
+const EMPTY_TOP = 82;
 const ZOOMS = [1, 1.5, 2, 3, 4, 6];
 /** Drums get taller rows and room for their names, since there are only a few of them. */
 const DRUM_ROW_H = 26;
@@ -1916,6 +1918,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [clipAt, setClipAt] = useState<number | null>(null);
   /** The Arrange clip opened from its block (double-click or Enter): its loop and start marker show in the Clip toolbar. */
   const [openClip, setOpenClip] = useState<string | null>(null);
+  /** The beat the piano roll is to open at, until it has. */
+  const rollFrom = useRef<number | null>(null);
+  const [rollAsked, setRollAsked] = useState(0);
   const session = useRef<SessionPlayer | null>(null);
   const [sessionNow, setSessionNow] = useState<{ playing: SessionPlaying; queued: SessionQueued }>({ playing: {}, queued: {} });
   const [undoText, setUndoText] = useState<string | null>(null);
@@ -2432,15 +2437,36 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // keyboard so the shell's single-letter keys (C for comments) stand down.
   const playKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 
-  // The piano roll opens on the chosen track's highest notes, also when its panel opens or comes back to Notes.
+  // The piano roll opens on the chosen track's highest notes, also when its panel opens or comes back to Notes; on a
+  // clip just opened, at that clip's start and its own notes.
   const shownTrack = song ? (song.tracks.find((t) => t.id === selected) ?? song.tracks[0] ?? null) : null;
   useEffect(() => {
-    if (!roll.current || !shownTrack || shownTrack.instrument === 'drums' || shownTrack.clips.every((c) => c.notes.length === 0)) return;
+    if (!shownTrack) return undefined;
+    const melodic = shownTrack.instrument !== 'drums' && shownTrack.clips.some((c) => c.notes.length > 0);
+    const own = shownTrack.clips.find((c) => c.id === openClip)?.notes ?? [];
     const pitches = trackNotes(shownTrack).map((n) => n.pitch);
-    const top = Math.max(...pitches);
-    const row = Math.max(0, foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, keyPitches(song?.key ?? 'C major'), pitches).indexOf(top));
-    roll.current.scrollTop = Math.max(0, row * ROW_H - 2 * ROW_H);
-  }, [shownTrack?.id, songs.page?.path, fold, editorEl, detail]); // eslint-disable-line react-hooks/exhaustive-deps
+    const rows = foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, keyPitches(song?.key ?? 'C major'), pitches);
+    // With no notes yet, the octaves most parts are written in.
+    const highest = melodic ? Math.max(...(own.length > 0 ? own.map((n) => n.pitch) : pitches)) : EMPTY_TOP;
+    const down = shownTrack.instrument === 'drums' ? 0 : Math.max(0, rows.findIndex((p) => p <= highest) * ROW_H - 2 * ROW_H);
+    const across = rollFrom.current === null ? null : Math.max(0, rollFrom.current * ROLL_BEAT_W * zoom - 8);
+    // A panel still opening has no room to scroll in yet: it is asked again, a frame at a time, until it does.
+    let cancel = () => {};
+    const place = (tries: number) => {
+      const el = roll.current;
+      if (el) {
+        el.scrollTop = down;
+        if (across !== null) el.scrollLeft = across;
+      }
+      // As far as it was asked, or as far as it goes; a panel still being laid out may not go at all.
+      const at = (now: number, want: number, most: number) => now > 0 || want === 0 ? Math.abs(now - Math.min(want, most)) <= 2 : false;
+      const there = !!el && at(el.scrollTop, down, el.scrollHeight - el.clientHeight) && (across === null || at(el.scrollLeft, across, el.scrollWidth - el.clientWidth));
+      if (!there && tries > 0) cancel = afterPaint(() => place(tries - 1));
+      else rollFrom.current = null;
+    };
+    place(20);
+    return () => cancel();
+  }, [shownTrack?.id, songs.page?.path, fold, editorEl, detail, openClip, rollAsked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The sidebar's Sounds and the menus' Play or stop reach the open song while Music is on screen.
   useEffect(() => {
@@ -2714,7 +2740,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setOpenClip(arrangeClipId);
     setEditing(true);
     setDetail('notes');
-    afterPaint(() => { if (roll.current) roll.current.scrollLeft = Math.max(0, fromBeat * ROLL_BEAT_W * zoom - 8); });
+    rollFrom.current = fromBeat;
+    setRollAsked((n) => n + 1);
   };
   /** Opens the bottom area on a track's devices, as double-clicking a track's name does in a studio. */
   const openDevice = (id: string) => { setSelected(id); setEditing(true); setDetail('device'); };
