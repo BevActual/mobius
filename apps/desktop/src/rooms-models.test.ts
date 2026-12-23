@@ -78,6 +78,9 @@ describe('Looking inside', () => {
     const cut = wallsInTheWay(starterHome(), -90);
     expect([...cut.keys()]).toEqual(['w1']);
     const doc = toScene(starterHome(), { cut });
+    // Dark tops only while looking in: the home sent to 3D has plain walls.
+    expect(doc.objects.some((o) => o.id === 'wall-tops')).toBe(true);
+    expect(toScene(starterHome()).objects.some((o) => o.id === 'wall-tops')).toBe(false);
     const top = (id: string) => Math.max(...doc.objects.find((o) => o.id === id)!.mesh!.positions.filter((_, i) => i % 3 === 2));
     expect(top('wall-w1')).toBeCloseTo(0.1, 5);
     expect(top('wall-w3')).toBeGreaterThan(2);
