@@ -624,6 +624,46 @@ test('Print or save as PDF: every slide not skipped, one to a landscape page', a
   }
 });
 
+test('a picture on a slide is cropped by hand and from the keyboard, and shown whole again', async () => {
+  // Twice as wide as it is tall, on a box of the same shape (the slide is 16:9): it fills the box.
+  const files = path.join(path.dirname(file()), 'Offsite kickoff files');
+  fs.mkdirSync(files, { recursive: true });
+  fs.writeFileSync(path.join(files, 'hall.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="400" height="400" fill="#0a84ff"/><rect x="400" width="400" height="400" fill="#ffcc00"/></svg>');
+  fs.writeFileSync(file(), DECK.replace('- No laptops on day two\n', '- No laptops on day two\n\n<!-- box: {"kind":"picture","x":20,"y":30,"w":45,"h":40,"src":"Offsite%20kickoff%20files/hall.svg"} -->\n'));
+  await start();
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  const box = () => /<!-- box: (.*"kind":"picture".*) -->/.exec(fs.readFileSync(file(), 'utf8'))![1]!;
+  const canvas = page().locator('.slides-canvas');
+  await canvas.locator('.slide-box[data-kind="picture"]').dblclick();
+  const crop = canvas.getByRole('group', { name: 'Crop picture' });
+  const left = crop.getByRole('slider', { name: 'Crop from the left side' });
+  // The left side dragged to the middle: only the yellow half stays, where it was.
+  const [grip, all] = [(await left.boundingBox())!, (await crop.boundingBox())!];
+  await shell().mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(grip.x + grip.width / 2 + all.width / 2, grip.y + grip.height / 2, { steps: 5 });
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-cropping.png') });
+  await shell().mouse.up();
+  await expect.poll(() => Math.round(JSON.parse(box()).crop?.[0])).toBe(50);
+  expect(Math.round(JSON.parse(box()).x)).toBe(43);
+  expect(Math.round(JSON.parse(box()).w)).toBe(23);
+  // From the keyboard, and Enter is done.
+  await left.press('Shift+ArrowLeft');
+  await expect.poll(() => Math.round(JSON.parse(box()).crop[0])).toBe(45);
+  await left.press('Enter');
+  await expect(crop).toHaveCount(0);
+  await expect(canvas.locator('.slide-box[data-kind="picture"] .slide-box-cropped img')).toBeVisible();
+  // Esc puts back the crop there was; Show all of it takes it off, in place.
+  await tool('Crop').click();
+  await left.press('Shift+ArrowRight');
+  await expect.poll(() => Math.round(JSON.parse(box()).crop[0])).toBe(50);
+  await left.press('Escape');
+  await expect.poll(() => Math.round(JSON.parse(box()).crop[0])).toBe(45);
+  await tool('Show all of it').click();
+  await expect.poll(() => box()).not.toContain('crop');
+  expect([Math.round(JSON.parse(box()).x), Math.round(JSON.parse(box()).w)]).toEqual([20, 45]);
+});
+
 test("PowerPoint's charts open as charts whose numbers can be changed", async () => {
   await start();
   const chooser = shell().waitForEvent('filechooser');

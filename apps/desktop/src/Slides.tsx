@@ -27,6 +27,7 @@ import { countOnSlide, replaceInSlides } from './slides-find';
 import { onFindKey } from './ui/find-box';
 import { CHART_ORDER, chartTicks } from './ui/Chart';
 import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } from './slides-theme';
+import { SlideCrop, uncropped } from './SlideCrop';
 import './slides.css';
 import { saveToPdfs } from './save-pdf';
 import { toggleMark, wordRuns } from './slides-marks';
@@ -232,7 +233,7 @@ function EditBoxes({ boxes, picked, group, onPick, onToggle, editing, onEdit, co
     const moving = group.includes(i) ? group : [i];
     if (e.key in nudge) { e.preventDefault(); const [dx, dy] = nudge[e.key]!; commit(boxes.map((b, j) => (moving.includes(j) ? { ...b, x: b.x + dx, y: b.y + dy } : b)), `nudge:${moving.join(',')}`); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onPick(null); commit(boxes.filter((_, j) => !moving.includes(j))); return; }
-    if (e.key === 'Enter' && boxes[i]!.kind !== 'line' && boxes[i]!.kind !== 'chart') { e.preventDefault(); onEdit(i); return; }
+    if (e.key === 'Enter' && boxes[i]!.kind !== 'line' && boxes[i]!.kind !== 'chart' && boxes[i]!.kind !== 'video') { e.preventDefault(); onEdit(i); return; }
     if (e.key === 'Escape') { e.preventDefault(); onPick(null); (e.currentTarget as HTMLElement).blur(); }
   };
   return (
@@ -242,11 +243,12 @@ function EditBoxes({ boxes, picked, group, onPick, onToggle, editing, onEdit, co
       {boxes.map((_, i) => {
         const b = shown(i);
         const words = b.text ? `: ${b.text.split('\n')[0]}` : '';
+        if (editing === i && b.kind === 'picture' && b.src) return <CropBox key={i} box={b} link={b.src} onChange={(box, tag) => put(i, box, tag && `${tag}:${i}`)} onDone={() => onEdit(null)} />;
         return (
           <div key={i} className="slide-box" data-kind={b.kind} style={boxStyle(b)} role="button" tabIndex={0} aria-label={`${BOX_NAMES[b.kind]}${words}`} aria-pressed={group.includes(i)}
             data-picked={group.includes(i) || undefined} data-moving={drag?.i === i || drag?.with.includes(i) || undefined}
             onPointerDown={down(i, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(i)}
-            onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'picture') onEdit(i); }}>
+            onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'video') onEdit(i); }}>
             {editing === i && b.kind === 'table' && b.table ? (
               <SlideTable table={b.table} fill={b.fill} edit={{
                 onCell: (r, c) => onCell?.({ r, c }),
@@ -294,6 +296,12 @@ function markKeys(e: ReactKeyboardEvent<HTMLTextAreaElement>, put: (value: strin
   const r = toggleMark(el.value, el.selectionStart, el.selectionEnd, k === 'b' ? '**' : '*');
   put(r.value);
   requestAnimationFrame(() => el.setSelectionRange(r.start, r.end));
+}
+
+/** Cropping a picture box, once its picture is read. */
+function CropBox({ link, ...rest }: { box: Box; link: string; onChange: (box: Box, tag?: string) => void; onDone: () => void }) {
+  const src = usePicture(link);
+  return src ? <SlideCrop src={src} {...rest} /> : null;
 }
 
 /** A picture in a box of its own, whole inside it; read from the deck's files as the slide's own picture is. */
@@ -952,6 +960,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const [tablePasting, setTablePasting] = useState<number | null>(null);
   const [tableCell, setTableCell] = useState<{ r: number; c: number } | null>(null);
   const changeBox = (patch: Partial<Box>) => { if (pickedBox === null) return; setBoxes(current.boxes.map((b, j) => (j === pickedBox ? { ...b, ...patch } : b))); };
+  const changeBoxTo = (box: Box) => setBoxes(current.boxes.map((b, j) => (j === pickedBox ? box : b)));
   const orderBox = (by: 1 | -1) => {
     if (pickedBox === null) return;
     const to = pickedBox + by;
@@ -1224,6 +1233,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         { label: 'Loop', checked: !!b.loop, run: () => changeBox(b.loop ? { loop: undefined } : { loop: true }) },
         { label: 'Replace video…', separated: true, disabled: addingVideo, run: () => { videoFor.current = pickedBox; videoPicker.current?.click(); } },
       ];
+      if (b.kind === 'picture') return [
+        { label: 'Crop', keys: 'Enter', checked: editingBox === pickedBox, run: () => editBox(editingBox === pickedBox ? null : pickedBox) },
+        ...(b.crop ? [{ label: 'Show all of it', run: () => { editBox(null); changeBoxTo(uncropped(b)); } }] : []),
+      ];
       return b.kind === 'line' ? [{ label: 'Turn the other way', run: () => changeBox({ flip: !b.flip }) }] : [];
     };
     return {
@@ -1455,7 +1468,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}
               </ToolbarControls>
             )}
-            {b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'table' && b.kind !== 'video' && (
+            {b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'table' && b.kind !== 'video' && b.kind !== 'picture' && (
               <ToolbarControls label="Words" tab={boxTab(b.kind)}>
                 {barText('Smaller', 'Make the words smaller', () => changeBox({ size: Math.max(0.3, Math.round(((b.size ?? 1) / 1.25) * 100) / 100) }), { disabled: (b.size ?? 1) <= 0.3 })}
                 {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}

@@ -26,7 +26,8 @@ Presentations, played as Keynote plays them.
 - **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**. Tables and
   charts stay tables and charts both ways, so their numbers can still be changed.
 - **Pictures:** add one with **Picture** in the bar, or paste or drop it on the slide. It sits beside the words, or
-  fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
+  fills a slide that has none, and is kept in a `<deck> files` folder beside the deck. A second one is a box you can
+  move, size and **Crop** (double-click it); **Show all of it** takes the crop off, and the file never changes.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
   a slide to leave it out of Play. A skipped slide stays in the navigator as a short, dimmed bar with its title and a crossed-out eye.
 - **Keys:** ↑ ↓ pick a slide, Alt+↑ ↓ moves it, Ctrl+D duplicates, Delete removes, and Ctrl+Enter plays from the
