@@ -182,7 +182,7 @@ export function useCalendar() {
     setSyncing(true);
     try { await api.sync(id); await refresh(); } finally { setSyncing(false); }
   }, [api, refresh]);
-  const accept = useCallback(async (id: string) => settle(await api?.accept(id)), [api, settle]);
+  const accept = useCallback(async (id: string, edited?: Pick<CalendarDraft, 'title' | 'start' | 'end' | 'location'>) => settle(await api?.accept(id, edited)), [api, settle]);
   const decline = useCallback(async (id: string) => {
     setSuggestions((cur) => cur.filter((s) => s.id !== id));
     return settle(await api?.decline(id));

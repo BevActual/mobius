@@ -12,7 +12,7 @@ const PARAMS: readonly { key: 'quantize' | 'timing' | 'random' | 'velocity'; nam
 
 /**
  * Music's Groove Pool (Live 12 manual, 14.1), in the left dock with the Browser as Live keeps it: the song's grooves with
- * their parameters, added from the library or extracted from a clip (its menu's Extract Groove), and Global Amount
+ * their parameters, added from the library or extracted from a clip (its menu's Extract groove), and Global Amount
  * over all of them. A groove no clip plays with is dimmed, as Live's Inactive grooves are.
  */
 export function StudioGrooves({ song, setSong }: {
@@ -33,7 +33,7 @@ export function StudioGrooves({ song, setSong }: {
           onChange={(v) => setSong((s) => { const a = Math.round(v) / 100; if (a === 1) delete s.grooveAmount; else s.grooveAmount = a; }, 'groove-amount')} />
       </div>
       {pool.length === 0 ? (
-        <p className="studio-grooves-empty">No grooves yet. Add one from the library, or choose Extract Groove on a clip to take its timing and accents.</p>
+        <p className="studio-grooves-empty">No grooves yet. Add one from the library, or choose Extract groove on a clip to take its timing and accents.</p>
       ) : (
         <ul className="studio-grooves-list" aria-label="Grooves">
           {pool.map((g) => {

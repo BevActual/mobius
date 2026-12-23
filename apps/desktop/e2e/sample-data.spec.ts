@@ -15,16 +15,16 @@ const APPS: Array<[string, string, string, string]> = [
   ['Cards', 'cards', 'Spanish basics', 'Show answer'],
   ['Type', 'type', 'Harbour Sans', 'Glyphs 13'],
   ['Notebook', 'notebook', 'Spending by month', 'What stands out'],
-  ['Publish', 'publish', 'Riverside news', 'This publication'],
-  ['Board', 'board', 'Offsite retro', 'Lisbon offsite: retro'],
+  ['Page layout', 'publish', 'Riverside news', 'This publication'],
+  ['Whiteboard', 'board', 'Offsite retro', 'Lisbon offsite: retro'],
   ['Rooms', 'rooms', 'Garden flat', '5 rooms'],
   ['Motion', 'motion', 'Launch sting', 'Accent bar'],
-  ['Scene', 'scene', 'Product shot', 'Key light'],
+  ['3D', 'scene', 'Product shot', 'Key light'],
   ['PDF', 'pdf', 'Flat lease', 'Page 1 of 2'],
 ];
 
 /** Kept in a bigger app's list, under its icon. */
-const IN: Record<string, string> = { cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', notebook: 'code' };
+const IN: Record<string, string> = { cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', notebook: 'code', type: 'design', motion: 'video' };
 
 let fixture: Fixture;
 let model: ModelFixture;

@@ -99,9 +99,6 @@ export const pitchClassName = (n: number) => PITCH_CLASSES[((n % 12) + 12) % 12]
 /** A scale as a base (0 C to 11 B) and steps from it. */
 export interface KeyScale { base: number; notes: number[] }
 
-/** The MIDI effects that can follow the song's key. */
-export const FOLLOWS_KEY: readonly MidiEffectKind[] = ['pitch', 'random', 'scale'];
-
 /**
  * Puts every effect that follows the key in `key`: a Scale takes its base and scale, and a Pitch or Random its scale
  * to step through. An effect that doesn't follow has no `scale`. Says whether anything changed.

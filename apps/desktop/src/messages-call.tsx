@@ -205,7 +205,7 @@ export function CallElsewhere({ call, onOpen }: { call: CallState; onOpen: () =>
       <span>In a call in {call.name}</span>
       {call.status === 'in' && <Ticker since={call.since} />}
       <span className="messages-call-spacer" />
-      <button type="button" className="review-btn" onClick={onOpen}>Go to Call</button>
+      <button type="button" className="review-btn" onClick={onOpen}>Go to call</button>
       <button type="button" className="review-btn" onClick={() => void leaveCall()}>Leave</button>
     </div>
   );

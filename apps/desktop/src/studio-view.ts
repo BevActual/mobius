@@ -326,8 +326,6 @@ export function eqFromBand(i: number, band: EqBand): Partial<EqEffect> {
   return { high: c('high', band.gain), highFreq: c('highFreq', band.freq) };
 }
 
-/** Steps in a bar of 4/4: sixteenth notes, four to a beat. */
-export const STEPS_PER_BAR = BEATS_PER_BAR * 4;
 /** Steps in a bar of `perBar` beats: a sixteenth each, so 12 in 3/4 and 14 in 7/8. */
 export const stepsPerBar = (perBar = BEATS_PER_BAR): number => Math.round(perBar * 4);
 const sameBeat = (a: number, b: number) => Math.abs(a - b) < 1e-6;
@@ -473,7 +471,6 @@ export function spellIn(pitch: number, key: string): string {
  * the octave's C, or null for a key that plays nothing.
  */
 const KEY_SEMITONES: Record<string, number> = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16 };
-export const KEYBOARD_KEYS = Object.keys(KEY_SEMITONES);
 export function keyboardPitch(key: string, octave: number): number | null {
   const semi = KEY_SEMITONES[key.toLowerCase()];
   if (semi === undefined) return null;

@@ -23,6 +23,8 @@ const pages: Record<string, string> = {
   '/find': '<!doctype html><title>Find page</title><body><p>apple one</p><p>Apple two</p><p>banana</p><p>apple three</p>',
   '/form': '<!doctype html><title>Form page</title><body><h1 id="out">idle</h1><form onsubmit="event.preventDefault();document.getElementById(\'out\').textContent=\'searched:\'+document.getElementById(\'q\').value"><label for="q">Search</label><input id="q" name="q"><label for="pw">Password</label><input id="pw" type="password"><button type="submit">Go</button></form><a href="#" onclick="document.getElementById(\'out\').textContent=\'clicked-more\';return false">More details</a><a href="#">More news</a><button id="b" onclick="document.getElementById(\'out\').textContent=\'pressed\'">Press me</button>',
   '/sign-in': '<!doctype html><title>Sign in page</title><body><form onsubmit="event.preventDefault()"><label for="u">Email</label><input id="u" type="email" autocomplete="username"><label for="p">Password</label><input id="p" type="password"><button type="submit">Sign in</button></form>',
+  // A site that has emailed a sign-in code and waits for it.
+  '/code': '<!doctype html><title>Check your email</title><body><form onsubmit="event.preventDefault();document.title=\'sent\'"><label for="c">Enter the code we emailed you</label><input id="c" name="otp" autocomplete="one-time-code"><button type="submit">Continue</button></form>',
   '/icon': '<!doctype html><title>Icon page</title><link rel="icon" href="/fav.png"><body>icon',
   '/second': '<!doctype html><title>Second page</title><body>second',
   // A link to the same fixture under another name, so another site to the browser.
@@ -171,7 +173,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }
@@ -538,6 +540,11 @@ export const clipboardText = (app: AppHandle): Promise<string> => testHook<strin
 /** The launcher's own window, opened (or put away) as its key does over another program. */
 export const toggleLauncherWindow = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcher']);
+};
+
+/** Lets go of the launcher's hidden window, as happens when it has gone unused for a while. */
+export const letLauncherGo = async (app: AppHandle): Promise<void> => {
+  await testHook(app, 'probe', ['launcherUnused']);
 };
 
 /** Mobius's windows by name: which are on the screen, and which is the one in front. */

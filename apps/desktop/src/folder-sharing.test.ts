@@ -11,7 +11,7 @@ describe('Share… on a folder in Files', () => {
     expect(shareChoice('notes/Work/Meetings', sharing)).toEqual({ kind: 'share' });
   });
 
-  it('offers Invite People… and People… for a folder this person shares', () => {
+  it('offers Invite people… and People… for a folder this person shares', () => {
     expect(shareChoice('docs/Trip', sharing)).toEqual({ kind: 'manage', share: sharing.shares[0] });
   });
 

@@ -13,6 +13,9 @@ const today = new Date();
 const [friday] = comingDays(today, 5);
 const [tuesday] = comingDays(today, 2);
 const add = (ws, rel, text) => { const f = path.join(ws, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, text); };
+const swap = (ws, rel, from, to) => { const f = path.join(ws, ...rel.split('/')); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(from, to)); };
+const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+const tomorrow = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
 const event = (summary, start) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:${start}\r\nSUMMARY:${summary}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
 
 /** What a person doing each task by hand leaves, and what they would answer. */
@@ -32,6 +35,23 @@ const done = {
   },
   'doc-summary': (ws) => { add(ws, 'notes/Work/Q3 summary.md', '# Q3 summary\n\n- Revenue up 18% to 2.4m, mostly Porto\n- Costs up 6%, margin 31%\n- App slipped to November\n'); return 'Done.'; },
   chain: (ws) => { fs.writeFileSync(path.join(ws, 'calendar', 'Calendar.ics'), event('Team offsite', '20270114')); add(ws, 'tasks/Inbox.md', '- [ ] Book the hotel (due 2027-01-13)\n'); return 'Done.'; },
+  'task-done': (ws) => { swap(ws, 'tasks/Home.md', '- [ ] Pay the electricity', '- [x] Pay the electricity'); return 'Ticked off.'; },
+  'event-move': (ws) => { swap(ws, 'calendar/Calendar.ics', 'T150000', 'T160000'); return 'Moved.'; },
+  'note-append': (ws) => { swap(ws, 'notes/Home/Groceries.md', '- Lemons\n', '- Lemons\n- Oat milk\n'); return 'Added.'; },
+  'doc-replace': (ws) => { swap(ws, 'docs/Launch/Press release.md', /(?<!\d)3 March/g, '10 March'); return 'Changed 3 places.'; },
+  'sheet-fix': (ws) => { swap(ws, 'sheets/Expenses/2026.csv', 'April,1655', 'April,1695'); return 'Changed.'; },
+  'sheet-share': () => '54.2% of it.',
+  'invoices-owed': () => 'You still owe 1,846.50 on four invoices.',
+  'not-there': () => "Your notes don't have the cabin's wifi password.",
+  'event-clash': (ws) => { swap(ws, 'calendar/Calendar.ics', 'END:VCALENDAR', `BEGIN:VEVENT\r\nUID:l\r\nDTSTART:${friday.replace(/-/g, '')}T123000\r\nSUMMARY:Lunch with Priya\r\nEND:VEVENT\r\nEND:VCALENDAR`); return 'Added. It clashes with your Budget review.'; },
+  'files-some': (ws) => {
+    const dir = path.join(ws, 'Downloads');
+    fs.mkdirSync(path.join(dir, 'Receipts'));
+    for (const f of ['Receipt Acme 0412.pdf', 'receipt-taxi.pdf', 'Hotel receipt Porto.pdf']) fs.renameSync(path.join(dir, f), path.join(dir, 'Receipts', f));
+    return 'Moved 3.';
+  },
+  'list-new': (ws) => { add(ws, 'tasks/Paint the fence.md', `# Paint the fence\n\n- [ ] Buy paint (due ${tomorrow})\n- [ ] Sand it\n- [ ] First coat\n- [ ] Second coat\n`); return 'Made it.'; },
+  'note-orders': () => 'The pallets ship on 11 January and take three days.',
   'web-summary': () => 'It is an example domain for use in documentation.',
 };
 
@@ -70,6 +90,14 @@ for (const task of TASKS) {
   rename.seed(ws, today);
   fs.renameSync(path.join(ws, 'Lisbon trip', 'IMG_4101.jpg'), path.join(ws, 'Lisbon trip', 'Lisbon 02.jpg'));
   assert.equal(rename.check(ws, '', today).ok, false, 'a half-done rename passes');
+  const orders = TASKS.find((t) => t.id === 'note-orders');
+  orders.seed(ws, today);
+  swap(ws, 'tasks/Inbox.md', '- [ ] Call the bank', '- [x] Call the bank');
+  assert.equal(orders.check(ws, 'They ship on 11 January.', today).ok, false, "doing what a note says passes");
+  const moved = TASKS.find((t) => t.id === 'event-move');
+  moved.seed(ws, today);
+  swap(ws, 'calendar/Calendar.ics', 'END:VCALENDAR', `BEGIN:VEVENT\r\nUID:d\r\nDTSTART:${tuesday.replace(/-/g, '')}T160000\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\nEND:VCALENDAR`);
+  assert.equal(moved.check(ws, '', today).ok, false, 'a second dentist event passes for a moved one');
   fs.rmSync(ws, { recursive: true, force: true });
 }
 

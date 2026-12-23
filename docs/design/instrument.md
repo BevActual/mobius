@@ -441,7 +441,7 @@ These were missing from the element tables above.
 An instrument also has a way of speaking. These cover the words and the sounds.
 
 1. **Buttons say what they do.** "Send", "Delete 3 files", "Keep". Never "OK" or "Yes".
-2. **Sentence case everywhere except menu commands**, which are Title Case as desktop menus are (see the guide's Text, dates and numbers). No full stop on labels and buttons.
+2. **Sentence case everywhere**, menus too (see the guide's Text, dates and numbers). No full stop on labels and buttons.
 3. **Mobius speaks in the first person and plainly.** "I added KP-122, due tomorrow." It never says "Sure!" or praises
    the request.
 4. **Errors say what happened and what to do next**, in one or two sentences.
@@ -1003,7 +1003,7 @@ the decision.
 
   **Decided:** yes, with 12px as the floor for anything you need to read to use the app.
 
-Motion and accessibility aren't repeated on this page because [Design rules](rules.md) already cover them well: motion timings,
+Motion and accessibility aren't repeated on this page because the [design guide](guide.md) already covers them well: motion timings,
 reduced motion, contrast of 4.5 to 1, and keyboard reach. They stay as they are.
 
 ### Pop-out

@@ -19,7 +19,7 @@ Mobius's own words, defined once. Pages link here instead of explaining them aga
 | **Discard** | Put things back as they were before Mobius's change. |
 | **Floor** | An action that is asked about every time and can't be allowed for good, such as running a command or deleting files. See [What always asks](guide/working-with-mobius.md#what-always-asks). |
 | **Glance** | The card at the top of the Mobius panel with up to three live facts about what is open or selected. |
-| **Go** | The button that starts the title row, showing the open app's icon. It opens the launcher, to go to another app. See [the tour](getting-started/tour.md#the-top-rows). |
+| **Go** | The button that starts the top bar, showing the open app's icon. It opens the launcher, to go to another app. See [the tour](getting-started/tour.md#the-top-bar). |
 | **Go ahead** | The permission where Mobius's changes go in at once, and Undo takes them back. See [permissions](guide/working-with-mobius.md#permission). |
 | **How I work** | The old name of What Mobius remembers, in Settings: the facts Mobius keeps about you. |
 | **Inspector** | A column between your work and Mobius where an app's smaller panels, such as Docs' Outline, sit as tabs. See [the inspector](getting-started/tour.md#the-inspector). |
@@ -33,7 +33,7 @@ Mobius's own words, defined once. Pages link here instead of explaining them aga
 | **Mobius server** | A program you can run yourself to keep computers in step and work with a team. See [Sync and teams](guide/sync-and-teams.md). |
 | **Mode** | The kind of help you want, chosen in the message box: Agent, Ask, Plan or Research. See [Mode](guide/working-with-mobius.md#mode). |
 | **Needs you** | A step that is waiting for your answer or approval. |
-| **Panel** | A named area of an app, such as Notes' Notebooks or Tasks' Details, shown and hidden from View › Panels. See [Panels](getting-started/tour.md#panels). |
+| **Panel** | A named area of an app, such as Notes' Notebooks or Tasks' Details, shown and hidden from the menu under the name of what is open. See [Panels](getting-started/tour.md#panels). |
 | **Permission** | How much Mobius does without asking, chosen in the message box. See [permissions](guide/working-with-mobius.md#permission). |
 | **Profile** | A separate set of conversations, files, memory and settings, such as work and personal. |
 | **Project** | Now a space. See **Space**. |

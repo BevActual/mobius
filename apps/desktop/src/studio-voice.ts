@@ -1,5 +1,5 @@
 /**
- * Change Voice (docs/design/voice-designer.md, "Where it shows"): an audio clip's take sung again in the voice of
+ * Change voice (docs/design/voice-designer.md, "Where it shows"): an audio clip's take sung again in the voice of
  * another stretch of sound, by SoulX-Singer on this computer (crates/mobius-host/src/change_voice.rs). The new take
  * goes on a new audio track under the source, the source clip muted, as Separate Stems does. Works best on a voice on
  * its own, such as a Vocals stem.

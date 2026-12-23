@@ -17,9 +17,6 @@ export type Constraint =
   | { kind: 'fix'; point: number; at: Pt };
 export type ConstraintKind = Constraint['kind'];
 
-export const CONSTRAINT_NAMES: Record<ConstraintKind, string> = {
-  length: 'Length', radius: 'Radius', tangent: 'Smooth', horizontal: 'Horizontal', vertical: 'Vertical', equal: 'Equal', parallel: 'Parallel', perpendicular: 'At right angles', fix: 'Fixed',
-};
 /** The mark drawn on an edge or point for each rule. */
 export const CONSTRAINT_MARKS: Record<Exclude<ConstraintKind, 'length' | 'radius'>, string> = {
   tangent: '◠', horizontal: 'H', vertical: 'V', equal: '=', parallel: '∥', perpendicular: '⊥', fix: '⚓',

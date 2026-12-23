@@ -46,7 +46,7 @@ export function insertSceneSettings(song: Song, row: number): void {
 export const sceneSettingsWords = (set: SceneSettings | null): string => (set ? [set.tempo !== undefined ? `${set.tempo} BPM` : '', set.signature ? `${set.signature[0]}/${set.signature[1]}` : '', set.follow ? `then ${set.follow.a === 'jump' ? `scene ${(set.follow.jump ?? 0) + 1}` : (SCENE_FOLLOW_NAMES[set.follow.a] ?? '').toLowerCase()}` : ''].filter(Boolean).join(', ') : '');
 
 /** The scene follow actions a scene's chooser offers (Jump is chosen by naming the scene). */
-export const SCENE_FOLLOW_NAMES: Partial<Record<FollowAction, string>> = { none: 'No Action', next: 'Next Scene', previous: 'Previous Scene', first: 'First Scene', last: 'Last Scene', any: 'Any Scene', other: 'Another Scene', again: 'Play Again', stop: 'Stop All' };
+export const SCENE_FOLLOW_NAMES: Partial<Record<FollowAction, string>> = { none: 'No action', next: 'Next scene', previous: 'Previous scene', first: 'First scene', last: 'Last scene', any: 'Any scene', other: 'Another scene', again: 'Play again', stop: 'Stop all' };
 
 /**
  * Where a scene's follow action goes once it fires (16.7, with the song's scenes as the group): a scene to launch,

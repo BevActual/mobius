@@ -1058,6 +1058,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
           {reader}
         </div>}
         <SignInButton active={active} onMenu={onSuggesting} say={setNotice} />
+        <CodeButton active={active} say={setNotice} />
         <ExtensionButtons active={active} onMenu={onSuggesting} />
         {/* Selected text… is in ⋯ (the Browser menu); its menu drops from the end of the address. */}
         <div className="selection-menu-wrap">
@@ -1239,6 +1240,60 @@ function SignInButton({ active, onMenu, say }: { active: BrowserChromeProps['act
         <ContextMenu x={menu.x} y={menu.y} label="Sign in as" onClose={closeMenu} items={entries.map((e) => ({ label: e.username ? `${e.username} (${e.title})` : e.title, run: () => fill(e.id) }))} />,
         document.body,
       )}
+    </div>
+  );
+}
+
+/** How often a page is asked whether it wants a code, in ms, and for how long after it opened, or last wanted one. */
+const CODE_LOOK = 4000;
+const CODE_FOR = 3 * 60_000;
+
+/**
+ * A sign-in code that came by email, while the page that asks for it is showing: "Fill 482 913". Only a page of the site
+ * that sent it is offered it, over https and never on a tab Mobius is using (the host decides, code_fill.rs). A click
+ * puts it in the page; the person presses Continue there.
+ */
+function CodeButton({ active, say }: { active: BrowserChromeProps['active']; say: (notice: string) => void }) {
+  const api = window.mobius.mail;
+  const [code, setCode] = useState<{ id: string; code: string; from: string } | null>(null);
+  const tab = active?.id;
+  const url = active?.url;
+  useEffect(() => {
+    setCode(null);
+    if (!api?.codeFor || !tab || !url || !/^https?:/.test(url)) return undefined;
+    let live = true, asking = false, until = Date.now() + CODE_FOR;
+    const ask = async () => {
+      if (asking || document.hidden) return;
+      asking = true;
+      const got = await api.codeFor!(tab).catch(() => null);
+      asking = false;
+      if (!live || !got) return;
+      // One that is waiting stays the same object, so the button does not come in again.
+      setCode((was) => (got.code ? (was?.id === got.code.id ? was : got.code) : null));
+    };
+    const again = () => { until = Date.now() + CODE_FOR; void ask(); };
+    void ask();
+    const timer = window.setInterval(() => { if (Date.now() < until) void ask(); }, CODE_LOOK);
+    window.addEventListener('focus', again);
+    const off = api.onChanged(() => void ask());
+    return () => { live = false; window.clearInterval(timer); window.removeEventListener('focus', again); off(); };
+  }, [api, tab, url]);
+  if (!api?.fillCode || !tab || !code) return null;
+  const shown = /^\d{6}$/.test(code.code) ? `${code.code.slice(0, 3)} ${code.code.slice(3)}` : code.code;
+  const fill = () => {
+    void api.fillCode!(tab, code.id).then((r) => {
+      if ('message' in r) { say(r.message); return; }
+      setCode(null);
+      say('Code filled. Continue on the page.');
+    }).catch(() => say('That could not be filled'));
+  };
+  return (
+    <div className="cap-group browser-code" role="group" aria-label="Code from your mail">
+      <button type="button" className="strip-btn" title={`From ${code.from}, just now in Mail`} onClick={fill}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="m3.5 6.5 6.5 5 6.5-5" /></svg>
+        <span>Fill {shown}</span>
+      </button>
+      <span className="sr-only" role="status">A code from {code.from} is ready to fill.</span>
     </div>
   );
 }

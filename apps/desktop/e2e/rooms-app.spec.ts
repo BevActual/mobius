@@ -133,7 +133,7 @@ test('a home is walls on a plan: draw a wall across a room to split it, put a do
   await shot('03-3d.png');
 });
 
-test('a home is saved as a plan, a picture and glTF, and opens in Scene to furnish', async () => {
+test('a home is saved as a plan, a picture and glTF, and opens in 3D to furnish', async () => {
   await start();
   const files = path.join(folder(), 'Flat files');
   await make('Save the plan (SVG)');
@@ -150,10 +150,10 @@ test('a home is saved as a plan, a picture and glTF, and opens in Scene to furni
   expect(fs.readFileSync(path.join(files, 'Flat.glb')).subarray(0, 4).toString()).toBe('glTF');
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Flat.glb' })).toBeVisible();
 
-  await make('Open in Scene');
+  await make('Open in 3D');
   const scene = path.join(userData, 'workspace', 'scene', 'Homes', 'Flat.json');
   await expect.poll(() => fs.existsSync(scene)).toBe(true);
-  await expect(shell().getByRole('region', { name: 'Scene: Flat' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: '3D: Flat' })).toBeVisible();
   const names = (JSON.parse(fs.readFileSync(scene, 'utf8')) as { objects: { name: string }[] }).objects.map((o) => o.name);
   expect(names).toEqual(expect.arrayContaining(['Living room floor', 'Wall w1', 'Door o1', 'Window o2', 'Sun', 'Camera']));
   await shot('04-scene.png');

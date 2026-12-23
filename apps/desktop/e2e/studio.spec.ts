@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { barTools, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 const SONG = { version: 1, tempo: 112, key: 'A minor', bars: 4, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, notes: [{ pitch: 57, start: 0, length: 4, velocity: 0.7 }, { pitch: 60, start: 0, length: 4, velocity: 0.7 }] }] };
@@ -696,14 +696,14 @@ test('an instrument stack: chains with their own instruments and key zones, kept
   await expect.poll(() => stack()).toBeUndefined();
 });
 
-test('a compressor keyed by another track: Audio From, Gain and Dry/Wet, kept in the song', async () => {
+test('a compressor keyed by another track: Audio from, Gain and Dry/Wet, kept in the song', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
   const device = await openDevice('Keys');
   await device.getByRole('button', { name: 'Add effect' }).click();
   await shell().getByRole('menuitem', { name: 'Compressor', exact: true }).click();
   const side = device.getByRole('region', { name: 'Compressor sidechain' });
-  await side.getByRole('combobox', { name: 'Audio From' }).click();
+  await side.getByRole('combobox', { name: 'Audio from' }).click();
   await shell().getByRole('option', { name: 'Bass', exact: true }).click();
   const keyed = () => (saved().tracks[0] as { fx?: { sidechain?: { track: string; gain?: number; mix?: number } }[] }).fx?.[0]?.sidechain;
   await expect.poll(keyed).toEqual({ track: 't2' });
@@ -714,7 +714,7 @@ test('a compressor keyed by another track: Audio From, Gain and Dry/Wet, kept in
   await expect.poll(() => keyed()?.gain).toBeGreaterThan(0);
   await expect.poll(() => keyed()?.mix).toBeLessThan(1);
   // None takes the sidechain off.
-  await side.getByRole('combobox', { name: 'Audio From' }).click();
+  await side.getByRole('combobox', { name: 'Audio from' }).click();
   await shell().getByRole('option', { name: 'None', exact: true }).click();
   await expect.poll(keyed).toBeUndefined();
 });
@@ -1200,7 +1200,7 @@ test('a pad plays a Drum Synth in place of its kit drum, and pads in a choke gro
   await expect.poll(() => pads()['45']?.synth).toBeUndefined();
 });
 
-test('Follow Actions play the next clip once one has played, as set in the Clip bar (Live 12, 16.7)', async () => {
+test('Follow actions play the next clip once one has played, as set in the Clip bar (Live 12, 16.7)', async () => {
   await start();
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
@@ -1210,9 +1210,9 @@ test('Follow Actions play the next clip once one has played, as set in the Clip 
   const slots = () => (saved().tracks[0] as { slots?: Slot[] }).slots;
   await expect.poll(() => slots()?.length).toBe(2);
   // On: Next at the clip's end, as Live starts them.
-  await shell().getByRole('button', { name: 'Follow Actions' }).click();
+  await shell().getByRole('button', { name: 'Follow actions' }).click();
   await expect.poll(() => slots()?.[0]?.follow).toEqual({ a: 'next', b: 'none', chance: 1 });
-  const follow = shell().getByRole('group', { name: 'Follow Actions' });
+  const follow = shell().getByRole('group', { name: 'Follow actions' });
   await follow.getByRole('combobox', { name: 'After' }).click();
   await shell().getByRole('option', { name: '1 beat', exact: true }).click();
   await expect.poll(() => slots()?.[0]?.follow?.time).toBe(1);
@@ -1228,7 +1228,7 @@ test('Follow Actions play the next clip once one has played, as set in the Clip 
   await shell().getByRole('button', { name: 'Stop', exact: true }).click();
   // Off again: the clip goes round as before.
   await grid.getByRole('button', { name: /^Keys 1, 1 bar/ }).click();
-  await shell().getByRole('button', { name: 'Follow Actions' }).click();
+  await shell().getByRole('button', { name: 'Follow actions' }).click();
   await expect.poll(() => slots()?.[0]?.follow).toBeUndefined();
 });
 
@@ -1271,9 +1271,9 @@ test('a clip plays with a groove from the Groove Pool, commits it into its notes
   await expect.poll(() => now().tracks[0]!.slots?.[0]?.groove).toBeUndefined();
   expect(now().tracks[0]!.slots?.[0]?.notes.map((n) => n.start)).toEqual([0, 0.6]);
   await expect(pool.getByRole('listitem', { name: 'Swing 8ths 66' })).toContainText('Not used');
-  // Extract Groove takes the clip's timing as a groove of its own.
+  // Extract groove takes the clip's timing as a groove of its own.
   await grid.getByRole('button', { name: /^Keys 1, 1 bar/ }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Keys 1' }).getByRole('menuitem', { name: 'Extract Groove' }).click();
+  await shell().getByRole('menu', { name: 'Keys 1' }).getByRole('menuitem', { name: 'Extract groove' }).click();
   await expect.poll(() => now().grooves?.map((g) => g.name)).toEqual(['Swing 8ths 66', 'Keys 1 Groove']);
   await pool.getByRole('button', { name: 'Remove Swing 8ths 66' }).click();
   await expect.poll(() => now().grooves?.map((g) => g.name)).toEqual(['Keys 1 Groove']);
@@ -1326,7 +1326,7 @@ test('a scene follow action launches the next scene once the scene has played it
   await grid.getByRole('button', { name: 'Scene settings' }).click();
   const scene1 = grid.getByRole('group', { name: 'Scene 1 settings' });
   await scene1.getByRole('combobox', { name: 'Then' }).click();
-  await shell().getByRole('option', { name: 'Next Scene' }).click();
+  await shell().getByRole('option', { name: 'Next scene' }).click();
   await expect.poll(() => now().sceneSettings?.[0]?.follow).toMatchObject({ a: 'next', time: 16 });
   await scene1.getByRole('combobox', { name: 'Follow after' }).click();
   await shell().getByRole('option', { name: '1 bar', exact: true }).click();
@@ -1338,12 +1338,12 @@ test('a scene follow action launches the next scene once the scene has played it
   await expect(grid.getByRole('button', { name: 'Launch Keys 1, scene 1' })).toHaveAttribute('aria-pressed', 'false');
   await grid.getByRole('button', { name: 'Stop all' }).click();
   await shell().getByRole('button', { name: 'Stop', exact: true }).click();
-  // Jump names a scene; No Action takes it off.
+  // Jump names a scene; No action takes it off.
   await scene1.getByRole('combobox', { name: 'Then' }).click();
   await shell().getByRole('option', { name: 'Scene 2' }).click();
   await expect.poll(() => now().sceneSettings?.[0]?.follow).toMatchObject({ a: 'jump', jump: 1, time: 4 });
   await scene1.getByRole('combobox', { name: 'Then' }).click();
-  await shell().getByRole('option', { name: 'No Action' }).click();
+  await shell().getByRole('option', { name: 'No action' }).click();
   await expect.poll(() => now().sceneSettings).toBeUndefined();
 });
 
@@ -1380,7 +1380,7 @@ test('the Session view has clips to launch in scenes, each with its own notes, k
   await expect(tracks()).toBeVisible();
 });
 
-test('time commands on the bars looped: Duplicate Time plays them twice, Delete Time takes them out, Insert Silence makes room', async () => {
+test('time commands on the bars looped: Duplicate time plays them twice, Delete time takes them out, Insert silence makes room', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
@@ -1398,7 +1398,7 @@ test('time commands on the bars looped: Duplicate Time plays them twice, Delete 
   await shell().mouse.up();
   await expect(ruler.getByRole('img', { name: 'Loop: bars 2 to 3' })).toBeVisible();
   await ruler.click({ button: 'right', position: { x: bar * 0.5, y: 16 } });
-  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Duplicate Time' }).click();
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Duplicate time' }).click();
   await expect.poll(() => saved().bars).toBe(6);
   expect(heard()).toEqual([0, 4, 8, 12, 16, 20]);
   // The loop moves on to the copy, and the keys take it out again.
@@ -1418,7 +1418,7 @@ test('time commands on the bars looped: Duplicate Time plays them twice, Delete 
   expect(heard()).toEqual([0, 12, 16, 20]);
 });
 
-test('Cut Time takes the bars looped out, and Paste Time puts them in at the playhead\'s bar', async () => {
+test('Cut time takes the bars looped out, and Paste time puts them in at the playhead\'s bar', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
@@ -1442,10 +1442,10 @@ test('Cut Time takes the bars looped out, and Paste Time puts them in at the pla
   await shell().keyboard.press('ArrowRight');
   await expect(shell().getByRole('status', { name: 'Position' })).toHaveText('2 . 1 . 1');
   await ruler.click({ button: 'right', position: { x: bar * 0.5, y: 16 } });
-  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Paste Time (2 bars) at Bar 2' }).click();
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Paste time (2 bars) at Bar 2' }).click();
   await expect.poll(() => saved().bars).toBe(4);
   expect(heard()).toEqual([0, 4, 8, 12]);
-  // The pasted bars are picked, ready to copy: Copy Time leaves the song as it is, and pasting again plays them a
+  // The pasted bars are picked, ready to copy: Copy time leaves the song as it is, and pasting again plays them a
   // third time.
   await ruler.focus();
   await shell().keyboard.press('Control+Shift+c');
@@ -1470,7 +1470,7 @@ test('clips go between Session and Arrange: dragged or copied either way, and lo
   await shell().mouse.up();
   await expect(ruler.getByRole('img', { name: 'Loop: bars 2 to 3' })).toBeVisible();
   await ruler.click({ button: 'right', position: { x: bar * 0.5, y: 16 } });
-  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Consolidate Loop to New Scene' }).click();
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Consolidate loop to new scene' }).click();
   await expect.poll(() => (saved().tracks[1] as { slots?: Slot[] }).slots?.[0]?.notes).toEqual([0, 4].map((start) => ({ pitch: 45, start, length: 1.5, velocity: 0.9 })));
   expect((saved().tracks[1] as { slots?: Slot[] }).slots?.[0]).toMatchObject({ name: 'Bass', bars: 2 });
   // Keys plays nothing there, so its slot in the scene stays empty.
@@ -1487,7 +1487,7 @@ test('clips go between Session and Arrange: dragged or copied either way, and lo
   expect(slots(1)).toEqual(['Bass']);
   // Its menu copies it to Arrange at the playhead's bar, as a looped clip that replaces what it covers.
   await grid.getByRole('button', { name: 'Bass, 2 bars' }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Bass' }).getByRole('menuitem', { name: 'Copy to Arrange at Bar 1' }).click();
+  await shell().getByRole('menu', { name: 'Bass' }).getByRole('menuitem', { name: 'Copy to Arrange at bar 1' }).click();
   await expect.poll(() => saved().tracks[1]!.clips.map((c) => [c.start, c.length, c.name ?? ''])).toEqual([[0, 8, 'Bass'], [8, 8, '']]);
   // Dragged over Arrange's name, the view opens to drop it on a track there.
   const drag = await shell().evaluateHandle(() => new DataTransfer());
@@ -1558,13 +1558,13 @@ test('an audio track records its input into Session slots once armed there, neve
     return `nothing (slot 2: ${JSON.stringify(slot ?? null)})`;
   };
   await expect.poll(outcome, { timeout: 8000 }).toMatch(/^(recording|note: .+)$/);
-  if ((await outcome()) === 'recording') await shell().getByRole('button', { name: 'Session Record' }).click();
+  if ((await outcome()) === 'recording') await shell().getByRole('button', { name: 'Session record' }).click();
   // Disarmed, the buttons go.
   await arm.click();
   await expect(grid.getByRole('button', { name: /^Record into Vox/ })).toHaveCount(0);
 });
 
-test('Recording into Session slots: a Clip Record button, its Launch button loops the take, and Session Record overdubs (Live 12, 19.3.2 and 19.3.3)', async () => {
+test('Recording into Session slots: a Clip Record button, its Launch button loops the take, and Session record overdubs (Live 12, 19.3.2 and 19.3.3)', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
@@ -1579,7 +1579,7 @@ test('Recording into Session slots: a Clip Record button, its Launch button loop
   const launch = grid.getByRole('button', { name: 'Launch Keys, scene 2' });
   await expect(launch).toHaveAttribute('aria-pressed', 'true', { timeout: 6000 });
   await expect(grid.locator('.studio-slot[data-recording]')).toHaveCount(1);
-  await expect(shell().getByRole('button', { name: 'Session Record' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shell().getByRole('button', { name: 'Session record' })).toHaveAttribute('aria-pressed', 'true');
   await shell().waitForTimeout(300);
   await shell().keyboard.down('a');
   await shell().waitForTimeout(250);
@@ -1590,8 +1590,8 @@ test('Recording into Session slots: a Clip Record button, its Launch button loop
   await expect.poll(() => slots()[1]?.bars).toBe(1);
   expect(slots()[1]!.notes.map((n) => n.pitch)).toEqual([60]);
   await expect(launch).toHaveAttribute('aria-pressed', 'true');
-  // Session Record on the playing clip overdubs it: a note played goes into the loop; pressed again, back to playback.
-  const sessionRec = shell().getByRole('button', { name: 'Session Record' });
+  // Session record on the playing clip overdubs it: a note played goes into the loop; pressed again, back to playback.
+  const sessionRec = shell().getByRole('button', { name: 'Session record' });
   await sessionRec.click();
   await expect(sessionRec).toHaveAttribute('aria-pressed', 'true');
   await shell().keyboard.down('h');
@@ -1660,10 +1660,10 @@ test('locators mark places in the song: set at the playhead or in the ruler, nam
   const ruler = shell().getByRole('slider', { name: 'Playhead' });
   const r = (await ruler.boundingBox())!;
   const bar = r.width / 4;
-  // Set Locator puts one at the playhead (the song's start); the ruler's menu puts one where it was right-clicked.
-  await shell().getByRole('group', { name: 'Locators' }).getByRole('button', { name: 'Set Locator' }).click();
+  // Set locator puts one at the playhead (the song's start); the ruler's menu puts one where it was right-clicked.
+  await shell().getByRole('group', { name: 'Locators' }).getByRole('button', { name: 'Set locator' }).click();
   await ruler.click({ button: 'right', position: { x: bar * 2 + 2, y: 20 } });
-  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Add Locator at 3.1' }).click();
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Add locator at 3.1' }).click();
   await expect.poll(locs).toEqual([{ beat: 0, name: '' }, { beat: 8, name: '' }]);
   // Double-click names it.
   await ruler.getByRole('button', { name: 'Locator 2, at 3.1' }).dblclick();
@@ -1673,13 +1673,13 @@ test('locators mark places in the song: set at the playhead or in the ruler, nam
   // Its first click jumped there; Previous and Next step the playhead from one to the other.
   const tools = shell().getByRole('group', { name: 'Locators' });
   await expect(ruler).toHaveAttribute('aria-valuenow', '8');
-  await expect(tools.getByRole('button', { name: 'Next Locator' })).toBeDisabled();
-  await tools.getByRole('button', { name: 'Previous Locator' }).click();
+  await expect(tools.getByRole('button', { name: 'Next locator' })).toBeDisabled();
+  await tools.getByRole('button', { name: 'Previous locator' }).click();
   await expect(ruler).toHaveAttribute('aria-valuenow', '0');
-  await expect(tools.getByRole('button', { name: 'Previous Locator' })).toBeDisabled();
-  await tools.getByRole('button', { name: 'Next Locator' }).click();
+  await expect(tools.getByRole('button', { name: 'Previous locator' })).toBeDisabled();
+  await tools.getByRole('button', { name: 'Next locator' }).click();
   await expect(ruler).toHaveAttribute('aria-valuenow', '8');
-  await tools.getByRole('button', { name: 'Previous Locator' }).click();
+  await tools.getByRole('button', { name: 'Previous locator' }).click();
   // Clicking a locator jumps there; dragging it moves it.
   const chorus = ruler.getByRole('button', { name: 'Locator Chorus, at 3.1' });
   await chorus.click();
@@ -1690,9 +1690,9 @@ test('locators mark places in the song: set at the playhead or in the ruler, nam
   await shell().mouse.move(c.x + 3 + bar, c.y + c.height / 2, { steps: 5 });
   await shell().mouse.up();
   await expect.poll(locs).toEqual([{ beat: 0, name: '' }, { beat: 12, name: 'Chorus' }]);
-  // From the first, Loop to Next Locator loops the bars up to the next.
+  // From the first, Loop to next locator loops the bars up to the next.
   await ruler.getByRole('button', { name: 'Locator 1, at 1.1' }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Locator 1' }).getByRole('menuitem', { name: 'Loop to Next Locator' }).click();
+  await shell().getByRole('menu', { name: 'Locator 1' }).getByRole('menuitem', { name: 'Loop to next locator' }).click();
   await expect(ruler.getByRole('img', { name: 'Loop: bars 1 to 3' })).toBeVisible();
   // Deleted from its menu, and back with one Undo.
   await ruler.getByRole('button', { name: 'Locator Chorus, at 4.1' }).click({ button: 'right' });
@@ -1864,7 +1864,7 @@ test("a step row ends where its menu says and plays again from its start, agains
   const c3 = () => (saved().tracks[1]!.notes as Saved).filter((n) => n.pitch === 48).map((n) => n.start);
   // Three steps long, from step 3's menu.
   await row.getByRole('button', { name: /^C3, step 3,?/ }).click({ button: 'right' });
-  await shell().getByRole('menuitemcheckbox', { name: 'End Row Here (3 Steps)' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'End row here (3 Steps)' }).click();
   await expect.poll(() => (saved().tracks[1] as { stepRows?: Record<string, number> }).stepRows).toEqual({ 48: 3 });
   await expect(row.getByRole('button', { name: /^C3, step 4, repeats step 1$/ })).toBeVisible();
   // A step set plays in every pass of the row: every three sixteenths through the four bars.
@@ -1878,7 +1878,7 @@ test("a step row ends where its menu says and plays again from its start, agains
   expect((saved().tracks[1]!.notes as Saved).filter((n) => n.pitch === 45).map((n) => n.start)).toEqual([0, 4, 8, 12]);
   // Back through the whole clip: the notes stay, and steps are their own again.
   await row.getByRole('button', { name: /^C3, step 1(,|$)/ }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Play Row Through Clip' }).click();
+  await shell().getByRole('menuitem', { name: 'Play row through clip' }).click();
   await expect.poll(() => (saved().tracks[1] as { stepRows?: unknown }).stepRows).toBeUndefined();
   await expect(row.getByRole('button', { name: /repeats step/ })).toHaveCount(0);
   expect(c3()).toHaveLength(43);
@@ -2133,7 +2133,7 @@ test('an empty song offers templates that fill eight bars from the starter clips
   await templates.getByRole('button', { name: 'Beat' }).click();
   await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(3);
   await shell().getByRole('button', { name: 'Export' }).click();
-  await shell().getByRole('menuitem', { name: 'Save Song as Template' }).click();
+  await shell().getByRole('menuitem', { name: 'Save song as template' }).click();
   await expect(shell().getByText('Saved “Night Drive” as a template. New songs offer it.')).toBeVisible();
   await shell().locator('.studio-page').focus();
   await shell().keyboard.press('Control+z');
@@ -2147,7 +2147,7 @@ test('an empty song offers templates that fill eight bars from the starter clips
   await shell().keyboard.press('Control+z');
   await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
   await yours.getByRole('button', { name: 'Night Drive' }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Delete Template' }).click();
+  await shell().getByRole('menuitem', { name: 'Delete template' }).click();
   await expect(yours).toHaveCount(0);
 });
 
@@ -2378,7 +2378,7 @@ test('take lanes: a drag across a take uses that part of it in the track, a take
   await name.press('Enter');
   await expect.poll(() => (saved().tracks[0] as unknown as { takes: { name: string }[] }).takes[0]!.name).toBe('Keeper');
   await row.locator('.studio-track-head').click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: /^Hide Take Lanes/ }).click();
+  await shell().getByRole('menuitem', { name: /^Hide take lanes/ }).click();
   await expect(row.getByRole('group', { name: /^Keys: / })).toHaveCount(0);
   await expect.poll(() => (saved().tracks[0] as unknown as { takesShown?: boolean }).takesShown).toBeUndefined();
 });
@@ -2635,7 +2635,7 @@ test('an audio clip\'s notes go on a new MIDI track: Convert Harmony keeps its c
   type Made = { name: string; instrument: string; kind?: string; clips: { start: number; length: number; notes: { pitch: number; start: number; length: number }[] }[] };
   const clipButton = () => tracks().getByRole('listitem', { name: 'Room' }).getByRole('button', { name: /^Keys take, .*audio/ });
   await clipButton().click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Keys take' }).getByRole('menuitem', { name: 'Convert Harmony to New MIDI Track' }).click();
+  await shell().getByRole('menu', { name: 'Keys take' }).getByRole('menuitem', { name: 'Convert harmony to new MIDI track' }).click();
   const harmony = () => saved().tracks[2] as unknown as Made | undefined;
   await expect.poll(() => harmony()?.name, { timeout: 30_000 }).toBe('Room piano');
   expect(harmony()!.instrument).toBe('piano');
@@ -2646,7 +2646,7 @@ test('an audio clip\'s notes go on a new MIDI track: Convert Harmony keeps its c
   expect(chord.notes.filter((n) => n.start < 0.25).map((n) => n.pitch).sort()).toEqual([57, 60, 64]);
   expect(chord.notes.some((n) => n.pitch === 69 && n.start > 1.9)).toBe(true);
   await clipButton().click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Keys take' }).getByRole('menuitem', { name: 'Convert Melody to New MIDI Track' }).click();
+  await shell().getByRole('menu', { name: 'Keys take' }).getByRole('menuitem', { name: 'Convert melody to new MIDI track' }).click();
   const melody = () => saved().tracks[2] as unknown as Made | undefined;
   await expect.poll(() => melody()?.name, { timeout: 30_000 }).toBe('Room lead');
   // One note at a time.
@@ -2672,8 +2672,8 @@ for (const s of ['vocals', 'drums', 'bass', 'other']) fs.copyFileSync(input, pat
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BAND] }));
   await start();
   await tracks().getByRole('listitem', { name: 'Band' }).getByRole('button', { name: /^Band take, .*audio/ }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Band take' }).getByRole('menuitem', { name: 'Separate Stems to New Audio Tracks' }).click();
-  const dialog = shell().getByRole('dialog', { name: 'Separate Stems to New Audio Tracks' });
+  await shell().getByRole('menu', { name: 'Band take' }).getByRole('menuitem', { name: 'Separate stems to new audio tracks' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Separate stems to new audio tracks' });
   // Others is left out: it is still kept in the Stems folder, only not put on a track.
   await dialog.getByRole('checkbox', { name: 'Others' }).click();
   await dialog.getByRole('button', { name: 'Separate' }).click();
@@ -2691,7 +2691,7 @@ for (const s of ['vocals', 'drums', 'bass', 'other']) fs.copyFileSync(input, pat
   expect(fs.existsSync(path.join(samples, 'Processed', 'Stems', 'Band take', 'other.wav'))).toBe(true);
 });
 
-test('Change Voice sings an audio clip’s take in the voice of another clip, on a new track under it, the clip itself muted', async () => {
+test('Change voice sings an audio clip’s take in the voice of another clip, on a new track under it, the clip itself muted', async () => {
   const samples = path.join(path.dirname(file()), 'Samples');
   fs.mkdirSync(samples, { recursive: true });
   fs.writeFileSync(path.join(samples, 'verse.wav'), chordsWav([[[64], 1.5], [[67], 1.5]]));
@@ -2710,8 +2710,8 @@ fs.copyFileSync(at('--audio'), at('--out'));`);
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX, ALTO] }));
   await start();
   await tracks().getByRole('listitem', { name: 'Vox' }).getByRole('button', { name: /^Verse, .*audio/ }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Verse' }).getByRole('menuitem', { name: 'Change Voice…' }).click();
-  const dialog = shell().getByRole('dialog', { name: 'Change Voice' });
+  await shell().getByRole('menu', { name: 'Verse' }).getByRole('menuitem', { name: 'Change voice…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Change voice' });
   await expect(dialog.getByText('What you do with it is your responsibility.')).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Voice to sing in' })).toContainText('Alto: Alto line');
   // A set number of semitones rather than the voice's own range.
@@ -2719,7 +2719,7 @@ fs.copyFileSync(at('--audio'), at('--out'));`);
   await dialog.getByRole('spinbutton', { name: 'Transpose' }).focus();
   await shell().keyboard.press('ArrowDown');
   await shell().keyboard.press('ArrowDown');
-  await dialog.getByRole('button', { name: 'Change Voice' }).click();
+  await dialog.getByRole('button', { name: 'Change voice' }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   type Made = { name: string; color: string; volume: number; clips: { start: number; length: number; muted?: boolean; audio?: { file: string } }[] };
   const now = () => saved().tracks as unknown as Made[];
@@ -2865,7 +2865,7 @@ test('an audio clip shows the notes in it, each moved in pitch, time or formant,
   await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^F4, /);
   await shell().keyboard.press('Delete');
   await expect.poll(tune).toBeUndefined();
-  // Dragged up two rows, the first note moves up a whole tone; Correct Pitch puts every note right on its own. (On a
+  // Dragged up two rows, the first note moves up a whole tone; Correct pitch puts every note right on its own. (On a
   // scaled screen the lowest note can sit partly below the panel's fold, where a press lands on the panel instead.)
   await blobs.nth(0).scrollIntoViewIfNeeded();
   const box = (await blobs.nth(0).boundingBox())!;
@@ -2874,7 +2874,7 @@ test('an audio clip shows the notes in it, each moved in pitch, time or formant,
   await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2 - box.height * 2.1, { steps: 6 });
   await shell().mouse.up();
   await expect.poll(() => tune()?.map((u) => u.shift)).toEqual([2]);
-  await detail.getByRole('button', { name: 'Correct Pitch' }).click();
+  await detail.getByRole('button', { name: 'Correct pitch' }).click();
   // (A note already on its note to the cent stays as it is.)
   await expect.poll(() => tune()?.length).toBeGreaterThanOrEqual(2);
   await expect(blobs.nth(0)).toHaveAttribute('aria-label', /^B3, /);
@@ -2892,7 +2892,7 @@ test('an audio clip shows the notes in it, each moved in pitch, time or formant,
   await shell().keyboard.press('Delete');
   await expect.poll(second).toBeUndefined();
   // In time: Right moves a chosen note on to the next sixteenth (here 134 ms apart at 112 bpm), Alt+Left back 10 ms,
-  // Quantize Time puts every note on its nearest sixteenth; Delete puts it back.
+  // Quantize time puts every note on its nearest sixteenth; Delete puts it back.
   const timed = () => second() as { time?: number } | undefined;
   await blobs.nth(1).focus();
   await shell().keyboard.press('ArrowRight');
@@ -2903,7 +2903,7 @@ test('an audio clip shows the notes in it, each moved in pitch, time or formant,
   await shell().keyboard.press('Alt+ArrowLeft');
   await expect.poll(() => timed()?.time).toBeCloseTo(late - 0.01, 3);
   expect((await blobs.nth(1).boundingBox())!.x).toBeLessThan(before);
-  await detail.getByRole('button', { name: 'Quantize Time' }).click();
+  await detail.getByRole('button', { name: 'Quantize time' }).click();
   await expect.poll(() => (tune() as { start: number; time?: number }[] | undefined)?.filter((u) => u.time).length ?? 0).toBeGreaterThanOrEqual(2);
   for (const u of tune() as { start: number; time?: number }[]) {
     const step = 60 / 112 / 4;
@@ -2978,7 +2978,7 @@ test('an audio track arms with its Arm button, not by being chosen, and Record a
   await expect(tracks().getByRole('listitem', { name: 'Keys' }).getByRole('button', { name: 'Arm Keys' })).toHaveCount(0);
 });
 
-test('an audio track can record another track: Audio From names it, kept in the song', async () => {
+test('an audio track can record another track: Audio from names it, kept in the song', async () => {
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', notes: [], clips: [] };
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, VOX] }));
   await start();
@@ -3016,7 +3016,7 @@ test('an audio track’s Monitor is chosen from its menu: In or Off shows on its
   await shell().getByRole('menuitemcheckbox', { name: 'Monitor In' }).click();
   await expect.poll(() => vox2()?.monitor).toBe('in');
   await expect(badge).toHaveText('In');
-  // From its Audio From menu once armed: Off.
+  // From its Audio from menu once armed: Off.
   await vox.getByRole('button', { name: 'Arm Vox' }).click();
   await vox.locator('.studio-track-input').click();
   await shell().getByRole('menuitemcheckbox', { name: 'Monitor Off' }).click();
@@ -3040,7 +3040,7 @@ test('the song tempo changes along a line on Main: the playhead reads it, and Cl
   const line = () => (saved() as Main).main?.auto?.tempo;
   await shell().getByRole('radio', { name: 'Arrange', exact: true }).click();
   await shell().getByRole('button', { name: 'Automation' }).click();
-  const lane = tracks().getByRole('listitem', { name: 'Main' }).getByRole('group', { name: 'Song Tempo automation' });
+  const lane = tracks().getByRole('listitem', { name: 'Main' }).getByRole('group', { name: 'Song tempo automation' });
   await expect(lane).toBeVisible();
   // Two points: slow at the start, fast at the end (the lane runs 30 to 300 bpm).
   const plot = lane.locator('.ui-lane-plot');
@@ -3063,7 +3063,7 @@ test('the song tempo changes along a line on Main: the playhead reads it, and Cl
   await expect(tempo).toHaveValue('112');
 });
 
-test('Group Tracks puts tracks in a group with its own mute, fold and Mixer strip; Ungroup and Delete undo it (Live 12, 18.3)', async () => {
+test('Group tracks puts tracks in a group with its own mute, fold and Mixer strip; Ungroup and Delete undo it (Live 12, 18.3)', async () => {
   await start();
   type Saved = { groups?: { id: string; name: string; muted?: boolean; folded?: boolean; volume: number }[]; tracks: { name: string; group?: string }[] };
   const song = () => saved() as unknown as Saved;
@@ -3087,10 +3087,10 @@ test('Group Tracks puts tracks in a group with its own mute, fold and Mixer stri
   await group.getByRole('button', { name: 'Mute Group' }).click();
   await expect.poll(() => song().groups![0]!.muted).toBeUndefined();
   // Fold hides its tracks, Unfold shows them again.
-  await group.getByRole('button', { name: 'Fold Group' }).click();
+  await group.getByRole('button', { name: 'Fold group' }).click();
   await expect(tracks().getByRole('listitem', { name: 'Keys' })).toHaveCount(0);
   await expect.poll(() => song().groups![0]!.folded).toBe(true);
-  await group.getByRole('button', { name: 'Unfold Group' }).click();
+  await group.getByRole('button', { name: 'Unfold group' }).click();
   await expect(tracks().getByRole('listitem', { name: 'Keys' })).toBeVisible();
   // The Mixer has its strip, with its own fader.
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
@@ -3102,13 +3102,13 @@ test('Group Tracks puts tracks in a group with its own mute, fold and Mixer stri
   await expect.poll(() => song().groups![0]!.volume).toBeLessThan(0.5);
   // Ungroup (from its menu) puts the tracks back on their own; Ctrl+Z brings the group back.
   await group.locator('.studio-track-head').click({ button: 'right', position: { x: 60, y: 10 } });
-  await shell().getByRole('menuitem', { name: /Ungroup Tracks/ }).click();
+  await shell().getByRole('menuitem', { name: /Ungroup tracks/ }).click();
   await expect.poll(() => song().groups).toBeUndefined();
   expect(song().tracks.every((t) => !t.group)).toBe(true);
   await tracks().getByRole('listitem', { name: 'Keys' }).locator('.studio-track-no').click();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => song().groups?.length).toBe(1);
-  // Delete Group takes its tracks with it, as Live's does.
+  // Delete group takes its tracks with it, as Live's does.
   await tracks().getByRole('listitem', { name: 'Group group' }).locator('.studio-track-sub').click();
   await shell().keyboard.press('Delete');
   await expect.poll(() => song().tracks.length).toBe(0);
@@ -3300,7 +3300,7 @@ test('Export can render every track on its own, the same length, into a stems fo
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   await shell().getByRole('button', { name: 'Export' }).click();
-  await shell().getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: /^Export All Tracks as WAVs/ }).click();
+  await shell().getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: /^Export all tracks as WAVs/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: /Exported \d+ tracks? to Exports\/Night Drive stems/ })).toBeVisible({ timeout: 30_000 });
   const folder = path.join(userData, 'workspace', 'Exports', 'Night Drive stems');
   const files = fs.readdirSync(folder).filter((f) => f.endsWith('.wav'));
@@ -3325,7 +3325,7 @@ test('a MIDI file from another app comes in as tracks, and the song goes out as 
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   const tempo = saved().tempo;
-  // Add track > From a MIDI File… brings its tracks in after the song's, with the instrument nearest its sound.
+  // Add track > From a MIDI file… brings its tracks in after the song's, with the instrument nearest its sound.
   await shell().locator('input[data-midi-file]').setInputFiles({ name: 'Lead.mid', mimeType: 'audio/midi', buffer: leadMidi() });
   await expect(shell().getByRole('status').filter({ hasText: 'Brought in 1 track from “Lead.mid”.' })).toBeVisible();
   await expect(tracks().getByRole('listitem', { name: 'Lead line' })).toBeVisible();
@@ -3341,9 +3341,9 @@ test('a MIDI file from another app comes in as tracks, and the song goes out as 
   await expect(tracks().getByRole('listitem', { name: 'Lead line' })).toHaveCount(0);
   await shell().keyboard.press('Control+y');
   await expect(tracks().getByRole('listitem', { name: 'Lead line' })).toBeVisible();
-  // Export > Export Song as MIDI File saves every MIDI track's notes beside the song's other exports.
+  // Export > Export song as MIDI file saves every MIDI track's notes beside the song's other exports.
   await shell().getByRole('button', { name: 'Export' }).click();
-  await shell().getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: 'Export Song as MIDI File' }).click();
+  await shell().getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: 'Export song as MIDI file' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Exported the notes to Exports/Night Drive.mid' })).toBeVisible();
   const mid = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.mid'));
   expect(mid.subarray(0, 4).toString('latin1')).toBe('MThd');
@@ -3425,7 +3425,7 @@ test('the loop goes round bars picked on the ruler, and a track has a menu', asy
   await shell().mouse.up();
   await expect(ruler.getByRole('img', { name: 'Loop: bars 2 to 3' })).toBeVisible();
   await ruler.click({ button: 'right', position: { x: bar * 0.5, y: 16 } });
-  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Loop Whole Song' }).click();
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Loop whole song' }).click();
   await expect(ruler.getByRole('img', { name: 'Loop: the whole song' })).toBeVisible();
   // A right-click on a track's header offers what its buttons do.
   await tracks().getByRole('listitem', { name: 'Keys' }).getByRole('textbox', { name: 'Track name' }).click({ button: 'right' });
@@ -3441,7 +3441,7 @@ test('the loop goes round bars picked on the ruler, and a track has a menu', asy
   await (await openDevice('Keys')).getByRole('radio', { name: 'Coral' }).click();
   await expect.poll(() => (saved().tracks[0] as { color?: string }).color).toBe('coral');
   await tracks().getByRole('listitem', { name: 'Keys' }).getByRole('textbox', { name: 'Track name' }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Keys' }).getByRole('menuitem', { name: 'Delete Track' }).click();
+  await shell().getByRole('menu', { name: 'Keys' }).getByRole('menuitem', { name: 'Delete track' }).click();
   await expect.poll(() => saved().tracks.length).toBe(0);
   // Deleting says what went, with Undo to bring it back.
   await shell().getByRole('status').filter({ hasText: 'Deleted “Keys”' }).getByRole('button', { name: 'Undo' }).click();
@@ -3457,7 +3457,7 @@ test('Loop on a clip in Arrange repeats it when it is stretched, as Live\'s Loop
   await resizeWindow(mobius!.app, 1440, 900);
   const ruler = shell().getByRole('slider', { name: 'Playhead' });
   await ruler.click({ button: 'right' });
-  await shell().getByRole('menu').getByRole('menuitem', { name: 'Add 4 Bars' }).click();
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Add 4 bars' }).click();
   const bar = (await ruler.boundingBox())!.width / 8;
   const clip = () => shell().getByRole('button', { name: /^Keys, bar/ }).first();
   await clip().click({ button: 'right' });
@@ -3486,9 +3486,9 @@ test('Loop on a clip in Arrange repeats it when it is stretched, as Live\'s Loop
   // The start marker: Up moves it a quarter beat into the clip.
   await loop.getByRole('spinbutton', { name: 'Start', exact: true }).press('ArrowUp');
   await expect.poll(() => (saved().tracks[0]!.clips?.[0] as { offset?: number } | undefined)?.offset).toBe(0.25);
-  // Stop Looping takes the loop off; the clip stays as long, and what's past its notes is quiet.
+  // Stop looping takes the loop off; the clip stays as long, and what's past its notes is quiet.
   await clip().click({ button: 'right' });
-  await shell().getByRole('menu').getByRole('menuitem', { name: 'Stop Looping' }).click();
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Stop looping' }).click();
   await expect(clip()).toHaveAccessibleName('Keys, bars 1 to 2');
   await expect.poll(() => (saved().tracks[0]!.clips?.[0] as { loop?: unknown; length?: number } | undefined)?.length === 8 && !(saved().tracks[0]!.clips?.[0] as { loop?: unknown }).loop).toBe(true);
 });
@@ -3499,7 +3499,7 @@ test('a clip in Arrange is moved and stretched by dragging, muted with 0, copied
   // The four-bar song's notes are one clip, bar 1; the song is made eight bars so there is room to move it.
   const ruler = shell().getByRole('slider', { name: 'Playhead' });
   await ruler.click({ button: 'right' });
-  await shell().getByRole('menu').getByRole('menuitem', { name: 'Add 4 Bars' }).click();
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Add 4 bars' }).click();
   const r = (await ruler.boundingBox())!;
   const bar = r.width / 8;
   const clip = () => shell().getByRole('button', { name: /^Keys, bar/ }).first();
@@ -3539,7 +3539,7 @@ test('Freeze renders a track and plays that in its place, locking its clips and 
   await start();
   const keys = tracks().getByRole('listitem', { name: 'Keys' });
   await keys.getByRole('textbox', { name: 'Track name' }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Freeze Track' }).click();
+  await shell().getByRole('menuitem', { name: 'Freeze track' }).click();
   // The render is kept in the song's folder, and the track says it is frozen.
   await expect.poll(() => (saved().tracks[0] as { frozen?: { file: string } }).frozen?.file, { timeout: 30_000 }).toMatch(/^Samples\/Processed\/Freeze\/.+\.wav$/);
   const render = path.join(path.dirname(file()), (saved().tracks[0] as unknown as { frozen: { file: string } }).frozen.file);
@@ -3547,8 +3547,8 @@ test('Freeze renders a track and plays that in its place, locking its clips and 
   await expect(keys.getByText('Frozen', { exact: true })).toBeVisible();
   // Its notes can't be opened while frozen; it says why.
   await keys.getByRole('textbox', { name: 'Track name' }).click({ button: 'right' });
-  await expect(shell().getByRole('menuitem', { name: 'Edit Notes' })).toBeDisabled();
-  await shell().getByRole('menuitem', { name: 'Unfreeze Track' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Edit notes' })).toBeDisabled();
+  await shell().getByRole('menuitem', { name: 'Unfreeze track' }).click();
   await expect.poll(() => (saved().tracks[0] as { frozen?: unknown }).frozen).toBeUndefined();
   await expect(keys.getByText('Frozen', { exact: true })).toHaveCount(0);
 });
@@ -3870,7 +3870,7 @@ test('Make puts a part in the arrangement for Keep or Discard, and carries an au
   }
 });
 
-test('MIDI Map learns a control for a setting, then the control moves it through Min and Max', async () => {
+test('MIDI map learns a control for a setting, then the control moves it through Min and Max', async () => {
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   // A control change as the keyboard would send it (no MIDI keyboard on the test computer).
@@ -4093,7 +4093,7 @@ test('the Browser lists the plug-ins on this computer and puts one on the chosen
 test('the transport and the mixer stay in Session and Arrange, and each has a tool of its own; tempo and key stand over the tracks', async () => {
   await start();
   const bar = barTools(shell());
-  for (const [view, own, not] of [['Session', 'Session Record', 'Automation'], ['Arrange', 'Automation', 'Session Record']] as const) {
+  for (const [view, own, not] of [['Session', 'Session record', 'Automation'], ['Arrange', 'Automation', 'Session record']] as const) {
     await shell().getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: view, exact: true }).click();
     for (const tool of ['Play', 'Stop', 'Record', 'Mixer', own]) await expect(bar.getByRole('button', { name: tool, exact: true })).toBeVisible();
     await expect(bar.getByRole('button', { name: not, exact: true })).toHaveCount(0);
@@ -4101,24 +4101,24 @@ test('the transport and the mixer stay in Session and Arrange, and each has a to
   }
 });
 
-test('Duplicate Loop copies a looped clip’s notes into a loop twice as long; Ctrl+E splits a clip at the playhead; Crop Clip keeps what it plays', async () => {
+test('Duplicate loop copies a looped clip’s notes into a loop twice as long; Ctrl+E splits a clip at the playhead; Crop clip keeps what it plays', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
   const ruler = shell().getByRole('slider', { name: 'Playhead' });
   await ruler.click({ button: 'right' });
-  await shell().getByRole('menu').getByRole('menuitem', { name: 'Add 4 Bars' }).click();
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Add 4 bars' }).click();
   const clips = () => shell().getByRole('button', { name: /^Keys, bar/ });
   const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `music-${name}.png`) }); } };
   await clips().first().click({ button: 'right' });
   await shell().getByRole('menu').getByRole('menuitem', { name: 'Loop', exact: true }).click();
   await expect.poll(() => (saved().tracks[0]!.clips?.[0] as { loop?: unknown } | undefined)?.loop).toEqual({ start: 0, end: 4 });
   await clips().first().click({ button: 'right' });
-  await shell().getByRole('menu').getByRole('menuitem', { name: 'Duplicate Loop' }).click();
+  await shell().getByRole('menu').getByRole('menuitem', { name: 'Duplicate loop' }).click();
   await expect.poll(() => (saved().tracks[0]!.clips?.[0] as { loop?: unknown } | undefined)?.loop).toEqual({ start: 0, end: 8 });
   expect(saved().tracks[0]!.clips[0]!.notes.map((n) => n.start)).toEqual([0, 0, 4, 4]);
-  // Crop Clip: the loop starts at 0 already and holds every note, so there is nothing to take away.
+  // Crop clip: the loop starts at 0 already and holds every note, so there is nothing to take away.
   await clips().first().click({ button: 'right' });
-  await expect(shell().getByRole('menu').getByRole('menuitem', { name: 'Crop Clip' })).toBeDisabled();
+  await expect(shell().getByRole('menu').getByRole('menuitem', { name: 'Crop clip' })).toBeDisabled();
   await shell().keyboard.press('Escape');
 
   // The playhead half way into the clip; Ctrl+E cuts it there.
@@ -4140,7 +4140,7 @@ test('Flatten turns a frozen track into an audio track playing its freeze file',
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, { ...BASS, frozen: { file: 'Samples/Processed/Freeze/Bass Freeze.wav', seconds: 8.571 } }] }));
   await start();
   await tracks().getByRole('listitem', { name: 'Bass' }).getByRole('textbox', { name: 'Track name' }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Bass' }).getByRole('menuitem', { name: 'Flatten Track' }).click();
+  await shell().getByRole('menu', { name: 'Bass' }).getByRole('menuitem', { name: 'Flatten track' }).click();
   await expect.poll(() => (saved().tracks[1] as { kind?: string }).kind).toBe('audio');
   const bass = saved().tracks[1] as unknown as { frozen?: unknown; clips: { start: number; length: number; audio?: { file: string; warp?: boolean } }[] };
   expect(bass.frozen).toBeUndefined();

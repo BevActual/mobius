@@ -8,7 +8,7 @@
  */
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
-import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, geometryOf, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { turnMatrix, turnOf } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
 
@@ -210,7 +210,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   const used = lights.length ? ['KHR_lights_punctual'] : [];
   if (materials.some((m) => (m as { extensions?: object }).extensions)) used.push('KHR_materials_emissive_strength');
   const json = {
-    asset: { version: '2.0', generator: 'Mobius Scene' },
+    asset: { version: '2.0', generator: 'Mobius 3D' },
     ...(used.length ? { extensionsUsed: used } : {}),
     scene: 0, scenes: [{ name, nodes: nodes.map((_, i) => i) }], nodes,
     ...(meshes.length ? { meshes, materials } : {}),
@@ -313,7 +313,7 @@ function readAccessor(json: GltfJson, buffers: Uint8Array[], index: number, widt
 
 const round4 = (v: number) => Math.round(v * 10000) / 10000;
 
-/** Frames a second for animation brought in (glTF keeps seconds; Scene's own films are 24 unless changed). */
+/** Frames a second for animation brought in (glTF keeps seconds; 3D's own films are 24 unless changed). */
 const GLTF_FPS = 24;
 type Path = 'translation' | 'rotation' | 'scale';
 /** One node's moving parts: for each of place, turn and scale, its times (seconds) and values, and how it goes between. */
@@ -464,7 +464,7 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
       let turn: Vec3, scale: Vec3 = [1, 1, 1];
       if (looks) turn = turnFromLook(fromGl(direction(m, [0, 0, -1])));
       else {
-        // The node's turn and scale in Scene's axes: CT · M · C, split into a turn and a size along each axis.
+        // The node's turn and scale in 3D's axes: CT · M · C, split into a turn and a size along each axis.
         const g: M3 = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => m[c * 4 + r]!));
         const w = mul(mul(CT, g), C);
         scale = [0, 1, 2].map((c) => Math.hypot(w[c]!, w[3 + c]!, w[6 + c]!) || 1) as Vec3;

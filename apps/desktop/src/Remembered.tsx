@@ -77,6 +77,25 @@ export function Remembered({ asking = [], onAnswer }: { asking?: readonly Item[]
     await done(undefined, { label: `Forgot ${these.length} lines.`, run: () => Promise.all(these.map((m) => api.restore!(m.text, m.category, m.source))) });
   };
   const forget = (m: MemoryItem) => { const to = besideIfFocused(m.text); return api.forget(m.text).then((r) => done(r, { label: `Forgot “${m.text}”.`, run: () => api.restore!(m.text, m.category, m.source) })).then(() => focusLine(to)); };
+  const saveLine = async () => {
+    if (!editing) return;
+    const now = editing.text.trim() || editing.old;
+    await done(await api.edit(editing.old, editing.text, editing.category), null);
+    setEditing(null);
+    focusLine(now);
+  };
+  // Something Mobius learned, changed before it is kept: your version is kept, and Undo puts Mobius's line back to wait.
+  const keepEdited = async (m: MemoryItem) => {
+    if (!editing) return;
+    const now = editing.text.trim() || m.text;
+    const changed = now !== m.text || editing.category !== m.category;
+    const r = changed ? await api.edit(m.text, now, editing.category) : undefined;
+    if (r && !r.ok) { setProblem(r.error ?? 'That could not be done.'); return; }
+    const kept = await api.keep?.(now, true);
+    setEditing(null);
+    await done(kept, { label: `Kept “${now}”.`, run: async () => { await api.keep!(now, false); if (changed) await api.edit(now, m.text, m.category); } });
+    focusLine(now);
+  };
   const line = (m: MemoryItem) => (
     <li key={m.text} className="wiki-line" data-line={m.text} data-proposed={m.learned || undefined} data-editing={editing?.old === m.text || undefined} aria-label={m.learned ? `${m.text}, Mobius learned this` : m.text}
       onContextMenu={(e) => { if (editing?.old === m.text) return; e.preventDefault(); setMenu({ text: m.text, x: e.clientX, y: e.clientY }); }}
@@ -95,11 +114,11 @@ export function Remembered({ asking = [], onAnswer }: { asking?: readonly Item[]
         else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void (m.learned ? notTrue(m) : forget(m)); }
       }}>
       {editing?.old === m.text ? (
-        <form className="wiki-edit" onSubmit={(e) => { e.preventDefault(); const now = editing.text.trim() || editing.old; void api.edit(editing.old, editing.text, editing.category).then((r) => done(r, null)).then(() => { setEditing(null); focusLine(now); }); }}>
+        <form className="wiki-edit" onSubmit={(e) => { e.preventDefault(); void (m.learned ? keepEdited(m) : saveLine()); }}>
           <input autoFocus aria-label="Line" value={editing.text} maxLength={300} onChange={(e) => setEditing({ ...editing, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { setEditing(null); focusLine(m.text); } }} />
           <span className="kn-popup"><select aria-label="Kind" value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value as MemoryCategory })}>{MEMORY_KINDS.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select></span>
           <button type="button" className="review-btn" onClick={() => { setEditing(null); focusLine(m.text); }}>Cancel</button>
-          <button type="submit" className="review-btn" data-kind="keep">Save</button>
+          <button type="submit" className="review-btn" data-kind="keep">{m.learned ? 'Keep' : 'Save'}</button>
         </form>
       ) : (
         <>
@@ -111,6 +130,7 @@ export function Remembered({ asking = [], onAnswer }: { asking?: readonly Item[]
           </span>
           {m.learned ? (
             <span className="wiki-line-actions" data-always>
+              <button type="button" className="review-btn" onClick={() => setEditing({ old: m.text, text: m.text, category: m.category })}>Edit</button>
               <button type="button" className="review-btn" onClick={() => void notTrue(m)}>Not true</button>
               <button type="button" className="review-btn" data-kind="keep" onClick={() => void keep(m)}>Keep</button>
             </span>
@@ -126,6 +146,7 @@ export function Remembered({ asking = [], onAnswer }: { asking?: readonly Item[]
       {menu?.text === m.text && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={m.text} onClose={() => setMenu((x) => (x?.text === m.text ? null : x))} items={m.learned ? [
           { label: 'Keep', keys: 'Enter', run: () => void keep(m) },
+          { action: 'rename', label: 'Edit', run: () => setEditing({ old: m.text, text: m.text, category: m.category }) },
           { label: 'Not true', keys: 'Del', run: () => void notTrue(m) },
         ] : [
           { action: 'rename', label: 'Edit', keys: 'Enter', run: () => setEditing({ old: m.text, text: m.text, category: m.category }) },

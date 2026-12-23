@@ -565,7 +565,7 @@ test('a database kept as a list: its rows live in a file that merges, and anothe
   // The database's menu keeps it as a list: the SQLite file goes, the list's file holds the rows, and it is marked.
   const folder = path.join(userData, 'workspace', 'databases');
   await side.getByRole('button', { name: 'More for Data' }).click();
-  await shell.getByRole('menuitem', { name: 'Keep as a List for a Team' }).click();
+  await shell.getByRole('menuitem', { name: 'Keep as a list for a team' }).click();
   await expect(side.getByRole('button', { name: /^Data\s*List$/ })).toBeVisible();
   type ListFile = { mobius: string; tables: { id: string; rows: { id: string; cells: Record<string, string | number> }[] }[] };
   const read = () => JSON.parse(fs.readFileSync(path.join(folder, 'Data.list.json'), 'utf8')) as ListFile;
@@ -606,7 +606,7 @@ test('a database kept as a list: its rows live in a file that merges, and anothe
 
   // And a plain database again: one SQLite file, with the rows as they are now.
   await side.getByRole('button', { name: 'More for Data' }).click();
-  await shell.getByRole('menuitem', { name: 'Keep as a Plain Database' }).click();
+  await shell.getByRole('menuitem', { name: 'Keep as a plain database' }).click();
   await expect.poll(() => fs.existsSync(path.join(folder, 'Data.sqlite'))).toBe(true);
   expect(fs.existsSync(path.join(folder, 'Data.list.json'))).toBe(false);
 });
@@ -636,7 +636,7 @@ test('a list’s views are saved in its file for the team, and Share… moves it
   const grid = page.getByLabel('Rows', { exact: true });
   await expect(grid.getByRole('row')).toHaveCount(4);
   await side.getByRole('button', { name: 'More for Data' }).click();
-  await shell.getByRole('menuitem', { name: 'Keep as a List for a Team' }).click();
+  await shell.getByRole('menuitem', { name: 'Keep as a list for a team' }).click();
   await expect(side.getByRole('button', { name: /^Data\s*List$/ })).toBeVisible();
 
   // Narrow the rows and sort them, then save that as a view: it is in the list's file, where the team gets it.

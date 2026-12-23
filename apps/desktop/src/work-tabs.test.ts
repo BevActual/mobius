@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -484,5 +484,23 @@ describe('the empty page the Browser begins with', () => {
     expect(withoutUnused([page(''), page('https://a.example/')])).toHaveLength(2);
     expect(withoutUnused([page('https://a.example/')])).toHaveLength(1);
     expect(withoutUnused([page('', { pinned: true })])).toHaveLength(1);
+  });
+});
+
+describe('an app only looked at', () => {
+  it('loses its tab once left with nothing open in it', () => {
+    let s = showing(NO_WORK, 'agent', 'Home', '');
+    s = withoutLookedAt(showing(s, 'design', 'Design', ''));
+    expect(labels(s)).toEqual(['Home', 'Design']);
+    s = withoutLookedAt(showing(s, 'mail', 'Inbox'));
+    expect(labels(s)).toEqual(['Home', 'Inbox']);
+  });
+  it('keeps it with a document open, pinned, or in an app that is not for documents', () => {
+    let s = withoutLookedAt(showing(NO_WORK, 'files', 'Files'));
+    s = withoutLookedAt(showing(s, 'docs', 'Plan', '{"app":"docs","path":"Work/Plan.md","title":"Plan"}'));
+    s = showing(s, 'sheets', 'Sheets', '');
+    s = pinned(s, s.active!, true);
+    s = withoutLookedAt(showing(s, 'mail', 'Inbox'));
+    expect(labels(s).sort()).toEqual(['Files', 'Inbox', 'Plan', 'Sheets']);
   });
 });

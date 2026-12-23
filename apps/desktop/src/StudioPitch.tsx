@@ -11,12 +11,12 @@ const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}
 /**
  * An audio clip's notes, one voice or instrument at a time, on a pitch grid: each note a blob on its row with the line
  * its pitch drifts along, the note names down the side. A note drags up or down a semitone at a time (Alt: freely, in
- * cents), the arrow keys move a chosen one, a double-click or Enter puts it right on its nearest note (Correct Pitch),
- * Delete puts it back where it was sung; Correct Pitch at the top does every note. A note drags left or right in time too,
- * a sixteenth at a time (Alt: freely), as Left and Right move a chosen one (Alt: 10 ms); Quantize Time puts every note's
+ * cents), the arrow keys move a chosen one, a double-click or Enter puts it right on its nearest note (Correct pitch),
+ * Delete puts it back where it was sung; Correct pitch at the top does every note. A note drags left or right in time too,
+ * a sixteenth at a time (Alt: freely), as Left and Right move a chosen one (Alt: 10 ms); Quantize time puts every note's
  * start on its nearest sixteenth. Moved notes play moved: the engine retunes their stretch of the file and moves it,
  * stretching the sound out to the notes either side to meet it. A chosen note's Drift and Formant (its character, apart
- * from its note) show at the top; with In key on, Correct Pitch, the arrows and drags land only on the song's key.
+ * from its note) show at the top; with In key on, Correct pitch, the arrows and drags land only on the song's key.
  * Voice layer makes another part from the take on a track of its own: a double, or a harmony in the song's key. Play on
  * puts its notes in a MIDI clip on a new instrument's track, so a hummed line plays on a piano, a bass or a synth.
  */
@@ -140,8 +140,8 @@ export function PitchView({ songPath, file, offset, seconds, beat, songKey, widt
           </>;
         })() : <span className="studio-dev-note">{moved ? `${moved} of ${notes.length} notes moved` : 'Drag a note up, down or along, or choose it and use the arrow keys'}</span>}
         <Switch label={`In ${songKey}`} checked={inKey} onChange={keepInKey} />
-        <Button kind="quiet" onClick={() => onTune(correctAll(tune ? [...tune] : undefined, whole, scale), 'tune-fix-all')}>Correct Pitch</Button>
-        <Button kind="quiet" title="Moves every note's start to its nearest sixteenth of the clip" onClick={() => onTune(quantizeAll(tune, whole, { zero: offset, step: sixteenth }, bounds), 'tune-quantize')}>Quantize Time</Button>
+        <Button kind="quiet" onClick={() => onTune(correctAll(tune ? [...tune] : undefined, whole, scale), 'tune-fix-all')}>Correct pitch</Button>
+        <Button kind="quiet" title="Moves every note's start to its nearest sixteenth of the clip" onClick={() => onTune(quantizeAll(tune, whole, { zero: offset, step: sixteenth }, bounds), 'tune-quantize')}>Quantize time</Button>
         {onLayer && (
           <Menu label="Voice layer" entries={LAYERS.map((l) => ({ label: l.name, detail: l.kind === 'double' || l.kind.startsWith('octave') ? l.detail : `${l.detail}, in ${songKey}`, run: () => onLayer(l.kind, layerTune(tune, whole, l.kind, keyPitches(songKey), bounds)) }))}
             trigger={<Button kind="quiet" title="Makes another part from this take, on a track of its own">Voice layer</Button>} />

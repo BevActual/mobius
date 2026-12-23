@@ -44,16 +44,21 @@ export function ProvidersSection({ highlight, settings, onSaveSettings }: Sectio
  */
 export function FirstRunModels({ settings, onSave }: { settings: AgentSettings; onSave: SectionProps['onSaveSettings'] }) {
   const [custom, setCustom] = useState(false);
+  const [connected, setConnected] = useState(false);
   return (
     <div className="first-run-models" role="group" aria-label="Choose a model">
       <p className="srow-desc">Sign in to a plan you already have, run a free model on this computer, or connect a service with its key.</p>
       <ProviderList open />
       {!custom
         ? <button type="button" className="btn link" onClick={() => setCustom(true)}>Custom server…</button>
-        : <SettingsForm key={`${settings.baseUrl}|${settings.model}`} settings={settings} onSave={onSave} onDone={() => setCustom(false)} />}
+        : <SettingsForm key={`${settings.baseUrl}|${settings.model}`} settings={settings} onSave={onSave} onDone={() => { setCustom(false); setConnected(true); }} />}
+      {connected && !custom && settings.configured && <p className="srow-desc" role="status">Your server is set up. Mobius answers with {settings.model}.</p>}
     </div>
   );
 }
+
+/** Shown first to a new person: the services most people already have an account with, and one key for hundreds of models. */
+const FIRST_SERVICES: readonly string[] = ['openai', 'anthropic', 'gemini', 'openrouter'];
 
 function ProviderList({ open = false }: { /** Start with every gateway listed (first run), not only the connected ones. */ open?: boolean }) {
   const api = window.mobius.providers;
@@ -61,6 +66,8 @@ function ProviderList({ open = false }: { /** Start with every gateway listed (f
   const reload = useCallback(() => void api?.list().then((got) => setProviders(Array.isArray(got) ? got : [])), [api]);
   useEffect(() => { reload(); return api?.onChanged(reload); }, [api, reload]);
   const [adding, setAdding] = useState(open);
+  // First run starts with the few most people have, and one key for all the rest; the others are one press away.
+  const [all, setAll] = useState(!open);
   if (!api) return <Empty>AI services are available in the desktop app.</Empty>;
   const list = Array.isArray(providers) ? providers : [];
   // First run keeps each row where it is as it connects, so the model choice that opens after a key is saved stays open.
@@ -86,12 +93,13 @@ function ProviderList({ open = false }: { /** Start with every gateway listed (f
       {adding && <>
       <h4 className="plist-head">With an API key</h4>
       <ul className="plist" role="list" aria-label="Online services">
-        {hosted.map((p) => <ProviderRow key={p.id} provider={p} onChanged={reload} firstRun={open} />)}
+        {hosted.filter((p) => all || FIRST_SERVICES.includes(p.id) || p.hasKey || p.active).map((p) => <ProviderRow key={p.id} provider={p} onChanged={reload} firstRun={open} />)}
       </ul>
-      <h4 className="plist-head">On this computer</h4>
-      <ul className="plist" role="list" aria-label="Servers on this computer">
+      {!all && <button type="button" className="btn link" onClick={() => setAll(true)}>{`Show ${hosted.length + local.length - FIRST_SERVICES.length} more services`}</button>}
+      {all && <h4 className="plist-head">On this computer</h4>}
+      {all && <ul className="plist" role="list" aria-label="Servers on this computer">
         {local.map((p) => <ProviderRow key={p.id} provider={p} onChanged={reload} firstRun={open} />)}
-      </ul>
+      </ul>}
       </>}
     </div>
   );

@@ -4,55 +4,7 @@ import { Select } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../site-permissions';
-import {
-  type SavedServer,
-  type SitePermissionKept,
-  CHAT_TEXT_RANGE,
-  SIDEBAR_WIDTH,
-  SIDEBAR_APPS,
-  type SidebarApp,
-  DEFAULT_KEYBINDINGS,
-  SHORTCUT_ACTIONS,
-  isModelName,
-  SHORTCUT_INFO,
-  ZOOM_RANGE,
-  comboOfPress,
-  comboProblem,
-  conflictFor,
-  FIXED_KEYS,
-  fixedKeyFor,
-  settleBindings,
-  describeCombo,
-  formatCombo,
-  type AboutInfo,
-  type ActivityEntry,
-  type AgentConfigureRequest,
-  type AgentGrant,
-  type AgentResult,
-  type AgentSettings,
-  type AppearanceSettings,
-  type BookmarkEntry,
-  type ImportResult,
-  type ImportSource,
-  type ChatFont,
-  type ConversationInfo,
-  type EffortChoice,
-  type Density,
-  type CoreStatus,
-  type HistoryView,
-  type KeyBindings,
-  type PreferencesSettings,
-  type ShareStatus,
-  type ShortcutAction,
-  type SidebarMode,
-  type TextDirection,
-  type ThemeChoice,
-  type ToolSteps,
-  type AccessLevel,
-  type AppAccess,
-  LANGUAGES,
-  isLanguage,
-} from '@mobius/shared';
+import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
 import { APP_ICONS } from '../Rail';
 import { t } from '../i18n';
 import { appName } from '../apps';
@@ -72,7 +24,7 @@ import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { Remembered } from '../Remembered';
 import type { Item } from '../conversation';
-import type { BrowserSettings, ClockChoice, MemoryItem, StayAwake, WeekStartChoice } from '@mobius/shared';
+import type { BrowserSettings, ClockChoice, StayAwake, WeekStartChoice } from '@mobius/shared';
 import { BROWSER_ZOOMS } from '@mobius/shared';
 
 export interface SectionProps {
@@ -310,19 +262,6 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
 
 // ---- Model ---------------------------------------------------------------------------------------------------
 
-export function DictationModelField({ value, onSave }: { value: string; onSave: (value: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const valid = isModelName(text);
-  return (
-    <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (valid && text !== value) onSave(text); }}>
-      <input type="text" aria-label="Speech model" value={text} spellCheck={false} autoComplete="off" onChange={(event) => setText(event.target.value)} />
-      <button type="submit" className="btn" aria-label="Use speech model" disabled={!valid || text === value}>Use</button>
-      {!valid && <span className="field-error" role="alert">Use a model name of 1 to 200 characters on one line.</span>}
-    </form>
-  );
-}
-
 /** Best fit, as the message box's model menu has it: short questions go to the model for quick jobs. */
 function BestFit({ path, highlight, ready }: { path: string; highlight: boolean; ready: boolean }) {
   const [on, setOn] = useState(loadBestFit);
@@ -464,16 +403,16 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'reader', label: 'Reader', help: { off: 'Mobius cannot open or change what you keep in Reader.', ask: 'Mobius asks before it opens or changes an article.', read: 'Mobius opens your articles without asking, and asks before changing one.', act: 'Mobius opens and changes your articles without asking. You can still keep or discard what it changed.' } },
   { id: 'database', label: 'Database', help: { off: 'Mobius cannot see or change your databases.', ask: 'Mobius asks before it reads a database, and before each change.', read: 'Mobius reads your databases without asking (it cannot change them that way), and asks before each change.', act: 'Mobius reads and changes your databases without asking. You can still keep or discard what it changed.' } },
   { id: 'design', label: 'Design', help: { off: 'Mobius cannot open or change your designs.', ask: 'Mobius asks before it opens or changes a design.', read: 'Mobius opens your designs without asking, and asks before changing one.', act: 'Mobius opens and changes your designs without asking. You can still keep or discard what it changed.' } },
-  { id: 'board', label: 'Board', help: { off: 'Mobius cannot open or change your boards.', ask: 'Mobius asks before it opens or changes a board.', read: 'Mobius opens your boards without asking, and asks before changing one.', act: 'Mobius opens and changes your boards without asking. You can still keep or discard what it changed.' } },
+  { id: 'board', label: 'Whiteboard', help: { off: 'Mobius cannot open or change your boards.', ask: 'Mobius asks before it opens or changes a board.', read: 'Mobius opens your boards without asking, and asks before changing one.', act: 'Mobius opens and changes your boards without asking. You can still keep or discard what it changed.' } },
   { id: 'skills', label: 'Skills', help: { off: 'Mobius cannot read or change your skills.', ask: 'Mobius asks before it reads or changes a skill.', read: 'Mobius reads your skills without asking, and asks before changing one.', act: 'Mobius reads and improves your skills without asking. Every version is kept, and you can keep or discard each change.' } },
   { id: 'video', label: 'Video', help: { off: 'Mobius cannot see or change your cuts.', ask: 'Mobius asks before it reads or changes a cut.', read: 'Mobius reads your cuts without asking, and asks before changing one.', act: 'Mobius changes your cuts without asking. Clips are never changed, and you can keep or discard each change.' } },
   { id: 'studio', label: 'Music', help: { off: 'Mobius cannot open or change your songs.', ask: 'Mobius asks before it opens or changes a song.', read: 'Mobius opens your songs without asking, and asks before changing one.', act: 'Mobius changes your songs without asking. It writes notes, never audio, and you can keep or discard each change.' } },
   { id: 'photo', label: 'Photo', help: { off: 'Mobius cannot see or change your photos’ edits.', ask: 'Mobius asks before it reads or changes a photo’s edits.', read: 'Mobius reads your photos’ edits without asking, and asks before changing them.', act: 'Mobius changes your photos’ edits without asking. The pictures themselves are never changed.' } },
   { id: 'code', label: 'Code', help: { off: 'Mobius cannot open, change or test your projects.', ask: 'Mobius asks before it opens or changes a file. It may run the test command you chose.', read: 'Mobius opens your project files without asking, and asks before changing one. It may run the test command you chose.', act: 'Mobius opens and changes your project files without asking. You can still keep or discard each change.' } },
-  { id: 'publish', label: 'Publish', help: { off: 'Mobius cannot open or change your publications.', ask: 'Mobius asks before it opens or changes a publication.', read: 'Mobius opens your publications without asking, and asks before changing one.', act: 'Mobius opens and changes your publications without asking. You can still keep or discard what it changed.' } },
+  { id: 'publish', label: 'Page layout', help: { off: 'Mobius cannot open or change your publications.', ask: 'Mobius asks before it opens or changes a publication.', read: 'Mobius opens your publications without asking, and asks before changing one.', act: 'Mobius opens and changes your publications without asking. You can still keep or discard what it changed.' } },
   { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes a animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
   { id: 'cad', label: 'CAD', help: { off: 'Mobius cannot open or change your parts.', ask: 'Mobius asks before it opens or changes a part.', read: 'Mobius opens your parts without asking, and asks before changing one.', act: 'Mobius opens and changes your parts without asking. You can still keep or discard what it changed.' } },
-  { id: 'scene', label: 'Scene', help: { off: 'Mobius cannot open or change your scenes.', ask: 'Mobius asks before it opens or changes a scene.', read: 'Mobius opens your scenes without asking, and asks before changing one.', act: 'Mobius opens and changes your scenes without asking. You can still keep or discard what it changed.' } },
+  { id: 'scene', label: '3D', help: { off: 'Mobius cannot open or change your scenes.', ask: 'Mobius asks before it opens or changes a scene.', read: 'Mobius opens your scenes without asking, and asks before changing one.', act: 'Mobius opens and changes your scenes without asking. You can still keep or discard what it changed.' } },
   { id: 'rooms', label: 'Rooms', help: { off: 'Mobius cannot open or change your home plans.', ask: 'Mobius asks before it opens or changes a plan.', read: 'Mobius opens your home plans without asking, and asks before changing one.', act: 'Mobius opens and changes your home plans without asking. You can still keep or discard what it changed.' } },
   { id: 'notebook', label: 'Notebook', help: { off: 'Mobius cannot open or change your notebooks.', ask: 'Mobius asks before it opens or changes a notebook.', read: 'Mobius opens your notebooks without asking, and asks before changing one.', act: 'Mobius opens and changes your notebooks without asking. You can still keep or discard what it changed.' } },
   { id: 'money', label: 'Money', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },

@@ -57,12 +57,12 @@ panel has a **Team calendars** section under My calendars.
   view it", or "Yours, shared through your team"). A sync problem shows under its row, as an account's does.
 - **+** opens New team calendar: a name (one already used is refused as it is typed) and a colour. It is made, shared
   through the team's server, and listed at once.
-- **Its menu** keeps the colours and Export, and adds what a shared folder has in Files: Invite People… (someone in
-  the team, a group, or a link), People… and Activity… for its owner, and Activity… plus **Leave Calendar…** (asks
+- **Its menu** keeps the colours and Export, and adds what a shared folder has in Files: Invite people… (someone in
+  the team, a group, or a link), People… and Activity… for its owner, and Activity… plus **Leave calendar…** (asks
   first) for everyone else. A team calendar is never renamed or deleted from here.
 - **Free/busy (K2)** shows in a timed event's sheet once anyone in the team is invited by an address the team knows:
   one line under Invite says who is busy then ("Busy then: Ben Okafor"), or that everyone invited is free.
-  **Find a Time…** beside it opens the day for the person and those invited: each person's busy times as grey bars
+  **Find a time…** beside it opens the day for the person and those invited: each person's busy times as grey bars
   (never what they are), and below them every start, on the half hour, where all of them are free for the event's
   length. Times already gone are never offered. Picking one moves the event there, keeping its length; the arrows
   go to the day before or after.
@@ -98,6 +98,6 @@ event tool carries its name ("Event"), as the tool row rule asks.
 - An event can meet in a team conversation's call: the Call row in its details lists the team's channels and direct
   conversations (read from Messages when Calendar opens), with None first. Only shown when the person is in a team.
 - It is kept on the event as `X-MOBIUS-MEETING:<chat account> <room>`; other calendars keep the line and show nothing.
-- Join Call sits beside the place (where a link's Join goes), in the event's menu and in the Event tab: it opens
+- Join call sits beside the place (where a link's Join goes), in the event's menu and in the Event tab: it opens
   Messages in that conversation and joins the call there (docs/design/messages.md, "Team calls").
 

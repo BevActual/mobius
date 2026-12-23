@@ -29,6 +29,20 @@ pub struct Built {
     pub problems: Vec<(String, String)>,
     /// How many separate pieces the part is in.
     pub pieces: usize,
+    /// An assembly's components, each with its own triangles; none in a part made of one piece.
+    pub components: Vec<Component>,
+}
+
+/// One component of a built assembly.
+pub struct Component {
+    /// Its id; empty for the shapes in no component.
+    pub id: String,
+    /// Its triangles: the first one's number, and how many.
+    pub first: usize,
+    pub count: usize,
+    pub volume: f64,
+    pub min: [f64; 3],
+    pub max: [f64; 3],
 }
 
 /// What a printer would make of a part: faces that hang down steeper than 45° above the floor (they need supports),
@@ -204,6 +218,22 @@ pub fn read_mesh_file(name: &str, bytes: &[u8]) -> Result<(Vec<f64>, Vec<u64>), 
     Ok((corners, tris))
 }
 
+/// A gear shape's numbers: `teeth`, `m` (its module), `h`, `slant` in degrees (`double`: a herringbone), `inside` for a
+/// ring gear with its rim's radius in `r`, `pressure` and `play`.
+struct Teeth { gear: crate::cad_gear::Gear, h: f64, slant: f64, double: bool, inside: bool, rim: f64 }
+impl Teeth {
+    fn of(v: &Value) -> Self {
+        let gear = crate::cad_gear::Gear {
+            teeth: num(v, "teeth").unwrap_or(20.0).clamp(5.0, 300.0) as u32, module: num(v, "m").unwrap_or(1.0).clamp(0.1, 50.0),
+            pressure: num(v, "pressure").unwrap_or(20.0).clamp(10.0, 35.0), play: num(v, "play").unwrap_or(0.05).clamp(0.0, 2.0),
+        };
+        let least = gear.pitch() + 1.25 * gear.module + 0.5;
+        Teeth { h: len(v, "h", 10.0), slant: num(v, "slant").unwrap_or(0.0).clamp(-45.0, 45.0), double: v.get("double").and_then(Value::as_bool) == Some(true), inside: v.get("inside").and_then(Value::as_bool) == Some(true), rim: num(v, "r").unwrap_or(0.0).clamp(least, MAX_LEN.max(least)), gear }
+    }
+    /// How far the teeth turn from the bottom to the top, in degrees.
+    fn twist(&self) -> f64 { (self.h * self.slant.to_radians().tan() / self.gear.pitch()).to_degrees() }
+}
+
 /// One shape, its base centre at the origin, before it is turned and placed. `load` reads a file the part brought in.
 fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, String> {
     let kind = v.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -255,6 +285,20 @@ fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, 
             let body = Manifold::extrude(&CrossSection::from_simple_polygon(&points(v)?), h);
             // `down`: pulled the other way from where it sits (drawn on a face, into the part).
             if v.get("down").and_then(Value::as_bool) == Some(true) { body.translate(0.0, 0.0, -h) } else { body }
+        }
+        "gear" => {
+            let g = Teeth::of(v);
+            // A slice every few degrees of slant, so slanted teeth are smooth.
+            let slices = (g.twist().abs() / 1.5).ceil().min(64.0) as i32;
+            let up = |c: &CrossSection, h: f64, twist: f64| if twist.abs() < 1e-9 { Manifold::extrude(c, h) } else { Manifold::extrude_with_options(c, h, slices, twist, 1.0, 1.0) };
+            let teeth = CrossSection::from_simple_polygon(&g.gear.outline(g.inside));
+            let body = if g.double {
+                // Two halves slanted opposite ways, meeting in the middle: the upper one is the lower one seen in a mirror.
+                let half = up(&teeth, g.h / 2.0, g.twist() / 2.0);
+                let mirrored = half.mirror([0.0, 0.0, 1.0]).translate(0.0, 0.0, g.h);
+                half.union(&mirrored)
+            } else { up(&teeth, g.h, g.twist()) };
+            if g.inside { Manifold::cylinder(g.h, g.rim, g.rim, sides(v, g.rim), false).difference(&body) } else { body }
         }
         "turned" => {
             let outline: Vec<[f64; 2]> = points(v)?.into_iter().map(|[r, z]| [r.max(0.0), z]).collect();
@@ -322,15 +366,59 @@ pub fn build(text: &str) -> Result<Built, String> {
 /// The part built, reading the mesh files it brought in with `load` (given the shape's `file`).
 pub fn build_with(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Built, String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
-    let shapes = part.get("shapes").and_then(Value::as_array).ok_or("the part has no shapes list")?;
-    // Rounding, bevelling and hollowing are the exact kernel's: with any of them, the part is made there and meshed.
-    let finished = shapes.iter().take(MAX_SHAPES).any(|v| v.get("hidden").and_then(Value::as_bool) != Some(true) && v.get("kind").and_then(Value::as_str).is_some_and(is_finish));
-    if finished { if let Ok(k) = mobius_occt::kernel() { return built_exact(k, text) } }
+    build_value(&part, load, None)
+}
+
+/// The part as the view shows it: with its `section` cut away, when it has one (only to look at: it is exported whole).
+pub fn build_view(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Built, String> {
+    let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    let section = Section::of(&part);
+    build_value(&part, load, section.as_ref())
+}
+
+/// The corner a section takes away: right of `x`, in front of `y` and above `z`, as many of them as are given.
+struct Section { x: Option<f64>, y: Option<f64>, z: Option<f64> }
+impl Section {
+    fn of(part: &Value) -> Option<Self> {
+        let s = part.get("section")?;
+        let at = |key: &str| num(s, key).map(|v| v.clamp(-MAX_LEN * 2.0, MAX_LEN * 2.0));
+        let s = Section { x: at("x"), y: at("y"), z: at("z") };
+        (s.x.is_some() || s.y.is_some() || s.z.is_some()).then_some(s)
+    }
+    fn cut(&self, m: &Manifold) -> Manifold {
+        const FAR: f64 = MAX_LEN * 4.0;
+        let (x0, y1, z0) = (self.x.unwrap_or(-FAR), self.y.unwrap_or(FAR), self.z.unwrap_or(-FAR));
+        m.difference(&Manifold::cube(FAR - x0, y1 + FAR, FAR - z0, false).translate(x0, -FAR, z0))
+    }
+}
+
+/// The part's shapes by the component each is in (`in`): the ones in none first, then each component in its order.
+fn grouped(part: &Value) -> Result<Vec<(Option<&Value>, Vec<&Value>)>, String> {
+    let shapes: Vec<&Value> = part.get("shapes").and_then(Value::as_array).ok_or("the part has no shapes list")?.iter().take(MAX_SHAPES).collect();
+    let components: Vec<&Value> = part.get("components").and_then(Value::as_array).map(|a| a.iter().take(MAX_COMPONENTS).collect()).unwrap_or_default();
+    let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_owned);
+    let known: Vec<Option<String>> = components.iter().map(|c| id(c)).collect();
+    let home = |s: &Value| s.get("in").and_then(Value::as_str).and_then(|i| known.iter().position(|k| k.as_deref() == Some(i)));
+    let mut out = vec![(None, shapes.iter().copied().filter(|s| home(s).is_none()).collect::<Vec<_>>())];
+    for (i, c) in components.iter().enumerate() {
+        // `like`: the same shapes as another component's, put somewhere else.
+        let from = c.get("like").and_then(Value::as_str).and_then(|l| known.iter().position(|k| k.as_deref() == Some(l))).unwrap_or(i);
+        out.push((Some(*c), shapes.iter().copied().filter(|s| home(s) == Some(from)).collect()));
+    }
+    Ok(out)
+}
+/// The most components an assembly may have.
+pub const MAX_COMPONENTS: usize = 200;
+
+fn hidden(v: &Value) -> bool { v.get("hidden").and_then(Value::as_bool) == Some(true) }
+fn finished(shapes: &[&Value]) -> bool { shapes.iter().any(|v| !hidden(v) && v.get("kind").and_then(Value::as_str).is_some_and(is_finish)) }
+
+/// Shapes joined, cut away or kept in order, and the ones left out with why.
+fn body_of(shapes: &[&Value], load: &dyn Fn(&str) -> Option<Vec<u8>>) -> (Manifold, Vec<(String, String)>) {
     let mut body = Manifold::empty();
     let mut problems = Vec::new();
-    for shape in shapes.iter().take(MAX_SHAPES) {
-        let id = shape.get("id").and_then(Value::as_str).unwrap_or("").chars().take(40).collect::<String>();
-        if shape.get("hidden").and_then(Value::as_bool) == Some(true) { continue }
+    for shape in shapes {
+        if hidden(shape) { continue }
         match solid(shape, load).map(|m| copies(shape, m)) {
             Ok(m) => {
                 body = match shape.get("op").and_then(Value::as_str).unwrap_or("add") {
@@ -339,9 +427,73 @@ pub fn build_with(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<
                     _ => body.union(&m),
                 };
             }
-            Err(why) => problems.push((id, why)),
+            Err(why) => problems.push((shape_id(shape), why)),
         }
     }
+    (body, problems)
+}
+fn shape_id(v: &Value) -> String { v.get("id").and_then(Value::as_str).unwrap_or("").chars().take(40).collect() }
+
+/// A component put in its place: turned about x, y and z, then moved.
+fn placed(m: Manifold, c: &Value) -> Manifold {
+    let [rx, ry, rz] = triple(c, "turn", [0.0; 3], -3600.0, 3600.0);
+    let [x, y, z] = triple(c, "at", [0.0; 3], -MAX_LEN, MAX_LEN);
+    let m = if rx != 0.0 || ry != 0.0 || rz != 0.0 { m.rotate(rx, ry, rz) } else { m };
+    if x != 0.0 || y != 0.0 || z != 0.0 { m.translate(x, y, z) } else { m }
+}
+
+fn build_value(part: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>, section: Option<&Section>) -> Result<Built, String> {
+    let groups = grouped(part)?;
+    if groups.len() == 1 {
+        let shapes = &groups[0].1;
+        // Rounding, bevelling and hollowing are the exact kernel's: with any of them, the part is made there and meshed.
+        if finished(shapes) && let Ok(k) = mobius_occt::kernel() {
+            let whole = built_exact(k, shapes)?;
+            let Some(s) = section else { return Ok(whole) };
+            let (cut, problems) = (as_manifold(&whole).map(|m| s.cut(&m)), whole.problems.clone());
+            return match cut { Some(m) => meshed(&m, problems), None => Ok(whole) };
+        }
+        let (body, problems) = body_of(shapes, load);
+        return meshed(&section.map_or_else(|| body.clone(), |s| s.cut(&body)), problems);
+    }
+    // An assembly: each component is a solid of its own, so its cuts take nothing from the others.
+    let mut all = Built { positions: Vec::new(), triangles: Vec::new(), volume: 0.0, min: [f64::MAX; 3], max: [f64::MIN; 3], problems: Vec::new(), pieces: 0, components: Vec::new() };
+    let mut made: std::collections::HashMap<String, Manifold> = std::collections::HashMap::new();
+    for (c, shapes) in &groups {
+        if shapes.is_empty() || c.is_some_and(hidden) { continue }
+        let key = c.and_then(|c| c.get("like").or(c.get("id"))).and_then(Value::as_str).unwrap_or("").to_owned();
+        let body = match made.get(&key) {
+            Some(m) => m.clone(),
+            None => {
+                let (body, problems) = match finished(shapes).then(mobius_occt::kernel) {
+                    Some(Ok(k)) => { let b = built_exact(k, shapes)?; (as_manifold(&b).unwrap_or_else(Manifold::empty), b.problems) }
+                    _ => body_of(shapes, load),
+                };
+                all.problems.extend(problems);
+                made.insert(key, body.clone());
+                body
+            }
+        };
+        let body = c.map_or_else(|| body.clone(), |c| placed(body.clone(), c));
+        // Shafts, gears and bolts are left whole in a section, as a draughtsman leaves them.
+        let whole = c.and_then(|c| c.get("whole")).and_then(Value::as_bool) == Some(true);
+        let body = match section { Some(s) if !whole => s.cut(&body), _ => body };
+        let one = meshed(&body, Vec::new())?;
+        if one.triangles.is_empty() { continue }
+        let from = (all.positions.len() / 3) as u32;
+        all.components.push(Component { id: c.and_then(|c| c.get("id")).and_then(Value::as_str).unwrap_or("").to_owned(), first: all.triangles.len() / 3, count: one.triangles.len() / 3, volume: one.volume, min: one.min, max: one.max });
+        all.positions.extend(one.positions);
+        all.triangles.extend(one.triangles.iter().map(|i| i + from));
+        all.volume += one.volume;
+        all.pieces += one.pieces;
+        for k in 0..3 { all.min[k] = all.min[k].min(one.min[k]); all.max[k] = all.max[k].max(one.max[k]); }
+    }
+    if all.triangles.is_empty() { (all.min, all.max) = ([0.0; 3], [0.0; 3]) }
+    Ok(all)
+}
+
+/// A solid's triangles, size and pieces.
+fn meshed(body: &Manifold, problems: Vec<(String, String)>) -> Result<Built, String> {
     body.status().map_err(|e| format!("the part could not be built: {e:?}"))?;
     let (props, n, tris) = body.to_mesh_f64();
     let n = n.max(3);
@@ -350,7 +502,22 @@ pub fn build_with(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<
     let triangles = tris.iter().map(|&i| i as u32).collect();
     let (min, max) = body.bounding_box().map_or(([0.0; 3], [0.0; 3]), |b| (b.min(), b.max()));
     let pieces = if body.is_empty() { 0 } else { body.decompose().len() };
-    Ok(Built { positions, triangles, volume: body.volume(), min, max, problems, pieces })
+    Ok(Built { positions, triangles, volume: body.volume(), min, max, problems, pieces, components: Vec::new() })
+}
+
+/// A meshed part as one closed solid again, corners in the same place made one; none when it is not closed.
+fn as_manifold(b: &Built) -> Option<Manifold> {
+    let (corners, welded) = welded(&b.positions, &b.triangles);
+    Manifold::from_mesh_f64(&corners, 3, &welded).ok()
+}
+fn welded(positions: &[f32], triangles: &[u32]) -> (Vec<f64>, Vec<u64>) {
+    let mut seen: std::collections::HashMap<[i64; 3], u64> = std::collections::HashMap::new();
+    let mut corners: Vec<f64> = Vec::new();
+    let tris = triangles.iter().map(|&i| {
+        let p = [0, 1, 2].map(|k| f64::from(positions[i as usize * 3 + k]));
+        *seen.entry(p.map(|x| (x * 1e4).round() as i64)).or_insert_with(|| { corners.extend(p); (corners.len() / 3 - 1) as u64 })
+    }).collect();
+    (corners, tris)
 }
 
 fn le_bytes(values: &[f32]) -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() }
@@ -367,6 +534,7 @@ pub fn mesh_json(built: &Built) -> Value {
         "overhang": (print_areas(built).0 * 10.0).round() / 10.0,
         "base": (print_areas(built).1 * 10.0).round() / 10.0,
         "problems": built.problems.iter().map(|(id, why)| json!({ "id": id, "problem": why })).collect::<Vec<_>>(),
+        "components": built.components.iter().map(|c| json!({ "id": c.id, "first": c.first, "count": c.count, "volume": (c.volume * 100.0).round() / 100.0, "min": c.min, "max": c.max })).collect::<Vec<_>>(),
     })
 }
 
@@ -470,6 +638,12 @@ fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid
             if v.get("down").and_then(Value::as_bool) == Some(true) { body.moved(0.0, 0.0, -h)? } else { body }
         }
         "turned" => { let (pts, bulges) = outline(v)?; k.revolve(&pts.into_iter().map(|[r, z]| [r.max(0.0), z]).collect::<Vec<_>>(), &bulges)? }
+        "gear" => {
+            let g = Teeth::of(v);
+            if g.slant != 0.0 { return Err("slanted teeth have no exact form yet, so it is left out of STEP, drawings, rounding, bevels and hollowing".into()) }
+            let teeth = k.prism(&g.gear.outline(g.inside), &[], g.h)?;
+            if g.inside { k.cylinder(g.rim, g.rim, g.h)?.cut(&teeth)? } else { teeth }
+        }
         "mesh" => return Err("a brought-in mesh has no exact form, so it is left out of STEP, rounding, bevels and hollowing".into()),
         "" => return Err("it has no kind".into()),
         other => return Err(format!("“{other}” is not a shape CAD knows")),
@@ -553,32 +727,52 @@ fn finish<'k>(body: &mobius_occt::Solid<'k>, v: &Value) -> Result<mobius_occt::S
     }
 }
 
-/// The part made on the exact kernel and meshed for the view, printing and export.
-fn built_exact(k: &mobius_occt::Kernel, text: &str) -> Result<Built, String> {
-    let (body, problems) = exact_part(k, text)?;
+/// Shapes made on the exact kernel and meshed for the view, printing and export.
+fn built_exact(k: &mobius_occt::Kernel, shapes: &[&Value]) -> Result<Built, String> {
+    let (body, problems) = exact_shapes(k, shapes)?;
+    let body = body.ok_or_else(|| nothing(&problems))?;
     let (lo, hi) = body.bounds()?;
     let size = (0..3).map(|i| hi[i] - lo[i]).fold(1.0, f64::max);
     let (positions, triangles, _) = body.mesh((size / 2000.0).clamp(0.005, 0.1))?;
-    // Its pieces, counted on the mesh with corners in the same place made one.
-    let mut seen: std::collections::HashMap<[i64; 3], u64> = std::collections::HashMap::new();
-    let mut corners: Vec<f64> = Vec::new();
-    let welded: Vec<u64> = triangles.iter().map(|&i| {
-        let p = [0, 1, 2].map(|k| f64::from(positions[i as usize * 3 + k]));
-        *seen.entry(p.map(|x| (x * 1e4).round() as i64)).or_insert_with(|| { corners.extend(p); (corners.len() / 3 - 1) as u64 })
-    }).collect();
-    let pieces = Manifold::from_mesh_f64(&corners, 3, &welded).map_or(1, |m| m.decompose().len().max(1));
-    Ok(Built { positions, triangles, volume: body.volume()?, min: lo, max: hi, problems, pieces })
+    let (corners, tris) = welded(&positions, &triangles);
+    let pieces = Manifold::from_mesh_f64(&corners, 3, &tris).map_or(1, |m| m.decompose().len().max(1));
+    Ok(Built { positions, triangles, volume: body.volume()?, min: lo, max: hi, problems, pieces, components: Vec::new() })
+}
+fn nothing(problems: &[(String, String)]) -> String {
+    problems.first().map_or("the part has no shapes to make".to_owned(), |(_, why)| format!("nothing could be made: {why}"))
 }
 
-/// The part as exact solids (true circles, true roundings), and the shapes left out with why.
+/// The part as exact solids (true circles, true roundings), and the shapes left out with why. An assembly's components
+/// are made each on its own, then joined into one.
 pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_occt::Solid<'k>, Vec<(String, String)>), String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
-    let shapes = part.get("shapes").and_then(Value::as_array).ok_or("the part has no shapes list")?;
+    let mut all: Option<mobius_occt::Solid<'k>> = None;
+    let mut problems: Vec<(String, String)> = Vec::new();
+    for (c, shapes) in grouped(&part)? {
+        if shapes.is_empty() || c.is_some_and(hidden) { continue }
+        let (body, left_out) = exact_shapes(k, &shapes)?;
+        for p in left_out { if !problems.contains(&p) { problems.push(p) } }
+        let Some(mut body) = body else { continue };
+        if let Some(c) = c {
+            let [rx, ry, rz] = triple(c, "turn", [0.0; 3], -3600.0, 3600.0);
+            let [x, y, z] = triple(c, "at", [0.0; 3], -MAX_LEN, MAX_LEN);
+            if rx != 0.0 || ry != 0.0 || rz != 0.0 { body = body.turned(rx, ry, rz)? }
+            if x != 0.0 || y != 0.0 || z != 0.0 { body = body.moved(x, y, z)? }
+        }
+        all = Some(match all { Some(a) => a.join(&body)?, None => body });
+    }
+    let body = all.ok_or_else(|| nothing(&problems))?;
+    Ok((body, problems))
+}
+
+/// Shapes as one exact solid (none when nothing adds), and the ones left out with why.
+#[allow(clippy::type_complexity)]
+fn exact_shapes<'k>(k: &'k mobius_occt::Kernel, shapes: &[&Value]) -> Result<(Option<mobius_occt::Solid<'k>>, Vec<(String, String)>), String> {
     let mut body: Option<mobius_occt::Solid<'k>> = None;
     let mut problems = Vec::new();
-    for shape in shapes.iter().take(MAX_SHAPES) {
-        let id = shape.get("id").and_then(Value::as_str).unwrap_or("").chars().take(40).collect::<String>();
-        if shape.get("hidden").and_then(Value::as_bool) == Some(true) { continue }
+    for shape in shapes {
+        let id = shape_id(shape);
+        if hidden(shape) { continue }
         if shape.get("kind").and_then(Value::as_str).is_some_and(is_finish) {
             match body.as_ref().map(|b| finish(b, shape)) {
                 Some(Ok(next)) => body = Some(next),
@@ -601,7 +795,6 @@ pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_
             Err(why) => problems.push((id, why)),
         }
     }
-    let body = body.ok_or_else(|| problems.first().map_or("the part has no shapes to make".to_owned(), |(_, why)| format!("nothing could be made: {why}")))?;
     Ok((body, problems))
 }
 
@@ -771,6 +964,40 @@ mod tests {
         let joined = r#"{"version":1,"shapes":[{"id":"s1","kind":"box","size":[20,20,20]},{"id":"s2","kind":"sphere","r":8,"at":[0,0,14]}]}"#;
         let v = volume(joined);
         assert!(v > 8000.0 && v < 8000.0 + 4.0 / 3.0 * PI * 512.0, "{v}");
+    }
+
+    /// Components are solids of their own: a cut in one takes nothing from another, a copy stands where it is put, and
+    /// a section opens those not left whole, only to look at.
+    #[test]
+    fn an_assembly_is_built_a_component_at_a_time() {
+        let text = r#"{"components":[{"id":"c1","name":"Case"},{"id":"c2","name":"Pin","whole":true},{"id":"c3","name":"Pin 2","like":"c2","at":[0,0,30]},{"id":"c4","hidden":true}],"section":{"x":0,"y":0},"shapes":[
+            {"id":"s1","kind":"box","size":[20,20,10],"in":"c1"},{"id":"s2","kind":"box","size":[4,4,10],"op":"cut","in":"c1"},
+            {"id":"s3","kind":"box","size":[4,4,10],"in":"c2"},{"id":"s4","kind":"box","in":"c4"}]}"#;
+        let b = build(text).unwrap();
+        assert_eq!(b.components.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c1", "c2", "c3"]);
+        assert!((b.volume - (4000.0 - 160.0 + 320.0)).abs() < 1e-6, "{}", b.volume);
+        assert_eq!(b.max[2], 40.0);
+        assert_eq!(b.components.iter().map(|c| c.count).sum::<usize>(), b.triangles.len() / 3);
+        // Seen in section: a quarter of the case is gone (right of x 0, in front of y 0), the pins are whole.
+        let v = build_view(text, &|_| None).unwrap();
+        assert!((v.components[0].volume - 3840.0 * 0.75).abs() < 1e-6, "{}", v.components[0].volume);
+        assert!((v.components[1].volume - 160.0).abs() < 1e-6);
+        // A part of one piece, in section too.
+        let one = build_view(r#"{"section":{"z":4},"shapes":[{"kind":"box","size":[10,10,10]}]}"#, &|_| None).unwrap();
+        assert!((one.volume - 400.0).abs() < 1e-6 && one.components.is_empty());
+    }
+
+    #[test]
+    fn gears_straight_slanted_and_inside() {
+        let g = |more: &str| build(&format!(r#"{{"shapes":[{{"kind":"gear","teeth":20,"m":2,"h":10{more}}}]}}"#)).unwrap();
+        let straight = g("");
+        assert!((straight.max[0] - 22.0).abs() < 0.01, "{}", straight.max[0]);
+        // About as much as a disc on its pitch circle.
+        assert!((straight.volume / (PI * 400.0 * 10.0) - 0.97).abs() < 0.04, "{}", straight.volume);
+        for more in [r#","slant":20"#, r#","slant":25,"double":true"#] { let s = g(more); assert_eq!(s.pieces, 1); assert!((s.volume - straight.volume).abs() / straight.volume < 0.01, "{more}: {}", s.volume); }
+        let ring = g(r#","inside":true,"r":30"#);
+        assert_eq!(ring.pieces, 1);
+        assert!((ring.max[0] - 30.0).abs() < 0.01 && ring.volume < PI * 900.0 * 10.0 - PI * 324.0 * 10.0);
     }
 
     #[test]

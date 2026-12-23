@@ -55,17 +55,17 @@ test('Changes, in Home beside Activity, lists what Mobius changed in every app, 
   await expect(page.getByRole('article').first()).toContainText('“Start a board”');
   await expect(page.getByRole('article').nth(1)).toContainText('“Say who is coming”');
 
-  // By app: only Board's change.
+  // By app: only Whiteboard's change.
   const side = shell.getByRole('complementary', { name: 'Changes' });
-  await side.getByRole('button', { name: /^Board/ }).click();
+  await side.getByRole('button', { name: /^Whiteboard/ }).click();
   await expect(page.getByRole('article')).toHaveCount(1);
   await expect(page).toContainText('Offsite / Ideas');
   await side.getByRole('button', { name: /^Everything Mobius changed/ }).click();
 
-  // The note is put back as it was before its turn; the board opens in Board.
+  // The note is put back as it was before its turn; the board opens in Whiteboard.
   await page.getByRole('button', { name: 'Put back Trip / Plan' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Put back' })).toBeVisible();
   await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Trip', 'Plan.md'), 'utf8')).toBe('# Plan\n\nLisbon in March.\n');
   await page.getByRole('button', { name: 'Open Offsite / Ideas' }).click();
-  await expect(shell.getByRole('application', { name: 'Board' }).getByLabel('Sticky: Walkable')).toBeVisible();
+  await expect(shell.getByRole('application', { name: 'Whiteboard' }).getByLabel('Sticky: Walkable')).toBeVisible();
 });

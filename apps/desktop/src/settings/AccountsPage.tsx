@@ -5,6 +5,7 @@ import { APP_SECTION, NO_SOURCES, SIGN_IN_APPS, accountLine, appsFor, accountNam
 import type { SectionId } from './manifest';
 import { Toggle } from './sections';
 import { siteHue } from '../browser-spaces';
+import { AccountDialog as MailDialog, type MailPreset } from '../MailAccounts';
 import './accounts.css';
 
 const list = <T,>(r: unknown): T[] => (Array.isArray(r) ? (r as T[]) : []);
@@ -93,18 +94,18 @@ function Chevron() {
   return <svg className="acct-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg>;
 }
 
-type AddTo = SectionId | 'google' | 'microsoft' | 'files' | 'other';
+type AddTo = SectionId | 'google' | 'microsoft' | 'files' | 'other' | `mail:${MailPreset}`;
 /** Add account…'s rows: providers, as macOS lists them, then Other account… for the kinds of account. */
 const ADD: Array<{ name: string; go: AddTo }> = [
   { name: 'Google', go: 'google' },
   { name: 'Microsoft', go: 'microsoft' },
-  { name: 'iCloud', go: 'mail' },
-  { name: 'Fastmail', go: 'mail' },
+  { name: 'iCloud', go: 'mail:icloud' },
+  { name: 'Fastmail', go: 'mail:fastmail' },
   { name: 'Slack', go: 'messages' },
   { name: 'Dropbox', go: 'files' },
 ];
 const OTHER: Array<{ name: string; go: AddTo }> = [
-  { name: 'Mail account', go: 'mail' },
+  { name: 'Mail account', go: 'mail:other' },
   { name: 'CalDAV calendar', go: 'calendar' },
   { name: 'Calendar subscription', go: 'calendar' },
   { name: 'CardDAV contacts', go: 'contacts' },
@@ -117,6 +118,10 @@ const OTHER: Array<{ name: string; go: AddTo }> = [
 function AddSheet({ onClose, onGo, onOpenApp, onAdded }: { onClose: () => void; onGo: (section: SectionId) => void; onOpenApp: ((id: 'skills' | 'files') => void) | undefined; onAdded: (key: string) => void }) {
   const [waiting, setWaiting] = useState<'Google' | 'Microsoft' | null>(null);
   const [other, setOther] = useState(false);
+  // A mail account is added here, with its provider chosen.
+  const [mail, setMail] = useState<MailPreset | null>(null);
+  // Google's own sign-in is not in this build: Gmail still connects, with an app password.
+  const [gmail, setGmail] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const added = useRef(onAdded);
   added.current = onAdded;
@@ -127,20 +132,27 @@ function AddSheet({ onClose, onGo, onOpenApp, onAdded }: { onClose: () => void; 
   }), []);
   const choose = async (go: AddTo) => {
     setProblem(null);
+    setGmail(false);
     if (go === 'other') setOther(true);
+    else if (go.startsWith('mail:')) setMail(go.slice(5) as MailPreset);
     else if (go === 'google' || go === 'microsoft') {
       const provider = go === 'google' ? 'Google' : 'Microsoft';
       const failed = await signIn(provider, ['calendar', 'files']);
-      if (failed) setProblem(failed); else setWaiting(provider);
+      if (failed) { setProblem(failed); setGmail(go === 'google' && !!window.mobius.mail); } else setWaiting(provider);
     } else if (go === 'files') { onClose(); onOpenApp?.('files'); }
-    else { onClose(); onGo(go); }
+    else { onClose(); onGo(go as SectionId); }
+  };
+  const connectMail: Parameters<typeof MailDialog>[0]['connect'] = async (account) => {
+    const r = await window.mobius.mail?.connect(account).catch(() => null);
+    return !r ? 'Mail is not available here.' : isNotesFailure(r) ? r.message : null;
   };
   const cancel = () => { if (waiting) void window.mobius.accounts?.cancel(); onClose(); };
+  if (mail) return <MailDialog connect={connectMail} start={mail} onClose={onClose} />;
   const rows = other ? OTHER : [...ADD, { name: 'Other account…', go: 'other' as const }];
   return createPortal(
     <div className="cal-modal-layer">
       <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) cancel(); }}>
-        <div className="cal-editor acct-sheet" role="dialog" aria-modal="true" aria-label="Add Account" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (other) setOther(false); else cancel(); } }}>
+        <div className="cal-editor acct-sheet" role="dialog" aria-modal="true" aria-label="Add account" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (other) setOther(false); else cancel(); } }}>
           <h2 className="cal-editor-heading">{other ? 'Other account' : 'Add account'}</h2>
           {waiting ? (
             <p className="cal-editor-note">Finish signing in on {waiting}’s page. Mobius turns the account on for Calendar and Files when you’re done.</p>
@@ -157,6 +169,7 @@ function AddSheet({ onClose, onGo, onOpenApp, onAdded }: { onClose: () => void; 
             </ul>
           )}
           {problem && <p className="tasks-message" role="alert">{problem}</p>}
+          {gmail && <button type="button" className="btn" onClick={() => setMail('gmail')}>Add Gmail with an app password</button>}
           <div className="cal-editor-actions">
             {other && !waiting && <button type="button" className="btn" onClick={() => setOther(false)}>Back</button>}
             <span className="spacer" />

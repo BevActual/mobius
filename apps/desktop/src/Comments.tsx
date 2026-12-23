@@ -124,6 +124,9 @@ export function piecesOf(element: Element, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
+/** Asks the open app to bring what a comment is pinned to into view; its detail is the pin's id. */
+export const SHOW_COMMENTED = 'mobius:show-commented';
+
 /** Where a thread's pin goes on screen, or null when what it is pinned to is not shown. */
 function pinAt(thread: CommentThread, stage: Element): { x: number; y: number } | null {
   if (thread.anchor.id) {
@@ -179,7 +182,13 @@ export function CommentLayer({ app, doc, on, onOff, threads, save, onSend, conve
   const latest = useRef(threads);
   latest.current = threads;
 
-  useEffect(() => { if (focus) setOpenId(focus); }, [focus]);
+  useEffect(() => {
+    if (!focus) return;
+    setOpenId(focus);
+    // What it is pinned to may be out of view and not drawn (a cell far down a sheet): its app brings it back.
+    const id = latest.current.find((t) => t.id === focus)?.anchor.id;
+    if (id && !stage()?.querySelector(`[data-comment-id="${CSS.escape(id)}"]`)) window.dispatchEvent(new CustomEvent<string>(SHOW_COMMENTED, { detail: id }));
+  }, [focus]);
   useEffect(() => { setDraft(null); setOpenId(null); }, [app, doc]);
   // Pins follow what they are pinned to as it scrolls and moves.
   useEffect(() => {

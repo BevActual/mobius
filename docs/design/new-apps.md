@@ -37,7 +37,7 @@ The same evening also settled what is *not* a new app:
 - walls, doors, windows, floors, stairs and roofs on levels
 - a floor plan that is a 3D model at the same time
 - furniture, measured rooms and areas
-- a picture or walk-through from Scene's renderer.
+- a picture or walk-through from 3D's renderer.
 
 **Competes with:** SketchUp, Planner 5D, Sweet Home 3D, and Revit and ArchiCAD for the simple end.
 
@@ -46,7 +46,7 @@ The same evening also settled what is *not* a new app:
 - Walls drawn by clicking corners. A wall has a thickness and a height, and corners join cleanly.
 - Doors and windows dropped into a wall, which cut it.
 - Rooms found from the walls, with name, area and floor finish.
-- The plan in 2D with sizes, and the same model in 3D using Scene's view.
+- The plan in 2D with sizes, and the same model in 3D using 3D's view.
 - Export: a picture, PDF/SVG of the plan, and glTF of the model.
 
 **Second round (built):** furniture: 18 pieces (living, bedroom, kitchen, bathroom) built from boxes in our own code, so
@@ -56,7 +56,7 @@ turned and coloured in the Inspector.
 **Later rounds:**
 - roofs and stairs
 - more furniture, and CC0 models for it
-- materials from Scene's library
+- materials from 3D's library
 - IFC export
 - Mobius laying out a room from words.
 
@@ -70,7 +70,7 @@ light and editable rather than a mesh. The 3D model is built from the plan each 
 
 **Code:**
 - Own geometry for walls and openings, shared with CAD's sketch maths.
-- Scene's renderer for 3D.
+- 3D's renderer for 3D.
 - IFC written by our own writer: it is a text format. web-ifc is MPL-2.0 if reading is wanted. IfcOpenShell is LGPL, so it is out.
 
 **Size:** L.

@@ -20,7 +20,7 @@ the launcher and All apps, but **keeps its files**. **Undo** puts it straight ba
 **Add**.
 
 Click an app to open its own page. The page shows what the app is for, the smaller apps that stand inside it (Cards and
-Knowledge in Notes, PDF and Publish in Docs) and what it can reach, such as the accounts
+Knowledge in Notes, PDF and Page layout in Docs) and what it can reach, such as the accounts
 you add in Settings › Accounts. It also has **Open** or **Add**. For Mail, Calendar, Messages and Browser, it has a link
 to **Adjust in Settings** as well. Opening an app you have not added yet takes you to its page here.
 
@@ -110,5 +110,5 @@ instrument and effect plug-ins of its own: see [Music](../apps/create.md#music).
 
 ## Updates
 
-Mobius's own updates are in **Settings › About › Software Update**. Updates to skills and connectors will get a place
+Mobius's own updates are in **Settings › About › Software update**. Updates to skills and connectors will get a place
 in Store when there are some.

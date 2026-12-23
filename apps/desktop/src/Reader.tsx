@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { onCommand, sendCommand } from './commands';
+import { onCommand } from './commands';
 import { RichText } from './RichText';
 import { useFileReview } from './useFileReview';
 import { ARCHIVE, READING_LIST, addHighlight, articleFile, articleTitle, highlightsOf, keepLook, keepPlace, notesOf, parseArticle, setNote, readLook, readPlace, neighbour, removeHighlight, savedWhen, stepSize, timeLeft, type ReadingLook, type ReadingTheme } from './reader-format';
@@ -7,8 +7,8 @@ import { clipToNotes } from './clip';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
-import { SideNew, newKeys } from './SideNew';
-import { AppSidebar, KeyCaps, ListenButton, ONE_BAR, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar } from './ui';
+import { newKeys } from './SideNew';
+import { KeyCaps, ListenButton, ONE_BAR, PanelTab, ToolbarControls, UndoToast, useOneBar } from './ui';
 import { FeedsView, feeds, useFeeds } from './ReaderFeeds';
 import './reader.css';
 
@@ -18,51 +18,6 @@ export function readerSub(text: string): ReactNode {
   if (!site) return undefined;
   if (!url) return site;
   return <a className="reader-source" href={url} title={`Open the original: ${url}`} onClick={(e) => { e.preventDefault(); void window.mobius.browser.open(url); }}>{site}</a>;
-}
-
-/** When an article was last touched, said the way its eyebrow says when it was saved. */
-const when = (ms: number) => { const d = new Date(ms); return savedWhen(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`).replace(/^./, (c) => c.toUpperCase()); };
-
-/**
- * Reader's sidebar, as plain rows like Mail's: the Reading list, any lists of your own, the Archive, then what Mobius
- * changed. New article saves a link.
- */
-export function ReaderSidebar({ reading, pin, changed }: { reading: NotesState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
-  const [query, setQuery] = useState('');
-  const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
-  const q = query.trim().toLowerCase();
-  const order = (name: string) => (name === READING_LIST ? 0 : name === ARCHIVE ? 2 : 1);
-  const lists = [...reading.notebooks].sort((x, y) => order(x.name) - order(y.name) || x.name.localeCompare(y.name));
-  const proposed = [...(changed ?? [])];
-  const remove = async (path: string) => { await reading.remove(path); };
-  return (
-    <AppSidebar label="Library">
-      <SideNew item="article" onNew={() => sendCommand('save-link')} title={`Save a link (${newKeys()})`} />
-      <SidebarSearch label="Search articles" value={query} onChange={setQuery} />
-      {lists.map((nb, i) => {
-        const pages = [...nb.pages].sort((x, y) => y.modified - x.modified).filter((pg) => !q || pg.title.toLowerCase().includes(q));
-        if (q && pages.length === 0) return null;
-        return (
-          <SidebarSection key={nb.name} title={nb.name} {...(i === 0 && pin ? { action: pin } : {})} foldable={nb.name === ARCHIVE} defaultOpen={nb.name !== ARCHIVE || !!q}>
-            {pages.length === 0 && <li className="side-empty">{nb.name === ARCHIVE ? 'Articles you finish go here.' : 'Nothing saved yet.'}</li>}
-            {pages.map((pg) => (
-              <SidebarRow key={pg.path} label={pg.title} sub={when(pg.modified)} current={reading.page?.path === pg.path} proposed={changed?.has(pg.path) ?? false}
-                onSelect={() => void reading.open(pg.path, pg.title)}
-                onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, path: pg.path, title: pg.title }); }} />
-            ))}
-          </SidebarSection>
-        );
-      })}
-      <SidebarSection title="From Mobius">
-        <SidebarRow label="Changed by Mobius" sub={proposed.length === 0 ? 'Nothing to review' : `${proposed.length} to review`}
-          onSelect={() => { const first = proposed[0]; if (first) void reading.open(first, first.split('/').pop()?.replace(/\.md$/, '') ?? ''); }} />
-      </SidebarSection>
-      {menu && <PointMenu x={menu.x} y={menu.y} label={menu.title} onClose={() => setMenu(null)} entries={[
-        { label: 'Open', run: () => void reading.open(menu.path, menu.title) },
-        { label: 'Delete article', danger: true, run: () => void remove(menu.path) },
-      ]} />}
-    </AppSidebar>
-  );
 }
 
 /** Fetches a page and keeps it as an article in the reading list. Gives the article's path, or why it could not. */

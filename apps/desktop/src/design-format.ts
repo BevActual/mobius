@@ -885,11 +885,6 @@ function itemsIn(f: DesignFrame, gid?: string): Item[] {
   return items;
 }
 
-/** A frame's layers as its auto layout places them: each layer alone, or a group's layers together, in their order. */
-export function layoutItems(f: DesignFrame): DesignNode[][] {
-  return itemsIn(f).map((it) => it.nodes);
-}
-
 const boxAround = (nodes: readonly DesignNode[]) => {
   const x = Math.min(...nodes.map((n) => n.x)), y = Math.min(...nodes.map((n) => n.y));
   return { x, y, w: Math.max(...nodes.map((n) => n.x + n.w)) - x, h: Math.max(...nodes.map((n) => n.y + n.h)) - y };
