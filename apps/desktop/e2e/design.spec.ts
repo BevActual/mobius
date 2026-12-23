@@ -284,7 +284,7 @@ test('layers are grouped and picked as one, and a frame with auto layout places 
   await expect.poll(() => saved().frames[0]!.children[1]!.y).toBe(72);
   // Across, centred, and the frame hugging what is in it.
   await inspector().getByRole('radio', { name: 'Across' }).click();
-  await inspector().getByRole('radio', { name: 'Centre' }).click();
+  await inspector().getByRole('radio', { name: 'Center' }).click();
   await inspector().getByRole('checkbox', { name: 'Hug contents' }).click();
   await expect.poll(() => { const f = saved().frames[0]!; return [f.w, f.h, f.children.map((c) => [c.x, c.y])]; }).toEqual([746, 228, [[24, 94], [377, 24]]]);
   // Shift+A takes it off; the layers stay where they are.
@@ -679,7 +679,7 @@ test('a component layer becomes a property, and each copy sets it: its own text,
   await expect.poll(() => (saved().frames[0]!.children[0] as { props?: unknown }).props).toEqual({ Text: 'Cancel', 'Show Badge': false });
 });
 
-test('Assets places a copy of a component and puts a colour style on what is picked', async () => {
+test('Assets places a copy of a component and puts a color style on what is picked', async () => {
   await start();
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
   await tree.getByRole('button', { name: 'Title', exact: true }).click();
@@ -726,14 +726,14 @@ test('a design shared as a library offers its components to another, which takes
   await expect.poll(() => (saved() as { library?: boolean }).library).toBe(true);
 });
 
-test('colour styles get a dark mode, and a frame shown in it takes their dark colours', async () => {
+test('color styles get a dark mode, and a frame shown in it takes their dark colors', async () => {
   await start();
   // With nothing picked the inspector lists the styles: Add dark mode gives each a second colour.
   await canvas().focus();
   await shell().keyboard.press('Escape');
   await inspector().getByRole('button', { name: 'Add dark mode' }).click();
   await expect.poll(() => (saved() as { modes?: string[] }).modes).toEqual(['Light', 'Dark']);
-  await inspector().getByLabel('Ink colour in Dark').fill('#f5f5f7');
+  await inspector().getByLabel('Ink color in Dark').fill('#f5f5f7');
   await expect.poll(() => (saved().styles[0] as { modes?: Record<string, string> }).modes).toEqual({ Dark: '#f5f5f7' });
   // The frame shown in Dark: its title (in Ink) turns light; the file says which mode.
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
@@ -1197,7 +1197,7 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
   await shell().keyboard.press('Escape');
 });
 
-test('smart animate moves a layer of the same name from one frame to the next; the eyedropper picks a fill and, with I, a text colour', async () => {
+test('smart animate moves a layer of the same name from one frame to the next; the eyedropper picks a fill and, with I, a text color', async () => {
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
     await shell().waitForTimeout(400);

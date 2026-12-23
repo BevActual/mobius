@@ -135,7 +135,7 @@ describe('Type accents', () => {
     expect(ACCENTED).not.toContain('\u00f8');
     expect(ACCENTED.length).toBeGreaterThan(150);
   });
-  it('builds a letter and its accent as parts, the accent centred over the letter', () => {
+  it('builds a letter and its accent as parts, the accent centered over the letter', () => {
     const plan = accentPlan(face, '\u00f3');
     if (!('base' in plan)) throw new Error('needs ' + plan.needs.join());
     const g = makeAccented(face, plan);

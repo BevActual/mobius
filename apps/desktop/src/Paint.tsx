@@ -67,7 +67,7 @@ const HANDLE_REACH = 10;
 const GRID_ZOOM = 8;
 const TEXT_KEY = 'mobius.paint.text';
 type TextStyle = Pick<TextSpec, 'font' | 'size' | 'bold' | 'italic' | 'align'>;
-const ALIGNS: readonly { value: TextAlign; label: string }[] = [{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }];
+const ALIGNS: readonly { value: TextAlign; label: string }[] = [{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }];
 function readTextStyle(): TextStyle {
   const d: TextStyle = { font: 'sans', size: 48, bold: false, italic: false, align: 'left' };
   try {
@@ -1607,7 +1607,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         {barText('Invert', 'Invert selection (Ctrl+Shift+I)', selectCmd.invert)}
       </ToolbarControls>
       <ToolbarControls label="With the selection" tab="select">
-        {barText('Fill with colour', 'Fill with the brush colour (Alt+Backspace)', selectCmd.fill)}
+        {barText('Fill with color', 'Fill with the brush color (Alt+Backspace)', selectCmd.fill)}
         {barText('Clear', 'Clear what is selected (Delete)', selectCmd.clear, !sel)}
         {barText('Generative fill…', 'Fill the selection with what you describe, or remove what is there', () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, !sel || fillBusy)}
         {barText(sel ? 'Layer via copy' : 'Duplicate layer', sel ? 'Copy the selection to a new layer (Ctrl+J)' : 'Duplicate the layer (Ctrl+J)', selectCmd.copyToLayer)}
@@ -1618,7 +1618,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         {FILTERS.map((f) => <Fragment key={f.kind}>{barText(`${f.name}…`, `${f.name} the layer${sel ? ', inside the selection' : ''}`, () => startFilter(f.kind), !!filt || !layer || !!layer.adjust)}</Fragment>)}
       </ToolbarControls>
       <ToolbarControls label="Layers" tab="adjust">
-        {barText('Adjustment layer', 'A new adjustment layer: levels, colour and more, changeable later', selectCmd.adjust, paint.layers.length >= MAX_LAYERS)}
+        {barText('Adjustment layer', 'A new adjustment layer: levels, color and more, changeable later', selectCmd.adjust, paint.layers.length >= MAX_LAYERS)}
         {barText(layer?.clip ? 'Release clip' : 'Clip to below', layer?.clip ? 'Release clipping mask (Ctrl+Alt+G)' : 'Clip to the layer below (Ctrl+Alt+G)', selectCmd.clip, !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1)}
       </ToolbarControls>
       {/* Image: turn, flip and size the picture; grid and frames. */}
@@ -1643,7 +1643,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         { label: 'Deselect', keys: 'Ctrl+D', disabled: !sel, run: selectCmd.none },
         { label: 'Reselect', keys: 'Ctrl+Shift+D', disabled: !!sel || !lastSel.current, run: selectCmd.again },
         { label: 'Invert selection', keys: 'Ctrl+Shift+I', run: selectCmd.invert },
-        { label: 'Fill with colour', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
+        { label: 'Fill with color', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
         { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
         { label: 'Generative fill…', disabled: !sel || fillBusy, run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); } },
         { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
@@ -1912,7 +1912,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
                     <div className="paint-style-colour">
                       <span className="paint-style-swatch" style={{ background: st.stroke.color }} aria-hidden="true" />
                       <span>{st.stroke.color}</span>
-                      <Button kind="quiet" disabled={st.stroke.color === brush.color} onClick={() => put({ ...st, stroke: { ...st.stroke!, color: brush.color } })}>Use brush colour</Button>
+                      <Button kind="quiet" disabled={st.stroke.color === brush.color} onClick={() => put({ ...st, stroke: { ...st.stroke!, color: brush.color } })}>Use brush color</Button>
                     </div>
                   </>
                 )}

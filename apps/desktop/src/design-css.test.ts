@@ -14,7 +14,7 @@ describe('design.css outside the canvas', () => {
   it('has a canvas section', () => {
     expect(css.indexOf('/* Canvas:')).toBeGreaterThan(0);
   });
-  it('names no colour of its own', () => {
+  it('names no color of its own', () => {
     expect(frame.match(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g) ?? []).toEqual([]);
   });
   it('names no pixel size of its own', () => {

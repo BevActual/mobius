@@ -650,7 +650,7 @@ function AccentsDialog({ face, onClose, onMake, onDraw }: { face: Face; onClose:
   const have = ACCENTED.filter((ch) => glyphFor(face, ch)).length;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} wide title="Accented letters"
-      description="Built from a letter and its accent, so they change when either does. Each accent sits centred over the letter; move it under Parts."
+      description="Built from a letter and its accent, so they change when either does. Each accent sits centered over the letter; move it under Parts."
       actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!ready.length} onClick={() => onMake(ready)}>{ready.length ? `Make ${ready.length}` : 'Make'}</Button></>}>
       <p className="type-faint" role="status">{ready.length ? `${ready.length} can be made now` : 'None can be made yet'}{have ? ` · ${have} already here` : ''}</p>
       {ready.length > 0 && <p className="type-accent-list" aria-label="Can be made">{ready.join(' ')}</p>}

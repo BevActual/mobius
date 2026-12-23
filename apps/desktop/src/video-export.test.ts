@@ -114,7 +114,7 @@ describe('exportSize', () => {
 });
 
 describe('fitRect', () => {
-  it('centres the picture as large as fits', () => {
+  it('centers the picture as large as fits', () => {
     expect(fitRect(640, 480, 1280, 720)).toEqual({ x: 160, y: 0, w: 960, h: 720 });
     expect(fitRect(1920, 1080, 1280, 720)).toEqual({ x: 0, y: 0, w: 1280, h: 720 });
     expect(fitRect(0, 0, 100, 50)).toEqual({ x: 0, y: 0, w: 100, h: 50 });

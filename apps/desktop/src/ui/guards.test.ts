@@ -49,7 +49,7 @@ describe('menus come from src/ui', () => {
 describe('the shared controls use only the tokens', () => {
   const sheets = walk(ui, '.css');
 
-  it('names no colour of its own (no #hex, rgb(), hsl(): use a colour token)', () => {
+  it('names no color of its own (no #hex, rgb(), hsl(): use a color token)', () => {
     const found = sheets.flatMap((file) =>
       [...fs.readFileSync(file, 'utf8').matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g)].map((m) => `${rel(file)}: ${m[0]}`));
     expect(found).toEqual([]);

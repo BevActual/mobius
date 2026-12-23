@@ -528,7 +528,7 @@ test('an event’s alert is kept as a VALARM, changed in its details, and when i
   await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).not.toContain('VALARM');
 });
 
-test('a calendar of one’s own is renamed in place from its menu, and deleted with Undo; the default one only has colours', async () => {
+test('a calendar of one’s own is renamed in place from its menu, and deleted with Undo; the default one only has colors', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nX-WR-CALNAME:Work\r\nBEGIN:VEVENT\r\nUID:budget\r\nDTSTART:${ics(today())}T110000\r\nDTEND:${ics(today())}T120000\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
@@ -667,7 +667,7 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/RRULE:FREQ=WEEKLY\r?\n/);
 });
 
-test('a calendar’s colour is chosen from its menu, and its events and its row take it', async () => {
+test('a calendar’s color is chosen from its menu, and its events and its row take it', async () => {
   fs.mkdirSync(path.dirname(file('Calendar')), { recursive: true });
   fs.writeFileSync(file('Calendar'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nDTSTART:${ics(today())}T120000\r\nDTEND:${ics(today())}T130000\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();

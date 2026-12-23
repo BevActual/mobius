@@ -279,10 +279,10 @@ describe('a second model taking over', () => {
   });
 });
 
-describe('a long conversation being summarised', () => {
+describe('a long conversation being summarized', () => {
   it('adds a plain line, keeps the turn going and keeps everything already shown', () => {
     const s = run({ type: 'sent', text: 'hi', turn: 1 }, note({ kind: 'compacted', messages: 12 }), note({ kind: 'message', text: 'answer' }));
-    expect(s.items.map((i) => (i.kind === 'notice' ? `notice:${i.text}` : i.kind))).toEqual(['user', 'notice:Earlier messages were summarised to make room for the model. They are still here for you.', 'assistant']);
+    expect(s.items.map((i) => (i.kind === 'notice' ? `notice:${i.text}` : i.kind))).toEqual(['user', 'notice:Earlier messages were summarized to make room for the model. They are still here for you.', 'assistant']);
     expect(s.busy).toBe(true);
   });
 });

@@ -8,7 +8,7 @@ const picture = (w: number, h: number, at: (x: number, y: number) => number) => 
 };
 
 describe('paint healing brush', () => {
-  it('fills a painted-over mark from nearby, its colour matched to round the mark', () => {
+  it('fills a painted-over mark from nearby, its color matched to round the mark', () => {
     const w = 60, h = 60;
     // A gentle slope left to right, with a dark mark in the middle.
     const data = picture(w, h, (x, y) => (Math.abs(x - 30) <= 2 && Math.abs(y - 30) <= 2 ? 10 : 80 + x));

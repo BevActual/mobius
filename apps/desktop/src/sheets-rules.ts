@@ -5,14 +5,14 @@ import { numberIn, parseRange } from './sheets-view';
 export const RULE_TONES: readonly { id: RuleTone; name: string }[] = [
   { id: 'red', name: 'Red' }, { id: 'amber', name: 'Orange' }, { id: 'yellow', name: 'Yellow' }, { id: 'green', name: 'Green' },
   { id: 'teal', name: 'Teal' }, { id: 'blue', name: 'Blue' }, { id: 'violet', name: 'Purple' }, { id: 'pink', name: 'Pink' },
-  { id: 'stone', name: 'Grey' }, { id: 'ink', name: 'Black' },
+  { id: 'stone', name: 'Gray' }, { id: 'ink', name: 'Black' },
 ];
 
 /** The kinds of rule, worded as the dialog shows them; `values` is how many values the rule asks for. */
 export const RULE_KINDS: readonly { id: RuleWhen; name: string; values: 0 | 1 | 2 }[] = [
   { id: 'gt', name: 'Greater than', values: 1 }, { id: 'lt', name: 'Less than', values: 1 }, { id: 'between', name: 'Between', values: 2 },
   { id: 'eq', name: 'Equal to', values: 1 }, { id: 'neq', name: 'Not equal to', values: 1 }, { id: 'contains', name: 'Text contains', values: 1 },
-  { id: 'blank', name: 'Is empty', values: 0 }, { id: 'notBlank', name: 'Is not empty', values: 0 }, { id: 'scale', name: 'Colour scale', values: 0 },
+  { id: 'blank', name: 'Is empty', values: 0 }, { id: 'notBlank', name: 'Is not empty', values: 0 }, { id: 'scale', name: 'Color scale', values: 0 },
 ];
 
 /** The CSS colour of a tone. */

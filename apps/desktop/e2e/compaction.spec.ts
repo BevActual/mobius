@@ -22,7 +22,7 @@ const say = async (text: string) => {
   await composer().press('Enter');
 };
 
-test('when the model says the conversation is too long, earlier messages are summarised and the answer still comes', async () => {
+test('when the model says the conversation is too long, earlier messages are summarized and the answer still comes', async () => {
   model = await startModel([
     says(['First answer.']),
     refuses(400, "This model's maximum context length is 2048 tokens. Please reduce the length of the messages."),
@@ -35,7 +35,7 @@ test('when the model says the conversation is too long, earlier messages are sum
   await expect(log().locator('.msg.assistant')).toHaveText('First answer.');
   await say('Second question');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Second answer.');
-  await expect(log()).toContainText('Earlier messages were summarised to make room for the model.');
+  await expect(log()).toContainText('Earlier messages were summarized to make room for the model.');
   // Everything stays on screen, and the summary itself is never shown as an answer.
   await expect(log().locator('.msg.user')).toHaveText(['First question', 'Second question']);
   await expect(log()).not.toContainText('SECRET-SUMMARY-TEXT');

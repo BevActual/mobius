@@ -14,7 +14,7 @@ describe('auto layout: wrap, limits and layers it leaves alone', () => {
     expect(read(JSON.parse(writeDesign(d)))).toEqual(d);
   });
 
-  it('centres each wrapped line when lined up to the middle', () => {
+  it('centers each wrapped line when lined up to the middle', () => {
     const d = read({ version: 1, styles: [], frames: [{ id: 'f', name: 'Tags', w: 200, h: 200, layout: { dir: 'row', gap: 10, pad: 10, align: 'center', wrap: true }, children: [chip('a', 80), chip('b', 80), chip('c', 120)] }] });
     expect(d.frames[0]!.children.map((c) => c.x)).toEqual([15, 105, 40]);
   });

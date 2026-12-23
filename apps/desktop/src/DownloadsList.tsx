@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DownloadEntry } from '@mobius/shared';
 import { formatBytes, percent } from './settings/models-format';
 
-const TEXT = { done: 'Done', failed: 'Failed', cancelled: 'Cancelled' } as const;
+const TEXT = { done: 'Done', failed: 'Failed', cancelled: 'Canceled' } as const;
 
 /**
  * Downloads, as Safari keeps them: a button in the sidebar's head that shows how far they have got, opening a popover of

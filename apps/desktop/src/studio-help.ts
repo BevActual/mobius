@@ -56,7 +56,7 @@ const OWN: Partial<Record<EffectKind, Record<string, string>>> = {
     modFilter: 'How much the modulation moves the filters.', envMix: 'Blends the modulation from the LFO to the input’s level.',
     gateThreshold: 'With Gate on, input under this level does not reach the echoes.', gateRelease: 'How fast the gate closes.',
     duckThreshold: 'With Ducking on, the echoes dip while the input is over this level.', duckRelease: 'How fast the echoes come back after ducking.',
-    noise: 'Adds hiss and crackle to the echoes.', noiseMorph: 'The colour of the noise.', wobble: 'Uneven pitch, as a worn tape.', wobbleMorph: 'The character of the wobble.',
+    noise: 'Adds hiss and crackle to the echoes.', noiseMorph: 'The color of the noise.', wobble: 'Uneven pitch, as a worn tape.', wobbleMorph: 'The character of the wobble.',
     reverb: 'A room after the echoes.', decay: 'How long the room rings.', stereo: 'How wide the echoes are: 0% mono, 100% as is, 200% wider.',
   },
   beatrepeat: {

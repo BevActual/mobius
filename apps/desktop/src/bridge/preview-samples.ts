@@ -335,7 +335,7 @@ const PEOPLE: Person[] = [
   { id: 'lena-fischer', name: 'Lena Fischer', email: 'lena.fischer@veltro.example', phone: '+49 30 5550 1123', org: 'Veltro Cells', title: 'Account manager', city: 'Berlin', groups: ['Suppliers'] },
   { id: 'diego-alvarez', name: 'Diego Alvarez', email: 'diego@axion.example', phone: '+1 312 555 0190', org: 'Axion Motors', title: 'Sales engineer', groups: ['Suppliers'] },
   { id: 'mei-tanaka', name: 'Mei Tanaka', email: 'mei.tanaka@mail.example', phone: '+81 3 5550 4410', org: '', title: '', birthday: `--${'12-29'}`, city: 'Tokyo', groups: ['Friends'], nickname: 'Mei' },
-  { id: 'tom-becker', name: 'Tom Becker', email: 'tom.becker@mail.example', phone: '+44 20 7946 0321', org: 'Riverside Book Club', title: 'Organiser', groups: ['Book club'] },
+  { id: 'tom-becker', name: 'Tom Becker', email: 'tom.becker@mail.example', phone: '+44 20 7946 0321', org: 'Riverside Book Club', title: 'Organizer', groups: ['Book club'] },
   { id: 'aisha-rahman', name: 'Aisha Rahman', email: 'aisha@rahman.example', phone: '+1 646 555 0117', org: 'Rahman Design', title: 'Founder', birthday: '1991-01-05', city: 'New York', groups: ['Friends'] },
   { id: 'jonas-berg', name: 'Jonas Berg', email: 'jonas.berg@mail.example', phone: '+46 8 555 120 44', org: '', title: '', city: 'Stockholm', groups: ['Family'], note: 'Cousin. Allergic to nuts.' },
   { id: 'grace-lee', name: 'Dr Grace Lee', email: 'reception@harbourclinic.example', phone: '+1 415 555 0101', org: 'Harbour Clinic', title: 'GP', groups: [] },

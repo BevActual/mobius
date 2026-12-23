@@ -10,7 +10,7 @@ describe('text layers', () => {
     expect(lines.map((l) => [l.text, l.x, l.y])).toEqual([['Hi', 100, 50], ['there', 100, 75]]);
     expect(box).toEqual({ x: 100, y: 50, w: 50, h: 50 });
   });
-  it('centres and right-aligns round the point', () => {
+  it('centers and right-aligns round the point', () => {
     const c = layoutText(spec({ align: 'center' }), measure);
     expect(c.box.x).toBe(75);
     expect(c.lines[0]!.x).toBe(90);

@@ -274,7 +274,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
         case 'context':
           return { ...base, context: { used: event.used, limit: event.limit } };
         case 'compacted':
-          return withItem(base, (id) => ({ kind: 'notice', id, text: 'Earlier messages were summarised to make room for the model. They are still here for you.' }));
+          return withItem(base, (id) => ({ kind: 'notice', id, text: 'Earlier messages were summarized to make room for the model. They are still here for you.' }));
         case 'done':
           return finished(base, 'done');
         case 'failed':

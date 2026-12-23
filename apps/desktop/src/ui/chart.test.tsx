@@ -19,7 +19,7 @@ describe('chart', () => {
     expect(chartNumber(-500)).toBe('−500');
   });
 
-  it('shows a legend only for two or more series, and colours follow the series, not its place', () => {
+  it('shows a legend only for two or more series, and colors follow the series, not its place', () => {
     const one = renderToStaticMarkup(<Chart label="Spend" categories={months} series={[{ name: 'Parts', values: [1, 2, 3] }]} />);
     expect(one).not.toContain('ui-chart-legend');
     const two = renderToStaticMarkup(<Chart label="Spend" categories={months} series={[{ name: 'Parts', values: [1, 2, 3] }, { name: 'Labour', color: 'teal', values: [3, 2, 1] }]} />);

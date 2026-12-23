@@ -828,7 +828,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {isCard(sel) && inPart('cut', 'titles') && (
             <section className="video-group" aria-label="Card">
               <h3>Card</h3>
-              <div className="video-card-colours" role="radiogroup" aria-label="Card colour">
+              <div className="video-card-colours" role="radiogroup" aria-label="Card color">
                 {CARD_COLOURS.map((c) => <button key={c.value} type="button" role="radio" className="video-card-colour" aria-checked={sel.card === c.value} aria-label={c.name} title={c.name} style={{ background: c.value }} onClick={() => setShot(sel.id, 'card', (x) => { x.card = c.value; })} />)}
               </div>
               <div className="video-fields">
@@ -957,7 +957,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       {((!sel && !selSound && !selOverlay) || (sel && one && (part === 'titles' || part === 'sound'))) && (
         <>
           <header className="video-inspector-head" data-second={sel ? true : undefined}><h2>Film</h2><span>{timecode(total)}</span></header>
-          {!sel && <p className="video-inspector-empty">{!one ? 'Choose a shot in the timeline to trim, speed up, colour or title it.' : PART_HINTS[part]}</p>}
+          {!sel && <p className="video-inspector-empty">{!one ? 'Choose a shot in the timeline to trim, speed up, color or title it.' : PART_HINTS[part]}</p>}
           {inPart('cut') && <section className="video-group" aria-label="Shape">
             <h3>Shape</h3>
             <div className="video-looks" role="radiogroup" aria-label="Shape" title="Pictures of another shape sit inside it, with black around">

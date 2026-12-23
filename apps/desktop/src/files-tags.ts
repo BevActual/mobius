@@ -12,7 +12,7 @@ export const TAGS = [
   { id: 'green', name: 'Green', tone: 'green' },
   { id: 'blue', name: 'Blue', tone: 'blue' },
   { id: 'purple', name: 'Purple', tone: 'violet' },
-  { id: 'grey', name: 'Grey', tone: 'stone' },
+  { id: 'grey', name: 'Gray', tone: 'stone' },
 ] as const satisfies readonly { id: string; name: string; tone: ContentColor | 'red' }[];
 
 export type TagColour = (typeof TAGS)[number]['id'];

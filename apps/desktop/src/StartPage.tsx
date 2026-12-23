@@ -67,8 +67,8 @@ export function StartPage({ onOpen, onRead }: { onOpen: (url: string) => void; o
           </div>
         )}
         {favourites.length > 0 && (
-          <section aria-label="Favourites">
-            <h2 className="start-heading">Favourites</h2>
+          <section aria-label="Favorites">
+            <h2 className="start-heading">Favorites</h2>
             <div className="start-grid">{favourites.map((b) => <Tile key={b.url} url={b.url} title={b.title} onOpen={onOpen} />)}</div>
           </section>
         )}
