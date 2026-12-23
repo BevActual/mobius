@@ -6,6 +6,7 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **Paste a picture** (Ctrl+V) and it goes on the slide. Something cut out of a photo stands whole on it.
 - **All decks**, over the slides at the left, shows every deck by its first slide, the newest first, with New deck and
   what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
@@ -190,6 +191,10 @@ Your pictures, with edits you can always take back.
 
 ![The Photo app in Mobius](../readme/apps/photo.png)
 
+- **Lift the subject**: hold on the photo for a moment and the person, animal or thing in it comes up off its background.
+  Let go to **Copy subject** (then paste it in a slide, a board or a document), **Save as a picture** with nothing behind
+  it, or **Open in Canvas**. A right-click on the photo has the same, as **Lift the subject**. It is found on your
+  computer, in about a second; nothing is sent anywhere, and the photo itself stays as it is.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
@@ -201,7 +206,7 @@ Your pictures, with edits you can always take back.
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
   album to rename or delete it.
-- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. Over
+- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart albums** and **Albums**. Over
   an open photo stand the way back to its album and **Show original**; its size, date, stars, keywords and edits show along
   the foot of the page.
 - The albums stay at the left while a photo is open, on a neutral gray. **Ctrl+\** puts them away to give the photo the
@@ -210,8 +215,8 @@ Your pictures, with edits you can always take back.
   changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
   adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw
   file, which is often full size. Thumbnails always use that JPEG, so an album of raw files opens quickly.
-- **Smart Albums** gather photos from every album that match rules, as Lightroom's smart collections: click **+** beside
-  Smart Albums, name it, and add rules (stars at least, flag, keyword, person, edited, raw file, a copy, year taken,
+- **Smart albums** gather photos from every album that match rules, as Lightroom's smart collections: click **+** beside
+  Smart albums, name it, and add rules (stars at least, flag, keyword, person, edited, raw file, a copy, year taken,
   taken in the last so many days, in album), matching all of them or any. The sheet counts the photos that match as you
   go. The album keeps itself up to date: rate a photo and it appears. Right-click one to edit or delete it; deleting a
   smart album never touches its photos. The rules are kept in `workspace/photos/.smart.json`.
@@ -227,7 +232,7 @@ Your pictures, with edits you can always take back.
   taken within a few seconds of the photo you're on are picked for you; click a shot to add or leave it out. **Auto
   align** lines up shots taken by hand. The preview follows your choice, and **Merge** saves `<name> HDR.png` beside
   the shots, which are never changed.
-- **Merge to Panorama…** (under the photo's or album's name) joins overlapping shots of a wide view, taken turning in one place,
+- **Merge to panorama…** (under the photo's or album's name) joins overlapping shots of a wide view, taken turning in one place,
   into one picture, left to right (2 to 12 shots, each sharing about a third with the next). The shots taken in one
   sweep around the photo you're on are picked for you. **Cylindrical** suits a wide turn, as the sides don't stretch;
   **Perspective** keeps straight lines straight for a narrower view. **Auto crop** trims the uneven edges. **Merge**
@@ -465,7 +470,7 @@ A studio for writing, recording and mixing songs.
   Workbench can't draw the Gate, Limiter, Beat Repeat or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
   chain (or move it with the arrow keys), and a button to remove it. They are saved in the song as `fx`.
 - **Sidechain**: a Compressor or Gate (and a song's own device with a compressor in it) has a Sidechain section, as in Live
-  (29.9.1). **Audio From** picks another track whose level triggers it, so a kick can duck a bass or pad; **Gain** raises
+  (29.9.1). **Audio from** picks another track whose level triggers it, so a kick can duck a bass or pad; **Gain** raises
   or lowers that level and **Dry/Wet** blends the ducking with the compressor's own. Automatic makeup is off while
   keyed. **Sidechain EQ**, with or without another track, lets only one band of what triggers it count (a type,
   Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. Saved as the effect's
@@ -495,7 +500,7 @@ A studio for writing, recording and mixing songs.
   keyboard on and writes what you play into the chosen track as notes, as you play them; Record or Stop ends the take,
   and one Undo takes the take back. It records in the Arrange view for now. A chosen MIDI track is armed for its notes;
   an audio track records its input only once its **Arm** button (the dot by M and S) is on, so choosing one never opens
-  the computer's input (Live 12, 19.2). An audio track's **Monitor** (in its right-click menu and its Audio From menu)
+  the computer's input (Live 12, 19.2). An audio track's **Monitor** (in its right-click menu and its Audio from menu)
   says when you hear its input: **Auto** while it is armed; **In** always, armed or not, in place of its clips (to play
   a guitar through the track's effects); **Off** never, though an armed track still records (for when you listen
   through an interface). The track's header shows In or Off when it isn't on Auto.
@@ -517,7 +522,7 @@ A studio for writing, recording and mixing songs.
   feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
   a point to move it, double-click it (or Delete) to take it out. With points, the setting follows the line as it plays;
   with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which grays with a
-  Re-enable button; the track menu's Re-Enable Automation brings back every line (Live 12, 25.4). Saved as each
+  Re-enable button; the track menu's Re-enable automation brings back every line (Live 12, 25.4). Saved as each
   track's `auto` and `autoOff`.
 - **Clip envelopes** (Live 12, 27): under a clip's notes and velocities, a lane moves that clip's Volume (a share of
   the track's), Pan (added to the track's), a send, or one of the track's effect settings (the setting itself, over its
@@ -880,7 +885,8 @@ Markdown. The format is described in `apps/desktop/src/publish-format.ts`.
 
 ## Motion
 
-Animation on a keyframe timeline, as in After Effects: titles, logo stings and short explainers.
+Animation on a keyframe timeline, as in After Effects: titles, logo stings and short explainers. Animations are listed
+in [Video](#video), under its projects: New animation is beside New project, and **Share** sends one to a project.
 
 - **The stage** in the middle at the animation's size (16:9, square, 9:16 or 720p), the **timeline** under it and the
   [inspector](../getting-started/tour.md#the-inspector) for the chosen layer.
@@ -1020,7 +1026,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **The view:** drag to turn it, right-drag to move it, the wheel to zoom. At its corner stand **Frame** what is chosen
   (F) or everything (Home), **View from** the front, right or top (1, 3, 7), and **Camera** (0) to look through the scene's
   camera, with the picture's 16:9 frame shown.
-- **Edit Mode** (Tab, or **Edit** in **Build**) changes the chosen shape's own corners, edges and faces, as Blender's
+- **Edit mode** (Tab, or **Edit** in **Build**) changes the chosen shape's own corners, edges and faces, as Blender's
   does; a cube or sphere becomes a mesh the first time something changes. **1**, **2** and **3** choose corners, edges
   or faces (click, Shift+click for more, **A** for all); **G**, **R** and **S** move, turn and scale them as above;
   **E** extrudes the chosen faces, following the pointer along their normal (E 1 Enter pulls them out a meter);
@@ -1030,7 +1036,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   corner in Corners). Faces are the flat pieces a person sees, so a cube has six (an inset's ring and the face inside it stay faces of
   their own though they lie flat together). The Inspector shows the counts and
   the middle of what is chosen, to type a place. Tab goes back to objects.
-- **Sculpt Mode** (**Sculpt** in **Build**) shapes the chosen shape with brushes, like clay, as
+- **Sculpt mode** (**Sculpt** in **Build**) shapes the chosen shape with brushes, like clay, as
   Blender's does. A shape with few corners is first cut finer (about 6,000 corners, its shape kept exactly);
   **More detail** cuts it four times finer again. Drag on the shape to sculpt, and drag off it (or
   Alt+drag) to turn the view. **Draw** (X) builds the surface up, **Smooth** (S) evens out bumps, **Grab** (G) pulls a
@@ -1043,7 +1049,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   own size on; **Subdivision surface** rounds it, each level cutting every face into four (0 to 4; Ctrl and a number
   stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
   can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
-  Edit Mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
+  Edit mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
 - **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
   **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
   Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).
@@ -1116,7 +1122,8 @@ with a door and a window.
 
 Your own typeface: draw its letters as outlines, space and kern them, and export a font that installs on Windows,
 macOS and Linux. Sizes are font units, 1000 to the em by default. A new typeface starts with a space and the letters
-H, O, n and o to build on.
+H, O, n and o to build on. Typefaces are listed in [Design](#design), beside your designs: New typeface is beside New
+design.
 
 - **Glyphs**: every letter drawn so far, then faint tiles for the ones most fonts need that are not drawn yet; click
   one to add it. **Glyph** in the toolbar adds glyphs for any characters you type.

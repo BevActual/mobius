@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Contact } from '@mobius/shared';
-import { birthdaysSoon, changedFields, daysToBirthday, draftOf, duplicates, initialsOf, keeperOf, letterOf, mergedDraft, shownIn, turning, timeThere } from './contacts-logic';
+import { dialOf, birthdaysSoon, changedFields, daysToBirthday, draftOf, duplicates, initialsOf, keeperOf, letterOf, mergedDraft, shownIn, turning, timeThere } from './contacts-logic';
 
 const person = (id: string, more: Partial<Contact> = {}): Contact => ({
   book: 'Contacts', id, name: id, emails: [], phones: [], org: '', title: '', note: '', birthday: '', addresses: [], urls: [], groups: [], photo: '', version: 'v', ...more,
@@ -108,4 +108,11 @@ describe('the time where someone is', () => {
   it('says nothing for a country with several times, or a number without its country', () => {
     expect(timeThere([{ value: '+1 415 555 0142' }, { value: '030 5550' }], at)).toBeNull();
   });
+});
+
+it('a number is dialed as digits, without its extension', () => {
+  expect(dialOf('+44 (0)7700 900-123')).toBe('+447700900123');
+  expect(dialOf('(555) 010-0199 ext. 12')).toBe('5550100199');
+  expect(dialOf('555 010 0199 x12')).toBe('5550100199');
+  expect(dialOf('ask Sam')).toBe('');
 });

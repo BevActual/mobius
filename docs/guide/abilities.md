@@ -110,5 +110,5 @@ instrument and effect plug-ins of its own: see [Music](../apps/create.md#music).
 
 ## Updates
 
-Mobius's own updates are in **Settings › About › Software Update**. Updates to skills and connectors will get a place
+Mobius's own updates are in **Settings › About › Software update**. Updates to skills and connectors will get a place
 in Store when there are some.

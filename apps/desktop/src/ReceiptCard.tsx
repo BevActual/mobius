@@ -147,6 +147,8 @@ export function ReceiptCard({ book, path, txns, dropped, category, onKeep, onFil
 function Paper({ dropped, lines, to, away }: { dropped: DroppedReceipt; lines: readonly string[]; to: string | null; away: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState(false);
+  /** A picture the window cannot draw (HEIC from an iPhone): its words stand for it. */
+  const [undrawn, setUndrawn] = useState(false);
   const picture = useMemo(() => (dropped.file.type.startsWith('image/') ? URL.createObjectURL(dropped.file) : null), [dropped.file]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
   useLayoutEffect(() => {
@@ -170,7 +172,7 @@ function Paper({ dropped, lines, to, away }: { dropped: DroppedReceipt; lines: r
   const at = dropped.at;
   return (
     <div ref={ref} className="receipt-paper" aria-hidden="true" data-reading={(!to && !away) || undefined} style={at ? { left: at.x, top: at.y } : undefined}>
-      {picture ? <img src={picture} alt="" /> : lines.length ? lines.slice(0, 9).map((l, i) => <span key={i}>{l}</span>) : <><i /><i /><i /><i /><i /></>}
+      {picture && !undrawn ? <img src={picture} alt="" onError={() => setUndrawn(true)} /> : lines.length ? lines.slice(0, 9).map((l, i) => <span key={i}>{l}</span>) : <><i /><i /><i /><i /><i /></>}
     </div>
   );
 }

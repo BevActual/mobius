@@ -284,11 +284,11 @@ export function timeWords(time: string, on: Date = new Date()): string {
 
 /** How a task repeats, as a menu says it. */
 export const REPEATS: readonly { id: TaskRepeat; name: string }[] = [
-  { id: 'day', name: 'Every Day' },
-  { id: 'weekday', name: 'Every Weekday' },
-  { id: 'week', name: 'Every Week' },
-  { id: 'month', name: 'Every Month' },
-  { id: 'year', name: 'Every Year' },
+  { id: 'day', name: 'Every day' },
+  { id: 'weekday', name: 'Every weekday' },
+  { id: 'week', name: 'Every week' },
+  { id: 'month', name: 'Every month' },
+  { id: 'year', name: 'Every year' },
 ];
 /** In words: one of REPEATS, or a custom one ("Every 2 weeks", "Every Mon, Thu"). */
 export const repeatName = (r: TaskRepeat): string => REPEATS.find((x) => x.id === r)?.name ?? repeatWords(r);

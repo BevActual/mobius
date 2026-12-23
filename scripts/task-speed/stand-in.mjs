@@ -46,6 +46,30 @@ function script(id) {
       say('Added the offsite on 14 January and a task to book the hotel by the 13th.'),
     ];
     case 'web-summary': return [[call('web.read', { url: 'https://example.com' })], say('It is an example domain, for use in documentation.')];
+    case 'task-done': return [[call('tasks.list', {})], [call('tasks.update', { list: 'Home', task: 'Pay the electricity bill', done: true })], say('Ticked off the electricity bill.')];
+    case 'event-move': return [[call('calendar.list', { from: tuesday, to: tuesday })], [call('calendar.update', { calendar: 'Calendar', id: 'hard-1@mobius', start: `${tuesday}T16:00`, end: `${tuesday}T17:00` })], say('Moved the dentist to 16:00.')];
+    case 'note-append': return [[call('notes.search', { query: 'Groceries' })], [call('files.edit', { path: 'notes/Home/Groceries.md', old: '- Lemons', new: '- Lemons\n- Oat milk' })], say('Added oat milk.')];
+    case 'doc-replace': return [
+      [call('files.read', { path: 'docs/Launch/Press release.md' })],
+      [call('files.edit', { path: 'docs/Launch/Press release.md', old: 'on 3 March', new: 'on 10 March' }), call('files.edit', { path: 'docs/Launch/Press release.md', old: 'From 3 March', new: 'From 10 March' }), call('files.edit', { path: 'docs/Launch/Press release.md', old: 'for 3 March', new: 'for 10 March' })],
+      say('Changed the date in 3 places.'),
+    ];
+    case 'sheet-fix': return [[call('sheets.read', { workbook: 'Expenses' })], [call('sheets.write', { workbook: 'Expenses', cells: { B5: 1695 } })], say('April is now 1,695.')];
+    case 'sheet-share': return [[call('sheets.read', { workbook: 'Expenses' })], say('54.2% of it: 13,195 of 24,340.')];
+    case 'invoices-owed': return [[call('files.search', { query: 'Amount', path: 'Invoices' }), call('files.search', { query: 'Due', path: 'Invoices' })], say('You still owe 1,846.50, on four invoices.')];
+    case 'not-there': return [[call('notes.search', { query: 'cabin wifi password' })], say("Your notes don't have the cabin's wifi password.")];
+    case 'event-clash': return [
+      [call('calendar.list', { from: friday, to: friday })],
+      [call('calendar.add', { calendar: 'Calendar', title: 'Lunch with Priya', start: `${friday}T12:30`, end: `${friday}T13:30` })],
+      say('Added lunch with Priya. It clashes with your Budget review, 12:00 to 13:00.'),
+    ];
+    case 'files-some': return [
+      [call('files.list', { path: 'Downloads' })],
+      [call('files.move', { folder: 'Downloads', moves: ['Receipt Acme 0412.pdf', 'receipt-taxi.pdf', 'Hotel receipt Porto.pdf'].map((f) => ({ from: f, to: `Receipts/${f}` })) })],
+      say('Moved 3 receipts.'),
+    ];
+    case 'list-new': return [[call('tasks.add', { list: 'Paint the fence', tasks: [{ text: 'Buy paint', due: 'tomorrow' }, { text: 'Sand the fence' }, { text: 'First coat' }, { text: 'Second coat' }] })], say('Made the list Paint the fence.')];
+    case 'note-orders': return [[call('notes.search', { query: 'Vendor reply delivery' })], say('The pallets ship on 11 January and take three days.')];
     default: return [say('I do not know this task.')];
   }
 }

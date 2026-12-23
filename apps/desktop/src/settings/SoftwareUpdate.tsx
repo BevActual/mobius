@@ -4,13 +4,13 @@ import { Row } from './primitives';
 import { Toggle } from './sections';
 import { useUpdates } from '../useUpdates';
 
-/** Settings › About › Software Update: the version running, what the updater is doing, Check for updates, and the switch. */
+/** Settings › About › Software update: the version running, what the updater is doing, Check for updates, and the switch. */
 export function SoftwareUpdate({ highlight, preferences, onPreferences }: { highlight: string | null; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
   const { info, check, restart } = useUpdates();
   const busy = info.state === 'checking' || info.state === 'downloading';
   return (
     <>
-      <Row path={settingPath('about', 'app', 'software-update')} title="Software Update" description={info.current ? `Mobius ${info.current}` : 'Mobius'} highlight={highlight === 'software-update'}>
+      <Row path={settingPath('about', 'app', 'software-update')} title="Software update" description={info.current ? `Mobius ${info.current}` : 'Mobius'} highlight={highlight === 'software-update'}>
         <div className="inline-form">
           <span className="srow-text" role="status" data-update-state={info.state}>{info.status}</span>
           {info.state === 'ready'

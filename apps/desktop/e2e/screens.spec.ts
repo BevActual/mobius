@@ -22,7 +22,7 @@ const APPS: Array<[string, string]> = [
 ];
 
 /** Kept in a bigger app's list, under its icon. */
-const IN: Record<string, string> = { wiki: 'notes', cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', views: 'database', terminal: 'code', notebook: 'code' };
+const IN: Record<string, string> = { wiki: 'notes', cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', views: 'database', terminal: 'code', notebook: 'code', type: 'design', motion: 'video' };
 
 const SONG = { version: 1, tempo: 112, key: 'A minor', bars: 4, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, notes: [57, 60, 64, 67].map((pitch, i) => ({ pitch, start: i * 2, length: 2, velocity: 0.7 })) }] };
 

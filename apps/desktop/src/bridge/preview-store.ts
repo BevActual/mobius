@@ -111,6 +111,7 @@ const CONTACTS: Answers = {
   }) as never,
   'contacts.remove': ((book: string, id: string) => { const at = PEOPLE.findIndex((c) => c.id === id); if (at >= 0) PEOPLE.splice(at, 1); return { book, removed: id, text: '' }; }) as never,
   'contacts.card': ((_book: string, id: string) => ({ text: '', version: PEOPLE.find((c) => c.id === id)?.version ?? '' })) as never,
+  'contacts.call': (() => ({ ok: true })) as never,
   'contacts.accounts': () => [],
 };
 

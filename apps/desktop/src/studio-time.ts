@@ -1,6 +1,6 @@
 /**
  * Arrange's time commands (Live 12 manual, 6.6 "Arrangement Editing", the Edit menu's Insert Silence, Delete Time and
- * Duplicate Time): whole stretches of the song, on every track (and its take lanes) at once, put in, taken out or played twice. Mobius's
+ * Duplicate time): whole stretches of the song, on every track (and its take lanes) at once, put in, taken out or played twice. Mobius's
  * stretch is the loop picked on the ruler. Clips across an edge are cut there (as recording over them cuts them);
  * automation, locators and the song's length move with the time after it.
  */
@@ -105,7 +105,7 @@ export function copyTime(song: Song, from: number, to: number): TimePiece | null
 }
 
 /**
- * Puts a piece of time in at `at` (Paste Time): silence first, then what the piece held, on the tracks that are still
+ * Puts a piece of time in at `at` (Paste time): silence first, then what the piece held, on the tracks that are still
  * in the song. Returns false when the song would pass its longest.
  */
 export function pasteTime(song: Song, piece: TimePiece, at: number): boolean {
@@ -134,7 +134,7 @@ export function pasteTime(song: Song, piece: TimePiece, at: number): boolean {
   return true;
 }
 
-/** Takes the time from `from` to `to` out of the song (Cut Time), handing back what was in it. */
+/** Takes the time from `from` to `to` out of the song (Cut time), handing back what was in it. */
 export function cutTime(song: Song, from: number, to: number): TimePiece | null {
   const piece = copyTime(song, from, to);
   return piece && deleteTime(song, from, to) ? piece : null;

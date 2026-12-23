@@ -242,7 +242,7 @@ export const EDIT_MODES: { id: EditMode; label: string; key: string }[] = [
   { id: 'corner', label: 'Corners', key: '1' }, { id: 'edge', label: 'Edges', key: '2' }, { id: 'face', label: 'Faces', key: '3' },
 ];
 
-/** What Edit Mode needs to know of a mesh's shape: its faces, their corners and the edges between them. */
+/** What Edit mode needs to know of a mesh's shape: its faces, their corners and the edges between them. */
 export interface Topology { faces: number[]; faceCorners: number[][]; edges: [number, number][] }
 
 export function topologyOf(m: MeshData): Topology {

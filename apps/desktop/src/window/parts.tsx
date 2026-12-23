@@ -98,11 +98,11 @@ export const sideIcon = (id: AppId) => <svg className="side-kind" viewBox="0 0 2
 export const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Notebooks', views: 'Tables',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Explorer', money: 'Books', type: 'Typefaces', media: 'Shelves', passwords: 'Vaults',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Videos', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Explorer', money: 'Books', type: 'Designs', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** What a thing kept in another app's list is, said after its folder in the bar. */
-export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page' };
+export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page', notebook: 'Notebook', type: 'Typeface', motion: 'Animation' };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
 export const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad'];
 

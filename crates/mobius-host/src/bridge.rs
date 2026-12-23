@@ -1840,8 +1840,19 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("video", _) => Ok(self.video_call(method, args)),
+            // A sign-in code that came by email, for the page that asks for it (code_fill.rs).
+            ("mail", "codeFor") => Ok(self.code_for_page(arg(0).as_str().unwrap_or(""))),
+            ("mail", "fillCode") => Ok(match self.fill_code(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")) {
+                Ok(()) => json!({ "ok": true }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            }),
             ("mail", _) => Ok(self.mail_call(method, args)),
             ("tasks", _) => Ok(self.tasks_call(method, args)),
+            // A call to someone, started in the computer's own app for calls.
+            ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
+                Ok(()) => json!({ "ok": true }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            }),
             ("contacts", _) => Ok(self.contacts_call(method, args)),
             ("calendar", _) => Ok(self.calendar_call(method, args)),
             ("messages", _) => Ok(self.messages_call(method, args)),

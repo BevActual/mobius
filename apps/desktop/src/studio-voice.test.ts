@@ -11,7 +11,7 @@ const song = (): Song => ({
   ],
 } as unknown as Song);
 
-describe('Change Voice', () => {
+describe('Change voice', () => {
   it('offers the song’s other audio clips as voices, by what each plays', () => {
     const s = song();
     expect(voiceSources(s, 't1', 'c1')).toEqual([{ id: 't2/c1', label: 'Alto', short: 'Alto', file: 'Samples/alto.wav', start: 0, seconds: 2 }]);

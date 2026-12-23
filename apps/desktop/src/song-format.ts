@@ -170,7 +170,7 @@ export interface Follow { a: FollowAction; b: FollowAction; chance: number; time
 export const FOLLOW_ACTIONS = ['none', 'stop', 'again', 'previous', 'next', 'first', 'last', 'any', 'other', 'jump'] as const;
 export type FollowAction = (typeof FOLLOW_ACTIONS)[number];
 /** Each action's name, as Live's chooser has it. */
-export const FOLLOW_NAMES: Record<FollowAction, string> = { none: 'No Action', stop: 'Stop', again: 'Play Again', previous: 'Previous', next: 'Next', first: 'First', last: 'Last', any: 'Any', other: 'Other', jump: 'Jump' };
+export const FOLLOW_NAMES: Record<FollowAction, string> = { none: 'No action', stop: 'Stop', again: 'Play again', previous: 'Previous', next: 'Next', first: 'First', last: 'Last', any: 'Any', other: 'Other', jump: 'Jump' };
 /** A clip's follow actions as they start: on to the next clip at its end, as Live's do once switched on. */
 export const FOLLOW_DEFAULT: Follow = { a: 'next', b: 'none', chance: 1 };
 /** Follow actions from a file, kept to what the engine plays. */
@@ -886,7 +886,7 @@ export function readGrooves(v: unknown): Groove[] {
  * into it, through its effects, then its volume and pan, into the group it is in or Main. It holds no clips of its own.
  * Muting it mutes everything in it, soloing it solos everything in it. Its id never matches a track's or a return's.
  */
-export interface GroupTrack { id: string; name: string; color: TrackColour; volume: number; pan: number; muted?: boolean; solo?: boolean; fx?: Effect[]; /** Its tracks hidden under it in Arrange and the Mixer ("Unfold Group" off). */ folded?: boolean; /** The group it is in. */ group?: string }
+export interface GroupTrack { id: string; name: string; color: TrackColour; volume: number; pan: number; muted?: boolean; solo?: boolean; fx?: Effect[]; /** Its tracks hidden under it in Arrange and the Mixer ("Unfold group" off). */ folded?: boolean; /** The group it is in. */ group?: string }
 /** A scene's tempo (30 to 300 BPM) and time signature, either or both (Live 12 manual, 7.2.1). */
 export interface SceneSettings { tempo?: number; signature?: Signature; /** Its follow action (Live 12, 16.7: "You can also apply Follow Actions to scenes"): what is launched `time` beats after it; Jump goes to scene `jump`. A scene's is never linked to a length. */ follow?: Follow }
 

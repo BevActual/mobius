@@ -24,7 +24,7 @@ const APPS: Array<[string, string, string, string]> = [
 ];
 
 /** Kept in a bigger app's list, under its icon. */
-const IN: Record<string, string> = { cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', notebook: 'code' };
+const IN: Record<string, string> = { cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', notebook: 'code', type: 'design', motion: 'video' };
 
 let fixture: Fixture;
 let model: ModelFixture;

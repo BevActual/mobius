@@ -4,8 +4,12 @@
 //!
 //! The window is made the first time and then hidden and shown, so it opens at once after that.
 
+use std::sync::{Mutex, PoisonError};
+
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Window};
+
+use crate::front::{self, Behind};
 
 pub const LABEL: &str = "launcher";
 const WIDTH: f64 = 640.0;
@@ -14,20 +18,36 @@ const HEIGHT: f64 = 440.0;
 const MAX_QUERY: usize = 2000;
 const MAX_ANSWER: usize = 256 * 1024;
 
+/// The app the launcher was opened over.
+static OVER: Mutex<Option<Behind>> = Mutex::new(None);
+
+/// Puts the launcher away without choosing anything: the app it was opened over has the keyboard again. When another
+/// window is in front already (a click there), that one stays.
+fn put_away(window: &Window) {
+    let over = OVER.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(over) = over.filter(|_| front::is(window)) {
+        over.to_front();
+    }
+    let _ = window.hide();
+}
+
 /// Open the launcher window over the app in front, or put it away when it is already open.
 pub fn toggle(app: &AppHandle) {
     if let Some(window) = app.get_window(LABEL) {
         if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
+            put_away(&window);
             return;
         }
+        *OVER.lock().unwrap_or_else(PoisonError::into_inner) = Some(Behind::now());
         place(app, &window);
         let _ = window.show();
         let _ = window.set_focus();
         let _ = app.emit_to(LABEL, "mobius:launcher-shown", ());
         return;
     }
+    let over = Behind::now();
     let Ok(window) = build(app) else { return };
+    *OVER.lock().unwrap_or_else(PoisonError::into_inner) = Some(over);
     place(app, &window);
     let _ = window.show();
     let _ = window.set_focus();
@@ -80,7 +100,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
     match method {
         "hide" => {
             if let Some(window) = app.get_window(LABEL) {
-                let _ = window.hide();
+                put_away(&window);
             }
             Ok(Value::Null)
         }

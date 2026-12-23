@@ -40,9 +40,8 @@ export function writeRepeat(p: RepeatParts): TaskRepeat {
 export function repeatWords(r: TaskRepeat | null | undefined): string {
   const p = readRepeat(r);
   if (!p) return '';
-  if (p.unit === 'days') return r === 'weekday' ? 'Every Weekday' : `Every ${p.days.map((d) => WEEKDAY_NAMES[d]).join(', ')}`;
-  const unit = p.unit[0]!.toUpperCase() + p.unit.slice(1);
-  const said = p.n === 1 ? `Every ${unit}` : `Every ${p.n} ${p.unit}s`;
+  if (p.unit === 'days') return r === 'weekday' ? 'Every weekday' : `Every ${p.days.map((d) => WEEKDAY_NAMES[d]).join(', ')}`;
+  const said = p.n === 1 ? `Every ${p.unit}` : `Every ${p.n} ${p.unit}s`;
   return p.afterDone ? `${said} after done` : said;
 }
 

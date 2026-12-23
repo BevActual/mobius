@@ -21,3 +21,11 @@ export const NOTEBOOK_WORDS: SidebarWords = {
   app: 'Notebook', group: 'folder', groups: 'Folders', item: 'notebook', items: 'notebooks', defaultGroup: 'Notebooks',
   about: 'Notebooks are Jupyter files (.ipynb) in your workspace, so they open in Jupyter or VS Code as they are. Code runs in your own Python or Node.js, in the notebook\'s folder.',
 };
+export const TYPE_WORDS: SidebarWords = {
+  app: 'Type', group: 'folder', groups: 'Folders', item: 'typeface', items: 'typefaces', defaultGroup: 'Fonts',
+  about: 'A typeface is its letters, drawn as outlines, with their spacing and kerning; export makes a font that installs.',
+};
+export const MOTION_WORDS: SidebarWords = {
+  app: 'Motion', group: 'folder', groups: 'Folders', item: 'animation', items: 'animations', defaultGroup: 'Animations',
+  about: 'Animations are kept as JSON files in your workspace: the layers, and the keyframes that move them, so Mobius can read and change them too.',
+};
