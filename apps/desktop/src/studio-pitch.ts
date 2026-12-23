@@ -132,7 +132,7 @@ export function roomFor(tune: readonly Tune[] | undefined, notes: readonly Pitch
 }
 
 /** Every note in `notes` (in order) moved to start on its nearest line of a grid (`step` seconds apart, one line at
- *  `zero`), where there is room (Quantize Time). */
+ *  `zero`), where there is room (Quantize time). */
 export function quantizeAll(tune: readonly Tune[] | undefined, notes: readonly PitchNote[], grid: { zero: number; step: number }, bounds: { start: number; end: number }): Tune[] | undefined {
   let next = tune ? [...tune] : undefined;
   if (!(grid.step > 0)) return next;
@@ -203,7 +203,7 @@ export function stepIn(pitch: number, by: 1 | -1, key?: ReadonlySet<number>): nu
   return p;
 }
 
-/** The shift that puts a note right on its nearest note (Correct Pitch), from where it now sounds: in `key` when one is
+/** The shift that puts a note right on its nearest note (Correct pitch), from where it now sounds: in `key` when one is
  *  given (snapped to the song's scale). */
 export function correctShift(n: PitchNote, shift: number, key?: ReadonlySet<number>): number {
   const now = n.pitch + shift;

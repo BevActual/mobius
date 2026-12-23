@@ -267,7 +267,7 @@ export function SpaceTools({ project, onSettings, onOpenFiles, onOpenMemory, onO
       </button>
       {more && (
         <PointMenu x={more.x} y={more.y} label={`More for ${project.name}`} onClose={() => setMore(null)} entries={[
-          { label: 'Space Settings…', run: onSettings },
+          { label: 'Space settings…', run: onSettings },
           { label: 'Show the folder in Files', run: onOpenFiles },
           { label: 'Open its memory in Notes', run: onOpenMemory },
           { label: 'Keep what’s beside with this space', separated: true, disabled: beside === 0, run: () => setKept(keepPiecesWith(project.id)) },

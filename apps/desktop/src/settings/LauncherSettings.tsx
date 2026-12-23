@@ -148,7 +148,7 @@ export function LauncherSection({ subpage, highlight, preferences, onGo }: Secti
     return (
       <Row path={path('launcher-keys')} title="Keys" description="The launcher opens with these keys: the first in Mobius, the second over any app, even when Mobius is in the background." highlight={highlight === 'launcher-keys'}>
         <p className="srow-text">In Mobius: <kbd>{describeCombo(bindings.launcher, window.mobius.platform)}</kbd>. From anywhere: <kbd>{anywhere}</kbd>.</p>
-        <button type="button" className="btn" onClick={() => onGo?.('keyboard', 'shortcuts', 'launcher-anywhere')}>Change Keys…</button>
+        <button type="button" className="btn" onClick={() => onGo?.('keyboard', 'shortcuts', 'launcher-anywhere')}>Change keys…</button>
       </Row>
     );
   }
@@ -164,7 +164,7 @@ export function LauncherSection({ subpage, highlight, preferences, onGo }: Secti
     return (
       <Row path={path('clipboard-history')} title="Clipboard history" description="Text you copied lately, anywhere on this computer: type “clipboard” or “cb” in the launcher. Kept in memory only, the last 50, and never sent anywhere." highlight={highlight === 'clipboard-history'}>
         <Toggle label="Clipboard history" checked={clipOn} onChange={(on) => { setClipboardHistory(on); setClipOn(on); }} />
-        {clipOn && window.mobius?.clipboard && <button type="button" className="btn" onClick={() => void window.mobius.clipboard?.clear()}>Clear History</button>}
+        {clipOn && window.mobius?.clipboard && <button type="button" className="btn" onClick={() => void window.mobius.clipboard?.clear()}>Clear history</button>}
       </Row>
     );
   }

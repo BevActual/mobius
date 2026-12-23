@@ -986,7 +986,7 @@ test('a smart album gathers photos from every album that match its rules, and ke
   await start();
   await shell().keyboard.press('Escape');
   await shell().getByRole('button', { name: 'New smart album' }).click();
-  const sheet = shell().getByRole('dialog', { name: 'New Smart Album' });
+  const sheet = shell().getByRole('dialog', { name: 'New smart album' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Best');
   // A new smart album starts with Stars at least ★★★★: two photos match.
   await expect(sheet.getByText('2 photos match')).toBeVisible();
@@ -1007,7 +1007,7 @@ test('a smart album gathers photos from every album that match its rules, and ke
   await expect(row).toContainText('2');
   // Its menu deletes it, and only its rules go.
   await row.click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Delete Smart Album' }).click();
+  await shell().getByRole('menuitem', { name: 'Delete smart album' }).click();
   await expect(row).toHaveCount(0);
   expect(kept()).toEqual([]);
   expect(fs.existsSync(path.join(porto, 'bridge.png'))).toBe(true);
@@ -1194,7 +1194,7 @@ test('Merge to HDR fuses the bracket taken together into a new photo that keeps 
   expect(tones.sky).toBeGreaterThan(tones.ground);
 });
 
-test('Merge to Panorama joins overlapping shots of a wide view into one wider photo', async () => {
+test('Merge to panorama joins overlapping shots of a wide view into one wider photo', async () => {
   // Three shots along one textured view, each overlapping the next by about half.
   const hash = (x: number, y: number) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
   const view = (u: number, v: number) => hash(Math.floor(u / 9), Math.floor(v / 9)) * 0.8 + 0.1 * Math.sin(u / 40) + 0.1;
@@ -1206,8 +1206,8 @@ test('Merge to Panorama joins overlapping shots of a wide view into one wider ph
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(grid.getByRole('button', { name: /^pier-/ })).toHaveCount(3);
   await grid.getByRole('button', { name: 'pier-1.png' }).focus();
-  await runTool(shell(), 'Merge to Panorama…');
-  const sheet = shell().getByRole('dialog', { name: 'Merge to Panorama' });
+  await runTool(shell(), 'Merge to panorama…');
+  const sheet = shell().getByRole('dialog', { name: 'Merge to panorama' });
   await expect(sheet).toBeVisible();
   // With no times to go by, the photo and the two after it are the sweep.
   await expect(sheet.getByRole('checkbox', { name: /^pier-\d\.png$/, checked: true })).toHaveCount(3);

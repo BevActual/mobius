@@ -349,7 +349,7 @@ test('a task can have a time and repeat: typed in words, set in Details, and tic
   await details.getByRole('combobox', { name: 'Time', exact: true }).fill('09:30');
   await details.getByRole('combobox', { name: 'Time', exact: true }).press('Tab');
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Fix the tap (due ${day(1)} 09:30)`);
-  await choose(details, 'Repeat', 'Every Month');
+  await choose(details, 'Repeat', 'Every month');
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Fix the tap (due ${day(1)} 09:30) (every month)`);
   await details.getByRole('button', { name: /^Deadline/ }).click();
   await shell().getByRole('group', { name: 'Quick picks' }).getByRole('button', { name: /^No date/ }).click();

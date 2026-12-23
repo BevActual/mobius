@@ -1,7 +1,7 @@
 /**
  * Sing (docs/design/voice-designer.md, "Voice instrument in Music"): a MIDI clip's notes sung to a line of lyrics by
  * SoulX-Singer on this computer (crates/mobius-host/src/sing.rs), one word a note. The sung part goes on a new audio
- * track under the clip's, where the clip is, and the clip is muted, as Change Voice does.
+ * track under the clip's, where the clip is, and the clip is muted, as Change voice does.
  */
 import { freshTrackId, playedNotes, type ArrangeClip, type Song, type Track } from './song-format';
 

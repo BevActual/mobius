@@ -838,7 +838,7 @@ test('a folder is shared from its own menu in Docs and Knowledge, a shared one i
   // The shared folder carries the mark, and its menu manages who is in it; another folder offers Share….
   await expect(docsSide.getByRole('img', { name: 'Shared with people' })).toHaveCount(1);
   await docsSide.getByRole('button', { name: 'Folder options for Work' }).click();
-  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Invite people…' })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'People…', exact: true })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toBeVisible();
   await shell().keyboard.press('Escape');
@@ -851,12 +851,12 @@ test('a folder is shared from its own menu in Docs and Knowledge, a shared one i
 
   // A document in the shared folder offers its versions; one outside does not.
   await docsSide.getByRole('button', { name: /^Plan/ }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Version History…' }).click();
+  await shell().getByRole('menuitem', { name: 'Version history…' }).click();
   await expect(shell().getByRole('dialog', { name: /Plan/ })).toBeVisible();
   await shell().keyboard.press('Escape');
   await docsSide.getByRole('button', { name: /^List/ }).click({ button: 'right' });
   await expect(shell().getByRole('menuitem', { name: 'Move to Trash' })).toBeVisible();
-  await expect(shell().getByRole('menuitem', { name: 'Version History…' })).toHaveCount(0);
+  await expect(shell().getByRole('menuitem', { name: 'Version history…' })).toHaveCount(0);
   await shell().keyboard.press('Escape');
 
   // Knowledge: a section of the wiki is shared the same way, which makes it a team's wiki.

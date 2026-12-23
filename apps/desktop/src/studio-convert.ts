@@ -12,8 +12,8 @@ export type Conversion = 'harmony' | 'melody';
 
 /** Each conversion's menu name and the instrument it plays on, as Live's: harmony on a piano, melody on a synth lead. */
 export const CONVERSIONS: { kind: Conversion; label: string; instrument: Instrument }[] = [
-  { kind: 'harmony', label: 'Convert Harmony to New MIDI Track', instrument: 'piano' },
-  { kind: 'melody', label: 'Convert Melody to New MIDI Track', instrument: 'lead' },
+  { kind: 'harmony', label: 'Convert harmony to new MIDI track', instrument: 'piano' },
+  { kind: 'melody', label: 'Convert melody to new MIDI track', instrument: 'lead' },
 ];
 
 /** Overtones of a note heard as notes of their own: an octave, an octave and a fifth, two octaves, two octaves and a third. */

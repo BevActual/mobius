@@ -485,6 +485,8 @@ moved on to [the new look](#the-new-look).
 - **One of a few values:** a pop-up button showing the value with chevrons. A segmented control only to switch views,
   and it looks one way everywhere: a gray track with the chosen view on paper (`ViewSwitch`). A pop-up in the tool row
   has no box, like the tools beside it.
+- **Along a range:** the shared `Slider`: a thin track, a round knob, its fill in ink from where the range starts. Where the
+  two ends mean a color (Warmth, from blue to amber), the track shows them instead of the fill (`tint`).
 - **On or off:** a switch at the trailing edge of its row, with no "On" or "Off" next to it.
 - **Settings rows:** grouped cards. Name and one gray line on the left, the control on the right, controls sharing one
   width.
@@ -568,10 +570,11 @@ moved on to [the new look](#the-new-look).
 ## Text, dates and numbers
 
 - Plain words in full sentences, using the names people see.
-- Case: menu commands are Title Case, as desktop menus are ("Move to Trash", "Bring to Front", "Close Other Tabs"):
-  the menu bar, ⋯ menus, right-click menus and the launcher's commands. Everything else is sentence case: buttons
-  ("Check for updates", "Add account…"), labels, titles, settings rows, help and messages. Names keep their capitals
-  (Store, Mobius, Google). An action that opens a dialog ends in one ellipsis character, "…", never three dots.
+- **Sentence case everywhere**: menus, right-click menus, Ctrl+K, tips, buttons, labels, titles and messages ("Move to
+  Trash", "Bring to front", "Close other tabs"). One tool's name shows on its tip, in a menu and in Ctrl+K, so it is
+  written one way. Names keep their capitals: apps, products, and places in Mobius (Trash, Inbox, Recently Deleted). So do
+  the names of devices, presets and settings on them in Music. `ui/wording.test.ts` checks the commands.
+- An action that opens a dialog ends in one ellipsis character, "…", never three dots.
 - Dates and times go through `apps/desktop/src/dates.ts` and follow the computer's regional format. A screen never
   mixes 13:00 with 1:00 PM.
 - Don't show file formats or storage details where a person's word will do.
@@ -661,7 +664,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 7. Is what Mobius did visible, and can it be put back?
 8. Is any word, line or button there that could go?
 
-Some of it is checked by tests: `ui/guards.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
+Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
 A rule that a test can check should get one.
 
 ## What changed and why
@@ -672,6 +675,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | --- | --- | --- | --- |
 | 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |
 | 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
+| 23 Dec 2026 | Every command is in sentence case | Title Case in menus, sentence case on buttons | The same tool stood in both, so its name was written two ways; nine labels in ten already had this one |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
 | 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |

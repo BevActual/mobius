@@ -57,7 +57,7 @@ export function StudioStems({ open, clipName, songPath, ask, onClose, onDone }: 
   const failed = status?.state === 'failed';
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next && splitting === null) onClose(); }} title="Separate Stems to New Audio Tracks"
+    <Dialog open={open} onOpenChange={(next) => { if (!next && splitting === null) onClose(); }} title="Separate stems to new audio tracks"
       description={`“${clipName}” split into the stems chosen, each on a new audio track in a group. The clip itself is muted.`}
       actions={<>
         <Button kind="quiet" disabled={splitting !== null} onClick={onClose}>Cancel</Button>

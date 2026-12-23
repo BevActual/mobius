@@ -13,20 +13,20 @@ export function tabEntries(work: WorkTabsSpec, t: WorkTab, side: boolean, order?
   return [
     { label: 'Close', run: () => work.close(t.id), ...(work.closeKeys ? { keys: work.closeKeys } : {}) },
     t.pinned ? { label: 'Unpin', run: () => work.pin(t.id, false) } : { label: 'Pin', run: () => work.pin(t.id, true) },
-    ...(work.openInWindow && !t.away ? [{ label: 'Open in New Window', run: () => work.openInWindow!(t.id) }] : []),
-    ...(work.toMain ? [{ label: 'Move to Main Window', run: () => work.toMain!(t.id) }] : []),
-    ...(work.openElsewhere && work.elsewhere?.(t.id) ? [{ label: 'Open in Your Usual Browser', run: () => work.openElsewhere!(t.id) }] : []),
-    { label: 'Close Other Tabs', run: () => work.closeBut(t.id, false), disabled: work.tabs.length < 2, separated: true },
+    ...(work.openInWindow && !t.away ? [{ label: 'Open in new window', run: () => work.openInWindow!(t.id) }] : []),
+    ...(work.toMain ? [{ label: 'Move to main window', run: () => work.toMain!(t.id) }] : []),
+    ...(work.openElsewhere && work.elsewhere?.(t.id) ? [{ label: 'Open in your usual browser', run: () => work.openElsewhere!(t.id) }] : []),
+    { label: 'Close other tabs', run: () => work.closeBut(t.id, false), disabled: work.tabs.length < 2, separated: true },
     ...(order ? [
       // Listed by project, "to the right" and the ends are within the tab's own group, which the row does not have.
-      ...(order.right ? [{ label: 'Close Tabs to the Right', run: () => work.closeBut(t.id, true), disabled: order.at === order.count - 1 }] : []),
-      { label: 'Move to the Start', run: () => order.move(order.first), disabled: order.at === order.first, separated: true },
-      { label: 'Move to the End', run: () => order.move(order.last), disabled: order.at === order.last },
+      ...(order.right ? [{ label: 'Close tabs to the right', run: () => work.closeBut(t.id, true), disabled: order.at === order.count - 1 }] : []),
+      { label: 'Move to the start', run: () => order.move(order.first), disabled: order.at === order.first, separated: true },
+      { label: 'Move to the end', run: () => order.move(order.last), disabled: order.at === order.last },
     ] : []),
     ...(side && work.setGroup ? (work.groups ?? []).slice(0, 8).map((g, n): MenuEntry => ({ label: `In ${g.name}`, checked: t.group === g.id, run: () => work.setGroup!(t.id, t.group === g.id ? '' : g.id), ...(n === 0 ? { separated: true } : {}) })) : []),
     // With no space yet there is no switcher to make the first one from.
-    ...(side && work.newSpace && !work.groups?.length ? [{ label: 'New Space…', separated: true, run: work.newSpace } satisfies MenuEntry] : []),
-    { label: 'Reopen Closed Tab', run: () => work.reopen?.(), disabled: !work.reopen, keys: 'Ctrl+Shift+T', separated: true },
+    ...(side && work.newSpace && !work.groups?.length ? [{ label: 'New space…', separated: true, run: work.newSpace } satisfies MenuEntry] : []),
+    { label: 'Reopen closed tab', run: () => work.reopen?.(), disabled: !work.reopen, keys: 'Ctrl+Shift+T', separated: true },
   ];
 }
 
@@ -51,8 +51,8 @@ export function WorkHead({ work, quiet = false, children }: { work: WorkTabsSpec
         <PointMenu x={spaces.x} y={spaces.y} label="Spaces" onClose={() => setSpaces(null)} entries={[
           { label: 'Everything', checked: !space, run: () => work.setSpace!('') },
           ...(work.groups ?? []).map((g, n): MenuEntry => ({ label: g.name, checked: space?.id === g.id, run: () => work.setSpace!(g.id), ...(n === 0 ? { separated: true } : {}) })),
-          ...(work.newSpace ? [{ label: 'New Space…', separated: true, run: work.newSpace } satisfies MenuEntry] : []),
-          ...(space && work.spaceSettings ? [{ label: 'Space Settings…', run: work.spaceSettings } satisfies MenuEntry] : []),
+          ...(work.newSpace ? [{ label: 'New space…', separated: true, run: work.newSpace } satisfies MenuEntry] : []),
+          ...(space && work.spaceSettings ? [{ label: 'Space settings…', run: work.spaceSettings } satisfies MenuEntry] : []),
         ]} />
       )}
     </div>

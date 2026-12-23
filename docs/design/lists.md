@@ -64,7 +64,7 @@ A list holds at most 20,000 rows and pictures in cells up to 256 KB each; larger
 - **New database** offers "A list a team can edit together". A name may start with a folder (`Team/Leads`), and
   databases and lists inside a folder of `databases/` are shown with it. A folder shared with people (Files, or
   Settings › Sync) is such a folder: a list in it is the team's.
-- A database's menu has **Keep as a List for a Team**, and a list's has **Keep as a Plain Database**. Both keep
+- A database's menu has **Keep as a list for a team**, and a list's has **Keep as a plain database**. Both keep
   every row, choice and link.
 - A list shows a small "List" mark beside its name. Everything else is the Database app as it was.
 
@@ -85,7 +85,7 @@ Sharing is a folder's (docs/design/mobius-server.md). With a Mobius server set u
 
 - **Share…** on a list beside the others: the list moves into a folder of its own name
   (`databases/Leads/Leads.list.json`, still shown as "Leads") and that folder is shared; the invite dialog opens.
-- **Invite People…** and **People…** on a list whose folder you already share.
+- **Invite people…** and **People…** on a list whose folder you already share.
 
 Other lists and databases put in that folder (name one `Leads/Archive`) are shared with it.
 

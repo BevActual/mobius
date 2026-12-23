@@ -1,5 +1,5 @@
 /**
- * Photo's Merge to Panorama (Lightroom's Photo Merge > Panorama, kept small): overlapping shots of a wide scene, taken
+ * Photo's Merge to panorama (Lightroom's Photo Merge > Panorama, kept small): overlapping shots of a wide scene, taken
  * turning in one place, joined into one picture.
  *
  * 1. Each shot (made small and grey) gives its corners (Harris and Stephens, 1988), each described by 256 brightness

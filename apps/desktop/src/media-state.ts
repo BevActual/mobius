@@ -386,7 +386,7 @@ export function useMedia(active: boolean): MediaState {
     setChapters([]);
   }, [remember]);
 
-  // The system's own media keys and its now-playing panel (Windows' volume flyout, macOS's Now Playing).
+  // The system's own media keys and its now-playing panel (Windows' volume flyout, macOS's Now playing).
   const keysRef = useRef({ toggle, next, previous, skip, seek });
   keysRef.current = { toggle, next, previous, skip, seek };
   useEffect(() => {

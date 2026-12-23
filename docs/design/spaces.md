@@ -49,7 +49,7 @@ each part of the Projects app went:
 | In the Projects app | Now |
 |---|---|
 | The list of projects | The space switcher, at the head of the list of open work at the left |
-| New project, Rename, Delete | New Space… in the switcher; the name and Delete space… in Space settings |
+| New project, Rename, Delete | New space… in the switcher; the name and Delete space… in Space settings |
 | A project's page: threads, side threads, what waits, links, what Mobius made, memory | Home, while the space is showing: what it holds and what Mobius made are cards under Carry on, what waits is under Needs you, and its dated tasks, milestones and events are under Coming up. An event is the space's when its calendar has the space's name, or when one name begins with the other and they share at least two words. Empty parts are not drawn |
 | Rules, what it is for (about), links | Space settings |
 | Status, target day, progress, milestones, priority, start day | The head of the space's Tasks list (the list is chosen in Space settings, or "Use this list for <space>" in Tasks) |

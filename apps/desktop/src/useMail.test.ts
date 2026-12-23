@@ -16,10 +16,10 @@ describe('replies and forwards', () => {
     expect(body).toContain('Rui Almeida <rui@example.com> wrote:\n> Hi!\n>\n> Eight on the 13th?\n>\n> Rui');
     expect(body.endsWith('> Rui')).toBe(true);
   });
-  it('Reply All writes to the sender, copies everyone else once, and leaves you out', () => {
+  it('Reply all writes to the sender, copies everyone else once, and leaves you out', () => {
     expect(replyAllTo(RUI, ['ANA@example.com'])).toEqual({ to: 'rui@example.com', cc: 'bea@example.com, caro@example.com' });
   });
-  it('Reply All to your own message still has someone to write to', () => {
+  it('Reply all to your own message still has someone to write to', () => {
     expect(replyAllTo({ ...RUI, from: person('Ana', 'ana@example.com'), to: [], cc: [] }, ['ana@example.com']).to).toBe('ana@example.com');
   });
   it('a forward carries who it was from, to whom, and the text', () => {
