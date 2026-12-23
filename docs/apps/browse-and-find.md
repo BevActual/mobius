@@ -52,6 +52,7 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 ![The Mail app in Mobius](../readme/apps/mail.png)
 
 - **Accounts** are on Mail's page in **Settings › Apps**, and sign in with an app password. Ready-made settings for iCloud, Fastmail, Gmail and Yahoo, or any provider by its IMAP and SMTP servers.
+- **New mail shows as it comes.** Mobius keeps a quiet connection open to each account's server, which says when a message arrives. A server that can't is read every five minutes, and **Check for mail** reads it now. What you send is put in the account's own Sent mailbox, so it is there on your phone too.
 - **The Mailboxes panel** holds New message, Search, your mailboxes (Inbox, Drafts, Flagged, Sent and Archive), Labels, and From Mobius. Flagged and Archive gather your flagged and archived mail.
 - **The list** shows each conversation in two lines: who it is from (with how many messages it holds) and the date, then the subject and its first words. Unread mail is in bold with a small dot. Hover a row for Done and Later. A short list ends with one line and New message.
 - **Split tabs:** the Inbox opens on Important, then your own splits, Waiting and Other (Tab and Shift+Tab move between them). **+** after the tabs makes a split of your own: a name and a search (`from:github.com`, `to:team@…`, `subject:invoice`). It gets a tab with its unread count, and what it finds leaves Important and Other; a message two splits find goes in the first. Right-click one to change or remove it. Up to eight, kept in your settings.
@@ -105,8 +106,8 @@ Everyone you know in one address book: the same one Mail offers names from and C
 - **More on a card**: a nickname (shown under the name), an anniversary, and related people (a spouse, a child, an
   assistant) by name. A related person who has a card of their own is a link to it. These are written the way phones
   read them (NICKNAME, X-ANNIVERSARY, RELATED), so they show there too.
-- **From Mail** (shown when there is someone): people you have emailed at least twice who are on no card, most written
-  to first. **Add** makes a card with their name and address (Undo takes it off); **Not now** puts them aside on this
+- **From Mail** (shown when there is someone): people you have emailed at least twice (once is enough while you have
+  fewer than 20 contacts) who are on no card, most written to first. **Add** makes a card with their name and address (Undo takes it off); **Not now** puts them aside on this
   computer.
 - **Press and hold a name**, anywhere in Mobius, to see who it is: their card, next meeting and latest mail. Let go and
   it is gone. Slide onto **Email**, **Call** or **Meet** before letting go to do that. A first name works when only one
@@ -210,7 +211,8 @@ Your whole workspace as a drive.
   arrow keys move, Backspace (or Alt+Up) goes up a folder, and Back and Forward (Alt+Left, Alt+Right) walk the folders you visited.
 - **The bar** has **Add** (a new folder, or files from this computer), and what you can do with what is picked. The open
   folder's name and how many items it holds are at the top left; **Go to folder** is under the name. Back and Forward,
-  the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work.
+  the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work: each
+  as a picture of what is in it, under its own title.
 - **Search**, at the top of the Places panel, narrows the open folder by name; type a
   folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).

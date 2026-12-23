@@ -14,6 +14,9 @@ export async function startMailServers(password: string, messages: FakeMessage[]
     socket.write('* OK fake IMAP ready\r\n');
     let box = 'INBOX';
     let buffer = '';
+    // IDLE: says so when the mailbox holds more than it did.
+    let idling: { tag: string; watch: NodeJS.Timeout } | null = null;
+    socket.on('close', () => { if (idling) clearInterval(idling.watch); });
     let coming: { tag: string; size: number } | null = null;
     socket.on('data', (chunk) => {
       buffer += chunk.toString('utf8');
@@ -28,13 +31,19 @@ export async function startMailServers(password: string, messages: FakeMessage[]
       while ((at = buffer.indexOf('\r\n')) >= 0) {
         const line = buffer.slice(0, at);
         buffer = buffer.slice(at + 2);
+        if (idling && line === 'DONE') { socket.write(`${idling.tag} OK done\r\n`); clearInterval(idling.watch); idling = null; continue; }
         const [tag, ...rest] = line.split(' ');
         const command = rest.join(' ');
         commands.push(command);
         const upper = command.toUpperCase();
         const list = box === 'INBOX' ? messages : kept;
         if (upper.startsWith('LOGIN')) socket.write(command.includes(`"${password}"`) ? `${tag} OK logged in\r\n` : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`);
-        else if (upper.startsWith('LIST')) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent"\r\n${tag} OK done\r\n`);
+        else if (upper === 'CAPABILITY') socket.write(`* CAPABILITY IMAP4rev1 IDLE\r\n${tag} OK done\r\n`);
+        else if (upper === 'IDLE') {
+          let known = list.length;
+          idling = { tag: tag ?? '', watch: setInterval(() => { if (list.length !== known) { known = list.length; socket.write(`* ${known} EXISTS\r\n`); } }, 100) };
+          socket.write('+ idling\r\n');
+        } else if (upper.startsWith('LIST')) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent"\r\n${tag} OK done\r\n`);
         else if (upper.startsWith('EXAMINE') || upper.startsWith('SELECT')) { box = command.includes('"Sent"') ? 'Sent' : 'INBOX'; socket.write(`* ${list.length} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n${tag} OK done\r\n`); }
         else if (upper.startsWith('UID SEARCH HEADER')) socket.write(`* SEARCH ${list.filter((m) => m.raw.includes(command.split('"')[1] ?? '?')).map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
         else if (upper.startsWith('APPEND')) { coming = { tag: tag ?? '', size: Number(/\{(\d+)\}$/.exec(command)?.[1] ?? 0) }; socket.write('+ go ahead\r\n'); }

@@ -35,6 +35,9 @@ impl Bridge {
     /// its own. Its result lands in Home's Inbox, its changes wait for Keep, and what always asks (sending, paying,
     /// deleting) still asks. The first look only notes where things stand, so mail already there starts nothing.
     pub fn run_mail_triggers(&self) {
+        // One look at a time: mail that just came and the look every minute must not both start an agent on it.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = lock(&ONE);
         let file = self.data_dir.join("agent-triggers.json");
         let saved: Option<Value> = mobius_store::file::read_json(&file);
         // The inbox messages already looked at, by id: mail is new when its id is, whatever date it carries.
@@ -226,6 +229,7 @@ impl Bridge {
                 std::thread::sleep(Duration::from_secs(60));
             }
         });
+        self.watch_mail();
         let weak = Arc::downgrade(self);
         std::thread::spawn(move || {
             while let Some(bridge) = weak.upgrade() {
@@ -235,4 +239,72 @@ impl Bridge {
             }
         });
     }
+
+    /// Listens to each mail account's server for new mail, on a thread each, for as long as the account is here
+    /// (mail/watch.rs). An account connected later, or mended, is picked up within ten seconds.
+    fn watch_mail(self: &Arc<Self>) {
+        let weak = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            let mut listening: std::collections::HashMap<String, std::thread::JoinHandle<()>> = std::collections::HashMap::new();
+            // Servers that cannot say when mail comes: not asked again until Mobius starts again.
+            let silent: Arc<std::sync::Mutex<std::collections::HashSet<String>>> = Arc::default();
+            while let Some(bridge) = weak.upgrade() {
+                listening.retain(|_, thread| !thread.is_finished());
+                for id in bridge.mail.watchable() {
+                    if listening.contains_key(&id) || lock(&silent).contains(&id) {
+                        continue;
+                    }
+                    let (bridge, silent, account) = (Arc::downgrade(&bridge), silent.clone(), id.clone());
+                    listening.insert(id, std::thread::spawn(move || {
+                        if !listen_for_mail(&bridge, &account) {
+                            lock(&silent).insert(account);
+                        }
+                    }));
+                }
+                drop(bridge);
+                std::thread::sleep(Duration::from_secs(10));
+            }
+        });
+    }
+
+    /// Reads one account now and tells the windows and the agents that look out for mail.
+    fn mail_came(&self, account: &str) {
+        if self.mail.sync(Some(account)) {
+            (self.emit)("mobius:mail-changed", json!({ "by": "another app" }));
+        }
+        self.run_mail_triggers();
+    }
+}
+
+/// Waits on one account's server and reads the account each time mail comes. Ends when the account is gone or has a
+/// problem; false when its server cannot say when mail comes.
+fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
+    let wanted = || weak.upgrade().is_some_and(|b| b.mail.watchable().iter().any(|id| id == account));
+    let mut failed = 0;
+    while wanted() {
+        let Some(bridge) = weak.upgrade() else { break };
+        let opened = bridge.mail.listen(account);
+        match opened {
+            Ok(None) => return !wanted(),
+            Ok(Some((mut server, mut count))) => {
+                // What came before there was anyone listening.
+                bridge.mail_came(account);
+                drop(bridge);
+                while let Ok(came) = server.wait_for_mail(&mut count, crate::mail::watch::WAIT, &mut || wanted()) {
+                    failed = 0;
+                    if !wanted() {
+                        server.logout();
+                        return true;
+                    }
+                    if came && let Some(bridge) = weak.upgrade() {
+                        bridge.mail_came(account);
+                    }
+                }
+            }
+            Err(_) => drop(bridge),
+        }
+        std::thread::sleep(crate::mail::watch::rest_after(failed));
+        failed += 1;
+    }
+    true
 }

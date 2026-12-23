@@ -1028,7 +1028,7 @@ fn file_name(name: &str) -> String {
 
 impl Mail {
     pub fn new(data_dir: &Path, secrets: Arc<dyn Secrets>) -> Mail {
-        Mail::with_connector(data_dir, secrets, Box::new(|host, port| if test_server(host) { TcpStream::connect((host, port)).map_err(|e| e.to_string()).and_then(|s| Imap::over(Box::new(s))) } else { Imap::connect(host, port) }))
+        Mail::with_connector(data_dir, secrets, Box::new(|host, port| if test_server(host) { Mail::plain_connector()(host, port) } else { Imap::connect(host, port) }))
     }
 
     pub fn with_connector(data_dir: &Path, secrets: Arc<dyn Secrets>, connector: Connector) -> Mail {
@@ -1134,7 +1134,11 @@ impl Mail {
 
     /// Plain TCP, for a test server only.
     pub fn plain_connector() -> Connector {
-        Box::new(|host, port| TcpStream::connect((host, port)).map_err(|e| e.to_string()).and_then(|s| Imap::over(Box::new(s))))
+        Box::new(|host, port| {
+            let stream = TcpStream::connect((host, port)).map_err(|e| e.to_string())?;
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(60)));
+            Imap::over(Box::new(stream))
+        })
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Saved> {
@@ -1242,6 +1246,27 @@ impl Mail {
             changed |= self.sync(Some(id));
         }
         changed
+    }
+
+    /// The accounts whose server can be listened to for new mail: not the ones kept only here, nor one that has a
+    /// problem, which the usual look finds mended first.
+    pub fn watchable(&self) -> Vec<String> {
+        self.lock().accounts.iter().filter(|a| !a.is_local() && a.problem.is_none()).map(|a| a.id.clone()).collect()
+    }
+
+    /// A connection that waits for an account's new mail (watch.rs), signed in with the inbox open, and how many
+    /// messages the inbox holds. None when the server cannot tell when mail comes, or the account is gone.
+    pub fn listen(&self, id: &str) -> Res<Option<(Imap, u32)>> {
+        let Some(account) = self.lock().accounts.iter().find(|a| a.id == id).cloned() else { return Ok(None) };
+        let password = self.secrets.get(&secret_name(id)).ok_or("The password for this account is missing.")?;
+        let mut client = (self.connector)(&account.imap_host, account.imap_port)?;
+        client.login(&account.email, &password)?;
+        if !client.can_wait()? {
+            client.logout();
+            return Ok(None);
+        }
+        let count = client.count_in("INBOX")?;
+        Ok(Some((client, count)))
     }
 
     /// Reads the servers again now if the last time is `older_ms` ago: a page is waiting for a code. True when anything

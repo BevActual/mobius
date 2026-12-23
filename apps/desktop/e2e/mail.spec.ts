@@ -125,6 +125,19 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await expect(list.getByRole('option').first()).toContainText('Re: Terrace + lunch for the 13th');
 });
 
+test('new mail shows the moment the server has it, with nothing pressed', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await expect(list).toContainText('Rui Almeida');
+  // The connection that waits for mail is up (IDLE): the usual look is five minutes away.
+  await expect.poll(() => servers.commands.includes('IDLE'), { timeout: 20_000 }).toBe(true);
+  held.push({ uid: 9, flags: '', raw: `From: Priya Shah <priya@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: The boat is in\r\nMessage-ID: <t9@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nShe floats.\r\n` });
+  await expect(list).toContainText('The boat is in', { timeout: 5_000 });
+  // And it goes on waiting for the next one.
+  held.push({ uid: 10, flags: '', raw: `From: Priya Shah <priya@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: She is fast too\r\nMessage-ID: <t10@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nSix knots.\r\n` });
+  await expect(list).toContainText('She is fast too', { timeout: 5_000 });
+});
+
 test('a reply sent with a quick press leaves no second copy among the drafts', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
