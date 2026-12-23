@@ -2,7 +2,7 @@
 import { shellStandsDown } from '../ui/keyboardClaim';
 import { useCallback, useEffect, useRef, type FormEvent } from 'react';
 import { sendCommand } from '../commands';
-import { emailFile } from '../email-file';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../email-file';
 import { type KeyPress, actionForPress } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { pinnedApps } from '../Launcher';
@@ -177,7 +177,8 @@ export function useShortcuts(w: WithOpening) {
   const sheetShares: MenuEntry[] = sheets.data ? [
     ...(canEmail && saveWorkbook ? [{ label: 'Email as Excel', run: () => saveWorkbook(true) }] : []),
     ...(canEmail && window.mobius.pdf?.fromWindow ? [{ label: 'Email as PDF', run: () => sendCommand('email-pdf') }] : []),
-    ...(exportWorkbook ? [{ label: 'Export as Excel', separated: canEmail, run: exportWorkbook }] : []),
+    ...(mail.accounts.length === 0 ? [EMAIL_NEEDS_ACCOUNT] : []),
+    ...(exportWorkbook ? [{ label: 'Export as Excel', separated: true, run: exportWorkbook }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
   const saveDeck = window.mobius.slides?.exportPptx && slides.page ? (email: boolean) => { const page = slides.page; if (!page) return; void (async () => {
@@ -191,7 +192,8 @@ export function useShortcuts(w: WithOpening) {
   const deckShares: MenuEntry[] = slides.page ? [
     ...(canEmail && saveDeck ? [{ label: 'Email as PowerPoint', run: () => saveDeck(true) }] : []),
     ...(canEmail && window.mobius.pdf?.fromWindow ? [{ label: 'Email as PDF', run: () => sendCommand('email-pdf') }] : []),
-    ...(exportDeck ? [{ label: 'Export as PowerPoint', separated: canEmail, run: exportDeck }] : []),
+    ...(mail.accounts.length === 0 ? [EMAIL_NEEDS_ACCOUNT] : []),
+    ...(exportDeck ? [{ label: 'Export as PowerPoint', separated: true, run: exportDeck }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
   const createActions: HubAction[] = [

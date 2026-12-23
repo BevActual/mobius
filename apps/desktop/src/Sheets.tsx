@@ -4,7 +4,7 @@ import { EmptyState } from './EmptyState';
 import { SheetPreview } from './StartChoices';
 import { SHEET_STARTS } from './starts';
 import { ContextMenu } from './ContextMenu';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetName, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';

@@ -857,6 +857,13 @@ test('Email from Share: a document goes as Word, a workbook as Excel and a deck 
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Email as Excel' }).click();
   await expect(attached).toContainText('Offsite budget.xlsx');
+  // Discarded, the file goes with it.
+  const drafts = path.join(userData, 'mail', 'drafts');
+  const files = () => (fs.existsSync(drafts) ? fs.readdirSync(drafts, { recursive: true }).map(String).filter((f) => f.endsWith('.xlsx')) : []);
+  expect(files()).toHaveLength(1);
+  await letter.getByRole('button', { name: 'Delete draft' }).click();
+  await expect(letter).toHaveCount(0);
+  await expect.poll(files).toEqual([]);
 
   await go('Slides');
   // The only deck opens by itself.

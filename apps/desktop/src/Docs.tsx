@@ -83,7 +83,7 @@ import './doc-picture.css';
 import './picture-grips.css';
 import './docs-one.css';
 import { afterPaint, askingMobius, focusOpened } from './ui/frame';
-import { emailFile } from './email-file';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
 import { saveToPdfs } from './save-pdf';
 
 export const DEFAULT_FOLDER = 'Documents';
@@ -272,7 +272,7 @@ const DOC_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label
 const shareRows = (onShare: (how: ShareHow) => void, canEmail = false): MenuEntry[] => [
   { label: 'Copy', run: () => onShare('formatted') },
   { label: 'Copy as Markdown', run: () => onShare('markdown') },
-  ...(canEmail ? [{ label: 'Email as Word', run: () => onShare('email-docx'), separated: true }, { label: 'Email as PDF', run: () => onShare('email-pdf') }] : []),
+  ...(canEmail ? [{ label: 'Email as Word', run: () => onShare('email-docx'), separated: true }, { label: 'Email as PDF', run: () => onShare('email-pdf') }] : [{ ...EMAIL_NEEDS_ACCOUNT, separated: true }]),
   { label: 'Export as web page', run: () => onShare('html'), separated: true },
   { label: 'Export as Markdown', run: () => onShare('md') },
   { label: 'Export as Word (.docx)', run: () => onShare('docx') },

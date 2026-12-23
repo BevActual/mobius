@@ -1216,3 +1216,16 @@ test('a document slides back through time in its own page: what changed is marke
   await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
 });
+
+test('Email in Share, with no mail account yet, opens Mail to add one', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page()).toContainText('We have been talking');
+  await barShare(shell()).click();
+  await expect(shell().getByRole('menuitem', { name: 'Email as Word' })).toHaveCount(0);
+  await shell().getByRole('menuitem', { name: /^Email…/ }).click();
+  await expect(shell().getByRole('button', { name: 'Add a mail account…' })).toBeVisible();
+  await expect(shell().getByText('Add a mail account here, then choose Email in Share again.')).toBeVisible();
+});
