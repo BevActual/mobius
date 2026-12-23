@@ -13,7 +13,7 @@ export function tabEntries(work: WorkTabsSpec, t: WorkTab, side: boolean, order?
   return [
     { label: 'Close', run: () => work.close(t.id), ...(work.closeKeys ? { keys: work.closeKeys } : {}) },
     t.pinned ? { label: 'Unpin', run: () => work.pin(t.id, false) } : { label: 'Pin', run: () => work.pin(t.id, true) },
-    ...(work.openInWindow ? [{ label: 'Open in New Window', run: () => work.openInWindow!(t.id) }] : []),
+    ...(work.openInWindow && !t.away ? [{ label: 'Open in New Window', run: () => work.openInWindow!(t.id) }] : []),
     ...(work.toMain ? [{ label: 'Move to Main Window', run: () => work.toMain!(t.id) }] : []),
     ...(work.openElsewhere && work.elsewhere?.(t.id) ? [{ label: 'Open in Your Usual Browser', run: () => work.openElsewhere!(t.id) }] : []),
     { label: 'Close Other Tabs', run: () => work.closeBut(t.id, false), disabled: work.tabs.length < 2, separated: true },

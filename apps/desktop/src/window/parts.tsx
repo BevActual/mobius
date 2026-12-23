@@ -36,6 +36,8 @@ export const MOVED_KEY = 'mobius.projects.moved';
 export const SPACE_KEY = 'mobius.work.space';
 /** This window, when it is a work window (a tab taken out): its tabs are its own and last while it is open. */
 export const WORK_WINDOW = workWindow();
+/** This window holds one document alone (docs/design/work-tabs.md, A document in its own window): its app. */
+export const ALONE = WORK_WINDOW?.open?.alone ? WORK_WINDOW.open.app : null;
 
 /** The toolbar's Mobius button. Pressed means Mobius is in front: while it has stepped aside for the inspector (a window
  * with room for only one of the two) it shows not pressed, and a press brings it forward instead of closing it. */

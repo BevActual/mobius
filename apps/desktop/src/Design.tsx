@@ -8,6 +8,7 @@ import { newestPage } from './useNotes';
 import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, type PanelSpec } from './ui';
 import { DesignBar, type DesignPart } from './DesignBar';
 import { EmptyState } from './EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
@@ -45,7 +46,7 @@ export const DESIGN_WORDS: SidebarWords = { app: 'Design', group: 'folder', grou
 
 export function DesignSidebar(props: { designs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { designs, ...rest } = props;
-  return <NotesSidebar notes={designs} words={DESIGN_WORDS} {...rest} />;
+  return <NotesSidebar notes={designs} words={DESIGN_WORDS} picture={(p) => <RowCover kind="designs" app="design" path={p.path} modified={p.modified} />} {...rest} />;
 }
 
 /** A new line: solid, 2 wide, in ink, with no arrowheads until they are asked for. */
@@ -404,7 +405,33 @@ function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
  * toolbar, picked with a click, Shift-click or a box, moved with smart guides, sized from any edge, lined up from the
  * inspector, copied and duplicated, text typed on the canvas, and Mobius's changes dashed to keep or discard.
  */
-export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, onAskMobius }: { /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> }) {
+/** No list of the shell's to show at the left (the app shown on its own). */
+const NO_LISTS: readonly PanelSpec[] = [];
+type DesignProps = { /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> };
+
+export function DesignEditor(props: DesignProps) {
+  const { designs } = props;
+  const wall = useWall(designs.page?.path);
+  // With nothing open (a first visit, or the open design deleted), the newest design opens.
+  const newest = newestPage(designs.notebooks.flatMap((n) => n.pages));
+  useEffect(() => {
+    if (!designs.page && newest) designs.openIfIdle(newest.path, newest.title);
+  }, [designs.page, newest?.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (designs.page && !wall.open) return <OpenDesign {...props} onAll={wall.show} />;
+  // Design opens on a design: the last one (useNotes remembers it), else the newest. Its designs as pictures stand here
+  // when All designs is asked for; with none at all, New design is right there, as Notes and Sheets have it.
+  return (
+    <PanelLayout app="design" panels={props.listPanels ?? NO_LISTS}>
+      <section className="design-page empty" data-wall={hasWork(designs) || undefined} aria-label="Design">
+        {hasWork(designs)
+          ? <WorkWall notes={designs} app="design" item="design" items="designs" onNew={() => newItemIn(designs, null, DESIGN_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void designs.open(f.path, f.title); }} cover="designs" />
+          : <EmptyState waiting={!designs.loaded} icon={<path d={ICON.frame} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />} title="No designs yet" line="A design is frames and their layers, kept as a file Mobius can read and change too." action={{ label: 'New design', run: () => newItemIn(designs, null, DESIGN_WORDS.defaultGroup) }} />}
+      </section>
+    </PanelLayout>
+  );
+}
+
+function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobius, onAll }: DesignProps & { /** Every design there is, on the wall. */ onAll: () => void }) {
   const aside = useListAside(listPanels);
   const newLook = useOneBar();
   const [part, setPart] = useState<DesignPart>('draw');
@@ -418,11 +445,6 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   useEffect(() => { if (tool !== 'comment') setCommentDraft(null); }, [tool]);
-  // With nothing open (a first visit, or the open design deleted), the newest design opens.
-  const newest = newestPage(designs.notebooks.flatMap((n) => n.pages));
-  useEffect(() => {
-    if (!designs.page && newest) designs.openIfIdle(newest.path, newest.title);
-  }, [designs.page, newest?.path]); // eslint-disable-line react-hooks/exhaustive-deps
   const [zoom, setZoom] = useState(0.5);
   const [pan, setPan] = useState({ x: 40, y: 40 });
   // Layout grids show (Ctrl+Shift+4); rulers (Shift+R) are off until asked for. Alt over a layer shows its distances.
@@ -1181,11 +1203,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Design opens on a design, never on an empty window: the last one (useNotes remembers it), else the newest.
-  // Only with no designs at all is there nothing to show: New design is right there, as Notes and Sheets have it, so
-  // the person never has to find the Designs panel first (it may be closed).
-  // The list stays on the left with its New row, as every app's does when nothing is open.
-  if (!designs.page) return <PanelLayout app="design" panels={listPanels}><section className="design-page empty" aria-label="Design"><EmptyState icon={<path d={ICON.frame} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />} label="No designs yet" title="No designs yet" line="A design is frames and their layers, kept as a file Mobius can read and change too." action={{ label: 'New design', run: () => newItemIn(designs, null, DESIGN_WORDS.defaultGroup) }} /></section></PanelLayout>;
+  if (!designs.page) return null;
   if (!doc) {
     return (
       <section className="design-page empty" aria-label="Design">
@@ -1964,7 +1982,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         versions={window.mobius.designs?.versions ? { run: () => setVersionsOpen((o) => !o), on: versionsOpen } : null}
         add={[{ label: 'Frame', keys: 'F', icon: <Icon d={ICON.frame} />, run: () => add('frame') }, { label: 'Page', icon: BAR_ICONS.snippet, run: () => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); } },
           { label: 'Picture…', keys: 'Ctrl+Shift+K', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() }, { label: 'React component…', separated: true, run: () => reactFile.current?.click() }]}
-        name={[{ label: 'Find and replace…', keys: 'Ctrl+F', disabled: noFrames, run: () => setFindOpen(true) }, ...(window.mobius.designs?.versions ? [{ label: 'Version history', run: () => setVersionsOpen(true) }] : [])]}
+        name={[{ label: 'All designs', run: onAll }, { label: 'Find and replace…', keys: 'Ctrl+F', disabled: noFrames, run: () => setFindOpen(true) }, ...(window.mobius.designs?.versions ? [{ label: 'Version history', run: () => setVersionsOpen(true) }] : [])]}
         share={[{ label: 'Export frame as PNG', disabled: !oneFrame, run: () => { if (one) void exportPng(one, 'png'); } }, { label: 'Export frame as SVG', disabled: !oneFrame, run: () => { if (one) void exportAs('svg', [one]); } },
           { label: pickedFrames.length ? 'Export picked frames as PDF' : 'Export page as PDF', disabled: shownFrames.length === 0, run: () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name) },
           { label: 'Copy frame as React', separated: true, disabled: !oneFrame, run: () => { if (one) void asReact(one, 'copy'); } }]} /> : <>

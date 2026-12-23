@@ -324,13 +324,25 @@ export interface ShellBridge {
   /** Work windows: a work tab taken out into a Mobius window of its own (docs/design/work-tabs.md). */
   windows?: {
     /** A new window showing this tab (`{ app, ref?, label? }`, as a work tab keeps it); answers its id (`work-<n>`). */
-    open(target: { app: string; ref?: string; label?: string }, title?: string): Promise<{ id: string }>;
+    open(target: { app: string; ref?: string; label?: string; /** One document and nothing else: no open work, no list. */ alone?: boolean }, title?: string): Promise<{ id: string }>;
     /** The work windows open now. */
     list?(): Promise<string[]>;
     /** From a work window: its tab goes back to the main window, which comes forward, and this window closes. */
     back?(target: { app: string; ref?: string; label?: string }): Promise<void>;
-    /** In the main window: a tab sent back from a work window, to open here. */
-    onBack?(listener: (target: { app: string; ref?: string; label?: string }) => void): () => void;
+    /** In the main window: a tab sent back from a work window, to open here. `from` is the window it was in, which closes. */
+    onBack?(listener: (target: { app: string; ref?: string; label?: string; from?: string }) => void): () => void;
+    /** From a work window: something for the main window to open, which comes forward; this window stays. */
+    send?(target: { app: string; ref?: string; label?: string }): Promise<void>;
+    /** From a work window: what it shows now, for its tab in the main window; there, each window's as it changes. */
+    shows?(target: { app: string; ref: string; label: string }): Promise<void>;
+    onShows?(listener: (target: { id: string; app: string; ref: string; label: string }) => void): () => void;
+    /** From the main window: a work window brought forward, or closed; and told when one has gone. */
+    front?(id: string): Promise<void>;
+    close?(id: string): Promise<void>;
+    onClosed?(listener: (gone: { id: string }) => void): () => void;
+    /** In a work window that is closing: write what was typed, then `leave`. */
+    onClosing?(listener: () => void): () => void;
+    leave?(): Promise<void>;
   };
   surface: {
     setBounds(bounds: Bounds | null): void;

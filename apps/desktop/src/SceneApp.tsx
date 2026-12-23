@@ -3,6 +3,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
@@ -49,7 +50,7 @@ export const SCENE_WORDS: SidebarWords = {
 
 export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { scene, ...rest } = props;
-  return <NotesSidebar notes={scene} words={SCENE_WORDS} {...rest} />;
+  return <NotesSidebar notes={scene} words={SCENE_WORDS} picture={(p) => <RowCover kind="scene" app="scene" path={p.path} modified={p.modified} />} {...rest} />;
 }
 
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
@@ -226,7 +227,24 @@ function modalWords(m: Modal, c: ModalChange): string {
 
 const NO_LISTS: readonly PanelSpec[] = [];
 
-export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void }) {
+type SceneProps = { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void };
+
+export function SceneView(props: SceneProps) {
+  const { scene } = props;
+  const wall = useWall(scene.page?.path);
+  if (scene.page && !wall.open) return <OpenScene {...props} onAll={wall.show} />;
+  return (
+    <PanelLayout app="scene" panels={props.listPanels ?? NO_LISTS}>
+      <section className="scene-view scene-empty-view empty" data-wall={hasWork(scene) || undefined} aria-label="Scene">
+        {hasWork(scene)
+          ? <WorkWall notes={scene} app="scene" item="scene" items="scenes" onNew={() => newItemIn(scene, null, SCENE_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void scene.open(f.path, f.title); }} cover="scene" />
+          : <EmptyState waiting={!scene.loaded} app="scene" title="No scenes yet" line="Make 3D scenes: objects with materials, lights and a camera, in meters." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />}
+      </section>
+    </PanelLayout>
+  );
+}
+
+function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & { /** Every scene there is, on the wall. */ onAll: () => void }) {
   const one = useOneBar();
   const aside = useListAside(listPanels);
   const [part, setPart] = useState<ScenePart>('build');
@@ -1146,13 +1164,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
     }
   };
 
-  if (!scene.page) {
-    return (
-      <PanelLayout app="scene" panels={listPanels}><section className="scene-view scene-empty-view" aria-label="Scene">
-        <EmptyState app="scene" label="No scene open" title={scene.notebooks.some((n) => n.pages.length) ? 'No scene open' : 'No scenes yet'} line="Make 3D scenes: objects with materials, lights and a camera, in meters." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
-      </section></PanelLayout>
-    );
-  }
+  if (!scene.page) return null;
   if (!doc || !shown) return null;
   const sel = doc.objects.filter((o) => chosen.includes(o.id));
   const active = doc.objects.find((o) => o.id === chosen.at(-1)) ?? null;
@@ -1234,7 +1246,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
         brushes={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, checked: b.id === brush, run: () => setBrush(b.id) }))}
         lights={ADD_LIGHTS.map((l) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, run: () => addObject('light', l.type) }))}
         add={[...addEntries, { label: 'Bring in glTF…', separated: true, run: () => picker.current?.click() }]} share={exports}
-        name={[...(listPanels.length ? [{ label: 'All scenes', run: aside.show }] : []), ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])]}
+        name={[{ label: 'All scenes', run: onAll }, ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])]}
         more={menu.filter((e) => !own.has(e.label) && e.label !== 'Scene with Mobius…').map((e, i) => (i ? e : { ...e, separated: false }))} /> : <>
       <SceneTabs editing={!!editing} sculpting={!!sculpting} />
       <ToolbarControls label="Add">

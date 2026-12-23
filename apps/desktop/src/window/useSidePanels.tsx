@@ -33,7 +33,7 @@ import { ContactsSidebar } from '../ContactsApp';
 import { SidebarHead } from '../SidebarHead';
 import { PieceResults } from '../PieceResult';
 import { type PanelSpec, PanelLayout } from '../ui';
-import { sideIcon, NO_PANELS, LIST_HANDED } from './parts';
+import { sideIcon, NO_PANELS, LIST_HANDED, ALONE } from './parts';
 import type { WithShortcuts } from './useShortcuts';
 import type { Later } from './later';
 
@@ -332,10 +332,10 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     // way to another.
     { id: 'list', name: 'Sections', dock: 'left', shown: true, fixed: true, render: () => <div ref={setSettingsSlot} className="settings-side" /> },
   ], []);
-  const listFor = (id: AppId): readonly PanelSpec[] => (settingsOpen ? NO_PANELS : ownListPanels[id] ?? NO_PANELS);
+  const listFor = (id: AppId): readonly PanelSpec[] => (settingsOpen || ALONE ? NO_PANELS : ownListPanels[id] ?? NO_PANELS);
   const withOwnList = (id: AppId, content: ReactNode): ReactNode => {
     const panels = ownListPanels[id];
-    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={homeApp(id)} panels={settingsOpen ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
+    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={homeApp(id)} panels={settingsOpen || ALONE ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
   };
   return {
     openPieces, shownPieces, pieceCards, bringing, settingsPanels, listFor, withOwnList,

@@ -298,24 +298,4 @@
 .slide-glow[data-style="accent"] { background: var(--slide-accent-bg, linear-gradient(160deg, #5856d6, #2c2a6e)); }
 .app[data-one] .slides-page .slides-canvas .slide-face { border-radius: var(--radius-control); }
 
-/* All decks, and Slides with none open: the decks there are, by their first slides. */
-.slides-page.empty[data-wall] { display: block; overflow: auto; }
-.deck-wall { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--bar-h, 0px) + var(--sp-6)) var(--sp-8) var(--sp-8); text-align: left; }
-.deck-wall-title { margin: 0 0 var(--sp-6); font-size: var(--fs-display); font-weight: var(--fw-semibold); letter-spacing: -0.01em; color: var(--ink); }
-.deck-wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-6); margin-bottom: var(--sp-8); }
-/* What a new one can start from stands on the same columns as the decks. */
-.deck-wall .starts { width: auto; margin: 0; }
-.deck-wall .starts-label { text-align: left; }
-.deck-wall .starts-row { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-6); justify-content: start; }
-.deck-wall .starts-item { text-align: left; font-size: var(--fs-md); }
-.deck-wall .starts-item-face { aspect-ratio: 16 / 9; border-radius: var(--radius-panel); }
-.deck-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: default; }
-.deck-tile:focus-visible { outline: none; }
-.deck-cover { display: grid; align-items: center; aspect-ratio: 16 / 9; margin-bottom: var(--sp-2); overflow: hidden; border-radius: var(--radius-panel); background: var(--soft); box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-1, 0 0 0 transparent); container-type: inline-size; transition: box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
-.deck-cover .slide-face { font-size: 1.5cqw; border-radius: 0; }
-.deck-cover[data-new] { justify-items: center; background: color-mix(in srgb, var(--app-slides) 12%, var(--bg)); box-shadow: none; color: var(--app-slides); }
-.deck-cover[data-new] svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.deck-tile:hover .deck-cover { box-shadow: 0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-2); transform: translateY(-2px); }
-.deck-tile:is(:focus-visible, [aria-current]) .deck-cover { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--app-slides); }
-.deck-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); }
-.deck-tile-when { color: var(--muted); font-size: var(--fs-sm); }
+.wall-cover .slide-face { font-size: 1.5cqw; border-radius: 0; }

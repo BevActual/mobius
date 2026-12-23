@@ -859,3 +859,14 @@ test('Mobius checks a scene it wrote: what the camera takes in, and what sits un
   expect(check.picture.behind).toEqual(['Ball']);
   expect(check.notes.join(' ')).toContain('Ring is wholly under the floor');
 });
+
+test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
+  await start();
+  await runTool(shell(), 'All scenes');
+  const wall = shell().getByRole('group', { name: 'Your scenes' });
+  await expect(wall.getByRole('button', { name: /^Still life/ }).locator('img')).toBeVisible();
+  await shot('scene-wall.png');
+  await wall.getByRole('button', { name: /^Still life/ }).click();
+  await expect(canvas()).toBeVisible();
+  await expect(wall).toHaveCount(0);
+});
