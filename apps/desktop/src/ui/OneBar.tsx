@@ -160,7 +160,8 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const file = name.length ? [...name, ...rest.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))] : shell.name;
     const own: ToolList[] = [...(add.length ? [{ label: 'Add', entries: add }] : []), ...(file.length ? [{ label: 'File', entries: file }] : []), ...tools];
     const listed = new Set(file.map((e) => e.label));
-    const show = panels.length > 1 ? panels.filter((e) => !listed.has(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
+    // In Settings the panels are those of the app underneath, out of sight until it closes.
+    const show = panels.length > 1 && app !== 'settings' ? panels.filter((e) => !listed.has(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
     setBar(id, { app, name: [...file, ...show], tools: onceEach(own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });
   useEffect(() => () => dropBar(id), [id]);
