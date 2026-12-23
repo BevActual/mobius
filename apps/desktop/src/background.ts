@@ -1,6 +1,7 @@
 import { ABILITY_ITEM, jobSteps, savedJobs } from './ability-offer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
+import { setJob } from './goes-with';
 import { KEPT_EVENT, fileKept, keepTurn, keptTurns, reviewable, turnId } from './ReviewStrip';
 
 /**
@@ -56,7 +57,7 @@ export function useBackgroundRuns(conversations: readonly ConversationInfo[]) {
   const [runs, setRuns] = useState<BackgroundRun[]>(readRuns);
   const [done, setDone] = useState<BackgroundDone[]>([]);
   const put = useCallback((next: BackgroundRun[]) => { writeRuns(next); setRuns(next); }, []);
-  const start = useCallback((conversation: string, ask: string, kind?: 'brief' | 'check-in', app?: string, item?: string) => put(addRun(readRuns(), { conversation, ask, at: Date.now(), ...(kind ? { kind } : {}), ...(app ? { app } : {}), ...(item ? { item } : {}) })), [put]);
+  const start = useCallback((conversation: string, ask: string, kind?: 'brief' | 'check-in', app?: string, item?: string) => { if (item) setJob(item, conversation); put(addRun(readRuns(), { conversation, ask, at: Date.now(), ...(kind ? { kind } : {}), ...(app ? { app } : {}), ...(item ? { item } : {}) })); }, [put]);
   const drop = useCallback((conversation: string) => put(dropRun(readRuns(), conversation)), [put]);
   // A run stopped before it finished, from wherever Stop was pressed.
   useEffect(() => window.mobius.agent.onNotification((n) => {

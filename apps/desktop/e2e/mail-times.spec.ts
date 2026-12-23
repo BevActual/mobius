@@ -78,5 +78,5 @@ test('a time in an email’s own page is found across its formatting, and says w
   await frame.getByRole('button').click();
   const glance = shell().getByRole('dialog');
   await expect(glance.getByRole('status')).toHaveText('During Dentist');
-  await expect(glance.locator('.mail-glance-event')).toHaveCount(2);
+  await expect(glance.locator('.day-slice-event')).toHaveCount(2);
 });

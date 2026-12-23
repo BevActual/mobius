@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type CalendarEvent, type MailContent } from '@mobius/shared';
-import { calendarColor, clock, eventsOn, hourLabel, isoDay, localDate, placeDay } from './calendar-view';
+import { calendarColor, clock, eventsOn, isoDay, localDate } from './calendar-view';
+import { DaySlice } from './DaySlice';
 import { formatWith, longDateLabel } from './dates';
 import { eventNameFrom, saidTimes, type SaidTime } from './said-times';
 import { AnchoredPopover, Button } from './ui';
@@ -75,7 +76,6 @@ export function underlineTimes(d: Document, frame: HTMLIFrameElement, sent: numb
   }
 }
 
-const PX = 0.8; // A minute's height: an hour is 48px.
 const lap = (e: CalendarEvent, t: { start: string; end: string }) => !e.allDay && e.start < t.end && e.end > t.start;
 
 /** The day a time falls on, as it stands in Calendar, with the new event already in its place. Add keeps it there. */
@@ -100,21 +100,18 @@ export function TimeGlance({ picked, content, onClose, onEvent }: { picked: Pick
       if (!isNotesFailure(from)) setCalendars(from.filter((c) => !c.readOnly).map((c) => c.name));
     }).catch(() => { if (live.current) setEvents([]); });
   }, [time.start]); // eslint-disable-line react-hooks/exhaustive-deps
-  // It is there already when an event starts just then and shares a word with the email's subject.
+  // It is there already when an event was made from this email that day, or starts just then and shares a word with
+  // the email's subject.
   const words = eventNameFrom(content.subject, '').toLowerCase().split(/\W+/).filter((w) => w.length > 3);
-  const there = added ?? events?.find((e) => e.start === time.start && words.some((w) => e.title.toLowerCase().includes(w))) ?? null;
+  const there = added ?? events?.find((e) => e.with?.some((w) => w.kind === 'mail' && w.id === content.id) && e.start === time.start) ?? events?.find((e) => e.start === time.start && words.some((w) => e.title.toLowerCase().includes(w))) ?? null;
   const others = (events ?? []).filter((e) => e.id !== there?.id);
   const clash = others.filter((e) => lap(e, time));
   const mine: CalendarEvent = there ?? { id: 'new', calendar: calendars[0] ?? 'Calendar', title: name || 'Meeting', start: time.start, end: time.end, allDay: false, location: '', notes: '', repeats: false };
-  // An hour before to an hour after, on whole hours.
-  const at = (iso: string) => (localDate(iso).getTime() - day.getTime()) / 60_000;
-  const top = Math.max(0, Math.floor(at(mine.start) / 60) - 1), bottom = Math.min(24, Math.max(top + 3, Math.ceil(at(mine.end) / 60) + 1));
-  const shown = placeDay([...others.filter((e) => at(e.start) < bottom * 60 && at(e.end) > top * 60), mine], day);
   const add = async () => {
     if (!api || busy) return;
     setBusy(true);
     setProblem(null);
-    const made = await api.add(calendars[0] ?? 'Calendar', { title: name.trim() || 'Meeting', start: time.start, end: time.end, notes: `From ${content.from.name || content.from.email}’s email “${content.subject || '(no subject)'}”` }).catch(() => null);
+    const made = await api.add(calendars[0] ?? 'Calendar', { title: name.trim() || 'Meeting', start: time.start, end: time.end, with: [{ kind: 'mail', id: content.id, title: content.subject || '(no subject)' }], notes: `From ${content.from.name || content.from.email}’s email “${content.subject || '(no subject)'}”` }).catch(() => null);
     if (!live.current) return;
     setBusy(false);
     if (!made || isNotesFailure(made)) { setProblem(made ? made.message : 'The event could not be added.'); return; }
@@ -134,18 +131,7 @@ export function TimeGlance({ picked, content, onClose, onEvent }: { picked: Pick
         <b>{formatWith(day, { weekday: 'long', month: 'long', day: 'numeric' })}</b>
         <span role="status" data-clash={(!there && clash.length > 0) || undefined}>{free}</span>
       </div>
-      <div className="mail-glance-day" style={{ height: (bottom - top) * 60 * PX }}>
-        {Array.from({ length: bottom - top + 1 }, (_, i) => <div key={i} className="mail-glance-hour" style={{ top: i * 60 * PX }}><span>{hourLabel((top + i) % 24)}</span></div>)}
-        <div className="mail-glance-events">
-          {events !== null && shown.map((p) => {
-            const from = Math.max(p.top, top * 60), to = Math.min(p.top + p.height, bottom * 60);
-            return (
-              <div key={p.event.id} className="mail-glance-event" data-new={p.event.id === mine.id || undefined} title={`${p.event.title}, ${clock(p.event.start)} to ${clock(p.event.end)}`}
-                style={{ top: (from - top * 60) * PX, height: (to - from) * PX - 2, left: `${(p.column / p.columns) * 100}%`, width: `calc(${100 / p.columns}% - 2px)`, ['--event' as string]: calendarColor(calendars, p.event.calendar) }}>{p.event.title}</div>
-            );
-          })}
-        </div>
-      </div>
+      <DaySlice day={day} mine={mine} others={others} color={(e) => calendarColor(calendars, e.calendar)} ready={events !== null} />
       {!there && <input className="mail-glance-name" aria-label="Event name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />}
       {problem && <p className="mail-glance-problem" role="alert">{problem}</p>}
       <div className="mail-glance-acts">

@@ -11,14 +11,6 @@
 .mail-glance-head b { font-weight: var(--fw-semibold); white-space: nowrap; }
 .mail-glance-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
 .mail-glance-head span[data-clash] { color: var(--danger); }
-.mail-glance-day { position: relative; margin: 6px 0 12px; }
-.mail-glance-hour { position: absolute; left: 52px; right: 0; height: 0; border-top: 1px solid var(--line); }
-.mail-glance-hour span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: var(--fs-xs); line-height: 16px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mail-glance-events { position: absolute; inset: 1px 0 0 56px; }
-.mail-glance-event { position: absolute; box-sizing: border-box; padding: 0 8px; overflow: hidden; border-left: 3px solid var(--event); border-radius: 5px; background: color-mix(in srgb, var(--event) 14%, var(--raised)); color: var(--ink); font-size: var(--fs-xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.mail-glance-event[data-new] { font-weight: var(--fw-semibold); background: color-mix(in srgb, var(--event) 22%, var(--raised)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--event) 40%, transparent); animation: mail-glance-in var(--dur-med) var(--ease) backwards; }
-@keyframes mail-glance-in { from { opacity: 0; transform: scale(0.96); } }
-@media (prefers-reduced-motion: reduce) { .mail-glance-event[data-new] { animation: none; } }
 .mail-glance-name { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; }
 .mail-glance-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
 .mail-glance-acts { display: flex; gap: var(--sp-2); }

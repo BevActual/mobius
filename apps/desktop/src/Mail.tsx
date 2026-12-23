@@ -6,6 +6,8 @@ import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
+import { TakenCare } from './TakenCare';
+import type { HubTarget } from './search-hub';
 import { TimedText, TimeGlance, underlineTimes, type PickedTime } from './MailTimes';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from './ui';
 import { MailDay } from './MailDay';
@@ -927,7 +929,7 @@ function Invite({ mail, content, invite }: { mail: MailState; content: MailConte
   );
 }
 
-function Reader({ mail, content, replying, onDraftReply, onEvent }: { mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
+function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /** Opens what Mobius made from the message. */ onOpen?: ((t: HubTarget) => void) | undefined; mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
   // A time in the message that was picked: its day opens under it (MailTimes.tsx).
   const [picked, setPicked] = useState<PickedTime | null>(null);
   useEffect(() => setPicked(null), [content.id]);
@@ -989,6 +991,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent }: { mail: Mail
         : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} /> : <pre className="mail-text">{content.text}</pre>}
       {picked && <TimeGlance key={picked.time.start} picked={picked} content={content} onClose={() => setPicked(null)} onEvent={onEvent} />}
       <Files content={content} />
+      {onOpen && <TakenCare key={content.id} content={content} onOpen={onOpen} />}
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}
       {/* While a reply is being written here, its saved copy is that reply: it is not shown again above it. */}
@@ -1214,7 +1217,7 @@ function SplitDialog({ was, splits, onClose, onSave }: { was: string | null; spl
 }
 
 /** The Mail app: the list with its split tabs, and the message (with its reply box) or a draft beside it. */
-export function MailPage({ mail, onDraftReply, today, onEvent }: { mail: MailState; onDraftReply?: (m: MailContent) => void; /** What is still on today, for the page with no message open. */ today?: readonly CalendarEvent[]; onEvent?: (e: CalendarEvent) => void }) {
+export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpen?: (t: HubTarget) => void; mail: MailState; onDraftReply?: (m: MailContent) => void; /** What is still on today, for the page with no message open. */ today?: readonly CalendarEvent[]; onEvent?: (e: CalendarEvent) => void }) {
   const one = useOneBar();
   const v = mail.view;
   const [adding, setAdding] = useState(false);
@@ -1394,7 +1397,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent }: { mail: MailSta
         {(mail.open || (mail.editing && !inPiece)) && <button type="button" className="btn mail-back" onClick={() => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); }}>‹ Back to {mailPlace(v)}</button>}
         {mail.message && <p className="tasks-message" role="alert">{mail.message}</p>}
         {mail.editing && !replying && !inPiece ? <DraftEditor key={mail.editing.id || 'new'} mail={mail} draft={mail.editing} />
-          : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} onEvent={onEvent} {...(onDraftReply ? { onDraftReply } : {})} />
+          : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} onEvent={onEvent} onOpen={onOpen} {...(onDraftReply ? { onDraftReply } : {})} />
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
