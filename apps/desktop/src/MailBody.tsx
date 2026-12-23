@@ -4,6 +4,7 @@ import { useSteadyEditor } from './editor-steady';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { Placeholder } from '@tiptap/extensions';
+import { swapWords } from './second-look-edit';
 import { ownMarked } from './note-files';
 import { Button, Dialog, TextField } from './ui';
 
@@ -12,6 +13,8 @@ export interface MailBodyHandle {
   format: (how: 'bold' | 'italic' | 'link' | 'bullets' | 'numbers') => void;
   /** Puts plain text in where the caret is (what is chosen is replaced), lines kept. */
   put: (text: string) => void;
+  /** One thing written in place of another, where it stands (Second look). False when it is not there. */
+  swap: (old: string, now: string, line: string) => boolean;
   focusStart: () => void;
   focus: () => void;
   /** Where the caret is on screen, for a menu opened from the keyboard. */
@@ -118,6 +121,7 @@ export function MailBody({ value, onChange, onBlur, onSnippets, onSend, onMarks,
       content.forEach((n, i) => { if (i > 0) nodes.push({ type: 'hardBreak' }); if (n) nodes.push(n); });
       editor.chain().focus().insertContent(nodes).run();
     },
+    swap: (old, now, line) => swapWords(editor, old, now, line),
     focusStart: () => { editor?.commands.focus('start', { scrollIntoView: false }); },
     focus: () => { editor?.commands.focus(); },
     caretPoint: caret,

@@ -13,6 +13,7 @@ import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
+import { OPEN_SOURCE_EVENT } from '../second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';
@@ -216,6 +217,12 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(EMAIL_FILE_EVENT, on);
     return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
   }, []);
+  // Second look opens the place that says something else.
+  useEffect(() => {
+    const on = (e: Event) => openTarget((e as CustomEvent<HubTarget>).detail);
+    window.addEventListener(OPEN_SOURCE_EVENT, on);
+    return () => window.removeEventListener(OPEN_SOURCE_EVENT, on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (conversation.state.busy) return;
     const showing: Partial<Record<AppId, boolean>> = {

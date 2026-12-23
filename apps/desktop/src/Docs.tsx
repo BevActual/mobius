@@ -33,6 +33,9 @@ import type { NotesState } from './useNotes';
 import type { ReactNode } from 'react';
 import type { NoteComment } from '@mobius/shared';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
+import { SecondLookCard, showWords } from './SecondLook';
+import { lookAt, type Check } from './second-look';
+import { swapWords } from './second-look-edit';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { headingsOf, markdownOf, type PageHeading } from './editor-markdown';
@@ -1337,9 +1340,16 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const docTitle = () => liveTitle(docs.text, docs.page?.title || 'Document');
-  const share = async (how: ShareHow) => {
+  // Second look: what does not add up is asked before a document is exported or printed. A copy stays with the person.
+  const [checking, setChecking] = useState<{ checks: Check[]; how: ShareHow } | null>(null);
+  useEffect(() => setChecking(null), [path]);
+  const share = async (how: ShareHow, checked = false) => {
     const page = pathNow.current;
     if (!page) return;
+    if (own && !checked && how !== 'markdown' && how !== 'formatted') {
+      const checks = await Promise.race([lookAt({ text: docs.text, subject: docTitle(), path: `docs/${page}` }, true), new Promise<Check[]>((r) => { window.setTimeout(() => r([]), 1500); })]);
+      if (checks.length > 0 && pathNow.current === page) { setChecking({ checks, how }); return; }
+    }
     if (how === 'markdown') { setNote((await copyText(docs.text)) ? 'Copied as Markdown.' : 'The document could not be copied.'); return; }
     if (how === 'formatted') { setNote((await copyFormatted(editor?.getHTML() ?? docs.text, docs.text)) ? 'Copied. It pastes with its formatting.' : 'The document could not be copied.'); return; }
     if (how === 'print') { afterPaint(() => window.print()); return; }
@@ -1649,6 +1659,10 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         {...(onTool ? { onAsk: (quote: string, text: string) => onTool('comment', commentLine({ id: '', quote, text, by: 'you', whenMs: 0, resolved: false }, [])) } : {})} />}
       {docs.justTrashed && !restored && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { putWhole(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
+      {checking && createPortal(<SecondLookCard title="Before you share" checks={checking.checks} goText="Share" anywayText="Share anyway" onLeave={() => undefined}
+        onFix={async (c) => (c.fix?.do === 'swap' ? swapWords(editor, c.words, c.fix.to, c.text) : showWords(editor?.view.dom ?? null, c))}
+        onUndo={async (c) => { if (c.fix?.do === 'swap') swapWords(editor, c.fix.to, c.words, c.text); }}
+        onGo={() => { const how = checking.how; setChecking(null); void share(how, true); }} onClose={() => setChecking(null)} />, document.body)}
       {note && <div className="doc-toast" role="status"><span>{note}</span><button type="button" className="review-btn" onClick={() => setNote(null)}>OK</button></div>}
       {/* On the frame there is no status bar: the count is under the title and whether it is saved is in the toolbar.
           It shows only while files are being added. */}
