@@ -144,3 +144,5 @@ input.scene-name:hover { background: var(--soft); }
 .scene-inspector .ui-slider { grid-template-columns: 58px minmax(0, 1fr) 44px; min-height: 30px; }
 .scene-inspector .ui-slider:not(:has(.ui-slider-value)) { grid-template-columns: 58px minmax(0, 1fr); }
 .app[data-one] .scene-modal { color: color-mix(in srgb, #f07a20 70%, var(--ink)); }
+:root .app[data-one] .ui-dock[data-dock="left"] .scene-objects .side-search { width: 100%; margin: 0; }
+.app[data-one] .scene-objects .scene-row[data-chosen] .scene-row-name:hover { background: none; }

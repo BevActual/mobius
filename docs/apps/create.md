@@ -954,37 +954,40 @@ format is described in `apps/desktop/src/motion-format.ts`.
 ## Scene
 
 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
-through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in metres, z up.
+through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
-- **Add** (Shift+A, where the pointer is, or the toolbar): cube, sphere, cylinder, cone, torus, plane; a point light,
+- The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
+  it. **Select**, **Move**, **Turn** and **Size** are there in all four: with Move in the hand, drag an object along the
+  floor; with Turn, round; with Size, larger or smaller. With Select, a click chooses and a drag turns the view.
+- **Add** (the + in the bar, or Shift+A where the pointer is): cube, sphere, cylinder, cone, torus, plane; a point light,
   a sun or a spot light; a camera (placed where the view is, looking the same way). New objects stand on the floor.
-- **Objects** are listed on the left: click to choose one, Shift or Ctrl to choose more (the last one chosen is the
+- **Objects**, lights and cameras are listed on the left, with **Find an object** above them: click to choose one, Shift or Ctrl to choose more (the last one chosen is the
   active one, drawn with a brighter edge), double-click to frame it, the eye to hide it.
 - **G, R, S** move, turn and scale what is chosen, following the pointer: then **X**, **Y** or **Z** keeps to one
-  axis, typing a number sets how far (G X 2 moves two metres along x), **Ctrl** snaps, a click or Enter keeps it and
+  axis, typing a number sets how far (G X 2 moves two meters along x), **Ctrl** snaps, a click or Enter keeps it and
   Escape or a right-click puts it back. **Shift+D** copies and moves the copy, **H** hides, **Alt+H** shows all,
   **X** or Delete deletes, **A** chooses all, Ctrl+Z and Ctrl+Y undo and redo.
-- **The view:** drag to turn it, right-drag to move it, the wheel to zoom. **Front**, **Right** and **Top** (1, 3, 7),
-  **Frame** what is chosen (F) or everything (Home), and **Camera** (0) to look through the scene's camera, with the
-  picture's 16:9 frame shown.
-- **Edit Mode** (Tab, or **Edit** in the toolbar) changes the chosen shape's own corners, edges and faces, as Blender's
+- **The view:** drag to turn it, right-drag to move it, the wheel to zoom. At its corner stand **Frame** what is chosen
+  (F) or everything (Home), **View from** the front, right or top (1, 3, 7), and **Camera** (0) to look through the scene's
+  camera, with the picture's 16:9 frame shown.
+- **Edit Mode** (Tab, or **Edit** in **Build**) changes the chosen shape's own corners, edges and faces, as Blender's
   does; a cube or sphere becomes a mesh the first time something changes. **1**, **2** and **3** choose corners, edges
   or faces (click, Shift+click for more, **A** for all); **G**, **R** and **S** move, turn and scale them as above;
-  **E** extrudes the chosen faces, following the pointer along their normal (E 1 Enter pulls them out a metre);
+  **E** extrudes the chosen faces, following the pointer along their normal (E 1 Enter pulls them out a meter);
   **I** insets them: drawn in on a flat ring of new faces as wide as the pointer says (I 0.2 Enter for 20 cm), ready
   to extrude into a step or a panel;
   **M** merges the chosen corners at their middle; **X** deletes (whole faces in Faces, anything touching a chosen
   corner in Corners). Faces are the flat pieces a person sees, so a cube has six (an inset's ring and the face inside it stay faces of
   their own though they lie flat together). The Inspector shows the counts and
   the middle of what is chosen, to type a place. Tab goes back to objects.
-- **Sculpt Mode** (**Sculpt** in the toolbar, or the Scene menu) shapes the chosen shape with brushes, like clay, as
+- **Sculpt Mode** (**Sculpt** in **Build**) shapes the chosen shape with brushes, like clay, as
   Blender's does. A shape with few corners is first cut finer (about 6,000 corners, its shape kept exactly);
-  **More detail** in the Inspector cuts it four times finer again. Drag on the shape to sculpt, and drag off it (or
+  **More detail** cuts it four times finer again. Drag on the shape to sculpt, and drag off it (or
   Alt+drag) to turn the view. **Draw** (X) builds the surface up, **Smooth** (S) evens out bumps, **Grab** (G) pulls a
   piece along with the pointer, **Inflate** (I) swells it out, and **Flatten** (T) presses it towards a plane. Ctrl
   works the other way (digs in, shrinks), and Shift smooths with any brush. **[** and **]** size the brush, whose
   circle follows the pointer. Each stroke is one undo. Tab goes back to objects.
-- **Modifiers** (the toolbar's **Modifier** menu, or **Add** under Modifiers in the Inspector) change a shape without
+- **Modifiers** (**Add modifier** in **Build**, or **Add** under Modifiers in the Inspector) change a shape without
   changing its corners, top first, as Blender's modifier stack: **Mirror** copies it across its own x, y or z and
   joins the halves at the middle (model one half, see both); **Array** repeats it in a row, each copy an offset of its
   own size on; **Subdivision surface** rounds it, each level cutting every face into four (0 to 4; Ctrl and a number
@@ -994,29 +997,30 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
   **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
   Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).
-  The timeline under the view plays it (**Space**), steps a frame (**Left**, **Right**), jumps to the start or end
+  In **Animate**, the timeline under the view plays it (**Space**), steps a frame (**Left**, **Right**), jumps to the start or end
   (**Shift+Left**, **Shift+Right**) or to the next or last key (**Up**, **Down**), and sets the first and last frames
   and the frames a second. Keys show as diamonds on it, for the chosen objects or all of them. Cameras and lights can
   be animated too. glTF export carries the animation, and **Bring in glTF…** brings it back as keys (at 24 frames a
   second, with keys kept only where the movement bends).
-- **Film** (Ctrl+F12, or the toolbar's **Film** menu) records the animation through the scene's camera, lit, at
-  1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). **Save a film** keeps it with the
-  scene's files; **Send to Video…** adds it to the end of a Video project's cut.
-- **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
+- **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
+  1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
+  scene's files; **Send to Video** adds it to the end of a Video project's cut.
+- **Lit** (Z, in **Look**): off, the view shows the shapes in a plain studio light; on, it shows the scene's own lights on its
   materials, with the world's light all round.
-- **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and
-  glow, a **picture** over it (Add a picture…: a PNG, JPEG or WebP kept with the scene's files, tinted by the colour;
+- **The Inspector** has the chosen object's name and size; ten **materials** to pick at a click, or a color of your own; its
+  **finish** (rough, metal, glow) and its turn and size as sliders, with place, turn and scale to type under **Exact numbers**;
+  a **picture** over it (Add a picture…: a PNG, JPEG or WebP kept with the scene's files, tinted by the color;
   each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
-  smooth shading; a light's kind, power and colour; a camera's lens. With nothing chosen it sets the
+  smooth shading; a light's kind, power and color; a camera's lens. With nothing chosen it sets the
   **world**, the light all round.
 - **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
   scene's files (a new picture replaces the last).
-- **glTF** (the toolbar's **glTF** menu, or the Scene menu): **Export glTF (.glb)** saves the scene as one glTF file
+- **glTF** (in **Export**, at the bar's end): **Export glTF (.glb)** saves the scene as one glTF file
   with its files, for Blender, a game engine or the web (meshes, materials, lights in Blender's units, cameras);
-  exporting again replaces it. **Bring in glTF…** adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its
-  data inside) beside what is there, each mesh where it was, with the pictures on their materials (PNG or JPEG base colour)
+  exporting again replaces it. **Bring in glTF…** (in **Add**) adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its
+  data inside) beside what is there, each mesh where it was, with the pictures on their materials (PNG or JPEG base color)
   and any animation as keys.
-- **Scene with Mobius…** (**With Mobius…** in the toolbar): say what to make or change ("a table with a bowl of fruit
+- **Scene with Mobius…** (under the scene's name): say what to make or change ("a table with a bowl of fruit
   on it", "light it like a product shot") and Mobius changes the scene, to keep or discard.
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
