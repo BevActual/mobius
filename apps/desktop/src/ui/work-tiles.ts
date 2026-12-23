@@ -42,3 +42,16 @@ export function tileMoves(tabs: readonly WorkTab[], tiles: readonly WorkTile[], 
     return { id, to: place };
   });
 }
+
+/**
+ * The icons that fit on one row, and the rest, which the count at its end lists. With too many for the row the count
+ * takes one place, and the app showing is always among the icons: it takes the last place when it would not fit.
+ */
+export function tilesInRow(tiles: readonly WorkTile[], places: number, active: string): { shown: WorkTile[]; rest: WorkTile[] } {
+  if (tiles.length <= places) return { shown: [...tiles], rest: [] };
+  const room = Math.max(1, places - 1);
+  const shown = tiles.slice(0, room);
+  const now = tiles.find((t) => t.tabs.some((x) => x.id === active));
+  if (now && !shown.includes(now)) shown[room - 1] = now;
+  return { shown, rest: tiles.filter((t) => !shown.includes(t)) };
+}
