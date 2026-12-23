@@ -224,7 +224,8 @@ Spreadsheets with formulas.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
 - Columns size themselves to fit, and a first row of words over numbers reads as a header. A last row that adds up
-  the rows above reads as the total, in bold with a rule above it.
+  the rows above reads as the total. Both take a light green wash as wide as the table, and a column of numbers has
+  its name at the right, over them.
 - Each column letter has a menu (hover it for the chevron) to sort by that column, add or delete columns and fit the
   width. Sorting keeps the header and total rows where they are.
 - **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from **Number format** or the
