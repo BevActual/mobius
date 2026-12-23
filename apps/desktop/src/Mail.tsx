@@ -6,6 +6,7 @@ import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
+import { TimedText, TimeGlance, underlineTimes, type PickedTime } from './MailTimes';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from './ui';
 import { MailDay } from './MailDay';
 import { EmailMore, MailBar, MailDraftBar } from './MailBar';
@@ -226,7 +227,9 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
 /** An email's HTML, shown without scripts and without loading anything from the web (no tracking pixels). */
 // With `pictures`, its pictures from the web load too (https only, telling no site where they are shown), less its
 // tracking pixels. The HTML is changed before it goes in (shownHtml): the frame's policy alone let pictures through.
-function HtmlBody({ html, pictures = false }: { html: string; pictures?: boolean }) {
+function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?: boolean; /** Its page is in: said once each time it is drawn. */ onPage?: (d: Document, frame: HTMLIFrameElement) => void }) {
+  const drawn = useRef(onPage);
+  drawn.current = onPage;
   const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${shownHtml(html, pictures)}</body></html>`, [html, pictures]);
   const [height, setHeight] = useState(400);
   // Its web links open in the Browser, in the tab already showing them or a new one (Ctrl or a middle click: without
@@ -262,6 +265,7 @@ function HtmlBody({ html, pictures = false }: { html: string; pictures?: boolean
       if (d && d.URL !== 'about:blank' && d.body) {
         if (d.documentElement.dataset.links !== 'on') {
           links(d);
+          drawn.current?.(d, el);
           // Fit the frame to the whole page, body margins included, and grow it as images come in.
           const fit = () => {
             const tall = Math.ceil(d.documentElement.getBoundingClientRect().height);
@@ -923,7 +927,10 @@ function Invite({ mail, content, invite }: { mail: MailState; content: MailConte
   );
 }
 
-function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void }) {
+function Reader({ mail, content, replying, onDraftReply, onEvent }: { mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
+  // A time in the message that was picked: its day opens under it (MailTimes.tsx).
+  const [picked, setPicked] = useState<PickedTime | null>(null);
+  useEffect(() => setPicked(null), [content.id]);
   // Ctrl+P prints the open message, whichever bar is above it.
   useEffect(() => onPrintKey(() => document.querySelector('.mail-reader'), () => printMessage(content)), [content]);
   const one = useOneBar();
@@ -978,7 +985,9 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
           </div>
         );
       })()}
-      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} /> : <pre className="mail-text">{content.text}</pre>}
+      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} {...(window.mobius.calendar ? { onPage: (d, frame) => underlineTimes(d, frame, content.dateMs, setPicked) } : {})} />
+        : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} /> : <pre className="mail-text">{content.text}</pre>}
+      {picked && <TimeGlance key={picked.time.start} picked={picked} content={content} onClose={() => setPicked(null)} onEvent={onEvent} />}
       <Files content={content} />
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}
@@ -1385,7 +1394,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent }: { mail: MailSta
         {(mail.open || (mail.editing && !inPiece)) && <button type="button" className="btn mail-back" onClick={() => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); }}>‹ Back to {mailPlace(v)}</button>}
         {mail.message && <p className="tasks-message" role="alert">{mail.message}</p>}
         {mail.editing && !replying && !inPiece ? <DraftEditor key={mail.editing.id || 'new'} mail={mail} draft={mail.editing} />
-          : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} {...(onDraftReply ? { onDraftReply } : {})} />
+          : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} onEvent={onEvent} {...(onDraftReply ? { onDraftReply } : {})} />
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.

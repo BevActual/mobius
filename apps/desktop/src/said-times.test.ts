@@ -1,0 +1,51 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setLocaleForTests } from './dates';
+import { eventNameFrom, saidTimes } from './said-times';
+
+// Monday, 21 December 2026.
+const said = new Date(2026, 11, 21, 21, 40);
+const found = (text: string, now = said) => saidTimes(text, said, now).map((s) => [text.slice(s.from, s.to), s.start, s.end.slice(11)]);
+
+beforeAll(() => setLocaleForTests('en-US'));
+afterAll(() => setLocaleForTests(null));
+
+describe('times said in an email', () => {
+  it('finds a day with its time, in either order', () => {
+    expect(found('Axion can do Thursday at 10:00 for the call.')).toEqual([['Thursday at 10:00', '2026-12-24T10:00', '10:30']].map((r) => [r[0], r[1], expect.any(String)]));
+    expect(found('Lunch tomorrow, 12:30?')[0]!.slice(0, 2)).toEqual(['tomorrow, 12:30', '2026-12-22T12:30']);
+    expect(found('Can we say 3pm on Friday?')[0]!.slice(0, 2)).toEqual(['3pm on Friday', '2026-12-25T15:00']);
+    expect(found('See you Jan 5 at noon.')[0]!.slice(0, 2)).toEqual(['Jan 5 at noon', '2027-01-05T12:00']);
+    expect(found('The review is on Thursday, December 24, 2026 at 9am')[0]!.slice(0, 2)).toEqual(['Thursday, December 24, 2026 at 9am', '2026-12-24T09:00']);
+    expect(found('Booked for 12/30 at 14:00')[0]!.slice(0, 2)).toEqual(['12/30 at 14:00', '2026-12-30T14:00']);
+  });
+  it('reads how long it lasts', () => {
+    expect(found('Tuesday 2-3pm')).toEqual([['Tuesday 2-3pm', '2026-12-22T14:00', '15:00']]);
+    expect(found('Tuesday from 10 to 11:30')).toEqual([['Tuesday from 10 to 11:30', '2026-12-22T10:00', '11:30']]);
+    expect(found('Tuesday 11am-1pm')).toEqual([['Tuesday 11am-1pm', '2026-12-22T11:00', '13:00']]);
+  });
+  it('joins a time to the day said just before, and takes each of several', () => {
+    expect(found('Axion can do Wednesday. Does 10:00 work?')[0]!.slice(0, 2)).toEqual(['10:00', '2026-12-23T10:00']);
+    expect(found('Tuesday at 10:00 or 14:00, or Friday at 9:00').map((r) => r.slice(0, 2))).toEqual([['Tuesday at 10:00', '2026-12-22T10:00'], ['14:00', '2026-12-22T14:00'], ['Friday at 9:00', '2026-12-25T09:00']]);
+    expect(found('Wednesday at 10:00 and 15:00').map((r) => r[1])).toEqual(['2026-12-23T10:00', '2026-12-23T15:00']);
+  });
+  it('takes an afternoon hour for the afternoon, and a time in another zone to this one', () => {
+    expect(found('Thursday at 3')[0]!.slice(0, 2)).toEqual(['Thursday at 3', '2026-12-24T15:00']);
+    const utc = saidTimes('Thursday at 15:00 UTC', said, said)[0]!;
+    expect(new Date(`${utc.start}:00`).getTime()).toBe(Date.UTC(2026, 11, 24, 15));
+    const pacific = saidTimes('July 8 at 9am PT', said, said)[0]!;
+    expect(new Date(`${pacific.start}:00`).getTime()).toBe(Date.UTC(2027, 6, 8, 16));
+  });
+  it('leaves alone what is not a time to come', () => {
+    for (const text of ['We need 10 packs by Thursday', 'Thursday the 8 packs arrive', 'It cost $10.50 on Friday', 'We sat at 10 tables', 'last Friday at 10:00', 'On Mon, Dec 28, 2026 at 9:40 PM Sam wrote:', '> Thursday at 10:00', 'You may call at 10:00', 'Friday: 45% at 10', 'Read chapter 3:16', 'December 24 at 10:75']) expect(found(text), text).toEqual([]);
+    expect(found('Thursday at 10:00', new Date(2026, 11, 26))).toEqual([]);
+  });
+});
+
+describe('the event an email makes', () => {
+  it('takes the subject and who wrote', () => {
+    expect(eventNameFrom('Re: Fwd: Motor call', 'Sam Okafor')).toBe('Motor call with Sam');
+    expect(eventNameFrom('Catch up with Sam', 'Sam Okafor')).toBe('Catch up with Sam');
+    expect(eventNameFrom('', 'Sam Okafor')).toBe('Meeting with Sam');
+    expect(eventNameFrom('Quote', 'sales@veltro.example')).toBe('Quote');
+  });
+});

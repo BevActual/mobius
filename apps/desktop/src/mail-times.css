@@ -1,0 +1,24 @@
+/* A time in an email: its words underlined in Mobius's colors, and the day it opens. */
+.mail-time { display: inline; margin: 0; padding: 0 0 1px; border: 0; border-radius: 3px; color: inherit; font: inherit; text-align: inherit; white-space: inherit; cursor: pointer; background: linear-gradient(90deg, #5b8cff, #9b6bff) 0 100% / 100% 1.5px no-repeat; animation: mail-time-in var(--dur-slow) var(--ease) backwards; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.mail-time:hover { background: linear-gradient(90deg, rgba(91, 140, 255, 0.2), rgba(155, 107, 255, 0.2)); }
+.mail-time:focus-visible { outline: var(--focus-w, 2px) solid var(--ink); outline-offset: 2px; }
+@keyframes mail-time-in { from { background-size: 0 1.5px; } }
+@media (prefers-reduced-motion: reduce) { .mail-time { animation: none; } }
+@media (forced-colors: active) { .mail-time { text-decoration: underline; } }
+
+.ui-popover.mail-glance { width: 340px; max-width: calc(100vw - 16px); box-sizing: border-box; gap: 12px; padding: 16px; border-radius: 18px; }
+.mail-glance-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.mail-glance-head b { font-weight: var(--fw-semibold); white-space: nowrap; }
+.mail-glance-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
+.mail-glance-head span[data-clash] { color: var(--danger); }
+.mail-glance-day { position: relative; margin: 6px 0 12px; }
+.mail-glance-hour { position: absolute; left: 52px; right: 0; height: 0; border-top: 1px solid var(--line); }
+.mail-glance-hour span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: var(--fs-xs); line-height: 16px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mail-glance-events { position: absolute; inset: 1px 0 0 56px; }
+.mail-glance-event { position: absolute; box-sizing: border-box; padding: 0 8px; overflow: hidden; border-left: 3px solid var(--event); border-radius: 5px; background: color-mix(in srgb, var(--event) 14%, var(--raised)); color: var(--ink); font-size: var(--fs-xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.mail-glance-event[data-new] { font-weight: var(--fw-semibold); background: color-mix(in srgb, var(--event) 22%, var(--raised)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--event) 40%, transparent); animation: mail-glance-in var(--dur-med) var(--ease) backwards; }
+@keyframes mail-glance-in { from { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .mail-glance-event[data-new] { animation: none; } }
+.mail-glance-name { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; }
+.mail-glance-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+.mail-glance-acts { display: flex; gap: var(--sp-2); }
