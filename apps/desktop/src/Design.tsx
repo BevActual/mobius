@@ -1,3 +1,4 @@
+import { styleFromColor, usedColors } from './design-used';
 import { cornersCss, polyPoints, STAR_INNER, MIN_SIDES, MAX_SIDES, type Corners } from './design-shapes';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -133,8 +134,8 @@ function InspectSection({ doc, frame, node, onNotice }: { doc: DesignDoc; frame:
   const [open, setOpen] = useState(false);
   const css = open ? layerCss(doc, frame, node.id) : null;
   return (
-    <Section title="Code">
-      {!open ? <button type="button" className="btn" onClick={() => setOpen(true)}>Show CSS</button> : css === null ? <p className="design-hint">This layer is drawn as part of its group.</p> : (
+    <Section title="Code" add={open ? undefined : { label: 'Show CSS', run: () => setOpen(true) }}>
+      {!open ? null : css === null ? <p className="design-hint">This layer is drawn as part of its group.</p> : (
         <>
           <pre className="design-code" aria-label="CSS">{css}</pre>
           <div className="design-row">
@@ -1569,7 +1570,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
               )}
               {newLook && part === 'prototype' && <p className="design-hint">Pick a layer, then set where it goes on a click under Prototype here.</p>}
               {newLook && part === 'handoff' && <p className="design-hint">Pick a frame to export it or take it into Code, or a layer to read its sizes and CSS.</p>}
-              <div className="design-panel-title">Color styles</div>
+              <section className="design-section" aria-label="Color styles list">
+              <SectionHead title="Color styles" add={{ label: 'Add style', run: () => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Color ${n}`)) n++; d.styles.push({ name: `Color ${n}`, color: '#5856d6' }); }) }} />
               {doc.styles.length === 0 && <p className="design-hint">None yet. A style is a named color layers can use, so changing it changes them all.</p>}
               {doc.modes && doc.modes.length > 1 && (
                 <div className="design-modes" role="group" aria-label="Modes">
@@ -1594,10 +1596,33 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   </li>
                 ))}
               </ul>
-              {!(doc.modes && doc.modes.length > 1) && doc.styles.length > 0 && <button type="button" className="btn" title="Give each color style a second color, and frames a mode to show them in" onClick={() => change((d) => { addMode(d); })}>Add dark mode</button>}
-              {doc.modes && doc.modes.length > 1 && <button type="button" className="btn" onClick={() => change((d) => { addMode(d); })}>Add mode</button>}
-              {(doc.styles.length > 0 || (doc.textStyles?.length ?? 0) > 0) && <button type="button" className="btn" title="Save the color and text styles beside the design as CSS custom properties and design tokens (JSON), for code" onClick={() => void saveTokens()}>Export tokens</button>}
-              <button type="button" className="side-new-row design-add-style" onClick={() => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Color ${n}`)) n++; d.styles.push({ name: `Color ${n}`, color: '#5856d6' }); })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add style</button>
+              <div className="design-quiets">
+              {doc.modes && doc.modes.length > 1
+                ? <button type="button" className="btn design-quiet" onClick={() => change((d) => { addMode(d); })}>Add mode</button>
+                : doc.styles.length > 0 && <button type="button" className="btn design-quiet" title="Give each color style a second color, and frames a mode to show them in" onClick={() => change((d) => { addMode(d); })}>Add dark mode</button>}
+              {(doc.styles.length > 0 || (doc.textStyles?.length ?? 0) > 0) && <button type="button" className="btn design-quiet" title="Save the color and text styles beside the design as CSS custom properties and design tokens (JSON), for code" onClick={() => void saveTokens()}>Export tokens</button>}
+              </div>
+              </section>
+              {(() => {
+                const used = usedColors(doc, shownFrames);
+                if (used.length === 0) return null;
+                return (
+                  <Section title="Colors on this page">
+                    <ul className="design-used" aria-label="Colors on this page">
+                      {used.slice(0, 24).map((u) => (
+                        <li key={u.color}>
+                          <button type="button" className="design-used-color" title={`${u.style ?? u.color}: select what uses it`} aria-label={`Select the ${u.count === 1 ? 'layer' : `${u.count} layers`} in ${u.style ?? u.color}`} onClick={() => setSelected(u.ids)}>
+                            <span className="design-used-swatch" style={{ background: u.color }} />
+                            <span className="design-used-name">{u.style ?? u.color}</span>
+                            <span className="design-used-count">{u.count}</span>
+                          </button>
+                          {!u.style && <button type="button" className="design-section-add" aria-label={`Make ${u.color} a style`} title="Make it a style: the layers in it follow the style from now on" onClick={() => change((d) => { styleFromColor(d, u.color); })}><Icon d="M10 5v10M5 10h10" /></button>}
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                );
+              })()}
             </>
           )}
           {selected.length > 1 && (
@@ -1613,7 +1638,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                 const setGroup = (fn: (x: DesignGroup) => void) => change((d) => { const x = d.frames.find((y) => y.id === f.id)?.groups?.find((y) => y.id === gid); if (x) fn(x); });
                 return (
                   <>
-                    <LayoutSection layout={g?.layout} hint="Lays these layers out in a box of their own, inside the frame."
+                    <LayoutSection layout={g?.layout} hint="lays these layers out in a box of their own, inside the frame"
                       onChange={(l) => { if (!l) setGroup((x) => { delete x.layout; }); else if (g?.box) setGroup((x) => { x.layout = l; }); else toggleLayout(); }} />
                     {g && placedBy(f, { group: g.id }) && <StretchSection stretch={g.stretch} onChange={(st) => setGroup((x) => { if (st) x.stretch = st; else delete x.stretch; })} />}
                   </>
@@ -1637,7 +1662,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
           {one && at && !at.node && (
             <>
               <div className="design-panel-title">Frame</div>
-              <label className="design-text"><span>Name</span><input aria-label="Name" value={at.frame.name} maxLength={80} onChange={(e) => setFrame((f) => { f.name = e.target.value; })} /></label>
+              <label className="design-text" data-row><span>Name</span><input aria-label="Name" value={at.frame.name} maxLength={80} onChange={(e) => setFrame((f) => { f.name = e.target.value; })} /></label>
               <Section title="Position">
                 <div className="design-grid">
                   <Field label="X" value={at.frame.x} onChange={(v) => setFrame((f) => { f.x = v; })} />
@@ -1709,7 +1734,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
             <>
               <div className="design-panel-title">{at.node.type === 'instance' ? `Copy of ${componentOf(doc, at.node)?.name ?? 'a missing component'}` : at.node.shape ? (at.node.shape.inner !== undefined ? 'Star' : 'Polygon') : KIND[at.node.type]}</div>
               <AlignBar onAlign={line} />
-              <label className="design-text"><span>Name</span><input aria-label="Name" value={at.node.name} maxLength={80} onChange={(e) => setNode((n) => { n.name = e.target.value; })} /></label>
+              <label className="design-text" data-row><span>Name</span><input aria-label="Name" value={at.node.name} maxLength={80} onChange={(e) => setNode((n) => { n.name = e.target.value; })} /></label>
               <Section title="Position">
                 <div className="design-grid">
                   <Field label="X" value={at.node.x} onChange={(v) => setNode((n) => { n.x = v; })} />
@@ -1861,7 +1886,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   {renaming === n.id ? <RenameField name={n.name} onDone={(name) => { setRenaming(null); if (name && name !== n.name) change((d) => { const x = findNode(d, n.id)?.node; if (x) x.name = name; }); }} /> : (
                     <div className="design-layer-row" aria-current={isPicked(n.id) || undefined} data-hidden={n.hidden || undefined}>
                       <button type="button" className="design-layer" aria-current={isPicked(n.id) || undefined} data-changed={changed.has(n.id) || undefined} onClick={(e) => pick(n.id, e.shiftKey)} onDoubleClick={() => setRenaming(n.id)} onContextMenu={(e) => openMenu(e, n.id)}>
-                        <span className="design-layer-kind" aria-hidden="true" data-component={n.type === 'instance' || undefined}><Icon d={ICON[n.type]} /></span><span className="design-layer-name">{n.name}</span>
+                        <LayerMark node={n} doc={doc} pictures={pictures} /><span className="design-layer-name">{n.name}</span>
                       </button>
                       <button type="button" className="design-layer-flag" data-on={n.locked || undefined} aria-label={`${n.locked ? 'Unlock' : 'Lock'} ${n.name}`} title={n.locked ? 'Unlock (Ctrl+Shift+L)' : 'Lock (Ctrl+Shift+L)'} onClick={() => toggle('locked', [n.id])}><Icon d={n.locked ? ICON.locked : ICON.unlocked} /></button>
                       <button type="button" className="design-layer-flag" data-on={n.hidden || undefined} aria-label={`${n.hidden ? 'Show' : 'Hide'} ${n.name}`} title={n.hidden ? 'Show (Ctrl+Shift+H)' : 'Hide (Ctrl+Shift+H)'} onClick={() => toggle('hidden', [n.id])}><Icon d={n.hidden ? ICON.hidden : ICON.shown} /></button>
@@ -1896,7 +1921,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
           <li key={f.id} role="treeitem" aria-selected={isPicked(f.id)} aria-expanded={listOpen(f)} data-drop={moving?.target === f.id || undefined} onDragOver={(e) => { if (!moving) return; e.preventDefault(); if (moving.target !== f.id) setMoving({ id: moving.id, target: f.id, place: 'above' }); }} onDrop={(e) => { e.preventDefault(); dropLayer(); }}>
             {renaming === f.id ? <RenameField name={f.name} onDone={(name) => { setRenaming(null); if (name && name !== f.name) change((d) => { const x = d.frames.find((y) => y.id === f.id); if (x) x.name = name; }); }} /> : (
               <button type="button" className="design-layer" data-frame aria-current={isPicked(f.id) || undefined} data-changed={changed.has(f.id) || undefined} onClick={(e) => pick(f.id, e.shiftKey)} onDoubleClick={() => setRenaming(f.id)} onContextMenu={(e) => openMenu(e, f.id)}>
-                <span className="design-layer-kind" aria-hidden="true" data-component={f.component || undefined}><Icon d={f.component ? ICON.component : ICON.frame} /></span>{f.name}
+                <span className="design-layer-kind" aria-hidden="true" data-component={f.component || undefined}><Icon d={f.component ? ICON.component : ICON.frame} /></span><span className="design-layer-name">{f.name}</span>
                 {shownFrames.length > CULL_FROM && <span role="button" tabIndex={-1} className="design-layer-twist" aria-label={`${listOpen(f) ? 'Hide' : 'Show'} the layers of ${f.name}`} data-open={listOpen(f) || undefined} onClick={(e) => { e.stopPropagation(); setFrameOpen((o) => ({ ...o, [f.id]: !listOpen(f) })); }}><Icon d="M8 6l4 4-4 4" /></span>}
               </button>
             )}
@@ -2512,7 +2537,7 @@ function TypeFields({ node, doc, onType, onNode, onStyle, onNewStyle }: { node: 
 /** A shape's or frame's fill: one colour, or a gradient between two at an angle. */
 function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }: { fill: string; gradient: Gradient | undefined; doc: DesignDoc; onFill: (c: string) => void; onGradient: (g: Gradient | null) => void; /** More fills over it, for shapes. */ fills?: readonly Paint[]; onFills?: (list: Paint[]) => void }) {
   return (
-    <Section title="Fill">
+    <Section title="Fill" add={fills && onFills && fills.length < 8 ? { label: 'Add fill', title: 'another over this one, such as a see-through color to tint it', run: () => onFills([...fills, { color: '#00000040' }]) } : undefined}>
       <div className="design-segment" role="radiogroup" aria-label="Fill kind">
         <button type="button" role="radio" aria-checked={!gradient} onClick={() => onGradient(null)}>Solid</button>
         <button type="button" role="radio" aria-checked={!!gradient} onClick={() => { if (!gradient) onGradient({ angle: 180, from: fill === 'transparent' ? '#ffffff' : fill, to: '#5856d6' }); }}>Gradient</button>
@@ -2534,7 +2559,6 @@ function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }
               <button type="button" className="strip-btn" aria-label={`Remove fill ${i + 2}`} title="Remove this fill" onClick={() => onFills(fills.filter((_, j) => j !== i))}><Icon d="M5 10h10" /></button>
             </div>
           ))}
-          {fills.length < 8 && <button type="button" className="btn" title="Another fill over this one: a see-through color tints it" onClick={() => onFills([...fills, { color: '#00000040' }])}>Add fill</button>}
         </>
       )}
     </Section>
@@ -2553,7 +2577,7 @@ function EffectsSection({ item, doc, onShadows, onBlur, onBlend, onBackdrop }: {
   const set = (i: number, sh: Shadow | null) => onShadows(sh ? list.map((x, j) => (j === i ? sh : x)) : list.filter((_, j) => j !== i));
   const outlineOnly = item.type === 'text' || item.type === 'line' || item.type === 'path';
   return (
-    <Section title="Effects">
+    <Section title="Effects" add={list.length < 8 ? { label: list.length ? 'Add another shadow' : 'Add drop shadow', run: () => onShadows([...list, { x: 0, y: list.length ? 1 : 4, blur: list.length ? 3 : 12, spread: 0, color: list.length ? '#0000001f' : '#00000040' }]) } : undefined}>
       {list.map((sh, i) => {
         const name = `${sh.inner ? 'Inner shadow' : 'Drop shadow'}${list.length > 1 ? ` ${i + 1}` : ''}`;
         return (
@@ -2575,7 +2599,6 @@ function EffectsSection({ item, doc, onShadows, onBlur, onBlend, onBackdrop }: {
           </div>
         );
       })}
-      {list.length < 8 && <button type="button" className="btn" onClick={() => onShadows([...list, { x: 0, y: list.length ? 1 : 4, blur: list.length ? 3 : 12, spread: 0, color: list.length ? '#0000001f' : '#00000040' }])}>{list.length ? 'Add another shadow' : 'Add drop shadow'}</button>}
       {(onBlur || onBackdrop) && (
         <div className="design-grid">
           {onBlur && <Field label="Layer blur" value={item.blur ?? 0} min={0} onChange={(v) => onBlur(Math.min(500, v))} />}
@@ -2583,7 +2606,7 @@ function EffectsSection({ item, doc, onShadows, onBlur, onBlend, onBackdrop }: {
         </div>
       )}
       {onBlend && (
-        <label className="design-text"><span>Blend</span>
+        <label className="design-text" data-row><span>Blend</span>
           <select aria-label="Blend" value={item.blend ?? ''} onChange={(e) => onBlend((e.target.value || undefined) as Blend | undefined)}>
             <option value="">Normal</option>
             {BLENDS.map((b) => <option key={b} value={b}>{BLEND_NAME[b]}</option>)}
@@ -2598,7 +2621,7 @@ function EffectsSection({ item, doc, onShadows, onBlur, onBlend, onBackdrop }: {
 function GridSection({ grids, shown, onShow, onChange }: { grids: readonly LayoutGrid[]; shown: boolean; onShow: () => void; onChange: (list: LayoutGrid[]) => void }) {
   const set = (i: number, g: LayoutGrid) => onChange(grids.map((x, j) => (j === i ? g : x)));
   return (
-    <Section title="Layout grid">
+    <Section title="Layout grid" add={{ label: 'Add layout grid', title: 'columns to line layers up on, snapped to as they move', run: () => onChange([...grids, { type: 'columns', count: 4, gutter: 16, margin: 16 }]) }}>
       {grids.map((g, i) => (
         <div key={i} className="design-grid-row">
           <div className="design-row">
@@ -2621,7 +2644,6 @@ function GridSection({ grids, shown, onShow, onChange }: { grids: readonly Layou
         </div>
       ))}
       {!shown && grids.length > 0 && <p className="design-hint">Grids are hidden. <button type="button" className="link-btn" onClick={onShow}>Show them</button> (Ctrl+Shift+4).</p>}
-      <button type="button" className="btn" title="Columns to line layers up on, snapped to as they move" onClick={() => onChange([...grids, { type: 'columns', count: 4, gutter: 16, margin: 16 }])}>Add layout grid</button>
     </Section>
   );
 }
@@ -2653,10 +2675,7 @@ function StretchSection({ stretch, onChange, layer }: { stretch: Stretch | undef
 function LayoutSection({ layout, hint, onChange }: { layout: Layout | undefined; hint?: string; onChange: (l: Layout | null) => void }) {
   if (!layout) {
     return (
-      <Section title="Auto layout">
-        <p className="design-hint">{hint ?? "Place this frame's layers one after another, so they move up when one grows."}</p>
-        <button type="button" className="btn" title="Add auto layout (Shift+A)" onClick={() => onChange({ dir: 'column', gap: 16, pad: 24, align: 'start' })}>Add auto layout</button>
-      </Section>
+      <Section title="Auto layout" add={{ label: 'Add auto layout', title: `${hint ?? "places this frame's layers one after another, so they move up when one grows"} (Shift+A)`, run: () => onChange({ dir: 'column', gap: 16, pad: 24, align: 'start' }) }} />
     );
   }
   const set = (part: Partial<Layout>) => onChange({ ...layout, ...part });
@@ -2694,8 +2713,17 @@ function FormatPick({ value, onChange }: { value: ImageFormat; onChange: (f: Ima
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="design-section" aria-label={title}><div className="design-section-title">{title}</div>{children}</section>;
+interface SectionAdd { label: string; title?: string; run: () => void; disabled?: boolean }
+function Section({ title, add, children }: { title: string; /** Its plus, at the end of its title. */ add?: SectionAdd | undefined; children?: ReactNode }) {
+  return <section className="design-section" aria-label={title}><SectionHead title={title} add={add} />{children}</section>;
+}
+function SectionHead({ title, add }: { title: string; add?: SectionAdd | undefined }) {
+  return (
+    <div className="design-section-head">
+      <div className="design-section-title">{title}</div>
+      {add && <button type="button" className="design-section-add" aria-label={add.label} title={add.title ? `${add.label}: ${add.title}` : add.label} onClick={add.run}><Icon d="M10 5v10M5 10h10" /></button>}
+    </div>
+  );
 }
 
 /** Line layers up: to the frame for one, to each other for several, and equal gaps for three or more. */
@@ -2712,10 +2740,31 @@ function AlignBar({ onAlign, onSpread }: { onAlign: (how: AlignHow) => void; onS
 
 /** A layer's or frame's new name, typed in the layer list (double-click). */
 /** The design's pages, above its layers: one is shown; + adds one, a double-click renames one, × deletes one and its frames. */
+/** A layer's own picture in the list: its shape in its color, its photo, or a letter for text. */
+function LayerMark({ node, doc, pictures }: { node: DesignNode; doc: DesignDoc; pictures: Readonly<Record<string, string>> }) {
+  const src = node.type === 'image' && node.src ? pictures[node.src] : undefined;
+  if (src) return <span className="design-layer-kind" aria-hidden="true"><img src={src} alt="" draggable={false} /></span>;
+  const top = node.fills?.[node.fills.length - 1];
+  const paint = node.gradient ?? (top && 'gradient' in top ? top.gradient : undefined);
+  const flat = resolveColor(node.fill, doc.styles);
+  const line = node.strokeWidth > 0 ? resolveColor(node.stroke, doc.styles) : undefined;
+  if ((node.type === 'rect' || node.type === 'ellipse') && (paint || flat !== 'transparent' || line)) {
+    const background = paint ? `linear-gradient(${paint.angle}deg, ${resolveColor(paint.from, doc.styles)}, ${resolveColor(paint.to, doc.styles)})` : flat;
+    // Its own proportions, in the room a row has.
+    const wide = node.w / Math.max(1, node.h), w = wide >= 1 ? 16 : Math.max(6, 16 * wide), h = wide >= 1 ? Math.max(6, 16 / wide) : 16;
+    return <span className="design-layer-kind" aria-hidden="true"><span className="design-layer-swatch" style={{ width: w, height: h, background, borderRadius: node.type === 'ellipse' ? '50%' : Math.min(5, Math.max(1, (node.radius / Math.max(1, node.w)) * w)), ...(line ? { borderColor: line } : {}) }} /></span>;
+  }
+  if (node.type === 'path' && node.w > 0 && node.h > 0) {
+    const m = Math.max(node.w, node.h) * 0.06;
+    return <span className="design-layer-kind" aria-hidden="true"><svg className="design-layer-path" viewBox={`${-m} ${-m} ${node.w + m * 2} ${node.h + m * 2}`}><path d={segsD(shapeSegs(node))} style={{ fill: flat === 'transparent' ? 'none' : flat, stroke: line ?? 'none', strokeWidth: Math.max(node.strokeWidth, m) }} /></svg></span>;
+  }
+  return <span className="design-layer-kind" aria-hidden="true" data-component={node.type === 'instance' || undefined}><Icon d={ICON[node.type]} /></span>;
+}
+
 function PagesList({ pages, page, onPick, onAdd, onRename, onDelete }: { pages: readonly { id: string; name: string }[]; page: string; onPick: (id: string) => void; onAdd: () => void; onRename: (id: string, name: string) => void; onDelete: (id: string) => void }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   return (
-    <section className="design-pages" aria-label="Pages">
+    <section className="design-pages" aria-label="Pages" data-one-page={pages.length === 1 || undefined}>
       <div className="design-pages-head">
         <span>Pages</span>
         <button type="button" className="design-layer-flag" data-on aria-label="Add page" title="Add page" onClick={onAdd}><Icon d="M10 5v10M5 10h10" /></button>

@@ -132,7 +132,7 @@ test('output shows its colors and progress lines; Tab completes names, → takes
   await type('node -e "const e=String.fromCharCode(27);console.log(e+\'[31mred\'+e+\'[0m plain\');process.stdout.write(\'10%\'+String.fromCharCode(13)+\'100%\')"');
   const out = screen.locator('.term-out').last();
   await expect(out).toHaveText('red plain\n100%');
-  await expect(out.locator('span', { hasText: 'red' })).toHaveCSS('color', 'rgb(197, 15, 31)');
+  await expect(out.locator('span', { hasText: 'red' })).toHaveCSS('color', 'rgb(255, 105, 97)');
 
   // The rest of an earlier command shows after what is typed; → takes it.
   await line.fill('cd s');

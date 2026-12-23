@@ -39,7 +39,7 @@
 .ui-dock[data-dock="left"] .studio-side .ui-side-row-trail > .list-row:is([aria-current="page"], :hover) { background: transparent; }
 
 /* ---------- Arrangement ---------- */
-.studio-page .studio-arrange { flex: 1 1 auto; min-height: 96px; overflow: auto; position: relative; }
+.studio-page .studio-arrange { flex: 1 1 auto; min-height: 96px; overflow: auto; position: relative; container: studio-arrange / size; }
 .studio-ruler-row { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: var(--head) max-content; height: var(--row-h); background: var(--paper); border-bottom: var(--hairline-w) solid var(--line); }
 .studio-ruler-head { position: sticky; left: 0; z-index: 1; background: inherit; border-right: var(--hairline-w) solid var(--line); }
 .studio-ruler { position: relative; height: var(--row-h); cursor: pointer; outline: none; }
@@ -55,15 +55,20 @@
 .studio-cycle-zone { position: absolute; left: 0; right: 0; top: 0; height: 11px; cursor: ew-resize; }
 .studio-cycle-zone:hover { background: var(--sel); }
 
-.studio-tracks { position: relative; min-width: max-content; }
-.studio-page .studio-track { display: grid; grid-template-columns: var(--head) max-content; border-bottom: var(--hairline-w) solid var(--line); cursor: default; outline: none; }
+/* The tracks share the room there is: a song of five fills the page, a song of thirty keeps its rows small. */
+.studio-tracks { position: relative; min-width: max-content; --lane: clamp(calc(var(--row-list) + var(--sp-2)), (100cqh - var(--row-h) * 5) / var(--rows, 1), calc(var(--row-list) * 2.4)); }
+.studio-page .studio-track { display: grid; grid-template-columns: var(--head) max-content; border-bottom: var(--hairline-w) solid var(--line-soft); cursor: default; outline: none; }
 .studio-page .studio-track:focus-visible .studio-track-head { box-shadow: inset 0 0 0 2px var(--ink); }
-/* A track's header: its number in a small cap, its name, its instrument when the name is different, then M and S. */
-.studio-page .studio-track-head { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-2) 0 var(--sp-3); background: var(--paper); border-right: var(--hairline-w) solid var(--line); }
+/* A track's header: a picture of what plays it in the track's color, its name over that in words, then M and S. */
+.studio-page .studio-track-head { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-2); height: var(--lane, var(--row-list)); padding: 0 var(--sp-2) 0 var(--sp-3); background: var(--paper); border-right: var(--hairline-w) solid var(--line); }
 .studio-page .studio-track[aria-current] .studio-track-head { background: var(--sel); }
-.studio-track-no { flex: none; min-width: 2ch; padding: 0 var(--sp-1); border-radius: var(--radius-small); background: var(--tc); color: var(--on-content); font: var(--fs-floor) / 1.6 var(--font-mono); text-align: center; }
+.studio-track-no { flex: none; display: grid; place-items: center; width: calc(var(--fs-xl) + var(--sp-2)); height: calc(var(--fs-xl) + var(--sp-2)); border-radius: var(--radius-control); background: var(--tc); color: var(--on-content); }
+.studio-mark { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.studio-track-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.studio-track-words > .studio-track-sub { flex: none; max-width: 100%; line-height: 1.3; }
+.studio-track-words > .studio-track-name { height: auto; line-height: 1.5; font-weight: var(--fw-medium); }
 .studio-page .studio-track-name { flex: 0 1 auto; field-sizing: content; min-width: 4ch; max-width: 100%; height: var(--control-h); margin-left: calc(-1 * var(--sp-1)); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-overflow: ellipsis; }
-.studio-page .studio-track[aria-current] .studio-track-name { font-weight: var(--fw-medium); }
+.studio-page .studio-track[aria-current] .studio-track-name { font-weight: var(--fw-semibold); }
 .studio-page .studio-track-name:focus { outline: none; background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--ink); }
 .studio-track-sub { flex: 1 1 0; min-width: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .studio-track-sub[data-problem] { color: var(--danger); }
@@ -109,22 +114,22 @@
 .studio-arrange[data-empty] .studio-add-row { width: auto; border-right: 0; }
 
 /* The lane: bar lines every few bars, then the clips. */
-.studio-page .studio-lane { position: relative; height: var(--row-list); background-image: linear-gradient(90deg, var(--line-soft) var(--hairline-w), transparent var(--hairline-w)); background-size: var(--grid) 100%; }
+.studio-page .studio-lane { position: relative; height: var(--lane, var(--row-list)); background-image: linear-gradient(90deg, var(--line-soft) var(--hairline-w), transparent var(--hairline-w)); background-size: var(--grid) 100%; }
 /* A clip: a solid block in the track's colour, the notes drawn small behind its name. */
-.studio-page .studio-clip { position: absolute; top: 3px; bottom: 3px; display: flex; align-items: flex-start; padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-small); background: var(--tc); color: var(--on-content); font: inherit; text-align: left; overflow: hidden; cursor: default; }
+.studio-page .studio-clip { position: absolute; top: 3px; bottom: 3px; display: flex; align-items: flex-start; padding: 2px var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--tc); color: var(--on-content); font: inherit; text-align: left; overflow: hidden; cursor: default; }
 /* A clip keeps its track's colour under the pointer (the shared button hover would turn it grey, as if muted). */
 .studio-page .studio-clip:hover:not(:disabled) { background: color-mix(in srgb, var(--tc) 88%, var(--ink)); }
 .studio-page .studio-clip[data-proposed]:hover:not(:disabled) { background: color-mix(in srgb, var(--mobius) 6%, transparent); }
 .studio-page .studio-clip:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.studio-track[aria-current] .studio-clip { box-shadow: inset 0 0 0 var(--hairline-w) var(--on-content); }
-.studio-clip-name { position: relative; font-size: var(--fs-xs); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.studio-clip-notes { position: absolute; inset: calc(var(--fs-xs) * 1.5) 0 2px; }
+.studio-track[aria-current] .studio-clip { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tc) 72%, var(--on-content)); }
+.studio-clip-name { position: relative; font-size: var(--fs-xs); font-weight: var(--fw-medium); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-clip-notes { position: absolute; inset: calc(var(--fs-xs) * 1.5 + 4px) 0 4px; }
 /* An audio clip (Live 12, chapter 9): its sound as a quiet band on the clip's centre line until the waveform is drawn. */
 .studio-clip-wave { position: absolute; inset: calc(var(--fs-xs) * 1.5 + 4px) 4px 6px; border-radius: 2px; background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat, color-mix(in srgb, currentColor 14%, transparent); opacity: 0.7; }
 .studio-clip-wave[data-drawn] { background: none; opacity: 0.85; }
 .studio-clip-wave svg { display: block; width: 100%; height: 100%; }
 .studio-clip-wave path { stroke: currentColor; stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
-.studio-clip-notes span { position: absolute; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--on-content) 45%, transparent); }
+.studio-clip-notes span { position: absolute; height: max(2px, var(--lane, 0px) / 22); border-radius: 2px; background: color-mix(in srgb, var(--on-content) 58%, transparent); }
 .studio-page .studio-clip[data-proposed] { border: var(--hairline-w) dashed var(--mobius); background: transparent; color: var(--mobius); box-shadow: none; }
 .studio-page .studio-clip[data-proposed] .studio-clip-notes span { background: color-mix(in srgb, var(--mobius) 55%, transparent); }
 .studio-page .studio-playhead { position: absolute; top: 0; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--ink); pointer-events: none; z-index: 3; }
@@ -207,6 +212,8 @@
 /* The divider between the tracks and the notes: a hairline with a wider grab area. */
 .studio-roll-bar { flex: none; container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); min-height: var(--row-list); padding: 0 var(--sp-2) 0 var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); background: var(--paper); font-size: var(--fs-sm); }
 .studio-roll-title { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-semibold); white-space: nowrap; }
+/* In a narrow Clip bar the buttons with a picture keep only it: the row stays one line, and the name is on hover. */
+@container (max-width: 1400px) { .studio-roll-bar .studio-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .studio-roll-bar .ui-button:has(> .studio-word) { position: relative; width: var(--control-h); padding: 0; justify-content: center; } }
 /* Where the velocity slider sits in the roll bar: its width only. */
 .studio-roll-bar .studio-velocity { flex: none; width: calc(var(--sp-8) * 3); column-gap: 0; }
 .studio-picked-group { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-list); margin-left: auto; }
@@ -297,10 +304,10 @@
 .studio-steps > :not(.studio-steps-hint) { flex: 1; min-height: 0; }
 
 /* ---------- Session view: a column per track, a row per scene, and the scenes' own column at the end ---------- */
-.studio-session { display: grid; grid-template-columns: repeat(var(--cols), minmax(calc(var(--sp-8) * 4), calc(var(--sp-8) * 5))) calc(var(--sp-8) * 5); align-content: start; min-width: min-content; }
-.studio-session-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: var(--hairline-w) solid var(--line); }
-.studio-session-heads { position: sticky; top: 0; z-index: 2; background: var(--paper); height: var(--row-h); }
-.studio-session-head { display: flex; align-items: center; min-width: 0; padding: 0 var(--sp-1); border-right: var(--hairline-w) solid var(--line); }
+.studio-session { display: grid; grid-template-columns: repeat(var(--cols), minmax(calc(var(--sp-8) * 4), calc(var(--sp-8) * 7))) calc(var(--sp-8) * 5); align-content: start; min-width: min-content; --slot: calc(var(--row-list) * 1.5); padding: 0 var(--sp-2); }
+.studio-session-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.studio-session-heads { position: sticky; top: 0; z-index: 2; background: var(--paper); height: calc(var(--row-list) + var(--sp-2)); align-items: center; }
+.studio-session-head { display: flex; align-items: center; height: var(--row-list); min-width: 0; margin: 0 calc(var(--sp-1) / 2); padding: 0 var(--sp-1); border-radius: var(--radius-control); }
 .studio-session-head[aria-current] { background: var(--sel); }
 .studio-session-head[data-muted] { opacity: 0.55; }
 .studio-session-head .studio-arm { flex: none; margin-inline-start: var(--sp-1); }
@@ -315,17 +322,23 @@
 .studio-scene-field[data-unset] { opacity: 0.5; }
 .studio-scene-field[data-unset]:hover, .studio-scene-field[data-unset]:focus-within { opacity: 1; }
 .studio-scene-launch[data-set] { background: var(--ink); color: var(--paper); }
-.studio-slot { position: relative; display: flex; align-items: stretch; min-width: 0; height: var(--row-list); padding: calc(var(--sp-1) / 2); border-right: var(--hairline-w) solid var(--line); }
-.studio-slot-empty { flex: 1; border: 0; border-radius: var(--radius-small); background: none; cursor: default; }
+.studio-slot { position: relative; display: flex; align-items: stretch; min-width: 0; height: var(--slot); padding: calc(var(--sp-1) / 2); }
+.studio-slot-empty { flex: 1; border: 0; border-radius: var(--radius-control); background: color-mix(in srgb, var(--ink) 3%, transparent); cursor: default; }
 .studio-slot-empty:hover, .studio-slot-empty:focus-visible { background: color-mix(in srgb, var(--tc) 14%, transparent); outline: none; }
 .studio-slot-empty:hover::after, .studio-slot-empty:focus-visible::after { content: "+"; color: var(--muted); }
 /* A clip: on paper, with the track's colour as a bar at its leading edge and its name in ink; a launch square first.
    Playing, the square turns ink and a line in the track's colour shows how far round it is. */
-.studio-slot:has(.studio-clip-body) { padding: calc(var(--sp-1) / 2); }
-.studio-slot > .studio-clip-launch { flex: none; width: var(--row-list); height: auto; border: var(--hairline-w) solid var(--line); border-right: 0; border-radius: var(--radius-small) 0 0 var(--radius-small); background: var(--paper); color: var(--tc); box-shadow: inset 3px 0 0 var(--tc); }
+.studio-slot-notes { position: absolute; inset: 55% var(--sp-2) 15% 0; pointer-events: none; }
+.studio-slot-notes span { position: absolute; height: 2px; min-width: 2px; border-radius: 1px; background: color-mix(in srgb, currentColor 55%, transparent); }
+.studio-session-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.studio-slot > .studio-clip-launch { flex: none; width: var(--row-list); height: auto; border: 0; border-radius: var(--radius-control) 0 0 var(--radius-control); background: var(--clip, var(--tc)); color: var(--clip-ink, var(--on-content)); }
+.studio-slot > .studio-clip-record { background: color-mix(in srgb, var(--ink) 3%, transparent); color: var(--muted); }
+.studio-slot > .studio-clip-record + .studio-slot-empty { border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.studio-slot:not([data-playing]) > .studio-clip-launch:not(.studio-clip-record):hover { background: color-mix(in srgb, var(--clip, var(--tc)) 82%, var(--ink)); }
 .studio-slot > .studio-clip-launch svg { width: var(--sp-3); height: var(--sp-3); fill: currentColor; stroke: none; }
-.studio-slot[data-playing] > .studio-clip-launch { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.studio-clip-body { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-left: 0; border-radius: 0 var(--radius-small) var(--radius-small) 0; background: var(--paper); color: var(--ink); font: inherit; text-align: left; overflow: hidden; cursor: default; }
+.studio-slot[data-playing] > .studio-clip-launch { background: var(--ink); color: var(--paper); }
+.studio-slot > .studio-clip-body, .studio-slot > .studio-clip-body:is(:hover, [aria-pressed]):not(:disabled) { background: var(--clip, var(--tc)); }
+.studio-clip-body { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-start; padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; border: 0; border-radius: 0 var(--radius-control) var(--radius-control) 0; background: var(--clip, var(--tc)); color: var(--clip-ink, var(--on-content)); font: inherit; text-align: left; overflow: hidden; cursor: default; }
 /* A clip with Follow Actions: a small mark at its right end. */
 .studio-clip-follow { flex: none; margin-left: auto; padding-left: var(--sp-1); color: var(--muted); font-size: var(--fs-xs); line-height: 1; }
 /* The clip's Follow Actions in the Clip bar, side by side. */
@@ -349,26 +362,25 @@
 .studio-groove-uses { flex: none; color: var(--muted); font-size: var(--fs-xs); }
 .studio-groove-param .ui-number { flex-direction: row; align-items: center; gap: var(--sp-1); }
 .studio-clip-body:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-/* The chosen clip: the current fill and a hairline ink edge, as a current list row has. */
-.studio-slot[aria-selected="true"] > .studio-clip-launch:not([aria-pressed="true"]), .studio-slot[aria-selected="true"] > .studio-clip-body { background: var(--sel); }
-.studio-slot[aria-selected="true"] > .studio-clip-launch, .studio-slot[aria-selected="true"] > .studio-clip-body { border-color: var(--ink); }
-.studio-slot[data-queued] .studio-clip-body { outline: var(--hairline-w) solid var(--tc); outline-offset: calc(var(--hairline-w) * -1); }
+/* The chosen clip: an ink ring round the whole of it, launch button and all. */
+.studio-slot[aria-selected="true"]::after { content: ""; position: absolute; inset: calc(var(--sp-1) / 2); border-radius: var(--radius-control); box-shadow: 0 0 0 2px var(--ink); pointer-events: none; }
+
+.studio-slot[data-queued] .studio-clip-body { opacity: 0.75; }
 /* A queued clip's launch triangle blinks in the track colour until the next bar starts it (dashed is kept for Mobius's proposals). */
 .studio-slot[data-queued] > .studio-clip-launch { animation: studio-queued var(--dur-slow) steps(1, end) infinite; }
 @keyframes studio-queued { 50% { color: var(--paper); background: var(--tc); } }
 @media (prefers-reduced-motion: reduce) { .studio-slot[data-queued] > .studio-clip-launch { animation: none; color: var(--paper); background: var(--tc); } }
-.studio-clip-round { position: absolute; left: 0; bottom: 0; height: calc(var(--sp-1) * 0.75); width: calc(var(--p) * 100%); background: var(--tc); }
+.studio-clip-round { position: absolute; left: 0; bottom: 0; height: calc(var(--sp-1) * 0.75); width: calc(var(--p) * 100%); background: var(--ink); }
 /* The stop squares: muted at icon size, faded only while their track is stopped. */
 .studio-slot > .studio-clip-stop { flex: 1; width: auto; height: auto; color: var(--muted); }
 .studio-slot > .studio-clip-stop:disabled { opacity: 0.4; }
 .studio-clip-stop svg, .studio-stop-all svg { fill: currentColor; stroke: none; }
 .studio-scene-launch svg { width: var(--sp-3); height: var(--sp-3); fill: currentColor; stroke: none; }
-.studio-session-add .studio-slot { border-right-color: transparent; }
-.studio-scene { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; height: var(--row-list); padding: 0 var(--sp-1); }
+.studio-scene { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; height: var(--slot); padding: 0 var(--sp-1); }
+.studio-session-add, .studio-session-stops { --slot: var(--row-list); }
 .studio-scene-name { flex: 1; min-width: 0; color: var(--ink); height: calc(var(--row-list) - 6px); padding: 0 var(--sp-1); border: var(--hairline-w) solid transparent; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; }
 .studio-scene-name:hover { border-color: var(--line); }
 .studio-scene-name:focus { border-color: var(--ink); outline: none; }
-.studio-session-stops .studio-slot { border-right-color: transparent; }
 .studio-clip-title { flex: none; min-width: 0; width: calc(var(--sp-8) * 4); height: calc(var(--row-list) - 8px); padding: 0 var(--sp-1); border: var(--hairline-w) solid transparent; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; }
 .studio-clip-title:hover { border-color: var(--line); }
 .studio-clip-title:focus { border-color: var(--ink); outline: none; }
@@ -447,6 +459,8 @@
 .studio-library-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-library-dots { display: inline-flex; gap: calc(var(--sp-1) / 2); }
 .studio-library-kind { flex: none; font-size: var(--fs-xs); color: var(--muted); }
+.studio-library-mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--tc) 30%, var(--paper)); color: color-mix(in srgb, var(--tc) 35%, var(--ink)); }
+.studio-library-mark .studio-mark { width: 14px; height: 14px; }
 .studio-library-maker { color: var(--muted); font-size: var(--fs-xs); }
 .studio-browser-pluginfoot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
 .studio-browser-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
@@ -476,6 +490,8 @@
 .studio-browser-place > span:not(.studio-browser-count):not(.ui-dot) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-browser-place:hover { background: var(--soft); color: var(--ink); }
 .studio-browser-place[aria-current] { background: var(--sel); color: var(--ink); }
+.studio-browser-place > .studio-mark { width: 15px; height: 15px; color: var(--muted); }
+.studio-browser-place[aria-current] > .studio-mark { color: inherit; }
 .studio-browser-count { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .studio-browser-main, .studio-browser-songs { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .studio-browser-main > .ui-filters { padding: var(--sp-2) var(--sp-3) 0; }
@@ -490,6 +506,7 @@
 /* Light: clip fills a step lighter (the colour at about 70% over paper), so a dashed Mobius clip and the selection read. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="cool"]) .studio-page .studio-clip:not([data-proposed]) { background: color-mix(in srgb, var(--tc) 70%, var(--paper)); }
+  :root:not([data-theme="cool"]) .studio-slot { --clip: color-mix(in srgb, var(--tc) 70%, var(--paper)); }
 }
 .studio-browser-songs { overflow-y: auto; }
 .studio-browser-songs > .app-sidebar, .studio-browser-songs > aside { border: 0; background: transparent; width: auto; }
@@ -503,19 +520,22 @@
 .studio-arrange-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .studio-arrange-sum { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 /* One mono readout: position · tempo · metre · key in one rounded field. */
-.studio-readouts { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h-lg); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); font: var(--fs-md) / 1 var(--font-mono); font-variant-numeric: tabular-nums; }
-.studio-readouts > .studio-readout { height: auto; padding: 0 2px; border: 0; background: none; }
+.studio-readouts { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h-lg); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); font: var(--fs-md) / 1 var(--font); font-variant-numeric: tabular-nums; }
+.studio-readouts > .studio-readout { height: auto; padding: 0 2px; border: 0; background: none; font: inherit; font-variant-numeric: inherit; }
+.studio-readouts > .studio-pos { justify-content: flex-start; min-width: 7ch; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .studio-readouts > .studio-tempo:focus-within { border: 0; box-shadow: 0 0 0 var(--hairline-w) var(--ink); border-radius: var(--radius-small); }
 .studio-readout-dot { color: var(--muted); }
 .studio-readouts .ui-select, .studio-readouts select { font: inherit; }
 /* Clip fills: muted on dark (the track colour at a quarter, an edge in the colour, the name and notes in the colour). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="mid"]) .studio-page .studio-clip:not([data-proposed]) { background: color-mix(in srgb, var(--tc) 24%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--tc) 55%, transparent); color: color-mix(in srgb, var(--tc) 85%, white); }
+  :root:not([data-theme="mid"]) .studio-slot { --clip: color-mix(in srgb, var(--tc) 24%, var(--paper)); --clip-ink: color-mix(in srgb, var(--tc) 85%, white); }
   :root:not([data-theme="mid"]) .studio-page .studio-clip:not([data-proposed]):hover:not(:disabled) { background: color-mix(in srgb, var(--tc) 32%, transparent); }
   :root:not([data-theme="mid"]) .studio-page .studio-clip:not([data-proposed]) .studio-clip-notes span { background: color-mix(in srgb, var(--tc) 80%, transparent); }
   :root:not([data-theme="mid"]) .studio-track[aria-current] .studio-clip:not([data-proposed]) { box-shadow: inset 0 0 0 var(--hairline-w) var(--tc); }
 }
 :root[data-theme="cool"] .studio-page .studio-clip:not([data-proposed]) { background: color-mix(in srgb, var(--tc) 24%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--tc) 55%, transparent); color: color-mix(in srgb, var(--tc) 85%, white); }
+:root[data-theme="cool"] .studio-slot { --clip: color-mix(in srgb, var(--tc) 24%, var(--paper)); --clip-ink: color-mix(in srgb, var(--tc) 85%, white); }
 :root[data-theme="cool"] .studio-page .studio-clip:not([data-proposed]) .studio-clip-notes span { background: color-mix(in srgb, var(--tc) 80%, transparent); }
 .ui-tap.ui-icon-button { min-width: 0; border-color: transparent; background: none; }
 .ui-tap.ui-icon-button[data-lit] { background: var(--ink); color: var(--on-ink); }

@@ -568,6 +568,39 @@ test('captions are written from what is said, at the time it is said, and Undo b
   await expect.poll(() => file().captions?.map((c) => c.text)).toEqual(['Mine']);
 });
 
+test('cutting the pauses takes the quiet out of what is said, closes the film up with its captions, and is one Undo', async () => {
+  // Six seconds: someone speaks from 1 s to 2 s and from 4 s to 5 s.
+  const talk = wav(6);
+  const quiet = (from: number, to: number) => { for (let i = from * 8000; i < to * 8000; i++) talk.writeInt16LE(0, 44 + i * 2); };
+  quiet(0, 1); quiet(2, 4); quiet(5, 6);
+  fs.writeFileSync(path.join(project(), 'voice.wav'), talk);
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'voice.wav', in: 0, out: 6, title: 'Ana' }, { id: 's2', clip: 'terrace.webm', in: 0, out: 2, volume: 0 }], captions: [{ id: 'c1', at: 4, end: 5, text: 'The second thing' }] }));
+  await start();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  await videoPart('Cut');
+  await shell().getByRole('button', { name: 'Cut the pauses' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Cut 3 pauses' })).toContainText('seconds shorter');
+  await expect(timeline().getByRole('option')).toHaveCount(3);
+  await expect.poll(() => saved().shots.map((s) => s.clip)).toEqual(['voice.wav', 'voice.wav', 'terrace.webm']);
+  const [a, b, c] = saved().shots as [typeof ROUGH.shots[0], typeof ROUGH.shots[0], typeof ROUGH.shots[0]];
+  // A breath is left at each side of the words.
+  expect(a.in).toBeGreaterThan(0.75); expect(a.in).toBeLessThan(1);
+  expect(a.out).toBeGreaterThan(2); expect(a.out).toBeLessThan(2.25);
+  expect(b.in).toBeGreaterThan(3.75); expect(b.in).toBeLessThan(4);
+  expect(b.out).toBeGreaterThan(5); expect(b.out).toBeLessThan(5.25);
+  // The silent picture after it is left as it was.
+  expect([c.in, c.out]).toEqual([0, 2]);
+  const [said] = (saved() as unknown as { captions: { at: number }[] }).captions;
+  expect(said!.at).toBeCloseTo(a.out - a.in + (4 - b.in), 1);
+  await shell().getByRole('status').filter({ hasText: 'Cut 3 pauses' }).getByRole('button', { name: 'Undo' }).click();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  await expect(shell().getByRole('status').filter({ hasText: 'Cut 3 pauses' })).toHaveCount(0);
+  // The picture alone, whose sound is off, has nothing to cut.
+  await timeline().getByRole('option').nth(1).click();
+  await shell().getByRole('button', { name: 'Cut the pauses' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'plays without its sound' })).toBeVisible();
+});
+
 test('with nobody listening, writing captions leads to the setting for it', async () => {
   fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ listenWith: 'off', listenFallback: 'off' }));
   fs.writeFileSync(path.join(project(), 'voice.wav'), wav(2));

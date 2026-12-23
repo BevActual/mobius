@@ -25,21 +25,27 @@ export function waveBars(wave: Wave, from: number, to: number, count: number): n
 }
 
 const waves = new Map<string, Promise<Wave | null>>();
+/** One clip's sound is read at a time: each is a whole file, and a project may hold many large ones. */
+let reading: Promise<unknown> = Promise.resolve();
 
 /** A clip's sound read once (by Mobius, from any file it hears) and its shape kept, by project and clip. */
 function waveOf(project: string, clip: string): Promise<Wave | null> {
   const key = `${project}\n${clip}`;
   let got = waves.get(key);
   if (!got) {
-    got = (async () => {
+    got = reading.catch(() => undefined).then(async () => {
       const r = await window.mobius.video?.peaks?.(project, clip).catch(() => null);
       if (!r || !('peaks' in r) || r.rate <= 0) { waves.delete(key); return null; }
       return { peaks: Float32Array.from(r.peaks, ([lo, hi]) => Math.max(Math.abs(lo), Math.abs(hi))), duration: r.frames / r.rate };
-    })();
+    });
+    reading = got;
     waves.set(key, got);
   }
   return got;
 }
+
+/** Whether a clip has a sound to draw at all: a silent one keeps its whole block for the picture. */
+export const audible = (wave: Wave | undefined): wave is Wave => !!wave && wave.peaks.some((p) => p > 0.002);
 
 /** The shapes of a project's sound clips, by clip name, as each is read. */
 export function useWaves(project: string | null, clips: readonly string[]): Record<string, Wave> {

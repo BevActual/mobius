@@ -32,15 +32,22 @@
 
 /* ---------- Grid ---------- */
 /* The column letters are one control-high strip; the header row sticks under it. */
-.sheet-page { --sheet-head-h: var(--control-h); }
+.sheet-page {
+  --sheet-head-h: var(--control-h);
+  /* What is picked is drawn in the app's own green; the table's name row and total take a light wash of it. */
+  --sheet-mark: color-mix(in srgb, var(--app-sheets) 86%, var(--ink));
+  --sheet-pick: color-mix(in srgb, var(--app-sheets) 11%, var(--bg));
+  --sheet-band: color-mix(in srgb, var(--app-sheets) 9%, var(--bg));
+  --sheet-grid: color-mix(in srgb, var(--line-soft) 72%, transparent);
+}
 .sheet-page .sheet-scroll { flex: 1; min-height: 0; overflow: auto; outline: none; background: var(--bg); scroll-padding: var(--sheet-head-h) 0 0 44px; }
 .sheet-page .sheet-scroll[data-header] { scroll-padding-top: calc(var(--sheet-head-h) + var(--row-list)); }
 .sheet-page .sheet-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
-.sheet-page .sheet-table th { position: sticky; z-index: 2; background: var(--panel); color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; border-right: var(--hairline-w) solid var(--line); border-bottom: var(--hairline-w) solid var(--line); user-select: none; cursor: default; }
+.sheet-page .sheet-table th { position: sticky; z-index: 2; background: var(--bg); color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; border-right: var(--hairline-w) solid var(--sheet-grid); border-bottom: var(--hairline-w) solid var(--sheet-grid); user-select: none; cursor: default; }
 .sheet-page .sheet-table thead th { top: 0; z-index: 3; height: var(--sheet-head-h); min-width: 0; width: 96px; }
 .sheet-page .sheet-table tbody th { left: 0; width: 44px; min-width: 44px; text-align: right; padding-right: var(--sp-2); }
 .sheet-page .sheet-table thead th:first-child { left: 0; z-index: 4; width: 44px; min-width: 44px; }
-.sheet-page .sheet-table th[data-on] { background: var(--sel); color: var(--ink); font-weight: var(--fw-semibold); }
+.sheet-page .sheet-table th[data-on] { background: var(--sheet-pick); color: var(--sheet-mark); font-weight: var(--fw-semibold); }
 .sheet-page .sheet-corner { cursor: default; }
 .sheet-page .sheet-col-more { position: absolute; top: 50%; right: 0; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-small); background: transparent; color: inherit; opacity: 0; cursor: default; transform: translateY(-50%); transition: opacity var(--dur-fast) var(--ease); }
 .sheet-page .sheet-col-more svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -49,7 +56,7 @@
 .sheet-page .sheet-col-resize { position: absolute; top: 0; right: -3px; bottom: 0; width: 7px; cursor: col-resize; z-index: 1; }
 .sheet-page .sheet-col-resize:hover { background: linear-gradient(to right, transparent 3px, var(--ink) 3px, var(--ink) 4px, transparent 4px); }
 /* One row height for every cell: the compact content row. */
-.sheet-page .sheet-table td { position: relative; height: var(--row-list); max-width: none; padding: 0 var(--sp-2); border-right: var(--hairline-w) solid var(--line-soft); border-bottom: var(--hairline-w) solid var(--line-soft); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; cursor: cell; }
+.sheet-page .sheet-table td { position: relative; height: var(--row-list); max-width: none; padding: 0 var(--sp-2); border-right: var(--hairline-w) solid var(--sheet-grid); border-bottom: var(--hairline-w) solid var(--sheet-grid); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; cursor: cell; }
 .sheet-page .sheet-table td[data-num] { text-align: right; }
 .sheet-page .sheet-table td[data-error] { color: var(--red); }
 .sheet-page .sheet-table td[aria-selected="true"] { outline: none; }
@@ -68,7 +75,7 @@
 .sheet-page .sheet-table td[data-align='right'] { text-align: right; }
 .sheet-page .sheet-table td[data-rule] { background: var(--rule-fill); color: var(--rule-ink, var(--ink)); }
 .sheet-tone-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 20%, transparent); }
-.sheet-page .sheet-table td[data-in] { background: color-mix(in srgb, var(--sel) 60%, var(--bg)); }
+.sheet-page .sheet-table td[data-in] { background: var(--sheet-pick); }
 .sheet-page .sheet-table td[data-focus] { z-index: 1; }
 .sheet-page .sheet-table td[data-fresh] { animation: cal-fresh var(--dur-slow) var(--ease) 2; }
 /* What Mobius changed in its last turn: the shared dashed Mobius edge, as in Docs and Tasks, until you keep it. */
@@ -81,22 +88,25 @@
 .sheet-page .sheet-table td[data-ref="4"] { background: color-mix(in srgb, var(--c-pink) 16%, var(--bg)); }
 .sheet-page .sheet-table td[data-ref="5"] { background: color-mix(in srgb, var(--c-teal) 16%, var(--bg)); }
 /* Editing a cell: the value as typed, in the mono face when it is a formula. */
-.sheet-page .sheet-cell-input { position: absolute; inset: 0; right: auto; width: 100%; max-width: 640px; height: 100%; padding: 0 var(--sp-2); border: 0; outline: none; border-radius: var(--radius-small); background: var(--bg); color: inherit; font: inherit; box-shadow: inset 0 0 0 2px var(--ink), var(--shadow-2); user-select: text; -webkit-user-select: text; }
+.sheet-page .sheet-cell-input { position: absolute; inset: 0; right: auto; width: 100%; max-width: 640px; height: 100%; padding: 0 var(--sp-2); border: 0; outline: none; border-radius: var(--radius-small); background: var(--bg); color: inherit; font: inherit; box-shadow: inset 0 0 0 2px var(--sheet-mark), var(--shadow-2); user-select: text; -webkit-user-select: text; }
 .sheet-page .sheet-cell-input[data-formula] { font-family: var(--font-mono); font-size: var(--fs-sm); }
 
 /* The fill handle: a small dot on the selection's corner, as in Numbers. */
-.sheet-page .sheet-fill { position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1.5px var(--bg); cursor: crosshair; z-index: 2; }
+.sheet-page .sheet-fill { position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--sheet-mark); box-shadow: 0 0 0 1.5px var(--bg); cursor: crosshair; z-index: 2; }
 .sheet-page .sheet-table td:has(.sheet-fill), .sheet-page .sheet-table td:has(.sheet-cell-input) { overflow: visible; }
 .sheet-page .sheet-table td:has(.sheet-cell-input) { z-index: 4; }
 
-/* A header row: semibold on a grey band, kept in view while the rows scroll under it. */
+/* A header row: semibold on a wash of the app's color as wide as the table, kept in view while the rows scroll under it. */
 .sheet-page .sheet-table .sheet-header-row td, .sheet-page .sheet-table .sheet-header-row th { position: sticky; top: var(--sheet-head-h); z-index: 2; }
-.sheet-page .sheet-header-row td { background: var(--panel); font-weight: var(--fw-semibold); border-bottom: var(--hairline-w) solid var(--line-strong); }
-.sheet-page .sheet-header-row td[data-in] { background: var(--sel); }
+.sheet-page .sheet-header-row td { background: var(--bg); font-weight: var(--fw-semibold); }
+.sheet-page .sheet-header-row td[data-table] { background: var(--sheet-band); border-bottom-color: color-mix(in srgb, var(--app-sheets) 45%, var(--bg)); }
+.sheet-page .sheet-header-row td[data-in] { background: color-mix(in srgb, var(--app-sheets) 20%, var(--bg)); }
 .sheet-page .sheet-table .sheet-header-row th { z-index: 3; }
 
 /* A total row: bold, with a rule above it, as Numbers sets a footer row apart. */
-.sheet-page .sheet-footer-row td { font-weight: var(--fw-semibold); border-top: var(--hairline-w) solid var(--line-strong); }
+.sheet-page .sheet-footer-row td { font-weight: var(--fw-semibold); }
+.sheet-page .sheet-footer-row td[data-table] { border-top: var(--hairline-w) solid color-mix(in srgb, var(--app-sheets) 45%, var(--bg)); }
+:where(.sheet-page .sheet-footer-row td[data-table]) { background: var(--sheet-band); }
 
 /* ---------- Find ---------- */
 .sheet-page .sheet-find { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); background: var(--bg); }
@@ -211,7 +221,7 @@
 :where(.sheet-page .sheet-scroll[data-freeze] .sheet-table tbody tr > :nth-child(2)) { background: var(--bg); }
 .sheet-page .sheet-scroll[data-freeze] .sheet-table .sheet-header-row > :nth-child(2) { z-index: 3; }
 /* Above the other letters (also z-index 3, later in the page), so B and on pass under A. */
-.sheet-page .sheet-scroll[data-freeze] .sheet-table thead tr > :nth-child(2) { z-index: 4; background: var(--panel); }
+.sheet-page .sheet-scroll[data-freeze] .sheet-table thead tr > :nth-child(2) { z-index: 4; }
 /* Its edge is drawn stronger, as the header row's is, so cells passing under it read as passing under something. */
 .sheet-page .sheet-scroll[data-freeze] .sheet-table tr > :nth-child(2) { border-right: var(--hairline-w) solid var(--line-strong); }
 body:has(.ask-here) .sheet-selection { display: none; }
@@ -301,3 +311,6 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-style-line button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; }
 .sheet-style-line .sheet-tone-dot { width: 16px; height: 16px; }
 .sheet-style-none { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 50%; background: linear-gradient(135deg, transparent 46%, var(--red) 46% 54%, transparent 54%); }
+/* What Mobius changed is said in one line over the sheet. */
+.app[data-one] .sheet-page .sheet-review .note-review-text { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; white-space: nowrap; }
+.app[data-one] .sheet-page .sheet-review .note-review-text > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -5,7 +5,7 @@ import type { Terminal as XTerm, ITheme } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import type { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
-import { useKeyboardClaim } from './ui';
+import { BAR_ICONS, OneBarTools, useKeyboardClaim, type BarModes } from './ui';
 import { focusAfterKeyUp, isTerminalReply, newPart, splitAnswered, shellName, sessionTitle, shellKey, TERMINAL_FONT_SIZES, terminalFontSize } from './terminal-shell';
 
 /** The terminal's colours: the dark of the Commands view, with the 16 colours as Mobius draws them there. */
@@ -26,7 +26,7 @@ async function loadXterm() {
  * so vim, htop, ssh and password prompts work. They are the person's own: Mobius can't read or type into them. A tab's
  * output is kept by Mobius while the window is away, and drawn again when it comes back.
  */
-export function ShellPage({ cwd, focusToken }: { cwd: string; focusToken?: number }) {
+export function ShellPage({ cwd, focusToken, modes }: { cwd: string; focusToken?: number; /** Given on the one-row bar: Shell and Commands, with the tools after them. */ modes?: BarModes }) {
   const api = window.mobius.terminal;
   const [sessions, setSessions] = useState<TerminalSession[]>([]);
   const [shells, setShells] = useState<{ shell: string; name: string }[]>([]);
@@ -34,10 +34,13 @@ export function ShellPage({ cwd, focusToken }: { cwd: string; focusToken?: numbe
   const [problem, setProblem] = useState<string | null>(null);
   const [finding, setFinding] = useState<string | null>(null);
   const opening = useRef(false);
+  const asked = useRef(0);
 
   const refresh = useCallback(async () => {
+    const mine = ++asked.current;
     const list = (await api?.sessions?.()) ?? [];
-    setSessions(list);
+    // A shell ending and its tab being closed ask at the same moment: an older answer that comes last is not drawn.
+    if (mine === asked.current) setSessions(list);
     return list;
   }, [api]);
 
@@ -72,8 +75,18 @@ export function ShellPage({ cwd, focusToken }: { cwd: string; focusToken?: numbe
   };
 
   const shown = sessions.find((s) => s.id === current) ?? null;
+  /** Opens a shell, and keeps it for the terminals after it. The first there is, is the usual one until another is picked. */
+  const openWith = (shell: string) => { localStorage.setItem(shellKey, shell); void open(shell); };
+  const usual = (shell: string, i: number) => { const kept = localStorage.getItem(shellKey) ?? ''; return kept ? kept === shell : i === 0; };
   return (
     <div className="term-shell">
+      {modes && (
+        <OneBarTools app="terminal" modes={modes}
+          {...(shells.length > 1
+            ? { add: shells.map((s, i) => ({ label: `New ${shellName(s.name)}`, keys: usual(s.shell, i) ? 'Ctrl+Shift+T' : undefined, checked: usual(s.shell, i), run: () => openWith(i === 0 ? '' : s.shell) })) }
+            : { first: { label: 'New terminal', title: 'New terminal (Ctrl+Shift+T)', icon: BAR_ICONS.add, run: () => void open() } })}
+          groups={[[{ label: 'Find', title: 'Find in this terminal (Ctrl+Shift+F)', icon: BAR_ICONS.find, disabled: !shown, run: () => setFinding((f) => f ?? '') }]]} />
+      )}
       <div className="term-shell-tabs" role="tablist" aria-label="Terminals">
         {sessions.map((s, i) => (
           <div key={s.id} className="term-shell-tab" data-current={s.id === current || undefined} data-ended={!s.running || undefined}>
@@ -84,8 +97,8 @@ export function ShellPage({ cwd, focusToken }: { cwd: string; focusToken?: numbe
           </div>
         ))}
         <button type="button" className="term-shell-new" aria-label="New terminal" title="New terminal (Ctrl+Shift+T)" onClick={() => void open()}>+</button>
-        {shells.length > 1 && (
-          <select className="term-shell-pick" aria-label="Shell for new terminals" value={localStorage.getItem(shellKey) ?? ''} onChange={(e) => { localStorage.setItem(shellKey, e.target.value); void open(e.target.value); }}>
+        {shells.length > 1 && !modes && (
+          <select className="term-shell-pick" aria-label="Shell for new terminals" value={localStorage.getItem(shellKey) ?? ''} onChange={(e) => openWith(e.target.value)}>
             <option value="">{shellName(shells[0]!.name)} (usual)</option>
             {shells.slice(1).map((s) => <option key={s.shell} value={s.shell}>{shellName(s.name)}</option>)}
           </select>

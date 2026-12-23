@@ -60,6 +60,12 @@ test('a deck open has its slides at the left, with every deck one step back; pic
   await slidesPanel.getByRole('button', { name: 'All decks' }).click();
   await expect(decks.getByRole('button', { name: 'Offsite kickoff', exact: true })).toBeVisible();
   await expect(nav()).toHaveCount(0);
+  // The page shows the decks too, each by its first slide; picking one there comes forward to it as well.
+  const wall = page().getByRole('group', { name: 'Your decks' });
+  await expect(wall.locator('.slide-face')).toContainText('Lisbon, together');
+  await wall.getByRole('button', { name: /Offsite kickoff/ }).click();
+  await expect(nav().getByRole('button')).toHaveCount(2);
+  await slidesPanel.getByRole('button', { name: 'All decks' }).click();
   await shell().getByRole('button', { name: 'Slides of this deck' }).click();
   await expect(nav().getByRole('button')).toHaveCount(2);
   await slidesPanel.getByRole('button', { name: 'All decks' }).click();

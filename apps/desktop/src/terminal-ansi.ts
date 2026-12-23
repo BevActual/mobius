@@ -8,10 +8,10 @@ export interface AnsiStyle { fg?: string; bg?: string; bold?: boolean; dim?: boo
 export interface AnsiRun { text: string; style: AnsiStyle }
 
 /**
- * The 16 colours, from Windows Terminal's default scheme on the terminal's own dark screen; black is lifted to a grey
- * so text printed in it can still be read there.
+ * The 16 colours, the same as Shell's real terminals have (THEME in TerminalShell.tsx), light enough to read on the
+ * terminal's own dark screen; black is lifted to a grey so text printed in it can still be read there.
  */
-const BASIC = ['#6e6e73', '#c50f1f', '#13a10e', '#c19c00', '#0037da', '#881798', '#3a96dd', '#cccccc', '#8e8e93', '#e74856', '#16c60c', '#f9f1a5', '#3b78ff', '#b4009e', '#61d6d6', '#f2f2f2'];
+const BASIC = ['#6e6e73', '#ff6961', '#7ad67a', '#e6c15a', '#6aa7ff', '#d38fff', '#5fd0d6', '#d1d1d6', '#8e8e93', '#ff8a80', '#9be89b', '#f5d77a', '#8fbfff', '#e3b0ff', '#86e3e8', '#ffffff'];
 
 const hex = (n: number) => n.toString(16).padStart(2, '0');
 /** One of the 256-colour table's colours. */

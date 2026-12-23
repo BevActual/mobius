@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import {
-  LABELS, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, histogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
+  LABELS, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter,
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
@@ -574,6 +574,26 @@ function RenameField({ label, value, onDone }: { label: string; value: string; o
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 
 /** Albums down the side, as Photos lists them; the album's photos show as a grid. */
+/** What a slider's two ends do to the photo, along its track. */
+const AMOUNT_TINTS: Partial<Record<keyof typeof AMOUNT_NAMES, string>> = {
+  exposure: 'linear-gradient(to right, #2b2b2e, #a9a9ad, #f1f1ee)',
+  warmth: 'linear-gradient(to right, #4b8fe0, #cfd2d4, #f0a43c)',
+  tint: 'linear-gradient(to right, #4fb04f, #cfd2d4, #cf5bc0)',
+  saturation: 'linear-gradient(to right, #a5a5a5, #c9958b, #e8503f)',
+};
+/** A color of the mixer along its sliders: its hue from neighbor to neighbor, from grey to full, and from dark to light. */
+const BAND_HUES: Record<Band, number> = { red: 0, orange: 30, yellow: 55, green: 120, aqua: 180, blue: 225, purple: 270, magenta: 310 };
+const bandTint = (b: Band, k: 'h' | 's' | 'l'): string => {
+  const h = BAND_HUES[b];
+  return k === 'h' ? `linear-gradient(to right, hsl(${h - 35} 70% 52%), hsl(${h} 70% 52%), hsl(${h + 35} 70% 52%))`
+    : k === 's' ? `linear-gradient(to right, hsl(${h} 0% 60%), hsl(${h} 80% 52%))` : `linear-gradient(to right, hsl(${h} 55% 18%), hsl(${h} 65% 50%), hsl(${h} 75% 86%))`;
+};
+
+/** An album's first photo beside its name, as it looks now; a plain square until it is read, or with none in it. */
+function AlbumCover({ src }: { src: string | undefined }) {
+  return src ? <img className="photo-album-cover" src={src} alt="" draggable={false} /> : <span className="photo-album-cover" aria-hidden="true"><Icon d="M3.5 5h13v10h-13zM3.5 13l4-4 3.5 3.5 2-2 3.5 3.5" /></span>;
+}
+
 export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pin?: ReactNode; changed?: ReadonlySet<string> }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
@@ -601,6 +621,10 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
   }, []);
   // The search narrows the albums by name, as the sidebar's search does in every app.
   const [query, setQuery] = useState('');
+  const coverIn = (name: string) => photos.photosIn(name)[0];
+  const covers = [ALL_PHOTOS, ...photos.smart.map((s) => SMART_PREFIX + s.name), ...photos.albums.map((a) => a.name)].flatMap((n) => coverIn(n) ?? []);
+  const thumb = useThumbs(photos.read, covers);
+  const cover = (name: string) => { const p = coverIn(name); return <AlbumCover src={p && thumb(p)} />; };
   const shownAlbums = query.trim() ? photos.albums.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase())) : photos.albums;
   return (
     <AppSidebar label="Albums" className="photo-side">
@@ -611,14 +635,14 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
           {photos.albums.length > 0 && (
             <li>
               <button type="button" className="list-row photo-album-row" aria-current={photos.album === ALL_PHOTOS ? 'page' : undefined} onClick={() => photos.showAlbum(ALL_PHOTOS)}>
-                <span className="list-name">All Photos</span>
+                {cover(ALL_PHOTOS)}<span className="list-name">All Photos</span>
                 <span className="photo-album-count">{photos.albums.reduce((n, a) => n + a.photos.length, 0)}</span>
               </button>
             </li>
           )}
           <li>
             <button type="button" className="list-row photo-album-row" aria-current={photos.album === RECENTLY_DELETED ? 'page' : undefined} onClick={() => { void photos.refreshDeleted(); photos.showAlbum(RECENTLY_DELETED); }}>
-              <span className="list-name">Recently Deleted</span>
+              <span className="photo-album-cover" aria-hidden="true"><Icon d="M4.5 6h11M8 6V4h4v2M6 6l.8 10h6.4L14 6M8.7 9v4.5M11.3 9v4.5" /></span><span className="list-name">Recently Deleted</span>
               {photos.deleted.length > 0 && <span className="photo-album-count">{photos.deleted.length}</span>}
             </button>
           </li>
@@ -634,7 +658,7 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
                 onContextMenu={(e) => { e.preventDefault(); setSmartMenu({ name: s.name, x: e.clientX, y: e.clientY }); }}
                 onDoubleClick={() => setEditing(s)}
               >
-                <span className="list-name">{s.name}</span>
+                {cover(SMART_PREFIX + s.name)}<span className="list-name">{s.name}</span>
                 <span className="photo-album-count">{photos.photosIn(SMART_PREFIX + s.name).length}</span>
               </button>
             </li>
@@ -665,7 +689,7 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
               onContextMenu={(e) => { e.preventDefault(); setMenu({ album: a.name, x: e.clientX, y: e.clientY }); }}
               onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(a.name); } }}
             >
-              <span className="list-name">{a.name}</span>
+              {cover(a.name)}<span className="list-name">{a.name}</span>
               {a.photos.some((p) => changed?.has(p.path))
                 ? <RowMark changed changedTitle="Edited by Mobius in its last turn" />
                 : <span className="photo-album-count">{a.photos.length}</span>}
@@ -1169,9 +1193,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
 }
 
 /** Photo's sliders are the shared one; a range that does not cross zero is unchanged at its middle (Line, Across, Down). */
-function Slider({ label, value, min = -100, max = 100, step = 1, origin, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; origin?: number; onChange: (v: number) => void }) {
+function Slider({ label, value, min = -100, max = 100, step = 1, origin, tint, onChange }: { label: string; value: number; tint?: string | undefined; min?: number; max?: number; step?: number; origin?: number; onChange: (v: number) => void }) {
   const zero = origin ?? (min < 0 ? 0 : Math.round((min + max) / 2));
-  return <UiSlider className="photo-slider" label={label} value={value} min={min} max={max} step={step} origin={zero} onChange={onChange} />;
+  return <UiSlider className="photo-slider" label={label} value={value} min={min} max={max} step={step} origin={zero} tint={tint} onChange={onChange} />;
 }
 
 /**
@@ -1418,7 +1442,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const [tab, setTab] = useState<Tab>('adjust');
   const [aspect, setAspect] = useState<AspectId>('free');
   const [zoomed, setZoomed] = useState(false);
-  const [bins, setBins] = useState<number[]>([]);
+  const [bins, setBins] = useState<number[][]>([]);
   // Clipping warnings (J, as in Lightroom) and the white-balance eyedropper.
   const [clip, setClip] = useState(false);
   const [clipped, setClipped] = useState({ high: 0, low: 0 });
@@ -1509,7 +1533,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
         small.width = Math.max(1, Math.round(c.width * k)); small.height = Math.max(1, Math.round(c.height * k));
         const sctx = small.getContext('2d', { willReadFrequently: true })!;
         sctx.drawImage(c, 0, 0, small.width, small.height);
-        setBins(histogram(sctx.getImageData(0, 0, small.width, small.height).data));
+        setBins(channelHistogram(sctx.getImageData(0, 0, small.width, small.height).data));
       }
     });
     return () => cancelAnimationFrame(id);
@@ -2245,8 +2269,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
           {tab === 'adjust' && (
             <>
               <div className="photo-histogram-wrap">
-                <div className="photo-histogram" role="img" aria-label="Histogram of the photo's brightness">
-                  {bins.map((b, i) => <span key={i} style={{ height: `${Math.max(1, b * 100)}%` }} />)}
+                <div className="photo-histogram" role="img" aria-label="Histogram of the photo's red, green and blue">
+                  {bins.length > 0 && <svg viewBox="0 0 63 40" preserveAspectRatio="none" aria-hidden="true">{bins.map((b, c) => <path key={c} data-channel={['red', 'green', 'blue'][c]} d={`M0 40${b.map((v, i) => `L${i} ${(40 - v * 38).toFixed(2)}`).join('')}L63 40z`} />)}</svg>}
                 </div>
                 <button type="button" className="photo-clip-toggle" aria-pressed={clip} aria-label="Show clipping"
                   title={clip ? `Blown highlights ${percent(clipped.high)}, crushed shadows ${percent(clipped.low)} (J)` : 'Show where highlights blow out and shadows go black (J)'}
@@ -2317,7 +2341,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
                   <button type="button" className="photo-chip photo-save-look" title="Keep this look in Filters, to use on other photos" onClick={() => { void photos.saveLook(sel).then((name) => { if (name) photos.setMessage(`Saved “${name}” in Filters`); }); }}>Save as filter</button>
                   {AMOUNT_GROUPS.map((g) => (
                     <Section key={g.name} name={g.name} open={!closed.has(g.name)} changed={groupChanged(sel, g.amounts)} onToggle={() => toggleSection(g.name)} onReset={() => set(`reset:${g.name}`, (a) => Object.assign(a, resetGroup(a, g.amounts)))}>
-                      {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={ONE_WAY.has(k) ? 0 : -100} origin={0} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
+                      {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={ONE_WAY.has(k) ? 0 : -100} origin={0} tint={AMOUNT_TINTS[k]} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
                       {g.name === 'Color' && (
                         <button type="button" className="photo-chip photo-eyedropper" aria-pressed={picking} title="Set Warmth and Tint by clicking something that should be gray or white" onClick={() => setPicking((p) => !p)}>
                           <Icon d="M13.5 3.5l3 3M12 5l3 3-7 7H5v-3zM10.5 6.5l3 3" />Pick a neutral
@@ -2359,7 +2383,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
                       ))}
                     </div>
                     {(['h', 's', 'l'] as const).map((k) => (
-                      <Slider key={k} label={k === 'h' ? 'Hue' : k === 's' ? 'Saturation' : 'Luminance'} value={sel.mix?.[band]?.[k] ?? 0}
+                      <Slider key={k} label={k === 'h' ? 'Hue' : k === 's' ? 'Saturation' : 'Luminance'} value={sel.mix?.[band]?.[k] ?? 0} tint={bandTint(band, k)}
                         onChange={(v) => set(`slider:mix:${band}:${k}`, (a) => { const next = withBand(a, band, { h: 0, s: 0, l: 0, ...a.mix?.[band], [k]: v }); if (next.mix) a.mix = next.mix; else delete a.mix; })} />
                     ))}
                   </Section>
@@ -2410,7 +2434,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
                 </div>
               ) : (
                 <div className="photo-adjust photo-basic" role="group" aria-label="Basic adjustments">
-                  {(['exposure', 'contrast', 'warmth'] as const).map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={basic?.[k] ?? 0} onChange={(v) => setBasic(k, v)} />)}
+                  {(['exposure', 'contrast', 'warmth'] as const).map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={basic?.[k] ?? 0} tint={AMOUNT_TINTS[k]} onChange={(v) => setBasic(k, v)} />)}
                 </div>
               )}
             </>

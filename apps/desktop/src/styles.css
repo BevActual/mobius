@@ -1617,6 +1617,16 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .canvas-arrow[data-drawing] { stroke: var(--accent); stroke-dasharray: 4 4; }
 .canvas-ink { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .canvas-ink[data-selected] { filter: drop-shadow(0 0 2px var(--accent)); }
+.canvas-ink[data-made] { opacity: 0.18; transition: opacity var(--dur-med) var(--ease); }
+.canvas-sketch { fill: color-mix(in srgb, currentColor 17%, transparent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.canvas-sketch[data-section] { stroke-dasharray: 8 6; }
+path.canvas-sketch { fill: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-sketch { animation: sketch-in var(--dur-med) var(--ease) backwards; transform-box: fill-box; transform-origin: center; }
+  .canvas-item[data-fresh] { animation: note-in var(--dur-slow) var(--ease) backwards; animation-delay: calc(min(var(--nth), 24) * var(--dur-fast) / 5); }
+}
+@keyframes sketch-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes note-in { from { opacity: 0; transform: translateY(18px) scale(0.9); } }
 .canvas-ink[data-proposed] { stroke-dasharray: 6 5; }
 .canvas-hit { position: absolute; border-radius: var(--radius-control); cursor: move; }
 .canvas-hit[data-selected] { outline: 1.5px dashed var(--mobius); }
@@ -2588,7 +2598,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
    disc) and for an app's tile where apps are chosen or listed (app-tiles.css). These win over each app's own sheet. */
 :is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .search-scope-icon, .search-icon, .files-icon[data-app],
   .sidebar-app-show svg, .rail-pin-open svg, .review-filter svg, .review-file > svg,
-  .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .view-tile-icon, .desk svg[style],
+  .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .desk svg[style],
   .settings-hero-icon) {
   background: none !important;
   box-shadow: none !important;
