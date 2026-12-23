@@ -25,7 +25,7 @@ import { BAR_CHANGED, HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, save
  * `PanelLayout` (its panels, in its own docks).
  */
 /** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
-export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's own tile, where open work is one icon for each app. */ tile?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The app's temporary tab (Notes): the next thing chosen there takes it; typed in or pinned, it stays. Its name is in italics, as VS Code shows a preview tab. */ preview?: boolean; /** The project it is listed under, in the list at the left. */ group?: string; /** Not listed while the space showing is another's (the list at the left only). */ apart?: boolean }
+export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's own tile, where open work is one icon for each app. */ tile?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The app's temporary tab (Notes): the next thing chosen there takes it; typed in or pinned, it stays. Its name is in italics, as VS Code shows a preview tab. */ preview?: boolean; /** Its document is in a window of its own: choosing it brings that window forward. */ away?: boolean; /** The project it is listed under, in the list at the left. */ group?: string; /** Not listed while the space showing is another's (the list at the left only). */ apart?: boolean }
 export interface WorkTabsSpec {
   tabs: readonly WorkTab[];
   /** The tab that is showing. */
@@ -261,7 +261,7 @@ export interface ToolbarParts {
   suggestion?: { label: string; take: () => void; dismiss: () => void } | null;
   /** The one-row bar in place of the title row, the tabs and the tool row (docs/design/guide.md, The top bar): the app's
    * tools come from `OneBarTools`. `ask` is the Ask button, `more` the shell's own tools, which Ctrl+K finds. */
-  one?: { ask?: ReactNode; more: readonly ToolList[]; /** The app's own menu, where the app gives its name none. */ name: readonly MenuEntry[]; panels: readonly ShellPanel[] } | null;
+  one?: { ask?: ReactNode; more: readonly ToolList[]; /** The app's own menu, where the app gives its name none. */ name: readonly MenuEntry[]; /** Takes what is open out into its own window, or back. */ window?: MenuEntry | undefined; panels: readonly ShellPanel[] } | null;
   /** Alt shows a letter on each tab and Alt with that letter chooses it (not on macOS, where Option types letters). */
   altKeys?: boolean;
 }
@@ -307,7 +307,7 @@ const BarContext = createContext<Bar | null>(null);
 /** The tab name of the one-row bar's tools: it has no tabs, so only these show. */
 const ONE = 'one';
 /** What the shell adds to the one-row bar's own: its tools, its panels (Mobius) and the open app's. */
-interface OneBarShell { app: string; more: readonly ToolList[]; name: readonly MenuEntry[]; own: readonly ShellPanel[]; panels: PanelsOfApp | null }
+interface OneBarShell { app: string; more: readonly ToolList[]; name: readonly MenuEntry[]; window?: MenuEntry | undefined; own: readonly ShellPanel[]; panels: PanelsOfApp | null }
 const NO_SHELL: OneBarShell = { app: '', more: [], name: [], own: [], panels: null };
 const OneBarShellContext = createContext<OneBarShell>(NO_SHELL);
 export const useOneBarShell = (): OneBarShell => useContext(OneBarShellContext);
@@ -515,7 +515,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   );
   return (
     <AppMenuProvider value={setAppMenu}>
-    <OneBarShellContext.Provider value={one ? { app: appKey, more: appMenu ? [{ label: appMenu.label, entries: appMenu.entries }, ...one.more] : one.more, name: one.name, own: one.panels, panels } : NO_SHELL}>
+    <OneBarShellContext.Provider value={one ? { app: appKey, more: appMenu ? [{ label: appMenu.label, entries: appMenu.entries }, ...one.more] : one.more, name: one.name, window: one.window, own: one.panels, panels } : NO_SHELL}>
     <PanelRegistryContext.Provider value={setPanels}>
     <ToolbarSlot.Provider value={slot}>
     <ModeSlot.Provider value={modeSlot}>

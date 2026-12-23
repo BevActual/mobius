@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 /**
  * Sliders, parameter cells and meters (Instrument, "Slider and meter", "Parameter cell"; the Adjust card's controls).
  *
- * The look is Photo's: a 6px grey track with an ink fill from the slider's origin (zero, or its lowest value) to the
- * value, a slim 4 by 16px ink tick for a thumb inside a 24px hit square, a 2px ink ring for keyboard focus only, and
+ * The look is Photo's: a thin grey track with an ink fill from the slider's origin (zero, or its lowest value) to the
+ * value, a round knob inside a 24px hit square, a 2px ink ring for keyboard focus only, and
  * the value in tabular figures at the trailing end, grey at the origin and ink once moved.
  *
  * Behaviour: arrows nudge by `step`, Shift+arrows by `bigStep`, Home and End go to the ends, and double-click puts it
@@ -32,6 +32,8 @@ export interface SliderProps {
   scale?: 'linear' | 'log';
   /** The value as shown and as screen readers hear it ("+12", "−3.0 dB", "440 Hz"). */
   format?: (value: number) => string;
+  /** What its ends do, as colors along the track (a CSS gradient) in place of the fill: Warmth from blue to amber. */
+  tint?: string | undefined;
   /** The two ends named in plain words ("Shorter", "Longer"), shown under the track. */
   ends?: readonly [string, string];
   /** A Remake control (Mobius makes the result again when it is let go): a small Mobius mark after the name. */
@@ -164,7 +166,7 @@ export function logNudge(value: number, by: number, octaves: number, step: numbe
   return by > 0 ? Math.max(next, value + step) : Math.min(next, value - step);
 }
 
-function Track({ id, label, value, display = value, onChange, onCommit, min, max, step, bigStep, origin, reset, scale, format, disabled, thin, describedBy }: Required<Pick<SliderProps, 'label' | 'value' | 'onChange' | 'min' | 'max' | 'step' | 'scale'>> & Pick<SliderProps, 'onCommit' | 'bigStep' | 'origin' | 'reset' | 'format' | 'disabled'> & { id: string; thin?: boolean; describedBy?: string; /** Where to draw it while it glides. */ display?: number }) {
+function Track({ tint, id, label, value, display = value, onChange, onCommit, min, max, step, bigStep, origin, reset, scale, format, disabled, thin, describedBy }: Required<Pick<SliderProps, 'label' | 'value' | 'onChange' | 'min' | 'max' | 'step' | 'scale'>> & Pick<SliderProps, 'onCommit' | 'bigStep' | 'origin' | 'reset' | 'format' | 'disabled' | 'tint'> & { id: string; thin?: boolean; describedBy?: string; /** Where to draw it while it glides. */ display?: number }) {
   const zero = origin ?? (min < 0 && max > 0 ? 0 : min);
   const back = reset ?? zero;
   const at = toPosition(display, min, max, scale), from = toPosition(zero, min, max, scale);
@@ -182,7 +184,7 @@ function Track({ id, label, value, display = value, onChange, onCommit, min, max
       set(logNudge(value, by, 1 / 12, step));
     }
   };
-  const style = { '--from': Math.min(at, from), '--to': Math.max(at, from) } as CSSProperties;
+  const style = { '--from': Math.min(at, from), '--to': Math.max(at, from), ...(tint ? { '--tinted': tint } : {}) } as CSSProperties;
   const log = scale === 'log';
   return (
     <input
@@ -190,6 +192,7 @@ function Track({ id, label, value, display = value, onChange, onCommit, min, max
       type="range"
       className="ui-track"
       data-thin={thin || undefined}
+      data-tinted={tint ? true : undefined}
       aria-label={label}
       aria-describedby={describedBy}
       aria-valuetext={format ? format(value) : undefined}
@@ -208,7 +211,7 @@ function Track({ id, label, value, display = value, onChange, onCommit, min, max
   );
 }
 
-export function Slider({ label, value, onChange, onCommit, min = 0, max = 100, step = 1, bigStep, origin, reset, scale = 'linear', format, ends, remake, hideLabel, hideValue, proposed, disabled, className }: SliderProps) {
+export function Slider({ label, value, onChange, onCommit, min = 0, max = 100, step = 1, bigStep, origin, reset, scale = 'linear', format, ends, remake, hideLabel, hideValue, proposed, disabled, className, tint }: SliderProps) {
   const id = useId();
   const zero = origin ?? (min < 0 && max > 0 ? 0 : min);
   const own = useRef<number | null>(null);
@@ -220,7 +223,7 @@ export function Slider({ label, value, onChange, onCommit, min = 0, max = 100, s
   return (
     <div className={className ? `ui-slider ${className}` : 'ui-slider'} data-changed={value !== zero || undefined} data-proposed={proposed || undefined} data-disabled={disabled || undefined} data-bare={hideLabel || undefined}>
       {!hideLabel && <label className="ui-slider-name" htmlFor={id}>{label}{remake && <RemakeMark />}</label>}
-      <Track id={id} label={label} value={value} display={display} onChange={send} onCommit={onCommit} min={min} max={max} step={step} bigStep={bigStep} origin={origin} reset={reset} scale={scale} format={format} disabled={disabled} describedBy={endsId} />
+      <Track id={id} tint={tint} label={label} value={value} display={display} onChange={send} onCommit={onCommit} min={min} max={max} step={step} bigStep={bigStep} origin={origin} reset={reset} scale={scale} format={format} disabled={disabled} describedBy={endsId} />
       {!hideValue && <output className="ui-slider-value" htmlFor={id}>{shown}</output>}
       {ends && <div id={endsId} className="ui-slider-ends"><span>{ends[0]}</span><span>{ends[1]}</span></div>}
     </div>

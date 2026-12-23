@@ -410,6 +410,8 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 .dl-item progress { width: 100%; accent-color: var(--accent); }
 .dl-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .dl-item .btn { height: 24px; padding: 0 8px; font-size: var(--fs-sm); align-self: flex-start; }
+/* Someone's face (Face.tsx). */
+.face { flex: none; display: inline-grid; place-items: center; border-radius: 50%; object-fit: cover; font-weight: 600; line-height: 1; letter-spacing: 0.02em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .msg-actions { display: flex; gap: 2px; margin-top: -6px; opacity: 0; transition: opacity var(--dur-fast); }
@@ -1615,6 +1617,16 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .canvas-arrow[data-drawing] { stroke: var(--accent); stroke-dasharray: 4 4; }
 .canvas-ink { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .canvas-ink[data-selected] { filter: drop-shadow(0 0 2px var(--accent)); }
+.canvas-ink[data-made] { opacity: 0.18; transition: opacity var(--dur-med) var(--ease); }
+.canvas-sketch { fill: color-mix(in srgb, currentColor 17%, transparent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.canvas-sketch[data-section] { stroke-dasharray: 8 6; }
+path.canvas-sketch { fill: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-sketch { animation: sketch-in var(--dur-med) var(--ease) backwards; transform-box: fill-box; transform-origin: center; }
+  .canvas-item[data-fresh] { animation: note-in var(--dur-slow) var(--ease) backwards; animation-delay: calc(min(var(--nth), 24) * var(--dur-fast) / 5); }
+}
+@keyframes sketch-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes note-in { from { opacity: 0; transform: translateY(18px) scale(0.9); } }
 .canvas-ink[data-proposed] { stroke-dasharray: 6 5; }
 .canvas-hit { position: absolute; border-radius: var(--radius-control); cursor: move; }
 .canvas-hit[data-selected] { outline: 1.5px dashed var(--mobius); }
@@ -2250,6 +2262,17 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .starts-item-svg > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .starts-item-face .slide-face { font-size: 2.3cqw; width: 100%; height: 100%; }
 .tasks-main > .starts { margin-top: var(--sp-8); }
+/* Docs and Notes with nothing open (CarryOn.tsx): the latest pages as small pictures, then what to start from. */
+.carry-on { box-sizing: border-box; width: 100%; max-width: 720px; max-height: 100%; overflow-y: auto; margin: 0 auto; padding: var(--sp-8) var(--sp-6); }
+.carry-on-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.carry-on-title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--ink); }
+.carry-on > .starts:first-child { margin-top: 0; }
+/* Both rows keep the same left edge and size of picture. */
+.carry-on .starts-label { text-align: left; }
+.carry-on .starts-row { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); row-gap: var(--sp-6); }
+.carry-on .starts-item { min-width: 0; }
+.carry-on .starts-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carry-on-when { margin-top: calc(-1 * var(--sp-2)); color: var(--muted); font-size: var(--fs-xs); }
 
 /* An app that ran into a problem (AppBoundary.tsx): its page in the app's place, or the whole window's. */
 .app-stopped { flex: 1; width: 100%; height: 100%; min-height: 0; overflow: auto; background: var(--bg); }
@@ -2575,7 +2598,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
    disc) and for an app's tile where apps are chosen or listed (app-tiles.css). These win over each app's own sheet. */
 :is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .search-scope-icon, .search-icon, .files-icon[data-app],
   .sidebar-app-show svg, .rail-pin-open svg, .review-filter svg, .review-file > svg,
-  .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .view-tile-icon, .desk svg[style],
+  .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .desk svg[style],
   .settings-hero-icon) {
   background: none !important;
   box-shadow: none !important;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useFileReview } from './useFileReview';
 import { useUndo } from './useUndo';
 import {
@@ -15,13 +16,16 @@ import { BoardBar, BoardChosen, BoardPaint, BoardZoom, type Chosen } from './Boa
 import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-templates';
 import { boardSvg } from './canvas-export';
 import { BoardTimer } from './board-timer';
+import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
+import { MOST_NOTES, addNotes, notesIn } from './board-lines';
+import { HOLD_MS, HOLD_SLOP } from './paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
 
 export const CANVAS_WORDS: SidebarWords = { app: 'Board', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
 export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
-  return <NotesSidebar notes={boards} words={CANVAS_WORDS} inside={<BoardSections boards={boards} />} {...rest} />;
+  return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} />} inside={<BoardSections boards={boards} />} {...rest} />;
 }
 
 const SHOW_SECTION = 'mobius:board-section';
@@ -51,8 +55,8 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
 const SHAPES: { id: ShapeKind; label: string }[] = [{ id: 'rect', label: 'Box' }, { id: 'ellipse', label: 'Oval' }, { id: 'diamond', label: 'Diamond (decision)' }, { id: 'pill', label: 'Rounded (start or end)' }, { id: 'data', label: 'Slanted (input or output)' }, { id: 'database', label: 'Database' }, { id: 'document', label: 'Document' }];
 const NAMES: Record<BoardItem['type'], string> = { sticky: 'Sticky', shape: 'Shape', text: 'Text', arrow: 'Arrow', ink: 'Drawing', section: 'Section', image: 'Picture' };
 
-/** Items copied on a board, to paste on this one or another; kept while Mobius is open. */
-let clipboard: { items: BoardItem[]; pasted: number } | null = null;
+/** Items copied on a board travel as this beside their words, so they paste on any board, in any window. */
+const ITEMS = 'application/x-mobius-board';
 
 /** Pictures read once per board and file, as data: addresses. */
 const pictureCache = new Map<string, string>();
@@ -96,7 +100,8 @@ type Gesture =
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
   | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number }
   | { kind: 'link'; from: string; x: number; y: number }
-  | { kind: 'ink'; points: [number, number][] };
+  /** `made`: what the stroke became when the pen was held still at its end. */
+  | { kind: 'ink'; points: [number, number][]; made?: Sketch };
 
 /** What the change bar says: how many items Mobius changed (dashed) and how many it took away. */
 export function reviewText(changed: number, removed: number): string {
@@ -106,8 +111,23 @@ export function reviewText(changed: number, removed: number): string {
   return `Mobius changed ${n(changed)} here, dashed, and took away ${removed === 1 ? 'one' : removed}.`;
 }
 
+type BoardProps = { boards: NotesState; review?: { conversation: string } | null; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void };
+
 /** One board: stickies, shapes, text, arrows between them and pen lines, on a canvas to pan and zoom. Mobius's changes dashed. */
-export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; review?: { conversation: string } | null; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void }) {
+export function CanvasBoard(props: BoardProps) {
+  const { boards } = props;
+  const wall = useWall(boards.page?.path);
+  if (boards.page && !wall.open) return <OpenBoard {...props} onAll={wall.show} />;
+  return (
+    <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Board">
+      {hasWork(boards)
+        ? <WorkWall notes={boards} app="board" item="board" items="boards" onNew={() => newItemIn(boards, null, CANVAS_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void boards.open(f.path, f.title); }} cover="boards" />
+        : <EmptyState waiting={!boards.loaded} app="board" title="No boards yet" line="Notes, shapes, arrows and pictures on a page with no edges." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} />}
+    </section>
+  );
+}
+
+function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every board there is, on the wall. */ onAll: () => void }) {
   const onBar = useOneBar();
   const parsed = useMemo(() => (boards.page ? parseBoard(boards.text) : null), [boards.page, boards.text]);
   const board = parsed && 'board' in parsed ? parsed.board : null;
@@ -205,18 +225,33 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
     return item;
   }, [gesture]);
 
+  const resting = useRef<{ x: number; y: number; timer: number } | null>(null);
+  const boardNow = useRef(board);
+  boardNow.current = board;
   // What a gesture does follows the pointer and is written once, when it is let go. Listened for as soon as it starts
   // (a layout effect), so a quick drag is not missed.
   useLayoutEffect(() => {
     if (!gesture) return;
+    // The pen held still at the end of a stroke: the wait starts again each time it moves more than a little.
+    const rest = (e: PointerEvent) => {
+      const was = resting.current;
+      if (was && Math.hypot(e.clientX - was.x, e.clientY - was.y) <= HOLD_SLOP) return;
+      if (was) window.clearTimeout(was.timer);
+      resting.current = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => setGesture((g) => {
+        if (g?.kind !== 'ink' || g.made || !boardNow.current) return g;
+        const made = readSketch(boardNow.current, g.points, 1 / zoom);
+        return made ? { ...g, made } : g;
+      }), HOLD_MS) };
+    };
     const onMove = (e: PointerEvent) => {
       if (gesture.kind === 'pan') setPan({ x: gesture.panX + e.clientX - gesture.startX, y: gesture.panY + e.clientY - gesture.startY });
       else if (gesture.kind === 'move' || gesture.kind === 'resize') setGesture({ ...gesture, dx: Math.round((e.clientX - gesture.startX) / zoom), dy: Math.round((e.clientY - gesture.startY) / zoom) });
       else if (gesture.kind === 'marquee') { const p = toBoard(e.clientX, e.clientY); setGesture({ ...gesture, x1: p.x, y1: p.y }); }
       else if (gesture.kind === 'link') { const p = toBoard(e.clientX, e.clientY); setGesture({ ...gesture, x: p.x, y: p.y }); }
-      else if (gesture.kind === 'ink') { const p = toBoard(e.clientX, e.clientY); setGesture({ kind: 'ink', points: [...gesture.points, [p.x, p.y]] }); }
+      else if (gesture.kind === 'ink') { const p = toBoard(e.clientX, e.clientY); if (!gesture.made) { rest(e); setGesture({ kind: 'ink', points: [...gesture.points, [p.x, p.y]] }); } }
     };
     const onUp = (e: PointerEvent) => {
+      if (resting.current) { window.clearTimeout(resting.current.timer); resting.current = null; }
       if (gesture.kind === 'move' && (gesture.dx || gesture.dy)) change((b) => { for (const it of b.items) if (gesture.ids.includes(it.id)) moveItem(it, gesture.dx, gesture.dy); });
       else if (gesture.kind === 'resize' && (gesture.dx || gesture.dy)) change((b) => { const it = b.items.find((x) => x.id === gesture.id); if (it && isBoxed(it)) { it.w = Math.max(24, it.w + gesture.dx); it.h = Math.max(24, it.h + gesture.dy); } });
       else if (gesture.kind === 'marquee') {
@@ -230,6 +265,9 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
           setSelected([id]);
           setTool('select');
         }
+      } else if (gesture.kind === 'ink' && gesture.made) {
+        const made = gesture.made;
+        change((b) => { addSketch(b, made, paint); });
       } else if (gesture.kind === 'ink' && board && gesture.points.length > 1) {
         const id = freshItemId(board, 'ink');
         const points = thinPoints(gesture.points);
@@ -244,13 +282,14 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
 
   const pressItem = (e: ReactPointerEvent, item: BoardItem) => {
     if (e.button !== 0 || editing === item.id) return;
+    // The pen draws over things as over the board: a stroke can begin on a note.
+    if (tool === 'pen' && !voting) return;
     e.stopPropagation();
     if (voting) {
       if (votable(item)) change((b) => vote(b, item.id, e.shiftKey ? -1 : 1));
       return;
     }
     if (tool === 'arrow' && isBoxed(item)) { const p = toBoard(e.clientX, e.clientY); setGesture({ kind: 'link', from: item.id, x: p.x, y: p.y }); return; }
-    if (tool === 'pen') return;
     if (tool !== 'select') setTool('select');
     const ids = e.shiftKey ? (selected.includes(item.id) ? selected.filter((x) => x !== item.id) : [...selected, item.id]) : selected.includes(item.id) ? selected : [item.id];
     setSelected(ids);
@@ -292,18 +331,44 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
     change((b) => { copies = pasteItems(b, board.items.filter((x) => selected.includes(x.id)), 24, 24); });
     setSelected(copies);
   }, [board, change, selected]);
-  const copy = useCallback(() => {
-    if (!board || !selected.length) return;
-    clipboard = { items: structuredClone(board.items.filter((x) => selected.includes(x.id))), pasted: 0 };
-  }, [board, selected]);
-  const paste = useCallback(() => {
-    if (!clipboard) return;
-    const held = clipboard;
-    held.pasted += 1;
-    let copies: string[] = [];
-    change((b) => { copies = pasteItems(b, held.items, 24 * held.pasted, 24 * held.pasted); });
-    setSelected(copies);
-  }, [change]);
+  /** What was pasted last, and how often: each time lands a little further along, so copies do not hide each other. */
+  const pasted = useRef({ text: '', times: 0 });
+  /** Notes just put on the board, in order: they arrive one after another. */
+  const [fresh, setFresh] = useState<readonly string[]>([]);
+  useEffect(() => { if (!fresh.length) return undefined; const t = window.setTimeout(() => setFresh([]), 1200); return () => window.clearTimeout(t); }, [fresh]);
+  /** The chosen things on the clipboard: their words for every other app, and themselves for a board. */
+  const copyTo = (data: DataTransfer) => {
+    if (!board) return;
+    const items = board.items.filter((x) => selected.includes(x.id));
+    data.setData('text/plain', items.flatMap((x) => ('text' in x && x.text.trim() ? [x.text.trim()] : [])).join('\n'));
+    data.setData(ITEMS, writeBoard({ version: 1, items }));
+    pasted.current = { text: '', times: 0 };
+  };
+  const pasteFrom = (data: DataTransfer): boolean => {
+    const own = data.getData(ITEMS), text = data.getData('text/plain');
+    const held = own ? parseBoard(own) : null;
+    if (held && 'board' in held && held.board.items.length) {
+      pasted.current = { text: own, times: pasted.current.text === own ? pasted.current.times + 1 : 1 };
+      const off = 24 * pasted.current.times;
+      let copies: string[] = [];
+      change((b) => { copies = pasteItems(b, held.board.items, off, off); });
+      setSelected(copies);
+      return true;
+    }
+    const groups = notesIn(text);
+    if (!groups.length) return false;
+    let made: ReturnType<typeof addNotes> | null = null;
+    change((b) => { made = addNotes(b, groups, centre(), paint); });
+    const { ids, box, left } = made!;
+    setFresh(ids);
+    setSelected(ids);
+    setTool('select');
+    if (left) setNote(`The first ${MOST_NOTES} are here; ${left} more did not fit.`);
+    // Gone to when some of it is out of sight.
+    const r = view.current?.getBoundingClientRect();
+    if (r && (pan.x + box.x * zoom < 0 || pan.y + box.y * zoom < 60 || pan.x + (box.x + box.w) * zoom > r.width || pan.y + (box.y + box.h) * zoom > r.height - 60)) fitTo(box, 200, 1);
+    return true;
+  };
 
   const pressedHere = useRef(false);
   useEffect(() => {
@@ -347,9 +412,6 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
         change((b) => { for (const it of b.items) if (ids.has(it.id)) { if (locked) delete it.locked; else it.locked = true; } });
         return;
       }
-      if (mod && e.key.toLowerCase() === 'c' && selected.length) { e.preventDefault(); copy(); return; }
-      if (mod && e.key.toLowerCase() === 'x' && selected.length) { e.preventDefault(); copy(); remove(); return; }
-      if (mod && e.key.toLowerCase() === 'v' && clipboard) { e.preventDefault(); paste(); return; }
       if (!mod && !e.altKey) {
         const picked = TOOLS.find((x) => x.key === e.key.toLowerCase());
         if (picked) { setTool(picked.id); return; }
@@ -366,7 +428,7 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, remove, nudge, duplicate, copy, paste, board, history, change]);
+  }, [selected, remove, nudge, duplicate, board, history, change]);
 
   // Presenting walks the sections in order, fitting each to the view.
   const sections = useMemo(() => (board ? sectionOrder(board) : []), [board]);
@@ -427,18 +489,26 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
     setSelected(ids);
     setTool('select');
   }, [board, boards.page?.path, change]);
-  // Pasting a picture (a screenshot, an image copied from a page) puts it in the middle of the view.
-  const pasteLatest = useRef((_: File[]) => undefined as void);
-  pasteLatest.current = (files: File[]) => void addPictures(files, centre());
+  // Copy, cut and paste: pictures (a screenshot, an image from a page), things from a board, and words from anywhere,
+  // which become notes.
+  const clip = useRef((_: ClipboardEvent) => undefined as void);
+  clip.current = (e) => {
+    const t = e.target as HTMLElement | null, data = e.clipboardData;
+    if (!data || !board || presenting !== null || t?.closest?.('input, textarea, [contenteditable="true"]') || !(t?.closest?.('.canvas-page') || (t === document.body && pressedHere.current))) return;
+    if (e.type === 'paste') {
+      const files = Array.from(data.files).filter((f) => f.type.startsWith('image/'));
+      if (files.length) { e.preventDefault(); void addPictures(files, centre()); } else if (pasteFrom(data)) e.preventDefault();
+    } else if (selected.length && !window.getSelection()?.toString()) {
+      e.preventDefault();
+      copyTo(data);
+      if (e.type === 'cut') remove();
+    }
+  };
   useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (!t?.closest?.('.canvas-page') || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') return;
-      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
-      if (files.length) { e.preventDefault(); pasteLatest.current(files); }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
+    const on = (e: ClipboardEvent) => clip.current(e);
+    const kinds = ['copy', 'cut', 'paste'] as const;
+    for (const k of kinds) window.addEventListener(k, on);
+    return () => { for (const k of kinds) window.removeEventListener(k, on); };
   }, []);
   /** The board saved as a picture (PNG) or drawing (SVG) into Exports, where Files shows it. */
   const exportAs = useCallback(async (kind: 'png' | 'svg') => {
@@ -476,7 +546,7 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
   const fitLatest = useRef(fit);
   fitLatest.current = fit;
 
-  if (!boards.page) return <section className="canvas-page empty" aria-label="Board"><EmptyState app="board" label="No board open" title={boards.notebooks.some((n) => n.pages.length) ? 'No board open' : 'No boards yet'} line="Choose one on the left, or start a new one." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} /></section>;
+  if (!boards.page) return null;
   if (!board) {
     return (
       <section className="canvas-page empty" aria-label="Board">
@@ -528,7 +598,7 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
   const toggleVoting = () => { setVoting((v) => !v); setSelected([]); setEditing(null); setTool('select'); focusView(); };
   const zoomBy = (by: 1 | -1) => setZoom((z) => (by > 0 ? Math.min(4, Math.round(z * 125) / 100) : Math.max(0.1, Math.round(z * 80) / 100)));
   const picked = board.items.filter((x) => selected.includes(x.id));
-  const hint = tool === 'arrow' ? 'Drag from one item to another.' : tool === 'pen' ? 'Draw on the board.' : tool === 'select' ? 'Drag to move around · Shift-drag to select · Double-click to add' : 'Click to place.';
+  const hint = tool === 'arrow' ? 'Drag from one item to another.' : tool === 'pen' ? 'Draw, and hold still at the end to make it a shape or an arrow.' : tool === 'select' ? 'Drag to move around · Shift-drag to select · Double-click to add' : 'Click to place.';
   /** What the capsule beside the chosen things offers, and where they are; nothing while they are being moved. */
   const chosen = (): Chosen | null => {
     if (!onBar || tool !== 'select' || !picked.length || voting || presenting !== null || (gesture && gesture.kind !== 'pan' && !('dx' in gesture && !gesture.dx && !gesture.dy))) return null;
@@ -564,7 +634,7 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
   return (
     <section className="canvas-page" aria-label="Board" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       {onBar ? <BoardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
-        name={[{ label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
+        name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
       <div className="canvas-bar" role="toolbar" aria-label="Board tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
           {TOOLS.map((x) => (
@@ -663,7 +733,8 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
               const heads = it.heads ?? 'end';
               return <path key={it.id} className="canvas-arrow" d={run.d} data-route={it.route ?? 'straight'} markerEnd={heads === 'none' ? undefined : 'url(#canvas-head)'} markerStart={heads === 'both' ? 'url(#canvas-head)' : undefined} data-line={it.line} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
             })}
-            {gesture?.kind === 'ink' && <path className="canvas-ink" d={gesture.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ')} stroke={BOARD_COLORS[paint].edge} />}
+            {gesture?.kind === 'ink' && gesture.made && <SketchLine sketch={gesture.made} board={board} color={BOARD_COLORS[paint].edge} />}
+            {gesture?.kind === 'ink' && <path className="canvas-ink" data-made={gesture.made ? true : undefined} d={gesture.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ')} stroke={BOARD_COLORS[paint].edge} />}
             {linkStart && gesture?.kind === 'link' && <line className="canvas-arrow" data-drawing x1={linkStart.x} y1={linkStart.y} x2={gesture.x} y2={gesture.y} markerEnd="url(#canvas-head)" />}
           </svg>
           {[...board.items].sort((a, b) => (a.type === 'section' ? 0 : 1) - (b.type === 'section' ? 0 : 1)).map((it) => {
@@ -691,13 +762,14 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
                 data-type={it.type}
                 data-shape={it.type === 'shape' ? it.shape : undefined}
                 data-locked={it.locked || undefined}
+                data-fresh={fresh.includes(it.id) || undefined}
                 data-showing={presenting !== null && sections[presenting]?.id === it.id ? true : undefined}
                 data-selected={selected.includes(it.id) || undefined}
                 data-proposed={changed.has(it.id) || undefined}
                 role="button"
                 tabIndex={-1}
                 aria-label={`${NAMES[it.type]}: ${it.text || 'empty'}`}
-                style={boxStyle(it)}
+                style={fresh.includes(it.id) ? { ...boxStyle(it), '--nth': fresh.indexOf(it.id) } as CSSProperties : boxStyle(it)}
                 onPointerDown={(e) => pressItem(e, it)}
                 onDoubleClick={(e) => { e.stopPropagation(); setSelected([it.id]); setEditing(it.id); }}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!selected.includes(it.id)) setSelected([it.id]); setMenuAt({ x: e.clientX, y: e.clientY }); }}
@@ -760,6 +832,7 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
             <button type="button" className="btn" onClick={() => { setPresenting(null); fit(); }}>Done</button>
           </div>
         )}
+        <span className="sr-only" role="status">{gesture?.kind === 'ink' && gesture.made ? sketchSays(gesture.made) : ''}</span>
         {beside && <BoardChosen chosen={beside} shapes={SHAPES} arrange={arrangeEntries()} ask={askEntries()} onDelete={remove} onColor={recolor} onTidy={() => change((b) => tidyItems(b, new Set(selected)))}
           onVote={(by) => change((b) => { for (const x of picked) vote(b, x.id, by); })} onLabel={(text) => one && setText(one.id, text)}
           onShape={(v) => one && setKind(one.id, v)} onSize={(v) => one && setSize(one.id, v)} onArrow={(key, v) => one && setArrow(one.id, key, v)} />}
@@ -780,6 +853,17 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
       </PanelTab>
     </section>
   );
+}
+
+/** What the pen's stroke has become, drawn over it until the pen is let go. */
+function SketchLine({ sketch: s, board, color }: { sketch: Sketch; board: Board; color: string }) {
+  const at = { className: 'canvas-sketch', stroke: color, style: { color } } as const;
+  if (s.kind === 'line') return <path {...at} d={`M${s.points[0].join(' ')}L${s.points[1].join(' ')}`} />;
+  if (s.kind === 'arrow') { const run = arrowPath(board, { id: '', type: 'arrow', from: s.from, to: s.to, text: '', ...(s.bent ? { route: 'curve' as const } : {}) }); return run && <path {...at} d={run.d} markerEnd="url(#canvas-head)" />; }
+  const { x, y, w, h } = s.box;
+  if (s.kind === 'section') return <rect {...at} x={x} y={y} width={w} height={h} rx={18} data-section />;
+  if (s.shape === 'ellipse') return <ellipse {...at} cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} />;
+  return s.shape === 'rect' ? <rect {...at} x={x} y={y} width={w} height={h} rx={10} /> : <path {...at} d={`M${x + w / 2} ${y}L${x + w} ${y + h / 2}L${x + w / 2} ${y + h}L${x} ${y + h / 2}Z`} />;
 }
 
 const label = (item: BoardItem) => (item.type === 'ink' || !item.text.trim() ? NAMES[item.type] : item.text.trim().split('\n')[0]!.slice(0, 40));

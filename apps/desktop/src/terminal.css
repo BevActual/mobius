@@ -1,0 +1,22 @@
+/* Terminal in the new look (new-look.css): the dark screen runs up under the bar, whose glass turns dark over it. Its
+   terminals are quiet pills, and in Commands each command and what it printed is one soft block. */
+.app[data-one] .ui-panels-content:has(> .term-page[data-under]) { padding-top: 0; background: #1c1c1e; }
+.app[data-one] .ui-panels-content:has(> .term-page[data-under])::before { display: none; }
+.app[data-one] .stage .term-page[data-under] { box-sizing: border-box; padding-top: var(--bar-h); }
+.term-page[data-under] .term-shell-tabs { gap: var(--sp-1); padding: var(--sp-1) var(--sp-4) var(--sp-2); border-bottom: 0; }
+.term-page[data-under] .term-shell-tab { border-radius: var(--radius-pill); }
+.term-page[data-under] .term-shell-tab:hover { background: rgb(255 255 255 / 0.05); }
+.term-page[data-under] .term-shell-tab[data-current] { background: rgb(255 255 255 / 0.12); color: #fff; }
+.term-page[data-under] .term-shell-tab > button { padding: 5px 2px 5px 12px; }
+.term-page[data-under] .term-shell-tab .term-shell-close { margin-right: 4px; padding: 2px 7px; border-radius: 50%; }
+.term-page[data-under] .term-shell-new { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; }
+.term-page[data-under] .term-shell-box { padding: var(--sp-2) var(--sp-3) var(--sp-3) var(--sp-5); }
+
+.term-page[data-under] .term-screen { padding: var(--sp-2) var(--sp-5) var(--sp-2); }
+.term-page[data-under] .term-welcome { margin: var(--sp-6) auto; text-align: center; line-height: 1.6; }
+.term-page[data-under] .term-entry { margin-bottom: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-radius: 12px; background: rgb(255 255 255 / 0.045); }
+.term-page[data-under] .term-entry[data-failed] { background: rgb(255 105 97 / 0.1); }
+.term-page[data-under] .term-input { margin: var(--sp-2) var(--sp-5) var(--sp-5); padding: 10px var(--sp-4); border: 0; border-radius: 14px; background: rgb(255 255 255 / 0.08); }
+.term-page[data-under] .term-input:focus-within { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); }
+.term-page[data-under] .term-findbar { padding: var(--sp-1) var(--sp-5) var(--sp-2); border-bottom: 0; }
+.term-page[data-under] .term-input input[aria-label="Command"]:focus-visible { outline: none; box-shadow: none; }

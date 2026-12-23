@@ -54,6 +54,7 @@ import { effectName, recordOver, setClipFades, duplicateClip as duplicateArrange
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane, movedSettings } from './studio-auto';
 import { effectHelp, PAD_HELP, TRACK_HELP } from './studio-help';
+import { Mark, markOf, playedBy } from './StudioMarks';
 import { MIDI_EFFECT_NAMES, followKey, midiEffectName } from './midi-effects';
 import { ROLL_FOLDS, foldedRows, type RollFold } from './studio-fold';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
@@ -203,6 +204,10 @@ const ICONS = {
   generate: 'M4.5 4.5h11v11h-11zM8 8h.01M12 12h.01M12 8h.01M8 12h.01',
   draw: 'M12.5 4.5l3 3-8 8H4.5v-3zM10.5 6.5l3 3',
   auto: 'M3.5 14.5l4-6 4 3 5-7',
+  fold: 'M4 4h12M4 16h12M10 6.5v2.5M8.5 7.8 10 9.2l1.5-1.4M10 13.5V11M8.5 12.2 10 10.8l1.5 1.4',
+  together: 'M3.5 5h7v4h-7zM9.5 11h7v4h-7zM13.5 5h3M3.5 15h3',
+  expression: 'M3.5 12.5c2.5 0 2.5-6 5-6s2.5 7 5 7c1.6 0 2-1.5 3-3',
+  pool: 'M3.5 14.5v-4M7 14.5v-7M10.5 14.5v-5M14 14.5v-9M16.5 14.5v-4',
   export: 'M10 3.5v9M6.5 9l3.5 3.5L13.5 9M4 14.5v2h12v-2',
   locPrev: 'M12.5 5.5 8 10l4.5 4.5M5.5 5v10',
   locSet: 'M6.5 4v12M6.5 4.5h7l-2 2.5 2 2.5h-7',
@@ -3693,7 +3698,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="studio-clip-groove" role="group" aria-label="Clip groove">
               <Select inline label="Groove" value={target.groove ?? ''} choices={[{ value: '', label: 'None' }, ...pool.map((g) => ({ value: g.id, label: g.name }))]}
                 onChange={(v) => { if (v) edit((c) => { c.groove = v; }); else edit((c) => { delete c.groove; }); }} />
-              {pool.length === 0 && <Button kind="quiet" title="Open the Groove Pool to add a groove" onClick={() => setGrooveReveal((n) => n + 1)}>Groove Pool</Button>}
+              {pool.length === 0 && <Button kind="quiet" title="Open the Groove Pool to add a groove" icon={<Icon d={ICONS.pool} />} onClick={() => setGrooveReveal((n) => n + 1)}><span className="studio-word">Groove Pool</span></Button>}
               {target.groove && <Button kind="quiet" title="Write the groove into the notes, then play them as they are" onClick={() => edit((c, s) => { commitGroove(s, c, own); })}>Commit</Button>}
             </span>
           );
@@ -3708,15 +3713,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {drumView === 'steps' && !drums && <Select inline hideLabel label="Range" value={String(octave)} choices={OCTAVE_CHOICES} onChange={(o) => setStepOct((all) => ({ ...all, [track.id]: Number(o) }))} />}
         {!drums && <Select inline label="Note length" value={String(drawLength)} choices={GRID_CHOICES} onChange={(g) => setDrawLength(Number(g))} />}
         {!(drumView === 'steps') && <IconButton label="Draw" keys="B" pressed={draw} title={draw ? 'Draw mode: drag to write notes a grid step long, or drag over notes to take them out' : 'Draw mode'} icon={<Icon d={ICONS.draw} />} onClick={() => setDraw((d) => !d)} />}
-        {!drums && <Menu label="Fold" trigger={<Button kind="quiet" title="Which keys the notes editor shows" aria-pressed={fold !== 'off'}>{fold === 'off' ? 'Fold' : fold === 'scale' ? 'Folded to scale' : 'Folded to notes'}</Button>}
+        {!drums && <Menu label="Fold" trigger={<Button kind="quiet" title="Which keys the notes editor shows" aria-pressed={fold !== 'off'} icon={<Icon d={ICONS.fold} />}><span className="studio-word">{fold === 'off' ? 'Fold' : fold === 'scale' ? 'Folded to scale' : 'Folded to notes'}</span></Button>}
           entries={ROLL_FOLDS.map((f) => ({ label: f.label, detail: f.detail, checked: fold === f.value, run: () => setFold(f.value) }))} />}
-        {!(drumView === 'steps') && <Menu label="Transform" trigger={<Button kind="quiet" title={picked.size ? 'Change the picked notes' : 'Change all the notes'} icon={<Icon d={ICONS.transform} />}>Transform</Button>} entries={transformEntries(drums, (fn) => setNotes((n) => fn(n, picked)), grid, span, song.key, clip ? [] : track.clips.map((c) => c.start), () => { setGenerating(false); setTransforming(true); })} />}
+        {!(drumView === 'steps') && <Menu label="Transform" trigger={<Button kind="quiet" title={picked.size ? 'Change the picked notes' : 'Change all the notes'} icon={<Icon d={ICONS.transform} />}><span className="studio-word">Transform</span></Button>} entries={transformEntries(drums, (fn) => setNotes((n) => fn(n, picked)), grid, span, song.key, clip ? [] : track.clips.map((c) => c.start), () => { setGenerating(false); setTransforming(true); })} />}
         {!(drumView === 'steps') && song.tracks.some((t) => t.id !== track.id && t.kind !== 'audio') && (
-          <Menu label="Show tracks" trigger={<Button kind="quiet" pressed={others.length > 0} title="Show other tracks’ notes here too, to edit them side by side (up to eight)">Tracks</Button>}
+          <Menu label="Show tracks" trigger={<Button kind="quiet" pressed={others.length > 0} title="Show other tracks’ notes here too, to edit them side by side (up to eight)" icon={<Icon d={ICONS.together} />}><span className="studio-word">Tracks</span></Button>}
             entries={song.tracks.filter((t) => t.id !== track.id && t.kind !== 'audio').map((t) => ({ label: t.name, checked: others.some((o) => o.track.id === t.id), run: () => setShownWith((s) => toggleShown(s.filter((x) => x !== track.id), t.id, track.id)) }))} />
         )}
-        {!drums && <Button kind="quiet" pressed={showExpr} title="Each note’s own pitch bend, slide and pressure (MPE), drawn under the roll for the picked note" onClick={() => setShowExpr((x) => !x)}>Expression</Button>}
-        {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => { setTransforming(false); setGenerating((g) => !g); }}>Generate</Button>}
+        {!drums && <Button kind="quiet" pressed={showExpr} title="Each note’s own pitch bend, slide and pressure (MPE), drawn under the roll for the picked note" icon={<Icon d={ICONS.expression} />} onClick={() => setShowExpr((x) => !x)}><span className="studio-word">Expression</span></Button>}
+        {!(drumView === 'steps') && <Button kind="quiet" pressed={generating} title="Write notes with a generator: Rhythm, Seed, Shape, Stacks or Euclidean" icon={<Icon d={ICONS.generate} />} onClick={() => { setTransforming(false); setGenerating((g) => !g); }}><span className="studio-word">Generate</span></Button>}
         <span className="studio-gap" />
         {velocity !== null && !(drumView === 'steps') ? (
           <span className="studio-picked-group">
@@ -4230,7 +4235,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               })}
             </div>
           </div>
-          <div className="studio-tracks" role="list" aria-label="Tracks" style={{ ['--grid' as string]: `${ticks * perBar * bw}px` }}>
+          <div className="studio-tracks" role="list" aria-label="Tracks" style={{ ['--rows' as string]: Math.max(1, groupRows(song).filter((r) => !r.hidden).length), ['--grid' as string]: `${ticks * perBar * bw}px` }}>
             {/* The song's tempo along it (Live 12's tempo automation, on the Main track): shown with the other lines. */}
             {showAuto && (
               <div role="listitem" aria-label="Main" className="studio-track studio-tempo-track">
@@ -4246,7 +4251,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             {groupRows(song).map((row) => row.hidden ? null : row.kind === 'group' ? groupRow(row.group, row.depth) : (() => { const t = row.track; const n = song.tracks.indexOf(t); return (
               <div key={t.id} role="listitem" aria-label={t.name} tabIndex={-1} className="studio-track" style={{ '--tc': `var(--c-${t.color})`, '--depth': row.depth } as CSSProperties} aria-current={track?.id === t.id || undefined} data-picked={(chosenRows.size > 1 && chosenRows.has(t.id)) || undefined} data-instrument={t.instrument} data-muted={!isHeard(song, t) || undefined} onClick={(e) => { setSelected(t.id); chooseRow(t.id, e); }}>
                 <div className="studio-track-head" {...deviceDrop(t.id)} onContextMenu={(e) => { e.preventDefault(); setSelected(t.id); trackMenu(t, e.clientX, e.clientY); }} onDoubleClick={(e) => { if ((e.target as HTMLElement).tagName !== 'INPUT') openDevice(t.id); }}>
-                  <span className="studio-track-no" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span>
+                  <span className="studio-track-no" aria-hidden="true" title={`Track ${n + 1}: ${playedBy(t)}`}><Mark kind={markOf(t)} /></span>
+                  <div className="studio-track-words">
                   <input className="studio-track-name" aria-label="Track name" value={t.name} maxLength={60} onChange={(e) => setTrack(t.id, (x) => { x.name = e.target.value; }, `name:${t.id}`)} />
                   {!t.kind && t.name !== INSTRUMENT_NAMES[t.instrument] && <span className="studio-track-sub">{INSTRUMENT_NAMES[t.instrument]}</span>}
                   {t.frozen && <span className="studio-track-frozen" title="Frozen: it plays its render. Unfreeze it from its menu to edit">Frozen</span>}
@@ -4260,6 +4266,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     ? <button type="button" className="studio-track-sub studio-track-input" title="The sound input and channels this track records: choose others" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input} · {t.input === undefined ? ((heardInput.channels ?? 2) > 1 ? '1/2' : '1') : t.input + 1}</button>
                     : <button type="button" className="studio-track-sub studio-track-input" data-problem title={`${heardInput.problem ?? 'No sound input'}. Choose an input`} onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); void inputMenu(t, r.left, r.bottom); }}>{heardInput.input === null ? 'No input' : `No input ${(t.input ?? 0) + 1}`}</button>)}
                   {t.kind === 'audio' && t.monitor && !t.resample && !t.audioFrom && <span className="studio-track-sub studio-track-monitor" data-monitor={t.monitor} title={t.monitor === 'in' ? 'Monitor In: it plays its input, armed or not, in place of its clips. Change it from its menu' : 'Monitor Off: its input is not heard, though armed it still records. Change it from its menu'}>{t.monitor === 'in' ? 'In' : 'Off'}</span>}
+                  </div>
                   <div className="studio-track-buttons" data-on={t.muted || t.solo || undefined}>
                     {t.kind === 'audio' && <button type="button" className="studio-ms studio-arm" aria-label={`Arm ${t.name}`} title="Arm to record its input (Ctrl+click to arm several)" aria-pressed={armedAudio.includes(t.id)} onClick={(e) => { e.stopPropagation(); toggleArm(t.id, e.ctrlKey || e.metaKey || e.shiftKey); }}><svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="currentColor" /></svg></button>}
                     <button type="button" className="studio-ms" aria-label={`Mute ${t.name}`} title="Mute (M)" aria-pressed={t.muted} onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => { x.muted = !x.muted; }); }}>M</button>

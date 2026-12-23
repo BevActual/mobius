@@ -1158,6 +1158,15 @@ export function histogram(data: Uint8ClampedArray, bins = 64): number[] {
   return out.map((n) => n / top);
 }
 
+/** Red, green and blue in 64 bins each, against the fullest of all three, so the colors can be compared. */
+export function channelHistogram(data: Uint8ClampedArray, bins = 64): [number[], number[], number[]] {
+  const out: [number[], number[], number[]] = [new Array<number>(bins).fill(0), new Array<number>(bins).fill(0), new Array<number>(bins).fill(0)];
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) out[c]![Math.min(bins - 1, Math.floor((data[i + c]! / 256) * bins))]! += 1;
+  // A flat black or white edge would press the rest of it flat, so the ends do not set the height.
+  const top = Math.max(1, ...out.flatMap((b) => b.slice(1, -1)));
+  return out.map((b) => b.map((n) => Math.min(1, n / top))) as [number[], number[], number[]];
+}
+
 /** What Auto sets, from the picture's pixels: exposure toward a mid brightness, and contrast to fill the range. */
 export function autoAmounts(data: Uint8ClampedArray): Partial<Record<Amount, number>> {
   const ys: number[] = [];

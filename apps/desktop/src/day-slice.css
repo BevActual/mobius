@@ -1,0 +1,9 @@
+/* A few hours of a day with one event in its place (DaySlice.tsx). */
+.day-slice { position: relative; margin: 6px 0 12px; }
+.day-slice-hour { position: absolute; left: 52px; right: 0; height: 0; border-top: 1px solid var(--line); }
+.day-slice-hour span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: var(--fs-xs); line-height: 16px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.day-slice-events { position: absolute; inset: 1px 0 0 56px; }
+.day-slice-event { position: absolute; box-sizing: border-box; padding: 0 8px; overflow: hidden; border-left: 3px solid var(--event); border-radius: 5px; background: color-mix(in srgb, var(--event) 14%, var(--raised)); color: var(--ink); font-size: var(--fs-xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.day-slice-event[data-new] { font-weight: var(--fw-semibold); background: color-mix(in srgb, var(--event) 22%, var(--raised)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--event) 40%, transparent); animation: day-slice-in var(--dur-med) var(--ease) backwards; }
+@keyframes day-slice-in { from { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .day-slice-event[data-new] { animation: none; } }

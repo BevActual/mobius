@@ -422,7 +422,7 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('');
   await shell.getByRole('radio', { name: 'Data' }).click();
   await expect(grid.getByRole('row')).toHaveCount(6);
-  await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('2027-01-07 09:30');
+  await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('Jan 7, 2027, 9:30');
   await expect(grid.getByRole('row', { name: /Évora/ })).toContainText('5');
 });
 

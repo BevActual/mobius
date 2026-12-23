@@ -222,3 +222,51 @@
 .app[data-one] .messages-page > :first-child:not(.messages-log) { margin-top: calc(var(--bar-h) + var(--sp-2)); }
 .app[data-one] .messages-page > :not(.messages-log) ~ .messages-log { padding-top: 16px; }
 .app[data-one] .messages-box { border-radius: 14px; padding: 7px 7px 7px 16px; }
+
+/* ---- The conversation: faces down the left, what each person says in a bubble, yours on the right in the app's colour. */
+.messages-page .messages-log, .messages-thread-panel .messages-log { gap: 14px; }
+.messages-run { position: relative; gap: 3px; box-sizing: border-box; padding-left: 42px; }
+.messages-run > .messages-face { position: absolute; left: 0; bottom: 1px; }
+.messages-run > header { padding-left: 13px; font-size: var(--fs-sm); }
+.messages-run > header strong { font-weight: 600; }
+.messages-run > header .messages-author strong { color: color-mix(in srgb, oklch(0.6 0.15 var(--hue)) 65%, var(--ink)); }
+.messages-one { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; max-width: min(560px, 88%); }
+.messages-one:not([data-mobius]) > .messages-text { padding: 8px 13px; border-radius: 18px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.messages-run > .messages-one:not([data-mobius]):not(:has(~ .messages-one)) > .messages-text { border-bottom-left-radius: 6px; }
+.messages-run[data-me] { padding-left: 0; }
+.messages-run[data-me] > header { align-self: flex-end; padding-right: 13px; }
+.messages-run[data-me] > header strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.messages-run[data-me] > .messages-one { align-items: flex-end; align-self: flex-end; }
+.messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text { --mine: color-mix(in srgb, var(--one-tint, var(--app-messages)) 88%, #000); background: var(--mine); color: #fff; }
+.messages-run[data-me] > .messages-one:not([data-mobius]):not(:has(~ .messages-one)) > .messages-text { border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
+.messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text :is(.messages-link, .messages-edited, .messages-quote) { color: inherit; }
+.messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text :is(.messages-code, .messages-block, .messages-mention) { background: rgb(255 255 255 / 0.2); color: inherit; }
+.messages-one:not([data-mobius]) > .messages-text[data-emoji][data-emoji] { padding: 0 4px; background: none; font-size: 40px; line-height: 1.2; }
+.messages-one[data-mobius] { max-width: min(600px, 100%); border-radius: 18px; padding: 10px 14px; }
+.messages-one[data-found] { box-shadow: none; }
+.messages-one[data-found] > .messages-text { outline: 2px solid color-mix(in srgb, #f5a000 70%, transparent); outline-offset: 2px; }
+/* Said to you: the bubble has your colour's edge, not a band across the page. */
+.messages-run[data-mention] { margin-block: 0; padding: 0 0 0 42px; background: none; }
+.messages-run[data-mention] .messages-text:has(.messages-mention) { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--one-tint, var(--app-messages)) 60%, transparent); }
+.messages-text .messages-mention { background: color-mix(in srgb, var(--one-tint, var(--app-messages)) 16%, transparent); }
+.messages-reactions { margin: -3px 0 2px 8px; }
+.messages-reactions li, .messages-reactions li[data-mine] { padding: 0; border: 0; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.08); }
+.messages-reactions li[data-mine] { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--one-tint, var(--app-messages)) 75%, transparent); }
+.messages-reactions button, .messages-reactions li:not(:has(button)) { padding: 1px 8px; }
+.messages-thread { margin: 2px 0 0 4px; }
+.messages-thread-who .face { box-shadow: 0 0 0 1.5px var(--paper); }
+.messages-thread-who .face + .face { margin-left: -5px; }
+.messages-tools { top: -24px; right: -8px; border-radius: var(--radius-pill); }
+.messages-run[data-me] .messages-tools { right: auto; left: -8px; }
+.messages-day { justify-content: center; margin: var(--sp-3) 0 0; font-weight: 500; }
+.messages-day::after { display: none; }
+.messages-new { color: color-mix(in srgb, var(--one-tint, var(--app-messages)) 80%, var(--ink)); }
+.messages-new::before, .messages-new::after { content: ''; flex: 1; width: auto; height: 1px; order: 0; background: currentColor; opacity: 0.35; }
+.messages-new span { order: 0; }
+.messages-beginning { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--sp-5) 0 var(--sp-3); text-align: center; }
+.messages-beginning strong { margin-top: var(--sp-2); font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; }
+.messages-beginning > span:last-child { color: var(--muted); font-size: var(--fs-sm); }
+.messages-faces { display: flex; }
+.messages-faces .face { box-shadow: 0 0 0 3px var(--paper); }
+.messages-faces .face + .face { margin-left: -10px; }
+.messages-side .msg-lead .face { margin: 0 -1px; }

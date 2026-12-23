@@ -15,7 +15,7 @@ import { MailSidebar, MailThreadPiece } from '../Mail';
 import { MessagesSidebar } from '../Messages';
 import { SlidesSidebar } from '../Slides';
 import { CodeSidebar } from '../Code';
-import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, MotionSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, NotebookSidebar, MediaSidebar, PasswordsSidebar, TypeSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, MotionSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, MediaSidebar, PasswordsSidebar, TypeSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../Views';
 import { ResearchSidebar } from '../Research';
 import { feeds as readerFeeds, FeedsSection } from '../ReaderFeeds';
@@ -28,11 +28,12 @@ import { ExtensionsSidebar } from '../Extensions';
 import { FilesSidebar, FilePiece } from '../Files';
 import { NotesList } from '../NotesList';
 import { EDGE_W } from '../dock-fit';
+import { NOTEBOOK_WORDS } from '../guest-words';
 import { ContactsSidebar } from '../ContactsApp';
 import { SidebarHead } from '../SidebarHead';
 import { PieceResults } from '../PieceResult';
 import { type PanelSpec, PanelLayout } from '../ui';
-import { sideIcon, NO_PANELS, LIST_HANDED } from './parts';
+import { sideIcon, NO_PANELS, LIST_HANDED, ALONE } from './parts';
 import type { WithShortcuts } from './useShortcuts';
 import type { Later } from './later';
 
@@ -43,10 +44,10 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
     listSpace, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
-    formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, nbooks, media, pw,
-    faces, contacts, books, code, shows, setChatOpen, sheets, designs, slides, inAgents, createInList, favourites,
-    appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app, split, panes, windowWidth,
-    rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
+    formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, media, pw, faces,
+    contacts, books, code, guest, nbooks, inNotebook, shows, setChatOpen, sheets, designs, slides, inAgents,
+    createInList, favourites, appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app,
+    split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
   } = w;
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
@@ -137,8 +138,6 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <SceneSidebar scene={scenes} pin={null} starts={later.current.startsFor('scene')} onStart={later.current.startWithMobius} />
         case 'rooms':
           return <RoomsSidebar rooms={homes} pin={null} starts={later.current.startsFor('rooms')} onStart={later.current.startWithMobius} />;
-        case 'notebook':
-          return <NotebookSidebar notebooks={nbooks} pin={null} starts={later.current.startsFor('notebook')} onStart={later.current.startWithMobius} />;
         case 'media':
           return <MediaSidebar media={media} />;
         case 'passwords':
@@ -150,7 +149,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'money':
           return <MoneySidebar books={books} pin={null} starts={later.current.startsFor('money')} onStart={later.current.startWithMobius} />;
         case 'code':
-          return <CodeSidebar code={code} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
+        case 'notebook':
+          return <CodeSidebar code={code} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
           return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={later.current.startsFor('sheets')} onStart={later.current.startWithMobius} />
         case 'design':
@@ -332,10 +332,10 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     // way to another.
     { id: 'list', name: 'Sections', dock: 'left', shown: true, fixed: true, render: () => <div ref={setSettingsSlot} className="settings-side" /> },
   ], []);
-  const listFor = (id: AppId): readonly PanelSpec[] => (settingsOpen ? NO_PANELS : ownListPanels[id] ?? NO_PANELS);
+  const listFor = (id: AppId): readonly PanelSpec[] => (settingsOpen || ALONE ? NO_PANELS : ownListPanels[id] ?? NO_PANELS);
   const withOwnList = (id: AppId, content: ReactNode): ReactNode => {
     const panels = ownListPanels[id];
-    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={homeApp(id)} panels={settingsOpen ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
+    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={homeApp(id)} panels={settingsOpen || ALONE ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
   };
   return {
     openPieces, shownPieces, pieceCards, bringing, settingsPanels, listFor, withOwnList,

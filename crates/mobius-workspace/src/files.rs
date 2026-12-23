@@ -1001,7 +1001,7 @@ impl Workspace {
     pub fn in_a_folder(&self, relative: &str) -> Res<String> {
         let folder = match relative.split_once('/') {
             Some((app, page)) if !page.contains('/') && page.len() > 3 && page.to_lowercase().ends_with(".md") => match app {
-                "notes" => "Notes",
+                "notes" => crate::notes::LOOSE_GO_TO,
                 "docs" => "Documents",
                 "slides" => "Presentations",
                 _ => return Ok(relative.to_owned()),

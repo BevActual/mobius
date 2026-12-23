@@ -40,6 +40,8 @@ function folderStore(kind: string, ext: string, text: Record<string, string>, bl
     // Money's years, Forms' answers and Cards' reviews, each a CSV beside its page.
     [`${kind}.years`]: ((path: string) => Object.keys(text).filter((p) => p.startsWith(filesOf(path)) && /\/\d{4}\.csv$/.test(p)).sort().map((p) => ({ year: p.slice(-8, -4), text: text[p]! }))) as never,
     [`${kind}.setYear`]: ((path: string, year: string, csv: string) => { text[side(path, `${year}.csv`)] = csv; return { ok: true }; }) as never,
+    // The host reads a receipt's own words; the preview says a hardware shop's, from yesterday.
+    [`${kind}.readReceipt`]: (() => ({ lines: ['HILLTOP HARDWARE', '12 Mill Lane', 'Hinges x4    12.50', 'Wood stain    18.40', 'Sandpaper    3.85', 'TOTAL    34.75', new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)] })) as never,
     [`${kind}.answers`]: ((path: string) => ({ text: text[side(path, 'answers.csv')] ?? '' })) as never,
     [`${kind}.setAnswers`]: ((path: string, csv: string) => { text[side(path, 'answers.csv')] = csv; return { ok: true }; }) as never,
     [`${kind}.reviews`]: ((path: string) => ({ text: text[side(path, 'reviews.csv')] ?? '' })) as never,

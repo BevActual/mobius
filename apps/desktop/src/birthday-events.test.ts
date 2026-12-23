@@ -16,6 +16,10 @@ describe('birthdays in Calendar', () => {
     expect(birthdayEvents([person('z', 'Zoe', '--12-31')], '2026-12-31', '2026-12-31', null)[0]!.end).toBe('2027-01-01');
     expect(birthdayOf(got[1]!)).toEqual({ book: '', id: 'a' });
   });
+  it('shows someone kept in two address books once', () => {
+    const got = birthdayEvents([person('a', 'Ana Ribeiro', '1990-12-12'), { ...person('x', 'Ana Ribeiro', '1990-12-12'), book: 'Google' }, person('b', 'Ben', '--12-12')], '2026-12-01', '2026-12-31', null);
+    expect(got.map((e) => e.title)).toEqual(["Ana Ribeiro's birthday (36)", "Ben's birthday"]);
+  });
   it('keeps 29 February on the 28th in other years, and nothing before birth', () => {
     const leap = person('l', 'Leo', '2024-02-29');
     expect(birthdayEvents([leap], '2023-01-01', '2028-12-31', null).map((e) => e.start)).toEqual(['2024-02-29', '2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29']);

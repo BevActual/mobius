@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { WorkTabsSpec } from './AppFrame';
+import { BAR_ICONS } from './bar-icons';
 import { PointMenu, useMenuCounted } from './Menu';
 import { WorkHead, WorkSpaceRest, spaceOf, tabEntries } from './work-menus';
 import { tileGoes, tileMoves, tileName, tilesInRow, tilesOf, type WorkTile } from './work-tiles';
@@ -129,6 +130,7 @@ export function WorkTiles({ work }: { work: WorkTabsSpec }) {
                 onContextMenu={(e) => { e.preventDefault(); window.clearTimeout(timer.current); setList(null); setMenu({ id: goes.id, x: e.clientX, y: e.clientY }); }}
                 onKeyDown={(e) => onKey(e, i, tile)}>
                 {goes.tile ?? goes.icon}
+                {tile.tabs.every((t) => t.away) && <span className="work-tile-away" aria-hidden="true"><WindowMark /></span>}
                 {tile.tabs.length > 1 && <span className="work-tile-count" aria-hidden="true">{tile.tabs.length}</span>}
               </button>
             );
@@ -147,6 +149,9 @@ export function WorkTiles({ work }: { work: WorkTabsSpec }) {
     </div>
   );
 }
+
+/** A document in a window of its own, as the menu that took it there draws it. */
+const WindowMark = () => BAR_ICONS.ownWindow;
 
 /** What an app has open, by name, under its icon: a click goes there, × closes it, and the right button has the rest. */
 function Names({ tile, at, work, onClose, onStay, onLeave, onMenu }: {
@@ -180,6 +185,7 @@ function Names({ tile, at, work, onClose, onStay, onLeave, onMenu }: {
           <button type="button" role="menuitemradio" aria-checked={t.id === work.active} aria-keyshortcuts="Delete" onClick={() => { work.choose(t.id); onClose(false); }}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); work.close(t.id); } }} onKeyDown={(e) => move(e, t.id)}>
             {t.icon}<span className="work-tab-label">{t.label}</span>
+            {t.away && <span className="work-names-away"><WindowMark />Own window</span>}
             {t.mark && <span className="work-tab-mark" role="img" aria-label={t.mark === 'working' ? 'Mobius is working here' : 'Changes from Mobius wait here'} />}
           </button>
           {/* The × is for the pointer; the keyboard closes with Delete. */}

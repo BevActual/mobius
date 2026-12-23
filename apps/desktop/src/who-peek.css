@@ -1,0 +1,23 @@
+/* Press and hold a name (Peek.tsx): a card of the person grows out of it, over everything, and is gone on letting go. */
+:root[data-peeking] * { cursor: default !important; }
+:root[data-peeking] body { user-select: none; }
+.who-peek-name { position: fixed; z-index: 1000; border-radius: 6px; background: color-mix(in srgb, var(--ink) 12%, transparent); pointer-events: none; animation: who-peek-fade var(--dur-fast) var(--ease); }
+.who-peek { position: fixed; z-index: 1001; width: 304px; overflow: hidden; border-radius: 26px; background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3), 0 32px 80px -24px rgb(0 0 0 / 0.45); user-select: none; animation: who-peek-in var(--dur-med) var(--ease); }
+@keyframes who-peek-in { from { opacity: 0; transform: scale(0.72); } }
+@keyframes who-peek-fade { from { opacity: 0; } }
+.who-peek-head { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--sp-6) var(--sp-5) var(--sp-5); text-align: center; color: #fff;
+  background: radial-gradient(120% 90% at 20% 0%, oklch(0.62 0.13 calc(var(--hue) + 25)), transparent 70%), linear-gradient(170deg, oklch(0.55 0.13 var(--hue)), oklch(0.4 0.11 calc(var(--hue) - 30))); }
+.who-peek-photo { position: absolute; inset: -40px; z-index: -1; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(32px) brightness(0.6) saturate(1.3); }
+.who-peek .face { flex: none; display: grid; place-items: center; margin-bottom: var(--sp-3); border-radius: 50%; font-weight: var(--fw-semibold); object-fit: cover; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.35); }
+.who-peek-head > b { font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.who-peek-head > span:not(.face) { color: rgb(255 255 255 / 0.9); font-size: var(--fs-sm); }
+.who-peek-acts { display: flex; gap: var(--sp-5); margin-top: var(--sp-4); }
+.who-peek-act { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: var(--fs-sm); }
+.who-peek-act i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgb(255 255 255 / 0.2); box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.5); transition: transform var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.who-peek-act[data-on] i { background: #fff; color: #1b1b1a; transform: scale(1.14); }
+.who-peek-act svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.who-peek dl { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: var(--sp-4) var(--sp-5); }
+.who-peek dl > div { display: flex; justify-content: space-between; gap: var(--sp-3); }
+.who-peek dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); }
+.who-peek dd { flex: none; margin: 0; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .who-peek, .who-peek-name { animation: none; } .who-peek-act i { transition: none; } }

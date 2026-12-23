@@ -713,6 +713,8 @@ test('People: faces are looked for on this computer, named from the foot, kept b
   await expect(grid.getByRole('button', { name: /coastline/ })).toHaveCount(0);
   // A wrong face is taken away.
   await grid.getByRole('button', { name: /tram/ }).dblclick();
+  // Opened, not selected: a selection would lie over every picture and wash it out.
+  expect(await shell().evaluate(() => getSelection()?.type)).not.toBe('Range');
   await shell().getByRole('button', { name: 'People: Ana Silva' }).click();
   await box.getByRole('button', { name: 'Face 1 is not a face' }).click();
   await expect.poll(() => read('tram.png')?.people).toEqual([]);

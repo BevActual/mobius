@@ -6,6 +6,8 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **All decks**, over the slides at the left, shows every deck by its first slide, the newest first, with New deck and
+  what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
   slide.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
@@ -41,6 +43,8 @@ Frames on a canvas, as in Sketch and Figma.
 
 - Design opens on the design you had open last (or the newest one). **New design** is at the top of the Designs panel
   (Ctrl+N).
+- **All designs**, in the menu under the design's name, shows every design by its first frame, the newest first. Pick one
+  to open it, or the one you were in to go back. The list at the left has the same small pictures.
 - The top bar has **Draw**, **Prototype** and **Hand off**, each with its own tools; the shapes are behind one **Shape**
   icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
   **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
@@ -162,6 +166,9 @@ Frames on a canvas, as in Sketch and Figma.
 - **More fills**: **Add fill** under a shape's Fill paints another color over its own (a see-through one tints it);
   each has its own row, with − to take it off.
 - **Picture fit**: an image's **Fit** is Fill, cropped (the default), Fit, all of it (room left around it), or Stretch.
+- **Colors on this page** (in the inspector, with nothing picked) lists every color the page is drawn with and how many layers
+  show it. Click one to pick those layers; its plus makes it a color style that they all follow from then on. In Layers,
+  each shape and picture shows itself in small.
 - **Modes** (light and dark): with nothing picked, **Add dark mode** under Color styles gives every color style a
   second color, one swatch per mode. A frame's **Mode** (its inspector) picks which colors it shows, so one screen
   and its components can be seen in both without a second copy. **Add mode** adds more (a high-contrast one, say);
@@ -190,7 +197,7 @@ Your pictures, with edits you can always take back.
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
-- **Albums** are folders in `workspace/photos/`, shown as a grid. Your original files are never changed. The slider in
+- **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
   album to rename or delete it.
@@ -414,8 +421,9 @@ A studio for writing, recording and mixing songs.
   launches its whole row, and a scene's name is yours to type. The squares under the grid stop a track, or every clip.
   Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D and Delete work on the chosen clip).
   Clips are saved in the song as each track's `slots`, and scene names as `scenes`.
-- **Tracks** are numbered rows in compact sizes: the number in the track's color, the name and instrument on the left,
-  the notes as solid clips in the track's color along the bars. The whole song fits across the window; Ctrl and the
+- **Tracks** are rows: a small picture of what plays each one in the track's color, its name and instrument on the left,
+  the notes as solid clips in the track's color along the bars. The rows share the height there is, so a song of a few
+  tracks fills the page and a long list stays small. In Session each clip shows its notes under its name. The whole song fits across the window; Ctrl and the
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
@@ -538,12 +546,18 @@ Cut footage into a short film.
 
 - **Projects** in the Videos panel, each with its footage. Add footage with + beside Footage or by dropping files on the
   window, then add a clip to the cut or drag it into the timeline.
-- **The timeline** shows each shot as a numbered filmstrip. Trim from either end, split, duplicate, move and remove shots.
+- **The timeline** shows each shot as a numbered filmstrip, with what is heard in it drawn along its foot, so a pause is
+  a gap you can see. Trim from either end, split, duplicate, move and remove shots.
   Right-click a shot for its menu, or a clip in Footage to add it or show its folder.
+- **Cut the pauses**, in **Cut**, finds every stretch where nobody is speaking, takes it out, and closes the film up. A
+  breath is left at each side of the words, and captions, sounds and clips over the shots stay on their moments. With a
+  shot chosen it does that shot; with none, every shot whose sound is on. A shot nobody speaks in is left alone. It
+  listens on this computer and nothing is sent, and one Undo brings it all back.
 - **The viewer** plays the shots in order, and full screen with F. Beside its buttons are saving the frame as a
   picture and the timeline's zoom.
 - **The top bar** has four ways to work on the film, each with its own tools and its own part of the Shot panel. **Cut**
-  splits, trims and orders the shots, and sets the film's shape and export size. **Look** has color, movement and fades.
+  splits, trims and orders the shots, and sets the film's shape and export size. **Look** has color, movement and fades, each
+  shown on the chosen shot's own picture.
   **Titles** has titles, title cards and captions. **Sound** has music, sounds and how loud a shot is. Duplicating and
   removing the chosen shot are there in all four, and **Export** is at the end.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
@@ -776,7 +790,10 @@ Run commands in a folder of your workspace.
 
 ![The Terminal app in Mobius](../readme/apps/terminal.png)
 
-- `cd` never goes past the workspace.
+- **Shell** and **Commands**, in the bar, are the two ways to work. Shell has real terminals, one to a tab; **+** opens
+  another, or lets you pick which shell when the computer has several. In Commands each command and what it printed is a
+  block of its own, red when it failed, with Copy, Run again and Ask Mobius on it.
+- In Commands, `cd` never goes past the workspace.
 - Long-running commands are listed in the Sessions panel so you can come back to them.
 - What a command prints shows as it comes. **Stop**, or Ctrl+C on the prompt, stops it.
 - In Code, the terminal is a bottom panel: **Ctrl+`** shows and hides it, it starts in the open project's folder, and a
@@ -791,14 +808,21 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 - Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
   bar; how near you are is at the bottom left, with **Fit** to see the whole board.
+- **All boards**, in the menu under the board's name, shows every board as a small picture, the newest first; with no
+  board open they are there already.
 - **Beside what you choose** is a capsule with its colors, **Vote**, **Mobius…** and Arrange (order, line up, copy, lock).
   An arrow has its line, route, heads and label there, a shape its kind and a text its size. With several chosen,
   **Tidy up** lines them up in a grid.
 - **Mobius…** beside a note gives more ideas like it, says it shorter, or takes any question about it. With several
   chosen it sorts them into themes or sums them up in one note.
+- **Sketch it, and hold still.** With the pen, draw a rough box, oval or diamond and keep the pen still at the end: it
+  becomes the real shape. A line from one note to another becomes an arrow that stays joined to both, and a loop around
+  some notes a section that holds them. Let go without waiting and it stays as you drew it.
+- **Paste a list** from anywhere and each line is a note. A list with headings becomes a section for each heading, and
+  cells copied from a sheet a section for each column.
 - **On this board**, in the left panel, lists the board's sections and how much is in each. Click one to go to it.
 - **Add a layout…**, under the board's name, puts in a ready-made one: Kanban, retro, mind map and more.
-- Copy items between boards.
+- Copy items between boards, or into any other app as words.
 - **Vote** in the bar is dot voting: click a sticky or shape to give it a dot, Shift-click to take one back. The dots are
   kept in the board file, so Mobius can read the result, and the Inspector lists the ideas with the most votes. Clear
   votes starts again.
@@ -895,6 +919,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
+- **All parts**, in the menu under the part's name, shows every part as it is built, in its own color; the list at the
+  left has the same pictures.
 - **Three ways of working** in the bar: **Shape** (add shapes, cut a hole, finish the edges, measure), **Check**
   (measure, check for printing, go back through how it was built) and **Drawing**.
 - **Shapes** from the bar or **Add a shape**: box, cylinder, cone, sphere and ring. A new shape stands on top of what is
@@ -903,6 +929,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
   overlaps): a cut takes away from the shapes before it. Drag a row to change the order; right-click it to hide,
   duplicate, move or delete it.
 - **The chosen shape** is blue in the view, with its sizes beside it: click one and type over it.
+- **Pull a face to size it:** each face of the chosen shape turned to you has a round handle. Drag it and the shape grows
+  that way, in whole millimeters (Alt for tenths), while the face across from it stays put; a round side grows all round.
+  Near the end of another shape it comes **level** with it. A size made from one named size changes the named size, and
+  everything made from it follows. A hole that went right through still does when the shape gets taller, by hand or by typing.
+  Escape while you pull lets go; the arrow keys on a handle go a millimeter at a time (Shift for ten, Alt for a tenth).
 - **Going back:** the line after the last row marks how far the part is built (Fusion's and Onshape's history). Drag it
   up, use its arrow keys, Home and End, or double-click a row, to see the part as it was there and change that shape; a
   new shape goes in at the line. **Build all** brings every shape back. Only the view rolls back: the file, export and
@@ -973,6 +1004,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
 through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
+- **All scenes**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
+  has the same pictures.
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
   it. **Select**, **Move**, **Turn** and **Size** are there in all four: with Move in the hand, drag an object along the
   floor; with Turn, round; with Size, larger or smaller. With Select, a click chooses and a drag turns the view.

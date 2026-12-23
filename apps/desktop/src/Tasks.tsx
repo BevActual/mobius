@@ -115,6 +115,19 @@ function SmartIcon({ id }: { id: SmartView }) {
   return <span className="smart-icon" data-view={id} aria-hidden="true"><svg viewBox="0 0 20 20">{glyph[id]}</svg></span>;
 }
 
+/** How far a list has got, as a pie in its colour that fills as tasks are ticked off. */
+function ListRing({ done, total }: { done: number; total: number }) {
+  const round = 2 * Math.PI * 4.5;
+  const share = total > 0 ? done / total : 0;
+  return (
+    <svg className="tasks-ring" data-full={share === 1 || undefined} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" />
+      <circle cx="12" cy="12" r="4.5" className="tasks-ring-part" transform="rotate(-90 12 12)" strokeDasharray={`${round * share} ${round}`} />
+      <path d="m7.5 12.3 3 3 6-6.5" />
+    </svg>
+  );
+}
+
 /** A list's mark in the sidebar: a small dot in its colour, as Calendar marks its calendars. */
 function ListIcon({ name }: { name: string }) {
   return <span className="list-dot" data-color={listColor(name)} aria-hidden="true" />;
@@ -1034,11 +1047,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     <PanelLayout app="tasks" panels={panels}>
       {bar}
       <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined}>
-        <div className="tasks-main">
+        <div className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
           {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
           {(() => {
             const name = !query && (
-            <h1 className="tasks-title">{title}{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}</h1>
+            <h1 className="tasks-title" data-view={view.kind === 'smart' ? view.id : undefined}>{view.kind === 'list' ? <ListRing done={(tasks.all[view.name] ?? []).filter((t) => t.done).length} total={(tasks.all[view.name] ?? []).length} /> : <SmartIcon id={view.id} />}<span>{title}</span>{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}</h1>
             );
             return one ? <div className="tasks-head">{name}<TasksOver {...look} /></div> : name;
           })()}

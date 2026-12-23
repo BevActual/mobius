@@ -4,8 +4,9 @@ import type { TerminalEntry, TerminalState } from './useTerminal';
 import { ansiCss, ansiRuns, plainText } from './terminal-ansi';
 import { commonStart, completeLine, findAll, searchHistory, suggestion, wordAt } from './terminal-complete';
 import { FileIcon, placeIcon } from './file-icons';
-import { ToolbarControls, ViewSwitch } from './ui';
+import { BAR_ICONS, OneBarTools, ToolbarControls, ViewSwitch, useOneBar, type BarModes } from './ui';
 import { ShellPage } from './TerminalShell';
+import './terminal.css';
 
 type TerminalView = 'shell' | 'commands';
 /** Where the Terminal's view is kept: real terminals (Shell) or Mobius's command blocks (Commands). */
@@ -23,12 +24,15 @@ export function TerminalPage(props: Parameters<typeof CommandsPage>[0]) {
   const [view, setView] = useState<TerminalView>(keptView);
   const shown: TerminalView = real ? view : 'commands';
   const pick = (v: TerminalView) => { setView(v); try { localStorage.setItem(TERMINAL_VIEW_KEY, v); } catch { /* kept for now */ } };
+  // On the one-row bar the two are places to switch between, with the shown one's tools after them.
+  const one = useOneBar();
+  const modes: BarModes | undefined = real ? { label: 'Terminal view', now: shown, items: VIEWS.map((v) => ({ id: v.id, label: v.name })), choose: (id) => pick(id as TerminalView) } : undefined;
   return (
     <>
-      {real && <ToolbarControls label="Show" place="view"><ViewSwitch label="Terminal view" views={VIEWS} value={shown} onChange={pick} /></ToolbarControls>}
+      {real && !one && <ToolbarControls label="Show" place="view"><ViewSwitch label="Terminal view" views={VIEWS} value={shown} onChange={pick} /></ToolbarControls>}
       {shown === 'shell' ? (
-        <section className="term-page term-page-shell" aria-label="Terminal"><ShellPage cwd={props.term.cwd} focusToken={props.focusToken} /></section>
-      ) : <CommandsPage {...props} />}
+        <section className="term-page term-page-shell" data-under="dark" aria-label="Terminal"><ShellPage cwd={props.term.cwd} focusToken={props.focusToken} {...(one && modes ? { modes } : {})} /></section>
+      ) : <CommandsPage {...props} alone {...(modes ? { modes } : {})} />}
     </>
   );
 }
@@ -106,7 +110,7 @@ function Printed({ text, cwd, linkify, find, count, current }: { text: string; c
 }
 
 /** The terminal: what was run and what it printed, and the line to type the next command on. */
-function CommandsPage({ term, focusToken, onAsk, onFix, linkify }: { term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void; /** Fix with Mobius on a command that failed: Mobius works on the cause and checks with its own tools, never by typing here. */ onFix?: (entry: TerminalEntry) => void; /** Output with places in it as links (Code: `src/a.ts:3` opens that line). */ linkify?: (text: string, cwd: string) => ReactNode }) {
+function CommandsPage({ term, focusToken, onAsk, onFix, linkify, alone = false, modes }: { /** The app itself, not Code's panel: its tools are the window's. */ alone?: boolean; modes?: BarModes;  term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void; /** Fix with Mobius on a command that failed: Mobius works on the cause and checks with its own tools, never by typing here. */ onFix?: (entry: TerminalEntry) => void; /** Output with places in it as links (Code: `src/a.ts:3` opens that line). */ linkify?: (text: string, cwd: string) => ReactNode }) {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (key: string, text: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(key); window.setTimeout(() => setCopied(null), 1400); }); };
   const [line, setLine] = useState('');
@@ -176,9 +180,13 @@ function CommandsPage({ term, focusToken, onAsk, onFix, linkify }: { term: Termi
   const openFind = () => { setFind((f) => f ?? { query: '', at: 0 }); window.requestAnimationFrame(() => { findBox.current?.focus(); findBox.current?.select(); }); };
 
   return (
-    <section className="term-page" aria-label="Terminal"
+    <section className="term-page" data-under={alone ? 'dark' : undefined} aria-label="Terminal"
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); openFind(); } }}
       onClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('term-screen')) input.current?.focus(); }}>
+      {alone && <OneBarTools app="terminal" {...(modes ? { modes } : {})} groups={[[
+        { label: 'Find in output', title: 'Find in output (Ctrl+F)', icon: BAR_ICONS.find, run: openFind },
+        { label: 'Clear', title: 'Clear what was printed (Ctrl+L)', icon: BAR_ICONS.trash, disabled: term.entries.length === 0, run: term.clear },
+      ]]} />}
       {find && (
         <div className="term-findbar" role="search" aria-label="Find in output">
           <input ref={findBox} aria-label="Find in output" placeholder="Find in output" value={find.query} spellCheck={false}

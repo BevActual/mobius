@@ -51,9 +51,11 @@ export function TasksGoal({ project, projects, done, total, now = new Date() }: 
           <option value="">No status</option>
           {PROJECT_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <label className="tasks-goal-due" data-late={due?.late || undefined}>
+        <label className="tasks-goal-due tasks-goal-target" data-late={due?.late || undefined}>
           <span>{due?.late ? 'Was due' : 'Due'}</span>
-          <input type="date" aria-label={`Target day${due ? `, ${due.text}` : ''}${due?.late ? ', late' : ''}`} value={project.target ?? ''} onChange={(e) => void projects.setDetails(project.id, { target: e.target.value })} />
+          {/* The day in words, with the date field lying over it: a click opens its calendar, typing changes it. */}
+          <b aria-hidden="true">{due ? due.text : 'Add a day'}</b>
+          <input type="date" aria-label={`Target day${due ? `, ${due.text}` : ''}${due?.late ? ', late' : ''}`} value={project.target ?? ''} onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* Typed instead. */ } }} onChange={(e) => void projects.setDetails(project.id, { target: e.target.value })} />
         </label>
         {total > 0 && <span className="tasks-goal-progress" role="meter" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-valuetext={`${done} of ${total} done`}>{done} of {total} done</span>}
         <span className="tasks-goal-ends">

@@ -362,3 +362,64 @@ test('a QIF file from Quicken comes in, its dates read month first and a split p
   await dialog.getByRole('button', { name: 'Bring in 2' }).click();
   await expect.poll(() => rows('2026').map((r) => r.split(',').slice(1, 5).join(','))).toEqual(['2026-03-14,a1,CORNER SHOP,-42.50', '2026-03-28,a1,ACME PAYROLL,3000.00']);
 });
+
+/** A one-page PDF with these lines of text on it, as a shop emails one. */
+function receiptPdf(lines: readonly string[]): Buffer {
+  const text = `BT /F1 12 Tf 60 720 Td 18 TL ${lines.map((l) => `(${l}) Tj T*`).join(' ')} ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+  ];
+  let out = '%PDF-1.4\n';
+  const at = objects.map((o, i) => { const from = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return from; });
+  const xref = out.length;
+  out += `xref\n0 6\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+test('a receipt finds its payment, is kept and filed with it, and Undo puts it back; one with no payment offers to add it', async () => {
+  fs.mkdirSync(path.dirname(year('2026')), { recursive: true });
+  fs.writeFileSync(bookFile(), STARTER);
+  fs.writeFileSync(year('2026'), [
+    'id,date,account,payee,amount,category,memo,ref,splits,receipt',
+    't1,2026-04-14,a1,SQ *HILLTOP HARDWARE 0412,-34.75,,,,,',
+    't2,2026-04-12,a1,COSTCO WHOLESALE,-34.75,groceries,,,,',
+    't3,2026-05-02,a1,ACME PAYROLL,3000.00,salary,,,,',
+  ].join('\n') + '\n');
+  await start();
+  const table = view().getByRole('table', { name: 'Transactions' });
+  await expect(table.getByRole('button', { name: 'ACME PAYROLL', exact: true })).toBeVisible();
+  const card = () => view().getByRole('group', { name: 'Receipt' });
+  // Let go on Money, as from a folder or an email.
+  const drop = (name: string, lines: readonly string[]) => shell().evaluate(({ data, file }) => {
+    const at = document.querySelector('.money-view')!;
+    const moved = new DataTransfer();
+    moved.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], file, { type: 'application/pdf' }));
+    at.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: moved, clientX: 700, clientY: 300 }));
+  }, { data: receiptPdf(lines).toString('base64'), file: name });
+
+  await drop('scan0012.pdf', ['HILLTOP HARDWARE', 'Hinges x4 12.50', 'Wood stain 18.40', 'Sandpaper 3.85', 'TOTAL 34.75', '04/13/2026 CARD']);
+  await expect(card()).toContainText('Same shop, a day later, same amount');
+  // Its month comes up, with the payment ringed; no rule knows this shop and the book has nowhere for a hardware shop, so it asks.
+  await expect(table.locator('tr[data-found]')).toContainText('HILLTOP HARDWARE');
+  await expect(card()).toContainText('What was it for?');
+  await card().getByLabel('Category of this payment').selectOption('transport');
+  await expect.poll(() => rows('2026').find((r) => r.startsWith('t1,'))).toBe('t1,2026-04-14,a1,SQ *HILLTOP HARDWARE 0412,-34.75,transport,,,,Receipt 2026-04-14 SQ HILLTOP HARDWARE 0412.pdf');
+  expect(fs.existsSync(path.join(folder(), 'Household files', 'Receipt 2026-04-14 SQ HILLTOP HARDWARE 0412.pdf'))).toBe(true);
+  await shot('07-receipt-found.png');
+  await card().getByRole('button', { name: 'Undo' }).click();
+  await expect(card()).toHaveCount(0);
+  await expect.poll(() => rows('2026').find((r) => r.startsWith('t1,'))).toBe('t1,2026-04-14,a1,SQ *HILLTOP HARDWARE 0412,-34.75,,,,,');
+
+  // Nothing has this amount: it is never put on another payment, and can be added as it is.
+  await drop('bakery.pdf', ['CORNER BAKERY', 'Loaf 4.20', 'Total 4.20', '2026-04-20']);
+  await expect(card()).toContainText('No payment of $4.20 yet');
+  await card().getByRole('button', { name: 'Add the payment…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Add a transaction' });
+  await expect(dialog.getByLabel('Payee')).toHaveValue('Corner Bakery');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect.poll(() => rows('2026').find((r) => r.includes('Corner Bakery'))).toMatch(/,2026-04-20,a1,Corner Bakery,-4\.20,.*,Receipt 2026-04-20 Corner Bakery\.pdf$/);
+});

@@ -299,9 +299,10 @@ export function useMenus(w: WithAsking) {
   // Apps lead: Mail, Calendar, Tasks, Notes, Docs and Files take part in the launcher (app-launcher.ts).
   /** Ctrl+K's Show here, for what has a piece. */
   const withShow = (target: HubTarget, title?: string) => { const show = showTarget(target, title); return show ? { show } : {}; };
+  const composeTo = (email: string) => { opener.current = null; closeSettings(); openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to: email } : e)); };
   useDailyLauncherSources({
     openTarget: (target, label) => { opener.current = null; closeSettings(); openTarget(target, label); },
-    composeTo: (email) => { opener.current = null; closeSettings(); openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to: email } : e)); },
+    composeTo,
     tasksView: (id) => { opener.current = null; closeSettings(); tasks.setView({ kind: 'smart', id }); openApp('tasks'); },
     calendarToday: () => { opener.current = null; closeSettings(); calendar.setAnchor(new Date()); openApp('calendar'); },
     filesTrash: () => { opener.current = null; closeSettings(); files.setPlace({ kind: 'trash' }); openApp('files'); },
@@ -409,7 +410,8 @@ export function useMenus(w: WithAsking) {
     if (item && !item.disabled) item.run();
   }), []);
   return {
-    menuContext, menus, fileMenu, homeMenu, allCommands, launcherRecentIn, launcherMakeIn, launch, nativeMenus,
+    menuContext, menus, fileMenu, homeMenu, composeTo, allCommands, launcherRecentIn, launcherMakeIn, launch,
+    nativeMenus,
   };
 }
 

@@ -558,6 +558,69 @@ fn meeting_sent(draft: &Draft) -> Res<Option<Option<Meeting>>> {
     }
 }
 
+/// Something an event goes with, elsewhere in Mobius: the email it came from, its document, the task it made
+/// (`X-MOBIUS-WITH:<kind> <id> <title>`, a line each). The id has no spaces: a character that would break it is
+/// written as `%20`. Other calendars keep the lines as they are and show nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct With {
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+}
+
+const WITH: &str = "X-MOBIUS-WITH";
+const WITH_KINDS: [&str; 5] = ["mail", "task", "doc", "note", "page"];
+/// More than an event is ever tied to; a bound, so a calendar from elsewhere cannot fill the window.
+const MOST_WITH: usize = 20;
+
+/// What the event goes with, in the order it was added.
+pub fn with_of(e: &Event) -> Vec<With> {
+    let read = |line: &String| {
+        let (name, _, value) = split_line(line)?;
+        if name != WITH {
+            return None;
+        }
+        let value = unescape(&value);
+        let mut parts = value.trim().splitn(3, ' ');
+        let (kind, id, title) = (parts.next()?, parts.next()?, parts.next().unwrap_or(""));
+        (WITH_KINDS.contains(&kind) && !id.is_empty()).then(|| With { kind: kind.to_owned(), id: id.replace("%20", " ").replace("%25", "%"), title: title.trim().to_owned() })
+    };
+    e.extra.iter().filter_map(read).take(MOST_WITH).collect()
+}
+
+fn with_json(e: &Event) -> Vec<Value> {
+    with_of(e).iter().map(|w| json!({ "kind": w.kind, "id": w.id, "title": w.title })).collect()
+}
+
+fn set_with(e: &mut Event, with: &[With]) {
+    e.extra.retain(|line| !split_line(line).is_some_and(|(name, _, _)| name == WITH));
+    for w in with {
+        let id = w.id.replace('%', "%25").replace(' ', "%20");
+        e.extra.push(format!("{WITH}:{}", escape(format!("{} {id} {}", w.kind, w.title).trim_end())));
+    }
+}
+
+/// What it goes with as sent: absent leaves it, a list is the whole of it.
+fn with_sent(draft: &Draft) -> Res<Option<Vec<With>>> {
+    let bad = || "with is [{ kind: mail, task, doc, note or page, id, title }], at most 20".to_owned();
+    let Some(sent) = &draft.with else { return Ok(None) };
+    let list = sent.as_array().filter(|l| l.len() <= MOST_WITH).ok_or_else(bad)?;
+    let one = |v: &Value| {
+        let field = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|t| t.len() <= 1000 && !t.contains(char::is_control));
+        let kind = field("kind").filter(|k| WITH_KINDS.contains(k))?;
+        let id = field("id").filter(|t| !t.is_empty())?;
+        Some(With { kind: kind.to_owned(), id: id.to_owned(), title: field("title").unwrap_or("").to_owned() })
+    };
+    let mut with: Vec<With> = Vec::new();
+    for v in list {
+        let w = one(v).ok_or_else(bad)?;
+        if !with.iter().any(|had| had.kind == w.kind && had.id == w.id) {
+            with.push(w);
+        }
+    }
+    Ok(Some(with))
+}
+
 pub fn write(name: &str, events: &[Event], other: &[String]) -> String {
     let mut lines = vec!["BEGIN:VCALENDAR".to_owned(), "VERSION:2.0".to_owned(), "PRODID:-//Mobius//Calendar//EN".to_owned()];
     if !other.iter().any(|l| l.to_ascii_uppercase().starts_with("X-WR-CALNAME")) {
@@ -712,6 +775,8 @@ pub struct Draft {
     pub alert: Option<Value>,
     /// The team call it meets in, `{ account, room }`, or null for none. Absent leaves it as it was.
     pub meeting: Option<Value>,
+    /// What it goes with, `[{ kind, id, title }]`, the whole list. Absent leaves it as it was.
+    pub with: Option<Value>,
 }
 
 impl Draft {
@@ -730,6 +795,7 @@ impl Draft {
             organizer: v.get("organizer").cloned(),
             alert: v.get("alert").cloned(),
             meeting: v.get("meeting").cloned(),
+            with: v.get("with").cloned(),
         }
     }
 }
@@ -968,6 +1034,11 @@ pub fn tool_descriptions() -> Vec<Value> {
 
 fn tool_list() -> Vec<Value> {
     let when = "A day as YYYY-MM-DD for an all-day event, or a local time as YYYY-MM-DDTHH:MM.";
+    let with = json!({ "type": "array", "description": "What the event goes with, shown on it so the person can open each: the email it came from, a document or task made for it. Only things that exist; they are added to what is there.",
+        "items": { "type": "object", "properties": {
+            "kind": { "type": "string", "enum": ["mail", "task", "doc", "note"] },
+            "id": { "type": "string", "description": "mail: the message id. doc or note: its path, without docs/ or notes/ in front. task: its list and exact words, as Inbox/Call Sam." },
+            "title": { "type": "string", "description": "The email's subject, the document's name or the task's words." } }, "required": ["kind", "id", "title"] } });
     vec![
         json!({ "name": "calendar.list", "capability": "calendar.read",
             "description": "Read the person's events in the Calendar app between two days (both included), from every calendar. Leave the days out for the next seven days.",
@@ -978,7 +1049,7 @@ fn tool_list() -> Vec<Value> {
                 "calendar": { "type": "string", "description": "Which calendar: Calendar, unless the person names another (calendar.list shows each event's)." },
                 "title": { "type": "string" }, "start": { "type": "string", "description": when },
                 "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
-                "location": { "type": "string" }, "notes": { "type": "string" },
+                "location": { "type": "string" }, "notes": { "type": "string" }, "with": with,
                 "repeat": { "type": "string", "description": "How it repeats, if it does: daily, weekdays, weekly, biweekly, monthly or yearly; or a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301 (FREQ, INTERVAL, BYDAY for weekly, and COUNT or UNTIL)." } }, "required": ["calendar", "title", "start"] } }),
         json!({ "name": "calendar.suggest", "capability": "calendar.suggest",
             "description": "Suggest an event for the person to add to their calendar or decline, with why. Use this, not calendar.add, for anything they did not ask for outright: a reminder before a deadline, time to prepare, a free hour for a task. It shows dashed in their calendar and nothing is added until they choose Add. Never suggest inviting anyone.",
@@ -1002,7 +1073,7 @@ fn tool_list() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string" }, "id": { "type": "string" }, "title": { "type": "string" },
                 "start": { "type": "string", "description": when }, "end": { "type": "string", "description": when },
-                "location": { "type": "string" }, "notes": { "type": "string" },
+                "location": { "type": "string" }, "notes": { "type": "string" }, "with": with,
                 "repeat": { "type": "string", "description": format!("How it repeats: one of {}; a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10; or never.", REPEATS.join(", ")) },
                 "occurrence": { "type": "string", "description": "For a repeating event, the start of the one time meant, as calendar.list gave it." },
                 "scope": { "type": "string", "enum": ["one", "following", "all"], "description": "For a repeating event: that time only, it and the times after it, or every time (the default)." } }, "required": ["calendar", "id"] } }),
@@ -1119,7 +1190,8 @@ fn event_json(calendar: &str, e: &Event, start: When, read_only: bool) -> Value 
     json!({ "id": e.uid, "calendar": calendar, "title": e.title, "start": start.show(), "end": end.show(), "allDay": all_day,
         "location": e.location, "notes": e.notes, "repeats": e.repeat.is_some(), "repeat": e.repeat.as_ref().map_or("", repeat_name), "rule": e.repeat.as_ref().map(repeat_text), "readOnly": read_only,
         "attendees": e.attendees.iter().map(person_json).collect::<Vec<_>>(), "organizer": e.organizer.as_ref().map(person_json), "alert": alert_of(e),
-        "meeting": meeting_of(e).map(|m| json!({ "account": m.account, "room": m.room })) })
+        "meeting": meeting_of(e).map(|m| json!({ "account": m.account, "room": m.room })),
+        "with": with_json(e) })
 }
 
 /// The starts a repeating event skips (`EXDATE`), and the one a changed copy of a single time replaces
@@ -1629,6 +1701,9 @@ impl Calendar {
         if let Some(meeting) = meeting {
             set_meeting(&mut event, meeting.as_ref());
         }
+        if let Some(with) = with_sent(draft)? {
+            set_with(&mut event, &with);
+        }
         if is_room(&other) {
             booked_then(calendar, &events, &event)?;
         }
@@ -1675,6 +1750,9 @@ impl Calendar {
         if let Some(meeting) = meeting_sent(draft)? {
             set_meeting(&mut changed, meeting.as_ref());
         }
+        if let Some(with) = with_sent(draft)? {
+            set_with(&mut changed, &with);
+        }
         if is_room(&other) && (changed.start != events[at].start || changed.end != events[at].end || changed.repeat != events[at].repeat) {
             booked_then(calendar, &events, &changed)?;
         }
@@ -1714,6 +1792,9 @@ impl Calendar {
         }
         if let Some(meeting) = meeting_sent(draft)? {
             set_meeting(&mut changed, meeting.as_ref());
+        }
+        if let Some(with) = with_sent(draft)? {
+            set_with(&mut changed, &with);
         }
         let mut shown_json = None;
         if scope == Scope::One {
@@ -1831,8 +1912,14 @@ impl Calendar {
             }
             "calendar.update" => {
                 let uid = text("id").ok_or("id is the event's id from calendar.list")?;
+                let mut draft = draft();
+                // What the agent ties to an event joins what the person has there; only the person takes one off.
+                if let Some(Value::Array(new)) = &mut draft.with {
+                    let had = self.load(calendar)?.0.iter().find(|e| e.uid == uid).map(with_json).unwrap_or_default();
+                    new.splice(0..0, had);
+                }
                 self.checkpoint(&format!("before the agent changed an event in {calendar}"));
-                self.update(calendar, uid, &draft())?
+                self.update(calendar, uid, &draft)?
             }
             _ => return Err("unknown tool".into()),
         };
@@ -2058,6 +2145,29 @@ mod tests {
         // Nonsense is refused.
         assert!(c.add("Calendar", &Draft::from_json(&json!({ "title": "x", "start": "2026-11-17T09:00", "meeting": { "account": "m" } }))).is_err());
         assert!(c.add("Calendar", &Draft::from_json(&json!({ "title": "x", "start": "2026-11-17T09:00", "meeting": { "account": "m n", "room": "r" } }))).is_err());
+    }
+
+    #[test]
+    fn what_an_event_goes_with_is_kept_in_its_file_and_changed_as_a_whole() {
+        let (dir, c) = store();
+        let file = dir.path().join("workspace/calendar/Calendar.ics");
+        let mail = json!({ "kind": "mail", "id": "a1/in box/42", "title": "Contract, 100% final; Thursday" });
+        let doc = json!({ "kind": "doc", "id": "Call%20notes for Sam", "title": "" });
+        let added = c.add("Calendar", &Draft::from_json(&json!({ "title": "Call", "start": "2026-11-16T10:00", "with": [mail, doc, mail] }))).unwrap();
+        assert_eq!(added["with"], json!([mail, doc]), "each once");
+        let id = added["id"].as_str().unwrap().to_owned();
+        c.update("Calendar", &id, &Draft { title: Some("Call, moved".into()), ..Draft::default() }).unwrap();
+        assert_eq!(c.events("2026-11-16", "2026-11-16").unwrap()[0]["with"], json!([mail, doc]), "read back from the file, and kept by a save that leaves it out");
+        c.update("Calendar", &id, &Draft::from_json(&json!({ "with": [doc] }))).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap().matches("X-MOBIUS-WITH").count(), 1);
+        // The agent adds to what is there, and never takes one off.
+        c.run("calendar.update", &json!({ "calendar": "Calendar", "id": id, "with": [mail] })).unwrap();
+        assert_eq!(c.events("2026-11-16", "2026-11-16").unwrap()[0]["with"], json!([doc, mail]));
+        assert_eq!(c.update("Calendar", &id, &Draft::from_json(&json!({ "with": [] }))).unwrap()["with"], json!([]));
+        assert!(!fs::read_to_string(&file).unwrap().contains("X-MOBIUS-WITH"));
+        for wrong in [json!("mail"), json!([{ "kind": "door", "id": "x" }]), json!([{ "kind": "mail" }]), json!([{ "kind": "mail", "id": "a\nb" }])] {
+            assert!(c.update("Calendar", &id, &Draft::from_json(&json!({ "with": wrong }))).is_err(), "{wrong}");
+        }
     }
 
     #[test]
