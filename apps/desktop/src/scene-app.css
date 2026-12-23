@@ -118,15 +118,12 @@ input.scene-name:hover { background: var(--soft); }
 .scene-numbers[open] { display: grid; gap: 10px; }
 
 /* On the one-row bar (new-look.css): the view fills the window and runs up behind the bar's glass, on its own dark (or
-   the scene's own light), so the bar's icons turn light over it. Only the controls over the view are glass. */
+   the scene's own light), so the bar's icons turn light over it (data-under in new-look.css). Only the controls over the view are glass. */
 .scene-body[data-one] { grid-template-columns: minmax(0, 1fr); }
 .app[data-one]:has(.scene-view[data-stage]) .ui-panels-content { padding-top: 0; }
 .app[data-one]:has(.scene-view[data-stage]) .ui-panels-content::before { display: none; }
 .scene-view[data-stage] .scene-canvas { color: #b9bec8; }
 .scene-view[data-stage="light"] .scene-canvas { color: #6a6f78; }
-.app[data-one]:not([data-settings]):has(.scene-view[data-stage="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has(.scene-view[data-stage="dark"]):not(:has(:is(.dock.inspector, .dock.right):not([hidden]))) .one-end, .scene-view[data-stage="dark"] .scene-corner {
-  --ink: #f4f5f7; --bg: #1d1f24; --raised: #70747f; --muted: #c4c8d0; --glass: color-mix(in srgb, #555964 52%, transparent); --lit-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 6px 18px -8px rgb(0 0 0 / 0.5); --pick: rgb(255 255 255 / 0.22); --tint-ink: #fff;
-}
 .scene-corner { position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; }
 .scene-view[data-stage] .scene-status { left: 14px; bottom: 16px; max-width: calc(100% - 170px); }
 .scene-stage[data-hand] .scene-canvas { cursor: grab; }

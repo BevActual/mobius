@@ -1218,7 +1218,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
   };
   return (
     <PanelLayout app="scene" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, objectsPanel] : listPanels}>
-    <section className="scene-view" aria-label={`Scene: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined}>
+    <section className="scene-view" aria-label={`Scene: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
       {one ? <SceneBar part={part} onPart={toPart} hand={sculpting ? null : hand} onHand={setHand} mode={editing ? 'edit' : sculpting ? 'sculpt' : null}
         act={{
