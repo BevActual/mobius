@@ -1,3 +1,4 @@
+import './scene-rendered.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Camera } from './cad-view';
 import type { SceneDoc, SceneObject } from './scene-format';
@@ -67,7 +68,7 @@ export function SceneRendered({ doc, cam, fov, camera, pictures, picturesIn, bus
         }
         const s = T.step('fine', w, h, DEEP);
         tell(T.progress('fine') / DEEP);
-        if (s > shown && (s === DEEP || shown < 2 || t - last > Math.min(1500, 120 * Math.sqrt(s)))) { shown = s; T.show('fine'); say(true); last = t; }
+        if (s > shown && (s === DEEP || shown < 2 || t - last > Math.max(12 * T.showing, Math.min(1500, 120 * Math.sqrt(s))))) { shown = s; T.show('fine'); say(true); last = t; }
       } catch (e) { cancelAnimationFrame(raf); say(false); n.onFail(e instanceof Error ? e.message : String(e)); }
     };
     raf = requestAnimationFrame(tick);

@@ -143,3 +143,8 @@ export function starterHome(): Home {
     furniture: [],
   };
 }
+
+/** How lengths are shown: metres, or feet and inches. Files always keep metres. */
+export type RoomsUnits = 'metric' | 'imperial';
+/** Feet and inches where homes are measured in them (US English), meters elsewhere, until one is chosen. */
+export const usualUnits = (locale = typeof navigator === 'undefined' ? 'en-GB' : navigator.language): RoomsUnits => (/-US$/i.test(locale) ? 'imperial' : 'metric');

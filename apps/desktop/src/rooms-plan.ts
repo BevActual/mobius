@@ -4,9 +4,11 @@
  * (walls with holes where the openings are, floors, glass and door leaves), so the same renderer, glTF and "Open in
  * Scene" all work from one place. Plan coordinates are metres, x right and y up the page; `Y` in SVG is -y.
  */
-import { FLOOR_DEFAULT, wallLength, type Home, type Opening, type RoomLabel, type Vec2, type Wall } from './rooms-format';
+import { FLOOR_DEFAULT, wallLength, type Home, type Opening, type RoomLabel, type Vec2, type Wall, usualUnits, type RoomsUnits } from './rooms-format';
+import { floorSurface, surfaceRef } from './rooms-surfaces';
+import { modelOf, type Stuff } from './rooms-models';
 import { DEFAULT_MATERIAL, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
-import { FURNITURE, partSpans, pieceFrame, planParts, toneColour, type Tone } from './rooms-furniture';
+import { FURNITURE, planParts, toneColour, type FurnitureKind, type Piece } from './rooms-furniture';
 
 /** Walls closer than this (a millimetre) meet. */
 export const EPS = 1e-3;
@@ -296,8 +298,7 @@ export const pathOf = (poly: readonly Vec2[], close = true) => poly.map((p, i) =
 export const arcPath = (a: NonNullable<OpeningMarks['arc']>) => `M${r4(a.from[0])} ${r4(-a.from[1])}A${r4(a.r)} ${r4(a.r)} 0 0 ${a.sweep} ${r4(a.to[0])} ${r4(-a.to[1])}`;
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
-/** How lengths are shown: metres, or feet and inches. Files always keep metres. */
-export type RoomsUnits = 'metric' | 'imperial';
+export type { RoomsUnits };
 export const ROOMS_UNITS_KEY = 'mobius.rooms.units';
 export const FOOT = 0.3048;
 let shownUnits: RoomsUnits = 'metric';
@@ -305,7 +306,7 @@ let shownUnits: RoomsUnits = 'metric';
 export const roomsUnits = (): RoomsUnits => shownUnits;
 export function setRoomsUnits(u: RoomsUnits): void { shownUnits = u; }
 export function readRoomsUnits(): RoomsUnits {
-  try { return window.localStorage.getItem(ROOMS_UNITS_KEY) === 'imperial' ? 'imperial' : 'metric'; } catch { return 'metric'; }
+  try { const u = window.localStorage.getItem(ROOMS_UNITS_KEY); return u === 'imperial' || u === 'metric' ? u : usualUnits(); } catch { return usualUnits(); }
 }
 /** "12.3 m²", or "132 ft²" */
 export const areaWords = (a: number, units: RoomsUnits = shownUnits) => {
@@ -382,8 +383,11 @@ export function lengthMark(w: Wall, rooms: readonly Pick<Room, 'outline'>[] = []
 // ---- The home in 3D ----
 
 const WALL_MATERIAL: Material = { colour: '#ece8e1', metal: 0, rough: 0.9 };
-const GLASS: Material = { colour: '#9ec3dc', metal: 0, rough: 0.05 };
-const DOOR_MATERIAL: Material = { colour: '#8a6a4a', metal: 0, rough: 0.6 };
+// Partly a pale pane of its own: seen from above there is only ground behind it, and clear glass would look black.
+const GLASS: Material = { colour: '#d3e6ef', metal: 0, rough: 0.08, glass: 0.62 };
+const DOOR_MATERIAL: Material = { colour: '#b08c62', metal: 0, rough: 0.5, texture: surfaceRef('grain') };
+const TRIM_MATERIAL: Material = { colour: '#f7f5f0', metal: 0, rough: 0.45 };
+const HANDLE_MATERIAL: Material = { colour: '#c4ab7c', metal: 1, rough: 0.28 };
 
 /** Mesh corners and triangles, built up box by box. */
 class MeshOut {
@@ -438,7 +442,7 @@ export function wallPieces(len: number, reach: [number, number], height: number,
   return out;
 }
 
-const objectOf = (id: string, name: string, m: MeshOut, material: Material): SceneObject => ({
+const objectOf = (id: string, name: string, m: Pick<MeshOut, 'positions' | 'indices'>, material: Material): SceneObject => ({
   id, name, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], material: { ...material }, mesh: { positions: m.positions.map((v) => Math.round(v * 1e4) / 1e4), indices: m.indices },
 });
 
@@ -451,66 +455,122 @@ export function lookTurn(eye: Vec3, target: Vec3): Vec3 {
   return [Math.round(x * 100) / 100, 0, Math.round(z * 100) / 100];
 }
 
+/** How each part of a piece looks in 3D. Wood has its grain, cloth its weave. */
+function stuffOf(p: Piece, s: Stuff): Material {
+  const own = toneColour(p), wooden = /^(#a0784f|#6f4e37|#8c5a4a|#5b5149)$/i.test(own), cloth = p.kind === 'sofa' || p.kind === 'armchair' || p.kind === 'rug';
+  const of = (colour: string, rough: number, more: Partial<Material> = {}): Material => ({ ...DEFAULT_MATERIAL, colour, rough, ...more });
+  switch (s) {
+    case 'main': return cloth ? of(own, 0.95, { texture: surfaceRef(p.kind === 'rug' ? 'pile' : 'weave') }) : wooden ? of(own, 0.5, { texture: surfaceRef('grain') }) : of(own, 0.35);
+    case 'soft': return of(toneColour(p, 'soft'), 0.95, { texture: surfaceRef(p.kind === 'rug' ? 'pile' : 'weave') });
+    case 'accent': return of('#b9694a', 0.9, { texture: surfaceRef('weave') });
+    case 'dark': return of('#26262a', 0.35);
+    case 'white': return of('#f4f2ed', p.kind === 'counter' || p.kind === 'island' ? 0.2 : p.kind.endsWith('bed') ? 0.9 : 0.3, p.kind === 'counter' || p.kind === 'island' ? { texture: surfaceRef('stone') } : {});
+    case 'glass': return GLASS;
+    case 'metal': return of('#c4ab7c', 0.28, { metal: 1 });
+    case 'leaf': return of(p.kind === 'plant' ? own : '#5d7a4f', 0.45);
+    case 'pot': return of('#cdbca6', 0.7);
+    case 'glow': return of('#ffdcae', 0.8, { emit: 5 });
+    case 'art': return of('#ffffff', 0.6, { texture: surfaceRef('art') });
+  }
+}
+/** Where a lamp's light comes from, over its floor, and its strength in watts; none for what is not a lamp. */
+const LAMP: Partial<Record<FurnitureKind, (h: number) => { z: number; power: number }>> = {
+  'floor-lamp': (h) => ({ z: h + 0.12, power: 55 }), pendant: (h) => ({ z: h - 0.06, power: 60 }), nightstand: (h) => ({ z: h + 0.45, power: 14 }),
+};
+
+/**
+ * Walls to cut down so the rooms behind them are seen from a side (`round`, degrees from east, the way to the eye), as
+ * a doll's house has none: outer walls on the eye's side to a kerb, inner ones across the view to `INNER`; the outer
+ * walls behind the rooms stand.
+ */
+export function wallsInTheWay(home: Home, round: number): Map<string, number> {
+  const a = (round * Math.PI) / 180, eye: Vec2 = [Math.cos(a), Math.sin(a)], out = new Map<string, number>();
+  for (const level of home.levels) {
+    const rooms = roomsOf(home, level.id);
+    const indoors = (p: Vec2) => rooms.some((r) => inside(p, r.floor));
+    for (const w of home.walls.filter((x) => x.level === level.id)) {
+      const f = frameOf(w), off = w.thickness / 2 + 0.08, toEye = dot(f.n, eye), near = toEye >= 0 ? off : -off;
+      if (Math.abs(toEye) < 0.25) continue;
+      const outside = (side: number) => [0.1, 0.3, 0.5, 0.7, 0.9].filter((s) => !indoors(along(f, f.len * s, side))).length >= 3;
+      if (outside(near)) out.set(w.id, 0.1); else if (!outside(-near)) out.set(w.id, INNER);
+    }
+  }
+  return out;
+}
+const INNER = 1.05;
+
+export interface SceneLook { /** Walls cut down, to a height in metres. */ cut?: ReadonlyMap<string, number>; /** The ground's color, when the home stands on some. */ ground?: string }
+
 /**
  * The home as a Scene: every level's walls (one object a wall, holes where its doors and windows are), each room's floor
- * in its colour, glass in the windows and doors standing open, a sun and a camera looking down across it.
+ * laid in what its colour is known by, frames and glass in the windows, doors standing open, the furniture and its lamps,
+ * a sun and a camera looking down across it.
  */
-export function toScene(home: Home): SceneDoc {
+export function toScene(home: Home, look: SceneLook = {}): SceneDoc {
   const objects: SceneObject[] = [];
   const levelZ = new Map(home.levels.map((l) => [l.id, l]));
   for (const level of home.levels) {
     for (const room of roomsOf(home, level.id)) {
       const m = new MeshOut();
       m.slab(room.floor, level.z - FLOOR_DEPTH, level.z);
-      const name = room.label?.name ?? 'Room';
-      objects.push(objectOf(`floor-${room.label?.id ?? objects.length}`, `${name} floor`, m, { ...DEFAULT_MATERIAL, colour: room.label?.floor ?? FLOOR_DEFAULT, rough: 0.7 }));
+      const name = room.label?.name ?? 'Room', surface = floorSurface(room.label?.floor);
+      objects.push(objectOf(`floor-${room.label?.id ?? objects.length}`, `${name} floor`, m, { ...DEFAULT_MATERIAL, colour: room.label?.floor ?? FLOOR_DEFAULT, rough: surface === 'pile' ? 1 : surface === 'tiles' ? 0.3 : 0.45, ...(surface ? { texture: surfaceRef(surface) } : {}) }));
     }
   }
   for (const w of home.walls) {
     const level = levelZ.get(w.level);
     if (!level) continue;
-    const f = frameOf(w), h = w.thickness / 2, height = w.height ?? level.height;
+    const f = frameOf(w), h = w.thickness / 2, full = w.height ?? level.height, height = Math.min(full, look.cut?.get(w.id) ?? full);
     const mine = home.openings.filter((o) => o.wall === w.id);
     const m = new MeshOut();
     for (const p of wallPieces(f.len, reachOf(home, w), height, mine)) m.box(f.o, f.d, p.u, [-h, h], [level.z + p.z[0], level.z + p.z[1]]);
     if (!m.empty) objects.push(objectOf(`wall-${w.id}`, `Wall ${w.id}`, m, WALL_MATERIAL));
+    const trim = new MeshOut(), handles = new MeshOut();
     for (const o of mine) {
       const [s0, s1] = spanOf(o);
-      const top = Math.min(height, o.sill + o.height);
-      const part = new MeshOut();
+      const top = Math.min(full, o.sill + o.height);
+      // Cut away with its wall.
+      if (top > height + 1e-6) continue;
+      const part = new MeshOut(), z: [number, number] = [level.z + o.sill, level.z + top], t = 0.045;
       if (o.kind === 'window') {
-        part.box(f.o, f.d, [s0, s1], [-0.01, 0.01], [level.z + o.sill, level.z + top]);
+        part.box(f.o, f.d, [s0 + t / 2, s1 - t / 2], [-0.006, 0.006], [z[0] + t / 2, z[1] - t / 2]);
         if (!part.empty) objects.push(objectOf(`glass-${o.id}`, `Window ${o.id}`, part, GLASS));
+        const bars = Math.max(1, Math.round(o.width / 0.9));
+        for (let i = 0; i <= bars; i++) { const u = s0 + ((o.width - t) * i) / bars; trim.box(f.o, f.d, [u, u + t], [-0.03, 0.03], z); }
+        for (const b of [z[0], z[1] - t]) trim.box(f.o, f.d, [s0 + t, s1 - t], [-0.029, 0.029], [b, b + t]);
+        trim.box(f.o, f.d, [s0 - 0.04, s1 + 0.04], [-h - 0.03, h + 0.03], [z[0] - 0.02, z[0] + 0.004]);
       } else {
         const door = doorOf(f, h, o);
         // The leaf: as thick as a door, standing out square from the hinge on its side.
-        const t = 0.04;
-        const along0 = door.way > 0 ? door.hs : door.hs - t;
+        const thick = 0.04;
+        const along0 = door.way > 0 ? door.hs : door.hs - thick;
         const v: [number, number] = door.side > 0 ? [h, h + o.width] : [-h - o.width, -h];
-        part.box(f.o, f.d, [along0, along0 + t], v, [level.z, level.z + Math.min(top, height)]);
+        part.box(f.o, f.d, [along0, along0 + thick], v, [level.z, z[1]]);
         if (!part.empty) objects.push(objectOf(`door-${o.id}`, `Door ${o.id}`, part, DOOR_MATERIAL));
+        const grip = door.side > 0 ? v[1] - 0.07 : v[0] + 0.07;
+        handles.box(f.o, f.d, [along0 - 0.045, along0 + thick + 0.045], [grip - 0.009, grip + 0.009], [level.z + 1.02, level.z + 1.04]);
+        for (const u of [along0 - 0.05, along0 + thick + 0.035]) handles.box(f.o, f.d, [u, u + 0.015], door.side > 0 ? [grip - 0.11, grip] : [grip, grip + 0.11], [level.z + 1.02, level.z + 1.04]);
+        for (const side of [-1, 1]) {
+          const y: [number, number] = side < 0 ? [-h - 0.012, -h] : [h, h + 0.012];
+          trim.box(f.o, f.d, [s0 - 0.06, s0], y, [level.z, z[1] + 0.06]); trim.box(f.o, f.d, [s1, s1 + 0.06], y, [level.z, z[1] + 0.06]); trim.box(f.o, f.d, [s0, s1], y, [z[1], z[1] + 0.06]);
+        }
       }
     }
+    if (!trim.empty) objects.push(objectOf(`frames-${w.id}`, `Frames in wall ${w.id}`, trim, TRIM_MATERIAL));
+    if (!handles.empty) objects.push(objectOf(`handles-${w.id}`, `Handles in wall ${w.id}`, handles, HANDLE_MATERIAL));
   }
-  // Furniture: one object a piece and look (its colour, fabric, dark parts...), each part a box in the piece's frame.
+  // Furniture: one object a piece and look (its colour, cloth, dark parts...).
+  const lamps: SceneObject[] = [];
   for (const p of home.furniture) {
     const level = levelZ.get(p.level);
     if (!level) continue;
-    const { d } = pieceFrame(p);
-    const byTone = new Map<Tone, MeshOut>();
-    for (const part of FURNITURE[p.kind].parts) {
-      const tone = part.tone ?? 'main';
-      const m = byTone.get(tone) ?? new MeshOut();
-      byTone.set(tone, m);
-      const { u, v } = partSpans(p, part);
-      m.box(p.at, d, u, v, [level.z + part.z[0] * p.h, level.z + part.z[1] * p.h]);
-    }
     const name = FURNITURE[p.kind].name;
-    for (const [tone, m] of byTone) {
-      if (m.empty) continue;
-      const material: Material = tone === 'glass' ? GLASS : { ...DEFAULT_MATERIAL, colour: toneColour(p, tone), rough: tone === 'white' ? 0.25 : tone === 'soft' ? 0.95 : 0.6 };
-      objects.push(objectOf(`piece-${p.id}${tone === 'main' ? '' : `-${tone}`}`, tone === 'main' ? name : `${name} (${tone})`, m, material));
+    for (const [stuff, m] of modelOf(p, level.z).parts) {
+      if (m.indices.length === 0) continue;
+      objects.push({ ...objectOf(`piece-${p.id}${stuff === 'main' ? '' : `-${stuff}`}`, stuff === 'main' ? name : `${name} (${stuff})`, m, stuffOf(p, stuff)), smooth: true });
     }
+    const lamp = LAMP[p.kind]?.(p.h);
+    if (lamp) lamps.push({ id: `lamp-${p.id}`, name: `${name} light`, kind: 'light', at: [p.at[0], p.at[1], Math.round((level.z + lamp.z) * 1000) / 1000], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'point', power: lamp.power, colour: '#ffc78a', size: 0.12 } });
   }
   // Light and a camera looking across the home from the south-west, above it.
   const pts = home.walls.flatMap((w) => [w.a, w.b]);
@@ -520,6 +580,8 @@ export function toScene(home: Home): SceneDoc {
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 4);
   // Looking down into the rooms as into a doll's house: from the south-west, high enough to see the floors.
   const eye: Vec3 = [mid[0] - span, mid[1] - span * 1.45, top + span * 2];
+  if (look.ground) { const m = new MeshOut(), r = 60; m.slab([[mid[0] - r, mid[1] - r], [mid[0] + r, mid[1] - r], [mid[0] + r, mid[1] + r], [mid[0] - r, mid[1] + r]], -FLOOR_DEPTH - 0.02, -FLOOR_DEPTH); objects.push(objectOf('ground', 'Ground', m, { ...DEFAULT_MATERIAL, colour: look.ground, rough: 0.95 })); }
+  objects.push(...lamps);
   objects.push({ id: 'sun', name: 'Sun', kind: 'light', at: [mid[0] + span, mid[1] - span, top + span], turn: [40, 0, 30], scale: [1, 1, 1], light: { type: 'sun', power: 3, colour: '#ffffff' } });
   objects.push({ id: 'camera', name: 'Camera', kind: 'camera', at: eye.map((v) => Math.round(v * 1000) / 1000) as Vec3, turn: lookTurn(eye, mid), scale: [1, 1, 1], camera: { lens: 35 } });
   return { version: 1, world: { colour: '#dfe3e8', strength: 1 }, objects, camera: 'camera' };

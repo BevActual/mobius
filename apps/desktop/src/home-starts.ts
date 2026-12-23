@@ -26,11 +26,11 @@ const round = (w: number, d: number): Line[] => [[[0, 0], [w, 0]], [[w, 0], [w, 
 const OAK = '#b98a5a', TILES = '#d9d6cf', CARPET = '#8c8f9a';
 
 export const HOME_STARTS: readonly HomeStart[] = [
-  { id: 'studio', name: 'Studio flat', home: home('Studio', [...round(6, 5), [[4, 5], [4, 3]], [[4, 3], [6, 3]]],
+  { id: 'studio', name: 'Studio apartment', home: home('Studio', [...round(6, 5), [[4, 5], [4, 3]], [[4, 3], [6, 3]]],
     [['door', 1, 5.2], ['door', 5, 1.4, 0.8, 1], ['window', 1, 1.6, 1.8], ['window', 4, 2.5, 1.5]],
     [['Living and sleeping', [2, 2.5], OAK], ['Bathroom', [5, 4], TILES]],
     [['double-bed', 1.6, 3.92], ['sofa', 1.6, 0.53, 'south'], ['rug', 1.6, 1.8], ['table', 3.6, 1.7, 'north', 1.2], ['counter', 4.95, 2.62, 'north', 1.9], ['shower', 5.45, 4.45], ['toilet', 4.75, 4.57], ['basin', 5.7, 3.45, 'east']]) },
-  { id: 'one-bed', name: 'One-bedroom flat', home: home('Flat', [...round(9, 6), [[5, 0], [5, 6]], [[5, 2.5], [9, 2.5]]],
+  { id: 'one-bed', name: 'One-bedroom apartment', home: home('Apartment', [...round(9, 6), [[5, 0], [5, 6]], [[5, 2.5], [9, 2.5]]],
     [['door', 1, 4.3], ['door', 5, 3.1, 0.8, 1], ['door', 5, 1.8, 0.8, 1], ['window', 3, 2, 1.8], ['window', 3, 6.5, 1.8], ['window', 4, 2.4, 1.6]],
     [['Living room', [2.5, 3], OAK], ['Bedroom', [7, 4.3], CARPET], ['Bathroom', [7, 1.2], TILES]],
     [['sofa', 0.53, 3.9, 'west'], ['rug', 2, 3.9, 'west'], ['tv-unit', 4.72, 4.7, 'east'], ['counter', 1.3, 0.38, 'south'], ['fridge', 2.85, 0.4, 'south'], ['table', 1.7, 1.9, 'north', 1.4], ['double-bed', 7.2, 4.92], ['wardrobe', 8.62, 3.3, 'east'], ['bath', 8.55, 1.25, 'east'], ['toilet', 6.3, 0.43, 'south'], ['basin', 7.2, 0.3, 'south']]) },

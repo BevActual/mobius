@@ -152,10 +152,10 @@ test('an app whose work was put there some other way opens on the newest, not on
 
 test('Rooms with nothing in it starts a furnished flat', async () => {
   await start('Rooms');
-  await expect(starts().getByRole('button')).toHaveText([/Studio flat$/, /One-bedroom flat$/, /Garden office$/]);
+  await expect(starts().getByRole('button')).toHaveText([/Studio apartment$/, /One-bedroom apartment$/, /Garden office$/]);
   await shot('rooms');
-  await starts().getByRole('button', { name: 'One-bedroom flat' }).click();
-  await expect.poll(() => fs.existsSync(workspace('rooms')) && fs.readdirSync(workspace('rooms'), { recursive: true }).join()).toContain('One-bedroom flat.json');
+  await starts().getByRole('button', { name: 'One-bedroom apartment' }).click();
+  await expect.poll(() => fs.existsSync(workspace('rooms')) && fs.readdirSync(workspace('rooms'), { recursive: true }).join()).toContain('One-bedroom apartment.json');
   await expect(starts()).toBeHidden();
   await shot('rooms-made');
 });

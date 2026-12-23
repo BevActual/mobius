@@ -340,6 +340,9 @@ export class SceneTracer {
   private films = new Map<string, Film>();
   private fence: WebGLSync | null = null;
   private sent = 0;
+  private shown = false;
+  /** How long showing the picture last kept the card, in ms: on a slow one, longer than drawing on. */
+  showing = 0;
   /** How much of the picture is drawn at once, as pixels; it settles where the card takes about `BUDGET`. */
   private piece = 96 * 96;
   eye: Eye = { eye: [0, -5, 2], right: [1, 0, 0], up: [0, 0, 1], look: [0, 1, 0], slope: 0.4, open: 0, focus: 5, exposure: 1 };
@@ -481,6 +484,8 @@ export class SceneTracer {
     gl.deleteSync(this.fence);
     this.fence = null;
     const took = performance.now() - this.sent;
+    // With a showing in between, the time says what that costs, not the tile.
+    if (this.shown) { this.shown = false; this.showing = took; return true; }
     this.piece = Math.round(Math.min(4e6, Math.max(32 * 32, this.piece * Math.min(2, Math.max(0.25, BUDGET / Math.max(1, took))))));
     return true;
   }
@@ -545,6 +550,7 @@ export class SceneTracer {
     if (fine) { gl.activeTexture(gl.TEXTURE1); this.quality(gl.LINEAR); }
     gl.uniform1f(show.u('n'), f.turns); gl.uniform1f(show.u('exposure'), this.eye.exposure); gl.uniform2f(show.u('size'), W, H);
     draw(null, W, H);
+    this.shown = this.fence !== null;
   }
 
   dispose() {

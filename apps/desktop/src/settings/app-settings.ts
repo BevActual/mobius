@@ -18,6 +18,7 @@ import { EXPORT_DEFAULTS, EXPORT_FORMATS as PHOTO_FORMATS, EXPORT_SIZES, readExp
 import { PAPERS as PHOTO_PAPERS, readPrintSettings } from '../photo-print';
 import { EXPORT_FORMAT as MUSIC_FORMAT, EXPORT_FORMATS as MUSIC_FORMATS } from '../studio-export';
 import { PRINTERS } from '../cad-format';
+import { usualUnits } from '../rooms-format';
 import type { SectionId } from './manifest';
 
 interface OptionBase {
@@ -212,7 +213,7 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
   },
   rooms: {
     options: [
-      pick('mobius.rooms.units', [{ id: 'metric', label: 'Meters' }, { id: 'imperial', label: 'Feet and inches' }], 'metric', 'units', { label: 'Lengths in', description: 'How wall lengths, sizes and floor areas are shown. Homes are kept in meters either way.', keywords: ['units', 'imperial', 'metric', 'feet', 'inches', 'metres', 'meters'] }),
+      pick('mobius.rooms.units', [{ id: 'metric', label: 'Meters' }, { id: 'imperial', label: 'Feet and inches' }], usualUnits(), 'units', { label: 'Lengths in', description: 'How wall lengths, sizes and floor areas are shown. Homes are kept in meters either way.', keywords: ['units', 'imperial', 'metric', 'feet', 'inches', 'metres', 'meters'] }),
     ],
   },
   contacts: { links: [{ section: 'contacts', label: 'Contacts accounts' }], options: [] },

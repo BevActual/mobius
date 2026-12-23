@@ -69,6 +69,7 @@ async function start(): Promise<void> {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().evaluate(() => localStorage.setItem('mobius.rooms.units', 'metric'));
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Rooms');
   await shell().keyboard.press('Enter');
@@ -209,6 +210,33 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   // In 3D the pieces are built.
   await shell().getByRole('radio', { name: '3D', exact: true }).click();
   await shot('rooms-furniture-3d.png');
+});
+
+test('the home in 3D at a time of day, with walls cut away and in the Rendered look', async () => {
+  await start();
+  await shell().getByRole('radio', { name: '3D', exact: true }).click();
+  const hour = shell().getByRole('slider', { name: 'Time of day' });
+  await expect(hour).toBeVisible();
+  await hour.focus();
+  await shell().keyboard.press('End');
+  await expect(view()).toContainText('9:00 PM');
+  await shell().keyboard.press('Home');
+  await expect(view()).toContainText('6:00 AM');
+
+  const rendered = shell().getByRole('button', { name: 'Rendered', exact: true }), inside = shell().getByRole('button', { name: 'See inside', exact: true });
+  await expect(inside).toHaveAttribute('aria-pressed', 'true');
+  await expect(rendered).toHaveAttribute('aria-pressed', 'true');
+  await expect(view().locator('.scene-rendered')).toBeAttached();
+  await rendered.click();
+  await expect(view().locator('.scene-rendered')).toHaveCount(0);
+  await inside.click();
+  await expect(inside).toHaveAttribute('aria-pressed', 'false');
+  // Kept for the next time 3D is opened.
+  await shell().getByRole('radio', { name: 'Plan', exact: true }).click();
+  await expect(hour).toHaveCount(0);
+  await shell().getByRole('radio', { name: '3D', exact: true }).click();
+  await expect(view()).toContainText('6:00 AM');
+  await expect(rendered).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('lengths and areas show in feet and inches when asked, while the file keeps meters', async () => {
