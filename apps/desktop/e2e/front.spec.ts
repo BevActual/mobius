@@ -15,8 +15,8 @@ function type(keys: string): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
 }
 
-/** Presses the left button at a point of the screen, in pixels, with the computer's own mouse. */
-function press(at: { x: number; y: number }): void {
+/** Presses the left button at a point of the screen, in pixels, with the computer's own mouse; `right` drags it that far first. */
+function press(at: { x: number; y: number }, right = 0): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
 Add-Type -TypeDefinition @'
 using System;using System.Threading;using System.Runtime.InteropServices;
@@ -24,10 +24,12 @@ public static class Mouse{
  [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
  [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")]static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);
- public static void Press(int x,int y){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);}
+ public static void Press(int x,int y,int right){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);
+  if(right!=0){Thread.Sleep(140);for(int i=1;i<=20;i++){SetCursorPos(x+right*i/20,y);mouse_event(1,0,0,0,UIntPtr.Zero);Thread.Sleep(20);}Thread.Sleep(100);}
+  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);}
 }
 '@
-[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)})`]);
+[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)})`]);
 }
 
 /** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. */
@@ -181,6 +183,79 @@ test('a web page you were typing in has the keyboard again when you come back to
     press(row);
     type('four');
     await expect.poll(typed).toBe('one two three and four');
+  } finally {
+    other.close();
+    await mobius.close();
+    await fixture.close();
+  }
+});
+
+test('the empty places of the bar move the window, also while you are typing in a web page', async () => {
+  test.setTimeout(180_000);
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const { shell } = mobius;
+  const other = anotherProgram();
+  const front = async () => (await windowsOnScreen(mobius.app)).main!.front;
+  try {
+    await shell.evaluate((url) => window.mobius.browser.open(url), fixture.origin + '/');
+    await expect.poll(() => shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)?.loading)).toBe(false);
+    const tab = await shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)!.id);
+    await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
+    const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
+    const { bounds } = await expectVisibleView(mobius.app);
+    await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+    await expect.poll(front).toBe(true);
+
+    const at = () => shell.evaluate(() => ({ x: window.screenX, y: window.screenY, scale: window.devicePixelRatio }));
+    const onScreen = async (x: number, y: number) => { const w = await at(); return { x: (w.x + x) * w.scale, y: (w.y + y) * w.scale }; };
+    const intoPage = async () => press(await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+    // One place in each part of the bar that is empty at the height of its middle, where people take hold of it.
+    const places = await shell.evaluate(() => {
+      const bar = document.querySelector('.one-bar')!.getBoundingClientRect(), y = Math.round(bar.top + bar.height / 2);
+      const found = new Map<string, { x: number; y: number; wide: number }>();
+      let part = '', from = 0;
+      for (let x = 190; x < window.innerWidth; x++) {
+        const el = document.elementFromPoint(x, y), now = el?.hasAttribute('data-tauri-drag-region') ? el.className : '';
+        if (now === part) continue;
+        if (part && x - from > (found.get(part)?.wide ?? 5)) found.set(part, { x: Math.round((from + x) / 2), y, wide: x - from });
+        part = now; from = x;
+      }
+      return [...found].map(([name, p]) => ({ name, x: p.x, y: p.y }));
+    });
+    expect(places.length).toBeGreaterThan(1);
+
+    const moved: string[] = [], wanted: string[] = [];
+    let way = 1, words = '';
+    const drag = async (name: string, p: { x: number; y: number }) => {
+      const before = await at();
+      press(await onScreen(p.x, p.y), 80 * way * before.scale);
+      // Windows moves it while the button is down, so it is where it will be.
+      const by = Math.round((await at()).x - before.x);
+      console.log(`[bar] ${name} at ${p.x}: moved ${by} of ${80 * way}`);
+      if (Math.abs(by - 80 * way) < 12) moved.push(name);
+      wanted.push(name);
+      way = -way;
+    };
+    for (const p of places) {
+      await drag(`${p.name}, nothing typed in`, p);
+      await intoPage();
+      type('a ');
+      words += 'a ';
+      await expect.poll(typed).toBe(words);
+      await drag(`${p.name}, typing in the page`, p);
+      type('b ');
+      words += 'b ';
+      await expect.poll(typed).toBe(words);
+      press(other.at);
+      await expect.poll(front, { timeout: 15_000 }).toBe(false);
+      await drag(`${p.name}, from another program`, p);
+      await expect.poll(front).toBe(true);
+      type('c ');
+      words += 'c ';
+      await expect.poll(typed).toBe(words);
+    }
+    expect(moved).toEqual(wanted);
   } finally {
     other.close();
     await mobius.close();
