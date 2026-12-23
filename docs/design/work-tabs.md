@@ -53,13 +53,15 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 - **Right-click** a tab: Close, Pin, Close Other Tabs, Close Tabs to the Right, Move to the Start, Move to the End,
   Reopen Closed Tab.
 - **Pinned** tabs sit at the start of the row as icons, have no ×, and stay when the others are closed.
+- **Only looked at.** An app for documents (Docs, Sheets, Design, CAD…) that was opened and left with nothing open in it
+  loses its tab, unless it is pinned or in a space (`withoutLookedAt`).
 - **A full row.** Tabs narrow, then show only their icons; the one showing keeps its name. None is pushed off the row.
 - **Mobius.** The tab of a document Mobius changed wears its dashed edge and a dot until Keep or Discard: moving
   while it works there, still when the changes wait. Other tabs of that app are not marked. When Mobius is in an app
   and no tab is known to be the document (Mail, Calendar), that app's tabs carry the dot alone
   (`marksOf` in `work-tabs.ts`).
 - **Kept.** The tabs, their order and their pins are there the next time Mobius opens (`localStorage`,
-  `mobius.work.tabs`), at most 24. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
+  `mobius.work.tabs`). None goes by itself to make room. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
 
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `window/useWorkTabs.tsx` (`workRef`).
