@@ -45,7 +45,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'cad', name: 'CAD', available: true, group: 'Studio', also: 'Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh' },
   { id: 'rooms', name: 'Rooms', available: true, group: 'Studio', also: 'Home House Flat Apartment Floor plan Plan Interior Rooms Walls Doors Windows Architecture SketchUp Planner 5D Sweet Home 3D' },
   { id: 'code', name: 'Code', available: true, group: 'Studio' },
-  { id: 'notebook', name: 'Notebook', available: true, group: 'Studio', also: 'Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab' },
+  { id: 'notebook', name: 'Notebook', available: true, group: 'Studio', modeOf: 'code', also: 'Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab' },
   { id: 'terminal', name: 'Terminal', available: true, group: 'Studio', modeOf: 'code', also: 'Shell Command line Console' },
 ];
 

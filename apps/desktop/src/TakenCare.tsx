@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isNotesFailure, type CalendarEvent, type MailContent } from '@mobius/shared';
+import { assignToMobius, takeCareAssignment } from './assign';
+import { calendarColor, clock, eventsOn, isoDay, localDate } from './calendar-view';
+import { formatWith } from './dates';
+import { jobFor, madeIn, setJob, targetOf, TAKEN_EVENT, taskId, type Made } from './goes-with';
+import { taskLine, useTaskNow, WithRow } from './GoesWith';
+import { DaySlice } from './DaySlice';
+import { MobiusMark } from './MobiusMark';
+import type { HubTarget } from './search-hub';
+import { progressText, STARTING, useTaskProgress } from './task-progress';
+import { Button } from './ui';
+import './goes-with.css';
+
+const ORDER = { event: 0, task: 1, doc: 2, note: 3 } as const;
+type Open = (target: HubTarget) => void;
+type MadeEvent = Extract<Made, { kind: 'event' }>;
+
+/** Which chat is at work on this email, or was last. */
+function useJob(item: string): string | null {
+  const [job, setJobNow] = useState(() => jobFor(item));
+  useEffect(() => {
+    const read = () => setJobNow(jobFor(item));
+    read();
+    window.addEventListener(TAKEN_EVENT, read);
+    return () => window.removeEventListener(TAKEN_EVENT, read);
+  }, [item]);
+  return job;
+}
+
+function EventCard({ made, n, onOpen }: { made: MadeEvent; n: number; onOpen: Open }) {
+  const day = made.start.slice(0, 10);
+  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  const [calendars, setCalendars] = useState<string[]>([]);
+  useEffect(() => {
+    const api = window.mobius.calendar;
+    if (!api) return undefined;
+    let live = true;
+    const read = () => void Promise.all([api.events(day, day), api.sources()]).then(([list, from]) => {
+      if (!live) return;
+      setEvents(isNotesFailure(list) ? [] : eventsOn(list, localDate(day)));
+      if (!isNotesFailure(from)) setCalendars(from.map((c) => c.name));
+    }).catch(() => undefined);
+    read();
+    const off = api.onChanged(read);
+    return () => { live = false; off(); };
+  }, [day]);
+  const now = events?.find((e) => e.id === made.id);
+  // Taken out or moved to another day since: nothing to show here.
+  if (events && !now && !made.suggested) return null;
+  const shown = now ?? { id: made.id || 'new', calendar: made.calendar, title: made.title, start: made.start, end: made.start, allDay: !made.start.includes('T'), location: '', notes: '', repeats: false };
+  const date = formatWith(localDate(day), { weekday: 'long', month: 'short', day: 'numeric' });
+  const when = shown.allDay ? date : `${date}, ${clock(shown.start)}${shown.end > shown.start ? ` to ${clock(shown.end)}` : ''}`;
+  return (
+    <div className="taken-care-card" data-event style={{ ['--n' as string]: n }}>
+      <WithRow app="calendar" title={shown.title} line={made.suggested ? `Suggested: ${when}` : when} onOpen={() => onOpen({ app: 'calendar', date: day, ...(now ? { event: now.id } : {}) })} />
+      {now && !now.allDay && <DaySlice day={localDate(isoDay(localDate(day)))} others={events!.filter((e) => e.id !== now.id)} mine={now} color={(e) => calendarColor(calendars, e.calendar)} />}
+    </div>
+  );
+}
+
+function TaskCard({ made, n, onOpen }: { made: Extract<Made, { kind: 'task' }>; n: number; onOpen: Open }) {
+  const id = taskId(made.list, made.text);
+  const task = useTaskNow(id);
+  if (task === null) return null;
+  return <div className="taken-care-card" style={{ ['--n' as string]: n }}><WithRow app="tasks" title={made.text} line={taskLine(id, task)} done={task?.done === true} onOpen={() => onOpen(targetOf({ kind: 'task', id, title: made.text })!)} /></div>;
+}
+
+/**
+ * Take care of this, under an email: Mobius makes the event, the tasks and the document it asks for, in the background,
+ * and each stands here as it is made. Nothing is sent, and Undo takes all of it back.
+ */
+export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: Open }) {
+  const item = `mail:${content.id}`;
+  const job = useJob(item);
+  const progress = useTaskProgress(job ? [job] : [])[job ?? ''];
+  /** Null until it has been read. */
+  const [busy, setBusy] = useState<boolean | null>(null);
+  // A job started while this email is open: at work from the tap, before the core lists its chat.
+  const first = useRef(job);
+  const started = job !== first.current;
+  const [failed, setFailed] = useState(false);
+  const [made, setMade] = useState<Made[]>([]);
+  const [undoing, setUndoing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = useCallback(async () => {
+    if (!job) { setMade([]); setBusy(null); setFailed(false); return; }
+    const [list, history] = await Promise.all([window.mobius.agent.conversations().catch(() => []), window.mobius.agent.history(job).catch(() => [])]);
+    const chat = list.find((c) => c.id === job);
+    if (jobFor(item) !== job) return;
+    setBusy(chat?.activity === 'working' || chat?.activity === 'needs_you' || (started && chat?.activity !== 'failed' && !history.some((m) => m.role === 'assistant')));
+    setFailed(chat?.activity === 'failed');
+    // The event leads, then what is to do for it, then what to read.
+    setMade(madeIn(history).sort((a, b) => ORDER[a.kind] - ORDER[b.kind]));
+  }, [item, job, started]);
+  useEffect(() => { setProblem(null); void read(); }, [read]);
+  // Each step as it lands, so the cards come one by one.
+  useEffect(() => {
+    if (!job) return undefined;
+    return window.mobius.agent.onNotification((n) => {
+      if (n.method === 'agent.event' && n.params.conversation === job && ['tool_result', 'done', 'failed', 'cancelled'].includes(n.params.event.kind)) void read();
+    });
+  }, [job, read]);
+  if (!job) {
+    return content.id.split('/')[1] === 'sent' ? null : (
+      <div className="taken-care"><div className="taken-care-foot"><Button icon={<MobiusMark size={14} />} title="Mobius adds what this email asks for to your calendar, tasks and docs. Nothing is sent." onClick={() => assignToMobius(takeCareAssignment(content))}>Take care of this</Button></div></div>
+    );
+  }
+  if (busy === null && !started) return null;
+  const working = busy !== false;
+  const undo = async () => {
+    setUndoing(true);
+    setProblem(null);
+    const got = await window.mobius.changes.undo(job).catch(() => ({ ok: false as const, error: 'That could not be put back.' }));
+    setUndoing(false);
+    if (got.ok) setJob(item, null); else setProblem(got.error);
+  };
+  const said = working ? progressText(progress ?? { ...STARTING, label: 'Working on it' }) : failed ? 'This did not finish.' : made.length === 0 ? 'Nothing to add from this email.' : 'Done from this email. Nothing was sent.';
+  return (
+    <section className="taken-care" aria-label="What Mobius made from this email">
+      {made.length > 0 && (
+        <div className="taken-care-cards">
+          {made.map((m, n) => m.kind === 'event' ? <EventCard key={`event ${m.id}${m.start}`} made={m} n={n} onOpen={onOpen} />
+            : m.kind === 'task' ? <TaskCard key={`task ${m.list}/${m.text}`} made={m} n={n} onOpen={onOpen} />
+              : <div key={m.path} className="taken-care-card" style={{ ['--n' as string]: n }}><WithRow app={m.kind === 'doc' ? 'docs' : 'notes'} title={m.title} line={m.kind === 'doc' ? 'Document' : 'Note'} onOpen={() => onOpen(targetOf({ kind: m.kind, id: m.path, title: m.title })!)} /></div>)}
+        </div>
+      )}
+      <div className="taken-care-foot">
+        {working && <MobiusMark size={14} turning />}
+        {problem ? <span role="alert">{problem}</span> : <span role="status">{said}</span>}
+        {(working || failed || made.length === 0) && <Button onClick={() => onOpen({ app: 'agent', conversation: job })}>Open Chat</Button>}
+        {!working && made.length > 0 && <Button disabled={undoing} onClick={() => void undo()}>{made.length > 1 ? 'Undo All' : 'Undo'}</Button>}
+        {!working && failed && <Button onClick={() => assignToMobius(takeCareAssignment(content))}>Try Again</Button>}
+      </div>
+    </section>
+  );
+}

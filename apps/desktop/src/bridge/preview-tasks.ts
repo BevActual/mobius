@@ -21,6 +21,7 @@ function sample(): Record<string, Row[]> {
   const sled = row('Book the sled for Friday', day(2), { flagged: true, notes: 'Dana has the yard code. Ask for the long trailer.' });
   const p2 = [
     row('Confirm the build week with everyone', day(0), { done: true }),
+    row('Send Sam the load figures', day(1)),
     row('Hold 8 packs at Veltro', day(1)),
     sled,
     row('Check the trailer straps', null, { under: sled }),

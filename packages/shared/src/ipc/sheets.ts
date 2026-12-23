@@ -86,6 +86,8 @@ export interface SheetsBridge {
     years(path: string): Promise<{ year: string; text: string }[] | NotesFailure>;
     /** Writes one year's CSV, taking the place of what was there. */
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
+    /** The words on a receipt (a PDF or a picture), line by line, read on this computer; nothing is kept. */
+    readReceipt?(name: string, base64: string): Promise<{ lines: string[] } | NotesFailure>;
   };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;

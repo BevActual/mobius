@@ -17,6 +17,8 @@ export interface Assignment {
   /** The app the item lives in, so Mobius starts there and the run is shown as that app's. */
   app: string;
   context?: ContextItem[];
+  /** Its progress is shown where it was asked for, so no toast says it was handed over. */
+  quiet?: boolean;
   /** Which item this is (a task's list and text, a message id, a page's path), so assigning the same one again while
    * it is being worked on says so, and two items that share a name do not. Falls back to the title. */
   item?: string;
@@ -100,6 +102,17 @@ export function projectAssignment(p: { name: string; list?: string; target?: str
     'Take the next steps you can in my apps, leaving ticks and anything that sends or deletes to me, then tell me in a few lines what you did and what is left for me.',
   ];
   return { ask: `${title}\n\n${lines.join(' ')}`, title, app: 'tasks', item: `projects:${p.name}` };
+}
+
+/** Take care of this, under an open email: the event, the tasks and the document it asks for, tied together (TakenCare.tsx). */
+export function takeCareAssignment(m: { id: string; subject: string; from: { name?: string | null; email: string } }): Assignment {
+  const base = mailAssignment(m);
+  const subject = m.subject.trim() || '(no subject)';
+  return {
+    ...base,
+    quiet: true,
+    ask: `${base.title}\n\nTake care of this email in Mail: ${quote(subject)} from ${m.from.name ? `${m.from.name} <${m.from.email}>` : m.from.email}. Read it with mail.read (id ${m.id}). Then make only what it asks of me, in this order: a document in docs/ if it asks for something written, started from the email and what I already have on it; every to-do in one tasks.add call, with due dates; and last, if it names a time to meet that clashes with nothing in calendar.list, the event with calendar.add. If the time clashes, use calendar.suggest for the nearest free one instead. On the event, set "with" to this email (kind mail, id ${m.id}, title ${quote(subject)}) and to each document and task you made. Skip what it does not ask for. Send nothing. Then say in one or two lines what you made.`,
+  };
 }
 
 /** A message: read it and prepare what it needs (a draft reply, a task, an event), sending nothing. */

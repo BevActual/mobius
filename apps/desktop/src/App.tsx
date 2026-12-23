@@ -40,6 +40,7 @@ import { Confirm } from './ui/Dialog';
 import { quitWords } from './quit-ask';
 import { PanelsListed, ShellPanelsContext } from './ui/PanelLayout';
 import { meetingKey } from './meeting-start';
+import { Peek } from './Peek';
 import { reminderSaid } from './task-reminders';
 import { DiscardWhy } from './DiscardWhy';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
@@ -119,14 +120,14 @@ export function App() {
     setAgentView, setSideMode, setAgentRun, bringing, toggleMobius, layout, inSlides, inCanvas, boards, inChanges,
     threadIn, split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
     setSettingHit, settingsSlot, setSettingsTitle, focused, panes, setFocused, choosePane, swapPanes, closePane,
-    shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, settingsChanged, setSettingsChanged, askHere,
-    closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting, setStarting, recordMeeting,
-    rightDock, resizer, learnOpen, closeLearn, openSettingHit, rightFromEdge, setPeeked, sheetOpen, setSheetOpen,
-    hubOpen, closeHub, setExtPlace, ownApps, hubStatus, createActions, commentDoc, commentThreads, commentFocus,
-    closeLauncher, launcherAgain, newTab, launch, waiting, launcherHome, launcherWidgetRows, launcherTasks,
-    onStartTask, taskInCode, launcherAbout, showPage, clipboardHistory, systemSearch, findTool, launcherScope,
-    launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk, workingTitles, setQuitAsk, spaceSheet,
-    makeSpace,
+    shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, composeTo, setMeetWith, settingsChanged,
+    setSettingsChanged, askHere, closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting,
+    setStarting, recordMeeting, rightDock, resizer, learnOpen, closeLearn, openSettingHit, rightFromEdge, setPeeked,
+    sheetOpen, setSheetOpen, hubOpen, closeHub, setExtPlace, ownApps, hubStatus, createActions, commentDoc,
+    commentThreads, commentFocus, closeLauncher, launcherAgain, newTab, launch, waiting, launcherHome,
+    launcherWidgetRows, launcherTasks, onStartTask, taskInCode, launcherAbout, showPage, clipboardHistory,
+    systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk,
+    workingTitles, setQuitAsk, spaceSheet, makeSpace,
   } = w;
   // The agent's panel: beside the page, or in the sidebar.
   const chatPanel = (pinned: React.ReactNode) => (
@@ -427,6 +428,7 @@ export function App() {
               : [pane];
           })}
           {toast && <div className="toast" role="status">{toast}</div>}
+          <Peek onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}
             {...(!askHere.picked.cells && askHere.range && askHere.back instanceof HTMLElement && askHere.back.isContentEditable ? { onReplace: (text: string) => closeAskHere(text) } : {})}

@@ -126,7 +126,7 @@ export function useAsking(w: WithSidePanels) {
     void conversation.assign(a.ask, a.context ?? [], a.app, a.bot ? { bot: a.bot.id } : {}).then((result) => {
       if ('error' in result) { setToast(`${who} could not take it: ${result.error}`); return; }
       handoffs.start(result.id, a.title, undefined, undefined, key);
-      setToast(`Assigned to ${who}. It will be on Home when done.`);
+      if (!a.quiet) setToast(`Assigned to ${who}. It will be on Home when done.`);
     });
   };
   // An agent that started on its own (mail came from someone it looks out for): its run lands in the Inbox like any

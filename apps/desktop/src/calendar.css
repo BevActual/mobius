@@ -479,3 +479,6 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .cal-over .ui-views { border-radius: 14px; }
 .cal-over .cal-quick input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .app[data-one] .stage .calendar-page { padding-top: var(--bar-h); }
+/* An event opened to read: a little more room round it than the form has. */
+.cal-pop-layer > .cal-editor[data-pop][data-reading] { width: min(372px, calc(100vw - 24px)); outline: none; }
+.cal-editor[data-reading] .cal-invitees { display: none; }

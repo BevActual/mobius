@@ -16,6 +16,7 @@ export function usePanes(w: WithAppData) {
     agentRun, setAgentRun,
   } = w;
   const [eventToken, setEventToken] = useState(0);
+  const [meetWith, setMeetWith] = useState({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
   const [showEvent, setShowEvent] = useState<{ id: string; date: string; n: number } | null>(null);
   // A saved shortcut on a key Mobius keeps for itself (Little Mobius was Ctrl+Shift+M) goes back to its usual keys.
@@ -203,15 +204,15 @@ export function usePanes(w: WithAppData) {
     return true;
   }, []);
   return {
-    eventToken, setEventToken, showEvent, setShowEvent, bindings, settingsOpen, setSettingsOpen, settingsSlot,
-    setSettingsSlot, settingsTitle, setSettingsTitle, narrow, panes, setPanes, focused, setFocused, app, split, other,
-    panesNow, splitByMobius, following, setApp, share, setShare, miniOpen, liveOn, setLiveOn, splitDrag, setSplitDrag,
-    openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser, inAgent,
-    inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides, inSheets,
-    inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inNotebook,
-    inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal, inFiles, inPhoto,
-    inPaint, inStudio, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar, shows, changed,
-    setChanged, here, showBeside,
+    eventToken, setEventToken, meetWith, setMeetWith, showEvent, setShowEvent, bindings, settingsOpen, setSettingsOpen,
+    settingsSlot, setSettingsSlot, settingsTitle, setSettingsTitle, narrow, panes, setPanes, focused, setFocused, app,
+    split, other, panesNow, splitByMobius, following, setApp, share, setShare, miniOpen, liveOn, setLiveOn, splitDrag,
+    setSplitDrag, openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser,
+    inAgent, inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides,
+    inSheets, inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms,
+    inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
+    inFiles, inPhoto, inPaint, inStudio, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
+    shows, changed, setChanged, here, showBeside,
   };
 }
 
