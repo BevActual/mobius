@@ -327,11 +327,11 @@ fn keep_out_of_the_way(app: &AppHandle) {
                 own_area(Some(&window));
             }
             if away && shown {
-                let _ = window.hide();
+                crate::front::hide(&window);
                 own_area(None);
             } else if !away && !shown {
                 place(&app, &window, shape_of(&last()));
-                let _ = window.show();
+                crate::front::show_behind(&window);
                 own_area(Some(&window));
             }
         }
@@ -351,7 +351,7 @@ pub fn hide(app: &AppHandle) {
     let _ = app.emit_to(crate::CARD, "mobius:live-bar", Value::Null);
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_window(LABEL) {
-        let _ = window.hide();
+        crate::front::hide(&window);
         // Unloaded a while after it's put away, unless shown again by then; `show` builds it anew.
         let app = app.clone();
         std::thread::spawn(move || {
@@ -395,7 +395,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             let state = last();
             if !window.is_visible().unwrap_or(false) && !out_of_the_way(app, &state) {
                 place(app, &window, shape_of(&state));
-                let _ = window.show();
+                crate::front::show_behind(&window);
                 own_area(Some(&window));
             }
             Ok(Value::Null)
@@ -419,7 +419,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 let shown = window.is_visible().unwrap_or(false);
                 if WANTED.load(Ordering::SeqCst) && !shown && !out_of_the_way(app, &state) {
                     place(app, &window, shape);
-                    let _ = window.show();
+                    crate::front::show_behind(&window);
                 }
                 own_area(window.is_visible().unwrap_or(false).then_some(&window));
             }
@@ -446,7 +446,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
         // The keyboard's way to the bar: its card, in front with the keyboard in it.
         "card" => {
             if let Some(window) = app.get_window(LABEL) {
-                let _ = window.hide();
+                crate::front::hide(&window);
             }
             own_area(None);
             crate::open_card(app, true)
@@ -459,7 +459,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             // The card: the bar steps aside for it (still wanted), and nothing is sent to the main window.
             if action == "card" {
                 if let Some(window) = app.get_window(LABEL) {
-                    let _ = window.hide();
+                    crate::front::hide(&window);
                 }
                 own_area(None);
                 return crate::open_card(app, false);
