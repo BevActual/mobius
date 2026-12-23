@@ -159,6 +159,20 @@ test('Ask answers in its box, and a change shows in the page to keep or discard'
   await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain('We are leaving the office together.');
 });
 
+test('a document Mobius made opens without taking the keyboard from the message being written', async () => {
+  await start([callsTool('files-write', { path: 'docs/Documents/Packing list.md', content: '# Packing list\n\nWarm socks.\n' }), says(['Made it.'])], true);
+  await shell().keyboard.press('Control+Shift+M');
+  const message = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await message.fill('Make a packing list');
+  await message.press('Enter');
+  await message.focus();
+  await expect(page()).toContainText('Warm socks.', { timeout: 20_000 });
+  await shell().waitForTimeout(500);
+  await shell().keyboard.type('And gloves');
+  await expect(message).toHaveText('And gloves');
+  await expect(page()).not.toContainText('And gloves');
+});
+
 test('when Mobius needs a yes, Ask says so and shows where to give it', async () => {
   await start([
     callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: 'Plan on the 13th', new: 'Plan on the 14th' }),
