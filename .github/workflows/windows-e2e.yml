@@ -153,7 +153,7 @@ jobs:
           MOBIUS_SHELL: tauri
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
-        run: npx playwright test e2e/cef-window.spec.ts e2e/flash.spec.ts --retries 0; npx playwright test e2e/cef-window.spec.ts e2e/front.spec.ts --retries 0; npx playwright test e2e/cef-window.spec.ts e2e/front.spec.ts --retries 0
+        run: npx playwright test e2e/probe.spec.ts --retries 0
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY

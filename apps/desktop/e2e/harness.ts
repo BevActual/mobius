@@ -231,7 +231,7 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
 const tauriParts = new WeakMap<AppHandle, { browser: Awaited<ReturnType<typeof chromium.connectOverCDP>>; shell: Page; chromiumPort?: number }>();
 
 /** The browser's pages in the Tauri shell, matched to tab ids by address. */
-async function tauriPages(app: AppHandle): Promise<Array<{ id: string; active: boolean; page: Page }>> {
+export async function tauriPages(app: AppHandle): Promise<Array<{ id: string; active: boolean; page: Page }>> {
   const parts = tauriParts.get(app)!;
   const state = (await parts.shell.evaluate(() => (window as unknown as { mobius: { browser: { getState(): Promise<{ tabs: Array<{ id: string; url: string; active: boolean }> }> } } }).mobius.browser.getState())) as { tabs: Array<{ id: string; url: string; active: boolean }> };
   const pages = parts.browser.contexts().flatMap((c) => c.pages()).filter((page) => !page.url().includes('tauri.localhost') && !page.url().startsWith('devtools'));

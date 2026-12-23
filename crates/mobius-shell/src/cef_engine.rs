@@ -749,7 +749,7 @@ mod chromium {
                         if let Some(muted) = state.muted.take() {
                             host.set_audio_muted(i32::from(muted));
                         }
-                        interface::tell_scheme(&self.shared, &host, state.dark);
+                        if std::env::var("MOBIUS_NO_TELL").is_err() { interface::tell_scheme(&self.shared, &host, state.dark); }
                         host.send_dev_tools_message(Some(interface::white_behind().as_bytes()));
                     }
                 }
@@ -1237,8 +1237,8 @@ mod chromium {
         let again = shared.clone();
         again.ui(move || {
             let mut client = TabClient::new(shared.clone(), tab);
-            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_child(sys::HWND(shared.window as *mut _), &Rect { x: 0, y: 0, width: 1, height: 1 });
-            let info = WindowInfo { style: info.style & !windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE.0, ..info };
+            let info = WindowInfo { runtime_style: if std::env::var("MOBIUS_ALLOY").is_ok() { RuntimeStyle::ALLOY } else { RuntimeStyle::CHROME }, ..Default::default() }.set_as_child(sys::HWND(shared.window as *mut _), &Rect { x: 0, y: 0, width: 1, height: 1 });
+            let info = if std::env::var("MOBIUS_VISIBLE").is_ok() { info } else { WindowInfo { style: info.style & !windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE.0, ..info } };
             let mut context = if private { private_context(&shared) } else { None };
             if private && context.is_none() {
                 // Never an ordinary page for a private tab: it stays empty rather than keep what it visits.
