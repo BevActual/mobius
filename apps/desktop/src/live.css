@@ -22,9 +22,11 @@
     --live-light: 0.7;
   }
 }
-.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: max-content; max-width: min(600px, calc(100vw - 32px)); min-height: 52px; padding: 7px 8px; border-radius: 26px; background: var(--live-glass); -webkit-backdrop-filter: var(--live-blur); backdrop-filter: var(--live-blur); color: var(--ink); box-shadow: var(--live-edge), var(--live-lift); animation: live-bar-in var(--dur-med) var(--ease); }
-.live-bar > :not(.live-light) { position: relative; }
-@keyframes live-bar-in { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%); } }
+.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: max-content; max-width: min(600px, calc(100vw - 32px)); min-height: 52px; padding: 7px 8px; border-radius: 26px; color: var(--ink); }
+.live-bar > :not(.live-glass) { position: relative; }
+/* The glass is a layer of its own under what the bar says, so it can change shape without squeezing the words
+   (live-flow.ts). */
+.live-glass { position: absolute; inset: 0; border-radius: inherit; background: var(--live-glass); -webkit-backdrop-filter: var(--live-blur); backdrop-filter: var(--live-blur); box-shadow: var(--live-edge), var(--live-lift); }
 
 /* Mobius's light, caught in the edge of the glass and never behind the words: it starts at the mark and reaches as far as
    you are loud, or as far as the work is (lightReach). None at rest, so color still means that something is happening. */
@@ -61,7 +63,8 @@
 
 /* Asking for an OK: a card. What it wants, what it will send, then two answers of the same size. */
 .live-bar[data-asking] { flex-direction: column; align-items: stretch; gap: 14px; width: min(420px, calc(100vw - 32px)); padding: 16px; border-radius: 28px; --live-glass: color-mix(in srgb, var(--raised) 78%, transparent); }
-.live-ask-head { display: flex; align-items: flex-start; gap: 8px; }
+.live-bar[data-asking] > .live-bar-mark { position: absolute; left: 14px; top: 14px; }
+.live-ask-head { display: flex; align-items: flex-start; gap: 8px; padding-left: 42px; }
 .live-ask-text { flex: 1 1 auto; min-width: 0; padding: 4px 4px 0; }
 .live-ask-what { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: var(--fw-semibold, 600); line-height: 1.3; }
 .live-ask-note { margin: 3px 0 0; color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--fs-sm); line-height: 1.35; }
@@ -89,7 +92,8 @@
 /* Over other programs, in a window of its own as big as the bar (LiveWindow.tsx). Nothing behind that window can be seen
    through it, so there it is solid, with the same shape and light; the shell rounds the window itself. */
 .live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
-.live-window .live-bar { position: relative; left: auto; bottom: auto; transform: none; max-width: 600px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; animation: none; }
+.live-window .live-bar { position: relative; left: auto; bottom: auto; transform: none; max-width: 600px; }
+:is(.live-window, .mini-live) .live-glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .live-window .live-bar[data-asking] { width: 420px; }
 /* At rest: the mark alone, a round button at the edge of the screen. */
 .live-window .live-mark { display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: 0; border-radius: 50%; background: var(--raised); cursor: pointer; }
@@ -98,7 +102,7 @@
 
 /* At the top of the card (Little Mobius opened from the Live bar): part of the card, not a box in it. */
 .mini-live { flex: none; border-bottom: var(--hairline-w) solid var(--line); }
-.mini-live .live-bar { position: relative; left: auto; bottom: auto; transform: none; flex-wrap: wrap; width: 100%; max-width: none; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; animation: none; }
+.mini-live .live-bar { position: relative; left: auto; bottom: auto; transform: none; flex-wrap: wrap; width: 100%; max-width: none; border-radius: 0; }
 
 /* It is narrow: what Live is doing keeps the row with the icons, and the answers in words stand under it. */
 .mini-live .live-bar-actions { display: contents; }
@@ -111,5 +115,5 @@
 :root:is([data-transparency="reduced"], [data-drawing="software"]) .live-bar.live-bar { --live-glass: var(--raised); --live-blur: none; }
 @supports not (backdrop-filter: blur(1px)) { .live-bar.live-bar { --live-glass: var(--raised); } }
 @media (prefers-contrast: more) { .live-bar.live-bar { --live-edge: inset 0 0 0 1px var(--ink); --live-light: 0; } }
-@media (prefers-reduced-motion: reduce) { .live-bar { animation: none; } .live-light { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .live-light { transition: none; } }
 @media (forced-colors: active) { .live-bar, .live-bar-icon, .live-bar-word { border: 1px solid ButtonText; } .live-light { display: none; } }

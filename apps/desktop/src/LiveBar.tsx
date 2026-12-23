@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AnswerFor, BorrowNotice, LiveAsk, LiveBarAction, LiveBarView } from '@mobius/shared';
 import type { Activity } from './activity';
+import { useFlow } from './live-flow';
 import { endLive, lastWords, toggleLiveMute, useLive, type LiveState } from './live-state';
 import { SpeakerIcon } from './ui/SpeakerIcon';
 import { LivingTrefoil } from './ui/DotMatrix';
@@ -211,15 +212,17 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
     </>
   );
   const reach = lightReach(view);
+  // What the bar shows and offers. The count and the seconds left change in place, with no movement.
+  useFlow(root, [ask ? `ask ${ask.id} ${open}` : says.text, ask ? '' : view.app ?? '', view.borrow?.state === 'asking', !!view.countdown, view.canStop, view.canTakeOver, view.canHandBack].join('|'));
   return (
     <div ref={root} className="live-bar" role="region" aria-label="Mobius Live" data-state={view.state.toLowerCase().replace(/ /g, '-')} data-asking={ask ? 'true' : undefined}
       style={held && !ask ? { minWidth: held } : undefined}
       onPointerEnter={() => setHeld(root.current?.offsetWidth ?? null)} onPointerLeave={() => setHeld(null)}>
-      <span className="live-light" aria-hidden="true" data-on={reach > 0 || undefined} style={{ '--reach': reach } as CSSProperties} />
+      <span className="live-glass" aria-hidden="true"><span className="live-light" data-on={reach > 0 || undefined} style={{ '--reach': reach } as CSSProperties} /></span>
+      {logo}
       {ask ? (
         <>
           <div className="live-ask-head">
-            {logo}
             <div className="live-ask-text" aria-live="polite">
               <p className="live-ask-what" title={ask.text}>{ask.text}</p>
               {ask.note && <p className="live-ask-note">{ask.note}</p>}
@@ -248,7 +251,6 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
         </>
       ) : (
         <>
-          {logo}
           {view.app && view.app in APP_ICONS && <svg viewBox="0 0 20 20" className="live-app" data-app={view.app} aria-hidden="true">{APP_ICONS[view.app as AppId]}</svg>}
           <div className="live-bar-text" aria-live="polite">
             <p className="live-bar-says" data-words={says.words || undefined} title={says.text}>{says.text}</p>
