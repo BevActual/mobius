@@ -288,6 +288,8 @@ const BOX_EDGES = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2
 export interface PartLook { colour: Vec3; metal: number; rough: number }
 const PLAIN: PartLook = { colour: hex('#8a94ff'), metal: 0, rough: 0.45 };
 const STILL = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+/** The id the tool's own look is asked for by, while a block is cut. */
+export const TOOL = '\u0000tool';
 /** One component's triangles and edges in the buffers. */
 interface Range { id: string; first: number; count: number; edge: number; edges: number }
 
@@ -398,6 +400,21 @@ export class PartView {
       this.put('ay', g.y, 3);
     }
   }
+  /** A block being cut, with the tool in it, in place of the mesh: triangles ready to draw, corner and normal. */
+  setCutting(block: Float32Array, tool: Float32Array) {
+    this.made = new Map();
+    this.tris = new Float32Array(block.length + tool.length);
+    this.tris.set(block);
+    this.tris.set(tool, block.length);
+    this.ranges = [{ id: '', first: 0, count: block.length / 18, edge: 0, edges: 0 }, { id: TOOL, first: block.length / 18, count: tool.length / 18, edge: 0, edges: 0 }];
+    this.put('tris', this.tris, 6);
+    this.hot = false;
+    this.setFaces(new Set());
+  }
+  /** The lines a tool follows: cutting, and through the air. */
+  setPaths(p: { cut: Float32Array; air: Float32Array } | null) { this.put('cut', p?.cut ?? new Float32Array(), 3); this.put('air', p?.air ?? new Float32Array(), 3); }
+  /** How many of those lines are drawn; none when they are not shown. */
+  gone: { cut: number; air: number } | null = null;
   setColour(c: string) { this.colour = hex(c); }
 
   private fade = 0;
@@ -602,6 +619,10 @@ export class PartView {
       const mine = r.id === this.picked && this.ranges.length > 1;
       const c = mine ? this.accent : (this.looks(r.id).colour.map((x) => x * 0.3) as Vec3);
       this.lines('edges', times(m, this.pose(r.id)), [...c, mine ? 1 : faint], 'lines', { from: r.edge, count: r.edges });
+    }
+    if (this.gone) {
+      this.lines('cut', m, [...this.accent, 0.6], 'lines', { from: 0, count: this.gone.cut * 2 });
+      this.lines('air', m, [1, 0.55, 0.1, 0.45], 'lines', { from: 0, count: this.gone.air * 2 });
     }
     if (size) return;
     // The floor: seen through from below, never hiding the part.

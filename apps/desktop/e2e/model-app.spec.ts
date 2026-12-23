@@ -817,3 +817,48 @@ test('All parts shows each part as it is built, in the list too, and a click goe
   await wall.getByRole('button', { name: /^Bracket/ }).click();
   await expect(canvas()).toBeVisible();
 });
+
+test('toolpaths: a plate is worked out, played, changed and saved as G-code for the machine', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [90, 60, 12], at: [0, 0, 0] }, { id: 's2', name: 'Pocket', kind: 'prism', points: [[-36, -18], [-4, -18], [-4, 4], [-14, 18], [-36, 18]], h: 10, at: [0, 0, 5], op: 'cut' },
+    { id: 's3', name: 'Bore', kind: 'cylinder', r: 13, h: 10, at: [22, 0, 6], op: 'cut' }, { id: 's4', name: 'Hub', kind: 'cylinder', r: 6, h: 9, at: [22, 0, 0] },
+    { id: 's5', name: 'Holes', kind: 'cylinder', r: 2.5, h: 14, at: [40, 25, -1], op: 'cut', mirror: ['x', 'y'] },
+  ] }));
+  await start();
+  await go('Drawing');
+  await shell().getByRole('button', { name: 'Toolpaths' }).click();
+  await inspector().getByRole('button', { name: 'Work out the paths' }).click();
+  const result = inspector().getByRole('status', { name: 'Result' });
+  await expect(result).toContainText('Drill 4 holes', { timeout: 60_000 });
+  await expect(result).toContainText('Cut it out');
+  const strip = view().getByRole('group', { name: 'See it cut' });
+  await expect(strip).toContainText('Done');
+  await shot('cad-mill-done.png');
+  const track = (await strip.locator('.cad-mill-time').boundingBox())!;
+  await shell().mouse.click(track.x + track.width * 0.3, track.y + track.height / 2);
+  await expect(strip).toContainText('Clear around and inside');
+  await shot('cad-mill-part.png');
+  await strip.getByRole('button', { name: 'Paths' }).click();
+  await strip.getByRole('button', { name: 'Play' }).click();
+  await expect(strip.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await strip.getByRole('button', { name: 'Pause' }).click();
+  // The hobby machine cannot change tools: a file for each, in order.
+  await inspector().getByRole('button', { name: 'Save G-code' }).click();
+  await expect(view().getByRole('status').filter({ hasText: 'Saved 3 files' })).toBeVisible();
+  const files = () => fs.readdirSync(path.join(folder(), 'Bracket files')).sort();
+  expect(files()).toEqual(['Bracket 1 6 mm flat cutter.nc', 'Bracket 2 5 mm drill.nc', 'Bracket 3 6 mm flat cutter.nc']);
+  expect(fs.readFileSync(path.join(folder(), 'Bracket files', files()[1]!), 'utf8')).toMatch(/G21 G90[\s\S]*M3 S\d+[\s\S]*G1 Z-/);
+  // A change asks for the paths again, and is kept in the part.
+  await inspector().getByRole('combobox', { name: 'Machine' }).click();
+  await shell().getByRole('option', { name: 'Fanuc or Haas' }).click();
+  await expect(result).toBeHidden();
+  await inspector().getByRole('button', { name: 'Add a smaller cutter' }).click();
+  await expect.poll(() => (saved() as Part & { mill?: unknown }).mill).toMatchObject({ machine: 'fanuc', cutters: [{ d: 6 }, { d: 3 }] });
+  await inspector().getByRole('button', { name: 'Work out the paths' }).click();
+  await expect(result).toContainText('Clear what is left', { timeout: 60_000 });
+  await inspector().getByRole('button', { name: 'Save G-code' }).click();
+  await expect.poll(files).toContain('Bracket.nc');
+  expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.nc'), 'utf8')).toContain('T2 M6');
+  await inspector().getByRole('button', { name: 'Close' }).click();
+  await expect(strip).toBeHidden();
+});

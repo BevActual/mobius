@@ -273,3 +273,16 @@
 .cad-tolerances { display: grid; flex: none; gap: 10px; width: 200px; max-height: 62vh; overflow: auto; padding: 2px; font-size: var(--fs-sm); }
 .cad-tolerances p { margin: 0; }
 @media (max-width: 760px) { .cad-drawing-work { flex-direction: column; align-items: stretch; } .cad-tolerances { width: auto; } }
+.cad-mill-steps, .cad-mill-notes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cad-mill-steps li { display: flex; justify-content: space-between; gap: 10px; }
+.cad-mill-steps li > span:first-child { display: grid; }
+.cad-mill-steps li > .muted { flex: none; font-variant-numeric: tabular-nums; }
+.cad-mill-notes li { padding-left: 10px; border-left: 2px solid var(--line); }
+.cad-mill-cutter { display: grid; gap: 6px; }
+.cad-mill-cutter + .cad-mill-cutter { padding-top: 6px; border-top: 0.5px solid var(--hairline); }
+.cad-mill-cutter summary { color: var(--muted); font-size: var(--fs-sm); }
+.cad-mill-strip .cad-mill-time { width: 200px; padding: 0 10px; }
+.cad-mill-strip .cad-mill-now { min-width: 150px; font-size: var(--fs-sm); }
+/* Two strips under the view are more than it is wide: one over the other. */
+.cad-foot:has(> .cad-mill-strip) { flex-direction: column-reverse; }
+.cad-body .cad-stage.cad-stage:has(.cad-mill-strip) .cad-status.cad-status { bottom: 108px; }

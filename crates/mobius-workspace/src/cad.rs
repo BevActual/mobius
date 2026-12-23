@@ -961,11 +961,7 @@ fn stressed(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<(mobiu
     use mobius_stress::{BRICKS, Body, Material, Place};
     let mut part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
     let setup = part.get("stress").cloned().ok_or("the part has no stress check set up")?;
-    if let Some(components) = part.get_mut("components").and_then(Value::as_array_mut) {
-        let id = |c: &Value| c.get("id").and_then(Value::as_str).map(str::to_owned);
-        let of = setup.get("of").and_then(Value::as_str).map(str::to_owned).filter(|of| components.iter().any(|c| id(c).as_ref() == Some(of))).or_else(|| components.first().and_then(id));
-        for c in components { c["hidden"] = json!(id(c) != of); }
-    }
+    only_one(&mut part, &setup);
     let built = build_value(&part, load, None)?;
     let three = |v: &Value, key: &str| -> [f64; 3] { triple(v, key, [0.0; 3], -1e9, 1e9) };
     let places = |key: &str| -> Vec<Place> { setup.get(key).and_then(Value::as_array).map(|a| a.iter().take(50).map(|v| Place { at: three(v, "at"), way: three(v, "way"), force: three(v, "force") }).collect()).unwrap_or_default() };
@@ -989,6 +985,26 @@ pub fn stress_words(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Optio
         Ok((a, m)) => json!({ "highest_mpa": (a.most * 100.0).round() / 100.0, "at": a.most_at.map(|v| (v * 10.0).round() / 10.0), "yields_at_mpa": m.yields, "times_to_spare": (m.yields / a.most.max(1e-12) * 100.0).round() / 100.0, "moves_mm": (a.furthest * 1e4).round() / 1e4 }),
         Err(why) => json!({ "problem": why }),
     })
+}
+
+/// The one solid a part's shapes make, whole, whatever component is chosen to be worked on having been picked already.
+pub(crate) fn whole(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, String> {
+    let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    as_manifold(&build_value(&part, load, None)?).ok_or_else(|| "the part has gaps in its surface, so it can’t be cut out".into())
+}
+/// In an assembly, only the component `setup` names in `of` (the first when left out) is worked on; the rest is hidden.
+fn only_one(part: &mut Value, setup: &Value) {
+    let Some(components) = part.get_mut("components").and_then(Value::as_array_mut) else { return };
+    let id = |c: &Value| c.get("id").and_then(Value::as_str).map(str::to_owned);
+    let of = setup.get("of").and_then(Value::as_str).map(str::to_owned).filter(|of| components.iter().any(|c| id(c).as_ref() == Some(of))).or_else(|| components.first().and_then(id));
+    for c in components { c["hidden"] = json!(id(c) != of); }
+}
+/// The toolpaths a part's file sets up in `mill` (cad_mill.rs).
+pub fn mill(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<crate::cad_mill::Job, String> {
+    let mut part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    let setup = part.get("mill").cloned().ok_or("the part has no toolpaths set up: `mill` in its file")?;
+    only_one(&mut part, &setup);
+    crate::cad_mill::plan(whole(&part.to_string(), load)?, &setup)
 }
 
 /// The part as a STEP file (millimetres), for other CAD programs, on CAD's exact kernel.

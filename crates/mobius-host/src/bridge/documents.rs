@@ -256,6 +256,22 @@ impl Bridge {
         }
     }
 
+    /// Toolpaths' G-code kept with the part's files, each file in the place of an earlier one with its name.
+    pub(super) fn save_gcode(&self, path: &str, files: &[(String, String)]) -> Value {
+        let title = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
+        let mut saved = Vec::new();
+        for (name, text) in files {
+            if !name.ends_with(".nc") || name.contains(['/', '\\']) { return cad_failed("G-code files are named .nc") }
+            if let Some(old) = self.cad.asset_file(path, &format!("{title} files/{name}")) {
+                let _ = std::fs::remove_file(old);
+            }
+            let got = self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(name), json!(mobius_workspace::photos::base64_encode(text.as_bytes()))]);
+            if got.get("ok") == Some(&Value::Bool(false)) { return got }
+            saved.push(got.get("ref").and_then(Value::as_str).unwrap_or(name).replace("%20", " "));
+        }
+        json!({ "ok": true, "saved": saved })
+    }
+
     /// Brings an Anki package in as decks of Cards, each with its pictures in its files folder.
     pub(super) fn bring_anki(&self, bytes: &[u8], folder: &str) -> Value {
         let package = match crate::cards_anki::read_package(bytes) {

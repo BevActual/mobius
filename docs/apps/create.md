@@ -995,6 +995,12 @@ format is described in `apps/desktop/src/motion-format.ts`.
   Holes of one size are marked once, with how many there are, and **Hole places** gives the middle of each from the
   part's corner. Under **Tolerances**, beside the sheet, say how exact a size must be: a fit such as H7 (Mobius works out
   its limits), ±0.1, or +0.2/-0. Choose one for everything not marked, and how smooth the faces are.
+- **Toolpaths** (in Drawing) works out how to mill the part out of a block on a three-axis machine, from above. Say what
+  the block is made of, which machine it is and which cutters you have; Mobius clears the pockets and steps, drills the
+  round holes, cuts the part out and leaves small tabs to hold it. **Play** shows it being cut. **Save G-code** keeps the
+  files for the machine with the part's files: one for each tool on a hobby machine (GRBL), or one with tool changes for
+  LinuxCNC, Mach3, Fanuc and Haas. It says what a cutter is too wide for and what can't be reached from above. The speeds
+  are careful starting values: check them against your cutter's own, and run the job in the air first.
 - **Parts list** (in Drawing), for a machine: each different component once, with how many there are, its material, size
   and weight. Components with the same name, finish and volume are counted together, and so are duplicates. Click a name to choose it
   in the view. **Open in Sheets** makes a workbook of it with columns for prices: weights, costs and totals are sums, so

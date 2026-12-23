@@ -1785,6 +1785,22 @@ impl Bridge {
                 Some(text) => mobius_workspace::cad::stress_json(text, &self.cad_files(args.get(1).and_then(Value::as_str))).unwrap_or_else(cad_failed),
                 None => cad_failed("a part is needed"),
             }),
+            // The toolpaths the part's text sets up, and their G-code: seconds too.
+            ("cad", "toolpaths") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => {
+                    let path = args.get(1).and_then(Value::as_str);
+                    let name = path.map_or("Part", |p| p.rsplit('/').next().unwrap_or(p).trim_end_matches(".json"));
+                    mobius_workspace::cad::mill(text, &self.cad_files(path)).map_or_else(cad_failed, |job| job.json(name))
+                }
+                None => cad_failed("a part is needed"),
+            }),
+            ("cad", "saveToolpaths") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_array)) {
+                (Some(path), Some(files)) if !files.is_empty() && files.len() <= 100 => {
+                    let files: Vec<(String, String)> = files.iter().filter_map(|f| Some((f.get("name")?.as_str()?.to_owned(), f.get("text")?.as_str()?.to_owned()))).collect();
+                    self.save_gcode(path, &files)
+                }
+                _ => cad_failed("a part and its G-code files are needed"),
+            }),
             // A drawing's views (front, top, right, from a corner) on CAD's exact kernel.
             ("cad", "drawing") => Ok(match args.first().and_then(Value::as_str) {
                 Some(text) => mobius_workspace::cad::drawing(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),

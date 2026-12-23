@@ -75,6 +75,15 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   `force` [x, y, z] in newtons}]}. `at` is a point on a face and `way` the direction that face looks, out of the part; the
   whole face is held or pushed. Set it up only from what the person said or agreed to: say which faces, load and
   material you took. It is an estimate for a steady load: say so, and never call a part safe where someone could get hurt.
+- **Toolpaths** (CAD > Drawing > Toolpaths): `mill` beside `shapes` sets up milling the part out of a block, from above
+  (z up), on a three-axis machine: `{"material":"Aluminum","machine":"grbl","cutters":[{"d":6,"flutes":2},{"d":2}],
+  "stock":{"side":10,"top":0}}`. `material`: Aluminum, Brass, Steel, Stainless steel, Wood, Plywood or MDF, Acrylic,
+  Plastic, Foam. `machine`: `grbl` (hobby; a file for each tool), `linuxcnc` (Mach3 too) or `fanuc` (Haas too). `cutters`
+  are flat end mills, `d` in mm; a cutter's `rpm`, `feed` (mm/min) and `deep` (mm each pass) are worked out where left
+  out. Also `zero` (`middle`; else the block's front left corner; always its top), `tabs: false`, `slopes` (steps on
+  sloped faces, 0.5), `drills` (the widest hole drilled, 13), `spindle` (its fastest) and in an assembly `of`, the
+  component cut. `cad.check` then also gives `mill`: the block, minutes, each step and `notes` on what cannot be reached
+  (tell the person these). `cad.export` with kind `gcode` saves the files. Speeds are starting values: say so.
 - **Parts list** (CAD > Parts list…) counts components that are `like` one another, or share a name (a number or "copy"
   at its end left aside), a finish and a volume: give the same thing the same name and the right finish.
 - Optional: `name`, `colour` (`#rrggbb`, the part's colour shows the first shape's), `hidden: true` (left out of the

@@ -19,9 +19,9 @@ const OF_FINISH: Record<Finish, string> = { plastic: 'ABS', steel: 'Steel', poli
 const material = (name: string) => ({ ...(MATERIALS.find((m) => m.name === name) ?? MATERIALS[0]) });
 
 /** The component whose shapes are checked: the one named, or the first; none in a part of one piece. */
-export function checkedOf(part: Part, chosen?: string | null): string | undefined {
+export function checkedOf(part: Part, chosen?: string | null, before = part.stress?.of): string | undefined {
   const all = part.components;
-  const c = all?.find((x) => x.id === chosen) ?? all?.find((x) => x.id === part.stress?.of) ?? all?.[0];
+  const c = all?.find((x) => x.id === chosen) ?? all?.find((x) => x.id === before) ?? all?.[0];
   return c && (c.like ?? c.id);
 }
 /** A check with nothing held or pushed yet, in what the part looks to be made of. */
@@ -34,8 +34,12 @@ export const setMaterial = (s: StressSetup, name: string): void => { s.material 
 /** The solid that is checked as a part of its own, whole and where it was drawn. */
 export function checkedPart(part: Part, setup: StressSetup): Part {
   const { of, ...stress } = setup;
+  return { ...oneSolid(part, of), stress };
+}
+/** One component as a part of its own, whole and where it was drawn; or the part itself. */
+export function oneSolid(part: Part, of?: string): Part {
   const shapes = of ? part.shapes.filter((s) => s.in === of).map(({ in: _in, ...s }) => s) : part.shapes;
-  return { version: 1, shapes, ...(part.params ? { params: part.params } : {}), stress };
+  return { version: 1, shapes, ...(part.params ? { params: part.params } : {}) };
 }
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

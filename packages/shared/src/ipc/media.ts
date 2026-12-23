@@ -72,6 +72,13 @@ export interface CadDrawingData {
 }
 /** A solid in a STEP file: its name there, its box in the file’s own place in mm, and why it cannot be used when the file does not close it. */
 export interface CadStepSolid { name: string; min: [number, number, number]; max: [number, number, number]; volume: number; problem?: string | null }
+/** Toolpaths to mill a part: the moves as base64 (x, y, z and 0 through the air or 1 cutting), the block's corners, where the machine's zero is, what each stretch does, the tools as they run, what to know, and the G-code files. */
+export interface CadMillData {
+  moves: string; min: [number, number, number]; max: [number, number, number]; zero: [number, number, number]; notes: string[];
+  tools: { name: string; drill: boolean; d: number; rpm: number; feed: number; deep: number }[];
+  ops: { says: string; tool: number; first: number; count: number; minutes: number }[];
+  files: { name: string; text: string }[];
+}
 /** A part's stress check: its surface as base64 (corners and triangles), at each corner the stress in MPa and the move in mm; the highest stress and where, the furthest move, and how many times the load bends it for good. */
 export interface CadStressData { positions: string; triangles: string; stress: string; moved: string; most: number; mostAt: [number, number, number]; furthest: number; safety: number }
 export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[]; /** Separate pieces. */ pieces?: number; /** mm² facing down steeper than 45° above the floor. */ overhang?: number; /** mm² flat on the floor. */ base?: number; /** An assembly's components: each one's triangles (the first one's number, and how many), volume and box. */ components?: { id: string; first: number; count: number; volume: number; min: number[]; max: number[] }[] }
@@ -456,6 +463,10 @@ export interface MediaBridge {
     stepSolids?(path: string, file: string): Promise<{ ok: true; solids: CadStepSolid[] } | NotesFailure>;
     /** The stress check the part's text sets up in `stress`, worked out by finite elements: seconds, not at once. */
     stress?(text: string, path?: string): Promise<({ ok: true } & CadStressData) | NotesFailure>;
+    /** The toolpaths the part's text sets up in `mill`: seconds, not at once. */
+    toolpaths?(text: string, path?: string): Promise<({ ok: true } & CadMillData) | NotesFailure>;
+    /** The toolpaths' G-code saved in the part's files folder, each file taking the place of one with its name. */
+    saveToolpaths?(path: string, files: { name: string; text: string }[]): Promise<{ ok: true; saved: string[] } | NotesFailure>;
     /** The part's drawing views (front, top, right, from a corner) on CAD's exact kernel: lines on the page in mm. */
     drawing(text: string, path?: string): Promise<{ ok: true; drawing: CadDrawingData } | NotesFailure>;
     /** A drawing laid out on its sheet, saved in the part's files folder as `<name> drawing.dxf` or `.svg`. */

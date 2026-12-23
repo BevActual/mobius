@@ -123,7 +123,11 @@ export interface StressSetup { of?: string; material: { name: string; e: number;
 /** What a drawing asks for: each size's tolerance as typed (`H7`, `±0.1`, `+0.2/0`) by its key (`width`, `depth`, `height`, or `d10` for the round holes of 10 mm), the general one (ISO 2768-1's f, m, c or v) and the surface (Ra, µm). */
 export interface DrawingSetup { sizes?: Record<string, string>; general?: string; surface?: string }
 
-export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section; stress?: StressSetup; drawing?: DrawingSetup }
+/** How it is milled out of a block (cad_mill.rs): what of, with which cutters (mm; the speeds are worked out where left out), how much larger the block is, where the machine's zero is, and in an assembly the component cut. */
+export interface MillCutter { d: number; flutes?: number; rpm?: number; feed?: number; deep?: number }
+export interface MillSetup { of?: string; material: string; machine: 'grbl' | 'linuxcnc' | 'fanuc'; cutters: MillCutter[]; stock?: { side?: number; top?: number }; zero?: 'corner' | 'middle'; tabs?: boolean; slopes?: number; drills?: number; spindle?: number }
+
+export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section; stress?: StressSetup; drawing?: DrawingSetup; mill?: MillSetup }
 export const MAX_COMPONENTS = 200;
 
 export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', 'step', ...FINISHES];
@@ -180,6 +184,22 @@ function readStress(raw: unknown, ids: ReadonlySet<string>): StressSetup | null 
     ...(typeof o.of === 'string' && ids.has(o.of) ? { of: o.of } : {}),
     material: { name: typeof m.name === 'string' && m.name.trim() ? m.name.slice(0, 60) : 'Own material', e: num(m.e, 210000, 0.1, 2e6), nu: num(m.nu, 0.3, 0, 0.49), yields: num(m.yields, 235, 0.01, 1e5) },
     held: places(o.held, false), loads: places(o.loads, true),
+  };
+}
+
+function readMill(raw: unknown, ids: ReadonlySet<string>): MillSetup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>, stock = (o.stock ?? {}) as Record<string, unknown>;
+  const some = <K extends string>(from: Record<string, unknown>, key: K, lo: number, hi: number) => { const v = from[key]; return (typeof v === 'number' && Number.isFinite(v) ? { [key]: Math.max(lo, Math.min(hi, v)) } : {}) as { [P in K]?: number }; };
+  const cutters = (Array.isArray(o.cutters) ? o.cutters : []).filter((c) => c && typeof c === 'object' && typeof c.d === 'number' && c.d > 0).slice(0, 4)
+    .map((c): MillCutter => ({ d: Math.max(0.2, Math.min(50, c.d)), ...some(c, 'flutes', 1, 12), ...some(c, 'rpm', 1, 100_000), ...some(c, 'feed', 1, 20_000), ...some(c, 'deep', 0.01, 100) }));
+  const block = { ...some(stock, 'side', 0, 500), ...some(stock, 'top', 0, 200) };
+  return {
+    ...(typeof o.of === 'string' && ids.has(o.of) ? { of: o.of } : {}),
+    material: typeof o.material === 'string' && o.material.trim() ? o.material.slice(0, 40) : 'Aluminum',
+    machine: o.machine === 'linuxcnc' || o.machine === 'fanuc' ? o.machine : 'grbl',
+    cutters: cutters.length ? cutters : [{ d: 6, flutes: 2 }], ...(Object.keys(block).length ? { stock: block } : {}),
+    ...(o.zero === 'middle' ? { zero: 'middle' as const } : {}), ...(o.tabs === false ? { tabs: false } : {}), ...some(o, 'slopes', 0.05, 20), ...some(o, 'drills', 0, 30), ...some(o, 'spindle', 100, 100_000),
   };
 }
 
@@ -296,6 +316,8 @@ export function parsePart(text: string): { part: Part } | { problem: string } {
   if (stress) part.stress = stress;
   const drawing = readDrawing((raw as { drawing?: unknown }).drawing);
   if (drawing) part.drawing = drawing;
+  const mill = readMill((raw as { mill?: unknown }).mill, ids);
+  if (mill) part.mill = mill;
   return { part };
 }
 
@@ -360,7 +382,8 @@ export function writePart(part: Part): string {
   const place = (p: StressPlace) => ({ at: p.at.map(round), way: p.way.map((v) => Math.round(v * 1e6) / 1e6), ...(p.force ? { force: p.force.map(round) } : {}) });
   const stress = part.stress ? `  "stress": ${JSON.stringify({ ...part.stress, held: part.stress.held.map(place), loads: part.stress.loads.map(place) })},\n` : '';
   const drawing = part.drawing && Object.keys(part.drawing).length ? `  "drawing": ${JSON.stringify(part.drawing)},\n` : '';
-  return `{\n  "version": 1,\n${params}${components}${section}${stress}${drawing}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+  const mill = part.mill ? `  "mill": ${JSON.stringify(part.mill)},\n` : '';
+  return `{\n  "version": 1,\n${params}${components}${section}${stress}${drawing}${mill}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
 }
 
 function componentOut(c: Component): Record<string, unknown> {
