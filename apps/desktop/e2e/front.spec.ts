@@ -166,10 +166,21 @@ test('a web page you were typing in has the keyboard again when you come back to
     await expect.poll(front).toBe(true);
     type('three ');
     await expect.poll(typed).toBe('one two three ');
+    // The gap in the Browser's own bar, between the address and the end, is title row too.
+    const gap = await shell.evaluate(() => {
+      const from = document.querySelector('.browser-chrome .address')!.getBoundingClientRect(), to = document.querySelector('.one-end')!.getBoundingClientRect();
+      return { x: (from.right + to.left) / 2, y: from.top + from.height / 2, wide: to.left - from.right };
+    });
+    expect(gap.wide).toBeGreaterThan(8);
+    await away();
+    press(await onScreen(gap.x, gap.y));
+    await expect.poll(front).toBe(true);
+    type('and ');
+    await expect.poll(typed).toBe('one two three and ');
     // The title row pressed with Mobius already in front takes nothing from the page either.
     press(row);
     type('four');
-    await expect.poll(typed).toBe('one two three four');
+    await expect.poll(typed).toBe('one two three and four');
   } finally {
     other.close();
     await mobius.close();
