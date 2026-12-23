@@ -171,7 +171,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }

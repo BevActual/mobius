@@ -5,6 +5,7 @@ import { askTurn } from './ask-steps';
 import { useDictation } from './composer/useDictation';
 import type { Item } from './conversation';
 import { withoutToolTags } from './markdown';
+import { MobiusAnswerReview } from './messages-mobius';
 import { MobiusMark } from './MobiusMark';
 import { RichText } from './RichText';
 import { Popover, useMenuCounted } from './ui';
@@ -51,6 +52,8 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
   // so what Mobius said is still there, until the person asks something else or about other words, or goes to another chat.
   const [askedIn, setAskedIn] = useState<string | null>(null);
   const asked = askedIn === chat;
+  // What Mobius changed waits for Keep or Discard, in the box: "Keep talking" beside Keep would be misread.
+  const [waiting, setWaiting] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const dictation = useDictation((said) => { setQuestion((q) => (q && !/\s$/.test(q) ? `${q} ${said}` : q + said)); field.current?.focus(); });
   const turn = asked || busy ? askTurn(items, busy) : null;
@@ -123,11 +126,13 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
           {turn.answer && !(busy && turn.steps.length > 0) && <div className="ask-box-answer" role="status" aria-busy={busy}><RichText text={withoutToolTags(turn.answer)} /></div>}
           {resumeProblem && <p className="review-problem" role="alert">{resumeProblem}</p>}
           {turn.problem && <p className="review-problem" role="alert">{turn.problem}</p>}
+          {/* The box can lie over the change's own Keep and Discard, so it has them too, for all this turn changed. */}
+          {!busy && !turn.problem && <MobiusAnswerReview conversation={chat} onDone={() => setOpen(false)} onWaiting={setWaiting} />}
           {!busy && ask}
           <div ref={foot} className="ask-box-foot">
             {needsYou ? <button type="button" className="one-pill" data-main onClick={() => onPanel(true)}>See what it needs</button>
               : busy ? <>{paused && onResume && <button type="button" className="one-pill" data-main onClick={resume}>Resume</button>}<button type="button" className="one-pill" onClick={onStop}>Stop</button><span>{paused ? 'Waiting while you type' : 'You can keep writing'}</span></>
-              : <><button type="button" className="one-pill" onClick={() => { setAskedIn(null); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>Keep talking</button></>}
+              : <><button type="button" className="one-pill" onClick={() => { setAskedIn(null); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>{waiting ? 'Open in chat' : 'Keep talking'}</button></>}
           </div>
         </div>
       ) : (

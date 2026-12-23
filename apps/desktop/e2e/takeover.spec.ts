@@ -171,7 +171,7 @@ test('typing in the note Mobius is working in pauses it; Resume in the Ask box c
   await expect(text).toContainText('Booked the venue myself');
   expect(await shell.evaluate(() => document.activeElement?.closest('.ask-box, .one-ask') != null)).toBe(true);
   if (!(await box.isVisible())) await ask.click();
-  await box.getByRole('button', { name: /^(Keep talking|Open the side panel)$/ }).click();
+  await box.getByRole('button', { name: /^(Keep talking|Open in chat|Open the side panel)$/ }).click();
   await expect(log.locator('.msg.assistant')).toContainText('Carried on.');
   const system = (model.requests[2]!.messages as Array<{ role: string; content: string }>)[0]!.content;
   expect(system).toContain('The person took over for a while');
