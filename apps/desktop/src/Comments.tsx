@@ -198,6 +198,9 @@ export function CommentLayer({ app, doc, on, onOff, threads, save, onSend, conve
     return () => window.clearInterval(timer);
   }, [threads.length, draft]);
 
+  // A drag ends in a click on whatever holds both its ends (the whole grid): the comment is on where it began. Kept
+  // over a render, which can come between the press and the click.
+  const pressed = useRef<Element | null>(null);
   // Comment mode: a ring over the object under the pointer, and a click there starts a comment.
   useEffect(() => {
     if (!on) { setHover(null); return undefined; }
@@ -206,14 +209,12 @@ export function CommentLayer({ app, doc, on, onOff, threads, save, onSend, conve
       const found = area && event.target instanceof Element ? objectAt(event.target, area) : null;
       setHover(found ? found.element.getBoundingClientRect() : null);
     };
-    // A drag ends in a click on whatever holds both its ends (the whole grid): the comment is on where it began.
-    let pressed: Element | null = null;
-    const press = (event: MouseEvent) => { pressed = event.target instanceof Element ? event.target : null; swallow(event); };
+    const press = (event: MouseEvent) => { pressed.current = event.target instanceof Element ? event.target : null; swallow(event); };
     const click = (event: MouseEvent) => {
       const area = stage();
       if (!area || !(event.target instanceof Element)) return;
-      const found = objectAt(pressed && event.detail > 0 && event.target.contains(pressed) ? pressed : event.target, area);
-      pressed = null;
+      const found = objectAt(pressed.current && event.detail > 0 && event.target.contains(pressed.current) ? pressed.current : event.target, area);
+      pressed.current = null;
       if (!found) return;
       event.preventDefault();
       event.stopPropagation();

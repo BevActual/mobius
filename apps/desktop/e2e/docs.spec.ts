@@ -1099,6 +1099,10 @@ test('a table’s tools stand beside it, off the words above, wide and narrow', 
   await clear();
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-table-tools.png') });
   await resizeWindow(mobius!.app, 900, 800);
+  await expect.poll(() => shell().evaluate(() => window.innerWidth)).toBeLessThan(1000);
+  // In a window this narrow the Mobius panel lies over the page: out of the way, as a person would put it.
+  await shell().getByRole('button', { name: /Close Mobius/ }).click();
+  await expect(shell().getByRole('complementary', { name: 'Agent' })).toBeHidden();
   await clear();
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-table-tools-narrow.png') });
 });
