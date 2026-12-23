@@ -78,7 +78,11 @@ impl Browser {
         // Asked first: a tab that has no page yet (kept from the last start, not shown since) must not get one for this.
         let Some(trail) = self.engine.trail(id) else { return false };
         // A page that does not answer is not let go: it may be waiting for the person in a box of its own.
-        let answer = self.engine.eval(id, MAY_REST).ok().filter(|a| a["stay"] == Value::Bool(false));
+        let said = self.engine.eval(id, MAY_REST);
+        if !said.as_ref().is_ok_and(|a| a["stay"] == Value::Bool(false)) {
+            eprintln!("[mobius] browser: an idle page stays ({said:?})");
+        }
+        let answer = said.ok().filter(|a| a["stay"] == Value::Bool(false));
         let rested = {
             let mut s = lock(&self.state);
             let shown = s.pages().iter().any(|(shown, _)| shown == id);
