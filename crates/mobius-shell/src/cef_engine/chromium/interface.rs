@@ -329,6 +329,10 @@ wrap_focus_handler! {
         fn on_set_focus(&self, _browser: Option<&mut cef::Browser>, _source: FocusSource) -> i32 {
             i32::from(self.label == crate::live_float::LABEL)
         }
+
+        fn on_got_focus(&self, _browser: Option<&mut cef::Browser>) {
+            crate::front::interface_has_keyboard();
+        }
     }
 }
 
@@ -654,10 +658,12 @@ async fn called(ipc: &Arc<UiIpc>, command: &str, asked: Asked) -> Answer {
     let window = ipc.window();
     match command {
         "drag" => {
+            crate::front::title_row_pressed(window);
             let _ = window.start_dragging();
             Answer::empty(204)
         }
         "maximize" => {
+            crate::front::title_row_pressed(window);
             let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
             Answer::empty(204)
         }
