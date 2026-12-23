@@ -193,13 +193,13 @@ td.money-num[data-in] { color: var(--success); }
 .money-curve { position: relative; touch-action: pan-y; }
 .money-curve svg { display: block; width: 100%; height: 104px; overflow: visible; }
 .money-curve path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.money-curve .money-curve-now { stroke: var(--tint, var(--chart-teal)); }
+.money-curve .money-curve-now { stroke: var(--chart-teal); }
 .money-curve .money-curve-before { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 5; }
-.money-curve .money-curve-fill { stroke: none; fill: color-mix(in srgb, var(--tint, var(--chart-teal)) 12%, transparent); }
-.money-curve i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--tint, var(--chart-teal)); box-shadow: 0 0 0 3px var(--paper); pointer-events: none; }
+.money-curve .money-curve-fill { stroke: none; fill: color-mix(in srgb, var(--chart-teal) 12%, transparent); }
+.money-curve i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--chart-teal); box-shadow: 0 0 0 3px var(--paper); pointer-events: none; }
 .money-curve p { display: flex; gap: var(--sp-4); margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .money-curve p span::before { content: ''; display: inline-block; width: 12px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px dotted var(--faint); }
-.money-curve p span[data-now]::before { border-top: 2.5px solid var(--tint, var(--chart-teal)); }
+.money-curve p span[data-now]::before { border-top: 2.5px solid var(--chart-teal); }
 .money-where-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
 .money-where-bar span { min-width: 4px; flex-basis: 0; transition: opacity var(--dur-fast) var(--ease); }
 .money-where-bar span[data-off] { opacity: 0.25; }
@@ -248,8 +248,8 @@ td.money-num[data-in] { color: var(--success); }
 .money-goal-actions { margin-left: calc(var(--sp-2) * -1); }
 .money-ring { position: relative; grid-column: 1; grid-row: 1 / span 4; align-self: center; display: grid; place-items: center; width: 84px; height: 84px; }
 .money-goal .money-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.money-ring circle { fill: none; stroke: color-mix(in srgb, var(--tint, var(--chart-teal)) 16%, var(--paper)); stroke-width: 7; }
-.money-ring circle[data-have] { stroke: var(--tint, var(--chart-teal)); stroke-linecap: round; transition: stroke-dasharray var(--dur-slow) var(--ease); }
+.money-ring circle { fill: none; stroke: color-mix(in srgb, var(--chart-teal) 16%, var(--paper)); stroke-width: 7; }
+.money-ring circle[data-have] { stroke: var(--chart-teal); stroke-linecap: round; transition: stroke-dasharray var(--dur-slow) var(--ease); }
 .money-goal[data-done] .money-ring circle[data-have] { stroke: var(--success); }
 .money-ring b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
