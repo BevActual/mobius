@@ -51,6 +51,11 @@ export function setLiveMuter(mute: ((muted: boolean) => void) | null): void { mu
 /** Mutes Live, or unmutes it: it stays on, hearing nothing, until unmuted. */
 export function toggleLiveMute(): void { muter?.(now.status !== 'muted'); }
 
+let watchEnder: (() => void) | null = null;
+/** The composer that is listening says how to finish watching a job, so the bar's Done can. */
+export function setWatchEnder(end: (() => void) | null): void { watchEnder = end; }
+export function endWatching(): void { watchEnder?.(); }
+
 /** One line of what was said, short enough for the bar: the last words, from a word boundary. */
 export function lastWords(text: string, max = 90): string {
   const flat = text.replace(/\s+/g, ' ').trim();

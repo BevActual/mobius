@@ -140,6 +140,7 @@ pub mod models;
 pub mod notify;
 pub mod process;
 pub mod quick_entry;
+pub mod watching;
 pub mod protocol;
 pub mod start;
 #[cfg(feature = "dev-bridge")]

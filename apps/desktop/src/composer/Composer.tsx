@@ -22,7 +22,9 @@ import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
 import { followPointer, saysThis, takePointed } from '../live-pointing';
-import { setLive, setLiveEnder, setLiveMuter } from '../live-state';
+import { setLive, setLiveEnder, setLiveMuter, setWatchEnder } from '../live-state';
+import { SHOWN_ASK, asksToWatch, canWatch, didAnything, endsWatching, shownItem, startWatching, stopWatching, told as toldWatching, useWatching, watchingNow } from '../live-watch';
+import { answersShown, expectShown } from '../shown-once';
 import { mayBeReflex, noteReflex, reflexLine, takeReflexes } from '../reflex';
 import { appReflex } from '../app-reflex';
 import { useStartWord } from './useStartWord';
@@ -225,7 +227,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const listening = dictation.state !== 'idle';
   // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
   const talkSend = useRef<(said: string) => void>(() => undefined);
-  const talk = useTalk((said) => talkSend.current(said), onHeard, busy);
+  // While they show a job, Live stays on however long they work without speaking.
+  const watching = useWatching() !== null;
+  const talk = useTalk((said) => talkSend.current(said), onHeard, busy || watching);
   // The start word, if chosen (Settings › Voice): "Hey Mobius" starts Live from the main window, listening on this
   // computer only, and what was said after it is the first thing heard.
   const startWord = !!preferences.value.liveStartWord && startWordCanListen(preferences.value.listenWith, preferences.value.listenFallback) && talk.status === 'off' && canType && inMainWindow();
@@ -244,7 +248,8 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const end = () => stopTalk.current();
     setLiveEnder(end);
     setLiveMuter((muted) => muteTalk.current(muted));
-    return () => { setLiveEnder(null); setLiveMuter(null); setLive({ status: 'off' }); };
+    // Ending Live ends watching too, and nothing of it is kept.
+    return () => { setLiveEnder(null); setLiveMuter(null); void stopWatching(); setLive({ status: 'off' }); };
   }, [talkOn]);
   useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
   // While they speak, what their pointer rests on is what "this" and "that" mean (live-pointing.ts).
@@ -416,11 +421,45 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     return true;
   };
 
+  const surfaceNow = useRef(surface);
+  surfaceNow.current = surface;
+  const finishWatching = useRef<() => void>(() => undefined);
+  finishWatching.current = () => {
+    void stopWatching().then((did) => {
+      if (!didAnything(did)) { setLive({ heard: '', saying: 'I didn’t see you do anything, so there is nothing to write down.' }); return; }
+      const items = [...context, shownItem(did)].slice(-MAX_CONTEXT_ITEMS);
+      if (conversation) expectShown(conversation);
+      if (busy) onQueue?.(SHOWN_ASK, items, undefined);
+      else go(SHOWN_ASK, items, sendOptionsOf(mode, surface?.app), false);
+    });
+  };
+  useEffect(() => {
+    if (!watching) return;
+    setWatchEnder(() => finishWatching.current());
+    return () => setWatchEnder(null);
+  }, [watching]);
+
   // What Talk heard: with any words typed meanwhile in front, it starts a turn, or tells the running one, or waits.
   talkSend.current = (said) => {
     const text = talkMessage(latest.current, said);
     if (!text || !canType) return;
+    // Showing a job (live-watch.ts): what is said goes beside the steps, until "that's it" has them written down.
+    if (watchingNow()) {
+      onDraft('');
+      const end = endsWatching(said);
+      if (!end) toldWatching(said);
+      else if (end === 'cancel') { void stopWatching(); setLive({ heard: '', saying: 'Not kept.' }); }
+      else finishWatching.current();
+      return;
+    }
     setLive({ heard: said.trim(), saying: '' });
+    if (answersShown(said)) { onDraft(''); return; }
+    if (canWatch() && asksToWatch(said)) {
+      onDraft('');
+      // What is in Passwords is never told.
+      void startWatching(said, () => { const app = surfaceNow.current?.app; return app === 'passwords' ? null : app ? appName(app) : 'the main window'; });
+      return;
+    }
     if (voiceWords(text, true)) { setLive({ saying: speakWordsDone(speakWords(text, true)!) }); return; }
     onDraft('');
     if (busy && onSteer) { onSteer(text); return; }

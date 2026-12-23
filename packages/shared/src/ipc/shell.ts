@@ -182,6 +182,8 @@ export interface LiveAsk {
   note: string | null;
   /** The start of what it will send or write, so it is never allowed unseen. */
   preview: string | null;
+  /** The steps of an Ability it wrote from what it was shown, to read before keeping it. */
+  steps?: string[];
 }
 
 /** Mobius borrowing the person's mouse and keyboard (crates/mobius-shell/src/computer_act.rs). */
@@ -199,9 +201,9 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute' | 'voice';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute' | 'voice' | 'watchDone';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute', 'voice'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute', 'voice', 'watchDone'];
 
 /** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
 export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {
@@ -323,6 +325,14 @@ export interface ShellBridge {
     /** The person started (true) or stopped speaking to Mobius Live: what their pointer rests on meanwhile is what they
      *  mean by "this" and "that". */
     pointing?(speaking: boolean): Promise<void>;
+    /** "Watch me do this": what the person does becomes steps until `stopWatching`. `everywhere: false` when Mobius may
+     *  not use this computer: then only what its own window tells (`watched`) is kept. */
+    watch?(): Promise<{ everywhere: boolean }>;
+    /** Something done in Mobius's own window, or said, while watching. */
+    watched?(place: string, what: string): Promise<void>;
+    stopWatching?(): Promise<{ place: string; what: string }[]>;
+    /** How many steps there are so far. */
+    onWatching?(listener: (steps: number) => void): () => void;
   };
   /** Work windows: a work tab taken out into a Mobius window of its own (docs/design/work-tabs.md). */
   windows?: {

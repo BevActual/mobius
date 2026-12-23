@@ -110,6 +110,14 @@ pub enum Person {
     Stopped,
 }
 
+/// What the person did with their own hands while Mobius watches a job (watching.rs).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hand {
+    Click { at: (i32, i32), window: u64, right: bool, double: bool },
+    /// Enter, Tab, Esc, Delete, or a combination with Ctrl, Alt or the Windows key. Never what is typed letter by letter.
+    Keys(Vec<String>),
+}
+
 /// What the screen shows while Mobius acts: the frame, and its pointer with a label where it is acting. Or, when it
 /// points something out (`hold`), no frame: the pointer and label, and a ring round `area`, held for that long.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -208,6 +216,8 @@ pub trait Computer: Send + Sync {
     }
     /// Start telling `on_person` when the person's own mouse or keyboard is used while Mobius acts.
     fn watch(&self, _on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {}
+    /// Tell `on_hand` each click and key combination of the person's own, or stop (`None`).
+    fn record(&self, _on_hand: Option<std::sync::Arc<dyn Fn(Hand) + Send + Sync>>) {}
     /// The windows a person could switch to, front first.
     fn windows(&self) -> Result<Vec<Window>, String>;
     /// The controls of one window, in tree order, at most `limit` of them.

@@ -610,6 +610,8 @@ pub struct Bridge {
     quit: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     /// The window system's side of Mobius using the computer (computer.rs). Set by the shell where it can.
     computer: OnceLock<Arc<dyn crate::computer::Computer>>,
+    /// A job the person shows Mobius Live once.
+    watching: crate::watching::Watching,
     /// The conversation whose turn last acted in another program, and when: the person's own mouse or keys pause it.
     /// Also whether they already took over since, so a stream of mouse moves pauses it once.
     computer_acting: Mutex<Option<(String, std::time::Instant, bool)>>,
@@ -984,6 +986,7 @@ impl Bridge {
             last_downloads: Mutex::new(json!([])),
             quit: OnceLock::new(),
             computer: OnceLock::new(),
+            watching: crate::watching::Watching::default(),
             computer_acting: Mutex::new(None),
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
@@ -1224,6 +1227,21 @@ impl Bridge {
                 }
                 Ok(Value::Null)
             }
+
+            // "Watch me do this": what the person does is kept as steps until they say that's it (watching.rs). Answers
+            // whether other programs are seen too, or only Mobius.
+            ("computer", "watch") => {
+                let computer = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)).cloned();
+                let everywhere = computer.is_some();
+                let emit = self.emit.clone();
+                self.watching.start(computer, move |steps| emit("mobius:watching", json!({ "steps": steps })));
+                Ok(json!({ "everywhere": everywhere }))
+            }
+            ("computer", "watched") => {
+                self.watching.told(arg(0).as_str().unwrap_or_default(), arg(1).as_str().unwrap_or_default());
+                Ok(Value::Null)
+            }
+            ("computer", "stopWatching") => Ok(json!(self.watching.stop())),
 
             // A reflex (docs/design/instant.md): what the person said to Mobius Live, done at once on this computer when
             // it is one plain, safe command in the program in front; `done: false` sends it to the model as before.

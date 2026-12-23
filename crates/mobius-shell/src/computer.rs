@@ -47,6 +47,9 @@ impl Computer for SystemComputer {
     fn watch(&self, on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {
         crate::computer_act::watch(on_person);
     }
+    fn record(&self, on_hand: Option<std::sync::Arc<dyn Fn(mobius_host::computer::Hand) + Send + Sync>>) {
+        crate::computer_act::record(on_hand);
+    }
     fn focused(&self, window: u64) -> Option<Control> {
         crate::computer_act::focused(window)
     }

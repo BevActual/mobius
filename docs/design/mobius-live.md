@@ -78,6 +78,30 @@ Inside Mobius it is `live-pointing.ts`; over other programs `pointing` in mobius
 `computer.front` says what it was on. While Mobius works, what you add steers it, and it looks at what you point at
 itself if it needs to.
 
+## Show it once
+
+Say "Watch me do the Friday report", do it as you always do, and say "That's it". Mobius writes it down as an Ability, and
+next time you only ask for it (Andrew, 2026-12-23: "Build both, pointing first").
+
+- **It watches only when asked, and says so.** The bar reads "Watching you" with the number of steps from the first moment
+  to the last, whatever else is said, and never rests. Done, "That's it", "Never mind" or ending Live stops it.
+- **Steps in words, not a picture.** "Clicked button Export in till". What you type is not followed key by key: the field
+  is read once you leave it. Only keys that do something (Enter, Tab, Esc, Delete, F1 to F12, or a letter with Ctrl, Alt or
+  the Windows key) are steps.
+- **Never a password.** Not in another program, not in a page, and nothing done in Mobius's Passwords is told at all.
+- **What you say is part of it.** "This number changes every week" goes beside the step it was said at.
+- **Other programs only with "Let Mobius use this computer" on.** Without it the bar reads "Watching you in Mobius" and says
+  why.
+- **You read it before it is kept.** The Ability comes back as a card on the bar with its steps, to Discard or Keep, by
+  hand or by saying so. "The last step is wrong, ask me first" changes it and the card comes back. It is the same change
+  as in the review strip, so an answer in either place settles both.
+- The Ability is told to ask before a step that sends, pays or deletes. Doing it later goes by your permissions like
+  anything else, so Auto and Run everything apply.
+
+Other programs are followed by mobius-host's `watching.rs`, from the hooks in mobius-shell's `computer_act.rs`, which carry
+nothing at any other time. Mobius's own window tells its part from `live-watch.ts`; the card is `shown-once.ts`. Not yet
+seen: a work tab taken out into a window of its own, and dragging.
+
 ## Checking its own work
 
 Agents often say "done" when it isn't (in one study of computer use, most of the tasks that failed ended with the agent

@@ -26,11 +26,11 @@ const HEIGHT: f64 = 56.0;
 /// Taller while it asks for an OK, so what would be allowed is read on the bar and never allowed unseen.
 const ASKING_HEIGHT: f64 = 200.0;
 /// The tallest an ask gets, with More open.
-const TALLEST: f64 = 320.0;
+const TALLEST: f64 = 440.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 16] = [
+const ACTIONS: [&str; 17] = [
     "open",
     "stop",
     "takeOver",
@@ -47,6 +47,7 @@ const ACTIONS: [&str; 16] = [
     "card",
     "mute",
     "voice",
+    "watchDone",
 ];
 /// The mark at rest: a small round button near the right edge of the screen, this far across and this far off the edge.
 const MARK: f64 = 50.0;
