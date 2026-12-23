@@ -218,6 +218,37 @@
 .design-comment-num[data-mobius] { background: none; color: var(--ink); outline: var(--hairline-w) dashed var(--mobius); }
 .design-comment-text { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
+/* Website: the page on a computer and a phone, what is wrong with it, and saving it. */
+.design-site { position: relative; background: var(--field); min-width: 0; height: 100%; display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-5); overflow: hidden; }
+.design-section[aria-label="Site"] .design-text > span { min-width: calc(var(--sp-8) * 2); }
+.design-site-device { flex: none; margin: 0; }
+.design-site-device figcaption { height: var(--sp-8); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); white-space: nowrap; }
+.design-site-device figcaption span { margin-left: var(--sp-1); font-weight: var(--fw-regular, 400); color: var(--muted); font-variant-numeric: tabular-nums; }
+.design-site-screen { overflow: hidden; border-radius: var(--radius-panel); background: var(--paper, var(--bg)); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.design-site-device[data-phone] .design-site-screen { border-radius: calc(var(--radius-panel) * 2); }
+.design-site-screen iframe { display: block; border: 0; transform-origin: 0 0; }
+.design-site-handle { flex: none; align-self: center; width: var(--sp-2); height: calc(var(--sp-8) * 1.5); margin-right: var(--sp-2); border-radius: var(--radius-small); background: var(--line); cursor: ew-resize; touch-action: none; }
+.design-site-handle:hover, .design-site-handle:focus-visible { background: var(--muted); }
+.design-site-trial { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; visibility: hidden; pointer-events: none; }
+.design-site-pages, .design-site-checks, .design-site-alts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.design-site-pages button { width: 100%; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; text-align: left; }
+.design-site-pages button:hover { background: var(--soft); }
+.design-site-pages button[aria-current] { background: var(--sel); }
+.design-site-page { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.design-site-page strong { font-size: var(--fs-md); font-weight: var(--fw-medium, 500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.design-site-page small, .design-site-address { font-size: var(--fs-sm); color: var(--muted); }
+.design-site-checks { gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink); }
+.design-site-checks li { display: grid; grid-template-columns: var(--sp-4) minmax(0, 1fr); gap: var(--sp-2); }
+.design-site-checks svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.design-site-checks svg[data-ok="true"] { stroke: var(--ink); }
+.design-site-checks svg[data-ok="false"] { stroke: var(--warning); }
+.design-site-do { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-semibold); text-decoration: underline; text-underline-offset: 0.2em; }
+.design-site-alts { gap: var(--sp-2); }
+.design-site-alts li { display: flex; align-items: center; gap: var(--sp-2); }
+.design-site-alts img { flex: none; width: var(--sp-8); height: var(--sp-8); object-fit: cover; border-radius: var(--radius-small); }
+.design-site-alts input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.design-site-out { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); }
+
 /* Canvas: the person's design, its handles and guides. Its sizes follow the zoom, so they are its own. Selection is
    an ink line with a paper edge each side, so it reads on light and dark frames in every theme. */
 .design-view { position: relative; overflow: hidden; cursor: default; touch-action: none; outline: none; background-color: var(--paper, var(--bg)); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 20px 20px; }

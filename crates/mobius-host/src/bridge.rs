@@ -1557,6 +1557,14 @@ impl Bridge {
             ("music", _) => Ok(self.music.call(method, args, &self.songs)),
             ("space", _) => self.homeserver.call(method).map_err(BridgeError::Invalid),
             ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
+            // A design saved as a website, in the person's own web pages, where the Browser opens it.
+            ("designs", "saveSite") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), Some(name)) => crate::design_site::read_files(args.get(2).unwrap_or(&Value::Null))
+                    .and_then(|files| crate::design_site::save(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path, name, &files))
+                    .unwrap_or_else(|message| json!({ "ok": false, "message": message })),
+                _ => json!({ "ok": false, "message": "a design, a name and its pages are needed" }),
+            }),
+            ("designs", "site") => Ok(args.first().and_then(Value::as_str).map_or(Value::Null, |path| crate::design_site::site_of(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path))),
             ("designs", _) => Ok(self.notes_call(&self.designs, "mobius:designs-changed", method, args)),
             ("boards", _) => Ok(self.notes_call(&self.boards, "mobius:boards-changed", method, args)),
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),

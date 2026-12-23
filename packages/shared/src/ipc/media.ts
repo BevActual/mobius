@@ -406,6 +406,11 @@ export interface MediaBridge {
   designs?: NonNullable<MobiusBridge['notes']> & {
     /** Name the design as it is now (`whenMs` left out) or a kept version, so it is kept for good; an empty name takes it off. */
     nameVersion?(path: string, name: string, whenMs?: number): Promise<{ whenMs: number; name: string } | NotesFailure>;
+    /** The design saved as a website, in the person's own web pages (`pages/<name>`); the same folder again after the
+     *  first time. `kept` names the files the person had changed there, kept beside the new ones. */
+    saveSite?(path: string, name: string, files: { path: string; text?: string; base64?: string }[]): Promise<{ folder: string; files: number; kept: string[] } | NotesFailure>;
+    /** Where the design's website was saved, or null. */
+    site?(path: string): Promise<{ folder: string; files: number } | null>;
   };
   /** The Whiteboard app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
   boards?: NonNullable<MobiusBridge['notes']>;

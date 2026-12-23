@@ -100,6 +100,8 @@ export function mediaCalls(): MediaBridge {
       asset: (path, reference) => call('designs', 'asset', [path, reference], () => ({ ok: false as const, message: 'Design is not available.' })),
       versions: (path) => call('designs', 'versions', [path], () => []),
       nameVersion: (path, name, whenMs) => call('designs', 'nameVersion', whenMs === undefined ? [path, name] : [path, name, whenMs], () => ({ ok: false as const, message: 'Design is not available.' })),
+      saveSite: (path, name, files) => call('designs', 'saveSite', [path, name, files], () => ({ ok: false as const, message: 'Design is not available.' })),
+      site: (path) => call('designs', 'site', [path], () => null),
       onChanged: (listener) => on<NotesChange>('mobius:designs-changed', listener),
     },
     boards: {

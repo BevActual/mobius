@@ -75,6 +75,9 @@
  * Modes: `"modes": ["Light", "Dark"]` gives each colour style a colour per mode, `"modes": { "Dark": "#1c1c1e" }` beside
  * its `color` (the first mode's); a frame with `"mode": "Dark"` shows style colours in that mode.
  *
+ * Website (design-site.ts): `"site": { "name", "about", "lang" }` says what the design is called as a website; a layer's
+ * `"href"` is the web address, email address or phone number it opens there, and an image's `"alt"` what it shows.
+ *
  * Libraries: a design with `"library": true` shares its components and styles; one brought in from it keeps
  * `"from": { "design", "id" }` (see design-library.ts).
  *
@@ -116,7 +119,7 @@ export interface Type { font: string; size: number; weight: number; lineHeight: 
 /** Fonts every Mobius has (Inter and JetBrains Mono come with it) or nearly every computer does; any other name works where it is installed. */
 export const FONTS = ['Inter', 'JetBrains Mono', 'System UI', 'Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New'] as const;
 export const DEFAULT_FONT = 'Inter';
-export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize; /** Stays where it is inside an auto layout, over the layers it places. */ absolute?: boolean; limits?: Limits; shadows?: Shadow[]; blend?: Blend; /** Blurs what is behind the layer, by this many px (frosted glass). */ backdrop?: number; /** A polygon or star path: its sides, and a star's inner reach. */ shape?: PolyShape; /** A rectangle's corners one by one: top left, top right, bottom right, bottom left. */ corners?: Corners; /** What starts its link in Present: a click (when left out) or the pointer coming over it. */ trigger?: 'hover' }
+export interface DesignNode { id: string; type: NodeType; name: string; x: number; y: number; w: number; h: number; fill: string; radius: number; opacity: number; text: string; size: number; weight: number; color: string; align: Align; stroke: string; strokeWidth: number; hidden?: boolean; locked?: boolean; of?: string; overrides?: Record<string, Override>; src?: string; flip?: boolean; dash?: boolean; ends?: LineEnds; group?: string; font?: string; lineHeight?: number; letter?: number; decoration?: Decoration; case?: TextCase; textStyle?: string; rotate?: number; shadow?: Shadow; blur?: number; gradient?: Gradient; points?: PathPoint[]; closed?: boolean; link?: string; pin?: Pin; stretch?: Stretch; fills?: Paint[]; fit?: Fit; transition?: Transition; overlay?: boolean; bind?: Bind; props?: Record<string, string | boolean>; runs?: TextRun[]; autoSize?: AutoSize; /** Stays where it is inside an auto layout, over the layers it places. */ absolute?: boolean; limits?: Limits; shadows?: Shadow[]; blend?: Blend; /** Blurs what is behind the layer, by this many px (frosted glass). */ backdrop?: number; /** A polygon or star path: its sides, and a star's inner reach. */ shape?: PolyShape; /** A rectangle's corners one by one: top left, top right, bottom right, bottom left. */ corners?: Corners; /** What a picture shows, for people who cannot see it (on a website). */ alt?: string; /** On a website, the web address, email or phone number it opens. */ href?: string; /** What starts its link in Present: a click (when left out) or the pointer coming over it. */ trigger?: 'hover' }
 export type PinX = 'left' | 'right' | 'both' | 'center' | 'scale';
 export type PinY = 'top' | 'bottom' | 'both' | 'center' | 'scale';
 /** What a layer keeps when its frame is resized: see the top of this file. */
@@ -175,7 +178,23 @@ export interface DesignPage { id: string; name: string }
 export interface DesignComment { id: string; frame?: string; x: number; y: number; text: string; /** Who wrote it: the person (when left out) or Mobius. */ by?: 'mobius'; done?: boolean; at?: string }
 /** A frame that goes on to another by itself in Present, after this many ms. */
 export interface AfterDelay { ms: number; to: string }
-export interface DesignDoc { version: 1; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[]; comments?: DesignComment[] }
+/** How the design is saved as a website: what it is called and said to be in a search. */
+export interface DesignSite { name?: string; about?: string; lang?: string }
+/** A web address, an email address or a phone number a layer may open on a website. */
+export const isAddress = (v: unknown): v is string => typeof v === 'string' && /^(https?:\/\/|mailto:|tel:)\S+$/i.test(v.trim());
+/** What a person typed as an address (`example.com`, `name@example.com`, `+1 555 0100`), as a link needs it, or null. */
+export function addressOf(typed: string): string | null {
+  const t = typed.trim();
+  const as = isAddress(t as unknown) ? t : /^[^\s@/]+@[^\s@]+\.[^\s@]+$/.test(t) ? `mailto:${t}` : /^\+?[\d\s().-]{6,}$/.test(t) ? `tel:${t.replace(/[^\d+]/g, '')}` : /^[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?$/u.test(t) ? `https://${t}` : null;
+  return as && isAddress(as) ? as : null;
+}
+function readSite(v: unknown): { site?: DesignSite } {
+  if (typeof v !== 'object' || v === null) return {};
+  const o = v as Record<string, unknown>, part = (k: string, most: number) => (typeof o[k] === 'string' && (o[k] as string).trim() ? { [k]: (o[k] as string).slice(0, most) } : {});
+  const site: DesignSite = { ...part('name', 120), ...part('about', 300), ...part('lang', 20) };
+  return Object.keys(site).length ? { site } : {};
+}
+export interface DesignDoc { version: 1; site?: DesignSite; /** The modes its colour styles have, such as Light and Dark: the first is `color`. */ modes?: string[]; /** Shared with other designs: its components and styles show in their Assets. */ library?: boolean; styles: DesignStyle[]; textStyles?: TextStyle[]; pages?: DesignPage[]; frames: DesignFrame[]; comments?: DesignComment[] }
 
 import type { BoolOp, PathPoint } from './design-path';
 import { BOOL_OPS } from './design-path';
@@ -212,6 +231,7 @@ function readNode(v: unknown, i: number, taken: Set<string>): DesignNode {
     ...(type === 'line' ? { ...(o.flip === true ? { flip: true } : {}), ...(o.dash === true ? { dash: true } : {}), ...(o.ends === 'end' || o.ends === 'both' ? { ends: o.ends } : {}) } : {}),
     ...(typeof o.group === 'string' && o.group ? { group: o.group.slice(0, 40) } : {}),
     ...(typeof o.link === 'string' && o.link ? { link: o.link.slice(0, 40), ...(TRANSITIONS.includes(o.transition as Transition) ? { transition: o.transition as Transition } : {}), ...(o.overlay === true && o.link !== 'back' ? { overlay: true } : {}), ...(o.trigger === 'hover' ? { trigger: 'hover' as const } : {}) } : {}),
+    ...(isAddress(o.href) ? { href: o.href.trim().slice(0, 500) } : {}), ...(type === 'image' && typeof o.alt === 'string' && o.alt ? { alt: o.alt.slice(0, 500) } : {}),
     ...readPin(o.pin),
     ...(STRETCH.includes(o.stretch as Stretch) ? { stretch: o.stretch as Stretch } : {}),
     ...(o.absolute === true ? { absolute: true } : {}),
@@ -475,7 +495,7 @@ export function parseDesign(text: string): { doc: DesignDoc } | { error: string 
   const seen = new Set<string>();
   const pages = (Array.isArray(o.pages) ? o.pages : []).slice(0, 100).map((p) => obj(p)).filter((p) => typeof p.id === 'string' && p.id && !seen.has(p.id) && seen.add(p.id)).map((p, i) => ({ id: str(p.id, '', 40), name: str(p.name, '', 80) || `Page ${i + 1}` }));
   const comments = readComments(o.comments, frames);
-  const doc: DesignDoc = { version: 1, ...(o.library === true ? { library: true } : {}), ...(modeNames.length > 1 ? { modes: modeNames } : {}), styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames, ...(comments.length ? { comments } : {}) };
+  const doc: DesignDoc = { version: 1, ...readSite(o.site), ...(o.library === true ? { library: true } : {}), ...(modeNames.length > 1 ? { modes: modeNames } : {}), styles, ...(textStyles.length ? { textStyles } : {}), ...(pages.length ? { pages } : {}), frames, ...(comments.length ? { comments } : {}) };
   tidyPages(doc);
   return { doc };
 }
@@ -499,6 +519,8 @@ export function writeDesign(doc: DesignDoc): string {
     if (n.locked) out.locked = true;
     if (n.group) out.group = n.group;
     if (n.link) Object.assign(out, { link: n.link }, n.transition ? { transition: n.transition } : {}, n.overlay ? { overlay: true } : {}, n.trigger ? { trigger: n.trigger } : {});
+    if (n.href) out.href = n.href;
+    if (n.alt) out.alt = n.alt;
     if (n.pin) out.pin = n.pin;
     if (n.stretch) out.stretch = n.stretch;
     if (n.absolute) out.absolute = true;
@@ -516,7 +538,7 @@ export function writeDesign(doc: DesignDoc): string {
   };
   const frames = doc.frames.map((f) => ({ id: f.id, ...(f.page ? { page: f.page } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.screen ? { screen: f.screen } : {}), ...(f.after ? { after: f.after } : {}), ...(f.grids?.length ? { grids: f.grids } : {}), ...(f.guides?.length ? { guides: f.guides } : {}), name: f.name, x: f.x, y: f.y, w: f.w, h: f.h, fill: f.fill, radius: f.radius, ...(f.strokeWidth > 0 && f.stroke !== 'transparent' ? { stroke: f.stroke, strokeWidth: f.strokeWidth } : {}), ...(f.component ? { component: true } : {}), ...(f.variant ? { variant: f.variant } : {}), ...(f.from ? { from: f.from } : {}), ...(f.groups?.length ? { groups: f.groups } : {}), ...(f.layout ? { layout: f.layout } : {}), ...(f.shadow ? { shadow: f.shadow } : {}), ...(f.shadows?.length ? { shadows: f.shadows } : {}), ...(f.gradient ? { gradient: f.gradient } : {}), children: f.children.map(node) }));
   // One layer per line: readable, and a change shows as the lines of the layers it touched.
-  const lines = ['{', '  "version": 1,', ...(doc.library ? ['  "library": true,'] : []), ...(doc.modes && doc.modes.length > 1 ? [`  "modes": ${JSON.stringify(doc.modes)},`] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
+  const lines = ['{', '  "version": 1,', ...(doc.site && Object.keys(doc.site).length ? [`  "site": ${JSON.stringify(doc.site)},`] : []), ...(doc.library ? ['  "library": true,'] : []), ...(doc.modes && doc.modes.length > 1 ? [`  "modes": ${JSON.stringify(doc.modes)},`] : []), `  "styles": [${doc.styles.length ? `\n${doc.styles.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ` : ''}],`, ...(doc.textStyles?.length ? [`  "textStyles": [\n${doc.textStyles.map((t) => `    ${JSON.stringify(t)}`).join(',\n')}\n  ],`] : []), ...(doc.pages?.length ? [`  "pages": ${JSON.stringify(doc.pages)},`] : []), '  "frames": ['];
   frames.forEach((f, i) => {
     const { children, ...head } = f;
     const headText = JSON.stringify(head).slice(0, -1);

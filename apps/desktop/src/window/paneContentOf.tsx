@@ -102,7 +102,7 @@ export function paneContentOf(w: WithRequests) {
       case 'canvas':
         return <PaintEditor paint={paint} listPanels={listFor('canvas')} />;
       case 'design':
-        return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenInCode={openDesignInCode} onAskMobius={askAboutDesign} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
+        return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenFile={openChangedFile} onOpenInCode={openDesignInCode} onAskMobius={askAboutDesign} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'files':
         return <FilesPage files={files} onOpenFile={openChangedFile} onAsk={startWithMobius} />;
       case 'terminal':
