@@ -106,7 +106,7 @@ export function notebookHtml(nb: Notebook, title: string): string {
     if (c.type === 'raw') { body.push(`<pre>${escapeHtml(c.source)}</pre>`); continue; }
     body.push(`${c.count !== null ? `<div class="count">[${c.count}]</div>` : ''}<pre class="code"><code>${escapeHtml(c.source.replace(/\s+$/, ''))}</code></pre>`);
     const out = c.outputs.map((o) => {
-      if (o.kind === 'image') return `<img alt="Figure" src="data:image/png;base64,${o.png.replace(/[^A-Za-z0-9+/=]/g, '')}">`;
+      if (o.kind === 'image') return `<img alt="Figure"${o.width ? ` width="${o.width}"` : ''} src="data:image/png;base64,${o.png.replace(/[^A-Za-z0-9+/=]/g, '')}">`;
       if (o.kind === 'error') return `<pre class="err"><strong>${escapeHtml(o.name)}</strong>\n${escapeHtml(o.text)}</pre>`;
       if (o.kind === 'table') {
         const chart = chartOf(c);

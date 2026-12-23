@@ -3,12 +3,14 @@ import { isNotesFailure, type CodeCellResult, type DbResult, type NotesFailure }
 import { colourLines } from './code-view';
 import { IS_MAC } from './code-edit';
 import {
-  EMPTY_NOTEBOOK, TABLE_ROWS, cellAs, chartData, chartOf, copyOfCell, guessChart, newCell, tookWords, notebookLang, numberColumns, outputsOf, parseNotebook, serializeNotebook, shownText, sqlOf, tableText, withChart, withLang,
+  EMPTY_NOTEBOOK, TABLE_ROWS, cellAs, cellSourceHidden, chartData, chartOf, copyOfCell, guessChart, newCell, tookWords, notebookLang, numberColumns, outputsOf, parseNotebook, serializeNotebook, shownText, sqlOf, tableText, withChart, withLang, withSourceHidden,
   type NbCell, type NbChart, type NbLang, type NbOutput, type NbTable, type Notebook,
 } from './code-notebook';
 import { RichText } from './RichText';
+import { cellsAfter, numberText, numbersOf, withNumber, type NbNumber } from './notebook-numbers';
 import { Chart } from './ui/Chart';
 import { Menu, type MenuEntry } from './ui/Menu';
+import { Slider } from './ui/Slider';
 import { useKeyboardClaim } from './ui/keyboardClaim';
 import type { CodeState } from './useCode';
 
@@ -50,6 +52,9 @@ let copiedCells: NbCell[] = [];
  * `%%sql <database>` runs on that database, read-only. Code shows its own bar of buttons; the Notebook app puts them
  * in its toolbar through `controls`.
  *
+ * A cell that only sets numbers shows them as sliders; once the notebook has run, the cells that use them run again as
+ * one is dragged.
+ *
  * As in Jupyter, a cell is chosen (command mode) or written in (edit mode): Esc leaves the text for the cell, Enter goes
  * back in. A chosen cell takes Jupyter's keys: Up/Down or K/J choose, A/B add a cell above/below, D D deletes, M/Y turn
  * it into text/code, C/X/V copy, cut and paste cells, I I stops and 0 0 restarts.
@@ -90,6 +95,9 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
   useKeyboardClaim(command);
   const counter = useRef(0);
   const stopped = useRef(false);
+  /** A run is under way; and the cell whose numbers changed during it, to follow once it is done. */
+  const going = useRef(false);
+  const follow = useRef<string | null>(null);
   const typed = useRef<{ id: string; at: number } | null>(null);
   useEffect(() => { counter.current = Math.max(0, ...(nb?.cells.map((c) => c.count ?? 0) ?? [0])); setNote(null); setEditing(null); setSelected(null); setTook({}); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   // A cell chosen from the keyboard takes the focus (the cell itself, not its text).
@@ -123,18 +131,23 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
     return [{ kind: 'table', columns: got.columns, rows, total, text: tableText(got.columns, rows, total) }];
   };
 
-  /** Runs cells in turn; Stop ends the kernel and the rest. */
-  const run = async (ids: string[]) => {
-    if (running) return;
+  /**
+   * Runs cells in turn; Stop ends the kernel and the rest. `quietly`, as a slider moves: what the cells gave stays until
+   * the new is there, and a cell only shows as running when it takes a while.
+   */
+  const run = async (ids: string[], quietly = false) => {
+    if (going.current) return;
+    going.current = true;
     stopped.current = false;
     setNote(null);
+    let slow = 0;
     for (let k = 0; k < ids.length; k += 1) {
       const id = ids[k]!;
       const cell = live.current?.cells.find((c) => c.id === id);
       if (!cell || cell.type !== 'code' || stopped.current) continue;
-      setQueued(ids.slice(k + 1));
-      setRunning(id);
-      change(id, (c) => ({ ...c, outputs: [] }), 'output');
+      window.clearTimeout(slow);
+      if (quietly) slow = window.setTimeout(() => { setQueued(ids.slice(k + 1)); setRunning(id); }, 600);
+      else { setQueued(ids.slice(k + 1)); setRunning(id); change(id, (c) => ({ ...c, outputs: [] }), 'output'); }
       const query = sqlOf(cell.source);
       const began = performance.now();
       let outputs: NbOutput[];
@@ -156,11 +169,23 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
       change(id, (c) => ({ ...c, count: n, outputs }), 'output');
       if (outputs.some((o) => o.kind === 'error')) break;
     }
+    window.clearTimeout(slow);
+    going.current = false;
     setRunning(null);
     setQueued([]);
+    // The numbers moved on meanwhile: once more, with where they are now.
+    const next = follow.current;
+    follow.current = null;
+    if (next && !stopped.current) { void run(cellsAfter(live.current?.cells ?? [], next), true); return; }
     onRan?.();
   };
-  const stop = () => { stopped.current = true; runner?.stop(); window.setTimeout(() => onRan?.(), 150); };
+  /** A slider moved: its number is written into the cell, and what uses it follows, once the notebook has run. */
+  const setNumber = (cell: NbCell, name: string, value: number) => {
+    typing(cell.id, withNumber(live.current?.cells.find((c) => c.id === cell.id)?.source ?? cell.source, lang, name, value));
+    if (!Object.keys(took).length) return;
+    if (going.current) follow.current = cell.id; else void run(cellsAfter(live.current?.cells ?? [], cell.id), true);
+  };
+  const stop = () => { stopped.current = true; follow.current = null; runner?.stop(); window.setTimeout(() => onRan?.(), 150); };
   const restart = () => { stop(); counter.current = 0; setTook({}); setNote(`Restarted: the notebook's variables were cleared.`); };
 
   /** Chooses a cell and puts the focus on it (command mode). */
@@ -302,6 +327,8 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
         {nb.cells.map((cell, i) => {
           const isSql = cell.type === 'code' && sqlOf(cell.source) !== null;
           const chosen = selected === cell.id;
+          const numbers = cell.type === 'code' && !isSql ? numbersOf(cell.source, lang) : [];
+          const hidden = cell.type === 'code' && cellSourceHidden(cell);
           const menu: MenuEntry[] = [
             ...(cell.type === 'code' ? [{ label: 'Run this cell', keys: 'Ctrl+Enter', disabled: busy, run: () => void run([cell.id]) }] : []),
             { label: 'Run the cells above', disabled: busy || i === 0, run: () => runFrom(i, 'above') },
@@ -310,6 +337,7 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
             { label: 'Copy cell', keys: 'C', run: () => copy(cell) },
             { label: 'Paste cell below', keys: 'V', disabled: !copiedCells.length, run: () => paste(i + 1) },
             cell.type === 'code' ? { label: 'Turn into text', keys: 'M', separated: true, run: () => change(cell.id, (c) => cellAs(c, 'markdown')) } : { label: 'Turn into code', keys: 'Y', separated: true, run: () => change(cell.id, (c) => cellAs(c, 'code')) },
+            ...(cell.type === 'code' ? [{ label: hidden ? 'Show the code' : 'Hide the code', run: () => change(cell.id, (c) => withSourceHidden(c, !hidden)) }] : []),
             ...(cell.type === 'code' ? [{ label: 'Clear output', disabled: !cell.outputs.length && cell.count === null, run: () => change(cell.id, (c) => ({ ...c, count: null, outputs: [] })) }] : []),
             { label: 'Delete cell', keys: 'D, D', danger: true, separated: true, disabled: nb.cells.length < 2, run: () => remove(cell.id) },
           ];
@@ -322,18 +350,20 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
                     {running === cell.id ? '■' : '▶'}
                   </button>
                 )}
-                {cell.type === 'code' && <span className="nb-count" aria-label="Run number">{queued.includes(cell.id) ? '[*]' : running === cell.id ? '[*]' : cell.count !== null ? `[${cell.count}]` : '[ ]'}</span>}
-                {cell.type === 'code' && took[cell.id] !== undefined && running !== cell.id && cell.count !== null && <span className="nb-took" title="How long its last run took">{tookWords(took[cell.id]!)}</span>}
+                {cell.type === 'code' && !hidden && <span className="nb-count" aria-label="Run number">{queued.includes(cell.id) ? '[*]' : running === cell.id ? '[*]' : cell.count !== null ? `[${cell.count}]` : '[ ]'}</span>}
+                {cell.type === 'code' && !hidden && took[cell.id] !== undefined && running !== cell.id && cell.count !== null && <span className="nb-took" title="How long its last run took">{tookWords(took[cell.id]!)}</span>}
                 {isSql && <span className="nb-kind" aria-hidden="true">SQL</span>}
               </div>
               <div className="nb-body">
                 {cell.type === 'markdown' && editing !== cell.id
                   ? <div className="nb-md" title="Double-click (or Enter) to edit" onDoubleClick={() => edit(cell)}>{cell.source.trim() ? <RichText text={cell.source} /> : <span className="nb-md-empty">Empty text: double-click to write</span>}</div>
+                  : hidden ? <button type="button" className="nb-hidden" onClick={() => change(cell.id, (c) => withSourceHidden(c, false))}>Show the code</button>
                   : <CellEditor cell={cell} lang={isSql ? 'sql' : lang} focus={focus?.id === cell.id ? focus.n : 0} onChange={(t) => typing(cell.id, t)} onKeyDown={(e) => keys(e, cell)} />}
+                {numbers.length > 0 && <CellNumbers key={numbers.map((n) => n.name).join()} numbers={numbers} follows={Object.keys(took).length > 0} onChange={(name, v) => setNumber(cell, name, v)} />}
                 {cell.outputs.length > 0 && (
                   <div className="nb-out" aria-label={`Output of cell ${i + 1}`}>
                     {cell.outputs.map((o, k) => (o.kind === 'image'
-                      ? <img key={k} alt={`Figure ${k + 1} of cell ${i + 1}`} src={`data:image/png;base64,${o.png}`} />
+                      ? <img key={k} alt={`Figure ${k + 1} of cell ${i + 1}`} width={o.width} decoding="sync" src={`data:image/png;base64,${o.png}`} />
                       : o.kind === 'error'
                         ? <pre key={k} className="nb-error"><strong>{o.name}</strong>{errorTrace(o.text, o.name)}</pre>
                         : o.kind === 'table'
@@ -354,6 +384,19 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
         })}
       </ol>
     </section>
+  );
+}
+
+/** A cell's numbers as sliders. A slider's ends stay where they were first drawn, however far its number is dragged. */
+function CellNumbers({ numbers, follows, onChange }: { numbers: NbNumber[]; follows: boolean; onChange: (name: string, value: number) => void }) {
+  const first = useRef(new Map(numbers.map((n) => [n.name, n])));
+  return (
+    <div className="nb-numbers" role="group" aria-label="Numbers" title={follows ? undefined : 'Run all once; then what uses these follows as you drag'}>
+      {numbers.map((n) => {
+        const f = first.current.get(n.name) ?? n;
+        return <Slider key={n.name} label={n.label} value={n.value} min={Math.min(f.min, n.value)} max={Math.max(f.max, n.value)} step={f.step} origin={Math.min(f.min, n.value)} reset={f.value} format={(v) => numberText(n, v)} onChange={(v) => onChange(n.name, v)} />;
+      })}
+    </div>
   );
 }
 

@@ -14,7 +14,7 @@ import { matchesIn, replaceIn } from './text-find';
 
 /** A table a cell gave back: at most TABLE_ROWS rows, of `total`; `text` is the value as plain text. */
 export interface NbTable { kind: 'table'; columns: string[]; rows: DbCell[][]; total: number; text: string }
-export type NbOutput = { kind: 'text'; text: string } | { kind: 'error'; name: string; text: string } | { kind: 'image'; png: string } | NbTable;
+export type NbOutput = { kind: 'text'; text: string } | { kind: 'error'; name: string; text: string } | { kind: 'image'; png: string; /** How wide it is shown, when that is not its own size (Jupyter's `image/png` metadata). */ width?: number; height?: number } | NbTable;
 export const TABLE_ROWS = 500;
 export interface NbCell { id: string; type: 'code' | 'markdown' | 'raw'; source: string; count: number | null; outputs: NbOutput[]; raw: Record<string, unknown> }
 export interface Notebook { cells: NbCell[]; raw: Record<string, unknown> }
@@ -47,7 +47,10 @@ function outputOf(o: Record<string, unknown>): NbOutput[] {
   if (type === 'error') return [{ kind: 'error', name: `${String(o.ename ?? 'Error')}: ${String(o.evalue ?? '')}`, text: plain(joined(Array.isArray(o.traceback) ? (o.traceback as string[]).join('\n') : '')) }];
   if (type === 'execute_result' || type === 'display_data') {
     const data = (o.data ?? {}) as Record<string, unknown>;
-    if (typeof data['image/png'] === 'string') return [{ kind: 'image', png: (data['image/png'] as string).replace(/\s/g, '') }];
+    if (typeof data['image/png'] === 'string') {
+      const said = ((o.metadata ?? {}) as { 'image/png'?: { width?: unknown; height?: unknown } })['image/png'];
+      return [{ kind: 'image', png: (data['image/png'] as string).replace(/\s/g, ''), ...(typeof said?.width === 'number' ? { width: said.width } : {}), ...(typeof said?.height === 'number' ? { height: said.height } : {}) }];
+    }
     const resource = data['application/vnd.dataresource+json'] as { schema?: { fields?: { name?: unknown }[] }; data?: Record<string, unknown>[]; total?: unknown } | undefined;
     if (resource && Array.isArray(resource.schema?.fields) && Array.isArray(resource.data)) {
       const columns = resource.schema.fields.map((f) => String(f.name ?? ''));
@@ -83,7 +86,7 @@ function nbOutputs(outputs: NbOutput[], count: number | null): Record<string, un
       const resource = { schema: { fields: o.columns.map((name) => ({ name })) }, data: o.rows.map((r) => Object.fromEntries(o.columns.map((c, i) => [c, r[i] ?? null]))), ...(o.total !== o.rows.length ? { total: o.total } : {}) };
       return { output_type: 'execute_result', execution_count: count, data: { 'text/plain': lines(o.text), 'text/html': lines(html), 'application/vnd.dataresource+json': resource }, metadata: {} };
     }
-    if (o.kind === 'image') return { output_type: 'display_data', data: { 'image/png': o.png, 'text/plain': ['<Figure>'] }, metadata: {} };
+    if (o.kind === 'image') return { output_type: 'display_data', data: { 'image/png': o.png, 'text/plain': ['<Figure>'] }, metadata: o.width ? { 'image/png': { width: o.width, ...(o.height ? { height: o.height } : {}) } } : {} };
     if (o.kind === 'error') { const [ename, ...rest] = o.name.split(': '); return { output_type: 'error', ename, evalue: rest.join(': '), traceback: o.text.split('\n') }; }
     return o.text.startsWith(RESULT)
       ? { output_type: 'execute_result', execution_count: count, data: { 'text/plain': lines(o.text.slice(8)) }, metadata: {} }
@@ -102,11 +105,22 @@ export function serializeNotebook(nb: Notebook): string {
   return `${JSON.stringify(out, null, 1)}\n`;
 }
 
+/** A PNG's own size, from its first bytes. */
+function pngSize(png: string): [number, number] | null {
+  try {
+    const b = atob(png.slice(0, 32));
+    if (b.slice(12, 16) !== 'IHDR') return null;
+    const at = (i: number) => b.charCodeAt(i) * 2 ** 24 + b.charCodeAt(i + 1) * 65536 + b.charCodeAt(i + 2) * 256 + b.charCodeAt(i + 3);
+    return [at(16), at(20)];
+  } catch { return null; }
+}
+
 /** A cell's outputs from running it. A value is marked so it is written back as the cell's result, not as printed text. */
 export function outputsOf(r: CodeCellResult): NbOutput[] {
   const out: NbOutput[] = [];
   if (r.stdout) out.push({ kind: 'text', text: r.stdout });
-  for (const png of r.images) out.push({ kind: 'image', png });
+  // The kernel draws a figure twice as fine as it is shown (code_notebook.rs).
+  for (const png of r.images) { const s = pngSize(png); out.push({ kind: 'image', png, ...(s ? { width: Math.round(s[0] / 2), height: Math.round(s[1] / 2) } : {}) }); }
   if (r.table) out.push({ kind: 'table', columns: r.table.columns, rows: r.table.rows, total: r.table.total, text: r.result ?? tableText(r.table.columns, r.table.rows, r.table.total) });
   else if (r.result !== null) out.push({ kind: 'text', text: `${RESULT}${r.result}` });
   if (r.error) out.push({ kind: 'error', name: `${r.error.ename}: ${r.error.evalue}`, text: r.error.traceback });
@@ -158,6 +172,15 @@ export function withChart(cell: NbCell, chart: NbChart | null): NbCell {
   const mobius = { ...((meta.mobius ?? {}) as Record<string, unknown>) };
   if (chart) mobius.chart = chart; else delete mobius.chart;
   if (Object.keys(mobius).length) meta.mobius = mobius; else delete meta.mobius;
+  return { ...cell, raw: { ...cell.raw, metadata: meta } };
+}
+/** Whether a cell's code is folded away and only what it gives is shown (JupyterLab's `jupyter.source_hidden`). */
+export const cellSourceHidden = (cell: NbCell): boolean => ((cell.raw.metadata ?? {}) as { jupyter?: { source_hidden?: unknown } }).jupyter?.source_hidden === true;
+export function withSourceHidden(cell: NbCell, hidden: boolean): NbCell {
+  const meta = { ...((cell.raw.metadata ?? {}) as Record<string, unknown>) };
+  const jupyter = { ...((meta.jupyter ?? {}) as Record<string, unknown>) };
+  if (hidden) jupyter.source_hidden = true; else delete jupyter.source_hidden;
+  if (Object.keys(jupyter).length) meta.jupyter = jupyter; else delete meta.jupyter;
   return { ...cell, raw: { ...cell.raw, metadata: meta } };
 }
 const isNumber = (v: DbCell) => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
