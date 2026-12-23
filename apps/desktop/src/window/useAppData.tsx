@@ -44,6 +44,7 @@ import { isSpaceAccount } from '../messages-view';
 import { useTasks } from '../useTasks';
 import { useCalendar } from '../useCalendar';
 import { loadPanes } from '../split';
+import { ALONE } from './parts';
 
 export function useAppData() {
   const browser = useBrowser();
@@ -75,7 +76,7 @@ export function useAppData() {
   const notes = useNotes();
   const docs = useNotes('docs');
   // Apps load when they are first opened, not at start: an app never opened reads nothing (Abilities).
-  const [opened, setOpened] = useState<ReadonlySet<AppId>>(() => new Set(loadPanes().filter((id): id is AppId => id !== null)));
+  const [opened, setOpened] = useState<ReadonlySet<AppId>>(() => new Set(ALONE ? [ALONE as AppId] : loadPanes().filter((id): id is AppId => id !== null)));
   const used = (id: AppId) => opened.has(id) && isInstalled(id);
   const slides = useNotes('slides', used('slides'));
   const designs = useNotes('designs', used('design'));

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Item = { id: string; type: string; x?: number; y?: number; w?: number; text?: string; color?: string; from?: string; to?: string };
@@ -450,4 +450,13 @@ test('a sketch held still becomes the real thing: a box, an arrow between notes,
   await expect.poll(() => saved().items.filter((i) => ['Food', 'Talks', 'Venue'].includes(i.text ?? '')).length).toBe(3);
   await expect(board().getByRole('button', { name: 'Section: Went well' })).toBeVisible();
   await expect(chosen()).toContainText('3 selected');
+});
+
+test('with no board open, the boards stand there as pictures; All boards shows them again over an open one', async () => {
+  await start();
+  await runTool(shell(), 'All boards');
+  const wall = shell().getByRole('group', { name: 'Your boards' });
+  await expect(wall.getByRole('button', { name: /^Ideas/ }).locator('img')).toBeVisible();
+  await wall.getByRole('button', { name: /^Ideas/ }).click();
+  await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
 });

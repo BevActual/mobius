@@ -43,6 +43,8 @@ Frames on a canvas, as in Sketch and Figma.
 
 - Design opens on the design you had open last (or the newest one). **New design** is at the top of the Designs panel
   (Ctrl+N).
+- **All designs**, in the menu under the design's name, shows every design by its first frame, the newest first. Pick one
+  to open it, or the one you were in to go back. The list at the left has the same small pictures.
 - The top bar has **Draw**, **Prototype** and **Hand off**, each with its own tools; the shapes are behind one **Shape**
   icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
   **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
@@ -806,6 +808,8 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 - Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
   bar; how near you are is at the bottom left, with **Fit** to see the whole board.
+- **All boards**, in the menu under the board's name, shows every board as a small picture, the newest first; with no
+  board open they are there already.
 - **Beside what you choose** is a capsule with its colors, **Vote**, **Mobius…** and Arrange (order, line up, copy, lock).
   An arrow has its line, route, heads and label there, a shape its kind and a text its size. With several chosen,
   **Tidy up** lines them up in a grid.
@@ -915,6 +919,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
+- **All parts**, in the menu under the part's name, shows every part as it is built, in its own color; the list at the
+  left has the same pictures.
 - **Three ways of working** in the bar: **Shape** (add shapes, cut a hole, finish the edges, measure), **Check**
   (measure, check for printing, go back through how it was built) and **Drawing**.
 - **Shapes** from the bar or **Add a shape**: box, cylinder, cone, sphere and ring. A new shape stands on top of what is
@@ -998,6 +1004,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
 through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
+- **All scenes**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
+  has the same pictures.
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
   it. **Select**, **Move**, **Turn** and **Size** are there in all four: with Move in the hand, drag an object along the
   floor; with Turn, round; with Size, larger or smaller. With Select, a click chooses and a drag turns the view.

@@ -25,6 +25,7 @@ import { appOfTurn } from '../activity';
 import { usePauseOnTyping } from '../pauseOnTyping';
 import type { SearchHit } from '../settings/manifest';
 import { setupOpens } from '../setup-steps';
+import { WORK_WINDOW } from './parts';
 import type { WithSidePanels } from './useSidePanels';
 
 export function useAsking(w: WithSidePanels) {
@@ -32,7 +33,7 @@ export function useAsking(w: WithSidePanels) {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
     showPage, inBrowser, inNotes, inTasks, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inNotebook,
-    inMoney, inForms, inCards, inType, inDesign, inSlides, inPhoto, inFiles, settings, learnFrom, chatOpen,
+    inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inStudio, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, openTarget, databases,
     terminal,
   } = w;
@@ -135,7 +136,7 @@ export function useAsking(w: WithSidePanels) {
   useEffect(() => setAssignAgents(bots.bots), [bots.bots]);
   useEffect(() => window.mobius.bots.onStarted?.((run) => handoffs.start(run.conversation, run.title)) ?? (() => undefined), [handoffs.start]);
   // The morning brief: once each morning, asked in its own chat in Ask mode, so it only reads; it lands in the Inbox.
-  useMorningBrief(preferences.value.morningBrief, preferences.loaded, async (text) => {
+  useMorningBrief(preferences.value.morningBrief, preferences.loaded && !WORK_WINDOW, async (text) => {
     const result = await conversation.assign(text, [], 'home', { ask: true, tools: BRIEF_TOOLS });
     if ('error' in result) return false;
     handoffs.start(result.id, BRIEF_TITLE, 'brief');
@@ -200,10 +201,10 @@ export function useAsking(w: WithSidePanels) {
       void navigator.clipboard?.readText().then((text) => document.execCommand('insertText', false, text)).catch(() => document.execCommand('paste'));
       return;
     }
-    // Canvas, Design, Slides and Photo keep their own history: what the menu's Undo means there, outside a text field.
+    // Apps that keep a history of their own: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inStudio || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
