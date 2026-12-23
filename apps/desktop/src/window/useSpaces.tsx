@@ -65,7 +65,7 @@ export function useSpaces(w: WithHandedWork) {
     return () => watchSpace(null);
   }, []);
   // New space and Space settings, asked from the switcher. A space just made is the one the window goes to.
-  const [spaceSheet, setSpaceSheet] = useState<'new' | 'settings' | null>(null);
+  const [spaceSheet, setSpaceSheet] = useState<'new' | 'settings' | 'making' | null>(null);
   const spaceWanted = useRef<{ name: string; had: ReadonlySet<string> } | null>(null);
   useEffect(() => {
     const want = spaceWanted.current;

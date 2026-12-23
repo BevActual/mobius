@@ -35,6 +35,7 @@ type PdfApp = typeof import('./PdfApp');
 type Recorder = typeof import('./RecorderApp');
 type Media = typeof import('./MediaApp');
 type Passwords = typeof import('./PasswordsApp');
+type Making = typeof import('./MakingOf');
 
 export const StudioEditor = later<Studio['StudioEditor']>(() => import('./Studio').then((m) => m.StudioEditor));
 export const StudioSidebar = later<Studio['StudioSidebar']>(() => import('./Studio').then((m) => m.StudioSidebar));
@@ -75,3 +76,4 @@ export const MediaView = later<Media['MediaView']>(() => import('./MediaApp').th
 export const MediaSidebar = later<Media['MediaSidebar']>(() => import('./MediaApp').then((m) => m.MediaSidebar));
 export const PasswordsView = later<Passwords['PasswordsView']>(() => import('./PasswordsApp').then((m) => m.PasswordsView));
 export const PasswordsSidebar = later<Passwords['PasswordsSidebar']>(() => import('./PasswordsApp').then((m) => m.PasswordsSidebar));
+export const MakingOf = later<Making['MakingOf']>(() => import('./MakingOf').then((m) => m.MakingOf));

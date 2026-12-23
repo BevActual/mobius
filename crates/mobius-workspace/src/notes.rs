@@ -1753,7 +1753,7 @@ pub(crate) fn write_fresh(folder: &Path, stem: &str, ext: &str, bytes: &[u8]) ->
     }
 }
 
-const VERSIONS: &str = ".versions";
+pub(crate) const VERSIONS: &str = ".versions";
 const COMMENTS: &str = ".comments";
 /// Music's saved Workbench devices, beside the songs' folders (docs/reference/workbench-plan.md).
 pub const DEVICES: &str = "Devices";

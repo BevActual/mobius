@@ -541,6 +541,8 @@ Projects is no longer an app: each project is a **space**, chosen at the top of 
 memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
 under Projects in Knowledge keep their names.
 
+- **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
+  it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
 - **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

@@ -124,6 +124,12 @@ impl Bridge {
                 (Some(id), Some(conversation)) => p.remove_thread(id, conversation).map(|project| json!(project)),
                 _ => Err("that thread cannot be taken out".to_owned()),
             },
+            // The making of: how each of these files grew, from what Mobius already keeps of them. Only reads.
+            "growth" => Ok(json!({ "ok": true, "files": mobius_workspace::making::growth(
+                &self.data_dir.join("workspace"),
+                &mobius_workspace::checkpoints::Checkpoints::new(self.data_dir.join("checkpoints")),
+                &args.first().and_then(Value::as_array).into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect::<Vec<_>>(),
+            ) })),
             // What the project's threads made or changed, newest first: the files their finished turns touched.
             "made" => text(0).ok_or_else(|| "that project is not there".to_owned()).and_then(|id| {
                 let project = p.list().into_iter().find(|x| x.id == id).ok_or("That project is not there.")?;

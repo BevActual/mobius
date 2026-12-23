@@ -329,7 +329,7 @@ export function paneContentOf(w: WithRequests) {
                     onNewThread={threadIn}
                     onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
                     onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
-                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onSettings={() => setSpaceSheet('settings')}
+                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onMakingOf={() => setSpaceSheet('making')} onSettings={() => setSpaceSheet('settings')}
                     onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
                     onOpenMemory={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(spaceInfo), spaceInfo.name); }}
                     onOpenList={(list) => openTarget({ app: 'tasks', list })} />,
