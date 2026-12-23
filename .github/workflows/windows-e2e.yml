@@ -141,6 +141,9 @@ jobs:
             if ($dumpbin) { & $dumpbin.FullName /nologo /dependents target\debug\mobius-shell.exe }
           }
           Get-Content (Join-Path $env:RUNNER_TEMP 'probe-err.log') -ErrorAction SilentlyContinue | Select-Object -First 40
+          # It gets to finish starting: stopped as its port opened, it left Windows to read and check most of Chromium for
+          # the first time inside the first test's timed start (speed.spec.ts), 1 to 6 s slower on some machines.
+          if (-not $p.HasExited) { Start-Sleep -Seconds 10 }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           # mobius-shell too: Chromium's own processes are copies of it.
           Get-Process mobius-shell, mobius-cored -ErrorAction SilentlyContinue | Stop-Process -Force

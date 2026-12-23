@@ -172,7 +172,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
         {note && <span className="one-note" role="status">{note}</span>}
         {first && <div className="one-group" data-new><OneTool tool={first} /></div>}
         {add.length > 0 && <div className="one-group"><OneTool tool={{ label: 'Add', icon: PLUS, menu: add }} /></div>}
-        {fixed.map((t) => <div key={t.label} className="one-group"><OneTool tool={t} /></div>)}
+        {fixed.length > 0 && <div className="one-group">{fixed.map((t) => <OneTool key={t.label} tool={t} />)}</div>}
         {modes && (tight
           ? <Menu label={modes.label} entries={modes.items.map((m) => ({ label: m.label, checked: m.id === modes.now, run: () => modes.choose(m.id) }))} trigger={<button type="button" className="one-mode-now" aria-label={`${modes.label}: ${modes.items.find((m) => m.id === modes.now)?.label ?? ''}`}>{modes.items.find((m) => m.id === modes.now)?.label}{DOWN}</button>} />
           : <div className="one-modes" role="radiogroup" aria-label={modes.label}>{modes.items.map((m) => <button key={m.id} type="button" role="radio" aria-checked={m.id === modes.now} title={m.title} onPointerDown={keep} onClick={() => modes.choose(m.id)}>{m.label}</button>)}</div>)}

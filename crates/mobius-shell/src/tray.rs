@@ -222,8 +222,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
     }
     let shown = Shown { state: State::Idle, tooltip: "Mobius".into(), items: Vec::new(), live: false };
     let built = TrayIconBuilder::with_id(ID)
-        .icon(icon(State::Idle)?)
-        .icon_as_template(cfg!(target_os = "macos"))
+        .icon_templated(icon(State::Idle)?)
         .tooltip(&shown.tooltip)
         .menu(&menu(app, &shown).ok()?)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
@@ -305,8 +304,7 @@ pub fn set<R: Runtime>(app: &AppHandle<R>, before: &mut Option<Shown>, args: &[V
     let Some(tray) = app.tray_by_id(ID) else { return Ok(json!({ "shown": false })) };
     let old = before.as_ref();
     if old.map(|o| o.state) != Some(shown.state) {
-        let _ = tray.set_icon(icon(shown.state));
-        let _ = tray.set_icon_as_template(cfg!(target_os = "macos"));
+        let _ = tray.set_icon_templated(icon(shown.state));
     }
     if old.map(|o| &o.tooltip) != Some(&shown.tooltip) {
         let _ = tray.set_tooltip(Some(&shown.tooltip));

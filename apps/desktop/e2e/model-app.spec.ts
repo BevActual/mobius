@@ -34,17 +34,12 @@ const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Part;
 const view = (): Locator => shell().getByRole('region', { name: 'Part: Bracket' });
 const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
 const inspector = (): Locator => shell().locator('.cad-inspector');
-/** A view button on the Look tab, then back to Model, where the shapes and tools are. */
-const look = async (name: string) => {
-  await shell().getByRole('tab', { name: 'Look', exact: true }).click();
-  await shell().getByRole('button', { name, exact: true }).click();
-  await shell().getByRole('tab', { name: 'Model', exact: true }).click();
-};
-/** A button on the Make tab (print check, drawing, export). */
-const make = async (name: string) => {
-  await shell().getByRole('tab', { name: 'Make', exact: true }).click();
-  await shell().getByRole('button', { name, exact: true }).click();
-};
+/** The part's shapes and named sizes, in the left panel. */
+const shapes = (): Locator => shell().getByRole('navigation', { name: 'In this part' });
+/** One of the views at the foot of the 3D view. */
+const look = (name: string) => view().getByRole('group', { name: 'Views' }).getByRole('button', { name, exact: true }).click();
+/** One of the ways of working in the bar. */
+const go = (name: 'Shape' | 'Check' | 'Drawing') => shell().getByRole('radio', { name, exact: true }).click();
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
   await shell().waitForTimeout(400);
@@ -63,21 +58,20 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('CAD');
   await shell().keyboard.press('Enter');
-  await shell().getByRole('button', { name: 'Bracket', exact: true }).click();
   await expect(canvas()).toBeVisible();
 }
 
 test('a part is shapes in order: add a plate, cut a hole through it, see its size and volume, and export it for printing', async () => {
   await start();
-  await expect(view().getByRole('list', { name: 'Shapes' })).toContainText('Add a box');
+  await expect(shapes().getByRole('button', { name: 'Add a shape' })).toBeVisible();
   await shot('model-empty.png');
 
   await shell().getByRole('button', { name: 'Add a box' }).click();
   await expect(inspector().getByLabel('Shape name')).toHaveValue('Box');
   await inspector().getByLabel('Shape name').fill('Plate');
-  await setNumber('Size Width', 60);
-  await setNumber('Size Depth', 40);
-  await setNumber('Size Height', 5);
+  await setNumber('Width', 60);
+  await setNumber('Depth', 40);
+  await setNumber('Height', 5);
   await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 5 mm');
   await expect.poll(() => saved().shapes[0]?.size).toEqual([60, 40, 5]);
 
@@ -87,11 +81,11 @@ test('a part is shapes in order: add a plate, cut a hole through it, see its siz
   await inspector().getByRole('radio', { name: 'Cut' }).click();
   await setNumber('Radius', 3);
   await setNumber('Height', 5);
-  await setNumber('Place X', -22);
-  await setNumber('Place Y', -12);
-  await setNumber('Place Z', 0);
+  await setNumber('Left, right', -22);
+  await setNumber('Front, back', -12);
+  await setNumber('Up', 0);
   await expect.poll(() => saved().shapes[1]).toMatchObject({ kind: 'cylinder', r: 3, h: 5, at: [-22, -12, 0], op: 'cut' });
-  await expect(view().getByRole('button', { name: 'Cylinder, cuts' })).toBeVisible();
+  await expect(shapes().getByRole('button', { name: 'Cylinder, cuts' })).toBeVisible();
   // 60 × 40 × 5 = 12 cm³, less the hole (about 0.14).
   await expect(view().getByLabel('Volume')).toHaveText(/^11\.8\d cm³$/);
   await shot('model-plate-with-hole.png');
@@ -159,13 +153,13 @@ test('in the 3D view: click a shape to choose it, drag it along the floor, nudge
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().shapes[0]!.at[2]).toBe(0);
 
-  await view().getByRole('button', { name: 'Hide Block' }).click();
+  await shapes().getByRole('button', { name: 'Hide Block' }).click();
   await expect.poll(() => saved().shapes[0]!.hidden).toBe(true);
   await expect(view().getByLabel('Size', { exact: true })).toHaveCount(0);
-  await view().getByRole('button', { name: 'Show Block' }).click();
+  await shapes().getByRole('button', { name: 'Show Block' }).click();
   await expect(view().getByLabel('Size', { exact: true })).toHaveText('30 × 30 × 30 mm');
 
-  await view().getByRole('button', { name: 'Block, adds' }).click();
+  await shapes().getByRole('button', { name: 'Block, adds' }).click();
   await view().locator('.cad-stage').focus();
   await shell().keyboard.press('Delete');
   await expect.poll(() => saved().shapes.length).toBe(0);
@@ -181,10 +175,10 @@ test('drawn and turned shapes from outlines, rounded edges, and copies in a row,
   await inspector().getByRole('radio', { name: 'Cut' }).click();
   await setNumber('Radius', 2);
   await setNumber('Height', 4);
-  await setNumber('Place X', 24);
-  await setNumber('Place Y', 14);
-  await setNumber('Place Z', 0);
-  await inspector().getByText('Copies', { exact: true }).click();
+  await setNumber('Left, right', 24);
+  await setNumber('Front, back', 14);
+  await setNumber('Up', 0);
+  await inspector().locator('summary', { hasText: 'Copies' }).click();
   await inspector().getByRole('switch', { name: 'Across left and right (x = 0)' }).click();
   await inspector().getByRole('switch', { name: 'Across front and back (y = 0)' }).click();
   await expect.poll(() => saved().shapes[1]).toMatchObject({ op: 'cut', mirror: ['x', 'y'] });
@@ -195,12 +189,12 @@ test('drawn and turned shapes from outlines, rounded edges, and copies in a row,
   // A row of pegs along the plate, rounded.
   await view().locator('.cad-stage').press('Escape');
   await shell().getByRole('button', { name: 'Add a box' }).click();
-  await setNumber('Size Width', 6);
-  await setNumber('Size Depth', 6);
-  await setNumber('Size Height', 6);
-  await setNumber('Place X', -20);
+  await setNumber('Width', 6);
+  await setNumber('Depth', 6);
+  await setNumber('Height', 6);
+  await setNumber('Left, right', -20);
   await setNumber('Round the edges', 1.5);
-  await inspector().getByText('Copies', { exact: true }).click();
+  await inspector().locator('summary', { hasText: 'Copies' }).click();
   await setNumber('How many in the row', 5);
   await setNumber('Each step X', 10);
   await expect.poll(() => saved().shapes[2]).toMatchObject({ round: 1.5, repeat: { count: 5, step: [10, 0, 0] }, at: [-20, 0, 4] });
@@ -208,7 +202,8 @@ test('drawn and turned shapes from outlines, rounded edges, and copies in a row,
   await shot('model-copies.png');
 
   // A turned knob from a starting side, one point moved by typing.
-  await shell().getByRole('button', { name: 'Add a turned shape' }).click();
+  await shapes().getByRole('button', { name: 'Add a shape' }).click();
+  await shell().getByRole('menuitem', { name: 'Turned shape' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Draw the side to turn' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Knob' }).click();
@@ -255,7 +250,8 @@ test('measure between two points, check the part for printing, and ask Mobius to
   await expect(view().getByLabel('Measured')).toHaveCount(0);
 
   // Check for printing: the block is a separate piece and the bar hangs out.
-  await make('Check for printing…');
+  await go('Check');
+  await shell().getByRole('button', { name: 'Check for printing' }).click();
   const check = shell().getByRole('dialog', { name: 'Check for printing' });
   await expect(check).toContainText('2 things to look at before printing');
   const checks = check.getByRole('list', { name: 'Checks' });
@@ -270,9 +266,9 @@ test('measure between two points, check the part for printing, and ask Mobius to
   await check.getByRole('button', { name: 'Done' }).click();
 
   // With Mobius: the words, the shapes and the chosen one go to Mobius with the agent guide.
-  await view().getByRole('button', { name: 'Bar, adds' }).click();
-  await shell().getByRole('tab', { name: 'Model', exact: true }).click();
-  await shell().getByRole('button', { name: 'With Mobius…' }).click();
+  await shapes().getByRole('button', { name: 'Bar, adds' }).click();
+  await shell().getByRole('button', { name: 'File: Bracket' }).click();
+  await shell().getByRole('menuitem', { name: 'CAD with Mobius…' }).click();
   const ask = shell().getByRole('dialog', { name: 'CAD with Mobius' });
   await expect(ask).toContainText('Mobius starts from Bar');
   await ask.getByRole('button', { name: 'Four holes for M3 screws, 4 mm in from each corner' }).click();
@@ -316,7 +312,7 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 34 mm');
   // Made a cut and put down into the base, it makes a square hole through it.
   await inspector().getByRole('radio', { name: 'Cut' }).click();
-  await setNumber('Place Z', 0);
+  await setNumber('Up', 0);
   await expect(view().getByLabel('Volume')).toHaveText('5.50 cm³');
   await shot('model-brought-in.png');
 
@@ -325,8 +321,8 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await expect(shell().getByRole('status').filter({ hasText: 'not a closed solid' })).toBeVisible();
   await expect.poll(() => saved().shapes.length).toBe(2);
 
-  await shell().getByRole('menuitem', { name: 'CAD' }).click();
-  await shell().getByRole('menuitem', { name: 'Save a picture of the view' }).click();
+  await go('Drawing');
+  await shell().getByRole('button', { name: 'Save a picture' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
   fs.rmSync(scratch, { recursive: true, force: true });
@@ -359,7 +355,7 @@ test('bring in a DXF drawing: its closed outlines become drawn shapes, the circl
 test('sketch rules on an outline: lengths, horizontal and vertical edges and a fixed point hold it, fully defined', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [28, 2], [31, 19], [-1, 22]], h: 5, at: [0, 0, 0] }] }));
   await start();
-  await view().getByRole('button', { name: /^Plate, / }).click();
+  await shapes().getByRole('button', { name: /^Plate, / }).click();
   await inspector().getByRole('button', { name: 'Edit outline…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
   await expect(dialog).toBeVisible();
@@ -408,7 +404,7 @@ test('sketch rules on an outline: lengths, horizontal and vertical edges and a f
 test('a sketch length made from a parameter follows it: change the parameter and the outline moves', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, params: [{ name: 'width', expr: '30' }], shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [28, 2], [31, 19], [-1, 22]], h: 5, at: [0, 0, 0] }] }));
   await start();
-  await view().getByRole('button', { name: /^Plate, / }).click();
+  await shapes().getByRole('button', { name: /^Plate, / }).click();
   await inspector().getByRole('button', { name: 'Edit outline…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
   const rules = dialog.getByRole('group', { name: 'Rules' });
@@ -436,7 +432,7 @@ test('a sketch length made from a parameter follows it: change the parameter and
   await expect(view().getByLabel('Volume')).toHaveText('2.25 cm³');
 
   // The parameter changes: the outline is solved again to its rules, and the part follows.
-  await view().getByRole('region', { name: 'Parameters' }).getByLabel('width is').fill('40');
+  await shapes().getByRole('region', { name: 'Sizes' }).getByLabel('width is').fill('40');
   await expect.poll(() => sizeOf(plate().points)).toEqual([40, 20]);
   await expect(view().getByLabel('Volume')).toHaveText('4.00 cm³');
   await shot('model-sketch-params.png');
@@ -445,7 +441,7 @@ test('a sketch length made from a parameter follows it: change the parameter and
 test('arcs in an outline: a rounded corner runs smoothly into its edges, an edge bows out to a radius', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [30, 0], [30, 20], [0, 20]], h: 5, at: [0, 0, 0] }] }));
   await start();
-  await view().getByRole('button', { name: /^Plate, / }).click();
+  await shapes().getByRole('button', { name: /^Plate, / }).click();
   await inspector().getByRole('button', { name: 'Edit outline…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
   const rules = dialog.getByRole('group', { name: 'Rules' });
@@ -489,8 +485,8 @@ test('finishes: hollow a box open at the top, then round its upright edges, on t
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Tray', kind: 'box', size: [40, 30, 20], at: [0, 0, 0] }] }));
   await start();
   await shell().getByRole('button', { name: 'Add hollow' }).click();
-  await expect(view().getByRole('button', { name: 'Hollow, hollows' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(inspector().getByText('Hollows out the shapes above it')).toBeVisible();
+  await expect(shapes().getByRole('button', { name: 'Hollow, hollows' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector().getByText('Hollows out the shapes before it')).toBeVisible();
   await setNumber('Wall thickness', 2);
   await shell().getByRole('button', { name: 'Add round edges' }).click();
   await inspector().getByRole('radio', { name: 'Upright' }).click();
@@ -513,7 +509,8 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
     { id: 's2', name: 'Hole', kind: 'cylinder', r: 5, h: 8, at: [0, 0, 0], op: 'cut' },
   ] }));
   await start();
-  await make('Drawing…');
+  await go('Drawing');
+  await shell().getByRole('button', { name: 'Make a drawing' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Drawing' });
   if (!process.env.MOBIUS_OCCT) {
     // Without CAD's exact kernel, it says so plainly.
@@ -543,19 +540,19 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
 test('parameters: a size typed as a sum follows the parameter, renamed everywhere it is used', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [20, 20, 20], at: [0, 0, 0] }] }));
   await start();
-  const params = view().getByRole('region', { name: 'Parameters' });
-  await params.getByRole('button', { name: 'Add a parameter' }).click();
+  const params = shapes().getByRole('region', { name: 'Sizes' });
+  await params.getByRole('button', { name: 'Add a size' }).click();
   await params.getByLabel('size is').fill('40');
-  await expect(params.getByLabel('size comes to')).toHaveText('40');
-  await params.getByRole('button', { name: 'Add a parameter' }).click();
+  await expect(params.getByLabel('size comes to')).toHaveCount(0);
+  await params.getByRole('button', { name: 'Add a size' }).click();
   await params.getByLabel('size2 is').fill('size / 4');
-  await expect(params.getByLabel('size2 comes to')).toHaveText('10');
+  await expect(params.getByLabel('size2 comes to')).toHaveText('= 10');
 
   // The box's width from one, its height from the other.
-  await view().getByRole('button', { name: /^Plate, / }).click();
-  await setNumber('Size Width', 'size');
-  await setNumber('Size Height', '=size2 * 0.5');
-  await expect(inspector().getByLabel('Size Height comes to')).toHaveText('= 5');
+  await shapes().getByRole('button', { name: /^Plate, / }).click();
+  await setNumber('Width', 'size');
+  await setNumber('Height', '=size2 * 0.5');
+  await expect(inspector().getByLabel('Height comes to')).toHaveText('= 5');
   type Sized = { size: number[]; exprs?: Record<string, string> };
   await expect.poll(() => (saved().shapes[0] as unknown as Sized).size).toEqual([40, 20, 5]);
   expect((saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.0': 'size', 'size.2': 'size2 * 0.5' });
@@ -566,14 +563,14 @@ test('parameters: a size typed as a sum follows the parameter, renamed everywher
   await expect(view().getByLabel('Volume')).toHaveText('9.00 cm³');
 
   // Renamed: the sums that use it follow.
-  await params.getByLabel('Parameter name').first().fill('width');
+  await params.getByLabel('Size name').first().fill('width');
   await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.0': 'width', 'size.2': 'size2 * 0.5' });
   expect((saved() as unknown as { params: { name: string; expr: string }[] }).params).toEqual([{ name: 'width', expr: '60' }, { name: 'size2', expr: 'width / 4' }]);
 
   // A sum that does not work says so and changes nothing; a plain number lets go of the sum.
-  await setNumber('Size Depth', 'nope * 2');
-  await expect(inspector().getByLabel('Size Depth')).toHaveAttribute('aria-invalid', 'true');
-  await setNumber('Size Width', 25);
+  await setNumber('Depth', 'nope * 2');
+  await expect(inspector().getByLabel('Depth')).toHaveAttribute('aria-invalid', 'true');
+  await setNumber('Width', 25);
   await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.2': 'size2 * 0.5' });
   await shot('model-parameters.png');
 });
@@ -641,27 +638,28 @@ test('draw on a face: click the front of a plate, draw on it with the face’s e
   await shot('model-boss-on-face.png');
 });
 
-test('the timeline: roll back to an earlier step, add a shape in there, and build all the steps again', async () => {
+test('the marker in the list: roll back to an earlier shape, add one in there, and build them all again', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
     { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 5], at: [0, 0, 0], op: 'add' },
     { id: 's2', name: 'Hole', kind: 'cylinder', r: 5, h: 5, at: [-20, 0, 0], op: 'cut' },
     { id: 's3', name: 'Boss', kind: 'cylinder', r: 5, h: 10, at: [20, 0, 5], op: 'add' },
   ] }));
   await start();
-  const timeline = view().getByRole('group', { name: 'Timeline' });
-  const marker = timeline.getByRole('slider', { name: 'Built up to' });
-  await expect(timeline.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(3);
+  const marker = shapes().getByRole('slider', { name: 'Built up to' });
+  await expect(shapes().getByRole('list', { name: 'Shapes' }).getByRole('listitem')).toHaveCount(3);
   await expect(marker).toHaveAttribute('aria-valuenow', '3');
   const volume = view().getByLabel('Volume');
   // 12 cm³ of plate, less the hole (0.39), and the boss on top (0.79).
   await expect(volume).toHaveText(/^12\.(39|40) cm³$/);
 
   // Back one step: the boss is not built, and says so.
-  await timeline.getByRole('button', { name: 'Back one step' }).click();
+  await go('Check');
+  await shell().getByRole('button', { name: 'Back one step' }).click();
+  await go('Shape');
   await expect(marker).toHaveAttribute('aria-valuenow', '2');
   await expect(volume).toHaveText(/^11\.6\d cm³$/);
-  await expect(timeline.getByRole('button', { name: /^Step 3, Boss: adds, not built now$/ })).toBeVisible();
-  await expect(view().locator('.cad-status')).toContainText('Built up to step 2 of 3');
+  await expect(shapes().getByRole('button', { name: 'Boss, adds, not built now' })).toBeVisible();
+  await expect(view().locator('.cad-status')).toContainText('Built up to 2 of 3');
   // The marker answers its keys: Home to the start, End to the end.
   await marker.focus();
   await shell().keyboard.press('Home');
@@ -670,17 +668,64 @@ test('the timeline: roll back to an earlier step, add a shape in there, and buil
   await expect(marker).toHaveAttribute('aria-valuenow', '3');
 
   // Double-click the plate: built up to it alone. A cylinder added now goes in right after it.
-  await timeline.getByRole('button', { name: /^Step 1, Plate/ }).dblclick();
+  await shapes().getByRole('button', { name: /^Plate, / }).dblclick();
   await expect(marker).toHaveAttribute('aria-valuenow', '1');
   await expect(volume).toHaveText('12.00 cm³');
   await shell().getByRole('button', { name: 'Add a cylinder' }).click();
   await expect.poll(() => saved().shapes.map((s) => s.name)).toEqual(['Plate', 'Cylinder', 'Hole', 'Boss']);
   await expect(marker).toHaveAttribute('aria-valuenow', '2');
-  await shot('model-timeline.png');
+  await shot('model-shapes().png');
 
   // Build all: every step again, the new cylinder among them.
-  await timeline.getByRole('button', { name: 'Build all' }).click();
+  await shapes().getByRole('button', { name: 'Build all' }).click();
   await expect(marker).toHaveAttribute('aria-valuenow', '4');
   await expect(view().locator('.cad-status')).not.toContainText('Built up to');
-  await expect(timeline.getByRole('button', { name: 'Build all' })).toHaveCount(0);
+  await expect(shapes().getByRole('button', { name: 'Build all' })).toHaveCount(0);
+});
+
+test('sizes stand beside the chosen shape to type over, a hole goes through the part, and dragging a row changes the order', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, params: [{ name: 'wall', expr: '5' }], shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 5], at: [0, 0, 0], op: 'add' },
+    { id: 's2', name: 'Post', kind: 'cylinder', r: 5, h: 10, at: [20, 0, 5], op: 'add' },
+  ] }));
+  await start();
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 15 mm');
+  // Nothing chosen, nothing beside it.
+  await expect(view().getByLabel('Width on the part')).toHaveCount(0);
+  await shapes().getByRole('button', { name: 'Plate, adds' }).click();
+  await view().getByLabel('Width on the part').fill('80');
+  await expect.poll(() => saved().shapes[0]!.size).toEqual([80, 40, 5]);
+  // A named size works there as it does in the Inspector.
+  await view().getByLabel('Height on the part').fill('wall * 2');
+  await expect.poll(() => saved().shapes[0]!.size).toEqual([80, 40, 10]);
+  await expect(inspector().getByLabel('Height', { exact: true })).toHaveValue('wall * 2');
+  // Seen from the front, its depth points at the person and is left out.
+  await look('Front');
+  await expect(view().getByLabel('Depth on the part')).toHaveCount(0);
+  await expect(view().getByLabel('Width on the part')).toBeVisible();
+  // A round shape is measured across.
+  await shapes().getByRole('button', { name: 'Post, adds' }).click();
+  await view().getByLabel('Across on the part').fill('12');
+  await expect.poll(() => saved().shapes[1]!.r).toBe(6);
+
+  await shapes().getByRole('button', { name: 'Plate, adds' }).click();
+  await shell().getByRole('button', { name: 'Add a hole' }).click();
+  await expect.poll(() => saved().shapes[2]).toMatchObject({ name: 'Hole', kind: 'cylinder', op: 'cut', at: [0, 0, 0], h: 15 });
+  await shot('cad-hole.png');
+
+  // The hole dragged to the top cuts nothing any more: there is nothing before it.
+  const row = (await shapes().getByRole('button', { name: 'Hole, cuts' }).boundingBox())!;
+  const top = (await shapes().getByRole('button', { name: 'Plate, adds' }).boundingBox())!;
+  await shell().mouse.move(row.x + 20, row.y + row.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(row.x + 20, top.y + top.height, { steps: 4 });
+  await shell().mouse.move(row.x + 20, top.y + 3, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => saved().shapes.map((s) => s.name)).toEqual(['Hole', 'Plate', 'Post']);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().shapes.map((s) => s.name)).toEqual(['Plate', 'Post', 'Hole']);
+  // Its own menu holds the same, one step at a time.
+  await shapes().getByRole('button', { name: 'Hole, cuts' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Move earlier' }).click();
+  await expect.poll(() => saved().shapes.map((s) => s.name)).toEqual(['Plate', 'Hole', 'Post']);
 });
