@@ -166,8 +166,8 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
     if (o.kind === 'light' && o.light) {
       const l = o.light;
       const c = hexToLinear(l.colour);
-      const intensity = l.type === 'sun' ? l.power * LUMENS_PER_WATT : (l.power / (4 * Math.PI)) * LUMENS_PER_WATT;
-      lights.push({ name: o.name, type: l.type === 'sun' ? 'directional' : l.type, color: c, intensity, ...(l.type === 'spot' ? { spot: { innerConeAngle: 0, outerConeAngle: Math.PI / 8 } } : {}) });
+      const intensity = l.type === 'sun' ? l.power * LUMENS_PER_WATT : (l.power / (l.type === 'area' ? Math.PI : 4 * Math.PI)) * LUMENS_PER_WATT;
+      lights.push({ name: o.name, type: l.type === 'sun' ? 'directional' : l.type === 'area' ? 'spot' : l.type, color: c, intensity, ...(l.type === 'spot' ? { spot: { innerConeAngle: 0, outerConeAngle: Math.PI / 8 } } : l.type === 'area' ? { spot: { innerConeAngle: 0, outerConeAngle: Math.PI / 2 } } : {}) });
       node.rotation = m3ToQuat(mul(r, LOOK));
       node.extensions = { KHR_lights_punctual: { light: lights.length - 1 } };
     } else if (o.kind === 'camera' && o.camera) {
@@ -183,7 +183,11 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       let material = materialOf.get(key);
       const texture = mat.texture ? textureFor(mat.texture) : null;
       if (material === undefined) {
-        materials.push({ name: `${o.name} material`, pbrMetallicRoughness: { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour), extensions: { KHR_materials_emissive_strength: { emissiveStrength: mat.emit } } } : {}) });
+        materials.push({ name: `${o.name} material`, pbrMetallicRoughness: { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
+          ...(mat.emit ? { KHR_materials_emissive_strength: { emissiveStrength: mat.emit } } : {}),
+          ...(mat.glass ? { KHR_materials_transmission: { transmissionFactor: mat.glass }, KHR_materials_volume: { thicknessFactor: 1 } } : {}),
+          ...(mat.coat ? { KHR_materials_clearcoat: { clearcoatFactor: mat.coat, clearcoatRoughnessFactor: 0.1 } } : {}),
+        } } : {}) });
         material = materials.length - 1;
         materialOf.set(key, material);
       }
@@ -208,7 +212,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   }
   const animations = animated.length ? [animationOf(w, doc.animation ?? DEFAULT_ANIMATION, animated)] : [];
   const used = lights.length ? ['KHR_lights_punctual'] : [];
-  if (materials.some((m) => (m as { extensions?: object }).extensions)) used.push('KHR_materials_emissive_strength');
+  used.push(...new Set(materials.flatMap((m) => Object.keys((m as { extensions?: object }).extensions ?? {}))));
   const json = {
     asset: { version: '2.0', generator: 'Mobius 3D' },
     ...(used.length ? { extensionsUsed: used } : {}),
@@ -244,7 +248,7 @@ interface GltfJson {
   scene?: number; scenes?: { nodes?: number[] }[];
   nodes?: { name?: string; children?: number[]; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; mesh?: number; camera?: number; extensions?: { KHR_lights_punctual?: { light?: number } } }[];
   meshes?: { name?: string; primitives?: { attributes?: Record<string, number>; indices?: number; material?: number; mode?: number }[] }[];
-  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number } } }[];
+  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }[];
   textures?: { source?: number }[];
   images?: { name?: string; mimeType?: string; bufferView?: number; uri?: string }[];
@@ -518,6 +522,9 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
         };
         const emit = gm?.emissiveFactor && Math.max(...gm.emissiveFactor) > 0 ? Math.min(10, Math.max(...gm.emissiveFactor) * (gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1)) : 0;
         if (emit > 0) material.emit = round4(emit);
+        const glass = gm?.extensions?.KHR_materials_transmission?.transmissionFactor ?? 0, coat = gm?.extensions?.KHR_materials_clearcoat?.clearcoatFactor ?? 0;
+        if (glass > 0) material.glass = round4(Math.min(1, glass));
+        if (coat > 0) material.coat = round4(Math.min(1, coat));
         const texture = pictureFor(pbr?.baseColorTexture?.index);
         if (texture) material.texture = texture;
         let uvs: number[] | undefined;

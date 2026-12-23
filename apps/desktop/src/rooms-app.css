@@ -4,9 +4,12 @@
 .rooms-problem { margin: var(--sp-6); color: var(--danger, #d93025); }
 .rooms-body { display: grid; min-height: 0; }
 .rooms-stage { position: relative; min-height: 0; overflow: hidden; background: var(--bg); }
-.rooms-3d { background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--panel, var(--bg)) 70%, var(--bg)), var(--bg)); }
+.rooms-3d { background: var(--panel, var(--bg)); }
 .rooms-plan, .rooms-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
 .rooms-canvas { cursor: grab; }
+.rooms-canvas[data-behind] { opacity: 0; }
+.rooms-day { position: absolute; left: 50%; bottom: var(--sp-4); z-index: 2; width: min(calc(var(--sp-8) * 11), calc(100% - var(--sp-8))); display: grid; align-items: center; transform: translateX(-50%); }
+.rooms-day .ui-slider { margin: 0 var(--sp-4); }
 .rooms-stage[data-tool="select"] .rooms-plan { cursor: default; }
 .rooms-stage[data-tool="wall"] .rooms-plan, .rooms-stage[data-tool="door"] .rooms-plan, .rooms-stage[data-tool="window"] .rooms-plan { cursor: crosshair; }
 .rooms-stage[data-gesture="pan"] .rooms-plan { cursor: grabbing; }

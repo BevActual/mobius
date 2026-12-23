@@ -29,6 +29,7 @@ const ICONS = {
   finer: barIcon('M3.500 7.800h13M3.500 12.200h13M7.800 3.500v13M12.200 3.500v13', <rect x="3.500" y="3.500" width="13" height="13" rx="1" />),
   brush: barIcon('M16.500 3.500 9 11M9 11c-1.500-.5-3 .3-3.300 2-.2 1.200-.8 2-2.200 2.300 2 1.700 6 1.200 6.500-1.800z'),
   lit: barIcon('M10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M4.700 15.300l1-1M14.300 5.700l1-1', <circle cx="10" cy="10" r="3" />),
+  rendered: barIcon('M7.500 7.800a3.600 3.600 0 0 1 2.700-1.200', <><circle cx="10" cy="9.300" r="5.300" /><path d="M4 16.800h12" /></>),
   light: barIcon('M8 14.500h4M8.500 17h3M7.500 12.200a4.500 4.500 0 1 1 5 0v.8h-5z'),
   smooth: barIcon('M10 3.500a6.500 6.500 0 0 1 0 13c3-2.500 3-10.500 0-13z', <circle cx="10" cy="10" r="6.500" />),
   key: barIcon('M10 4l6 6-6 6-6-6z'),
@@ -41,7 +42,7 @@ const ICONS = {
 export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
-export type SceneAct = 'edit' | 'sculpt' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'smooth' | 'picture' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
+export type SceneAct = 'edit' | 'sculpt' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
 export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, choose, brushes, lights, add, name, share, more }: {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
@@ -82,7 +83,7 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, cho
   const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', ICONS.finer)];
   const groups: Record<ScenePart, BarTool[][]> = {
     build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier]],
-    look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', ICONS.lit)], [{ label: 'Add a light', title: 'Add a light: point, sun or spot', icon: ICONS.light, menu: lights },
+    look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', ICONS.lit), does('rendered', 'Rendered', 'Rendered: soft shadows, reflections and glass, as a photograph (Shift+Z)', ICONS.rendered)], [{ label: 'Add a light', title: 'Add a light: point, sun, spot or soft box', icon: ICONS.light, menu: lights },
       does('picture', 'Picture on it', 'A picture over the chosen shape’s surface', I.picture), does('smooth', 'Shade smooth', 'Shade smooth: the chosen shape without its edges showing', ICONS.smooth)]],
     animate: [[does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]], // playing it is on the timeline
     render: [[does('through', 'Through the camera', 'Look through the scene’s camera (0)', ICONS.camera)],
