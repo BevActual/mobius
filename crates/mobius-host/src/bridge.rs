@@ -1173,7 +1173,7 @@ impl Bridge {
         // Before the window lists the notes: pages written beside the notebooks, where Notes does not look.
         let gathered = bridge.notes.gather_loose().len();
         if gathered > 0 {
-            eprintln!("[notes] {gathered} pages beside the notebooks moved into Notes");
+            eprintln!("[notes] {gathered} {} beside the notebooks moved into Notes", if gathered == 1 { "page" } else { "pages" });
         }
         bridge.watch_code();
         // The first checkpoint of a session is slow (every file is looked at); done now, while the window loads, the

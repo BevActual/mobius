@@ -535,10 +535,10 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             <div className="one-start" data-tauri-drag-region>
               {toolbar.lead}
               <div className="one-name" data-tauri-drag-region>
-                <h1 className="strip-title" title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
+                <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
                   <NameMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} />
                 </h1>
-                {toolbar.sub && <span className="toolbar-sub">{toolbar.sub}</span>}
+                {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
               </div>
               {sideButton}
             </div>
@@ -549,10 +549,10 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
                   <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${mod}${isMac() ? '⇧Z' : 'Shift+Z'})`} disabled={undo?.canRedo === false} onMouseDown={keep} onClick={() => press('redo')}>{REDO_ICON}</button>
                 </div>
               )}
-              <div ref={setSlot} className="one-slot" />
+              <div ref={setSlot} className="one-slot" data-tauri-drag-region />
             </div>
             <div className="one-end" data-tauri-drag-region>
-              <div className="one-tray">
+              <div className="one-tray" data-tauri-drag-region>
                 {toolbar.working}
                 {toolbar.status}
                 <span ref={setModeSlot} className="bar-mode" />
