@@ -150,6 +150,8 @@ pub enum Instrument {
     Fm,
     /// An instrument device built in the Workbench (Live's Max Instrument): its `device`.
     Device,
+    /// A recorded instrument that ships with Mobius (strings, brass, piano): its `recorded` settings.
+    Recorded,
 }
 
 /// A wavetable track's own table's sample.
@@ -238,6 +240,9 @@ pub struct Track {
     /// An FM track's settings (`instrument` "fm"); none plays its own.
     #[serde(default)]
     pub fm: Option<crate::fm::FmSound>,
+    /// A recorded track's settings (`instrument` "recorded"); none plays the strings.
+    #[serde(default)]
+    pub recorded: Option<crate::recorded::RecordedSound>,
     /// An instrument device's file (`instrument` "device"), and the device read from it when the song is.
     #[serde(default)]
     pub device: Option<serde_json::Value>,
@@ -296,7 +301,7 @@ pub struct InstrumentStack {
 }
 
 /// One chain of an instrument stack: an instrument and its sound, the notes it plays (Live's key and velocity zones,
-/// without their fades), and its volume and pan after the instrument. A drums chain plays nothing.
+/// without their fades), and its volume and pan after the instrument. A drums or recorded chain plays nothing.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct InstrumentChain {
     #[serde(default)]
@@ -330,7 +335,7 @@ impl InstrumentChain {
     #[must_use]
     pub fn plays(&self, pitch: u8, velocity: f64) -> bool {
         let v = (velocity.clamp(0.0, 1.0) * 127.0).round().max(1.0) as u8;
-        !self.muted && self.instrument != Instrument::Drums && self.keys.is_none_or(|z| (z.low..=z.high).contains(&pitch)) && self.velocities.is_none_or(|z| (z.low..=z.high).contains(&v))
+        !self.muted && !matches!(self.instrument, Instrument::Drums | Instrument::Recorded) && self.keys.is_none_or(|z| (z.low..=z.high).contains(&pitch)) && self.velocities.is_none_or(|z| (z.low..=z.high).contains(&v))
     }
 }
 
@@ -866,7 +871,7 @@ impl Sound {
             Instrument::Bass => Some(s(1.0, 0.0, 700.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
             Instrument::Pad => Some(s(1.0, 14.0, 1800.0, 0.1, 0.3, 1.0, 0.25, 0.5)),
             Instrument::Lead => Some(s(0.7, 0.0, 5000.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
-            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device => None,
+            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device | Instrument::Recorded => None,
         }
     }
 }

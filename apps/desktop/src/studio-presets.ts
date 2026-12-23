@@ -1,7 +1,7 @@
 import { LIBRARY } from './studio-library';
 import {
   EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
-  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, readFm, fmOf, isSynth, newEffect,
+  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readFm, fmOf, isSynth, newEffect,
   type Effect, type EffectKind, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
@@ -122,6 +122,13 @@ const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
     fx('Glass Bell', { resonator: 'bell', decay: 6, material: 0, hardness: 0.8, position: 0.15 }),
     fx('Steel Plate', { resonator: 'plate', decay: 4, material: 0.1, hardness: 0.7, position: 0.35 }),
   ],
+  recorded: [
+    fx('Orchestra Strings', { name: 'strings', attack: 0, release: 0.5, tone: 1, dynamics: 0.8 }),
+    fx('Distant Strings', { name: 'strings', attack: 0.5, release: 1.4, tone: 0.55, dynamics: 0.6 }),
+    fx('Solo Horn Call', { name: 'horns', attack: 0, release: 0.4, tone: 0.8, dynamics: 0.7 }),
+    fx('Full Brass', { name: 'brass', attack: 0, release: 0.3, tone: 1, dynamics: 0.9 }),
+    fx('Felt Piano', { name: 'piano', attack: 0.01, release: 0.4, tone: 0.45, dynamics: 0.7 }),
+  ],
   electric: [
     fx('Classic Tine', { fork: 'tine', decay: 4, hardness: 0.5, bell: 0.45, drive: 0.35 }),
     fx('Bark', { fork: 'tine', decay: 3.5, hardness: 0.85, bell: 0.3, drive: 0.8 }),
@@ -238,6 +245,7 @@ export function instrumentSettings(t: Track): Settings | null {
   if (t.instrument === 'mallet') return { ...MALLET_DEFAULTS, ...t.mallet };
   if (t.instrument === 'electric') return { ...ELECTRIC_DEFAULTS, ...t.electric };
   if (t.instrument === 'wavetable') return { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+  if (t.instrument === 'recorded') { const r = recordedOf(t)!; return { ...r, release: r.release ?? RECORDED_RELEASE[r.name] }; }
   if (t.instrument === 'fm') return { ...fmOf(t)! } as unknown as Settings;
   return null;
 }
@@ -249,6 +257,7 @@ const INSTRUMENT_SHAPES: Partial<Record<Instrument, Shape>> = {
   string: range(STRING_RANGE, { exciter: EXCITERS }),
   mallet: range(MALLET_RANGE, { resonator: RESONATORS }),
   electric: range(ELECTRIC_RANGE, { fork: FORKS }),
+  recorded: range(RECORDED_RANGE, { name: RECORDED }),
   wavetable: { ...range(WAVETABLE_RANGE, { table1: TABLES, table2: TABLES }), subOctave: { lo: -2, hi: -1 } },
 };
 
@@ -308,6 +317,7 @@ export function applyInstrumentPreset(t: Track, settings: Settings): void {
   if (isSynth(t.instrument)) t.sound = { ...SOUND_DEFAULTS[t.instrument], ...read };
   else if (t.instrument === 'string') t.string = { ...STRING_DEFAULTS, ...read };
   else if (t.instrument === 'mallet') t.mallet = { ...MALLET_DEFAULTS, ...read };
+  else if (t.instrument === 'recorded') t.recorded = { ...RECORDED_DEFAULTS, ...read };
   else if (t.instrument === 'electric') t.electric = { ...ELECTRIC_DEFAULTS, ...read };
   else if (t.instrument === 'wavetable') t.wavetable = { ...WAVETABLE_DEFAULTS, ...read };
   else if (t.instrument === 'fm') t.fm = readFm({ ...FM_DEFAULTS, ...read });
@@ -336,7 +346,7 @@ export function defaultsOf(device: string): Settings {
   }
   const inst = device.slice(11) as Instrument;
   if (isSynth(inst)) return { ...SOUND_DEFAULTS[inst] };
-  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS };
+  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS, recorded: { ...RECORDED_DEFAULTS, release: RECORDED_RELEASE.strings } };
   return { ...(modelled[inst] as Settings | undefined) };
 }
 

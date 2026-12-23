@@ -1,4 +1,4 @@
-import { EFFECT_KINDS, EFFECT_NAMES, INSTRUMENT_NAMES, KIT_DEFAULTS, SOUND_DEFAULTS, type EffectKind, type Instrument, type SynthInstrument, type KitSound, type Sound } from './song-format';
+import { EFFECT_KINDS, EFFECT_NAMES, INSTRUMENT_NAMES, KIT_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_NAMES, SOUND_DEFAULTS, type RecordedName, type RecordedSound, type EffectKind, type Instrument, type SynthInstrument, type KitSound, type Sound } from './song-format';
 import type { TagPicks } from './ui';
 import { MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, type MidiEffectKind } from './midi-effects';
 import { STARTER_CLIPS, STARTER_TYPE, starterNotes, type StarterClip } from './studio-clips';
@@ -23,6 +23,8 @@ export interface LibraryItem {
   instrument?: Instrument;
   sound?: Sound;
   kit?: KitSound;
+  /** Which recorded instrument it is, and how it is set. */
+  recorded?: RecordedSound;
   effect?: EffectKind;
   /** A starter clip (studio-clips.ts): its notes, made in the song's key, go on a track that plays them. */
   clip?: StarterClip;
@@ -61,7 +63,7 @@ export async function loadSavedDevices(): Promise<LibraryItem[]> {
 
 /** The filter bar's groups, as Live's Sounds label shows them: what a sound is, and how it sounds. */
 export const TAG_GROUPS = [
-  { id: 'type', name: 'Type', tags: ['Bass', 'Keys', 'Pad', 'Lead', 'Pluck', 'Drums'] },
+  { id: 'type', name: 'Type', tags: ['Bass', 'Keys', 'Pad', 'Lead', 'Pluck', 'Drums', 'Strings', 'Brass'] },
   { id: 'character', name: 'Character', tags: ['Warm', 'Bright', 'Dark', 'Soft', 'Hard', 'Wide'] },
 ] as const;
 
@@ -70,6 +72,13 @@ const preset = (id: string, name: string, instrument: SynthInstrument, over: Par
   ({ id: `sound:${id}`, name, category: 'sounds', instrument, sound: sound(instrument, over), tags: { type: [type], character } });
 const kit = (id: string, name: string, k: Partial<KitSound>, character: string[]): LibraryItem =>
   ({ id: `drums:${id}`, name, category: 'drums', instrument: 'drums', kit: { ...KIT_DEFAULTS, ...k }, tags: { type: ['Drums'], character } });
+
+/** What each recorded instrument is and sounds like, for the filter bar. */
+const RECORDED_TAGS: Record<RecordedName, [string, string[]]> = {
+  strings: ['Strings', ['Warm', 'Wide']], violins: ['Strings', ['Bright', 'Wide']], cellos: ['Strings', ['Warm', 'Dark']], 'short-strings': ['Strings', ['Hard']],
+  brass: ['Brass', ['Bright', 'Hard']], horns: ['Brass', ['Warm']], trombones: ['Brass', ['Hard']], tuba: ['Brass', ['Dark']],
+  piano: ['Keys', ['Warm']], 'concert-drums': ['Drums', ['Dark']],
+};
 
 export const LIBRARY: readonly LibraryItem[] = [
   preset('sub-bass', 'Sub Bass', 'bass', { shape: 0, sub: 0.8, cutoff: 400 }, 'Bass', ['Dark', 'Soft']),
@@ -89,7 +98,8 @@ export const LIBRARY: readonly LibraryItem[] = [
   kit('classic', 'Classic Kit', {}, ['Warm']),
   kit('tight', 'Tight Kit', { decay: 0.6, tone: 0.7 }, ['Bright', 'Hard']),
   kit('deep', 'Deep Kit', { tune: -4, decay: 1.6, tone: 0.3 }, ['Dark']),
-  ...(Object.keys(INSTRUMENT_NAMES) as Instrument[]).map((i): LibraryItem => ({ id: `instrument:${i}`, name: INSTRUMENT_NAMES[i], category: 'instruments', instrument: i, tags: { type: [i === 'piano' ? 'Keys' : INSTRUMENT_NAMES[i]] } })),
+  ...RECORDED.map((n): LibraryItem => ({ id: `recorded:${n}`, name: RECORDED_NAMES[n], category: 'instruments', instrument: 'recorded', recorded: { ...RECORDED_DEFAULTS, name: n }, tags: { type: [RECORDED_TAGS[n][0]], character: RECORDED_TAGS[n][1] } })),
+  ...(Object.keys(INSTRUMENT_NAMES) as Instrument[]).filter((i) => i !== 'recorded').map((i): LibraryItem => ({ id: `instrument:${i}`, name: INSTRUMENT_NAMES[i], category: 'instruments', instrument: i, tags: { type: [i === 'piano' ? 'Keys' : INSTRUMENT_NAMES[i]] } })),
   ...STARTER_CLIPS.map((c): LibraryItem => ({ id: `clip:${c.id}`, name: c.name, category: 'clips', clip: c, tags: { type: [STARTER_TYPE[c.kind]], character: c.character } })),
   ...MIDI_EFFECT_KINDS.map((e): LibraryItem => ({ id: `midi:${e}`, name: MIDI_EFFECT_NAMES[e], category: 'midi', midiEffect: e, tags: {} })),
   ...EFFECT_KINDS.map((e): LibraryItem => ({ id: `effect:${e}`, name: EFFECT_NAMES[e], category: 'effects', effect: e, tags: {} })),

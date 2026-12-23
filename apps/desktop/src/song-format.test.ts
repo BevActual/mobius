@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
+import { RECORDED_DEFAULTS, instrumentName, recordedOf, readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
 
 const FILE = JSON.stringify({
   tempo: 112, key: 'A minor', bars: 4,
@@ -787,5 +787,23 @@ describe('a note’s own expression (MPE)', () => {
     expect(n.slide).toEqual([{ beat: 0, value: 1 }]);
     expect(n.pressure).toBeUndefined();
     expect(trackNotes(song(writeSong(read)).tracks[0]!)[0]!.bend).toEqual(n.bend);
+  });
+});
+
+describe('a recorded track', () => {
+  const made = (t: object) => song(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'recorded', clips: [], ...t }] }));
+  it('keeps which instrument it is and its settings in range, and writes them back', () => {
+    const read = made({ recorded: { name: 'horns', attack: 9, release: 0, tone: 0.5, dynamics: -1 }, sound: { cutoff: 900 } });
+    const t = read.tracks[0]!;
+    expect(t.recorded).toEqual({ name: 'horns', attack: 4, release: 0.01, tone: 0.5, dynamics: 0 });
+    expect(t.sound).toBeUndefined();
+    expect(JSON.parse(writeSong(read)).tracks[0].recorded).toEqual(t.recorded);
+    expect(instrumentName(t)).toBe('Horns');
+  });
+  it('plays the strings when it does not say, or says one it does not know', () => {
+    const plain = made({}), odd = made({ recorded: { name: 'kazoo' } });
+    expect(recordedOf(plain.tracks[0]!)).toEqual(RECORDED_DEFAULTS);
+    expect(odd.tracks[0]!.recorded).toEqual(RECORDED_DEFAULTS);
+    expect(recordedOf({ instrument: 'piano' })).toBeNull();
   });
 });
