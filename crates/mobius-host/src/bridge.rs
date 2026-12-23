@@ -725,6 +725,7 @@ pub struct Bridge {
     paint: mobius_workspace::paint::Paint,
     skills: mobius_workspace::skills::Skills,
     video: mobius_workspace::video::Video,
+    recordings: mobius_workspace::recordings::Recordings,
     sheets: mobius_workspace::sheets::Sheets,
     code: mobius_workspace::code::Code,
     /// Commands left running in Code projects.
@@ -929,6 +930,9 @@ impl Bridge {
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
                     notes_emit("mobius:video-changed", json!({ "project": project, "by": "another app" }));
                 }
+                if let Some(name) = path.replace('\\', "/").strip_prefix("recordings/").and_then(|p| p.split('/').next().map(str::to_owned)) {
+                    notes_emit("mobius:recordings-changed", json!({ "name": name, "by": "another app" }));
+                }
                 if let Some(photo) = path.replace('\\', "/").strip_prefix("photos/") {
                     notes_emit("mobius:photos-changed", json!({ "path": photo.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(photo), "by": "another app" }));
                 }
@@ -1058,6 +1062,7 @@ impl Bridge {
             paint: mobius_workspace::paint::Paint::new(data_dir.join("workspace")),
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             video: mobius_workspace::video::Video::new(data_dir.join("workspace")),
+            recordings: mobius_workspace::recordings::Recordings::new(data_dir.join("workspace")),
             music: crate::music::Music::new(emit.clone()),
             homeserver: Arc::new(crate::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
             device_voice: Arc::new(crate::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
@@ -1840,6 +1845,7 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("video", _) => Ok(self.video_call(method, args)),
+            ("recordings", _) => Ok(self.recordings_call(method, args)),
             // A sign-in code that came by email, for the page that asks for it (code_fill.rs).
             ("mail", "codeFor") => Ok(self.code_for_page(arg(0).as_str().unwrap_or(""))),
             ("mail", "fillCode") => Ok(match self.fill_code(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")) {

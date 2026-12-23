@@ -589,6 +589,43 @@ Cut footage into a short film.
 **Kept in:** `workspace/video/<project>/`, the cut as `cut.json` and exported films in `Exports/`. Your clips are never
 changed.
 
+## Recorder
+
+Record your screen, your camera or your voice, take screenshots, and have them ready to share.
+
+![The Recorder app in Mobius](../readme/apps/recorder.png)
+
+- **Record** asks what to record: a whole screen, one window, a part of the screen, the camera, or only your voice. Your
+  camera, your microphone and the sound of any program on the computer can go with the screen, and it can wait three
+  seconds first. Mobius steps out of the picture, and a small bar over your other programs shows how long it has run, with
+  Pause, Discard and Stop.
+- **The finished film** is there when you stop, with a few switches beside it: zoom in where you clicked, captions, cut
+  the pauses, your camera in a round corner, and a background behind the screen. Change any of them at any time; the
+  recording itself stays as it was made.
+- **Screenshots** of a screen, a window or a part, with "The same part again" for a series. Mark one up with arrows, boxes,
+  freehand lines, a highlighter, text and numbered steps, put a spotlight on what matters, hide what nobody should see,
+  crop it, and put a background behind it. Ctrl+C copies the marked-up picture.
+- **Use it in** sends it on: a film opens in Video as a project you can cut further, or goes into a new slide, note or
+  email draft; a screenshot can also open in Paint. A slide, a note and an email take up to 20 MB. Nothing is sent
+  for you.
+- **The library** keeps everything by day, by kind and in collections of your own. Search finds a recording by its name and
+  by what was said in it.
+- **Words** of a voice recording are written down when you ask, by the listener chosen in Settings, Voice.
+
+Only you can start a recording. Mobius's agent has no tool for it, and Mobius may look at a screen only for the moment after
+you press Record or Screenshot. While a screen is recorded, Mobius notes where the mouse is pressed, for the zooms, in that
+recording's own files and nowhere else. It never notes keys.
+
+What you hide in a screenshot is gone from the picture you copy, save or send on. The picture as it was taken stays in the
+recording's folder as `Screenshot.png`, so you can change your mind: delete the screenshot if that should not be kept.
+
+**Kept in:** `workspace/recordings/<name>/`, on this computer: `Screen.webm`, `Camera.webm`, `Voice.webm` or
+`Screenshot.png`, what was chosen in `about.json`, the marked-up picture as `Marked up.png`, and saved films in `Exports/`.
+
+**Good to know:** recording a screen needs Windows for now; the camera and the voice work elsewhere too. Films are saved
+as MP4 where the window can make it, otherwise as WebM. Mobius's own window can't be recorded by itself; record the whole
+screen instead.
+
 ## Code
 
 A code editor for projects in your workspace.

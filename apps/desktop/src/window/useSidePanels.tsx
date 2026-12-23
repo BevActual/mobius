@@ -15,7 +15,7 @@ import { MailSidebar, MailThreadPiece } from '../Mail';
 import { MessagesSidebar } from '../Messages';
 import { SlidesSidebar } from '../Slides';
 import { CodeSidebar } from '../Code';
-import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, MediaSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../Views';
 import { ResearchSidebar } from '../Research';
 import { feeds as readerFeeds, FeedsSection } from '../ReaderFeeds';
@@ -44,7 +44,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
     listSpace, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
-    formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, media, pw, faces,
+    formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, media, recorder, pw, faces,
     contacts, books, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
     createInList, favourites, appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app,
     split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
@@ -139,6 +139,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <RoomsSidebar rooms={homes} pin={null} starts={later.current.startsFor('rooms')} onStart={later.current.startWithMobius} />;
         case 'media':
           return <MediaSidebar media={media} />;
+        case 'recorder':
+          return <RecorderSidebar recorder={recorder} />;
         case 'passwords':
           return <PasswordsSidebar pw={pw} />;
         case 'contacts':

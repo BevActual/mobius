@@ -12,6 +12,7 @@ import type { FilesBridge } from './ipc/files';
 import type { NotesBridge } from './ipc/notes';
 import type { SheetsBridge } from './ipc/sheets';
 import type { MediaBridge } from './ipc/media';
+import type { RecorderBridge } from './ipc/recorder';
 import type { CodeBridge } from './ipc/code';
 import type { ProjectsBridge } from './ipc/projects';
 
@@ -31,7 +32,8 @@ export * from './ipc/files';
 export * from './ipc/notes';
 export * from './ipc/sheets';
 export * from './ipc/media';
+export * from './ipc/recorder';
 export * from './ipc/code';
 export * from './ipc/projects';
 
-export interface MobiusBridge extends ShellBridge, BrowserBridge, VoiceBridge, ModelsBridge, SettingsBridge, AgentBridge, AccountsBridge, MailBridge, MessagesBridge, CalendarBridge, FilesBridge, NotesBridge, SheetsBridge, MediaBridge, CodeBridge, ProjectsBridge {}
+export interface MobiusBridge extends ShellBridge, BrowserBridge, VoiceBridge, ModelsBridge, SettingsBridge, AgentBridge, AccountsBridge, MailBridge, MessagesBridge, CalendarBridge, FilesBridge, NotesBridge, SheetsBridge, MediaBridge, RecorderBridge, CodeBridge, ProjectsBridge {}

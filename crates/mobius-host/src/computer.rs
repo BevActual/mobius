@@ -1404,6 +1404,14 @@ pub fn controls_text(window: &Window, controls: &[Control]) -> String {
     out
 }
 
+/// Pixels (red, green, blue, alpha, row by row from the top) as a PNG file.
+///
+/// # Errors
+/// When the pixels are not as many as the size says.
+pub fn png(pixels: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    picture::png(pixels, w, h)
+}
+
 /// Making the picture computer.look gives: scaled down, controls boxed and numbered, encoded as PNG.
 mod picture {
     use super::Shot;

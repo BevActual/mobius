@@ -32,6 +32,7 @@ type Forms = typeof import('./FormsApp');
 type Cards = typeof import('./CardsApp');
 type TypeApp = typeof import('./TypeApp');
 type PdfApp = typeof import('./PdfApp');
+type Recorder = typeof import('./RecorderApp');
 type Media = typeof import('./MediaApp');
 type Passwords = typeof import('./PasswordsApp');
 
@@ -68,6 +69,8 @@ export const CardsSidebar = later<Cards['CardsSidebar']>(() => import('./CardsAp
 export const TypeView = later<TypeApp['TypeView']>(() => import('./TypeApp').then((m) => m.TypeView));
 export const PdfView = later<PdfApp['PdfView']>(() => import('./PdfApp').then((m) => m.PdfView));
 export const PdfSidebar = later<PdfApp['PdfSidebar']>(() => import('./PdfApp').then((m) => m.PdfSidebar));
+export const RecorderView = later<Recorder['RecorderView']>(() => import('./RecorderApp').then((m) => m.RecorderView));
+export const RecorderSidebar = later<Recorder['RecorderSidebar']>(() => import('./RecorderApp').then((m) => m.RecorderSidebar));
 export const MediaView = later<Media['MediaView']>(() => import('./MediaApp').then((m) => m.MediaView));
 export const MediaSidebar = later<Media['MediaSidebar']>(() => import('./MediaApp').then((m) => m.MediaSidebar));
 export const PasswordsView = later<Passwords['PasswordsView']>(() => import('./PasswordsApp').then((m) => m.PasswordsView));

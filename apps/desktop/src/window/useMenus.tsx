@@ -35,7 +35,7 @@ export function useMenus(w: WithAsking) {
     conversation, createActions, openSettings, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
     setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
-    slides, exportDeck, video, paint, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, files,
+    slides, exportDeck, video, recorder, paint, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, files,
     chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
     openRight, setFocusToken, setIncoming, settings, setChatOpen, homeTab, startTaskNow, widgetsForWindow,
   } = w;
@@ -181,6 +181,10 @@ export function useMenus(w: WithAsking) {
       video: {
         newProject: () => void video.createProject('Project'),
         showFolder: () => void video.showFolder(),
+      },
+      recorder: {
+        record: () => recorder.setChoosing('record'),
+        screenshot: () => recorder.setChoosing('screenshot'),
       },
       studio: {
         newSong: () => createActions.find((a) => a.id === 'song')!.run(),

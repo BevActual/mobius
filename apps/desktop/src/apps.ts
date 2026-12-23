@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
 
 /** The suite's three families, and Mobius itself. The hub lists apps this way, in this order: what is opened most days, office work, and making things. */
 export type AppGroup = 'Assistant' | 'Every day' | 'Work' | 'Studio';
@@ -39,6 +39,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'design', name: 'Design', available: true, group: 'Studio' },
   { id: 'type', name: 'Type', available: true, group: 'Studio', modeOf: 'design', also: 'Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont' },
   { id: 'video', name: 'Video', available: true, group: 'Studio' },
+  { id: 'recorder', name: 'Recorder', available: true, group: 'Studio', also: 'Record Screen recording Screen recorder Screenshot Screenshots Capture Snip Webcam Camera Voice memo Voice recorder Dictaphone Markup Annotate Loom Shottr Screen Studio CleanShot OBS Snipping Tool ShareX' },
   { id: 'motion', name: 'Motion', available: true, group: 'Studio', modeOf: 'video', also: 'Animation Animate Motion graphics After Effects Keyframes Timeline Titles Lottie Logo sting Explainer' },
   { id: 'studio', name: 'Music', available: true, group: 'Studio', also: 'Studio songs' },
   { id: 'scene', name: '3D', available: true, group: 'Studio', also: 'Scene Blender Render Objects Materials Lights Camera glTF GLB Mesh Sculpt Animation Maya Cinema 4D' },

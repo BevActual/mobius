@@ -16,7 +16,7 @@ import { MailPage } from '../Mail';
 import { MessagesPage } from '../Messages';
 import { SlidesEditor } from '../Slides';
 import { CodeEditor, CodeGlance } from '../Code';
-import { VideoEditor, StudioEditor, PhotoEditor, PaintEditor, DesignEditor, ModelView, SceneView, RoomsView, NotebookView, PasswordsView, MediaView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, CanvasBoard } from '../lazy-apps';
+import { VideoEditor, StudioEditor, PhotoEditor, PaintEditor, DesignEditor, ModelView, SceneView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, CanvasBoard } from '../lazy-apps';
 import { ViewPage, PinnedView } from '../Views';
 import { ResearchPage } from '../Research';
 import { researchSteps } from '../research-format';
@@ -47,6 +47,7 @@ import { TasksGoal, TasksGoalOffer } from '../tasks-goal';
 import { spaceOnHome, comingUp } from '../projects-view';
 import { SpaceCards } from '../SpaceCards';
 import { NoteEditor } from '../NoteEditor';
+import { toDeck, toDraft, toNote } from '../recorder-send';
 import { notebookText } from './parts';
 import type { WithRequests } from './useRequests';
 
@@ -58,7 +59,7 @@ export function paneContentOf(w: WithRequests) {
     video, openListening, songs, photos, paint, designs, openDesignInCode, askAboutDesign, files, openChangedFile,
     terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
     setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
-    cad, settings, coreStatus, shows, openRight, setFocusToken, setDraft, scenes, homes, openTarget, nbooks, pw, media,
+    cad, settings, coreStatus, shows, openRight, setFocusToken, setDraft, scenes, homes, openTarget, nbooks, pw, media, recorder,
     decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code,
     surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
@@ -166,6 +167,31 @@ export function paneContentOf(w: WithRequests) {
         }} />;
       case 'passwords':
         return <PasswordsView pw={pw} />;
+      case 'recorder':
+        return <RecorderView recorder={recorder} to={{
+          video: (project) => openTarget({ app: 'video', project }),
+          note: async (name, file, said) => {
+            const made = await toNote(notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name, name, file, said);
+            if ('problem' in made) return made.problem;
+            openTarget({ app: 'notes', path: made.path, title: made.title });
+            return null;
+          },
+          slide: async (name, file) => {
+            const made = await toDeck(slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name, name, file);
+            if ('problem' in made) return made.problem;
+            openTarget({ app: 'slides', path: made.path, title: made.title });
+            return null;
+          },
+          mail: async (name, file) => {
+            const made = await toDraft(mail.accounts[0]?.id, name, file);
+            if ('problem' in made) return made.problem;
+            openApp('mail');
+            mail.setEditing(made.draft);
+            return null;
+          },
+          paint: (name, picture) => { openApp('canvas'); void paint.createFrom(name, picture, undefined, 'Screenshot'); },
+          settings: () => openSettingsAt('voice'),
+        }} />;
       case 'media':
         return <MediaView media={media} onAsk={(prompt, catalogue) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;

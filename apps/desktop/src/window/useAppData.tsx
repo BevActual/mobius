@@ -37,6 +37,7 @@ import { useCodeTasks } from '../code-task';
 import { useNewLook } from '../new-look';
 import { useCardsDue } from '../cards-due';
 import { useMedia } from '../media-state';
+import { useRecorder } from '../recorder-state';
 import { usePasswords } from '../passwords-state';
 import { useContacts } from '../contacts-state';
 import { setRegion } from '../dates';
@@ -95,6 +96,7 @@ export function useAppData() {
   const pdfs = useNotes('pdf', used('pdf'));
   const contacts = useContacts(used('contacts'));
   const media = useMedia(used('media'));
+  const recorder = useRecorder(used('recorder'));
   // Passwords: nothing from it is ever put in front of Mobius (no page context, no Ask box).
   const pw = usePasswords(used('passwords'));
   const views = useNotes('views', used('views') || used('database') || used('forms')); // Database's sidebar lists them too.
@@ -168,7 +170,7 @@ export function useAppData() {
     browser, coreStatus, bots, botIds, conversation, handoffs, codeTasks, archive, sideMode, setSideMode, agentView,
     setAgentView, agentRun, setAgentRun, appearance, newLook, downloads, preferences, bookmarks, notes, docs,
     setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, nbooks, books, formsList, decks,
-    cardsDue, faces, pdfs, contacts, media, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
+    cardsDue, faces, pdfs, contacts, media, recorder, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
     wikiPlace, setWikiPlace, databases, terminal, review, files, terminalFocus, setTerminalFocus, lastTerminal,
     askingResearch, setAskingResearch, photos, paint, songs, video, skills, sheets, code, mail, chat, chatSpaceSetup,
     tasks, calendar, ahead, myAddresses, startedUp, chatOpen, setChatOpen, settingsSection, setSettingsSection, toast,

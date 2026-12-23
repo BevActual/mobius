@@ -19,7 +19,7 @@ import type { WithWorkTabs } from './useWorkTabs';
 export function useLayout(w: WithWorkTabs) {
   const {
     inTasks, tasks, notes, calendar, activity, needsYou, conversation, browser, docs, sheets, slides, code, video,
-    skills, songs, photos, paint, designs, boards, publish, motion, cad, scenes, homes, nbooks, books, formsList,
+    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, nbooks, books, formsList,
     decks, faces, pdfs, views, databases, terminal, research, reading, mail, chatOpen, app, setChatOpen, panes,
     turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inCanvas,
     inPublish, inMotion, inModel, inScene, inRooms, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
@@ -46,6 +46,7 @@ export function useLayout(w: WithWorkTabs) {
     slides: some(slides.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'deck'),
     code: some(code.projects.length, 'project'),
     video: some(video.projects.length, 'project'),
+    recorder: some(recorder.all.length, 'recording'),
     skills: some(skills.list.length, 'skill'),
     studio: some(songs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'song'),
     photo: some(photos.albums.reduce((sum, a) => sum + a.photos.length, 0), 'photo'),

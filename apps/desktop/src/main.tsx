@@ -8,6 +8,7 @@ import { WindowBoundary } from './AppBoundary';
 import { MiniApp, isMiniWindow } from './MiniApp';
 import { LauncherWindow, isLauncherWindow } from './LauncherWindow';
 import { LiveWindow, isLiveBarWindow } from './LiveWindow';
+import { RecorderBar, isRecorderBarWindow } from './RecorderBar';
 import { MotionRoot } from './motion';
 import { startKeepingEarlyKeys } from './early-keys';
 import { preloadPreferences } from './usePreferences';
@@ -86,7 +87,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <WindowBoundary>
     <MotionRoot>
-      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : <App />}
+      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
     </MotionRoot>
     </WindowBoundary>
   </StrictMode>,
