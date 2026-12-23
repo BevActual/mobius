@@ -1,0 +1,52 @@
+/* Board on the one-row bar: the canvas fills the window and runs up behind the bar's glass; what changes a thing stands
+   in a glass capsule beside it. */
+.app[data-one]:has(.canvas-page[data-one]) :is(.stage, .ui-panels-content)::before { display: none; }
+.canvas-page[data-one] .canvas-view { --board-pick: #3b7ff0; }
+.board-caps.board-caps { position: absolute; z-index: 4; display: flex; align-items: center; padding: 4px; color: var(--ink); font-size: var(--fs-sm); white-space: nowrap; cursor: default; }
+.board-caps button { display: inline-flex; align-items: center; justify-content: center; gap: 2px; height: 30px; padding: 0 11px; border: 0; border-radius: 15px; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); cursor: default; }
+.board-caps button:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.board-caps button:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.board-caps .board-icon { width: 32px; padding: 0; }
+.board-caps button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.board-caps .board-pick .board-down { width: 13px; height: 13px; margin-right: -3px; opacity: 0.6; }
+.board-caps .board-shapes { display: flex; }
+.board-caps .board-shapes button[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.board-colors { display: flex; padding: 0 3px; }
+.board-caps .board-colors button { width: 26px; padding: 0; }
+.board-caps .board-colors button:hover { background: none; }
+.board-colors span { box-sizing: border-box; width: 18px; height: 18px; border: 1px solid; border-radius: 50%; transition: transform var(--dur-fast) var(--ease); }
+.board-colors button:hover span { transform: scale(1.12); }
+.board-colors button[aria-checked="true"] span { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3.5px var(--ink); }
+.board-words { display: flex; }
+.board-words:empty { display: none; }
+.board-caps > :not(:first-child, :empty):is(.board-words, .board-colors, input) { position: relative; margin-left: 9px; }
+.board-caps > .board-words:not(:first-child)::before { content: ''; position: absolute; left: -5px; top: 7px; bottom: 7px; width: 0.5px; background: color-mix(in srgb, var(--ink) 25%, transparent); }
+.board-count { padding: 0 11px; color: var(--muted); }
+.board-caps input { box-sizing: border-box; width: 120px; height: 28px; margin-right: 4px; padding: 0 10px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; }
+.board-zoom { left: 16px; bottom: 16px; }
+.board-zoom .design-zoom { min-width: 40px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.board-paint { left: 50%; bottom: 16px; transform: translateX(-50%); }
+
+/* Voting and presenting take the same place and the same glass. */
+.canvas-page[data-one] :is(.canvas-voting, .canvas-present) { box-sizing: border-box; bottom: 16px; min-height: 38px; padding: 4px; border: 0; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); font-size: var(--fs-sm); }
+.canvas-page[data-one] .canvas-voting > span { padding-left: 11px; }
+.canvas-page[data-one] :is(.canvas-voting, .canvas-present) .btn { height: 30px; padding: 0 13px; border-radius: 15px; }
+.canvas-page[data-one] .canvas-present .strip-btn { width: 32px; height: 30px; border-radius: 15px; }
+.canvas-page[data-one] .canvas-hint { left: auto; right: 16px; bottom: 26px; }
+.canvas-page[data-one] :is(.canvas-review, .canvas-note) { bottom: 66px; }
+
+/* What is for everyone at the board comes before Comments and Mobius. */
+.one-own > [data-board][data-board] { order: 2; display: flex; }
+
+/* The board itself, calmer: sections are a tint with their name over them, notes lie flat until picked. */
+.canvas-page[data-one] .canvas-item[data-type="section"] { z-index: -1; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--item-edge) 17%, transparent); }
+.canvas-page[data-one] .canvas-section-title { padding: 2px 4px; background: none; color: color-mix(in srgb, var(--item-edge) 60%, var(--ink)); font-size: 16px; }
+.canvas-page[data-one] .canvas-item:is([data-selected], [data-type="section"][data-selected]):not([data-proposed]) { outline-color: var(--board-pick); outline-offset: 3px; }
+.canvas-page[data-one] .canvas-arrow[data-selected] { stroke: var(--board-pick); }
+.canvas-page[data-one] .canvas-arrow-label:is([data-selected], [data-empty]:hover) { border-color: var(--board-pick); }
+.canvas-page[data-one] .canvas-arrow-label[data-empty]:is(:hover, [data-selected]) { background: var(--board-pick); }
+.canvas-page[data-one] .canvas-hit[data-selected] { outline-color: var(--board-pick); }
+.canvas-page[data-one] .canvas-ink[data-selected] { filter: drop-shadow(0 0 2px var(--board-pick)); }
+.canvas-page[data-one] .canvas-handle { border-color: var(--board-pick); border-radius: 50%; }
+.canvas-page[data-one] .canvas-marquee { border-color: var(--board-pick); background: color-mix(in srgb, var(--board-pick) 10%, transparent); }
+.one-own .canvas-timer { height: 36px; background: none; }

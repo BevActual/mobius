@@ -789,11 +789,23 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 ![The Board app in Mobius](../readme/apps/canvas.png)
 
-- Stickies, shapes, text, arrows between them and pen lines, on a board you pan and zoom.
+- Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
+  bar; how near you are is at the bottom left, with **Fit** to see the whole board.
+- **Beside what you choose** is a capsule with its colors, **Vote**, **Mobius…** and Arrange (order, line up, copy, lock).
+  An arrow has its line, route, heads and label there, a shape its kind and a text its size. With several chosen,
+  **Tidy up** lines them up in a grid.
+- **Mobius…** beside a note gives more ideas like it, says it shorter, or takes any question about it. With several
+  chosen it sorts them into themes or sums them up in one note.
+- **On this board**, in the left panel, lists the board's sections and how much is in each. Click one to go to it.
+- **Add a layout…**, under the board's name, puts in a ready-made one: Kanban, retro, mind map and more.
 - Copy items between boards.
-- **Vote** for dot voting: click a sticky or shape to give it a dot, Shift-click to take one back. The dots are kept in the board file, so Mobius can read the result, and the Inspector lists the ideas with the most votes. Clear votes starts again.
+- **Vote** in the bar is dot voting: click a sticky or shape to give it a dot, Shift-click to take one back. The dots are
+  kept in the board file, so Mobius can read the result, and the Inspector lists the ideas with the most votes. Clear
+  votes starts again.
 - **Timer** for a workshop round: pick 1 to 15 minutes, pause or stop it, and it chimes at zero.
-- **Present** steps through the board's sections in order, top to bottom and left to right, each filling the view. Use the arrow keys to move and Esc to stop.
+- **Present** steps through the board's sections in order, top to bottom and left to right, each filling the view. Use the
+  arrow keys to move and Esc to stop.
+- **Export**, at the right, saves the board as a picture (PNG) or a drawing (SVG).
 - Mobius's additions are dashed until kept, and the change bar says what it added and took away.
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
