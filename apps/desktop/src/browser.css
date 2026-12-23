@@ -15,6 +15,8 @@
 .browser-side .tab:not([aria-current="page"]):hover { background: var(--side-hover); }
 .browser-side .tab[aria-current="page"] { background: var(--side-select); box-shadow: none; }
 .browser-side .tab-title { flex: 1 1 auto; min-width: 0; }
+/* A tab whose page rests: its icon is quieter until it is opened again. */
+.browser-side .tab[data-resting] .tab-icon { opacity: 0.5; filter: grayscale(1); }
 .browser-side .tab[aria-current="page"] .tab-title { font-weight: var(--fw-medium); }
 .browser-side .tab-icon { width: var(--sp-4); height: var(--sp-4); border-radius: var(--radius-small); }
 /* A site without a favicon: its letter in ink on a neutral grey tile. Colour is not spent on an identity that means

@@ -863,7 +863,7 @@ function useBrowserSettings() {
 
 const zoomLabel = (z: number) => `${Math.round(z * 100)}%`;
 
-/** Page zoom and spelling, under Browser › General. */
+/** Idle tabs, page zoom and spelling, under Browser › General. */
 function PageLook({ highlight }: { highlight?: string | null }) {
   const { settings, change, problem } = useBrowserSettings();
   const [languages, setLanguages] = useState<string | null>(null);
@@ -876,6 +876,9 @@ function PageLook({ highlight }: { highlight?: string | null }) {
   };
   return (
     <>
+      <Row path={rowPath('browser', 'general', 'rest-tabs')} title="Rest idle tabs" description="Pages you have not looked at for two hours give their memory back. They load again when you open them, where you left off. Pinned and private tabs never rest, nor do pages that are playing or that you have typed into." highlight={highlight === 'rest-tabs'}>
+        <Toggle label="Rest tabs you are not using" checked={settings.restTabs} onChange={(restTabs) => change({ restTabs })} />
+      </Row>
       <Row path={rowPath('browser', 'general', 'default-zoom')} title="Page zoom" description="How big pages are shown, for sites you have not zoomed yourself (Ctrl+= and Ctrl+- on a page)." highlight={highlight === 'default-zoom'}>
         <Select label="Page zoom" hideLabel value={String(settings.defaultZoom)} onChange={(v: string) => change({ defaultZoom: Number(v) })} choices={BROWSER_ZOOMS.map((z) => ({ value: String(z), label: zoomLabel(z) }))} />
       </Row>

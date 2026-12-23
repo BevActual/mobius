@@ -746,6 +746,26 @@ fn emit_for(handle: &tauri::AppHandle) -> mobius_browser::tabs::Notify {
     })
 }
 
+/// Has the Browser's idle pages rest while Mobius runs, looking every few minutes, unless Settings turned that off.
+/// `after` is a shorter time out of sight, for tests.
+fn rest_tabs(browser: &Arc<Browser>, bridge: &Arc<mobius_host::Bridge>, after: Option<std::time::Duration>) {
+    let idle = after.unwrap_or(mobius_browser::rest::REST_AFTER);
+    let every = after.map_or(std::time::Duration::from_secs(300), |a| a / 2);
+    let (browser, bridge) = (Arc::downgrade(browser), Arc::downgrade(bridge));
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(every);
+            let (Some(browser), Some(bridge)) = (browser.upgrade(), bridge.upgrade()) else { return };
+            if bridge.browser_settings().rest_tabs {
+                let rested = browser.rest_idle(idle);
+                if rested > 0 {
+                    eprintln!("[mobius] browser: {rested} idle page(s) now rest");
+                }
+            }
+        }
+    });
+}
+
 /// Passes browser updates on, and when `file` is given keeps the open tabs in it whenever they change.
 fn keep_tabs(notify: mobius_browser::tabs::Notify, file: Option<PathBuf>) -> mobius_browser::tabs::Notify {
     let Some(file) = file else { return notify };
@@ -1032,6 +1052,7 @@ pub fn run() {
             if reopened == 0 {
                 browser.open_url(start.as_deref());
             }
+            rest_tabs(&browser, &bridge, std::env::var("MOBIUS_REST_TABS_MS").ok().filter(|_| test_mode).and_then(|v| v.parse().ok()).map(std::time::Duration::from_millis));
             // The interface follows the window's size.
             let (resized, resize_window) = (interface.clone(), window.clone());
             let focus_bridge = bridge.clone();

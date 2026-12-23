@@ -194,6 +194,7 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'general', label: 'General', rows: [
         row('default-browser', 'Default browser', 'Make Mobius the browser links from other programs open in.', 'default browser', 'default apps', 'open links', 'http', 'https', 'chrome', 'edge', 'replace chrome'),
+        row('rest-tabs', 'Rest idle tabs', 'Pages you have not looked at for two hours give their memory back until you open them again.', 'memory', 'ram', 'sleeping tabs', 'memory saver', 'idle', 'unused tabs', 'discard', 'slow'),
         row('default-zoom', 'Page zoom', 'How big pages are shown, for sites you have not zoomed yourself.', 'zoom', 'page size', 'text size', 'magnify', 'bigger', 'smaller', 'percent'),
         row('spellcheck', 'Spelling', 'Underline misspelled words in what you type into web pages, in the languages you choose.', 'spell check', 'spellcheck', 'spelling', 'dictionary', 'languages', 'typos'),
       ] },

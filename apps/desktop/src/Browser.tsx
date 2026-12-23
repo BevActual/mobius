@@ -54,6 +54,7 @@ function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTa
       aria-current={tab.active && !reading ? 'page' : undefined}
       data-pinned={tab.pinned ? 'true' : undefined}
       data-private={tab.private || undefined}
+      data-resting={tab.resting || undefined}
       data-sound={sound || undefined}
       data-split={splitNow !== null && (splitNow.first === tab.id || splitNow.second === tab.id) ? 'true' : undefined}
       data-drop={drag.over?.id === tab.id ? (drag.over.after ? 'after' : 'before') : undefined}
@@ -66,9 +67,10 @@ function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTa
       onContextMenu={(e) => { e.preventDefault(); onMenu(tab, e.clientX, e.clientY); }}
       onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); window.mobius.browser.close(tab.id); } }}
     >
-      <button type="button" className="tab-main" title={tab.url ? `${tab.title}\n${tab.url}` : tab.title} onClick={() => { window.mobius.browser.activate(tab.id); onShow?.(); }}>
+      <button type="button" className="tab-main" title={[tab.title, tab.url, tab.resting && 'Resting to save memory. Opens again when you click it.'].filter(Boolean).join('\n')} onClick={() => { window.mobius.browser.activate(tab.id); onShow?.(); }}>
         <SiteChip url={tab.url} icon={tab.icon} />
         <span className="tab-title">{tab.title}</span>
+        {tab.resting && <span className="sr-only">Resting</span>}
         {tab.private && (
           // Private tabs keep a mark of their own in the list, so one is never taken for an ordinary tab.
           <span className="tab-private" title="Private tab: nothing it visits is remembered">
