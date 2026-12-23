@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { expectVisibleView, launch, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowsOnScreen } from './harness';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { expectVisibleView, launch, letLauncherGo, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowsOnScreen } from './harness';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
 // so only keys pressed on the computer itself show where they go. It brings windows forward and types, so it runs on
@@ -28,14 +31,55 @@ public static class Mouse{
 }
 
 /** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. */
-function anotherProgram(): { at: { x: number; y: number }; close: () => void } {
+function anotherProgram(): { at: { x: number; y: number }; typed: () => string; close: () => void } {
+  const kept = path.join(os.tmpdir(), `mobius-another-program-${process.pid}-${Date.now()}.txt`);
   const program = spawn('powershell', ['-NoProfile', '-Sta', '-Command', `
 Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form -Property @{ Text = 'Another program'; TopMost = $true; StartPosition = 'Manual'; Left = 0; Top = 0; Width = 180; Height = 120 }
-$form.Controls.Add((New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill' }))
+$field = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill' }
+$field.Add_TextChanged({ [IO.File]::WriteAllText('${kept}', $field.Text) })
+$form.Controls.Add($field)
 [void]$form.ShowDialog()`], { stdio: 'ignore' });
-  return { at: { x: 90, y: 80 }, close: () => { program.kill(); } };
+  return {
+    at: { x: 90, y: 80 },
+    typed: () => (fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8') : ''),
+    close: () => { program.kill(); fs.rmSync(kept, { force: true }); },
+  };
 }
+
+test('Escape in the launcher gives the keyboard back to the program it was opened over, the first time and after its window was let go', async () => {
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const other = anotherProgram();
+  try {
+    await expect.poll(() => { press(other.at); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    let typed = other.typed();
+    const openAndLeave = async (word: string) => {
+      const from = Date.now();
+      await toggleLauncherWindow(mobius.app);
+      await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(1);
+      const box = (await otherWindows(mobius.app))[0]!.getByRole('combobox', { name: 'Find apps, pages and commands' });
+      await expect(box).toBeFocused();
+      console.log(`[launcher] ready ${Date.now() - from} ms after its key (${word})`);
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).launcher).toEqual({ visible: true, front: true });
+      type('{ESC}');
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).launcher!.visible).toBe(false);
+      type(word);
+      typed += word;
+      await expect.poll(other.typed).toBe(typed);
+    };
+    await openAndLeave('first');
+    await openAndLeave('again');
+    await letLauncherGo(mobius.app);
+    await expect.poll(async () => (await windowsOnScreen(mobius.app)).launcher).toBeUndefined();
+    await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(0);
+    await openAndLeave('anew');
+  } finally {
+    other.close();
+    await mobius.close();
+    await fixture.close();
+  }
+});
 
 test('the launcher\'s own window stays while you type in it, goes when you leave it, and the page you left has the keyboard again', async () => {
   const fixture = await startFixture();

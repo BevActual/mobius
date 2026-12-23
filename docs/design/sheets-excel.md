@@ -5,10 +5,11 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 
 | Piece | In from Excel | Out to Excel |
 | --- | --- | --- |
-| Cells, formulas, sheet names, dates | Built | Built |
-| Cell looks: bold, italic, underline, fill, text colour, alignment, borders | Built (colours to the nearest tone) | Built |
-| Dropdowns | Built (list validation) | Built |
-| Number formats: Number, Currency, Percentage, Date | Built: a column takes the format most of its numbers have | Built: on each number in the column (Currency is Excel's region currency) |
+| Cells, formulas, sheet names, dates | Built | Built: a typed date, money (`$1,200`, `€40`) or percentage is a number in Excel, shown as it was typed; a code such as `01234` or a 16-digit number stays text |
+| Tables | Built: as cells. A formula that names a table's column (`SUM(Costs[Total])`) names its cells, and the header row takes the table's color; the stripes and the table itself are not kept | As cells |
+| Cell looks: bold, italic, underline, fill, text colour, alignment, borders | Built: colors to the tone of their hue, also the theme's colors with their tints and older files' numbered ones | Built |
+| Dropdowns | Built: a list in the rule, or in cells on this or another sheet, or a name for them; those choices are copied as they are when the file opens | Built: choices with a comma, or more than 255 characters of them, are kept on a hidden sheet, Mobius lists |
+| Number formats: Number, Currency, Percentage, Date | Built: a column takes the format most of its numbers have; money and percentages in a column of another kind, and euros, pounds and yen, are written with their sign in the cell | Built: on each number in the column (Currency is Excel's region currency) |
 | Column widths | Built | Built |
 | Header row, frozen first column | Built: a frozen top row is the header row | Built: frozen panes |
 | Conditional formatting | Built: greater, less, between, equal, not equal, contains, blank, not blank and two-colour scales become rules; icon sets, data bars and rules that compare with another cell are left behind | Built: each rule with its fill and text colour; Sheets' last rule is Excel's first priority |

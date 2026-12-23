@@ -61,7 +61,7 @@ const blobOf = (c: HTMLCanvasElement) => new Promise<Blob>((done, failed) => c.t
 
 /**
  * Lifting the subject out of the open photo: hold on the photo (or choose Lift the subject) and it comes up off its
- * background, to copy, save or go on with in Canvas. `draw` is the photo as it shows, at most that large.
+ * background, to copy, save or go on with in Paint. `draw` is the photo as it shows, at most that large.
  */
 export function usePhotoLift({ photo, stamp, off, draw, find, say, onSave, onCanvas }: {
   /** The open photo; another one puts the subject back down. */
@@ -149,7 +149,7 @@ export function usePhotoLift({ photo, stamp, off, draw, find, say, onSave, onCan
     // The picture is promised to the clipboard, which takes it only while the click is fresh.
     { label: 'Copy subject', run: act('Copying…', async (got) => { await navigator.clipboard.write([new ClipboardItem({ 'image/png': full(got).then(blobOf) })]); return 'Subject copied, ready to paste.'; }) },
     { label: 'Save as a picture', run: act('Saving…', async (got) => { await onSave((await full(got)).toDataURL('image/png').replace(/^data:[^,]*,/, '')); return ''; }) },
-    ...(onCanvas ? [{ label: 'Open in Canvas', run: act('Opening in Canvas…', async (got) => { await onCanvas(await full(got)); return ''; }) }] : []),
+    ...(onCanvas ? [{ label: 'Open in Paint', run: act('Opening in Paint…', async (got) => { await onCanvas(await full(got)); return ''; }) }] : []),
   ];
   return {
     frame, press, up: up !== null,

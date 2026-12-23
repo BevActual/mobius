@@ -89,6 +89,17 @@ describe('recent items', () => {
     expect(homeApp('mail')).toBe('mail');
   });
 
+  it('finds an app by the name it had before', () => {
+    const renamed = { canvas: ['Canvas', 'Paint'], board: ['Board', 'Whiteboard'], scene: ['Scene', '3D'], publish: ['Publish', 'Page layout'] } as const;
+    for (const [id, [before, now]] of Object.entries(renamed) as [AppId, readonly [string, string]][]) {
+      const app = findApp(id)!;
+      expect(app.name).toBe(now);
+      expect(app.also?.split(' ')).toContain(before);
+      // Names say one thing: no two apps share one.
+      expect(APPS.filter((a) => a.name === now)).toHaveLength(1);
+    }
+  });
+
   it('Terminal is Code’s: not listed on its own, and one added before the fold brings Code with it', () => {
     expect(isListed(APPS.find((a) => a.id === 'terminal')!)).toBe(false);
     setInstalledApps(['code']);

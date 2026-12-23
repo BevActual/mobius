@@ -299,7 +299,7 @@ export function useMoreLauncherSources(m: More): void {
     ],
   });
   // Boards and designs not opened yet this session are found by name too (their lists load only when the app opens).
-  useLauncherSource(madeByName('board', 'boards', 'Board', m));
+  useLauncherSource(madeByName('board', 'boards', 'Whiteboard', m));
   useLauncherSource(madeByName('design', 'designs', 'Design', m));
 }
 

@@ -1003,7 +1003,7 @@ the decision.
 
   **Decided:** yes, with 12px as the floor for anything you need to read to use the app.
 
-Motion and accessibility aren't repeated on this page because [Design rules](rules.md) already cover them well: motion timings,
+Motion and accessibility aren't repeated on this page because the [design guide](guide.md) already covers them well: motion timings,
 reduced motion, contrast of 4.5 to 1, and keyboard reach. They stay as they are.
 
 ### Pop-out

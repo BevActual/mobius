@@ -5,6 +5,7 @@
 //! margins, page numbers and the title at the top). Review travels too: suggestions (`{++added++}`, `{--removed--}`)
 //! are Word's tracked changes both ways, and comments travel both ways around the words they are about, replies and resolved threads with them. Anything else in a Word
 //! file (fonts, colours, columns, headers) is left behind on the way in.
+use crate::docx_picture::{crop_of, src_rect, style_width, text_box, DrawingIn, PictureLook, Place, EMU_PER_TWIP};
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 
@@ -16,9 +17,6 @@ use quick_xml::reader::Reader;
 /// The most a Word file may be, and the most its unpacked parts may add up to (so a small file cannot unpack huge).
 pub const MAX_DOCX: usize = 50 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 200 * 1024 * 1024;
-/// Pictures are drawn at most this wide on the page: 6 inches, in EMU.
-const MAX_PICTURE_EMU: u64 = 6 * 914_400;
-const EMU_PER_PIXEL: u64 = 9_525;
 
 /// A Word equation holding `tex` as its linear text.
 fn omath(tex: &str) -> String {
@@ -789,6 +787,16 @@ struct Writer<'a> {
     comments: Vec<(WordComment, bool)>,
     /// The watermark's words, from its comment line.
     watermark: Option<String>,
+    /// How the next picture is shown (from the comment before it), and the page's text: how wide and how high, in EMU.
+    picture_next: Option<PictureLook>,
+    room: (u64, u64),
+    /// The pictures put in the file so far, by link: relationship, name and size; and how many times one is shown.
+    shown: HashMap<String, (String, String, (u32, u32))>,
+    drawings: usize,
+    /// Pictures with words beside them, waiting for the next paragraph, which holds them.
+    beside: String,
+    /// The table being written has this many columns.
+    table_columns: usize,
     /// The next paragraph is a caption (from its comment line), and its first words not yet written.
     caption_next: bool,
     caption_head: bool,
@@ -840,6 +848,13 @@ impl Writer<'_> {
         if !self.comments.is_empty() {
             self.place_comments(&mut p);
         }
+        if !self.beside.is_empty() && self.table.is_none() {
+            // A paragraph that held only such a picture isn't one of its own.
+            if p.runs.is_empty() && p.numbering.is_none() && !p.border {
+                return;
+            }
+            p.runs.insert_str(0, &std::mem::take(&mut self.beside));
+        }
         let mut ppr = String::new();
         if let Some(style) = p.style {
             ppr.push_str(&format!("<w:pStyle w:val=\"{style}\"/>"));
@@ -863,6 +878,15 @@ impl Writer<'_> {
             self.cell.push_str(&p_xml);
         } else {
             self.body.push_str(&p_xml);
+        }
+    }
+
+    /// As `flush`, and a picture still waiting for words beside it gets a paragraph of its own.
+    fn settle(&mut self) {
+        self.flush();
+        if !self.beside.is_empty() {
+            let runs = std::mem::take(&mut self.beside);
+            self.body.push_str(&format!("<w:p>{runs}</w:p>"));
         }
     }
 
@@ -994,31 +1018,55 @@ impl Writer<'_> {
     }
 
     fn picture(&mut self, url: &str, alt: &str) {
-        let found = match self.drawn.get(url) {
-            Some((bytes, size)) => picture_ext(bytes).map(|ext| (bytes.clone(), ext, *size)),
-            None => (self.picture)(url).and_then(|b| Some((picture_ext(&b)?, picture_size(&b)?, b))).map(|(e, s, b)| (b, e, s)),
-        };
-        let Some((bytes, ext, (w, h))) = found else {
+        let look = self.picture_next.take().unwrap_or_default();
+        // A picture shown twice is in the file once.
+        let known = self.shown.get(url).cloned();
+        let Some((id, name, size)) = known.or_else(|| {
+            let (bytes, size) = match self.drawn.get(url) {
+                Some((bytes, size)) => (bytes.clone(), *size),
+                None => (self.picture)(url).and_then(|b| Some((picture_size(&b)?, b))).map(|(size, b)| (b, size))?,
+            };
+            let name = format!("image{}.{}", self.media.len() + 1, picture_ext(&bytes)?);
+            self.media.push((name.clone(), bytes));
+            let id = self.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", format!("media/{name}"));
+            self.shown.insert(url.to_owned(), (id.clone(), name.clone(), size));
+            Some((id, name, size))
+        }) else {
             if !alt.is_empty() {
                 self.run(&format!("[{alt}]"));
             }
             return;
         };
-        let n = self.media.len() + 1;
-        let name = format!("image{n}.{ext}");
-        self.media.push((name.clone(), bytes));
-        let id = self.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", format!("media/{name}"));
-        let (mut cx, mut cy) = (u64::from(w) * EMU_PER_PIXEL, u64::from(h) * EMU_PER_PIXEL);
-        if cx > MAX_PICTURE_EMU {
-            cy = cy * MAX_PICTURE_EMU / cx;
-            cx = MAX_PICTURE_EMU;
-        }
+        self.drawings += 1;
+        let n = self.drawings;
+        // In a table, its share is of its cell.
+        let room = if self.table.is_some() { cell_room(self.room.0, self.table_widths.get(self.table_col).map(|w| (u64::from(*w), 5000)).unwrap_or((1, self.table_columns.max(1) as u64))) } else { self.room.0 };
+        let (cx, cy) = look.extent(size, room, self.room.1);
         let alt = esc(alt);
-        let drawing = format!(
-            "<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{n}\" name=\"Picture {n}\" descr=\"{alt}\"/><a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"{name}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"{id}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+        let crop = src_rect(look.crop);
+        let graphic = format!(
+            "<wp:docPr id=\"{n}\" name=\"Picture {n}\" descr=\"{alt}\"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" noChangeAspect=\"1\"/></wp:cNvGraphicFramePr><a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"{name}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"{id}\"/>{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>"
         );
-        self.ensure().runs.push_str(&drawing);
+        if let Some(side) = look.beside().filter(|_| self.table.is_none() && self.in_note.is_none()) {
+            // At its side of the text with the words running beside it: it belongs to the paragraph that comes next.
+            self.beside.push_str(&format!(
+                "<w:r><w:drawing><wp:anchor distT=\"0\" distB=\"114300\" distL=\"180000\" distR=\"180000\" simplePos=\"0\" relativeHeight=\"{n}\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"0\"><wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"column\"><wp:align>{side}</wp:align></wp:positionH><wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:wrapSquare wrapText=\"bothSides\"/>{graphic}</wp:anchor></w:drawing></w:r>"
+            ));
+            return;
+        }
+        let jc = look.jc();
+        let p = self.ensure();
+        if jc.is_some() && p.runs.is_empty() {
+            p.align = jc;
+        }
+        p.runs.push_str(&format!("<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/>{graphic}</wp:inline></w:drawing></w:r>"));
     }
+}
+
+/// How wide a picture can be in a table's cell that is `share.0` in `share.1` of a text `room` EMU wide: the cell less
+/// Word's own space at its sides.
+fn cell_room(room: u64, share: (u64, u64)) -> u64 {
+    (room * share.0 / share.1.max(1)).saturating_sub(216 * EMU_PER_TWIP).max(216 * EMU_PER_TWIP)
 }
 
 /// A Markdown document as a Word file. `picture` gives the bytes of a picture the document links to (its address as
@@ -1037,7 +1085,15 @@ pub fn markdown_to_docx_with(markdown: &str, title: &str, look: &PageLook, pictu
 /// As `markdown_to_docx_with`, in the look a Word file came in with when there is one (`kept`, from `keep_look`): its
 /// styles, theme and fonts, its page (size, margins, columns) and its headers and footers, in place of Docs' own.
 pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, picture: &dyn Fn(&str) -> Option<Vec<u8>>, comments: &[WordComment], kept: Option<&WordLook>) -> Result<Vec<u8>, String> {
+    let page = kept.and_then(|k| k.sect.clone()).unwrap_or_else(|| section(look, false));
+    let (wide, tall, _) = text_box(&page);
     let mut w = Writer {
+        picture_next: None,
+        room: (wide, tall),
+        shown: HashMap::new(),
+        drawings: 0,
+        beside: String::new(),
+        table_columns: 0,
         body: String::new(),
         para: None,
         marks: Marks::default(),
@@ -1123,7 +1179,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 w.ensure().runs.push_str(&format!("<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:id=\"{id}\"/></w:r>"));
             }
             Event::Start(Tag::FootnoteDefinition(label)) => {
-                w.flush();
+                w.settle();
                 let id = w.note_id(&label);
                 let body = std::mem::take(&mut w.body);
                 w.in_note = Some((id, body));
@@ -1211,10 +1267,13 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 w.item_starts = false;
             }
             Event::TaskListMarker(done) => w.run(if done { "☒ " } else { "☐ " }),
+            // How the picture under it, or right after it in a line, is shown.
+            Event::Html(line) | Event::InlineHtml(line) if PictureLook::parse(&line).is_some() => w.picture_next = PictureLook::parse(&line),
             Event::Html(block) if block.trim().starts_with(TABLE_MARK) => w.table_next = TableLook::parse(&block),
             Event::Html(block) if block.trim().starts_with(LIST_MARK) => w.list_next = ListLabel::parse_line(&block),
             Event::Start(Tag::Table(columns)) => {
-                w.flush();
+                w.settle();
+                w.table_columns = columns.len();
                 let look = w.table_next.take().unwrap_or_default();
                 let style = esc(look.style.as_deref().unwrap_or("TableGrid"));
                 // Widths go back only while the table has as many columns as they were measured for.
@@ -1231,7 +1290,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 w.table_fills = look.fills.clone();
                 w.table_row = 0;
                 if widths.is_empty() {
-                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"0\" w:type=\"auto\"/>{lines}</w:tblPr>"));
+                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"0\" w:type=\"auto\"/>{lines}</w:tblPr><w:tblGrid>{}</w:tblGrid>", format!("<w:gridCol w:w=\"{}\"/>", w.room.0 / EMU_PER_TWIP / columns.len().max(1) as u64).repeat(columns.len())));
                     w.table_widths.clear();
                 } else {
                     let total: u32 = widths.iter().sum::<u32>().max(1);
@@ -1292,6 +1351,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 "</add>" => w.marks.added = false,
                 "<del>" => w.marks.removed = true,
                 "</del>" => w.marks.removed = false,
+                "<br>" | "<br/>" | "<br />" => w.ensure().runs.push_str("<w:r><w:br/></w:r>"),
                 "</span>" => w.marks.look = Look::default(),
                 t if t.starts_with("<span ") => w.marks.look = Look::from_span(t),
                 _ => {}
@@ -1299,11 +1359,11 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             Event::Html(block) if watermark_of(&block).is_some() => w.watermark = watermark_of(&block),
             Event::Html(block) if block.trim() == CAPTION_MARK => w.caption_next = true,
             Event::Html(block) if block.trim() == PAGE_BREAK => {
-                w.flush();
+                w.settle();
                 w.body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
             }
             Event::Html(block) if SectionBreak::parse_line(&block).is_some() => {
-                w.flush();
+                w.settle();
                 // The section that ends here is written once the page's own section is known (see `package`).
                 w.body.push_str(&format!("<w:p><w:pPr>{}</w:pPr></w:p>", section_marker(w.sections.len())));
                 w.sections.extend(SectionBreak::parse_line(&block));
@@ -1362,7 +1422,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             _ => {}
         }
     }
-    w.flush();
+    w.settle();
     // Comments whose words were not found: their marks alone, at the end of the last paragraph.
     let lost: String = w.comments.iter().enumerate().filter(|(_, c)| !c.1).map(|(i, _)| format!("<w:r><w:commentReference w:id=\"{}\"/></w:r>", i + 1)).collect();
     if !lost.is_empty() {
@@ -2454,10 +2514,89 @@ struct ParaIn {
     pieces: Vec<(RunLook, Option<String>, String, bool)>,
     /// In Word's Caption style.
     caption: bool,
+    /// In a table's cell, which is one line in the page.
+    in_cell: bool,
+    /// Its pictures, each a piece of its own (its number between two `PICTURE`s): how it is linked and shown.
+    pictures: Vec<(String, PictureLook)>,
+}
+
+/// Stands for a picture among a paragraph's pieces, with its number, then this again. (A control character, which no Word
+/// file's words hold.)
+const PICTURE: char = '\u{5}';
+
+/// The number of the picture a piece stands for.
+fn picture_at(piece: &str) -> Option<usize> {
+    piece.strip_prefix(PICTURE)?.strip_suffix(PICTURE)?.parse().ok()
 }
 
 impl ParaIn {
+    /// Takes off the pictures before the paragraph's first words, and those after its last: they stand on lines of their
+    /// own in the page. One in the middle of a line stays there.
+    fn stand_alone(&mut self) -> (Vec<String>, Vec<String>) {
+        let align = match self.align {
+            Some("center") => Some(Place::Center),
+            Some("right") => Some(Place::Right),
+            _ => None,
+        };
+        let block = |text: &str, pictures: &[(String, PictureLook)]| -> Option<String> {
+            let (link, look) = pictures.get(picture_at(text)?)?;
+            let look = PictureLook { place: look.place.or(align), ..look.clone() };
+            Some(look.line().map_or_else(|| link.clone(), |line| format!("{line}\n{link}")))
+        };
+        let blank = |text: &str| text.trim().is_empty() || text == "\\\n";
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        // A picture placed on the page goes above the words it is beside, wherever its anchor is among them.
+        let pictures = std::mem::take(&mut self.pictures);
+        self.pieces.retain(|p| {
+            let placed = picture_at(&p.2).and_then(|n| pictures.get(n)).is_some_and(|(_, l)| l.beside().is_some());
+            if placed {
+                before.extend(block(&p.2, &pictures));
+            }
+            !placed
+        });
+        while let Some(at) = self.pieces.iter().position(|p| !blank(&p.2)).filter(|at| self.pieces[*at].2.starts_with(PICTURE)) {
+            before.extend(block(&self.pieces[at].2, &pictures));
+            self.pieces.drain(..=at);
+        }
+        while let Some(at) = self.pieces.iter().rposition(|p| !blank(&p.2)).filter(|at| self.pieces[*at].2.starts_with(PICTURE)) {
+            after.insert(0, block(&self.pieces[at].2, &pictures).unwrap_or_default());
+            self.pieces.truncate(at);
+        }
+        // The line breaks that parted them from the words go too.
+        if !before.is_empty() || !after.is_empty() {
+            let words = self.pieces.iter().position(|p| !blank(&p.2)).unwrap_or(self.pieces.len());
+            self.pieces.drain(..words);
+            while self.pieces.last().is_some_and(|p| blank(&p.2)) {
+                self.pieces.pop();
+            }
+        }
+        self.pictures = pictures;
+        (before, after)
+    }
+
     fn text(&self) -> String {
+        let text = self.words();
+        if self.pictures.is_empty() {
+            return text;
+        }
+        // Every other part, from the second, is a picture's number.
+        let mut out = String::with_capacity(text.len());
+        for (i, part) in text.split(PICTURE).enumerate() {
+            let Some((link, look)) = (i % 2 == 1).then(|| part.parse::<usize>().ok()).flatten().and_then(|n| self.pictures.get(n)) else {
+                out.push_str(part);
+                continue;
+            };
+            // A comment at the start of a line would take the whole line for itself in Markdown.
+            let inside = !out.trim_end_matches([' ', '\t']).is_empty() && !out.ends_with('\n');
+            if let Some(line) = look.line().filter(|_| inside || self.in_cell) {
+                out.push_str(&line);
+            }
+            out.push_str(link);
+        }
+        out
+    }
+
+    fn words(&self) -> String {
         let mut out = String::new();
         let mut i = 0;
         while i < self.pieces.len() {
@@ -2527,6 +2666,24 @@ fn wrap(text: &str, look: &RunLook, in_code: bool) -> String {
     format!("{lead}{core}{trail}")
 }
 
+/// Where in a picture's place on the page the reader is (`wp:positionH`, and the words in it).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placing {
+    None,
+    Across,
+    Align,
+    Offset,
+}
+
+/// A picture's description as it can stand in a link, without what Word adds to those it wrote itself.
+fn alt_text(said: &str) -> String {
+    let mut words = said.split_whitespace().collect::<Vec<_>>().join(" ").replace(['[', ']', '|', '`', '\\'], "");
+    for added in ["Description automatically generated with medium confidence", "Description automatically generated with low confidence", "Description automatically generated", "AI-generated content may be incorrect."] {
+        words = words.replace(added, "");
+    }
+    words.trim().chars().take(300).collect()
+}
+
 /// A Word file as Markdown. Pictures in it are named `<stem>-<n>.<ext>` and linked under `files` (the page's files
 /// folder name, as it appears in a link).
 pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
@@ -2575,7 +2732,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut ends_section = false;
     let mut out: Vec<String> = Vec::new();
     let mut pictures: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut taken: HashMap<String, String> = HashMap::new();
+    let mut taken: HashMap<String, (String, Option<(u32, u32)>)> = HashMap::new();
     let mut reader = Reader::from_reader(document.as_slice());
     let mut buf = Vec::new();
     let mut para: Option<ParaIn> = None;
@@ -2598,10 +2755,18 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut cell_fill: Option<[u8; 3]> = None;
     let (mut in_cell_props, mut in_table_lines) = (false, false);
     let mut cell: Option<Vec<String>> = None;
+    // Paragraphs a text box is placed in, while its own are read; and the picture being read.
+    let mut outer: Vec<ParaIn> = Vec::new();
+    let mut drawing: Option<DrawingIn> = None;
+    let mut placing = Placing::None;
+    let (room, tall, margin) = {
+        let text = String::from_utf8_lossy(&document);
+        text.find("<w:sectPr").map_or_else(|| text_box(""), |at| text_box(text[at..].split("</w:sectPr>").next().unwrap_or_default()))
+    };
     let mut depth_skip = 0usize;
     let mut last_list: Option<String> = None;
 
-    let finish_para = |p: ParaIn, out: &mut Vec<String>, tables: &mut [Vec<Vec<String>>], cell: &mut Option<Vec<String>>, last_list: &mut Option<String>, counting: &mut ListCount| {
+    let finish_words = |p: ParaIn, out: &mut Vec<String>, tables: &mut [Vec<Vec<String>>], cell: &mut Option<Vec<String>>, last_list: &mut Option<String>, counting: &mut ListCount| {
         let text = p.text();
         if let Some(c) = cell.as_mut().filter(|_| !tables.is_empty()) {
             if !text.trim().is_empty() {
@@ -2673,6 +2838,23 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
         }
         out.push(line);
     };
+    let finish_para = |mut p: ParaIn, out: &mut Vec<String>, tables: &mut [Vec<Vec<String>>], cell: &mut Option<Vec<String>>, last_list: &mut Option<String>, counting: &mut ListCount| {
+        // Pictures round the words stand on lines of their own, but in a table or a list they stay with their item.
+        let apart = !p.pictures.is_empty() && !p.code && p.list.is_none() && (cell.is_none() || tables.is_empty());
+        let (before, after) = if apart { p.stand_alone() } else { Default::default() };
+        let alone = |lines: Vec<String>, out: &mut Vec<String>, last_list: &mut Option<String>| {
+            for line in lines {
+                if !out.is_empty() {
+                    out.push(String::new());
+                }
+                out.push(line);
+                *last_list = None;
+            }
+        };
+        alone(before, out, last_list);
+        finish_words(p, out, tables, cell, last_list, counting);
+        alone(after, out, last_list);
+    };
 
     loop {
         let event = reader.read_event_into(&mut buf).map_err(|_| "that Word file could not be read".to_owned())?;
@@ -2730,6 +2912,91 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
             buf.clear();
             continue;
         }
+        // Pictures. Word writes most of these with something inside them (`<a:blip …><a:extLst>`), so an element counts the
+        // same whether it is empty or not.
+        match &event {
+            XmlEvent::Start(e) | XmlEvent::Empty(e) => match local(e.name()).as_str() {
+                name @ ("inline" | "anchor") if drawing.is_none() => drawing = Some(DrawingIn { anchored: name == "anchor", ..DrawingIn::default() }),
+                "pict" | "object" if drawing.is_none() => drawing = Some(DrawingIn::default()),
+                name @ ("extent" | "docPr" | "positionH" | "wrapSquare" | "wrapTight" | "wrapThrough" | "srcRect" | "shape" | "imagedata" | "blip" | "align" | "posOffset") => {
+                    if let Some(d) = drawing.as_mut() {
+                        match name {
+                            "extent" => d.cx = attr(e, "cx").and_then(|v| v.parse().ok()).unwrap_or(0),
+                            "docPr" => d.alt = attr(e, "descr").unwrap_or_default(),
+                            "positionH" => {
+                                d.from = attr(e, "relativeFrom").unwrap_or_default();
+                                placing = Placing::Across;
+                            }
+                            "align" if placing == Placing::Across => placing = Placing::Align,
+                            "posOffset" if placing == Placing::Across => placing = Placing::Offset,
+                            "srcRect" => d.crop = crop_of(["l", "t", "r", "b"].map(|side| attr(e, side))),
+                            "wrapSquare" | "wrapTight" | "wrapThrough" => d.wrapped = true,
+                            "shape" => {
+                                d.cx = attr(e, "style").and_then(|s| style_width(&s)).unwrap_or(0);
+                                d.alt = attr(e, "alt").unwrap_or_default();
+                            }
+                            "blip" | "imagedata" => {
+                                let target = attr(e, if name == "blip" { "r:embed" } else { "r:id" }).and_then(|id| rels.get(&id).cloned());
+                                if let Some(target) = target {
+                                    let inside = target.trim_start_matches('/');
+                                    let inside = if inside.starts_with("word/") { inside.to_owned() } else { format!("word/{inside}") };
+                                    let got = match taken.get(&inside) {
+                                        Some(n) => Some(n.clone()),
+                                        None => part(&mut archive, &inside, &mut budget).and_then(|b| {
+                                            let ext = picture_ext(&b)?;
+                                            let got = (format!("picture-{}.{}", pictures.len() + 1, if ext == "jpeg" { "jpg" } else { ext }), picture_size(&b));
+                                            pictures.push((got.0.clone(), b));
+                                            taken.insert(inside.clone(), got.clone());
+                                            Some(got)
+                                        }),
+                                    };
+                                    d.pictures.extend(got);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            },
+            XmlEvent::Text(t) if matches!(placing, Placing::Align | Placing::Offset) => {
+                if let Some(d) = drawing.as_mut() {
+                    let said = t.decode().map(|c| c.trim().to_owned()).unwrap_or_default();
+                    if placing == Placing::Align {
+                        d.align = Some(said);
+                    } else {
+                        d.offset = said.parse().ok();
+                    }
+                }
+            }
+            XmlEvent::End(e) => match local(e.name()).as_str() {
+                "positionH" => placing = Placing::None,
+                "inline" | "anchor" | "pict" | "object" => {
+                    if let (Some(d), Some(p)) = (drawing.take(), para.as_mut()) {
+                        // Its share of the text, or of its cell in a table (whose columns are given in the table's grid).
+                        let room = match table_looks.last().filter(|_| p.in_cell) {
+                            Some((grid, _)) => {
+                                let col = tables.last().and_then(|t| t.last()).map_or(0, Vec::len);
+                                let all: u64 = grid.iter().map(|w| u64::from(*w)).sum();
+                                let share = grid.get(col).filter(|_| all > 0).map_or((1, grid.len().max(1) as u64), |w| (u64::from(*w), all));
+                                cell_room(room, share)
+                            }
+                            None => room,
+                        };
+                        let alt = alt_text(&d.alt);
+                        for (name, size) in &d.pictures {
+                            // Pictures grouped into one have a size only together.
+                            let look = if d.pictures.len() == 1 { d.look(*size, room, tall, margin) } else { PictureLook::default() };
+                            let look = if p.in_cell { PictureLook { place: None, ..look } } else { look };
+                            p.pieces.push((RunLook::default(), None, format!("{PICTURE}{}{PICTURE}", p.pictures.len()), true));
+                            p.pictures.push((format!("![{alt}]({}/{name})", files.replace(' ', "%20")), look));
+                        }
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
         match event {
             XmlEvent::Start(e) => match local(e.name()).as_str() {
                 // Field codes and text boxes' fallbacks are not the document's words.
@@ -2737,7 +3004,11 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 // Tracked changes stay suggestions: added words, and removed ones (moved words count as both).
                 "ins" | "moveTo" => tracked = 1,
                 "del" | "moveFrom" => tracked = -1,
-                "p" => para = Some(ParaIn::default()),
+                "p" => {
+                    // A text box's paragraphs come inside the one it is placed in, which goes on after them.
+                    outer.extend(para.take());
+                    para = Some(ParaIn { in_cell: cell.is_some(), ..ParaIn::default() });
+                }
                 // A section ends with this paragraph; what is in its properties was read above.
                 "sectPr" if para.is_some() && cell.is_none() => {
                     ends_section = true;
@@ -2903,7 +3174,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 // A page break: the paragraph so far, the break on a line of its own, then the rest of it.
                 "br" if attr(&e, "w:type").as_deref() == Some("page") && cell.is_none() => {
                     if let Some(p) = para.take() {
-                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, caption: p.caption, pieces: Vec::new() };
+                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, caption: p.caption, ..ParaIn::default() };
                         finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list, &mut counting);
                         if !out.is_empty() {
                             out.push(String::new());
@@ -2915,27 +3186,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 }
                 "br" | "cr" => {
                     if let Some(p) = para.as_mut() {
-                        p.pieces.push((RunLook::default(), None, if p.code { "\n".into() } else { "\\\n".into() }, true));
-                    }
-                }
-                "blip" => {
-                    let target = attr(&e, "r:embed").and_then(|id| rels.get(&id).cloned());
-                    if let (Some(p), Some(target)) = (para.as_mut(), target) {
-                        let inside = target.trim_start_matches('/');
-                        let inside = if inside.starts_with("word/") { inside.to_owned() } else { format!("word/{inside}") };
-                        let name = match taken.get(&inside) {
-                            Some(n) => Some(n.clone()),
-                            None => part(&mut archive, &inside, &mut budget).and_then(|b| {
-                                let ext = picture_ext(&b)?;
-                                let name = format!("picture-{}.{}", pictures.len() + 1, if ext == "jpeg" { "jpg" } else { ext });
-                                pictures.push((name.clone(), b));
-                                taken.insert(inside.clone(), name.clone());
-                                Some(name)
-                            }),
-                        };
-                        if let Some(name) = name {
-                            p.pieces.push((RunLook::default(), None, format!("![]({}/{name})", files.replace(' ', "%20")), true));
-                        }
+                        p.pieces.push((RunLook::default(), None, if p.code { "\n".into() } else if p.in_cell { "<br>".into() } else { "\\\n".into() }, true));
                     }
                 }
                 _ => {}
@@ -2980,6 +3231,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                     if let Some(p) = para.take() {
                         finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list, &mut counting);
                     }
+                    para = outer.pop();
                     if std::mem::take(&mut ends_section) {
                         section_at += 1;
                         if let Some(&(start, landscape, columns)) = sections.get(section_at) {
@@ -3144,7 +3396,7 @@ mod tests {
         assert!(doc.contains("<w:hyperlink r:id=\"rId10\">"), "only the web link is a link");
         assert!(doc.contains(">doc</w:t>"), "a workspace link keeps its words");
         assert!(doc.contains("<w:bottom w:val=\"single\""), "the divider");
-        assert!(doc.contains("<wp:extent cx=\"5486400\" cy=\"2743200\"/>"), "800x400 drawn 6 inches wide: {doc}");
+        assert!(doc.contains("<wp:extent cx=\"5731510\" cy=\"2865755\"/>"), "800x400 drawn as wide as the text: {doc}");
         let rels = read_part(&docx, "word/_rels/document.xml.rels");
         assert!(rels.contains("Target=\"https://example.com\" TargetMode=\"External\"") && rels.contains("Target=\"media/image1.png\""));
         let numbering = read_part(&docx, "word/numbering.xml");
@@ -3160,7 +3412,7 @@ mod tests {
         let back = docx_to_markdown(&docx, "Imported files").unwrap();
         assert_eq!(
             back.markdown,
-            "# Plan\n\nWe **ship** on *Friday*, see [site](https://example.com).\n\n- one\n- two\n   - nested\n\n1. first\n2. second\n\n> A quote\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n![](Imported%20files/picture-1.png)\n"
+            "# Plan\n\nWe **ship** on *Friday*, see [site](https://example.com).\n\n- one\n- two\n   - nested\n\n1. first\n2. second\n\n> A quote\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n![a chart](Imported%20files/picture-1.png)\n"
         );
         assert_eq!(back.pictures.len(), 1);
         assert_eq!(back.pictures[0].0, "picture-1.png");
@@ -3216,6 +3468,71 @@ mod tests {
         let file = with_body(&docx, body, &[("word/styles.xml", styles)]);
         let back = docx_to_markdown(&file, "L files").unwrap();
         assert_eq!(back.markdown, "Normal words <span style=\"color:#2e74b5; font-family:Garamond; font-size:16pt\">stand out</span> odd font\n");
+    }
+
+    /// A picture as Word itself writes one: the `a:blip` has something inside it, and sizes stand before it.
+    fn word_picture(place: &str, extent: (u64, u64), crop: &str) -> String {
+        let (open, wrap, close) = match place {
+            "" => ("<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">".to_owned(), "", "</wp:inline>"),
+            across => (format!("<wp:anchor behindDoc=\"0\"><wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"column\">{across}</wp:positionH><wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>5</wp:posOffset></wp:positionV>"), "<wp:wrapSquare wrapText=\"bothSides\"/>", "</wp:anchor>"),
+        };
+        format!("<w:r><w:rPr><w:noProof/></w:rPr><w:drawing>{open}<wp:extent cx=\"{}\" cy=\"{}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{wrap}<wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A sled [red]&#10;&#10;Description automatically generated\"><a:extLst xmlns:a=\"a\"/></wp:docPr><a:graphic xmlns:a=\"a\"><a:graphicData><pic:pic xmlns:pic=\"p\"><pic:blipFill><a:blip r:embed=\"rId50\"><a:extLst><a:ext uri=\"x\"/></a:extLst></a:blip>{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic>{close}</w:drawing></w:r>", extent.0, extent.1)
+    }
+
+    fn with_pictures(body: &str) -> Imported {
+        let docx = markdown_to_docx("x\n", "Look", &PageLook { letter: true, ..PageLook::default() }, &|_| None).unwrap();
+        let body = format!("{body}<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr>");
+        let rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId50\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/image1.png\"/></Relationships>";
+        let mut files = vec![("word/_rels/document.xml.rels", rels.as_bytes().to_vec()), ("word/media/image1.png", PNG_1X1.to_vec())];
+        let document = read_part(&with_body(&docx, &body, &[]), "word/document.xml");
+        files.push(("word/document.xml", document.into_bytes()));
+        let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, d)| (*n, d.as_slice())).collect();
+        docx_to_markdown(&zip_of(&refs), "P files").unwrap()
+    }
+
+    const TEXT_WIDE: u64 = 5_943_600;
+
+    #[test]
+    fn pictures_word_wrote_come_in_with_their_size_crop_place_and_description() {
+        let half = (TEXT_WIDE / 2, TEXT_WIDE / 4);
+        // On a line of its own, centered; its natural size when it is the one Docs would show it at anyway.
+        let read = with_pictures(&format!(
+            "<w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>{}</w:p><w:p>{}</w:p>",
+            word_picture("", half, "<a:srcRect l=\"10000\" t=\"5500\" b=\"20000\"/>"),
+            word_picture("", (TEXT_WIDE, TEXT_WIDE / 2), ""),
+        ));
+        assert_eq!(read.markdown, "Before\n\n<!-- picture: width 50; crop 10 5.5 0 20; center -->\n![A sled red](P%20files/picture-1.png)\n\n![A sled red](P%20files/picture-1.png)\n");
+        assert_eq!(read.pictures.len(), 1, "one file, shown twice");
+    }
+
+    #[test]
+    fn a_picture_with_words_beside_it_stands_over_them_and_goes_back_to_word_at_their_side() {
+        let right = word_picture("<wp:posOffset>4000000</wp:posOffset>", (TEXT_WIDE / 4, TEXT_WIDE / 8), "");
+        let read = with_pictures(&format!("<w:p><w:r><w:t xml:space=\"preserve\">The sled </w:t></w:r>{right}<w:r><w:t>ran twice.</w:t></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>"));
+        let page = "<!-- picture: width 25; beside right -->\n![A sled red](P%20files/picture-1.png)\n\nThe sled ran twice.\n\nAfter\n";
+        assert_eq!(read.markdown, page);
+        let docx = markdown_to_docx(page, "P", &PageLook { letter: true, ..PageLook::default() }, &|_| Some(PNG_1X1.to_vec())).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:p><w:r><w:drawing><wp:anchor") && doc.contains("<wp:align>right</wp:align>") && doc.contains("<wp:wrapSquare"), "{doc}");
+        assert_eq!(doc.matches("<w:p>").count(), 2, "the picture is in the paragraph beside it, not in one of its own: {doc}");
+        assert_eq!(docx_to_markdown(&docx, "P files").unwrap().markdown, page);
+    }
+
+    #[test]
+    fn a_pictures_look_goes_to_word_and_comes_back() {
+        let page = "# Plan\n\n<!-- picture: width 33.3; crop 10 0 5.5 20; center -->\n![Sled](P%20files/picture-1.png)\n\nWords <!-- picture: width 5 -->![Icon](P%20files/picture-1.png) go on.\n\n| A | B |\n| --- | --- |\n| <!-- picture: width 40 -->![Logo](P%20files/picture-1.png) | one<br>two |\n\n<!-- picture: width 20; beside left -->\n![Last](P%20files/picture-1.png)\n";
+        let docx = markdown_to_docx(page, "Plan", &PageLook::default(), &|_| Some(PNG_1X1.to_vec())).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<a:srcRect l=\"10000\" r=\"5500\" b=\"20000\"/>") && doc.contains("<w:jc w:val=\"center\"/>"), "{doc}");
+        assert_eq!(docx_to_markdown(&docx, "P files").unwrap().markdown, page);
+    }
+
+    #[test]
+    fn a_paragraph_keeps_its_words_round_a_text_box_and_an_old_picture_comes_in() {
+        let read = with_pictures(
+            "<w:p><w:r><w:t xml:space=\"preserve\">Before the box, </w:t></w:r><w:r><mc:AlternateContent xmlns:mc=\"m\"><mc:Choice><w:drawing><wp:anchor><wp:extent cx=\"900\" cy=\"900\"/><wps:txbx xmlns:wps=\"s\"><w:txbxContent><w:p><w:r><w:t>In the box</w:t></w:r></w:p></w:txbxContent></wps:txbx></wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict/></mc:Fallback></mc:AlternateContent></w:r><w:r><w:t>and after it.</w:t></w:r></w:p><w:p><w:r><w:pict><v:shape xmlns:v=\"v\" style=\"width:117pt;height:58pt\"><v:imagedata r:id=\"rId50\" o:title=\"\" xmlns:o=\"o\"/></v:shape></w:pict></w:r></w:p>",
+        );
+        assert_eq!(read.markdown, "In the box\n\nBefore the box, and after it.\n\n<!-- picture: width 25 -->\n![](P%20files/picture-1.png)\n");
     }
 
     /// A Word file made here with its body swapped for `body` (as Word would write it) and other parts added.
@@ -3289,7 +3606,7 @@ mod tests {
         assert!(doc.contains("<w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"5000\""), "{doc}");
         let wider = read.markdown.replacen("| Item | What | Cost |\n| --- | --- | --- |", "| Item | What | Cost | Note |\n| --- | --- | --- | --- |", 1);
         let doc = read_part(&markdown_to_docx_with(&wider, "Costs", &PageLook::default(), &|_| None, &[]).unwrap(), "word/document.xml");
-        assert!(!doc.contains("gridCol"), "{doc}");
+        assert!(!doc.contains("w:type=\"pct\"") && doc.matches("<w:gridCol w:w=\"2256\"/>").count() == 4, "even columns again: {doc}");
         assert_eq!(TableLook::parse("<!-- table: widths 30 70 -->").and_then(|l| l.line()).as_deref(), Some("<!-- table: widths 30 70 -->"));
         assert_eq!(TableLook::parse("<!-- table: style <bad> -->"), None);
     }

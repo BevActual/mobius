@@ -117,7 +117,7 @@ export const keepTurn = (id: string, scope: KeepScope = 'all') => {
 };
 /** The apps a list of changed files belongs to, by name, in the order they first appear: "Tasks, Calendar, Sheets". */
 export function appsOf(paths: readonly string[]): string[] {
-  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Board', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Skill: 'Store', File: 'Files' };
+  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Skill: 'Store', File: 'Files' };
   const out: string[] = [];
   for (const p of paths) { const name = NAMES[describeChange(p).kind] ?? 'Files'; if (!out.includes(name)) out.push(name); }
   return out;
@@ -204,7 +204,7 @@ async function calendarChangesInTurn(conversation: string, path: string): Promis
   return { names: [...changed.map((e) => e.title), ...removed], date: changed[0]?.start.slice(0, 10) ?? null };
 }
 
-async function suggestedInTurn(conversation: string): Promise<CalendarSuggestion[]> {
+export async function suggestedInTurn(conversation: string): Promise<CalendarSuggestion[]> {
   const [was, now] = await Promise.all([window.mobius.changes.before(conversation, SUGGESTIONS_FILE).catch(() => null), window.mobius.calendar?.suggestions().catch(() => null)]);
   if (!Array.isArray(now)) return [];
   const before = was && was.ok ? suggestionIds(was.text) : new Set<string>();
@@ -412,7 +412,7 @@ export function WaitingRow({ icon, name, state, title, onOpen }: { icon: ReactNo
 }
 
 /** The rail's icon for each app the summary names. */
-const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Board: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
+const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
 
 interface SummaryEntry { key: string; app: string; name: string; count: number; unit: string; title: string; target: HubTarget | null; undo: () => void }
 
@@ -429,22 +429,63 @@ export function countOf(entries: readonly { count: number; unit: string }[]): st
   return [...by].map(([unit, n]) => `${n} ${n === 1 ? unit : unit === 'draft reply' ? 'draft replies' : `${unit}s`}`).join(', ');
 }
 
+/** Why files changed again after the turn were not put back. */
+export const stayed = (stay: number, asked: number): string =>
+  asked === 1 ? 'This changed again after that turn. Putting it back would lose those changes too.'
+    : stay === asked ? 'These changed again after that turn. Putting them back would lose those changes too.'
+      : `${stay} of ${asked} files changed again after that turn, so ${stay === 1 ? 'it stays as it is' : 'they stay as they are'}. The rest went back.`;
+
 /**
  * Puts these files of the conversation's last turn back, all at once (one checkpoint, not one per file: a tidy of a
  * hundred files took most of a minute). All of the turn's files also moves back the archives and folders its moves
  * left behind. One by one where the bridge cannot do it at once.
  */
-export async function undoAt(conversation: string, paths: readonly string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function undoAt(conversation: string, paths: readonly string[]): Promise<{ ok: true } | { ok: false; error: string; /** Some went back, and some stay. */ partly?: boolean }> {
   const failed = { ok: false as const, error: 'That could not be undone.' };
   if (window.mobius.changes.undoFiles) {
     const result = await window.mobius.changes.undoFiles(conversation, paths).catch(() => failed);
-    return result.ok ? { ok: true } : { ok: false, error: result.error };
+    if (!result.ok) return { ok: false, error: result.error };
+    // Changed again since the turn: left as they are, and said, so a Discard never looks done while a change stays.
+    const stay = 'kept' in result ? result.kept ?? [] : [];
+    return stay.length === 0 ? { ok: true } : { ok: false, error: stayed(stay.length, paths.length), partly: stay.length < paths.length };
   }
   for (const path of paths) {
     const result = await window.mobius.changes.undoFile(conversation, path).catch(() => failed);
     if (!result.ok) return { ok: false, error: result.error };
   }
   return { ok: true };
+}
+
+/**
+ * Asked before a turn's files are put back from outside the page: an open page with that turn's change in it takes its
+ * own file and discards the change there, as its own Discard does, rather than having the file put back under it.
+ */
+const DISCARD_EVENT = 'mobius:discard-turn';
+interface DiscardAsk { conversation: string; take: (file: string, discard: () => Promise<void>) => void }
+
+/** Discards what a turn changed in these files: in the open pages first, then the rest from the turn's checkpoint. */
+export async function discardTurn(conversation: string, files: readonly string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const taken = new Map<string, () => Promise<void>>();
+  window.dispatchEvent(new CustomEvent<DiscardAsk>(DISCARD_EVENT, { detail: { conversation, take: (file, discard) => { if (files.includes(file)) taken.set(file, discard); } } }));
+  const rest = files.filter((f) => !taken.has(f));
+  const result = rest.length > 0 ? await undoAt(conversation, rest) : { ok: true as const };
+  if (result.ok) for (const discard of taken.values()) await discard();
+  return result;
+}
+
+/** An open page's part in `discardTurn`: `discard` puts its changes back, or is null while it shows none of them. */
+export function useDiscardTurn(conversation: string | null | undefined, file: string | null, discard: (() => Promise<void>) | null): void {
+  const now = useRef(discard);
+  now.current = discard;
+  useEffect(() => {
+    if (!conversation || !file) return undefined;
+    const on = (event: Event) => {
+      const ask = (event as CustomEvent<DiscardAsk>).detail;
+      if (ask.conversation === conversation && now.current) ask.take(file, now.current);
+    };
+    window.addEventListener(DISCARD_EVENT, on);
+    return () => window.removeEventListener(DISCARD_EVENT, on);
+  }, [conversation, file]);
 }
 
 /** The turn's moves whose two paths are both still waiting, as new path to old, so each is listed and counted once. */

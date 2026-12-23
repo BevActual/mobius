@@ -1,11 +1,11 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { Extension } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { changeGroups, type DiffLine } from './line-diff';
-import { placeChanges } from './docs-view';
+import { placeChanges, tableCells } from './docs-view';
 import './change-blocks.css';
 import { afterPaint } from './ui/frame';
 import { collapseSlot, settleEdge, settleGone } from './settle';
@@ -14,7 +14,8 @@ import { MARK_PATHS } from './MobiusMark';
 
 /*
  * Mobius's change block, shared by every page that is written in the editor (Docs, Notes): each change of the agent's
- * last turn drawn where it is, as one dashed Mobius block, with Discard, Try another and Keep for that change alone.
+ * last turn drawn where it is, as one dashed Mobius block, with Edit, Discard, Try another and Keep for that change
+ * alone. The words in the block are the page's own, so they can be typed over at any time; Edit puts the caret there.
  */
 
 /** What Mobius's last turn changed, as the page shows it: each change one dashed block where it is (the blocks it
@@ -30,6 +31,10 @@ function changeWas(group: number, removed: string[], view: ChangeView, whole: bo
   old.dataset.group = String(group);
   if (whole) old.dataset.whole = '';
   // Drawn as the page draws it (headings, lists, bold), through the editor's own schema; as lines when it will not read.
+  // A row out of a table is no table by itself: its words.
+  const rows = removed.map(tableCells);
+  const loose = rows.every((r) => r !== null) && !rows.some((r) => r!.length === 0);
+  if (loose) { for (const r of rows) { const p = document.createElement('p'); p.textContent = r!.filter(Boolean).join(' · '); old.append(p); } return old; }
   const html = view.render(removed.join('\n'));
   if (html !== null) old.innerHTML = html;
   else for (const line of removed) { const p = document.createElement('p'); p.textContent = line || ' '; old.append(p); }
@@ -49,8 +54,8 @@ function mark(): SVGSVGElement {
   return svg;
 }
 /** The floating bar under a change's block (the panel look, as ReviewBar's floating ChangeBar draws it): the Mobius
- *  mark and who did it, then Discard, Try another and Keep (and Keep all when there are several). */
-function changeNote(group: number, removed: boolean, added: boolean, view: ChangeView, look: () => ChangeView | null, several = false): HTMLElement {
+ *  mark and who did it, then Edit (when it put words in), Discard, Try another and Keep (and Keep all when there are several). */
+function changeNote(group: number, removed: boolean, added: boolean, view: ChangeView, look: () => ChangeView | null, several = false, edit?: () => void): HTMLElement {
   const note = document.createElement('div');
   note.className = 'doc-change change-float';
   if (added && view.tall?.has(group)) note.dataset.tall = '';
@@ -103,11 +108,20 @@ function changeNote(group: number, removed: boolean, added: boolean, view: Chang
       ...notes.map((n) => collapseSlot(n)),
     ]).then(act);
   };
+  if (edit) bar.append(button('Edit', 'Edit this change', 'edit', edit));
   bar.append(button('Discard', 'Discard this change', 'discard', answer(false, () => { look()?.discard(group); noteDiscard(); })));
   if (view.again) bar.append(button('Try another', 'Try another way for this change', 'again', answer(false, () => look()?.again?.(group))));
   bar.append(button('Keep', 'Keep this change', 'keep', answer(true, () => look()?.keep(group))));
   if (several && view.keepAll) bar.append(button('Keep all', 'Keep every change Mobius made here', 'keep', answer('all', () => look()?.keepAll?.())));
   return note;
+}
+/** Puts the caret at the end of what a change wrote, ready to type. */
+function editChange(page: EditorView, group: number): void {
+  const own = changeKey.getState(page.state)?.find(undefined, undefined, (spec) => spec.group === group) ?? [];
+  if (!own.length) return;
+  const end = Math.max(...own.map((d) => d.to));
+  page.dispatch(page.state.tr.setSelection(TextSelection.near(page.state.doc.resolve(end), -1)).scrollIntoView());
+  page.focus();
 }
 function changeDecorations(doc: PmNode, look: () => ChangeView | null): DecorationSet {
   const view = look();
@@ -131,7 +145,8 @@ function changeDecorations(doc: PmNode, look: () => ChangeView | null): Decorati
     const removed = view.diff.filter((l, i) => groups[i] === g && l.kind === 'removed').map((l) => l.text);
     while (removed.length && !removed[removed.length - 1]!.trim()) removed.pop();
     while (removed.length && !removed[0]!.trim()) removed.shift();
-    return removed;
+    // An empty row that was filled in took no words out.
+    return removed.filter((line) => { const cells = tableCells(line); return !cells?.length || cells.some(Boolean); });
   };
   const topGroup = new Map<number, number>();
   for (const [b, g] of added) if (blocks[b]!.top >= 0) topGroup.set(blocks[b]!.top, g);
@@ -142,7 +157,7 @@ function changeDecorations(doc: PmNode, look: () => ChangeView | null): Decorati
   for (const [t, g] of topGroup) {
     const top = topGroup.get(t - 1) !== g && (t !== firstOf.get(g) || removedOf(g).length === 0);
     const bottom = topGroup.get(t + 1) !== g;
-    marks.push(Decoration.node(tops[t]!.from, tops[t]!.to, { class: 'doc-change-new', 'data-group': String(g), ...(top ? { 'data-top': '' } : {}), ...(bottom ? { 'data-bottom': '' } : {}) }));
+    marks.push(Decoration.node(tops[t]!.from, tops[t]!.to, { class: 'doc-change-new', 'data-group': String(g), ...(top ? { 'data-top': '' } : {}), ...(bottom ? { 'data-bottom': '' } : {}) }, { group: g }));
   }
   for (const [g, at] of notes) {
     const removed = removedOf(g);
@@ -154,7 +169,7 @@ function changeDecorations(doc: PmNode, look: () => ChangeView | null): Decorati
       // The answers float under the change, once it has been read, in Notes and Docs alike.
       const tall = view.tall?.has(g) ? '-tall' : '';
       if (removed.length) marks.push(Decoration.widget(tops[Math.min(...own)]!.from, () => changeWas(g, removed, view, false), opts(-1, 'was')));
-      marks.push(Decoration.widget(tops[Math.max(...own)]!.to, () => changeNote(g, removed.length > 0, true, view, look, notes.size > 1), opts(1, `note${tall}${notes.size > 1 ? '-n' : ''}`)));
+      marks.push(Decoration.widget(tops[Math.max(...own)]!.to, (page) => changeNote(g, removed.length > 0, true, view, look, notes.size > 1, () => editChange(page, g)), opts(1, `note${tall}${notes.size > 1 ? '-n' : ''}`)));
       continue;
     }
     const near = at.block < 0 ? undefined : tops[blocks[at.block]!.top];
@@ -172,7 +187,12 @@ export const changeBlocks = (look: () => ChangeView | null) => Extension.create(
       key: changeKey,
       state: {
         init: (_, state) => changeDecorations(state.doc, look),
-        apply: (tr, old) => (tr.docChanged || tr.getMeta(changeKey) ? changeDecorations(tr.doc, look) : old),
+        // While you type, the blocks stay where they are and the page works the changes out again a moment later
+        // (carryEdits); a page put in whole (setContent says so) is marked afresh.
+        apply: (tr, old) => {
+          if (tr.getMeta(changeKey) || (tr.docChanged && tr.getMeta('preventUpdate') !== undefined)) return changeDecorations(tr.doc, look);
+          return tr.docChanged ? old.map(tr.mapping, tr.doc) : old;
+        },
       },
       props: { decorations: (state) => changeKey.getState(state) },
     })];
@@ -180,12 +200,12 @@ export const changeBlocks = (look: () => ChangeView | null) => Extension.create(
 });
 
 /**
- * Draws the changes again whenever `key` (what should show) changes, and measures which are taller than the scroller,
+ * Draws the changes again whenever `key` (what should show) or `lines` (the comparison itself) changes, and measures which are taller than the scroller,
  * so their answers stay pinned at the bottom of the view while they scroll by. Returns those changes, for the page's ChangeView.
  */
-export function useTallChanges(editor: Editor | null, scroller: HTMLElement | null, key: string, changesNow: MutableRefObject<ChangeView | null>): MutableRefObject<ReadonlySet<number>> {
+export function useTallChanges(editor: Editor | null, scroller: HTMLElement | null, key: string, changesNow: MutableRefObject<ChangeView | null>, lines: readonly DiffLine[] | null): MutableRefObject<ReadonlySet<number>> {
   const tallGroups = useRef<ReadonlySet<number>>(new Set());
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(changeKey, true)); }, [editor, key]);
+  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(changeKey, true)); }, [editor, key, lines]);
   useEffect(() => {
     if (!key || !editor || !scroller) { tallGroups.current = new Set(); return undefined; }
     const measure = () => {

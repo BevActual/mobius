@@ -13,7 +13,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
 import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
-import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
+import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
 import type { Guest } from './guest-pages';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
@@ -39,6 +39,7 @@ import { onFindKey } from './ui/find-box';
 import { findText, replaceAllText } from './design-find';
 import { lookOf, matchingLayers, pasteLook, type Look } from './design-look';
 import { CommentList, CommentPins, commentAt, freshCommentId, type CommentDraft } from './design-comments';
+import { discardFiles } from './discard-file';
 import './design.css';
 
 /** Another design shared as a library: where it is, its name, and what it holds. */
@@ -194,7 +195,7 @@ function useDesignReview(review: { conversation: string } | null | undefined, fi
   };
   const discard = async () => {
     if (!review || !file) return;
-    await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    await discardFiles(review.conversation, [file]);
   };
   return { before, keep, discard };
 }

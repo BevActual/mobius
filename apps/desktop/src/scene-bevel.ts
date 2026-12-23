@@ -1,5 +1,5 @@
 /**
- * Scene's Bevel (Blender's Ctrl+B, and its Bevel modifier): chosen edges cut off by a strip of `segments` faces, flat
+ * 3D's Bevel (Blender's Ctrl+B, and its Bevel modifier): chosen edges cut off by a strip of `segments` faces, flat
  * with one and rounder with more. Where beveled edges meet, the corner gets a small face of its own; where a beveled
  * edge ends, its strip slides its ends along the edges beside it.
  *

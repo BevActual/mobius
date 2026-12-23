@@ -213,6 +213,8 @@
 /* A picture in a box of its own: whole inside the box, nothing cut off. */
 .slide-face .slide-box[data-kind="picture"] { padding: 0; overflow: hidden; background: none; }
 .slide-face .slide-box-picture { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.slide-face .slide-box-cropped { position: absolute; inset: 0; margin: auto; overflow: clip; pointer-events: none; }
+.slide-face .slide-box-cropped img { position: absolute; max-width: none; }
 .slide-face .slide-box-picture.missing { background: color-mix(in srgb, currentColor 8%, transparent); }
 .slide-face .slide-video, .slide-face .slide-video video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .slide-face .slide-video[data-still] { position: relative; }

@@ -1,6 +1,5 @@
 import { formatWith, timeLabel as timeOf, weekStart as computerWeekStart } from './dates';
 import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, RepeatScope } from '@mobius/shared';
-import { lengthLabel } from './ui/dateText';
 import { readRepeat } from './task-repeat';
 import { isRule, ruleWords, writeRule } from './calendar-rule';
 import type { WhenSaid } from './when-said';

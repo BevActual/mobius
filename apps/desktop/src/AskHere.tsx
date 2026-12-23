@@ -6,9 +6,6 @@ import { withSelection, type Here } from './surface';
 import { withoutToolTags } from './markdown';
 import { KeyCaps } from './ui';
 
-/** Ask from anywhere (docs/design/mobius-agent.md): select something in an app, press this, and ask about it there. */
-export const ASK_HERE_KEYS = 'Ctrl+Shift+J';
-
 /**
  * Where the selection is on screen and what it says: words in a note or document, or the chosen cells. `label` is
  * how the card shows it; `text` is what goes with the question (for cells, their address and their values).

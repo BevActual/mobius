@@ -1135,7 +1135,6 @@ export function describePixels(data: Uint8ClampedArray, width: number, height: n
 
 /** The edits file that goes with a photo. */
 export const editsPathFor = (photo: string) => `${photo}.edits.json`;
-export const isPhoto = (name: string) => /\.(jpe?g|png|webp|gif)$/i.test(name);
 
 /** How much a straightened picture is scaled so it still covers its frame with no empty corners. */
 export function coverScale(width: number, height: number, degrees: number): number {

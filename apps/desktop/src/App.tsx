@@ -254,10 +254,11 @@ export function App() {
         // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
         ...(onOneBar ? {
           one: {
-            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
+            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} chat={conversation.state.conversation} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
               panelOpen={rightOpen} onPanel={(on) => { if (on) { openRight(); setFocusToken((n) => n + 1); } else hideRight(); }}
               ready={settings?.configured === true && coreStatus === 'ready'}
-              setUp={settings?.configured === true ? 'Mobius is starting…' : <>Mobius has no model yet. <button type="button" className="link-btn" onClick={openSettings}>Choose one</button></>} /> : undefined,
+              without={settings !== null && settings.configured !== true && (!settings.baseUrl || settings.setupFailed === true)}
+              setUp={settings?.configured === true ? 'Mobius is starting…' : <p>{appName(app)} works without an AI. Choose one, and you can ask for changes here in your own words.</p>} /> : undefined,
             // The app's own menu is under what is open's name; Ctrl+K finds these too (useOneBarCommands).
             name: homeMenu && !settingsOpen ? moreEntries(homeMenu.items) : [],
             window: windowRow,

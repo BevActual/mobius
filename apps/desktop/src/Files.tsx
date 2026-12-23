@@ -4,13 +4,12 @@ import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } f
 import { FilesRecent } from './FilesRecent';
 import { RichText } from './RichText';
 import { useUndoKeys } from './undo-keys';
-import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId, undoAt } from './ReviewStrip';
+import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
-import { APP_ICONS } from './Rail';
 import { appOf } from './review-view';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
-import { appName, type AppId } from './apps';
+import { appName } from './apps';
 import { FilesBar, type FilesBarParts } from './FilesBar';
 import { SORT_ENDS, SORTS, fileKind, shownName, sortEntries, unusedFolder, type FilesSort } from './files-view';
 import { folderTyped, GoToFolderDialog } from './FilesGoTo';
@@ -26,6 +25,7 @@ import { conflictStem, pairFor } from './sync-view';
 import { useFolderSharing } from './folder-sharing';
 import { RenameManyDialog } from './FilesRenameMany';
 import { useBoxSelect } from './files-box-select';
+import { discardFiles } from './discard-file';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
@@ -119,8 +119,7 @@ export function useFiles(conversation: string, busy: boolean) {
   }, [loadMade]);
   const keep = () => { if (made.turn) keepTurn(made.turn); else window.dispatchEvent(new CustomEvent(KEPT_EVENT)); };
   const discard = async () => {
-    await undoAt(conversation, made.files);
-    keep();
+    if (await discardFiles(conversation, made.files)) keep(); else window.dispatchEvent(new CustomEvent(KEPT_EVENT));
     void list();
   };
   // The person's own changes: each re-lists, and says what went wrong in the bar instead of failing quietly.

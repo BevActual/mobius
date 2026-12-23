@@ -19,7 +19,6 @@
 
 /* ---------- Toolbar: transport, position, tempo, meter, loop ---------- */
 /* Play and Stop are solid shapes; the shared icon button draws lines. */
-.studio-sep { width: var(--hairline-w); height: var(--fs-xl); margin: 0 var(--sp-2); background: var(--line); }
 .studio-readout { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h-lg); padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: var(--fs-md) / 1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .studio-pos { min-width: 9ch; justify-content: center; }
 .studio-tempo input { width: 4ch; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: right; appearance: none; -moz-appearance: textfield; }
@@ -225,7 +224,6 @@
   .studio-picked-group { order: 1; flex-basis: 100%; margin-left: 0; }
 }
 .studio-picked { font-weight: var(--fw-semibold); white-space: nowrap; }
-.studio-hint { flex: 1 1 0; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .studio-page .studio-roll { flex: 0 1 auto; min-height: min(96px, 40%); overflow: auto; border-top: 0; outline: none; background: var(--paper); }
 .studio-page .studio-roll-inner { position: relative; touch-action: none; user-select: none; }
@@ -275,7 +273,6 @@
 /* A narrower window: the toolbar keeps Play, Stop, the tempo and Loop, and lets the meter and then the position go
    first (the ruler still shows where the song is), so it never runs under the right panel. */
 @media (max-width: 1360px) {
-  .studio-sep { display: none; }
   .studio-readout { padding: 0 var(--sp-2); }
   .studio-pos { min-width: 0; }
 }

@@ -5,6 +5,7 @@ import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from './ReviewStrip
 import { highlight, langOf, lineDiff, type DiffRow } from './code-view';
 import { foldRows, lineCounts, turnCodeFiles } from './code-turn-review';
 import type { CodeState } from './useCode';
+import { discardFiles } from './discard-file';
 
 /** The files of the open project that Mobius's last turn changed and that are not kept yet, with the turn they are from. */
 export interface TurnFiles { id: string | null; paths: string[] }
@@ -64,18 +65,16 @@ export function TurnReview({ code, conversation, files, onOpen, onClose }: { cod
   const totals = useMemo(() => (loaded ?? []).reduce((t, f) => { const c = lineCounts(f.rows); return { added: t.added + c.added, removed: t.removed + c.removed }; }, { added: 0, removed: 0 }), [loaded]);
   const full = (path: string) => `code/${project}/${path}`;
   const discardOne = async (path: string) => {
-    await window.mobius.changes.undoFile(conversation, full(path)).catch(() => null);
+    await discardFiles(conversation, [full(path)]);
     await code.reload();
     files.reload();
   };
   const discardAll = async () => {
-    const paths = files.paths.map(full);
-    const changes = window.mobius.changes;
-    if (changes.undoFiles) await changes.undoFiles(conversation, paths).catch(() => null);
-    else for (const p of paths) await changes.undoFile(conversation, p).catch(() => null);
+    const gone = await discardFiles(conversation, files.paths.map(full));
     await code.reload();
     files.reload();
-    onClose();
+    // What could not go back is still here to decide on.
+    if (gone) onClose();
   };
   const keepAll = () => { if (files.id) keepTurn(files.id, 'code'); onClose(); };
   const toggle = (path: string) => setFolded((s) => { const n = new Set(s); if (n.has(path)) n.delete(path); else n.add(path); return n; });

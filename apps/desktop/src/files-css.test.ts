@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/* Files in the panel look (docs/design/panel-look.md): rows float on the panel, and side lists use 28px rows. */
+/* Files in the panel look (docs/design/guide.md): rows float on the panel, and side lists use 28px rows. */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const files = fs.readFileSync(path.join(here, 'files.css'), 'utf8');
 const styles = fs.readFileSync(path.join(here, 'styles.css'), 'utf8');

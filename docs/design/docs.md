@@ -88,8 +88,26 @@ Docs' files are Markdown, so a Word file is read into Markdown on the way in and
 | A list's own numbering | Built: numbered items carry their real numbers, so a list that starts at 4 or goes on after a paragraph keeps counting; Word's List Number styles become lists; letters or Roman numerals per level go on a comment line above the list (`<!-- list: A. (i) a) -->`), and Docs shows them | Built: each list starts at its own number, and a list with labels gets its own numbering in Word, counted the same way at every level |
 | Section breaks (landscape pages, columns, a section on the same page) | Built: each break inside the body becomes a comment line where the new section starts, saying what differs from the page's own setup (`<!-- section break: continuous; landscape; 2 columns -->`); Docs shows it as a dashed line that says so, and Insert › Section break adds one | Built: each break ends its section with Word's own section properties; a kept Word look keeps its first section's page as the page's own |
 | A table's row shading and its own lines | Built: a row whose cells are all shaded alike keeps its fill, and a table's own lines (none, outside, across only, or all) are kept, on the table's comment line (`<!-- table: fills 1F4E79 - EDF2F9; borders rows -->`); Docs draws each row's fill, with the words light on a dark one as Word's automatic colour is. Docs still draws its own lines | Built: each cell of a shaded row gets its fill, and the table its own lines |
+| A picture's crop, width and place (center, right, or with words beside it) and its description | Built: on a comment line above the picture (see Pictures below); a picture that stands beside the words comes in that way, and pictures older Word versions and text boxes keep are read too. EMF, WMF and TIFF pictures are left behind | Built: the crop is Word's own, so the whole picture can be had back there; words run beside it as they do in Docs |
 
 The list panel's preview line reads a page as it would be with its suggestions taken.
+
+### Pictures
+
+A double-click on a picture, or Crop beside it, crops it: the whole picture shows, with a grip on every side and corner.
+Enter or a click elsewhere keeps the crop, Esc puts back what it was, and Whole picture takes it off. The sides move
+with the arrow keys too (Shift for more). A chosen picture has a grip on each corner for its width, and Picture place
+puts it at the left, the center or the right, or with the words beside it. The file keeps the whole picture; how it
+shows is on a comment line above it (`doc-picture.ts`, `picture-crop.ts`, and `docx_picture.rs` for Word):
+
+```markdown
+<!-- picture: width 45; crop 10 0 5 20; beside right -->
+![The hall](Offsite%20files/hall.png)
+```
+
+`width` is in percent of the text's width, and `crop` is what is cut from the left, the top, the right and the bottom,
+in percent. The place is `center`, `right`, `beside left` or `beside right`; left when it says none. Inside a table's
+cell the comment stands right before the picture. A web page saved from Docs shows the picture the same way.
 
 ### Alignment
 

@@ -173,7 +173,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }
@@ -540,6 +540,11 @@ export const clipboardText = (app: AppHandle): Promise<string> => testHook<strin
 /** The launcher's own window, opened (or put away) as its key does over another program. */
 export const toggleLauncherWindow = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcher']);
+};
+
+/** Lets go of the launcher's hidden window, as happens when it has gone unused for a while. */
+export const letLauncherGo = async (app: AppHandle): Promise<void> => {
+  await testHook(app, 'probe', ['launcherUnused']);
 };
 
 /** Mobius's windows by name: which are on the screen, and which is the one in front. */

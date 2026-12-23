@@ -18,6 +18,9 @@ describe('actions in plain words', () => {
     expect(previewArguments('files.move', { folder: 'Downloads', moves: [{ from: 'a.pdf', to: 'Documents/a.pdf' }] })).toEqual({ label: 'The moves', text: 'a.pdf → Documents/a.pdf', mono: true });
     expect(describeAction('files.rename', { folder: 'Lisbon trip', name: 'Lisbon {n}' })).toBe('rename files in “Lisbon trip”');
     expect(previewArguments('files.rename', { folder: 'Lisbon trip', name: 'Lisbon {n}', match: 'IMG_*.jpg' })).toEqual({ label: 'The new names', text: 'IMG_*.jpg → Lisbon {n}', mono: true });
+    const receipts = { folder: 'Downloads', moves: [{ from: '*receipt*', to: 'Receipts' }] };
+    expect(describeAction('files.move', receipts)).toBe('move files and folders in “Downloads”');
+    expect(previewArguments('files.move', receipts)!.text).toBe('Every file named *receipt* → Receipts');
     expect(previewArguments('files.move', { folder: 'Downloads', plan: 'kind' })).toEqual({ label: 'The moves', text: 'Each loose file in Downloads into a folder for its kind, keeping its name', mono: false });
     expect(describeAction('calendar.add', { title: 'Dentist', start: 'nonsense' })).toBe('add “Dentist” to your calendar on nonsense');
     expect(describeAction('calendar.add', {})).toBe('add an event to your calendar');
