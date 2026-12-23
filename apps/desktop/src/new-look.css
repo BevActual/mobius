@@ -16,6 +16,7 @@
      enough to read on, with light along its top edge. */
   --glass: color-mix(in srgb, var(--raised) 58%, transparent);
   --glass-blur: blur(16px) saturate(1.9);
+  --glass-dark: color-mix(in srgb, #555964 52%, transparent);
   --lit-edge: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55), 0 0 0 0.5px rgba(20, 24, 40, 0.13), 0 1px 2px rgba(20, 24, 40, 0.06), 0 6px 18px -6px rgba(20, 24, 40, 0.2);
   grid-template-rows: var(--bar-h) minmax(0, 1fr);
 }
@@ -59,6 +60,11 @@
 .one-group { position: relative; display: flex; align-items: center; }
 /* .glass-over is for an app's own controls that stand over a picture, a film or a scene. */
 :is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+/* Over a dark picture, film or scene the glass is dark and its icons light, whatever the theme. The app says so with
+   data-under="dark" on its view; the bar's right end stays the theme's own while a panel is docked under it. */
+.app[data-one]:not([data-settings]):has([data-under="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector, .dock.right):not([hidden]))) .one-end, .app[data-one] [data-under="dark"] .glass-over {
+  --ink: #f4f5f7; --bg: #1d1f24; --raised: #70747f; --muted: #c4c8d0; --glass: var(--glass-dark); --lit-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 6px 18px -8px rgb(0 0 0 / 0.5); --pick: rgb(255 255 255 / 0.22); --tint-ink: #fff;
+}
 :is(.one-group, .one-modes) + :is(.one-group, .one-modes), .one-history + .one-slot { margin-left: 8px; }
 .one-tray { display: flex; align-items: center; }
 .one-item { display: flex; }
@@ -241,11 +247,11 @@
 @media (forced-colors: active) { .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"], .one-modes button[aria-checked="true"] { outline: 2px solid Highlight; } }
 @media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { height: var(--bar-h); background: var(--page); } }
 /* Solid again for anyone who asks for less see-through or more contrast, and where the web view cannot blur. */
-@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-blur: none; } }
-:root:is([data-transparency="reduced"], [data-drawing="software"]) .app.app[data-one] { --glass: var(--raised); --glass-blur: none; }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-dark: #3f424b; --glass-blur: none; } }
+:root:is([data-transparency="reduced"], [data-drawing="software"]) .app.app[data-one] { --glass: var(--raised); --glass-dark: #3f424b; --glass-blur: none; }
 @media (prefers-contrast: more) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --lit-edge: inset 0 0 0 1px var(--ink); } }
 @media (forced-colors: active) { :is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { border: 1px solid CanvasText; } }
-@supports not (backdrop-filter: blur(1px)) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); } }
+@supports not (backdrop-filter: blur(1px)) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-dark: #3f424b; } }
 @media print { .one-bar { display: none; } }
 
 /* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and

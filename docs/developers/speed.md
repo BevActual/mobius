@@ -8,7 +8,7 @@ list, and how much memory it holds after long use. Every pull request measures t
 
 | Measure | What it times or counts |
 | --- | --- |
-| first start | From starting the program to its window drawn with the Go button and shortcuts ready, on a new data folder (the web view makes its profile) |
+| first start | From starting the program to its window drawn with the Go button and shortcuts ready, on a new data folder (the web view makes its profile). On CI Mobius has been started once on the machine before, so Windows has already read and checked its files; the very first start after an install is slower and is not measured |
 | start | The same, on the second start with that folder: the start a person has every day |
 | open a long list | Opening Notes with a 2,000-page notebook: from the Enter in the launcher to the first frame with the Notebooks panel drawn, scaled by start time as the slowest switch is |
 | switch to an app, first visit | Median of the first switch into Tasks, Calendar, Mail, Docs and Files |

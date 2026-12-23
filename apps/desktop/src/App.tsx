@@ -308,7 +308,7 @@ const OWN_LIST: Partial<Record<AppId, string>> = {
 /** What a thing kept in another app's list is, said after its folder in the bar. */
 const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page' };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
-const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas'];
+const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad'];
 
 /** Whether the window is at least this wide, kept up to date as it is resized. */
 function useWideWindow(min: number): boolean {
@@ -3456,7 +3456,7 @@ export function App() {
           />
         );
       case 'cad':
-        return <ModelView cad={cad} onAsk={(prompt) => {
+        return <ModelView cad={cad} listPanels={listFor('cad')} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
@@ -3464,7 +3464,7 @@ export function App() {
           void conversation.send(prompt, [noteContext({ path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' })]);
         }} />;
       case 'scene':
-        return <SceneView scene={scenes} onAsk={(prompt) => {
+        return <SceneView scene={scenes} listPanels={listFor('scene')} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
@@ -3550,7 +3550,12 @@ export function App() {
           void conversation.send(prompt, [noteContext({ path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' })]);
         }} />;
       case 'board':
-        return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} />;
+        return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!send || !ready || !boards.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' })]);
+        }} />;
       case 'code':
         return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} background={{ rows: codeTaskRows, start: onStartTask, open: (p) => void code.openProject(p), ...(codeTaskWhy ? { why: codeTaskWhy } : {}) }} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
       case 'mail':
@@ -3961,8 +3966,8 @@ export function App() {
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {onOneBar && (settingsOpen || !inAgent) && <OneBarTools app={settingsOpen ? 'settings' : app} bare />}
-        {/* Comments pinned on cells and slides start from the bar's end, as a document's do. */}
-        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
+        {/* Comments pinned on cells, slides and boards start from the bar's end, as a document's do. */}
+        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inCanvas && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
         {onOneBar && inAgent && !settingsOpen && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>

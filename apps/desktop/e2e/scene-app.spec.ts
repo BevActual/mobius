@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Obj = { id: string; name: string; kind: string; at: number[]; turn: number[]; scale: number[]; hidden?: boolean; material?: { colour: string; metal: number; rough: number }; light?: { type: string; power: number } };
@@ -43,8 +43,13 @@ const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Scene;
 const object = (name: string) => saved().objects.find((o) => o.name === name);
 const view = (): Locator => shell().getByRole('region', { name: 'Scene: Still life' });
 const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
-const outliner = (): Locator => view().getByRole('list', { name: 'Objects' });
+const outliner = (): Locator => shell().getByRole('navigation', { name: 'In this scene' });
 const inspector = (): Locator => shell().locator('.scene-inspector');
+/** One of Scene's ways of working, and a tool of the bar. */
+const part = (name: 'Build' | 'Look' | 'Animate' | 'Render') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
+const tool = (name: string) => barTools(shell()).getByRole('button', { name, exact: true });
+/** The place, turn and scale as numbers to type: put away until asked for. */
+const numbers = async () => { const x = inspector().getByLabel('Place X'); if (!(await x.isVisible())) await inspector().getByText('Exact numbers').click(); };
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
   await shell().waitForTimeout(400);
@@ -58,7 +63,7 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Scene');
   await shell().keyboard.press('Enter');
-  await shell().getByRole('button', { name: 'Still life', exact: true }).click();
+  // Scene opens on the scene there is, its name at the top.
   await expect(canvas()).toBeVisible();
 }
 
@@ -71,7 +76,7 @@ test('a scene is objects, a light and a camera: choose one, then move, turn and 
   // A click in the middle of the view chooses the cube (the view frames it when the scene opens).
   const box = (await canvas().boundingBox())!;
   await shell().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(inspector().getByLabel('Name')).toHaveValue('Cube');
+  await expect(inspector().getByLabel('Name', { exact: true })).toHaveValue('Cube');
   await expect(outliner().getByRole('button', { name: 'Cube, cube' })).toHaveAttribute('aria-pressed', 'true');
   await shot('02-chosen.png');
 
@@ -102,6 +107,7 @@ test('a scene is objects, a light and a camera: choose one, then move, turn and 
   await shell().keyboard.press('Escape');
   await expect(view().getByLabel('Changing')).toHaveCount(0);
   expect(object('Cube')?.at).toEqual([2, 0, 1]);
+  await numbers();
   await expect(inspector().getByLabel('Place X')).toHaveValue('2');
 
   // Ctrl+Z takes back the scale, then the turn.
@@ -120,10 +126,11 @@ test('Shift+A adds, Shift+D copies, H hides and X deletes; the Inspector sets ma
   await shell().getByRole('menuitem', { name: 'Sphere' }).click();
   await expect(outliner().getByRole('button', { name: 'Sphere, sphere' })).toBeVisible();
   await expect.poll(() => object('Sphere')?.kind).toBe('sphere');
-  await expect(inspector().getByLabel('Name')).toHaveValue('Sphere');
+  await expect(inspector().getByLabel('Name', { exact: true })).toHaveValue('Sphere');
+  await numbers();
   // A shiny gold ball, standing beside the cube.
   await inspector().getByLabel('Place X').fill('-2.5');
-  await inspector().getByLabel('Colour').fill('#d4a017');
+  await inspector().getByLabel('Color', { exact: true }).fill('#d4a017');
   await inspector().getByLabel('Metal').fill('1');
   await inspector().getByLabel('Rough').fill('0.25');
   await expect.poll(() => object('Sphere')?.material).toEqual({ colour: '#d4a017', metal: 1, rough: 0.25 });
@@ -155,7 +162,9 @@ test('Shift+A adds, Shift+D copies, H hides and X deletes; the Inspector sets ma
   // Lit (Z) shows the scene's own lights; 0 looks through the camera.
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('z');
-  await expect(shell().getByRole('radio', { name: 'Lit' })).toHaveAttribute('aria-checked', 'true');
+  await part('Look');
+  await expect(tool('Lit')).toHaveAttribute('aria-pressed', 'true');
+  await view().locator('.scene-stage').focus();
   await shot('04-lit.png');
   await shell().keyboard.press('0');
   await expect(view().locator('.scene-status')).toContainText('Through Camera');
@@ -172,15 +181,70 @@ test('Shift+A adds, Shift+D copies, H hides and X deletes; the Inspector sets ma
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Still life.png' })).toBeVisible();
 });
 
+test('Move, Turn and Size in the bar: a drag moves the cube along the floor, turns it and sizes it; a material is one click, and a slider\'s drag one undo', async () => {
+  await start();
+  const box = (await canvas().boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const drag = async (dx: number, dy: number) => {
+    await shell().mouse.move(at.x, at.y);
+    await shell().mouse.down();
+    await shell().mouse.move(at.x + dx, at.y + dy, { steps: 6 });
+    await shell().mouse.up();
+  };
+  // With Size, the cube under the pointer grows with the drag; its proportions are kept.
+  await tool('Size').click();
+  await drag(60, 0);
+  await expect.poll(() => object('Cube')?.scale[0]).toBeCloseTo(1.35, 1);
+  expect(new Set(object('Cube')!.scale).size).toBe(1);
+  // Turn goes round the upright; Move stays on the floor.
+  await tool('Turn').click();
+  await drag(60, 0);
+  await expect.poll(() => object('Cube')?.turn).toEqual([0, 0, 30]);
+  await tool('Move').click();
+  await drag(80, 0);
+  await expect.poll(() => Math.hypot(object('Cube')!.at[0]!, object('Cube')!.at[1]!)).toBeGreaterThan(0.2);
+  expect(object('Cube')!.at[2]).toBe(1);
+  // One undo for each drag, and a press that does not move only chooses.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => object('Cube')?.at).toEqual([0, 0, 1]);
+  await drag(0, 0);
+  await expect(view().getByLabel('Changing')).toHaveCount(0);
+  expect(object('Cube')?.at).toEqual([0, 0, 1]);
+  // Select again: a drag on the cube turns the view and leaves the cube be.
+  await tool('Select').click();
+  await drag(40, 10);
+  expect(object('Cube')?.at).toEqual([0, 0, 1]);
+
+  // Brass at a click; then a slider's changes in one go are one step back.
+  await inspector().getByRole('button', { name: 'Brass' }).click();
+  await expect.poll(() => object('Cube')?.material).toEqual({ colour: '#b08a45', metal: 1, rough: 0.3 });
+  await inspector().getByLabel('Rough').focus();
+  for (let i = 0; i < 4; i++) await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => object('Cube')?.material?.rough).toBe(0.5);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => object('Cube')?.material?.rough).toBe(0.3);
+});
+
+test('the objects at the left can be found by name, and Ctrl+K finds Scene\'s own tools', async () => {
+  await start();
+  await outliner().getByRole('searchbox', { name: 'Find an object' }).fill('cam');
+  await expect(outliner().getByRole('button', { name: 'Camera, camera' })).toBeVisible();
+  await expect(outliner().getByRole('button', { name: 'Cube, cube' })).toHaveCount(0);
+  await outliner().getByRole('searchbox', { name: 'Find an object' }).fill('');
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await runTool(shell(), 'Duplicate');
+  await expect(outliner().getByRole('button', { name: 'Cube.001, cube' })).toBeVisible();
+});
+
 test('glTF out and in: the scene exported as one .glb with its files, and brought back in beside itself', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
-  await inspector().getByLabel('Colour').fill('#3366ff');
+  await inspector().getByLabel('Color', { exact: true }).fill('#3366ff');
   await expect.poll(() => object('Cube')?.material?.colour).toBe('#3366ff');
 
-  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
-  await shell().getByRole('button', { name: 'glTF ▾' }).click();
-  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Export glTF \(\.glb\)/ }).click();
   const glb = path.join(folder(), 'Still life files', 'Still life.glb');
   await expect.poll(() => fs.existsSync(glb)).toBe(true);
   const bytes = fs.readFileSync(glb);
@@ -189,9 +253,8 @@ test('glTF out and in: the scene exported as one .glb with its files, and brough
   expect(json.nodes.map((n) => n.name)).toEqual(['Cube', 'Light', 'Camera']);
   expect(json.extensionsUsed).toContain('KHR_lights_punctual');
   // Exported again, it takes the old file's place.
-  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
-  await shell().getByRole('button', { name: 'glTF ▾' }).click();
-  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Export glTF \(\.glb\)/ }).click();
   await shell().waitForTimeout(500);
   expect(fs.readdirSync(path.join(folder(), 'Still life files')).filter((f) => f.endsWith('.glb'))).toEqual(['Still life.glb']);
 
@@ -274,15 +337,15 @@ test('Edit Mode (Tab): choose a face, extrude it with E, move corners with G, me
   await expect(status()).not.toContainText('Edit Mode');
 });
 
-test('modifiers: subdivision from the Scene menu, a mirror and an array go on the list, one can be left out, and Apply makes them part of the mesh', async () => {
+test('modifiers: subdivision from the bar, a mirror and an array go on the list, one can be left out, and Apply makes them part of the mesh', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
   type Mods = { modifiers?: Record<string, unknown>[]; kind: string; mesh?: { positions: number[] } };
   const cube = () => object('Cube') as unknown as Mods;
-  // The Scene menu adds Subdivision surface at level 1; the Inspector takes it to 2.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Scene', exact: true }).click();
-  await shell().getByRole('menuitem', { name: /^Add subdivision surface/ }).click();
+  // The bar's Add modifier adds Subdivision surface at level 1; the Inspector takes it to 2.
+  await tool('Add modifier').click();
+  await shell().getByRole('menuitem', { name: /^Subdivision surface/ }).click();
   await expect.poll(() => cube().modifiers).toEqual([{ type: 'subdivide', levels: 1 }]);
   const mods = () => inspector().getByRole('group', { name: 'Modifiers' });
   await expect(mods().getByRole('group', { name: 'Subdivision surface modifier' })).toBeVisible();
@@ -291,8 +354,8 @@ test('modifiers: subdivision from the Scene menu, a mirror and an array go on th
   await inspector().getByRole('switch', { name: 'Shade smooth' }).click();
   await shot('10-subdivided.png');
 
-  // The toolbar's Modifier menu adds an array; its count goes up to 3.
-  await shell().getByRole('button', { name: 'Modifier ▾' }).click();
+  // The same menu adds an array; its count goes up to 3.
+  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Add modifier' }).click();
   await shell().getByRole('menuitem', { name: /^Array/ }).click();
   await expect.poll(() => cube().modifiers?.length).toBe(2);
   const arrayCard = mods().getByRole('group', { name: 'Array modifier' });
@@ -336,6 +399,11 @@ test('animation: I keys the cube at frame 1, a move at frame 40 keys that frame 
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
   const timeline = () => view().getByRole('group', { name: 'Timeline' });
+  // The timeline is there while animating, and the view has the room the rest of the time.
+  await expect(timeline()).toHaveCount(0);
+  await part('Animate');
+  await numbers();
+  await view().locator('.scene-stage').focus();
   await expect(timeline().getByLabel('Frame', { exact: true })).toHaveValue('1');
 
   // I: a key at frame 1.
@@ -464,11 +532,10 @@ test('a film of the animation (Ctrl+F12): recorded through the camera and kept w
   if (process.env.MOBIUS_SCREENS) fs.writeFileSync(path.join(process.env.MOBIUS_SCREENS, `15-film.${films()[0]!.split('.').pop()}`), film);
   await expect(view().getByLabel('Filming')).toHaveCount(0);
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Still life.' })).toBeVisible();
-  // The Film menu offers Video too.
-  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
-  await shell().getByRole('button', { name: 'Film ▾' }).click();
-  await expect(shell().getByRole('menuitem', { name: /^Send to Video/ })).toBeVisible();
-  await shell().keyboard.press('Escape');
+  // Render has the film, and sends one to Video too.
+  await part('Render');
+  await expect(tool('Film')).toBeEnabled();
+  await expect(tool('Send to Video')).toBeVisible();
 });
 
 /** A checked PNG, `n` squares across, made here so the test needs no file of its own. */
@@ -513,9 +580,8 @@ test('a picture on a material: kept with the scene’s files, drawn over the cub
   await shot('16-picture.png');
 
   // glTF: out with the picture inside, and back in with it kept beside the scene again.
-  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
-  await shell().getByRole('button', { name: 'glTF ▾' }).click();
-  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Export glTF \(\.glb\)/ }).click();
   const glb = path.join(folder(), 'Still life files', 'Still life.glb');
   await expect.poll(() => fs.existsSync(glb)).toBe(true);
   const bytes = fs.readFileSync(glb);
@@ -573,13 +639,14 @@ test('Edit Mode loop cut (Ctrl+R): a ring round the cube through the edge under 
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Tab');
-  await shell().getByRole('tab', { name: 'Look', exact: true }).click();
-  await shell().getByTitle('Front view (1)').click();
+  // The cube at the view's corner has the front, right and top.
+  await view().getByRole('button', { name: 'View from' }).click();
+  await shell().getByRole('menuitem', { name: /^Front/ }).click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('2');
   const status = () => view().locator('.scene-status');
   const box = (await canvas().boundingBox())!;
-  // Along the middle, out from the centre: the first edge met is the cube's upright left edge.
+  // Along the middle, out from the center: the first edge met is the cube's upright left edge.
   for (let dx = 0; dx < box.width / 2; dx += 6) {
     await shell().mouse.click(box.x + box.width / 2 - dx, box.y + box.height / 2);
     if (/· 1 of 12 edges chosen/.test((await status().textContent()) ?? '')) break;
@@ -614,8 +681,9 @@ test('Edit Mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, a
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Tab');
-  await shell().getByRole('tab', { name: 'Look', exact: true }).click();
-  await shell().getByTitle('Front view (1)').click();
+  // The cube at the view's corner has the front, right and top.
+  await view().getByRole('button', { name: 'View from' }).click();
+  await shell().getByRole('menuitem', { name: /^Front/ }).click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('2');
   const status = () => view().locator('.scene-status');
@@ -652,8 +720,7 @@ test('Edit Mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, a
   await shell().keyboard.press('Control+z');
   await expect.poll(() => mesh().kind).toBe('cube');
   await shell().keyboard.press('Tab');
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('button', { name: 'Modifier ▾' }).click();
+  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Add modifier' }).click();
   await shell().getByRole('menuitem', { name: /^Bevel/ }).click();
   await expect.poll(() => mesh().modifiers).toEqual([{ type: 'bevel', width: 0.1, segments: 1, angle: 30 }]);
   const card = inspector().getByRole('group', { name: 'Modifiers' }).getByRole('group', { name: 'Bevel modifier' });
@@ -755,9 +822,8 @@ test('glTF animation comes back in: the keyed cube exported, brought in beside i
   await shell().keyboard.press('Enter');
   await expect.poll(() => (object('Cube') as unknown as Animated).keys?.map((k) => k.frame)).toEqual([1, 40]);
 
-  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
-  await shell().getByRole('button', { name: 'glTF ▾' }).click();
-  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Export glTF \(\.glb\)/ }).click();
   const glb = path.join(folder(), 'Still life files', 'Still life.glb');
   await expect.poll(() => fs.existsSync(glb)).toBe(true);
   await shell().locator('input[aria-label="glTF file to bring in"]').setInputFiles(glb);

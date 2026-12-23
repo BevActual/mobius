@@ -46,10 +46,10 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsA
 
 # Placing the window's web views on Linux (see src/linux_views.rs); the same versions Tauri uses.
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
-javascriptcore-rs = "1.1"
-cairo-rs = { version = "0.18", features = ["png"] }
+gtk = "0.19"
+webkit2gtk = { version = "3", features = ["v2_40"] }
+javascriptcore-rs = "2"
+cairo-rs = { version = "0.22", features = ["png"] }
 # Looking for the AppIndicator library before the tray uses it (see src/tray.rs).
 libloading = "0.7"
 

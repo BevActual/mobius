@@ -59,8 +59,13 @@ export function useFiles(conversation: string, busy: boolean) {
   const folder = place.kind === 'folder' ? place.path : '';
   // True from opening a folder until its first listing arrives: the list shows placeholder bars meanwhile.
   const [loading, setLoading] = useState(true);
+  // Lists overlap (copying or renaming several files lists the folder after each): only the newest is shown, so an
+  // older answer arriving late cannot leave out a file made since.
+  const listed = useRef(0);
   const list = useCallback(async () => {
+    const read = ++listed.current;
     const result = await window.mobius.files?.list(folder).catch(() => null);
+    if (read !== listed.current) return;
     setLoading(false);
     if (!result) { setEntries([]); setProblem(window.mobius.files ? 'That folder could not be read.' : null); return; }
     if ('error' in result) { setEntries([]); setProblem(result.error); return; }
