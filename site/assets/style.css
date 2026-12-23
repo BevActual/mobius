@@ -49,11 +49,11 @@ button{font:inherit;color:inherit}
 [data-app="money"]{--c:#238a5c}
 [data-app="cad"]{--c:#5b6b84}
 [data-app="rooms"]{--c:#2a7f78}
-[data-app="database"]{--c:#1b8794}
 [data-app="code"]{--c:#4b5563}
+[data-app="database"]{--c:#1b8794}
+[data-app="design"]{--c:#c9498a}
 [data-app="photo"]{--c:#8a55c8}
 [data-app="canvas"]{--c:#c95b2c}
-[data-app="design"]{--c:#c9498a}
 [data-app="scene"]{--c:#3a6fb0}
 [data-app="video"]{--c:#c43f55}
 [data-app="music"]{--c:#c9498a}
