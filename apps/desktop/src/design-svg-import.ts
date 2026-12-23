@@ -1,16 +1,20 @@
-import { freshId, type DesignDoc, type DesignFrame, type DesignNode } from './design-format';
+import { freshId, gradientCircle, gradientLine, MAX_MID, type DesignDoc, type DesignFrame, type DesignNode, type Gradient, type GradientStop } from './design-format';
+import { between } from './design-gradient';
 import { fitPath, shapeSegs, type PathPoint, type Seg } from './design-path';
 
 /**
  * SVG brought in as layers you can change (Figma's import): each shape of an SVG file or pasted SVG text becomes a path
  * layer with its fill and border, a shape of several outlines becomes a group (an Exclude group when filled, so holes
  * stay holes), and the whole picture one group. Rectangles, circles, ellipses, lines, polylines, polygons and paths are
- * read, with their transforms and the colours they take from groups around them. Gradients, text, pictures, masks and
- * filters are left out (a gradient fill becomes grey).
+ * read, with their transforms and the colours they take from groups around them. Text, pictures, masks and
+ * filters are left out. Straight and round gradients come with their fills (an uneven stretch of one is evened out).
  */
 
 /** One shape read from the SVG: its outlines (absolute, in the SVG's own units) and how it is painted. */
-export interface SvgShape { segs: Seg[]; fill: string; stroke: string; strokeWidth: number; name: string }
+export interface SvgShape { segs: Seg[]; fill: string; stroke: string; strokeWidth: number; name: string; gradient?: SvgGradient }
+
+/** A gradient read from the SVG, in the SVG's own units: from one point to another, or a circle out from the first by `r`. */
+export interface SvgGradient { x0: number; y0: number; x1: number; y1: number; r?: number; stops: GradientStop[] }
 
 type Matrix = [number, number, number, number, number, number];
 const ID: Matrix = [1, 0, 0, 1, 0, 0];
@@ -154,7 +158,7 @@ export function svgColour(v: string | undefined, opacity = 1): string | undefine
   return `${out.slice(0, 7)}${hex2(a * opacity * 255)}`;
 }
 
-interface Paint { fill: string; stroke: string; strokeWidth: number; opacity: number }
+interface Paint { fill: string; ref?: string; stroke: string; strokeWidth: number; opacity: number }
 
 /** The shapes in SVG text, with the picture's size; null when it is not SVG or holds no shapes. */
 export function readSvg(text: string): { shapes: SvgShape[]; w: number; h: number; name: string } | null {
@@ -167,6 +171,7 @@ export function readSvg(text: string): { shapes: SvgShape[]; w: number; h: numbe
     for (const part of (a.style ?? '').split(';')) { const [k, v] = part.split(':'); if (k && v && k.trim()) a[k.trim().toLowerCase()] = v.trim(); }
     return a;
   };
+  const gradients = gradientsIn(body, attrsOf);
   const shapes: SvgShape[] = [];
   let size: { w: number; h: number } | null = null, view: Matrix = ID, name = '';
   const stack: { tag: string; m: Matrix; paint: Paint; skip: boolean }[] = [];
@@ -183,6 +188,7 @@ export function readSvg(text: string): { shapes: SvgShape[]; w: number; h: numbe
     const opacity = (up?.paint.opacity ?? 1) * (a.opacity !== undefined ? Number(a.opacity) || 0 : 1);
     const paint: Paint = {
       fill: a.fill !== undefined ? svgColour(a.fill, Number(a['fill-opacity'] ?? 1)) ?? up?.paint.fill ?? '#000000' : up?.paint.fill ?? '#000000',
+      ref: a.fill !== undefined ? /^url\(\s*['"]?#([^'")]+)/.exec(a.fill.trim())?.[1] : up?.paint.ref,
       stroke: a.stroke !== undefined ? svgColour(a.stroke, Number(a['stroke-opacity'] ?? 1)) ?? 'transparent' : up?.paint.stroke ?? 'transparent',
       strokeWidth: a['stroke-width'] !== undefined ? parseFloat(a['stroke-width']) || 0 : up?.paint.strokeWidth ?? 1,
       opacity,
@@ -202,12 +208,90 @@ export function readSvg(text: string): { shapes: SvgShape[]; w: number; h: numbe
       const scale = Math.sqrt(Math.abs(mat[0] * mat[3] - mat[1] * mat[2]));
       const fill = el === 'line' || el === 'polyline' ? 'transparent' : withOpacity(paint.fill, paint.opacity);
       const stroke = withOpacity(paint.stroke, paint.opacity);
-      shapes.push({ segs: placed, fill, stroke, strokeWidth: stroke === 'transparent' ? 0 : Math.round(paint.strokeWidth * scale * 100) / 100, name: a.id || a['aria-label'] || TAG_NAME[el] || 'Path' });
+      const gradient = fill !== 'transparent' && paint.ref ? gradients(paint.ref, segs, mat, paint.opacity * Number(a['fill-opacity'] ?? 1)) : undefined;
+      shapes.push({ ...(gradient ? { gradient } : {}), segs: placed, fill, stroke, strokeWidth: stroke === 'transparent' ? 0 : Math.round(paint.strokeWidth * scale * 100) / 100, name: a.id || a['aria-label'] || TAG_NAME[el] || 'Path' });
     }
     if (!selfClose && !['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon'].includes(el) || (!selfClose && SKIP.has(el))) stack.push({ tag: el, m: mat, paint, skip });
   }
   const titled = /<title>([^<]{1,80})<\/title>/i.exec(text);
   return size && shapes.length ? { shapes, ...size, name: name || titled?.[1]?.trim() || '' } : null;
+}
+
+const PART = /<(?:svg:)?(linear|radial)gradient\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:svg:)?\1gradient\s*>)/gi;
+
+/** The gradients in SVG text, found by id for a shape: placed as the shape places them (its box, its transform). */
+function gradientsIn(body: string, attrsOf: (s: string) => Record<string, string>): (id: string, segs: readonly Seg[], m: Matrix, opacity: number) => SvgGradient | undefined {
+  type Def = { radial: boolean; a: Record<string, string>; stops: GradientStop[] };
+  const defs = new Map<string, Def>();
+  for (const [, kind, attrs, inside] of body.matchAll(PART)) {
+    const a = attrsOf(attrs!);
+    const stops = [...(inside ?? '').matchAll(/<(?:svg:)?stop\b([^>]*?)\/?>/gi)].map(([, s]) => {
+      const p = attrsOf(s!), at = parseFloat(p.offset ?? '0') || 0;
+      return { color: svgColour(p['stop-color'] ?? '#000000', Number(p['stop-opacity'] ?? 1)) ?? '#000000', at: Math.max(0, Math.min(1, p.offset?.trim().endsWith('%') ? at / 100 : at)) };
+    });
+    if (a.id) defs.set(a.id, { radial: kind!.toLowerCase() === 'radial', a, stops });
+  }
+  /** A gradient with what it takes from the ones it names (`href`). */
+  const whole = (id: string, seen: string[] = []): Def | undefined => {
+    const d = defs.get(id);
+    if (!d || seen.includes(id)) return d;
+    const from = (d.a.href ?? d.a['xlink:href'] ?? '').replace(/^#/, ''), under = from ? whole(from, [...seen, id]) : undefined;
+    return under ? { radial: d.radial, a: { ...under.a, ...d.a }, stops: d.stops.length ? d.stops : under.stops } : d;
+  };
+  return (id, segs, m, opacity) => {
+    const d = whole(id);
+    if (!d || d.stops.length < 2) return undefined;
+    const inBox = d.a.gradientunits !== 'userSpaceOnUse', b = segsBox(segs);
+    const num = (k: string, or: number) => { const v = d.a[k]; const n = parseFloat(v ?? ''); return !Number.isFinite(n) ? or : v!.trim().endsWith('%') ? n / 100 : n; };
+    const to = mul(inBox ? mul(m, [b.w, 0, 0, b.h, b.x, b.y]) : m, parseTransform(d.a.gradienttransform));
+    const stops = d.stops.map((s) => ({ ...s, color: withOpacity(s.color, opacity) }));
+    if (d.radial) {
+      const [x0, y0] = apply(to, num('cx', 0.5), num('cy', 0.5));
+      return { x0, y0, x1: x0, y1: y0, r: num('r', 0.5) * Math.sqrt(Math.abs(to[0] * to[3] - to[1] * to[2])), stops };
+    }
+    const [x0, y0] = apply(to, num('x1', 0), num('y1', 0)), [x1, y1] = apply(to, num('x2', 1), num('y2', 0));
+    return { x0, y0, x1, y1, stops };
+  };
+}
+
+/** The box around outlines' points. */
+function segsBox(segs: readonly Seg[]): { x: number; y: number; w: number; h: number } {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of segs) for (let k = 0; k + 1 < s.p.length; k += 2) { x0 = Math.min(x0, s.p[k]!); x1 = Math.max(x1, s.p[k]!); y0 = Math.min(y0, s.p[k + 1]!); y1 = Math.max(y1, s.p[k + 1]!); }
+  return x0 <= x1 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 0, h: 0 };
+}
+
+/** The color at a place along stops in order. */
+function colorAt(stops: readonly GradientStop[], at: number): string {
+  const i = stops.findIndex((s) => s.at >= at);
+  if (i === 0) return stops[0]!.color;
+  if (i < 0) return stops[stops.length - 1]!.color;
+  const a = stops[i - 1]!, b = stops[i]!;
+  return between(a.color, b.color, (at - a.at) / Math.max(1e-9, b.at - a.at));
+}
+
+/** An SVG's gradient as a layer's: the same colors in the same places, told along the line Design draws across `box`. */
+export function gradientAcross(g: SvgGradient, box: { x: number; y: number; w: number; h: number }): Gradient {
+  const share = (v: number, from: number, size: number) => Math.round(((v - from) / Math.max(1e-6, size)) * 1000) / 1000;
+  const base: Gradient = { angle: 180, from: '', to: '' };
+  let place: (at: number) => number;
+  if (g.r !== undefined) {
+    base.radial = true;
+    const cx = share(g.x0, box.x, box.w), cy = share(g.y0, box.y, box.h);
+    if (cx !== 0.5) base.cx = Math.max(-1, Math.min(2, cx));
+    if (cy !== 0.5) base.cy = Math.max(-1, Math.min(2, cy));
+    const reach = gradientCircle(base, box.w, box.h).r;
+    place = (at) => (at * g.r!) / reach;
+  } else {
+    base.angle = Math.round((((Math.atan2(g.x1 - g.x0, g.y0 - g.y1) * 180) / Math.PI + 360) % 360) * 10) / 10;
+    const l = gradientLine(base.angle, box.w, box.h), dx = l.x1 - l.x0, dy = l.y1 - l.y0, len = Math.max(1e-6, dx * dx + dy * dy);
+    const along = (x: number, y: number) => ((x - box.x - l.x0) * dx + (y - box.y - l.y0) * dy) / len;
+    const a = along(g.x0, g.y0), b = along(g.x1, g.y1);
+    place = (at) => a + (b - a) * at;
+  }
+  const stops = [...g.stops].sort((a, b) => a.at - b.at).map((s) => ({ color: s.color, at: place(s.at) }));
+  const mid = stops.filter((s) => s.at > 0.001 && s.at < 0.999).slice(0, MAX_MID).map((s) => ({ ...s, at: Math.round(s.at * 1000) / 1000 }));
+  return { ...base, from: colorAt(stops, 0), to: colorAt(stops, 1), ...(mid.length ? { mid } : {}) };
 }
 
 /** A layer's name for a shape with no id, by its element. */
@@ -284,10 +368,15 @@ export function placeSvg(doc: DesignDoc, frame: DesignFrame, text: string, at?: 
       group = `${top}-${ids.length + 1}`;
       frame.groups.push({ id: group, name: shape.name.slice(0, 80), parent: top, ...(shape.fill !== 'transparent' ? { op: 'exclude' as const } : {}) });
     }
-    for (const part of parts) {
-      const fitted = fitPath(part.points.map((p) => p.map((v, i) => (i % 2 === 0 ? ox + v * fit : oy + v * fit)) as PathPoint));
+    const placed = parts.map((part) => ({ part, fitted: fitPath(part.points.map((p) => p.map((v, i) => (i % 2 === 0 ? ox + v * fit : oy + v * fit)) as PathPoint)) }));
+    // A shape of several outlines is drawn as one, its gradient across them all.
+    const left = Math.min(...placed.map((p) => p.fitted.x)), up = Math.min(...placed.map((p) => p.fitted.y));
+    const box = { x: left, y: up, w: Math.max(...placed.map((p) => p.fitted.x + p.fitted.w)) - left, h: Math.max(...placed.map((p) => p.fitted.y + p.fitted.h)) - up };
+    const g = shape.gradient;
+    const gradient = g && gradientAcross({ ...g, x0: ox + g.x0 * fit, y0: oy + g.y0 * fit, x1: ox + g.x1 * fit, y1: oy + g.y1 * fit, ...(g.r !== undefined ? { r: g.r * fit } : {}) }, box);
+    for (const { part, fitted } of placed) {
       const id = freshId(doc, 'n');
-      const node: DesignNode = { id, type: 'path', name: shape.name.slice(0, 80) || 'Path', ...fitted, ...(part.closed ? { closed: true } : {}), fill: part.closed ? shape.fill : 'transparent', radius: 0, opacity: 1, text: '', size: 16, weight: 400, color: '#1d1d1f', align: 'left', stroke: shape.stroke, strokeWidth: Math.round(shape.strokeWidth * fit * 100) / 100, group };
+      const node: DesignNode = { id, type: 'path', name: shape.name.slice(0, 80) || 'Path', ...fitted, ...(part.closed ? { closed: true } : {}), fill: part.closed ? shape.fill : 'transparent', ...(gradient && part.closed ? { gradient } : {}), radius: 0, opacity: 1, text: '', size: 16, weight: 400, color: '#1d1d1f', align: 'left', stroke: shape.stroke, strokeWidth: Math.round(shape.strokeWidth * fit * 100) / 100, group };
       frame.children.push(node);
       ids.push(id);
     }

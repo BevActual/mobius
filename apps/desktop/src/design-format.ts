@@ -35,7 +35,9 @@
  * Effects: a layer can be turned `"rotate": 15` degrees about its middle, and a layer or frame can have a drop shadow,
  * `"shadow": { "x": 0, "y": 4, "blur": 12, "spread": 0, "color": "#00000033" }`, a `"blur": 4` (px, the layer
  * itself), and a gradient in place of its fill, `"gradient": { "angle": 90, "from": "#ff7a59", "to": "style:Primary" }`
- * (90 runs left to right, 180 top to bottom).
+ * (90 runs left to right, 180 top to bottom). A gradient can have more colors between its two, `"mid": [{ "color":
+ * "#ffb36b", "at": 0.4 }]` (0 to 1 along it), and `"radial": true` runs from the middle out to the farthest corner, the
+ * middle at `"cx": 0.5, "cy": 0.5` (shares of the box).
  *
  * Paths (the pen tool): `{ "type": "path", "points": [[0, 1], [0.5, 0, 0.3, 0, 0.7, 0], [1, 1]], "closed": true }`.
  * Each point is a fraction of the layer's box, so the path stretches with it: `[x, y]` for a corner, or `[x, y, inX,
@@ -148,8 +150,14 @@ export type Blend = 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | '
 export const BLENDS: readonly Blend[] = ['multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'soft-light', 'hard-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
 /** Every shadow on a layer or frame, its first and the rest, in the order they are listed. */
 export const shadowsOf = (n: { shadow?: Shadow; shadows?: Shadow[] }): Shadow[] => [...(n.shadow ? [n.shadow] : []), ...(n.shadows ?? [])];
-/** A straight gradient across a fill, at `angle` degrees (CSS's: 90 runs left to right), between two colours. */
-export interface Gradient { angle: number; from: string; to: string }
+/** A color between a gradient's ends, `at` 0 to 1 along it. */
+export interface GradientStop { color: string; at: number }
+/**
+ * A gradient across a fill, from one color to another, with any more between them in order: straight, at `angle` degrees
+ * (CSS's: 90 runs left to right), or `radial`, from its middle (`cx`, `cy`, shares of the box) out to the farthest corner.
+ */
+export interface Gradient { angle: number; from: string; to: string; mid?: GradientStop[]; radial?: boolean; cx?: number; cy?: number }
+export const MAX_MID = 8;
 export type LayoutAlign = 'start' | 'center' | 'end';
 /** A frame's auto layout: see the top of this file. */
 export interface Layout { dir: 'row' | 'column'; gap: number; pad: number; align: LayoutAlign; hug?: boolean; /** A row that runs out of width goes on below, `gap` apart. */ wrap?: boolean }
@@ -256,7 +264,14 @@ function readEffects(o: Record<string, unknown>, filled: boolean): { shadow?: Sh
   if (all.length) out.shadow = all[0];
   if (all.length > 1) out.shadows = all.slice(1);
   const g = obj(o.gradient);
-  if (filled && Object.keys(g).length) out.gradient = { angle: num(g.angle, 180, -360, 360), from: color(g.from, '#ffffff'), to: color(g.to, '#000000') };
+  if (filled && Object.keys(g).length) {
+    const mid = (Array.isArray(g.mid) ? g.mid : []).slice(0, MAX_MID).map((m) => obj(m)).map((m) => ({ color: color(m.color, '#808080'), at: num(m.at, 0.5, 0, 1) })).sort((a, b) => a.at - b.at);
+    const cx = num(g.cx, 0.5, -1, 2), cy = num(g.cy, 0.5, -1, 2);
+    out.gradient = {
+      angle: num(g.angle, 180, -360, 360), from: color(g.from, '#ffffff'), to: color(g.to, '#000000'),
+      ...(mid.length ? { mid } : {}), ...(g.radial === true ? { radial: true, ...(cx !== 0.5 ? { cx } : {}), ...(cy !== 0.5 ? { cy } : {}) } : {}),
+    };
+  }
   return out;
 }
 
@@ -1126,8 +1141,21 @@ export function withGroup(doc: DesignDoc, id: string): string[] {
 }
 
 /** A gradient as CSS. */
-export function gradientCss(g: Gradient, styles: readonly DesignStyle[]): string {
-  return `linear-gradient(${g.angle}deg, ${resolveColor(g.from, styles)}, ${resolveColor(g.to, styles)})`;
+export const gradientCss = (g: Gradient, styles: readonly DesignStyle[]): string => gradientWith(g, (c) => resolveColor(c, styles));
+/** The same, its colors written by `color`. */
+export function gradientWith(g: Gradient, color: (c: string) => string): string {
+  const pct = (v: number) => `${Math.round(v * 10_000) / 100}%`;
+  const colors = [color(g.from), ...(g.mid ?? []).map((m) => `${color(m.color)} ${pct(m.at)}`), color(g.to)].join(', ');
+  return g.radial ? `radial-gradient(circle farthest-corner at ${pct(g.cx ?? 0.5)} ${pct(g.cy ?? 0.5)}, ${colors})` : `linear-gradient(${g.angle}deg, ${colors})`;
+}
+/** Every color along a gradient, its ends included. */
+export const gradientStops = (g: Gradient): GradientStop[] => [{ color: g.from, at: 0 }, ...(g.mid ?? []), { color: g.to, at: 1 }];
+/** A gradient with each of its colors changed by `to`. */
+export const recolored = (g: Gradient, to: (c: string) => string): Gradient => ({ ...g, from: to(g.from), to: to(g.to), ...(g.mid ? { mid: g.mid.map((m) => ({ ...m, color: to(m.color) })) } : {}) });
+/** A radial gradient's middle and how far it reaches, in a box w by h. */
+export function gradientCircle(g: Gradient, w: number, h: number): { x: number; y: number; r: number } {
+  const x = (g.cx ?? 0.5) * w, y = (g.cy ?? 0.5) * h;
+  return { x, y, r: Math.max(0.01, Math.hypot(Math.max(Math.abs(x), Math.abs(w - x)), Math.max(Math.abs(y), Math.abs(h - y)))) };
 }
 
 /**

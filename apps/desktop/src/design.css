@@ -75,6 +75,14 @@
 .design-grid-row .design-row select { flex: 1; min-width: 0; }
 .design-row { display: flex; gap: var(--sp-2); }
 .design-row .btn { flex: 1; }
+.design-row > .design-color, .design-fill-gradient { flex: 1; min-width: 0; }
+.design-fill-gradient { display: flex; flex-direction: column; gap: var(--sp-2); }
+.design-segment[data-pair] { grid-template-columns: repeat(2, 1fr); }
+.design-gradient { display: flex; align-items: center; gap: var(--sp-2); }
+/* The strip (--run, the gradient) shows see-through colors over small squares, as Photo does. */
+.design-gradient-strip { position: relative; flex: 1; min-width: 0; height: var(--sp-5); margin: var(--sp-1) 0; border-radius: var(--radius-control); background: var(--run), repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / var(--sp-2) var(--sp-2); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); cursor: copy; }
+.design-gradient-stop { position: absolute; top: 50%; width: var(--sp-4); height: calc(100% + var(--sp-1)); padding: 0; border: calc(var(--hairline-w) * 2) solid var(--knob); border-radius: var(--radius-control); box-shadow: var(--shadow-1); translate: -50% -50%; cursor: ew-resize; touch-action: none; }
+.design-gradient-stop[data-picked], .design-gradient-stop:focus-visible { outline: calc(var(--hairline-w) * 2) solid var(--accent); }
 .design-field { display: flex; align-items: center; gap: var(--sp-2); height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); background: var(--field); font-size: var(--fs-md); }
 .design-field[data-wide] { grid-column: span 2; }
 .design-field span { min-width: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
@@ -328,14 +336,27 @@
 .design-present-scroll { position: relative; }
 .design-present-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, black 45%, transparent); animation: design-present-in var(--dur-fast) var(--ease); }
 .design-present-art { transform-origin: 0 0; }
+.design-present-art[data-was] { position: absolute; top: 0; left: 0; pointer-events: none; }
+.design-present-art[data-was] + .design-present-art { position: relative; }
 .design-present-art svg { display: block; width: 100%; height: 100%; fill: black; stroke: none; }
 .design-present-spot { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
 .design-present-spot[data-hint] { background: color-mix(in srgb, var(--accent) 25%, transparent); box-shadow: inset 0 0 0 calc(var(--hairline-w) * 2) var(--accent); }
+/* Over the screen before: the frame stays where it is, and what is in it moves. */
+.design-present-frame[data-over] { animation: none; }
+.design-present-frame[data-over]:not([data-enter="smart"]) .design-present-art:not([data-was]) { animation: design-present-in var(--dur-med) var(--ease); }
+.design-present-frame[data-over][data-enter="slide"]:not([data-back]) .design-present-art:not([data-was]) { animation: design-present-from-right calc(var(--dur-med) * 2) var(--ease); }
+.design-present-frame[data-over][data-enter="slide-up"]:not([data-back]) .design-present-art:not([data-was]) { animation: design-present-from-below calc(var(--dur-med) * 2) var(--ease); }
+/* Going back, the one before lies on top and leaves the way it came. */
+.design-present-frame[data-over][data-back]:is([data-enter="slide"], [data-enter="slide-up"]) .design-present-art { animation: none; }
+.design-present-frame[data-over][data-back]:is([data-enter="slide"], [data-enter="slide-up"]) .design-present-art[data-was] { z-index: 1; animation: design-present-from-right calc(var(--dur-med) * 2) var(--ease) reverse forwards; }
+.design-present-frame[data-over][data-back][data-enter="slide-up"] .design-present-art[data-was] { animation-name: design-present-from-below; }
+@keyframes design-present-from-right { from { translate: 100% 0; } to { translate: 0 0; } }
+@keyframes design-present-from-below { from { translate: 0 100%; } to { translate: 0 0; } }
 @keyframes design-present-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes design-present-slide { from { transform: translateX(40%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes design-present-slide-back { from { transform: translateX(-40%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes design-present-slide-up { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .design-present-frame, .design-present-overlay { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .design-present-frame, .design-present-overlay, .design-present-art { animation: none !important; } }
 
 /* Canvas: layout grids, guides from the rulers, and Alt's distances (red, as Figma's). */
 .design-grids { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }

@@ -56,7 +56,7 @@ Frames on a canvas, as in Sketch and Figma.
   `<design> files/`.
 - **SVG** comes in as layers you can change: paste SVG text (an icon site's Copy SVG), or drop or pick an `.svg` file.
   Each shape becomes a path with its fill and border, a shape with holes becomes an Exclude group so the holes stay,
-  and the whole picture one group named after its title or file. Gradients, text and filters are left out; an SVG
+  and the whole picture one group named after its title or file. Gradients come with it; text and filters are left out; an SVG
   with no shapes Design can read is placed as a picture instead.
 - The **Inspector** is a panel on the right, beside Mobius. Hide or show it from the View menu or with Ctrl+Alt+I.
 - Pick with a click, Shift-click or a box. Move with smart guides, size from any edge, line layers up from the
@@ -94,8 +94,9 @@ Frames on a canvas, as in Sketch and Figma.
   the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
   underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the
   style from the inspector or Assets, and changing a layer's own type takes it off the style.
-- **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** (from, to and
-  angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, color) to a frame or layer, and
+- **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** on frames
+  and shapes: **Straight** at an angle, or **Round** from a middle you place. Click its strip to add a color, drag one
+  along, press Delete to take it away; the arrows beside it turn the colors round. **Effects** adds a **drop shadow** (offset, blur, spread, color) to a frame or layer, and
   **Layer blur** softens a layer. PNG export draws all of them.
 - **More effects**: **Add another shadow** stacks shadows, and each can be a **Drop shadow** or an **Inner shadow**
   (inside the edge). **Blend** mixes a layer with what is under it (Multiply, Screen, Overlay and the rest), and
@@ -141,7 +142,9 @@ Frames on a canvas, as in Sketch and Figma.
   link as a line to the frame. **Present** (the play button, Ctrl+Alt+Enter) plays the design from the picked frame:
   clicking a linked layer follows it, a click elsewhere shows where the links are, the arrow keys step through the
   page's frames, Backspace goes back, R starts again and Esc closes.
-  A link's **Comes in** is Fade, At once, Slide from the right (back slides the other way) or Slide up; **Open over
+  A link's **Comes in** is Fade, At once, Slide from the right, Slide up (both leave the way they came on
+  Back) or **Smart animate**: a layer with the same name on both screens grows or moves from the one to the other, so a
+  small picture becomes the large one, and the rest fades. **Open over
   this frame** shows its frame over the current one, dimmed behind it, for menus and sheets (a click outside or Esc
   closes it). A frame taller than a phone can **Scroll in a shorter screen** (its Present section): Present shows a
   screen that tall and the rest scrolls.

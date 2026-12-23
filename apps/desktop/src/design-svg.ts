@@ -1,6 +1,6 @@
 import { linePieces, pieces, placeLines } from './design-text';
 import { insetRadii } from './design-shapes';
-import { shadowsOf, inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { shadowsOf, inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientCircle, gradientLine, gradientStops, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 import { wrapText } from './design-export';
 
@@ -10,12 +10,15 @@ import { wrapText } from './design-export';
  * design's pictures as `data:` addresses; `measure` gives a run of text's width in a font, to break lines where the
  * canvas does.
  */
-/** `tag` marks each top-level layer with its id (data-layer), so Present can move it smartly between frames. */
-export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<Record<string, string>>, measure: (text: string, font: string) => number, opts: { tag?: boolean } = {}): string {
+/**
+ * `tag` marks the background (data-back) and each top-level layer with its id (data-layer), so Present can move them
+ * smartly between frames. `ids` goes before every id inside, for pictures that share a page.
+ */
+export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<Record<string, string>>, measure: (text: string, font: string) => number, opts: { tag?: boolean; ids?: string } = {}): string {
   doc = inMode(doc, frame.mode);
   const defs: string[] = [];
   let next = 0;
-  const uid = (kind: string) => `${kind}${++next}`;
+  const uid = (kind: string) => `${opts.ids ?? ''}${kind}${++next}`;
 
   /** A colour as an SVG paint and its opacity, since not every tool reads #rrggbbaa. */
   const paint = (c: string, name: 'fill' | 'stroke' | 'stop' | 'flood'): string => {
@@ -28,8 +31,14 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
   };
   const gradient = (g: Gradient, box: { x: number; y: number; w: number; h: number }): string => {
     const id = uid('g');
+    const stops = gradientStops(g).map((s) => `<stop offset="${r3(s.at)}" ${paint(s.color, 'stop')}/>`).join('');
+    if (g.radial) {
+      const c = gradientCircle(g, box.w, box.h);
+      defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${r2(box.x + c.x)}" cy="${r2(box.y + c.y)}" r="${r2(c.r)}">${stops}</radialGradient>`);
+      return `fill="url(#${id})"`;
+    }
     const l = gradientLine(g.angle, box.w, box.h);
-    defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${r2(box.x + l.x0)}" y1="${r2(box.y + l.y0)}" x2="${r2(box.x + l.x1)}" y2="${r2(box.y + l.y1)}"><stop offset="0" ${paint(g.from, 'stop')}/><stop offset="1" ${paint(g.to, 'stop')}/></linearGradient>`);
+    defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${r2(box.x + l.x0)}" y1="${r2(box.y + l.y0)}" x2="${r2(box.x + l.x1)}" y2="${r2(box.y + l.y1)}">${stops}</linearGradient>`);
     return `fill="url(#${id})"`;
   };
   /** A layer's drop shadow and blur as a filter, and its turn, around what it draws. */
@@ -190,7 +199,7 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
     `<title>${esc(frame.name)}</title>`,
     `<defs>${defs.join('')}</defs>`,
     `<g clip-path="url(#${clip})">`,
-    back,
+    opts.tag && back ? `<g data-back="">${back}</g>` : back,
     body,
     edge,
     '</g>',
