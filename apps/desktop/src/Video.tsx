@@ -23,9 +23,9 @@ import { isNotesFailure } from '@mobius/shared';
 import { movedTo } from './film-cuts';
 import { closeUp, filmPlaces } from './film-motion';
 import { usePauseCutter } from './usePauseCutter';
-import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
+import { AppSidebar, BAR_ICONS, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import { GuestList } from './GuestList';
-import type { Guest } from './guest-pages';
+import { makeGuest, type Guest } from './guest-pages';
 import './video.css';
 import { afterPaint } from './ui/frame';
 
@@ -172,7 +172,10 @@ export function VideoSidebar({ video, pin, changed, animations, onVideo }: { vid
   const shownClips = q ? video.clips.filter((c) => c.name.toLowerCase().includes(q)) : video.clips;
   return (
     <AppSidebar label="Videos" className="video-side">
-      <SideNew item="project" onNew={() => setNaming(true)} />
+      <SideNew item="project" onNew={() => setNaming(true)} others={animations && [
+        { label: 'New animation', icon: animations.icon, run: () => void makeGuest(animations, animations.showing ? animations.state.page?.path.split('/')[0] : undefined) },
+        { label: 'New folder for animations…', icon: BAR_ICONS.newFolder, run: () => setFolderNaming(true), separated: true },
+      ]} />
       <SidebarSearch label="Search videos" value={query} onChange={setQuery} />
       {naming && (
         <form className="notes-name" onSubmit={(e) => void submit(e)}>

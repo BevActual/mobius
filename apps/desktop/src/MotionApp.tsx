@@ -469,7 +469,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
         <OneBarTools app="motion" name={fileEntries} add={[{ label: 'Picture…', run: () => picker.current?.click() }, { label: 'From a slide…', run: () => setFromSlides(true) }]}
           groups={[
             TOOLS.map((t) => ({ label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => setTool(t.id) })),
-            [{ label: 'Animate', title: sel ? 'A ready-made move for the chosen layer, at the playhead' : 'A ready-made move: choose a layer first', icon: <Icon>{MOVE}</Icon>, disabled: !sel, menu: presetEntries }],
+            [{ label: 'Animate', title: sel ? 'A ready-made move for the chosen layer, at the playhead' : 'A ready-made move: choose a layer first', icon: <Icon>{MOVE}</Icon>, disabled: !sel && !onAsk, menu: [...presetEntries, ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : [])] }],
           ]} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: send it to Video, or save it for other apps', icon: BAR_ICONS.share, menu: shareEntries }} /></OneBarEnd>
       </> : <>
