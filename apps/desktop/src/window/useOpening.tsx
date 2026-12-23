@@ -12,6 +12,7 @@ import { type LauncherAbout, selectionNow } from '../launcher-ask';
 import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
+import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';
@@ -23,7 +24,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
     publish, motion, cad, scenes, homes, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
     setAskingResearch, research, songs, photos, video, calendar, setShowEvent, turnMarks, liveMarks, app, split, panes,
-    following, setFocused, windowForward,
+    following, setFocused, windowForward, setToast,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
   const [launcherAgain, setLauncherAgain] = useState(0);
@@ -199,6 +200,19 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(OPEN_PDF_EVENT, on);
     return () => window.removeEventListener(OPEN_PDF_EVENT, on);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Email from Share: the file is on a new message, for the person to write and send.
+  const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
+  emailNow.current = async ({ file, title }) => {
+    const problem = await mail.composeWith(file, title);
+    later.current.closeSettings();
+    openApp('mail');
+    if (problem) setToast(problem);
+  };
+  useEffect(() => {
+    const on = (e: Event) => void emailNow.current((e as CustomEvent<EmailFile>).detail);
+    window.addEventListener(EMAIL_FILE_EVENT, on);
+    return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
+  }, []);
   useEffect(() => {
     if (conversation.state.busy) return;
     const showing: Partial<Record<AppId, boolean>> = {

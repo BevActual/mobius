@@ -4,8 +4,12 @@
  * system without it, the web build), the system's print dialog opens instead, whose printers include Save as PDF.
  */
 
+import { emailFile } from './email-file';
+
 /** Asks the main window to open a PDF in the PDF app: `detail` is `{ path, title }`, the path inside `pdf/`. */
 export const OPEN_PDF_EVENT = 'mobius:open-pdf';
+
+const NO_PDF = 'A PDF can’t be made here. Print it to one, and attach that.';
 
 export interface OpenPdf { path: string; title: string }
 
@@ -18,17 +22,19 @@ export function pdfName(title: string): string {
 
 /**
  * Keep the window's page as a PDF named after `title` and open it in the PDF app. Resolves once it is done, so a
- * print-only layout shown for it can go away; `say` tells the person when it did not work.
+ * print-only layout shown for it can go away; `say` tells the person when it did not work. With `email` it goes on a new
+ * message instead of opening.
  */
-export async function saveToPdfs(title: string, say?: (notice: string) => void): Promise<void> {
+export async function saveToPdfs(title: string, say?: (notice: string) => void, email = false): Promise<void> {
   const make = window.mobius.pdf?.fromWindow;
-  if (!make) { window.print(); return; }
+  if (!make) { if (email) say?.(NO_PDF); else window.print(); return; }
   const name = pdfName(title);
   const got = await make(name).catch(() => null);
   if (got?.ok) {
+    if (email) { emailFile({ file: `pdf/${got.path}`, title: name }); return; }
     window.dispatchEvent(new CustomEvent<OpenPdf>(OPEN_PDF_EVENT, { detail: { path: got.path, title: got.path.split('/').pop()!.replace(/\.pdf$/i, '') } }));
     return;
   }
-  if (!got || /not available/i.test(got.message)) { window.print(); return; }
+  if (!got || /not available/i.test(got.message)) { if (email) say?.(NO_PDF); else window.print(); return; }
   say?.(got.message);
 }

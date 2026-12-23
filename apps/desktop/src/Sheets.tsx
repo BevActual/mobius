@@ -581,9 +581,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   useEffect(() => onCommand('redo', () => { if (!edit && data) void redo(); }));
   // Print or save as PDF (File menu, Ctrl+P): the sheet's used cells as a plain table, each page with the header row.
   // Save to PDFs (File menu) lays the same table out and keeps it in the PDF app instead of printing it.
-  const [printing, setPrinting] = useState<false | 'print' | 'pdf'>(false);
+  const [printing, setPrinting] = useState<false | 'print' | 'pdf' | 'email'>(false);
   useEffect(() => onCommand('print', () => { if (data) setPrinting('print'); }));
   useEffect(() => onCommand('save-pdf', () => { if (data) setPrinting('pdf'); }));
+  useEffect(() => onCommand('email-pdf', () => { if (data) setPrinting('email'); }));
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && data && document.querySelector('.sheet-page')) { e.preventDefault(); setPrinting('print'); } };
     window.addEventListener('keydown', onKey);
@@ -593,7 +594,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     if (!printing) return undefined;
     const name = data ? (data.sheet && data.sheet !== 'Sheet 1' ? `${data.workbook} - ${data.sheet}` : data.workbook) : 'Workbook';
     const t = window.setTimeout(() => {
-      if (printing === 'pdf') { void saveToPdfs(name, setNotice).finally(() => setPrinting(false)); return; }
+      if (printing !== 'print') { void saveToPdfs(name, setNotice, printing === 'email').finally(() => setPrinting(false)); return; }
       window.print(); setPrinting(false);
     }, 150);
     return () => window.clearTimeout(t);

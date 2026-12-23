@@ -2,6 +2,7 @@
 import { shellStandsDown } from '../ui/keyboardClaim';
 import { useCallback, useEffect, useRef, type FormEvent } from 'react';
 import { sendCommand } from '../commands';
+import { emailFile } from '../email-file';
 import { type KeyPress, actionForPress } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { pinnedApps } from '../Launcher';
@@ -19,7 +20,7 @@ import { readQuicklinks } from '../launcher-commands';
 import { SHOW_TOOLS, type MenuEntry } from '../ui';
 import { loadBar } from '../ui/toolbarTabs';
 import type { HubAction } from '../AppHub';
-import { findTodayNote, JOURNAL, todayNoteTitle } from '../notes-state';
+import { deckTitle, findTodayNote, JOURNAL, todayNoteTitle } from '../notes-state';
 import { dailyTemplate, templateBody } from '../note-templates';
 import { NOTICES, sideIcon } from './parts';
 import type { WithOpening } from './useOpening';
@@ -166,22 +167,31 @@ export function useShortcuts(w: WithOpening) {
   };
 
   // Apps lead: the open workbook saved as an Excel file to Exports, from the App menu and Sheets' Share.
-  const exportWorkbook = window.mobius.sheets?.exportXlsx && sheets.data ? () => { const workbook = sheets.data?.workbook; if (!workbook) return; void (async () => {
+  const canEmail = mail.accounts.length > 0 && !!window.mobius.mail?.attachMade;
+  const saveWorkbook = window.mobius.sheets?.exportXlsx && sheets.data ? (email: boolean) => { const workbook = sheets.data?.workbook; if (!workbook) return; void (async () => {
     const saved = await window.mobius.sheets?.exportXlsx?.(workbook).catch(() => null);
+    if (email && saved && !('ok' in saved)) { emailFile({ file: `Exports/${saved.name}`, title: workbook }); return; }
     setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${workbook} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
   })(); } : null;
+  const exportWorkbook = saveWorkbook && (() => saveWorkbook(false));
   const sheetShares: MenuEntry[] = sheets.data ? [
-    ...(exportWorkbook ? [{ label: 'Export as Excel', run: exportWorkbook }] : []),
+    ...(canEmail && saveWorkbook ? [{ label: 'Email as Excel', run: () => saveWorkbook(true) }] : []),
+    ...(canEmail && window.mobius.pdf?.fromWindow ? [{ label: 'Email as PDF', run: () => sendCommand('email-pdf') }] : []),
+    ...(exportWorkbook ? [{ label: 'Export as Excel', separated: canEmail, run: exportWorkbook }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
-  const exportDeck = window.mobius.slides?.exportPptx && slides.page ? () => { const page = slides.page; if (!page) return; void (async () => {
+  const saveDeck = window.mobius.slides?.exportPptx && slides.page ? (email: boolean) => { const page = slides.page; if (!page) return; void (async () => {
     await slides.flush?.();
     const deck = await deckForPowerPoint(slides.text, page.title, page.path);
     const saved = await window.mobius.slides?.exportPptx?.(page.path, deck).catch(() => null);
+    if (email && saved && !('ok' in saved)) { emailFile({ file: `Exports/${saved.name}`, title: deckTitle(slides.text, page.path, page.title) }); return; }
     setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${page.title} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
   })(); } : null;
+  const exportDeck = saveDeck && (() => saveDeck(false));
   const deckShares: MenuEntry[] = slides.page ? [
-    ...(exportDeck ? [{ label: 'Export as PowerPoint', run: exportDeck }] : []),
+    ...(canEmail && saveDeck ? [{ label: 'Email as PowerPoint', run: () => saveDeck(true) }] : []),
+    ...(canEmail && window.mobius.pdf?.fromWindow ? [{ label: 'Email as PDF', run: () => sendCommand('email-pdf') }] : []),
+    ...(exportDeck ? [{ label: 'Export as PowerPoint', separated: canEmail, run: exportDeck }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
   const createActions: HubAction[] = [

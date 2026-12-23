@@ -88,6 +88,8 @@ Longer documents, with an outline and comments.
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
   same paper, numbers and title. It applies to every document on this computer.
+- **Email as Word** and **Email as PDF** in **Share** put the document on a new message in Mail, once Mail has an account.
+  Nothing is sent until you press Send.
 - **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word. Pictures
   keep their crop, their size and the words beside them both ways.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
@@ -276,6 +278,8 @@ Spreadsheets with formulas.
 - **Freeze first column** (under the workbook's name) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
+- **Email as Excel** and **Email as PDF** in **Share** put the workbook on a new message in Mail, once Mail has an account.
+  Nothing is sent until you press Send.
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
   An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, times, money and
   percentages you typed go out as numbers Excel can sort and add up.
