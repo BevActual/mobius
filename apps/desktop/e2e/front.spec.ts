@@ -12,11 +12,13 @@ test.skip(process.env.MOBIUS_SHELL !== 'tauri' || process.platform !== 'win32' |
 
 /** Presses keys as a person does: they go to whatever has the keyboard. */
 function type(keys: string): void {
+  console.log(`[keys] ${Date.now()} TEST types ${keys}`);
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
 }
 
 /** Presses the left button at a point of the screen, in pixels, with the computer's own mouse; `right` drags it that far first. */
 function press(at: { x: number; y: number }, right = 0): void {
+  console.log(`[keys] ${Date.now()} TEST presses ${Math.round(at.x)},${Math.round(at.y)} right ${right}`);
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
 Add-Type -TypeDefinition @'
 using System;using System.Threading;using System.Runtime.InteropServices;
@@ -174,6 +176,7 @@ test('a web page you were typing in has the keyboard again when you come back to
       return { x: (from.right + to.left) / 2, y: from.top + from.height / 2, wide: to.left - from.right };
     });
     expect(gap.wide).toBeGreaterThan(8);
+    console.log('[keys] gap', JSON.stringify(gap), await shell.evaluate((g) => document.elementsFromPoint(g.x, g.y).slice(0, 4).map((e) => e.outerHTML.slice(0, 160)), gap));
     await away();
     press(await onScreen(gap.x, gap.y));
     await expect.poll(front).toBe(true);

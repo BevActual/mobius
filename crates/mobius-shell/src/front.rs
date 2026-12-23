@@ -82,6 +82,13 @@ mod windows_front {
         }
     }
 
+    fn say(what: &str) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        // SAFETY: only asks.
+        let (focus, front) = unsafe { (GetFocus().0 as isize, GetForegroundWindow().0 as isize) };
+        eprintln!("[keys] {now} {what} focus={focus:x} front={front:x} before={:?}", PAGE_BEFORE.lock().map(|p| (p.page.map(|p| format!("{p:x}")), p.taken.map(|t| t.elapsed().as_millis()))).ok());
+    }
+
     struct Watch {
         told: Box<dyn Fn(bool) + Send + Sync>,
         front: AtomicBool,
@@ -126,11 +133,13 @@ mod windows_front {
         // SAFETY: only asks Windows which of this thread's windows has the keyboard.
         let holds = unsafe { GetFocus() }.0 as isize;
         *PAGE_BEFORE.lock().unwrap_or_else(PoisonError::into_inner) = PageBefore { page: Some(holds).filter(|h| *h != 0).or(page), taken: None };
+        say(&format!("page has it ({page:x?})"));
     }
 
     /// Mobius's interface took the keyboard, from a web page or from nowhere.
     pub fn interface_has_keyboard() {
         PAGE_BEFORE.lock().unwrap_or_else(PoisonError::into_inner).interface_took_it(Instant::now());
+        say("interface has it");
     }
 
     /// The empty part of the title row was pressed, to move the window or to come back to it. The interface draws that
@@ -139,6 +148,7 @@ mod windows_front {
     /// the page gets the keyboard after that: moving the keyboard in between ends the drag before it has begun.
     pub fn title_row_pressed(window: &tauri::Window, drag: bool) {
         let page = PAGE_BEFORE.lock().unwrap_or_else(PoisonError::into_inner).before_this_press(Instant::now());
+        say(&format!("bar pressed drag={drag} down={} page={page:x?}", button_is_down()));
         if drag && button_is_down() {
             *AFTER_DRAG.lock().unwrap_or_else(PoisonError::into_inner) = page;
             return;
@@ -160,7 +170,10 @@ mod windows_front {
         // SAFETY: only asks Windows about windows, then moves the keyboard to one that is still inside this one.
         unsafe {
             if IsChild(window, page).as_bool() && IsWindowVisible(page).as_bool() {
-                let _ = SetFocus(Some(page));
+                let done = SetFocus(Some(page));
+                say(&format!("gave it to {page:?}: {}", done.is_ok()));
+            } else {
+                say("page not there");
             }
         }
     }
@@ -204,9 +217,17 @@ mod windows_front {
         let watch = data as *const Watch;
         // SAFETY: `data` is the watch made in `watch`, held until the window's last message below.
         unsafe {
+            if message == WM_ACTIVATE {
+                say(&format!("activate {} id {id}", w.0 & 0xFFFF));
+            }
+            if message == 0x0231 || message == 0x0232 || message == 0x0215 || message == 0x001F {
+                say(&format!("message {message:x} l={:x}", l.0));
+            }
             if message == WM_NCLBUTTONDOWN {
+                say(&format!("drag begins id {id}"));
                 // Windows moves the window inside this call, and answers when the button is let go of.
                 let answer = DefSubclassProc(window, message, w, l);
+                say("drag over");
                 let page = AFTER_DRAG.lock().unwrap_or_else(PoisonError::into_inner).take();
                 if let Some(page) = page {
                     give_keyboard(window, page);
@@ -257,6 +278,7 @@ mod windows_front {
         let Some(window) = handle(window) else { return false };
         let page = KEYBOARD.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|kept| kept.get(&window).copied());
         let window = HWND(window as *mut _);
+        say("keyboard back?");
         // SAFETY: only asks Windows about windows, then moves the keyboard to one that is still inside this one.
         unsafe {
             if IsChild(window, GetFocus()).as_bool() {

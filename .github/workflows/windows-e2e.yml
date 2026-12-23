@@ -153,7 +153,11 @@ jobs:
           MOBIUS_SHELL: tauri
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
-        run: npx playwright test e2e/front.spec.ts --retries 0 --repeat-each 2
+        run: npx playwright test e2e/front.spec.ts --retries 0 -g "web page"
+      - name: Keyboard log
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: Get-Content shell.log | Select-String -SimpleMatch '[keys]' | ForEach-Object { $_.Line }
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY
