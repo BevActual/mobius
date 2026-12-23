@@ -29,7 +29,7 @@ import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
 import { onFindKey } from './ui/find-box';
-import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
+import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
 import { SheetsBar, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
@@ -56,19 +56,31 @@ export function SheetsGlance() {
   return <AppGlance slot={slot} title={`Selected ${selection.range}`} facts={selection.facts} />;
 }
 
-const NEW_WORKBOOK = 'mobius-sheets-new-workbook';
-/** Whether a sidebar is shown to ask for the name; with the sidebar hidden, the workbook is made as "Workbook". */
-let namers = 0;
+/** Asks for a workbook's new name; what is wrong with one is said under it. */
+function RenameWorkbook({ name, onRename, onClose }: { name: string; onRename: (next: string) => Promise<string | null>; onClose: () => void }) {
+  const [next, setNext] = useState(name);
+  const [problem, setProblem] = useState<string | null>(null);
+  const rename = async () => {
+    if (!next.trim()) return;
+    const wrong = next.trim() === name ? null : await onRename(next.trim());
+    if (wrong) setProblem(wrong); else onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Rename workbook"
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!next.trim()} onClick={() => void rename()}>Rename</Button></>}>
+      <form aria-label="Rename workbook" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
+        <TextField label="Name" value={next} onChange={(v) => { setNext(v); setProblem(null); }} maxLength={80} autoFocus onFocus={(e) => e.currentTarget.select()} />
+      </form>
+      {problem && <p className="field-error" role="alert">{problem.charAt(0).toUpperCase() + problem.slice(1)}.</p>}
+    </Dialog>
+  );
+}
 
 /** The workbooks, each with its sheets. */
 export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to the workbooks it holds, and a workbook's menu adds it or takes it out. */ space?: ListSpace | null; sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const [only, setOnly] = useOnlySpace();
   const [bookMenu, setBookMenu] = useState<{ x: number; y: number; name: string } | null>(null);
-  // Every New workbook asks for its name here, with "Workbook" chosen so typing replaces it.
-  const startNaming = () => { setName('Workbook'); setNaming(true); };
   // A workbook Mobius changed in its last turn opens when none is, once, so a visit after asking lands on it.
   const offered = useRef(false);
   useEffect(() => {
@@ -78,11 +90,6 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
     offered.current = true;
     sheets.openIfIdle(book.name, book.sheets[0] ?? 'Sheet 1');
   }, [changed, sheets.workbooks]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const go = () => startNaming(); namers++; window.addEventListener(NEW_WORKBOOK, go); return () => { namers--; window.removeEventListener(NEW_WORKBOOK, go); }; }, []);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (await sheets.createWorkbook(name.trim() || 'Workbook')) { setNaming(false); setName(''); }
-  };
   const here = sheets.data;
   // Search matches a workbook's name or the name of one of its sheets.
   const q = query.trim().toLowerCase();
@@ -92,13 +99,7 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
   return (
     // The shared sidebar's spacing and search, as every other app's list; the panel's own header names it Workbooks.
     <AppSidebar label="Sheets" className="sheets-side">
-      {naming && (
-        <form className="notes-name" onSubmit={(e) => void submit(e)}>
-          <input autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Workbook name" placeholder="Workbook name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
-          <button type="submit" className="btn primary">Create</button>
-        </form>
-      )}
-      <SideNew item="workbook" onNew={startNaming} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
+      <SideNew item="workbook" onNew={() => void sheets.createWorkbook('Workbook')} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
       <SidebarSearch label="Search sheets" value={query} onChange={setQuery} />
       {space && !q && !narrowed && <button type="button" className="side-space" title={`List only the workbooks that are in ${space.name}`} onClick={() => setOnly(true)}>Only {space.name}</button>}
       {space && narrowed && (
@@ -127,9 +128,18 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
         <FromMobius items={sheets.workbooks.filter((w) => changed?.has(w.name)).map((w) => ({ key: w.name, name: w.name, current: here?.workbook === w.name, onOpen: () => void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1') }))} />
       </nav>
       {sheets.justTrashed && createPortal(<UndoToast text={`Moved “${sheets.justTrashed.name}” to the Trash`} onUndo={() => void sheets.restoreWorkbook()} onDismiss={sheets.clearJustTrashed} />, document.body)}
+      {sheets.renamingWorkbook && <RenameWorkbook name={sheets.renamingWorkbook} onClose={() => sheets.setRenamingWorkbook(null)} onRename={async (next) => {
+        const was = sheets.renamingWorkbook!;
+        const done = await sheets.renameWorkbook(was, next);
+        if (typeof done === 'string') return done;
+        // The space it was in keeps it under its new name.
+        if (space?.holds(was) && done.name !== was) { space.remove(was); space.add(done.name, done.name); }
+        return null;
+      }} />}
       {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
           { label: 'Open', run: () => { const w = sheets.workbooks.find((b) => b.name === bookMenu.name); if (w) void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1'); } },
+          ...(sheets.canRename ? [{ label: 'Rename…', run: () => sheets.setRenamingWorkbook(bookMenu.name) }] : []),
           ...(space ? [space.holds(bookMenu.name) ? { label: `Remove from ${space.name}`, run: () => space.remove(bookMenu.name) } : { label: `Add to ${space.name}`, run: () => space.add(bookMenu.name, bookMenu.name) }] : []),
           ...(window.mobius.files?.trash ? [{ label: 'Move to Trash', danger: true, separated: true, run: () => void sheets.trashWorkbook(bookMenu.name) }] : []),
         ]} />
@@ -319,6 +329,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });
   const [focus, setFocus] = useState<Pos>({ r: 0, c: 0 });
   const [edit, setEdit] = useState<Edit | null>(null);
+  // Enter after Tabs goes to the next row's cell under the one the Tabs began in, as in Excel, so a table is typed row
+  // by row. It holds only while the Tabs follow one another: `at` is the cell the last one led to.
+  const tabs = useRef<{ from: number; at: Pos } | null>(null);
   // The reference a click while typing a formula put in, so a drag or another click replaces it.
   const [pick, setPick] = useState<{ start: number; end: number; from: Pos } | null>(null);
   const [fillTo, setFillTo] = useState<Pos | null>(null);
@@ -495,6 +508,12 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
   useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
+  // A workbook just made takes the keyboard, once the menu or button it was made from has let go of it.
+  useEffect(() => {
+    if (!data || sheets.justMade.current !== data.workbook) return undefined;
+    const t = window.setTimeout(() => { sheets.justMade.current = null; grid.current?.focus(); }, 60);
+    return () => window.clearTimeout(t);
+  }, [data?.workbook]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const go = goingTo.current;
     const g = go && go.sheet === data?.sheet ? parseRange(go.range) : null;
@@ -625,7 +644,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   if (!data) {
     return (
       <section className="sheet-page empty" aria-label="Sheet">
-        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => { if (namers > 0) window.dispatchEvent(new Event(NEW_WORKBOOK)); else void sheets.createWorkbook('Workbook'); } }}
+        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
           starts={SHEET_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.cells} />, run: () => void sheets.startWorkbook(s) }))} />
       </section>
     );
@@ -766,6 +785,17 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     setSuggest(0);
     if (focus.r !== anchor.r || focus.c !== anchor.c) setAnchor(focus);
   };
+  const tabbed = (from: Pos, to: Pos, back: boolean) => {
+    const was = tabs.current;
+    const on = was !== null && was.at.r === from.r && was.at.c === from.c;
+    tabs.current = to.r === from.r ? { from: Math.min(on ? was.from : from.c, back ? to.c : from.c), at: to } : null;
+    return to;
+  };
+  const enterFrom = (at: Pos) => {
+    const was = tabs.current;
+    tabs.current = null;
+    return was && was.at.r === at.r && was.at.c === at.c ? was.from : at.c;
+  };
   const commit = (then: Pos | null) => {
     if (!edit) return;
     const { at, text } = edit;
@@ -806,7 +836,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       if (e.key === 'Tab' || (e.key === 'Enter' && fnTyping && fnTyping.word.length > 0 && fnMatches.length > 0 && fnMatches[0]!.name !== fnTyping.word.toUpperCase())) { putFunction(fnMatches[suggest % fnMatches.length]!.name); e.preventDefault(); return; }
     }
     if (!edit) return;
-    if (e.key === 'Enter') { commit({ r: Math.max(0, edit.at.r + (e.shiftKey ? -1 : 1)), c: edit.at.c }); e.preventDefault(); } else if (e.key === 'Tab') { commit((protect && nextOpen(data.styles, edit.at, e.shiftKey)) || { r: edit.at.r, c: Math.max(0, edit.at.c + (e.shiftKey ? -1 : 1)) }); e.preventDefault(); } else if (e.key === 'Escape') { cancel(); e.preventDefault(); }
+    if (e.key === 'Enter') { commit({ r: Math.max(0, edit.at.r + (e.shiftKey ? -1 : 1)), c: e.shiftKey ? edit.at.c : enterFrom(edit.at) }); e.preventDefault(); } else if (e.key === 'Tab') { commit(tabbed(edit.at, (protect && nextOpen(data.styles, edit.at, e.shiftKey)) || { r: edit.at.r, c: Math.max(0, edit.at.c + (e.shiftKey ? -1 : 1)) }, e.shiftKey)); e.preventDefault(); } else if (e.key === 'Escape') { cancel(); e.preventDefault(); }
   };
   const caretOf = (el: HTMLInputElement) => el.selectionStart ?? el.value.length;
 
@@ -1038,7 +1068,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       // A merged block is one cell to the arrows: they go past its far edge.
       const byBlock = blockAt.has(`${focus.r}:${focus.c}`) || blockAt.has(`${focus.r + dr}:${focus.c + dc}`);
       go(mod ? jump(data.cells, focus.r, focus.c, dr, dc, Math.max(height, used.rows + 1), width - 1) : byBlock ? stepFrom(focus, dr, dc, blockAt) : { r: dr ? nextShownRow(focus.r, dr, hidden, height + 200) : focus.r, c: focus.c + dc });
-    } else if (k === 'Tab') { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select({ r: to.r, c: Math.max(0, to.c) }); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
+    } else if (k === 'Tab') { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select(tabbed(focus, { r: to.r, c: Math.max(0, to.c) }, e.shiftKey)); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
       // Typing over a cell starts a new value, as in any spreadsheet.
       startEdit(k);
     } else return;
@@ -1203,7 +1233,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     { label: 'Remove duplicates', run: back(removeDuplicates) },
   ];
   const wholeSheet: MenuEntry[] = [
-    { label: 'Header row', checked: headerOn, run: back(() => setHeaderRow(!headerOn)) },
+    ...(sheets.canRename ? [{ label: 'Rename workbook…', run: () => sheets.setRenamingWorkbook(data.workbook) }] : []),
+    { label: 'Header row', separated: sheets.canRename, checked: headerOn, run: back(() => setHeaderRow(!headerOn)) },
     { label: 'Freeze first column', checked: freeze, run: back(toggleFreeze) },
     { label: 'Protect sheet', checked: protect, disabled: !sheets.canView, run: back(toggleProtect) },
     { label: 'Names…', separated: true, disabled: !sheets.canName, run: () => setNamesOpen(true) },

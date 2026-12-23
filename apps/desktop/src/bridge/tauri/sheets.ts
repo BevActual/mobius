@@ -9,6 +9,7 @@ export function sheetsCalls(): SheetsBridge {
       set: (workbook, sheet, cells, version) => call('sheets', 'set', [workbook, sheet, cells, version], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       shift: (workbook, sheet, what, at, insert) => call('sheets', 'shift', [workbook, sheet, what, at, insert], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       createWorkbook: (name) => call('sheets', 'createWorkbook', [name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      renameWorkbook: (workbook, name) => call('sheets', 'renameWorkbook', [workbook, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       addSheet: (workbook, name) => call('sheets', 'addSheet', [workbook, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       renameSheet: (workbook, sheet, name) => call('sheets', 'renameSheet', [workbook, sheet, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       removeSheet: (workbook, sheet) => call('sheets', 'removeSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),

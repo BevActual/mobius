@@ -150,6 +150,43 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
   expect(fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
 });
 
+test('a table is typed with Tab and Enter in a new workbook straight away, and the workbook takes a name', async () => {
+  await start();
+  const books = shell().getByRole('navigation', { name: 'Workbooks' });
+  await shell().getByRole('button', { name: /^New workbook/ }).first().click();
+  await expect(books.getByRole('button', { name: /^Workbook/ })).toHaveAttribute('aria-current', 'page');
+  await expect(grid()).toBeFocused();
+  // No click first: the words go into A1, and Enter after Tabs starts the next row where the Tabs began.
+  await shell().keyboard.type('Costs');
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.type('June');
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.type('July');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('Rent');
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.type('900');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('Food');
+  await shell().keyboard.press('Enter');
+  const book = (name: string) => path.join(userData, 'workspace', 'sheets', name, 'Sheet 1.csv');
+  await expect.poll(() => fs.readFileSync(book('Workbook'), 'utf8')).toBe('Costs,June,July\nRent,900\nFood\n');
+  // Renamed from its menu in the list; a name another workbook has is refused, and says so.
+  await books.getByRole('button', { name: /^Workbook/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Rename workbook' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await shell().keyboard.type('Offsite budget');
+  await shell().keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('There is already a workbook with that name.');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Summer');
+  await dialog.getByRole('button', { name: 'Rename' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(books.getByRole('button', { name: /^Summer/ })).toHaveAttribute('aria-current', 'page');
+  await expect(cell('A2')).toHaveText('Rent');
+  expect(fs.existsSync(book('Workbook'))).toBe(false);
+});
+
 test('Discard takes out only what Mobius changed, and what was typed since stays', async () => {
   await start([
     callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { E1: 'Per person', E2: '9', E3: '8' } }),

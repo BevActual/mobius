@@ -198,13 +198,29 @@ export function useSheets(active = true) {
   /** How a sheet is shown, kept with its workbook (the sheet named, since the write may land after another opens). */
   const setView = useCallback((workbook: string, sheet: string, view: SheetView) => { void api?.view?.(workbook, sheet, view); }, [api]);
 
+  // A workbook just made: its grid takes the keyboard when it opens, so the next thing typed goes into A1.
+  const justMade = useRef<string | null>(null);
   const createWorkbook = useCallback(async (name: string) => {
     const made = await api?.createWorkbook(name);
     if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
     await refresh();
+    justMade.current = made.name;
     await open(made.name, made.sheet);
     return made.name;
   }, [api, refresh, open]);
+
+  // The workbook being given another name, asked in a dialog over the sheet.
+  const [renamingWorkbook, setRenamingWorkbook] = useState<string | null>(null);
+  /** Gives a workbook another name, after anything still being written to it; answers why not when it can't. */
+  const renameWorkbook = useCallback((name: string, next: string) => inTurn(async (): Promise<{ name: string } | string> => {
+    const done = await api?.renameWorkbook?.(name, next);
+    if (!done) return 'This workbook can’t be renamed here.';
+    if (isNotesFailure(done)) return done.message;
+    const d = live.current;
+    await refresh();
+    if (d?.workbook === name) await open(done.name, d.sheet);
+    return { name: done.name };
+  }), [api, inTurn, refresh, open]);
 
   /** A workbook made from one of the starts (starts.ts), with its numbers, look and chart, then opened. */
   const startWorkbook = useCallback(async (start: SheetStart) => {
@@ -219,6 +235,7 @@ export function useSheets(active = true) {
     await api.view?.(name, sheet, start.view);
     if (start.charts) await api.charts?.(name, sheet, [...start.charts]);
     await refresh();
+    justMade.current = name;
     await open(name, sheet);
     return name;
   }, [api, workbooks, refresh, open]);
@@ -320,7 +337,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;
