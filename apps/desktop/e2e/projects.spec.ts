@@ -152,7 +152,8 @@ test('the core counts a space’s rules in its threads only: Act goes ahead ther
   await setRule('Kestrel', 'Browser', 'act');
   await expect.poll(() => saved()[0]?.rules).toEqual({ browser: 'act', docs: 'act' });
   await newThread();
-  await expect(log().getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
+  // A space's front page is headed by its name.
+  await expect(log().getByRole('heading', { name: 'Kestrel', exact: true })).toBeVisible();
   // In the project, Act: the same change, and opening a page, go ahead without asking.
   await say('write the plan here');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Wrote it in the project.');
