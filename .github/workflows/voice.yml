@@ -184,6 +184,7 @@ jobs:
           fetch "voice-$version" "$packed"
           gunzip -c "$packed" > "${{ matrix.exe }}" && chmod +x "${{ matrix.exe }}"
           for f in nano-embeddings.f16 nano-language.onnx nano-before.onnx nano-step.onnx nano-after.onnx nano-weights.bin; do fetch voice-0.8.0 "$f"; done
+          fetch voice-0.8.2 nano-step-quick.onnx
           for f in nano-tokenizer.json nano-studio.nanovoice; do fetch voice-0.5.0 "$f"; done
           for f in encoder_model.ort decoder_model_merged.ort tokens.txt; do fetch voice-0.4.0 "moonshine-$f"; cp "moonshine-$f" "ears/$f"; done
           # What people had before Mobius's own voice: Kokoro and Whisper, which the program must go on working with.

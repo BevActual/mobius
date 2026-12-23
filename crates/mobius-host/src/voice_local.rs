@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
 /// Where the program is published. It can be newer than the models: a later voice release republishes the models
 /// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
-const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.8.1/";
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.8.2/";
 /// Where the models added in voice 0.4.0 (Moonshine and Supertonic) are published.
 const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// Where the files added in voice 0.5.0 (Chatterbox Nano and the Studio voice described for it) are published.
@@ -37,11 +37,11 @@ const RELEASE_0_8: &str = "https://github.com/BevActual/mobius/releases/download
 const RELEASE_0_8_2: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.8.2/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.8.1-x86_64-pc-windows-msvc.gz", "fcba417082af3ad30b1274c42260e9451dfc39af6489ac96108b7b1986b91d21"),
-    ("macos-aarch64", "mobius-voice-0.8.1-aarch64-apple-darwin.gz", "99792dd9a0b17288b396a84c516dd22bc189ee4b854a30112952321c9e89f9a8"),
+    ("windows-x86_64", "mobius-voice-0.8.2-x86_64-pc-windows-msvc.gz", "b79e8271fbd3aefb6fdbc776e29baa8a29f98399f353afd21473d67b0b37c775"),
+    ("macos-aarch64", "mobius-voice-0.8.2-aarch64-apple-darwin.gz", "c2cac6137d94563ab9e296ea0508e003e425f2732af690fb231ab6f0590b9a93"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.8.1";
+const PROGRAM: &str = "mobius-voice-0.8.2";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
