@@ -278,3 +278,62 @@ test('the icons of the open work are dragged into an order of your own, and the 
   const top = (await names.boundingBox())!.y, last = (await icons.last().boundingBox())!;
   expect(top).toBeGreaterThanOrEqual(last.y + last.height);
 });
+
+test('Settings opens under the same bar, and gives the app its own back', async () => {
+  await start();
+  await goToPlace(shell(), 'Settings');
+  const settings = shell().getByRole('region', { name: 'Settings' });
+  await expect(settings).toBeVisible();
+  // One row: Back and Forward in it, the page from the window's top, and nothing of Docs left in the bar.
+  await expect(shell().locator('.one-bar .strip-title')).toHaveText('Settings');
+  const steps = shell().locator('.one-bar').getByRole('group', { name: 'Settings', exact: true });
+  await expect(steps.getByRole('button', { name: 'Back' })).toBeDisabled();
+  await expect(shell().locator('.one-bar').getByRole('button', { name: 'Add' })).toBeHidden();
+  await expect(shell().locator('.one-file')).toHaveCount(0);
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByText('Voice', { exact: true }).click();
+  await expect(shell().locator('.one-bar .toolbar-sub')).toHaveText('Voice');
+  await steps.getByRole('button', { name: 'Back' }).click();
+  await expect(shell().locator('.one-bar .toolbar-sub')).toHaveText('General');
+  await shell().keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect(tools().getByRole('button', { name: 'Add' })).toBeVisible();
+});
+
+test('open apps keep to one row: the count at its end lists the rest', async () => {
+  await start();
+  const row = shell().getByRole('tablist', { name: 'Open work' });
+  for (const name of ['Notes', 'Tasks', 'Calendar', 'Mail', 'Files', 'Sheets', 'Contacts']) {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
+    await shell().keyboard.press('Enter');
+    await expect(row.getByRole('tab', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-selected', 'true');
+  }
+  const tops = await row.getByRole('tab').evaluateAll((all) => [...new Set(all.map((t) => Math.round(t.getBoundingClientRect().top)))]);
+  expect(tops).toHaveLength(1);
+  const more = shell().getByRole('button', { name: /^\d+ more open/ });
+  await expect(more).toBeVisible();
+  // An app that did not fit is opened from the list, and takes its place on the row.
+  await more.click();
+  const rest = shell().getByRole('menu', { name: 'Also open' });
+  const last = rest.getByRole('menuitemradio').last();
+  await last.click();
+  await expect(rest).toHaveCount(0);
+  await expect(row.getByRole('tab', { selected: true })).toHaveCount(1);
+  await expect(more).toBeVisible();
+});
+
+test('the tools are glass over the page, and solid for anyone who asks for more contrast', async () => {
+  await start();
+  const page = shell();
+  const undo = page.getByRole('group', { name: 'History' });
+  await expect(undo).toBeVisible();
+  const look = () => undo.evaluate((el) => { const s = getComputedStyle(el); return { blur: s.backdropFilter, see: s.backgroundColor }; });
+  const glass = await look();
+  expect(glass.blur).toContain('blur');
+  expect(glass.see).toMatch(/\/ 0\.\d+\)|, 0\.\d+\)/);
+  await page.emulateMedia({ contrast: 'more' });
+  const solid = await look();
+  expect(solid.blur).toBe('none');
+  expect(solid.see).not.toMatch(/\/ 0\.\d+\)|, 0\.\d+\)/);
+  await page.emulateMedia({ contrast: null });
+});

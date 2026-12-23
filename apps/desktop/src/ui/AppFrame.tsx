@@ -552,10 +552,12 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
               <div ref={setSlot} className="one-slot" />
             </div>
             <div className="one-end" data-tauri-drag-region>
-              {toolbar.working}
-              {toolbar.status}
-              <span ref={setModeSlot} className="bar-mode" />
-              {one.ask}
+              <div className="one-tray">
+                {toolbar.working}
+                {toolbar.status}
+                <span ref={setModeSlot} className="bar-mode" />
+                {one.ask}
+              </div>
               <WindowButtons />
             </div>
           </header>

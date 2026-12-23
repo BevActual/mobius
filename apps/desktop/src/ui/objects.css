@@ -124,8 +124,8 @@ button.ui-object-chip:focus-visible { outline: var(--focus-w) solid var(--ink); 
    meaning is two lines (name, then a grey line), with --sp-2 less a hairline inside. */
 .ui-popover {
   display: flex; flex-direction: column; gap: var(--sp-1); min-width: var(--menu-min-w); max-width: calc(var(--card-w) + var(--sp-8));
-  padding: var(--sp-2); border-radius: var(--radius-panel); background: var(--raised); color: var(--ink);
-  box-shadow: var(--glass-edge, inset 0 0 0 var(--hairline-w) var(--line)), var(--shadow-menu); outline: 0; font-size: var(--fs-md);
+  padding: var(--sp-2); border-radius: var(--radius-float); background: var(--raised); color: var(--ink);
+  box-shadow: var(--shadow-menu); outline: 0; font-size: var(--fs-md);
 }
 .ui-popover-title { padding: var(--sp-1) var(--sp-2) var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .ui-choices { background: var(--raised); }

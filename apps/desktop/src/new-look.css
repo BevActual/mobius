@@ -1,6 +1,6 @@
 /* The one-row bar and the look that comes with it (docs/design/guide.md, The top bar and Light and depth). Only where
-   App.tsx turns it on (`data-one` on the window): the left panel runs to the window's edge in a light tint of the app's
-   color, the page beside it runs the full height, and the bar's icons lie on both, one even row. */
+   App.tsx turns it on (`data-one` on the window): the left panel runs to the window's edge in the same calm grey in every
+   app, with the app's color only in its icon and in what is picked; the page beside it runs the full height, and the bar's icons lie on both, one even row. */
 .app[data-one] {
   --bar-h: 56px;
   --one-tint: var(--app-tile, var(--accent));
@@ -8,24 +8,29 @@
   /* What is picked: a tint of the app's color, its words in a deeper one. */
   --pick: color-mix(in srgb, var(--one-tint) 15%, transparent);
   --tint-ink: color-mix(in srgb, var(--one-tint) 72%, var(--ink));
-  --side-icon: var(--one-tint);
-  --side: color-mix(in srgb, var(--one-tint) 11%, color-mix(in srgb, var(--raised) 50%, var(--frame)));
-  --side-top: 17%;
+  --side-icon: color-mix(in srgb, var(--ink) 62%, transparent);
+  --side: var(--frame);
   --one-line: color-mix(in srgb, var(--ink) 9%, transparent);
   --page: var(--raised);
+  /* Glass, for what stands over the work and never for the work itself: see-through enough to carry its color, blurred
+     enough to read on, with light along its top edge. */
+  --glass: color-mix(in srgb, var(--raised) 58%, transparent);
+  --glass-blur: blur(16px) saturate(1.9);
+  --lit-edge: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55), 0 0 0 0.5px rgba(20, 24, 40, 0.13), 0 1px 2px rgba(20, 24, 40, 0.06), 0 6px 18px -6px rgba(20, 24, 40, 0.2);
   grid-template-rows: var(--bar-h) minmax(0, 1fr);
 }
 .app[data-one][data-app="agent"] { --one-tint: #5b6cf0; }
+:root[data-theme="mid"] .app[data-one] { --lit-edge: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 0.5px rgba(255, 255, 255, 0.4), 0 0 0 0.5px rgba(20, 24, 40, 0.2), 0 6px 18px -6px rgba(20, 24, 40, 0.28); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="mid"]) .app[data-one] {
-    --side: color-mix(in srgb, var(--one-tint) 11%, #17181b);
-    --side-top: 20%;
+    --side: #121214;
+    --glass: color-mix(in srgb, #4a4a52 46%, transparent);
+    --lit-edge: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 6px 18px -6px rgba(0, 0, 0, 0.6);
     --pick: color-mix(in srgb, var(--one-tint) 32%, transparent);
     --tint-ink: color-mix(in srgb, var(--one-tint) 45%, #fff);
-    --side-icon: color-mix(in srgb, var(--one-tint) 65%, #fff);
   }
 }
-:root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: linear-gradient(180deg, color-mix(in srgb, var(--one-tint) var(--side-top), var(--side)), var(--side) 46%); }
+:root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: var(--side); }
 
 /* ---- The row */
 .one-bar { grid-area: 1 / 1 / 2 / -1; position: relative; z-index: 6; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); -webkit-app-region: drag; }
@@ -52,12 +57,14 @@
 /* The shell's own bar, with no tools, gives way to the app's. */
 .one-slot:has(.one-tools:not([data-bare])) .one-tools[data-bare] { display: none; }
 .one-group { position: relative; display: flex; align-items: center; }
-.one-group + .one-group { margin-left: 6px; padding-left: 6px; }
-.one-group + .one-group:not(.one-over)::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+/* .glass-over is for an app's own controls that stand over a picture, a film or a scene. */
+:is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+:is(.one-group, .one-modes) + :is(.one-group, .one-modes), .one-history + .one-slot { margin-left: 8px; }
+.one-tray { display: flex; align-items: center; }
 .one-item { display: flex; }
 .one-tools:not([data-measuring]) [data-gone] { display: none; }
 .one-tools[data-measuring] .one-over { display: none; }
-.one-tool, .one-history .strip-btn { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 1px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.one-tool, .one-history .strip-btn { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .one-tool svg:not(.mobius-mark), .one-history .strip-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .one-tool .mobius-mark { width: 20px; height: 20px; color: inherit; }
 .one-tool .one-dots { fill: currentColor; stroke: none; }
@@ -65,7 +72,7 @@
 .one-tool:active:not(:disabled) { transform: scale(0.94); }
 .one-tool:is([aria-pressed="true"], [data-popup-open]) { background: var(--pick); color: var(--tint-ink); }
 :is(.one-tool, .one-history .strip-btn):disabled { opacity: 0.35; }
-:is(.one-tool, .one-pill, .one-modes button, .one-mode-now, .work-tile):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+:is(.one-tool, .one-pill, .one-modes button, .one-mode-now, .work-tile, .work-more):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 /* How many wait on a tool (Comments, a call). */
 .one-badge, .work-tile-count { position: absolute; box-sizing: border-box; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; font-weight: var(--fw-semibold); line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
 .one-badge { top: 1px; left: calc(50% + 3px); background: var(--ink); color: var(--bg); }
@@ -76,15 +83,15 @@
 .one-note { padding: 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
 
 /* Ways of working to switch between, in studio apps: words, because they are places rather than tools. */
-.one-modes { display: inline-flex; gap: 2px; margin: 0 var(--sp-3) 0 var(--sp-1); padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.one-modes button, .one-mode-now { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
+.one-modes { display: inline-flex; gap: 2px; padding: 4px; }
+.one-modes button, .one-mode-now { height: 30px; padding: 0 13px; border: 0; border-radius: 15px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
 .one-modes button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .one-modes button[aria-checked="true"] { background: var(--raised); font-weight: var(--fw-semibold); box-shadow: 0 0 0 0.5px var(--one-line), 0 2px 6px -2px rgba(20, 24, 40, 0.3); }
 .one-mode-now { display: inline-flex; align-items: center; gap: 6px; margin: 0 var(--sp-1); background: color-mix(in srgb, var(--ink) 7%, transparent); font-weight: var(--fw-semibold); }
 .one-mode-now .one-down { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* The end: Comments, Ask, Share, then the window's buttons, on the same line and in the same style as the tools. */
-.one-end > .bar-mode { display: contents; }
+.one-tray > .bar-mode { display: contents; }
 .one-own { order: 3; display: contents; }
 .one-own > * { order: 3; }
 .one-own[data-last] > * { order: 5; }
@@ -126,7 +133,8 @@
 .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector) { position: relative; }
 .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector)::before {
   content: ""; position: absolute; z-index: 4; inset: 0 0 auto; height: var(--bar-h); box-sizing: border-box; pointer-events: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); background: color-mix(in srgb, var(--page) 86%, transparent); backdrop-filter: blur(24px) saturate(1.5);
+  /* What scrolls up under the bar fades away beneath the glass, with no line across the page. */
+  height: calc(var(--bar-h) + 14px); background: linear-gradient(color-mix(in srgb, var(--page) 94%, transparent) 30%, color-mix(in srgb, var(--page) 60%, transparent) 70%, transparent);
 }
 .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector) { padding-top: var(--bar-h); }
 
@@ -137,10 +145,10 @@
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"] > .ui-panel, :root:not([data-panels="flat"]) .app[data-one] .work-side { border: 0; background: transparent; box-shadow: none; }
 .app[data-one] .ui-dock[data-dock="left"] > .work-side-slot ~ .ui-panel::before { display: none; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .files-row, .side-new-row) { border-radius: 9px; }
-.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place, .db-table)[aria-current] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
+.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place, .db-table)[aria-current] { background: var(--pick); color: var(--ink); font-weight: var(--fw-semibold); }
 .app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row, .side-row, .files-place) svg:not(.mobius-mark) { color: var(--side-icon); }
 .app[data-one] .ui-dock[data-dock="left"] .side-search { border-radius: 10px; background-color: color-mix(in srgb, var(--raised) 65%, transparent); }
-.work-tiles-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 6px 6px; }
+.work-tiles-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 4px 10px; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--one-line); }
 .work-tiles-list { display: contents; }
 .work-tile { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--ink); cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .work-tile > svg { width: 24px; height: 24px; box-sizing: border-box; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
@@ -149,10 +157,14 @@
 .work-tile[data-dragging] { z-index: 1; opacity: 0.75; transform: scale(1.08); }
 .work-tile[aria-selected="true"] { background: var(--raised); box-shadow: 0 0 0 0.5px var(--one-line), 0 3px 10px -3px rgba(20, 24, 40, 0.35); }
 .work-tile-count { top: -3px; right: -3px; background: var(--ink); color: var(--bg); }
-.work-tile-add { color: var(--muted); }
+.work-tile-add { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
+.work-tiles .work-head { padding-right: 2px; }
+.work-head-name { flex: 1 1 auto; padding: 0 8px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: 30px; }
+.work-more { position: relative; flex: none; min-width: 30px; height: 24px; margin-left: 2px; padding: 0 6px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: color-mix(in srgb, var(--ink) 78%, transparent); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; cursor: default; }
+.work-more:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .work-tile-add > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.work-tile[data-mark]::after { content: ""; position: absolute; left: calc(50% - 3px); bottom: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--side); }
-@media (prefers-reduced-motion: no-preference) { .work-tile[data-mark="working"]::after { animation: work-tile-busy var(--dur-loop) linear infinite; } }
+:is(.work-tile, .work-more)[data-mark]::after { content: ""; position: absolute; left: calc(50% - 3px); bottom: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--side); }
+@media (prefers-reduced-motion: no-preference) { :is(.work-tile, .work-more)[data-mark="working"]::after { animation: work-tile-busy var(--dur-loop) linear infinite; } }
 @keyframes work-tile-busy { 50% { opacity: 0.35; } }
 /* What an app has open, by name, under its icon. */
 .work-names { position: fixed; z-index: 70; box-sizing: border-box; width: 284px; margin-left: 6px; max-height: calc(100vh - 140px); overflow-y: auto; padding: 5px; border-radius: 14px; box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 22px 50px -14px rgba(20, 24, 40, 0.45); transform-origin: 20px 0; }
@@ -222,9 +234,24 @@
 @media (max-width: 720px) { .one-start { max-width: 150px; } .one-history [aria-label="Redo"] { display: none; } }
 @media (prefers-contrast: more) {
   .app[data-one], :root:not([data-panels="flat"]) .app[data-one] { --one-line: var(--ink); background: var(--frame); }
-  .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { background: var(--page); backdrop-filter: none; }
+  .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { height: var(--bar-h); background: var(--page); }
   .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
 }
 @media (forced-colors: active) { .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"], .one-modes button[aria-checked="true"] { outline: 2px solid Highlight; } }
-@media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { background: var(--page); backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { height: var(--bar-h); background: var(--page); } }
+/* Solid again for anyone who asks for less see-through or more contrast, and where the web view cannot blur. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-blur: none; } }
+@media (prefers-contrast: more) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --lit-edge: inset 0 0 0 1px var(--ink); } }
+@media (forced-colors: active) { :is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { border: 1px solid CanvasText; } }
+@supports not (backdrop-filter: blur(1px)) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); } }
 @media print { .one-bar { display: none; } }
+
+/* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and
+   Forward in the bar, and what the app underneath had in the bar or beside its work waits until Settings closes. */
+.app[data-one][data-settings] { --one-tint: #6b7280; }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--side); }
+.app[data-one][data-settings] .settings-frame .settings-page { background: var(--page); }
+.app[data-one][data-settings] .settings-frame .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }
+.app[data-one][data-settings] .settings-frame .ui-panels-content::before { display: none; }
+.app[data-one][data-settings] .one-own, .app[data-one][data-settings] .dock.inspector { display: none; }
+.app[data-one][data-settings] .one-start .go-button .launcher-icon svg[data-place="settings"] { background: var(--one-tint) !important; color: #fff !important; }

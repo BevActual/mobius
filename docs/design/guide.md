@@ -134,6 +134,13 @@ People move between pieces of work, not between apps, so what is open is one lis
 - **A space** is a named set of things with its own tabs, chats and rules for Mobius. "Everything" shows all of it. A
   space never hides work: search looks everywhere and says which space a result is in.
 
+## The suite
+
+Wherever apps are listed they are in three families, in this order: **Every day** (Mail, Calendar, Messages, Contacts,
+Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides, Database, Board, Money) and **Studio**
+(Photo, Canvas, Design, Video, Music, Scene, CAD, Code). The smaller apps stand in the family of the app they are to
+become part of. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
+
 ## Layout by the kind of work
 
 The frame is the same in every app. Inside it, the layout comes from the work ([layout families](layout-families.md)).
@@ -156,6 +163,10 @@ good"). **Home, Docs, Mail, Files, Messages and the Browser with its Reader have
 the rules here replace "two rows" and "Toolbars and tabs". Every other app is still on tabs, and split view shows two rows
 whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); add it to
 the list above in the same change.
+
+Settings has the same bar over every app that has it (over an app still on tabs, or in split view, it keeps the two rows).
+It is neutral grey, as it belongs to no app: Back and Forward stand in the bar, its sections at the left, and the tools,
+comments and panels of the app underneath wait until it closes.
 
 ### Where each thing goes
 
@@ -204,12 +215,14 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 ### The left panel
 
-- **It runs to the window's edge**, softly tinted in the app's color, with the app's list on it. No box around it.
-- **Open work is one row of app icons** at its top: one icon for each app, with a count when more than one thing is open
-  there. Resting on one names what is open; pressing it goes there. A dot marks work of Mobius's that waits for you. An icon is dragged to its place, or
-  moved with Alt and the arrows; the names open below the last row of icons, never over one.
-- **The app's list stays under it**, also with something open. Its icons are in the app's color, and what is picked is
-  in the app's color too, here and in the lists beside it.
+- **It runs to the window's edge**, in the same calm grey in every app, with the app's list on it. No box around
+  it. The app's color is in its icon and in what is picked, nowhere else, so going from one app to another changes the
+  work and not the window.
+- **Open work is one row of app icons** at its top, and never a second row: +3 at its end lists the rest by name, and the
+  app showing is always among the icons. Each app has one icon, with a count when more than one thing is open there. Resting on one names what is open; pressing it goes there. A dot marks work of Mobius's that waits for you. An icon is dragged to its place, or
+  moved with Alt and the arrows; the names open below the icons, never over one. New tab is on the space's row above.
+- **The app's list stays under it**, also with something open. Its icons are grey, and what is picked
+  stands on a tint of the app's color with its words in ink, so they read in every theme.
 - **In the Browser that list is its pages by name**: New tab, search, Pinned, Today, Read later, feeds in Reader, and
   Library (Bookmarks, History). The icons above count the pages; they don't name them a second time.
 
@@ -236,7 +249,17 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 ### Light and depth
 
-- **The page is solid.** What floats (menus, the Ask box, the tools beside chosen words) is a touch see-through.
+- **The work is solid; what lies over it is glass.** Glass is for controls and for what opens over the page: the bar's
+  tools, menus, pop-ups, the Ask box, the tools beside chosen words. Never for a page, a list, a table, a card or a docked
+  panel, and never glass on glass.
+- **The bar has no band and no line.** Its tools float in a few rounded groups, and what scrolls up under them fades away.
+- **One recipe** (`--glass`, `--glass-blur` and `--lit-edge` in `new-look.css`; `--float-bg` and `--float-blur` for
+  menus): see-through enough to carry the color beneath, blurred enough to read on, lit along its top edge. An app's own
+  controls that stand over a picture, a film or a scene wear `.glass-over`.
+- **Rounder than what is docked.** Groups in the bar are capsules; menus and pop-ups have `--radius-float`, and their rows
+  sit inside that corner evenly.
+- **It turns solid** for anyone who asks for less transparency or more contrast. A web page is drawn by the system over
+  the window, so nothing over it can be glass, and in the Browser the page starts under the bar.
 - **Color is for finding things**: the left panel's tint, icons, folders, faces, what is picked. Never behind text you
   read for long. Text on a tint keeps 4.5:1.
 - **Say a thing once.** A name in the bar isn't also a heading in the panel, and a button isn't in two places on screen.
@@ -320,8 +343,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
   highlight. **Light:** a light gray frame and white panels, the same structure.
 - **Themes:** Light, Mid gray, Dark and Cool dark, from the same token names; Follow the system is on by default. A
   theme may only change token values; it never adds tokens.
-- No glass, no blur, no gradients in the frame. What floats over it (menus, pop-ups, the launcher, sheets) is a touch
-  see-through with the page softly blurred behind it, so it reads as above the work (Andrew, polish pilot #1153). Each app's icon is white on
+- The frame, the left panel and docked panels are solid; what lies over the work is glass (Light and depth, above). Each app's icon is white on
   its own flat color (`app-tiles.css`) where apps are chosen or listed: the command window, the app button and the
   open tabs. Inside an app, icons stay outlines. Home keeps the uncolored Mobius mark.
 
@@ -570,9 +592,9 @@ shortcuts and system dialogs. Much of theirs was here already. What we took:
 - **Motion:** things done all day don't animate beyond their hover, and no one waits for motion to finish.
 - **Layout:** the most important thing is at the top left. Nothing essential sits only along the window's bottom edge.
 - **Toolbars:** icons without words, at most three groups, ordinary actions first; every tool also reachable another way.
-- **Sidebars:** to the window's edge, their icons in the app's color, and hidden with one button.
+- **Sidebars:** to the window's edge, grey with grey icons, and hidden with one button.
 
-Where we differ on purpose: solid surfaces instead of Liquid Glass; no accent color; the command window, File and the
+Where we differ on purpose: panels at the side are solid, not glass; no accent color; the command window, File and the
 tabs instead of a full menu bar on Windows; and more than three groups in a tool row where the app is a professional
 tool. The first three are Andrew's choices, so changing them is his call.
 
@@ -599,7 +621,11 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
+| 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |
+| 22 Dec 2026 | Apps are in three families: Every day, Work, Studio | Browse and find, Write and plan, Create | Named for when they are used, so each has one obvious place |
+| 22 Dec 2026 | Settings opens under the same one-row bar as the app it is opened from | Two rows of its own, whatever the app had | Opening Settings changed the whole frame of the window |
 | 22 Dec 2026 | The new look's left panel runs to the edge; open work is a row of app icons | A box on the frame; a list of names over the app's list | Two lists squeezed each other |
 | 22 Dec 2026 | Home, Docs, Mail, Files and Messages have one row and an Ask box; Docs has comments beside their words | Two rows, the side panel, a list of comments | Fewer things on screen, and each one where it is needed |
 | 22 Dec 2026 | The chosen tool is ink on gray in every app | Inverted black in Design, a gray circle in Canvas | One look for "chosen" |

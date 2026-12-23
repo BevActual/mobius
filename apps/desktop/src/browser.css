@@ -377,18 +377,18 @@
 .one-slot:has(.browser-chrome) { flex: 1 1 auto; min-width: 0; }
 .one-slot:has(.browser-chrome) .one-tools { display: none; }
 .app[data-one] .browser-chrome { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-1); }
-.app[data-one] .browser-chrome > .cap-group { gap: 2px; padding: 0; border: 0; background: none; box-shadow: none; }
+.app[data-one] .browser-chrome > .cap-group { box-sizing: border-box; height: 38px; gap: 0; padding: 1px; border: 0; border-radius: 19px; background: var(--glass); box-shadow: var(--lit-edge); }
 
 .app[data-one] .browser-side .space-search > [aria-hidden="true"]:last-child:not(svg) { display: none; }
-.app[data-one] .browser-chrome > .cap-group > .strip-btn { width: 36px; height: 36px; border-radius: 10px; }
+.app[data-one] .browser-chrome > .cap-group > .strip-btn { width: 38px; height: 36px; border-radius: 18px; }
 .app[data-one] .browser-chrome .address { flex: 1 1 560px; max-width: 560px; margin: 0 auto; }
-.app[data-one] .browser-chrome .address input { height: 34px; border-radius: 10px; }
-.app[data-one] .browser-chrome .address:not([data-editing]) input { background: color-mix(in srgb, var(--ink) 6%, transparent); border-color: transparent; }
+.app[data-one] .browser-chrome .address input { height: 38px; border-radius: 19px; }
+.app[data-one] .browser-chrome .address:not([data-editing]) input { background: var(--glass); border-color: transparent; box-shadow: var(--lit-edge); }
 .app[data-one] .browser-chrome .address-reader { position: absolute; right: calc(var(--control-h) + 2px); top: 50%; transform: translateY(-50%); width: var(--control-h); height: var(--control-h); background: none; color: var(--muted); }
 .app[data-one] .browser-chrome .address-reader:is(:hover, [aria-pressed="true"]) { color: var(--ink); }
 .app[data-one] .browser-chrome .address:has(.address-reader) .address-zoom { right: calc(var(--control-h) * 2 + 4px); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] { background: var(--pick); }
-.app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] .tab-main { color: var(--tint-ink); }
+.app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] .tab-main { color: var(--ink); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab { border-radius: 9px; }
 /* Find takes the address's place while it is open: a page is drawn by the system under the bar, so nothing can hang over it. */
 .app[data-one] .browser-chrome:has(> .findbar) .address { display: none; }
@@ -396,7 +396,7 @@
 .one-slot:has(.browser-chrome) { container-type: inline-size; }
 .app[data-one] .browser-chrome > .cap-group > .strip-btn + .strip-btn::before { content: none; }
 /* Reader's own tools, after the address: icons like the rest of the bar. */
-.one-slot:has(.browser-chrome) .strip-btn { height: 36px; min-width: 36px; border-radius: 10px; }
+.one-slot:has(.browser-chrome) .strip-btn { height: 36px; min-width: 36px; border-radius: 18px; }
 /* A web page is drawn by the system over everything here, so in the Browser and its Reader the page starts under the bar
    (other apps run up under it). One tint for both: Reader is a way of reading in the Browser. */
 .app[data-one]:is([data-app="browser"], [data-app="reader"]) .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }

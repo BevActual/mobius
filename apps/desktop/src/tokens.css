@@ -48,6 +48,8 @@
   --radius-control: 6px;
   --radius-group: 6px;
   --radius-panel: 8px;
+  /* What floats is rounder than what is docked, so it reads as a piece lying on top. */
+  --radius-float: 13px;
   /* Things that float (the launcher, dialogs, the hub) are rounder than what is docked. */
   --radius-sheet: 12px;
   --radius-pill: 999px;
@@ -173,12 +175,12 @@
   /* Shadows only on things that float (menus, popovers, dialogs, popped-out panels). Docked surfaces use hairlines. */
   --shadow-1: none;
   /* Layered: a crisp edge, a short contact shadow, and a wide soft one, so a menu sits just above the page. */
-  --shadow-2: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06), 0 16px 32px -8px rgba(0, 0, 0, 0.10);
+  --shadow-2: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06), 0 16px 32px -8px rgba(0, 0, 0, 0.10);
   --shadow-3: 0 0 0 1px var(--line), 0 2px 4px rgba(0, 0, 0, 0.04), 0 12px 24px rgba(0, 0, 0, 0.08), 0 32px 64px -12px rgba(0, 0, 0, 0.18);
   --shadow-menu: var(--shadow-2);
   /* What floats is a touch see-through, with the page softly blurred behind it (where the web view can blur). */
-  --float-bg: color-mix(in srgb, var(--raised) 84%, transparent);
-  --float-blur: blur(18px) saturate(1.6);
+  --float-bg: color-mix(in srgb, var(--raised) 76%, transparent);
+  --float-blur: blur(26px) saturate(1.9);
   --z-menu: 950;
   /* Tooltips sit over everything, the launcher (1000) included: they never take the pointer. */
   --z-tooltip: 2000;
@@ -356,9 +358,9 @@
     --success-wash: #1c3324;
     --warning: #f2b45a;
     --warning-wash: #3a2c12;
-    --shadow-2: 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 12px rgba(0, 0, 0, 0.35), 0 16px 40px -8px rgba(0, 0, 0, 0.55);
+    --shadow-2: 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 12px rgba(0, 0, 0, 0.35), 0 16px 40px -8px rgba(0, 0, 0, 0.55);
     --shadow-3: 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 24px rgba(0, 0, 0, 0.4), 0 40px 80px -12px rgba(0, 0, 0, 0.7);
-    --float-bg: color-mix(in srgb, var(--raised) 78%, transparent);
+    --float-bg: color-mix(in srgb, var(--raised) 72%, transparent);
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23a09f99' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 }
