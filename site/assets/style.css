@@ -127,6 +127,32 @@ mark.go{box-shadow:0 0 0 3px color-mix(in srgb,#7480ff 20%,transparent);backgrou
 .reel img{position:absolute;width:calc(var(--z)*100%);max-width:none;left:calc(var(--x)*(1 - var(--z))*100%);bottom:0}
 .reel .at-free{--z:1.35;--x:.85}.reel .at-name{--z:1.35;--x:.05;bottom:-6%}.reel .at-receipt{--z:1.35;--x:1}.reel .at-time{--z:1.2;--x:.9}
 
+/* Mobius Live: a conversation, played over real pictures of the app. site.js plays it; without it, the last step shows. */
+.talk{background:var(--soft);padding:clamp(100px,12vw,180px) var(--pad);display:grid;justify-items:center;gap:22px;text-align:center}
+.talk h2{font-size:clamp(52px,8.5vw,124px)}.talk .sub{max-width:29em;text-wrap:balance}
+.talk-scene{position:relative;width:100%;max-width:1180px;margin-top:clamp(28px,4.5vw,64px)}
+.talk-view{position:relative;overflow:hidden;aspect-ratio:1280/900;background:var(--card)}
+.talk-view picture{position:absolute;inset:0;opacity:0;transition:opacity .35s}.talk-view img{width:100%}
+.talk-scene:not([data-week]) picture:nth-child(3),.talk-scene[data-week="1"] picture:nth-child(1),.talk-scene[data-week="2"] picture:nth-child(2),.talk-scene[data-week="3"] picture:nth-child(3){opacity:1}
+.talk-again{position:absolute;top:calc(100% + 18px);left:50%;translate:-50%;padding:6px 14px;border:0;background:none;color:var(--muted);font-size:15px;font-weight:500;cursor:pointer}.talk-again:hover{color:var(--ink)}
+.talk-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,4vw,56px);width:100%;max-width:1112px;margin-top:clamp(64px,7vw,100px);list-style:none;text-align:left}
+.talk-facts p{margin-top:8px;color:var(--muted);text-wrap:pretty}
+
+/* The Live bar's look, all of it, as LiveBar.tsx draws it. When the app's bar changes, change this block (and the bar in index.html). */
+.live-bar{--fill:color-mix(in srgb,var(--ink) 9%,var(--card));position:absolute;left:50%;bottom:20px;translate:-50%;width:max-content;max-width:min(600px,calc(100% - 24px));padding:8px 10px;border-radius:27px;background:var(--card);box-shadow:0 0 0 1px var(--edge),0 18px 50px -12px rgba(20,20,40,.4);font-size:15px;line-height:1.3;text-align:left}
+.live-row{display:flex;align-items:center;gap:10px}
+.live-mark{display:grid;place-items:center;width:36px;height:36px;font-size:27px;flex:none}.live-mark .mark{scale:calc(1 + var(--voice,0)*.22);transition:scale .12s}
+.live-says{flex:1;font-weight:600}.live-says[data-words]{font-weight:400}.live-says i{margin-left:4px;font-style:normal;font-weight:400;font-size:13px;color:var(--muted);white-space:nowrap}
+.live-tools{display:flex;gap:6px;margin-left:6px}.live-tools b{display:grid;place-items:center;width:34px;height:34px;border-radius:17px;background:var(--fill);font-size:14px;font-weight:500}
+.live-tools .live-take{width:auto;padding:0 14px;white-space:nowrap}.live-bar:not(.working) :is(.live-take,.live-stop){display:none}
+.live-tools svg{width:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.live-stop svg{fill:currentColor;stroke:none}
+.live-ask{padding:12px 10px 8px;display:grid;gap:3px}.live-what{font-size:17px;font-weight:600}.live-note{font-size:13px;color:var(--muted)}
+.live-letter{margin-top:9px;padding:10px 12px;border-radius:14px;background:var(--fill);font-size:14px;line-height:1.4}
+.live-answers{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}.live-answers button{height:38px;border:0;border-radius:14px;background:var(--fill);font-size:14px;font-weight:500;cursor:pointer}.live-answers .ink{background:var(--ink);color:var(--card)}
+.talk-scene[data-at=ask] .live-bar{width:min(420px,calc(100% - 24px));border-radius:24px}
+.talk-scene[data-at=ask] .live-row,.talk-scene:not([data-at=ask]) .live-ask{display:none}
+.live-bar[data-new]{animation:live-in .35s var(--ease)}@keyframes live-in{from{opacity:.2;scale:.97}}
+
 /* Apps: pick one from the dock. */
 .apps{padding:clamp(60px,8vw,120px) var(--pad) clamp(90px,12vw,170px);text-align:center;max-width:1368px;margin:auto}
 .app-view{position:relative;margin-top:clamp(36px,5vw,72px);aspect-ratio:16/10}
@@ -204,7 +230,10 @@ mark.go{box-shadow:0 0 0 3px color-mix(in srgb,#7480ff 20%,transparent);backgrou
   .hero-window .window{aspect-ratio:4/4.6;object-fit:cover;object-position:66% 0}
   .studio .wide .window{aspect-ratio:1/1;object-fit:cover;object-position:88% 0}.care-done{line-height:1.25;padding:9px 0}
   .arrows{display:none}
+  /* On a phone: only Wednesday to Friday afternoon, large enough to read, with the bar below it. */
+  .talk-view{aspect-ratio:1/1}.talk-view img{position:absolute;width:300%;max-width:none;right:-31%;bottom:0}
+  .talk-facts{grid-template-columns:1fr;gap:34px}
   .pair{grid-template-columns:1fr}
 }
-@media (max-width:640px){.try-bar{padding-left:11px}.try-bar button{padding:0 11px}.try-say{margin-right:0}.yours dl>div{grid-template-columns:1fr}.foot span{width:100%}}
+@media (max-width:640px){.talk-scene{padding-bottom:var(--bar,212px)}.live-bar{bottom:auto;top:calc(100vw - 2*var(--pad) - 26px)}.talk-again{top:calc(100vw - 2*var(--pad) + 56px)}.live-mute{display:none!important}.live-bar{max-width:100%}.talk-scene[data-at=ask] .live-bar{width:calc(100% - 12px)}.try-bar{padding-left:11px}.try-bar button{padding:0 11px}.try-say{margin-right:0}.yours dl>div{grid-template-columns:1fr}.foot span{width:100%}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{animation:none!important;transition:none!important}[data-rise]{opacity:1;translate:none}}

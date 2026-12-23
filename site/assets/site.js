@@ -93,7 +93,59 @@ if (sky.length) {
     setMagic();
     if (!live) { tell(0); once.observe($('.email')); }
     const rise = new IntersectionObserver((seen) => seen.forEach((s) => { if (s.isIntersecting) { s.target.dataset.rise = 'in'; rise.unobserve(s.target); } }), { rootMargin: '0px 0px -12% 0px' });
-    $$('.moments-top, .reel, .apps > h2, .app-view, .studio > *, .decide > *, .yours h2, .yours dl > div, .last > *').forEach((e) => { if (e.getBoundingClientRect().top > innerHeight) { e.dataset.rise = ''; rise.observe(e); } });
+    $$('.moments-top, .reel, .apps > h2, .app-view, .talk > *, .studio > *, .decide > *, .yours h2, .yours dl > div, .last > *').forEach((e) => { if (e.getBoundingClientRect().top > innerHeight) { e.dataset.rise = ''; rise.observe(e); } });
+  }
+}
+
+/* Mobius Live: what you say, what it does, and a change of mind. Then it waits for you, as the real one does. */
+const scene = $('.talk-scene');
+if (scene) {
+  const bar = $('.live-bar'), says = $('.live-says'), words = $('span', says), count = $('i', says), again = $('.talk-again');
+  let playing = 0;
+  const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const say = (at, text, { step = '', quote = false, working = false } = {}) => {
+    scene.dataset.at = at;
+    words.textContent = quote ? `“${text}”` : text;
+    count.textContent = step;
+    says.toggleAttribute('data-words', at === 'said');
+    bar.classList.toggle('working', working);
+    bar.removeAttribute('data-new'); void bar.offsetWidth; bar.dataset.new = '';
+  };
+  /** You are talking: the mark moves with your voice. */
+  const hear = async (ms) => {
+    say('hear', 'Hearing you');
+    for (let t = 0; t < ms; t += 110) { bar.style.setProperty('--voice', calm ? 0 : Math.random().toFixed(2)); await wait(110); }
+    bar.style.setProperty('--voice', 0);
+  };
+  const play = async (steps) => {
+    const mine = ++playing;
+    for (const step of steps) { if (mine !== playing) return; await step(); }
+  };
+  const week = (n) => () => { scene.dataset.week = n; };
+  const changing = () => say('work', 'Changing an event', { step: '1 of 2', working: true });
+  const start = () => {
+    again.hidden = true;
+    return play([
+      week(1), () => say('listen', 'Listening'), () => wait(900),
+      () => hear(1700), () => say('said', 'Move the design review to Friday at two and tell Priya', { quote: true }), () => wait(2700),
+      changing, () => wait(1300), week(2), () => wait(1300),
+      () => hear(1000), () => say('said', 'Actually, make it three', { quote: true }), () => wait(2100),
+      changing, () => wait(1000), week(3), () => wait(1300),
+      () => say('ask', ''),
+    ]);
+  };
+  const end = [() => wait(3600), () => say('listen', 'Listening'), () => { again.hidden = false; }];
+  scene.addEventListener('click', (e) => {
+    const send = e.target.closest('[data-send]')?.dataset.send;
+    if (send === 'yes') play([() => say('work', 'Working', { step: '2 of 2', working: true }), () => wait(1500), () => say('said', 'Done. It’s Friday at three, and Priya knows.'), ...end]);
+    if (send === 'no') play([() => say('said', 'All right. It’s moved, and nothing was sent.'), ...end]);
+  });
+  again.addEventListener('click', start);
+  if (!calm) {
+    scene.dataset.week = 1;
+    say('listen', 'Listening');
+    const seen = new IntersectionObserver(([s]) => { if (s.isIntersecting) { seen.disconnect(); start(); } }, { threshold: 0.55 });
+    seen.observe($('.talk-view'));
   }
 }
 

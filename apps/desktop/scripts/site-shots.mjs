@@ -13,6 +13,8 @@ const out = resolve(root, '../../site/assets/shots');
 const only = process.argv.slice(2);
 const APP = { width: 1440, height: 900 };
 const MOMENT = { width: 1080, height: 720 };
+/** Mobius Live's section: Calendar, tall enough that Live's bar lies clear of the afternoon. */
+const LIVE = { width: 1280, height: 900 };
 /** A weekday morning, so Home says Good morning and the sample week has the day ahead in it. */
 const NOW = new Date('2026-12-23T10:20:00-08:00');
 
@@ -31,6 +33,18 @@ const wordAt = (page, words) => page.evaluate((find) => {
   throw new Error(`"${find}" isn't on the page`);
 }, words);
 
+/** Drags the sample week's Design review to Friday at `hour`, as Mobius moves it in the Live section. */
+const moveReview = async (page, hour) => {
+  const box = (name) => page.getByText(name, { exact: true }).last().boundingBox();
+  const review = await box('Design review'), friday = await box('Lunch with Priya'), one = await box('1 PM'), two = await box('2 PM');
+  await page.mouse.move(review.x + 8, review.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(friday.x + 40, review.y + 6 + (two.y - one.y) * (hour - 13), { steps: 12 });
+  await page.mouse.up();
+  // The "Moved" note lies where Live's bar goes.
+  await page.getByText(/^Moved “Design review”/).locator('..').getByRole('button').last().click();
+};
+
 // The picture's name, the app's row in the launcher (Ctrl+K), and what to do there so the app is seen in use.
 const SHOTS = [
   ['home', 'Home'],
@@ -45,6 +59,10 @@ const SHOTS = [
   ['money', 'Money'], ['photo', 'Photo', async (p) => { await p.getByText('Lisbon', { exact: true }).first().click(); await p.waitForTimeout(800); const pic = p.locator('.photo-grid img, [role=option] img, [role=gridcell] img').first(); if (await pic.count()) await pic.dblclick(); }], ['canvas', 'Canvas'], ['design', 'Design'], ['video', 'Video', async (p) => { await p.waitForTimeout(16_000); }], ['music', 'Music'],
   ['scene', 'Scene'], ['rooms', 'Rooms', async (p) => { await p.getByRole('radio', { name: '3D' }).first().click(); await p.waitForTimeout(2500); }],
   ['code', 'Code', async (p) => { await p.getByText('budget.js').first().click(); }],
+  // Mobius Live's three pictures: the week as it was, the review on Friday at two, then at three.
+  ['live-1', 'Calendar', async () => {}, LIVE],
+  ['live-2', 'Calendar', (p) => moveReview(p, 14), LIVE],
+  ['live-3', 'Calendar', (p) => moveReview(p, 15), LIVE],
   // The moments, in a smaller window so the words can be read at half the size.
   ['moment-name', 'Docs', async (p) => { const at = await wordAt(p, 'Sam needs'); await p.mouse.move(at.x, at.y); await p.mouse.down(); await p.waitForTimeout(1200); }, MOMENT],
   ['moment-free', 'Messages', async (p) => { await button(p, /^Priya Natarajan/).click(); await p.getByText('after lunch').first().click(); }, MOMENT],
