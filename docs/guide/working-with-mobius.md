@@ -28,7 +28,7 @@ Leave the app and the mode counts as Agent; come back and it is on again.
 | --- | --- | --- |
 | **Triage** | Mail | Sorts the inbox into Reply, Later and Archive, and drafts the replies. It never sends. |
 | **Review** | Docs, Notes | Comments and suggests, and never edits the text. |
-| **Analyse** | Sheets, Database | Answers with charts and tables, and never changes a cell. |
+| **Analyze** | Sheets, Database | Answers with charts and tables, and never changes a cell. |
 | **Debug** | Code | Reproduces the bug, then proposes the fix. |
 
 An app's own buttons can turn its mode on for you: Mail's **Triage** action in the Mobius panel sends its turn in

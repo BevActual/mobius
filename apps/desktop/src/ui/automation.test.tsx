@@ -60,7 +60,7 @@ describe('automation lane', () => {
     expect(renderToStaticMarkup(<PadGrid label="Kit" pads={pads} chosen={0} onChoose={noop} fill columns={2} />)).toContain('data-fill="true"');
   });
 
-  it('keeps its head in its own band, and can leave it out and take a track colour', () => {
+  it('keeps its head in its own band, and can leave it out and take a track color', () => {
     const withHead = renderToStaticMarkup(<AutomationLane label="Volume" points={pts} beats={8} pxPerBeat={20} onChange={noop} />);
     expect(withHead).toContain('class="ui-lane-head"');
     expect(withHead).not.toContain('data-headless');

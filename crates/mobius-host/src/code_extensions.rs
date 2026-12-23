@@ -315,7 +315,7 @@ fn summary(e: &Installed) -> String {
     let mut coloured: Vec<&str> = e.grammar_list.iter().map(|g| g.language.as_str()).collect();
     coloured.dedup();
     if !coloured.is_empty() {
-        parts.push(format!("colours for {}", coloured.join(", ")));
+        parts.push(format!("colors for {}", coloured.join(", ")));
     }
     let later = e.grammars;
     if later > 0 {
@@ -649,7 +649,7 @@ mod tests {
         assert!(ext.install("../etc").is_err());
         let installed = ext.install("acme.lua").unwrap();
         assert_eq!((installed.name.as_str(), installed.grammars), ("Lua Pieces", 1));
-        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; colours for lua; 1 grammar Code cannot read");
+        assert_eq!(ext.overview()[0]["summary"], "1 snippet for lua; colors for lua; 1 grammar Code cannot read");
         // The grammar is kept beside the list and found for the language's files.
         let grammar = ext.grammar_for("deploy.lua");
         assert_eq!((grammar["scope"].as_str(), grammar["grammar"]["patterns"][0]["name"].as_str()), (Some("source.lua"), Some("comment.line.lua")));

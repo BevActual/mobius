@@ -77,7 +77,7 @@ export async function saveToReader(reading: NotesState, url: string, list = READ
   return path ? { ok: true, path } : { ok: false, message: 'The article could not be kept.' };
 }
 
-const THEMES: { id: ReadingTheme; label: string }[] = [{ id: 'auto', label: 'Match Mobius' }, { id: 'sepia', label: 'Sepia' }, { id: 'grey', label: 'Grey' }, { id: 'night', label: 'Night' }];
+const THEMES: { id: ReadingTheme; label: string }[] = [{ id: 'auto', label: 'Match Mobius' }, { id: 'sepia', label: 'Sepia' }, { id: 'grey', label: 'Gray' }, { id: 'night', label: 'Night' }];
 const FACES: { id: ReadingLook['face']; label: string }[] = [{ id: 'sans', label: 'Sans serif' }, { id: 'serif', label: 'Serif' }];
 
 /** Aa, as in Safari Reader: text size, typeface and page colour in one panel. */
@@ -96,7 +96,7 @@ function LookPanel({ look, onChange }: { look: ReadingLook; onChange: (next: Rea
   const set = (change: Partial<ReadingLook>) => onChange({ ...look, ...change });
   return (
     <div className="reader-aa" ref={wrap}>
-      <button ref={button} type="button" className="strip-btn reader-aa-btn" aria-label="Text and page" title="Text size, font and page colour" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button ref={button} type="button" className="strip-btn reader-aa-btn" aria-label="Text and page" title="Text size, font and page color" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span aria-hidden="true">Aa</span>
       </button>
       {open && (
@@ -113,7 +113,7 @@ function LookPanel({ look, onChange }: { look: ReadingLook; onChange: (next: Rea
               </button>
             ))}
           </div>
-          <div className="reader-aa-themes" role="group" aria-label="Page colour">
+          <div className="reader-aa-themes" role="group" aria-label="Page color">
             {THEMES.map((t) => <button key={t.id} type="button" data-theme={t.id} aria-label={t.label} title={t.label} aria-pressed={look.theme === t.id} onClick={() => set({ theme: t.id })} />)}
           </div>
         </div>

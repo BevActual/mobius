@@ -50,7 +50,7 @@ vec3 tone(vec3 c) { c = c / (1.0 + c); return pow(c, vec3(1.0 / 2.2)); }
 float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float smith(float nv, float nl, float a) { float k = (a + 1.0) * (a + 1.0) / 8.0; return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k)); }
 void main() {
-  // A picture's colours are sRGB: made linear, then tinted by the material's colour.
+  // A picture's colors are sRGB: made linear, then tinted by the material's color.
   vec3 base = textured > 0.5 ? tint * pow(texture2D(tex, vuv).rgb, vec3(2.2)) : tint;
   vec3 n = normalize(wn);
   vec3 v = normalize(eye - wp);

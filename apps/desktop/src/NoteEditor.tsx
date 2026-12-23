@@ -71,7 +71,7 @@ export type SelectionAction = 'ask' | 'rewrite' | 'summarise' | 'task';
 const ACTIONS: { id: SelectionAction; label: string; title: string }[] = [
   { id: 'ask', label: 'Ask', title: 'Ask Mobius about this' },
   { id: 'rewrite', label: 'Rewrite', title: 'Have Mobius rewrite this in the note' },
-  { id: 'summarise', label: 'Summarise', title: 'Have Mobius summarise this' },
+  { id: 'summarise', label: 'Summarize', title: 'Have Mobius summarize this' },
   { id: 'task', label: 'Make a task', title: 'Add this as a task' },
 ];
 

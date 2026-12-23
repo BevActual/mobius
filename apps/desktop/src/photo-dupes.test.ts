@@ -19,7 +19,7 @@ describe('dHash', () => {
     const other = dHash(picture(180, 160, (x, y) => 128 + 100 * Math.cos((y / 160) * 9) * Math.sin((x / 180) * 2)), 180, 160);
     expect(distance(big, other)).toBeGreaterThan(10);
   });
-  it('reads grey from RGBA', () => {
+  it('reads gray from RGBA', () => {
     expect([...greyOf([255, 255, 255, 255, 0, 0, 0, 255], 2, 1)]).toEqual([255, 0]);
   });
 });

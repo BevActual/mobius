@@ -97,5 +97,5 @@ models are shared by all [profiles](privacy-and-profiles.md#profiles).
 ## Long conversations
 
 When a conversation grows past what the model can hold, Mobius gives the model a shorter view: old tool output goes
-first, then the middle is summarised, and the most recent part is kept word for word. Your transcript itself is never
+first, then the middle is summarized, and the most recent part is kept word for word. Your transcript itself is never
 changed.

@@ -60,7 +60,7 @@ describe('picking with a box', () => {
 });
 
 describe('zooming onto a box', () => {
-  it('centres it with a margin, no closer than the limit', () => {
+  it('centers it with a margin, no closer than the limit', () => {
     expect(zoomOnto(b(0, 0, 400, 200), 1000, 600)).toEqual({ zoom: 2, pan: { x: 100, y: 100 } });
     expect(zoomOnto(b(100, 100, 1840, 1040), 1000, 600)).toEqual({ zoom: 0.5, pan: { x: -10, y: -10 } });
     expect(zoomOnto(b(0, 0, 10, 10), 1000, 600, 40, 1).zoom).toBe(1);

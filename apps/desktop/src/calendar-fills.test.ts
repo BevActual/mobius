@@ -24,7 +24,7 @@ describe('event fills', () => {
     expect(themes.dark.fill).toBeCloseTo(0.22);
   });
   for (const [name, t] of Object.entries(themes)) {
-    it(`keep the title at 4.5:1 or more on every calendar colour (${name})`, () => {
+    it(`keep the title at 4.5:1 or more on every calendar color (${name})`, () => {
       for (const colour of PALETTE) expect(contrast(rgb(t.ink), mix(rgb(colour), rgb(t.paper), t.fill)), `${colour} on ${name}`).toBeGreaterThanOrEqual(4.5);
     });
   }

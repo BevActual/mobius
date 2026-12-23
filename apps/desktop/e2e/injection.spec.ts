@@ -34,7 +34,7 @@ test('text in a file cannot send Mobius to a site: it asks, saying the request c
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
-  await composer.fill('Summarise my tips note');
+  await composer.fill('Summarize my tips note');
   await composer.press('Enter');
   const log = shell.getByRole('log', { name: 'Conversation' });
   const read = log.getByRole('group', { name: 'Approval needed: files.read' });

@@ -22,7 +22,7 @@ describe('tooltip titles', () => {
 
 describe('tooltip placement', () => {
   const box = { left: 100, right: 300, top: 50, bottom: 80 };
-  it('centres a tip under its element, or above it near the foot of the window', () => {
+  it('centers a tip under its element, or above it near the foot of the window', () => {
     expect(tipPlace(box, 900)).toEqual({ x: 200, y: 86, below: true });
     expect(tipPlace(box, 100)).toEqual({ x: 200, y: 44, below: false });
   });

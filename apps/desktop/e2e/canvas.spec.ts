@@ -119,7 +119,7 @@ async function drag(from: Locator, to: Locator | { dx: number; dy: number }): Pr
   await shell().mouse.up();
 }
 
-test('a board is stickies, shapes and arrows: added, written on, moved, joined, recoloured and deleted, and kept as JSON', async () => {
+test('a board is stickies, shapes and arrows: added, written on, moved, joined, recolored and deleted, and kept as JSON', async () => {
   await start();
   // A new sticky where you double-click, written on at once.
   const box = (await board().boundingBox())!;

@@ -1634,7 +1634,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         ...(smart ? [
           { label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) },
           { label: 'Type and parameter hints', checked: hintsOn, run: back(() => setHintsOn(!hintsOn)) },
-          { label: 'Colours from the language server', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) },
+          { label: 'Colors from the language server', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) },
         ] : []),
         { label: `Larger text (${larger})`, keys: `${mod}=`, separated: true, disabled: larger === fontSize, run: back(() => setFontSize(larger)) },
         { label: `Smaller text (${smaller})`, keys: `${mod}-`, disabled: smaller === fontSize, run: back(() => setFontSize(smaller)) },
@@ -2177,7 +2177,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     for (const l of inView) {
       for (const c of coloursIn(lines[l] ?? '')) {
         swatches.push(
-          <button key={`sw${l}:${c.from}`} type="button" tabIndex={-1} className="ed-swatch" aria-label={`Colour ${c.text}, line ${l + 1}: change it`} title="Change this colour" style={{ top: yOf(l) + LINE - 4, left: xOf(l, c.from), width: Math.max(cw * 2, xOf(l, c.to) - xOf(l, c.from)), background: c.css }}
+          <button key={`sw${l}:${c.from}`} type="button" tabIndex={-1} className="ed-swatch" aria-label={`Color ${c.text}, line ${l + 1}: change it`} title="Change this color" style={{ top: yOf(l) + LINE - 4, left: xOf(l, c.from), width: Math.max(cw * 2, xOf(l, c.to) - xOf(l, c.from)), background: c.css }}
             onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); picking.current = { colour: c, at: starts[l]! + c.from }; if (picker.current) { picker.current.value = c.hex; picker.current.click(); } }} />,
         );
       }
@@ -2403,7 +2403,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {ghostBox}
             {nextBox}
             {swatches}
-            <input ref={picker} type="color" className="ed-colour-input" aria-label="Pick a colour" tabIndex={-1} onChange={(e) => pickColour(e.target.value)} />
+            <input ref={picker} type="color" className="ed-colour-input" aria-label="Pick a color" tabIndex={-1} onChange={(e) => pickColour(e.target.value)} />
             {blameBox}
             {lensBoxes}
             <textarea
@@ -2453,7 +2453,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             ? <button type="button" className="code-status-btn code-status-missing" title={`${lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project), or add your own` : 'Add a language server'} for completions, problems and go to definition in ${lsp.status.language}. Opens Language tools.`} onClick={onShowTools}>No {lsp.status.language} server</button>
             : <span className="code-status-missing" title={lsp.status.program ? `Install ${lsp.status.program} on this computer (or in this project) for completions, problems and go to definition in ${lsp.status.language}.` : undefined}>No {lsp.status.language} server</span>
         )}
-        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colours from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && extras ? extras.language.charAt(0).toUpperCase() + extras.language.slice(1) : langName(path)}</span>
+        <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colors from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && extras ? extras.language.charAt(0).toUpperCase() + extras.language.slice(1) : langName(path)}</span>
         <span title={code.style.tabs || code.style.size !== 2 || code.style.trimTrailing || code.style.finalNewline !== null ? 'From the project’s .editorconfig' : undefined}>{code.style.tabs ? 'Tab size' : 'Spaces'}: {TAB}</span>
         <button type="button" className="code-status-btn code-status-options" aria-haspopup="menu" title="Vim keys, suggestions, word wrap, line blame and the editor's other switches" onClick={openOptions}>Options</button>
       </footer>

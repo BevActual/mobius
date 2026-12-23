@@ -22,6 +22,7 @@ mod fonts;
 mod system;
 mod autostart;
 mod default_browser;
+mod front;
 mod launcher;
 mod live_float;
 mod menu;
@@ -129,7 +130,7 @@ impl Dialogs for SystemDialogs {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }
     fn window_focused(&self) -> bool {
-        self.window.is_focused().unwrap_or(false)
+        front::is(&self.window)
     }
     fn show_notice(&self, notice: &mobius_host::notify::Notice) {
         #[cfg(windows)]
@@ -446,9 +447,30 @@ fn window_state(window: &tauri::Window) -> Value {
     serde_json::json!({
         "maximized": window.is_maximized().unwrap_or(false),
         "fullScreen": window.is_fullscreen().unwrap_or(false),
-        "focused": window.is_focused().unwrap_or(false),
+        "focused": front::is(window),
         "platform": platform,
     })
+}
+
+/// Tells `window`'s own page when it is maximised, restored, comes to the front or goes behind: its title row draws
+/// maximise or restore, and dims when the window is not in front.
+pub(crate) fn tell_window_state(window: &tauri::Window) {
+    let (this, last) = (window.clone(), Mutex::new(Value::Null));
+    let tell = std::sync::Arc::new(move || {
+        let state = window_state(&this);
+        let mut last = last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *last != state {
+            let _ = this.emit_to(this.label(), "mobius:window-state", state.clone());
+            *last = state;
+        }
+    });
+    let resized = tell.clone();
+    front::watch(window, move |_| tell());
+    window.on_window_event(move |event| {
+        if let WindowEvent::Resized(_) = event {
+            resized();
+        }
+    });
 }
 
 /// The title row's window buttons, and the title the taskbar and Alt+Tab show, for the window the call came from (the
@@ -995,18 +1017,16 @@ pub fn run() {
             let (resized, resize_window) = (interface.clone(), window.clone());
             let focus_bridge = bridge.clone();
             let mini_handle = handle.clone();
-            let state_window = window.clone();
-            let last_state = Mutex::new(Value::Null);
-            window.on_window_event(move |event| {
-                // The title row draws maximise or restore, and dims when the window is not in front.
-                if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
-                    let state = window_state(&state_window);
-                    let mut last = last_state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if *last != state {
-                        let _ = state_window.emit_to("main", "mobius:window-state", state.clone());
-                        *last = state;
-                    }
+            tell_window_state(&window);
+            let (page, shown) = (interface.clone(), window.clone());
+            front::watch(&window, move |front| {
+                if front {
+                    page.window_in_front(&shown);
+                    focus_bridge.window_activated(std::time::Duration::from_secs(120));
                 }
+            });
+            let tray_bridge = bridge.clone();
+            window.on_window_event(move |event| {
                 // Closing the window hides it: Mobius keeps running in the tray, so the launcher's shortcut works from
                 // anywhere and finished work can say so. Quit Mobius in the tray (or the app menu) ends it.
                 if has_tray && let WindowEvent::CloseRequested { api, .. } = event {
@@ -1034,15 +1054,11 @@ pub fn run() {
                 if let WindowEvent::Destroyed = event && let Some(bar) = mini_handle.get_window(live_float::LABEL) {
                     let _ = bar.close();
                 }
-                if let WindowEvent::Focused(true) = event {
-                    resized.window_focused();
-                    focus_bridge.window_activated(std::time::Duration::from_secs(120));
-                }
                 // Minimise to the tray, if chosen: a minimised window leaves the taskbar, and the tray brings it back.
                 if has_tray
                     && let WindowEvent::Resized(_) = event
                     && resize_window.is_minimized().unwrap_or(false)
-                    && focus_bridge.call("preferences", "get", &[]).ok().is_some_and(|p| p["minimizeToTray"].as_bool() == Some(true))
+                    && tray_bridge.call("preferences", "get", &[]).ok().is_some_and(|p| p["minimizeToTray"].as_bool() == Some(true))
                 {
                     let _ = resize_window.hide();
                     return;
@@ -1093,6 +1109,13 @@ pub fn run() {
                     "linkBench" => probe_pages.link_bench(arg["tab"].as_str().unwrap_or_default(), arg["rounds"].as_u64().map_or(20, |n| usize::try_from(n.min(200)).unwrap_or(20))),
                     "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
+                    // The launcher from anywhere, as its key opens it over another program.
+                    "launcher" => {
+                        launcher::toggle(probe_window.app_handle());
+                        serde_json::Value::Null
+                    }
+                    // Mobius's windows by name: which are on the screen, and which is in front.
+                    "windows" => probe_window.app_handle().windows().iter().map(|(label, w)| (label.clone(), serde_json::json!({ "visible": w.is_visible().unwrap_or(false), "front": front::is(w) }))).collect::<serde_json::Map<_, _>>().into(),
                     "setSize" => {
                         let (w, h) = (arg["width"].as_f64().unwrap_or(1000.0), arg["height"].as_f64().unwrap_or(700.0));
                         let _ = probe_window.set_size(LogicalSize::new(w, h));

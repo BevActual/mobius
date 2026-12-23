@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ansiCss, ansiRuns, color256, plainText } from './terminal-ansi';
 import { commonStart, completeLine, findAll, searchHistory, suggestion, wordAt } from './terminal-complete';
 
-describe('colours in what was printed', () => {
+describe('colors in what was printed', () => {
   it('styles runs of text and drops the codes', () => {
     const runs = ansiRuns('a \x1b[1;31mred\x1b[0m b \x1b[38;5;208mo\x1b[38;2;1;2;3mx\x1b[39m');
     expect(runs.map((r) => r.text)).toEqual(['a ', 'red', ' b ', 'o', 'x']);
@@ -19,13 +19,13 @@ describe('colours in what was printed', () => {
   it('leaves out other escapes: cursor moves and window titles', () => {
     expect(plainText('\x1b]0;title\x07hi\x1b[2Jthere\x1b[?25l')).toBe('hithere');
   });
-  it('the 256 colours: the table, the cube and the greys', () => {
+  it('the 256 colors: the table, the cube and the grays', () => {
     expect(color256(1)).toBe('#c50f1f');
     expect(color256(16)).toBe('#000000');
     expect(color256(231)).toBe('#ffffff');
     expect(color256(232)).toBe('#080808');
   });
-  it('as CSS, inverse swaps the colours', () => {
+  it('as CSS, inverse swaps the colors', () => {
     expect(ansiCss({ fg: '#ff0000', inverse: true })).toEqual({ color: '#1c1c1e', backgroundColor: '#ff0000' });
     expect(ansiCss({ underline: true, strike: true, dim: true })).toEqual({ textDecoration: 'underline line-through', opacity: '0.65' });
   });

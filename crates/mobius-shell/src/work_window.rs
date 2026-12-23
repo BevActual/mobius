@@ -76,17 +76,7 @@ pub fn call(app: &AppHandle, from: &str, method: &str, args: &[Value], system: &
             })
             .map_err(|e| json!({ "kind": "invalid", "message": format!("The window could not open: {e}") }))?;
             // Its title row draws maximise or restore and dims when it is not in front, from its own state only.
-            let (state_window, last) = (made.clone(), std::sync::Mutex::new(Value::Null));
-            made.on_window_event(move |event| {
-                if matches!(event, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)) {
-                    let state = crate::window_state(&state_window);
-                    let mut was = last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if *was != state {
-                        let _ = state_window.emit_to(state_window.label(), "mobius:window-state", state.clone());
-                        *was = state;
-                    }
-                }
-            });
+            crate::tell_window_state(&made);
             Ok(json!({ "id": label }))
         }
         "list" => Ok(Value::Array(app.windows().keys().filter(|l| is_work(l)).map(|l| Value::String(l.clone())).collect())),

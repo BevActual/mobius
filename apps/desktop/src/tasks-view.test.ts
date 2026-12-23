@@ -91,7 +91,7 @@ describe('the views across every list', () => {
     const rows = nest([t('a', null, false, 2), { ...t('a1', null, false, 3), parent: 2 }, t('b', null, false, 4)]);
     expect(rows.map((r) => [r.task.text, r.subtasks.map((s) => s.text)])).toEqual([['a', ['a1']], ['b', []]]);
   });
-  it('each list keeps one colour, and Inbox is blue', () => {
+  it('each list keeps one color, and Inbox is blue', () => {
     expect(listColor('Inbox')).toBe('blue');
     expect(listColor('Home')).toBe(listColor('Home'));
     expect(LIST_COLORS).toContain(listColor('Home'));

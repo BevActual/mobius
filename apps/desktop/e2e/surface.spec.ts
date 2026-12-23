@@ -146,10 +146,10 @@ test('in the browser, a page suggestion attaches the page you see, as a chip', {
   await address.fill(fixture.origin + '/article');
   await address.press('Enter');
   await expect(shell().locator('.tab-title').first()).toHaveText('Article');
-  await suggestions().getByRole('button', { name: 'Summarise this page' }).click();
+  await suggestions().getByRole('button', { name: 'Summarize this page' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('A short summary.');
   await expect(log().getByRole('list', { name: 'Attached' })).toContainText('Article');
-  expect(sent()).toContain('Summarise this page');
+  expect(sent()).toContain('Summarize this page');
 });
 
 test('in Notes, a note suggestion attaches the open note', async () => {

@@ -334,13 +334,13 @@ test('a job sent to the server shows under Mobius in Agents and comes back to Ho
       discardJob: async () => ({ ok: true }),
     });
   });
-  await composer().fill('Summarise this week’s mail');
+  await composer().fill('Summarize this week’s mail');
   await shell().getByRole('button', { name: 'Add context' }).click();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-menu.png') }); }
   await shell().getByRole('menu', { name: 'Add context' }).getByRole('menuitem', { name: 'Run on my server' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Sent to your server' })).toBeVisible();
   await expect(composer()).toHaveValue('');
-  expect(await shell().evaluate(() => (window as unknown as { jobs: { ask: string }[] }).jobs.map((j) => j.ask))).toEqual(['Tidy the meeting notes', 'Summarise this week’s mail']);
+  expect(await shell().evaluate(() => (window as unknown as { jobs: { ask: string }[] }).jobs.map((j) => j.ask))).toEqual(['Tidy the meeting notes', 'Summarize this week’s mail']);
 
   await openAgents();
   await list().getByRole('region', { name: 'Agents' }).getByRole('button', { name: /Mobius/ }).first().click();
@@ -349,13 +349,13 @@ test('a job sent to the server shows under Mobius in Agents and comes back to Ho
   await expect(onServer.getByRole('listitem').first()).toContainText('Waiting for your server');
   await expect(onServer.getByRole('listitem').first()).toContainText('Sent from Desk PC');
   await expect(onServer.getByRole('listitem').nth(1)).toContainText('Merged two pages.');
-  await expect(onServer.getByRole('button', { name: 'Keep Summarise this week’s mail' })).toHaveCount(0);
+  await expect(onServer.getByRole('button', { name: 'Keep Summarize this week’s mail' })).toHaveCount(0);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-agents.png') }); }
 
   await goToPlace(shell(), 'Home');
   const inbox = shell().getByRole('group', { name: 'Needs you' });
   await expect(inbox).toContainText('Tidy the meeting notes');
-  await expect(inbox).not.toContainText('Summarise this week’s mail');
+  await expect(inbox).not.toContainText('Summarize this week’s mail');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-inbox.png') }); }
   await inbox.getByRole('button', { name: 'Keep Tidy the meeting notes' }).click();
   await expect(inbox.getByText('Tidy the meeting notes')).toHaveCount(0);

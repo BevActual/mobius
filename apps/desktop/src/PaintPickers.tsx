@@ -136,9 +136,9 @@ export function ColorPicker({ color, recent, onChange }: { color: string; recent
 
   return (
     <Popover
-      label="Colour picker"
+      label="Color picker"
       className="paint-color-pop"
-      trigger={<button type="button" className="paint-color-trigger" aria-label="Colour" title="Colour" style={{ background: color }} />}
+      trigger={<button type="button" className="paint-color-trigger" aria-label="Color" title="Color" style={{ background: color }} />}
     >
       <div
         ref={square}
@@ -180,7 +180,7 @@ export function ColorPicker({ color, recent, onChange }: { color: string; recent
       {recent.length > 0 && (
         <>
           <PopoverTitle>Recent</PopoverTitle>
-          <div className="paint-color-swatches" role="group" aria-label="Recent colours">
+          <div className="paint-color-swatches" role="group" aria-label="Recent colors">
             {recent.map((c) => <button key={c} type="button" className="paint-color-swatch" style={{ background: c }} aria-label={c} aria-pressed={c.toLowerCase() === color.toLowerCase()} onClick={() => onChange(c)} />)}
           </div>
         </>

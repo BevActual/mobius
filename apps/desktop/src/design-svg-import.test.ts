@@ -34,7 +34,7 @@ describe('SVG import', () => {
     expect(mids.some(([x, y]) => Math.abs(x! - 50) < 0.5 && Math.abs(y!) < 0.5)).toBe(true);
   });
 
-  it('reads transforms and colours', () => {
+  it('reads transforms and colors', () => {
     near(parseTransform('translate(10 20) scale(2)'), [2, 0, 0, 2, 10, 20]);
     near(parseTransform('rotate(90)'), [0, 1, -1, 0, 0, 0]);
     expect(svgColour('red')).toBe('#ff0000');
@@ -93,7 +93,7 @@ describe('SVG import', () => {
     expect(again.doc.frames[0]!.children).toEqual(f.children);
   });
 
-  it('shrinks a large SVG to fit the frame and centres it where asked', () => {
+  it('shrinks a large SVG to fit the frame and centers it where asked', () => {
     const d = doc();
     const f = d.frames[0]!;
     const ids = placeSvg(d, f, '<svg viewBox="0 0 1000 1000"><rect width="1000" height="1000"/></svg>', { x: 100, y: 120 })!;

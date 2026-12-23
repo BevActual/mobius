@@ -25,7 +25,7 @@ export const CHAT_MODES: readonly ChatModeInfo[] = [
 export const APP_MODES: readonly (ChatModeInfo & { id: AppModeId; apps: readonly string[] })[] = [
   { id: 'triage', name: 'Triage', hint: 'Sorts the inbox and drafts the replies', keys: '5', apps: ['mail'] },
   { id: 'review', name: 'Review', hint: 'Comments and suggests, never edits the text', keys: '5', apps: ['docs', 'notes'] },
-  { id: 'analyse', name: 'Analyse', hint: 'Answers with charts and tables, never changes a cell', keys: '5', apps: ['sheets', 'database'] },
+  { id: 'analyse', name: 'Analyze', hint: 'Answers with charts and tables, never changes a cell', keys: '5', apps: ['sheets', 'database'] },
   { id: 'debug', name: 'Debug', hint: 'Reproduces the bug, then proposes the fix', keys: '5', apps: ['code'] },
 ];
 
