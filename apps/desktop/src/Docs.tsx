@@ -1558,7 +1558,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             {problem && <p className="tasks-message" role="alert">{problem}</p>}
             {redLinks.length > 0 && <style>{`${redLinks.map((h) => `.wiki-doc .doc-page a[href="${CSS.escape(h)}"]`).join(', ')} { color: var(--red); text-decoration-style: dotted; }`}</style>}
             <div className="doc-sheet" data-new={wholeNew || undefined} data-beside={beside || undefined} data-comments={besideWide || undefined}>
-              {history === 'time' && path && editor && <ThroughTime key={path} path={path} text={docs.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onClose={() => { setHistory(false); editor.commands.focus(undefined, { scrollIntoView: false }); }} onNote={setNote} />}
+              {history === 'time' && path && editor && <ThroughTime key={path} kind="docs" path={path} text={docs.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} onNote={setNote} />}
               <EditorContent editor={editor} className="doc-paper" hidden={!!history} onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
                 onContextMenu={(e) => { if (!editor) return; e.preventDefault(); setEditMenu({ x: e.clientX, y: e.clientY }); }} />
               {!history && besidePage}

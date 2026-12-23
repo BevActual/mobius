@@ -638,6 +638,11 @@ test('History shows what the page was, compared with now, and Restore puts it ba
   await expect(status()).toHaveText('Saved');
   expect(onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam. Book the sled.\n');
   await notesMenu('Version history…');
+  // The note itself first, slid back: the words that came in are marked. Then every version, compared, in the list.
+  const bar = shell().getByRole('group', { name: 'Back through time' });
+  await expect(shell().getByRole('document', { name: 'The note as it was' }).locator('.past-new')).toHaveText(' Book the sled.');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-time.png') });
+  await bar.getByRole('button', { name: 'List' }).click();
   const history = shell().getByRole('region', { name: 'History' });
   await expect(history.getByRole('navigation', { name: 'Versions' }).getByRole('button')).toHaveCount(1);
   await expect(history.getByRole('list', { name: 'What restoring changes' })).toContainText('Call Sam.');

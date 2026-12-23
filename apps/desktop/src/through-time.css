@@ -2,7 +2,7 @@
 .past-new { border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; background: linear-gradient(90deg, rgba(91, 140, 255, 0.26), rgba(155, 107, 255, 0.26)); }
 .past-gone { color: var(--muted); text-decoration: line-through; }
 span.past-gone { margin-right: 0.3em; }
-.past-page .doc-page { cursor: text; caret-color: transparent; padding-bottom: 180px; }
+.past-page :is(.doc-page, .note-page) { cursor: text; caret-color: transparent; padding-bottom: 180px; }
 
 .past-bar { position: absolute; left: 50%; bottom: var(--sp-5); z-index: 6; box-sizing: border-box; width: min(760px, calc(100% - 2 * var(--sp-5))); transform: translateX(-50%); display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 16px; border-radius: 22px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge), var(--shadow-2); animation: past-bar-in var(--dur-med) var(--ease) both; }
 @keyframes past-bar-in { from { opacity: 0; transform: translate(-50%, 12px); } }

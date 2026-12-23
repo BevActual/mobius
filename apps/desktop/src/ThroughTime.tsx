@@ -1,5 +1,5 @@
 /**
- * A document slid back through time: the page itself, as it was at each moment it was kept, with what changed at that
+ * A document or a note slid back through time: the page itself, as it was at each moment it was kept, with what changed at that
  * moment marked in it, and a glass slider under it. Going back is saved like typing, so it can be undone.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -19,7 +19,7 @@ import './through-time.css';
 
 const pastKey = new PluginKey<DecorationSet>('doc-past');
 /** Drawn for the page being written, not for one that was: what Mobius just changed, comments, find, the placeholder. */
-const NOW_ONLY = new Set(['docChanges', 'docMeta', 'docComments', 'mobiusFind', 'placeholder', 'docSuggesting', 'docToday']);
+const NOW_ONLY = new Set(['docChanges', 'docMeta', 'docComments', 'mobiusFind', 'placeholder', 'docSuggesting', 'docToday', 'noteComments', 'noteMeta', 'noteCited', 'noteFold', 'sharedPresence']);
 
 const blocksOf = (doc: PmNode) => {
   const out: (PageBlock & { pos: number })[] = [];
@@ -28,12 +28,12 @@ const blocksOf = (doc: PmNode) => {
   return out;
 };
 
-function marksOf(doc: PmNode, change: PageChange | null, when: string): DecorationSet {
+function marksOf(doc: PmNode, change: PageChange | null, when: string, meta: string): DecorationSet {
   const marks: Decoration[] = [];
   const blocks = blocksOf(doc);
   const struck = (text: string, tag: 'span' | 'p') => () => { const el = document.createElement(tag); el.className = 'past-gone'; el.textContent = text; return el; };
   if (when && doc.firstChild?.type.name === 'heading') {
-    marks.push(Decoration.widget(doc.firstChild.nodeSize, () => { const p = document.createElement('p'); p.className = 'doc-meta'; p.textContent = when; return p; }, { side: -10, key: `when:${when}` }));
+    marks.push(Decoration.widget(doc.firstChild.nodeSize, () => { const p = document.createElement('p'); p.className = meta; p.textContent = when; return p; }, { side: -10, key: `when:${when}` }));
   }
   for (const c of change?.blocks ?? []) {
     const at = blocks[c.block];
@@ -59,7 +59,8 @@ function stopsOf(versions: readonly NoteVersion[], now: string): Stop[] {
   return [...old.map((v, i): Stop => ({ content: v.content, whenMs: v.whenMs, by: by(i), ...(v.name ? { name: v.name } : {}) })), { content: now, whenMs: null, by: by(old.length) }];
 }
 
-export function ThroughTime({ path, text, editor, over, onRestore, onList, onClose, onNote }: {
+export function ThroughTime({ kind, path, text, editor, over, onRestore, onList, onClose, onNote }: {
+  kind: 'docs' | 'notes';
   path: string; text: string;
   /** The page's own editor: the past is drawn by one like it, so it looks the same. */
   editor: Editor;
@@ -88,19 +89,19 @@ export function ThroughTime({ path, text, editor, over, onRestore, onList, onClo
         addProseMirrorPlugins() {
           return [new Plugin<DecorationSet>({
             key: pastKey,
-            state: { init: () => DecorationSet.empty, apply: (tr, was) => (tr.getMeta(pastKey) ? marksOf(tr.doc, look.current.change, look.current.when) : was.map(tr.mapping, tr.doc)) },
+            state: { init: () => DecorationSet.empty, apply: (tr, was) => (tr.getMeta(pastKey) ? marksOf(tr.doc, look.current.change, look.current.when, kind === 'docs' ? 'doc-meta' : 'note-meta') : was.map(tr.mapping, tr.doc)) },
             props: { decorations: (state) => pastKey.getState(state) },
           })];
         },
       }),
     ],
     content: '',
-    editorProps: { attributes: { class: 'doc-page', 'aria-label': 'The document as it was', role: 'document' } },
+    editorProps: { attributes: { class: kind === 'docs' ? 'doc-page' : 'note-page', 'aria-label': kind === 'docs' ? 'The document as it was' : 'The note as it was', role: 'document' } },
   });
 
   useEffect(() => {
     let live = true;
-    const read = window.mobius.docs?.versions;
+    const read = window.mobius[kind]?.versions;
     void Promise.resolve(read ? read(path) : []).then((v) => {
       if (!live) return;
       if (!Array.isArray(v)) setProblem(v.message);
@@ -139,7 +140,7 @@ export function ThroughTime({ path, text, editor, over, onRestore, onList, onClo
     setChange(found);
     // What changed comes into view; a change already in view leaves the page where it is.
     const first = page.view.dom.querySelector('.past-new, .past-gone');
-    const scroller = page.view.dom.closest('.doc-scroll');
+    const scroller = page.view.dom.closest('.doc-scroll, .note-scroll');
     if (first && scroller) {
       const r = first.getBoundingClientRect(), s = scroller.getBoundingClientRect();
       if (r.top < s.top + 60 || r.bottom > s.bottom - 160) scroller.scrollBy({ top: r.top - s.top - s.height / 3 });
@@ -160,7 +161,7 @@ export function ThroughTime({ path, text, editor, over, onRestore, onList, onClo
 
   return (
     <>
-      <EditorContent editor={page} className="doc-paper past-page" data-past={stop.whenMs !== null || undefined} />
+      <EditorContent editor={page} className={`${kind === 'docs' ? 'doc-paper' : 'note-paper'} past-page`} data-past={stop.whenMs !== null || undefined} />
       {over && createPortal(<div className="past-bar" role="group" aria-label="Back through time">
         <div className="past-head">
           <p role="status"><b>{none ? 'No earlier versions yet' : when}</b>{!none && story && <span>{stop.name ? `${stop.name}, ` : ''}{story}</span>}{none && <span>{problem ?? 'One is kept every few minutes as you write, and before Mobius changes the page.'}</span>}</p>

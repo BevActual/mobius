@@ -21,7 +21,8 @@ Quick pages, saved as you type.
   **Summarize and make tasks** puts the ask in Mobius's box: a summary and the actions in the note, and each action in
   Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The menu under
   the app's name, **Notes**, opens Version history, reads the note aloud and shows the Markdown file itself.
-- **History** (Notes menu › Version history…) lists earlier versions by day, compares one with the page now, and **Restore** puts it back (and can be
+- **History** (Notes menu › Version history…) lets you slide the note back through time, with what changed at each
+  moment marked in it. **List** shows the versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
 - **Share** copies the page, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it

@@ -55,6 +55,7 @@ import { Highlight } from './note-highlight';
 import { NoteFold } from './note-fold';
 import { LockDialog, LockedNote } from './NoteLock';
 import { NoteHistory, dayOf } from './NoteHistory';
+import { ThroughTime } from './ThroughTime';
 import './notes.css';
 import { CommentComposer, CommentList, useNoteComments } from './NoteComments';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
@@ -851,8 +852,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     if (editor.state.selection.empty) chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href: full } }] }).run();
     else chain.extendMarkRange('link').setLink({ href: full }).run();
   };
-  // History, shown in place of the page; and the last restore, which can be undone.
-  const [history, setHistory] = useState(false);
+  // Earlier versions: the page slid back through time, or every version in a list; and the last restore, which can be undone.
+  const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
   const restore = (content: string, whenMs: number) => {
@@ -1016,7 +1017,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const toggleLatest = useRef(toggleSource);
   toggleLatest.current = toggleSource;
   useEffect(() => onCommand('clip-page', () => setClipping('')), []);
-  useEffect(() => onCommand('show-history', () => { if (window.mobius.notes?.versions) setHistory(true); }), []);
+  useEffect(() => onCommand('show-history', () => { if (window.mobius.notes?.versions) setHistory('time'); }), []);
   useEffect(() => onCommand('show-markdown', () => toggleLatest.current()), []);
   // Lock note…, Remove lock and Lock now (Notes menu).
   const [locking, setLocking] = useState(false);
@@ -1221,7 +1222,13 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
           <button type="button" className="btn primary" onClick={() => void notes.resolve(true)}>Keep mine</button>
         </div>
       )}
-      {history && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
+      {history === 'time' && path && editor && (
+        <div className="note-scroll">
+          <ThroughTime key={path} kind="notes" path={path} text={notes.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onNote={setShared}
+            onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} />
+        </div>
+      )}
+      {history === 'list' && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
       {one && diff === null && !history && <>
         {filePicker}
         <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
@@ -1285,7 +1292,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
         </div>
       )}
       {/* Copied, Saved and their failures: the shared pill at the foot of the page, as Restored is, never a line across the top. */}
-      {shared && !history && !restored && <UndoToast text={shared} onDismiss={() => setShared(null)} />}
+      {shared && history !== 'list' && !restored && <UndoToast text={shared} onDismiss={() => setShared(null)} />}
       {notes.justTrashed && !restored && !shared && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
       {restored && !history && <UndoToast text={`Restored the version from ${restored.label}.`} onUndo={() => { notes.edit(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
       {review && !kept && !history && !showingChanges && !working && (
@@ -1322,7 +1329,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
         <PointMenu x={slashAt.x} y={slashAt.y} label="Insert" entries={slashEntries(editor)}
           onClose={() => setSlashAt(null)} />
       )}
-      <div ref={setScroller} className="note-scroll" hidden={diff !== null || history} data-entering={entering || undefined}
+      <div ref={setScroller} className="note-scroll" hidden={diff !== null || !!history} data-entering={entering || undefined}
         // Comments follow the words at the normal gap, so the room left over is below them: a click there writes on.
         onMouseDown={(e) => { if (e.target !== e.currentTarget || !editor || source) return; e.preventDefault(); editor.commands.focus('end'); }}
         onAnimationEnd={(e) => { if (e.target === e.currentTarget) setEntering(false); }}>
