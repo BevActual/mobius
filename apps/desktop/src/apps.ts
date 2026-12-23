@@ -1,8 +1,8 @@
 export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
 
-/** The suite's three families, and Mobius itself. The hub lists apps this way, in this order: what is opened most days, office work, and making things. */
-export type AppGroup = 'Assistant' | 'Every day' | 'Work' | 'Studio';
-export const APP_GROUPS: readonly AppGroup[] = ['Assistant', 'Every day', 'Work', 'Studio'];
+/** The seven groups apps are listed in, in this order, and Mobius itself: what everyone uses first, then by the kind of work. Which apps suit a line of work, from any group, is in fields.ts. */
+export type AppGroup = 'Assistant' | 'Communication' | 'Essentials' | 'Business' | 'Engineering and architecture' | 'Software and data' | 'Design and art' | 'Film and music';
+export const APP_GROUPS: readonly AppGroup[] = ['Assistant', 'Communication', 'Essentials', 'Business', 'Engineering and architecture', 'Software and data', 'Design and art', 'Film and music'];
 
 export interface AppInfo { id: AppId; name: string; available: boolean; group: AppGroup; /** One of Mobius's own apps: opened from Mobius's apps in the switcher, not the app list. */ own?: boolean; /** Other words it is found by. */ also?: string; /** Folded into another app as one of its modes (Reader is the Browser's reader mode): not listed as an app of its own, and there whenever that app is. */ modeOf?: AppId }
 
@@ -10,43 +10,43 @@ export interface AppInfo { id: AppId; name: string; available: boolean; group: A
 export const APPS: readonly AppInfo[] = [
   { id: 'agent', name: 'Agent', available: true, group: 'Assistant' },
   { id: 'skills', name: 'Store', available: true, group: 'Assistant', own: true, also: 'Abilities Extensions Add apps Skills Connectors Plugins Catalog Updates MCP Tools' },
-  { id: 'mail', name: 'Mail', available: true, group: 'Every day' },
-  { id: 'calendar', name: 'Calendar', available: true, group: 'Every day' },
-  { id: 'messages', name: 'Messages', available: true, group: 'Every day', also: 'Chat Slack Matrix Teams Telegram Channels' },
-  { id: 'contacts', name: 'Contacts', available: true, group: 'Every day', also: 'People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex' },
-  { id: 'tasks', name: 'Tasks', available: true, group: 'Every day' },
-  { id: 'notes', name: 'Notes', available: true, group: 'Every day' },
-  { id: 'cards', name: 'Cards', available: true, group: 'Every day', modeOf: 'notes', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
-  { id: 'files', name: 'Files', available: true, group: 'Every day', also: 'Drive Made by Mobius Artifacts' },
-  { id: 'browser', name: 'Browser', available: true, group: 'Every day' },
-  { id: 'reader', name: 'Reader', available: true, group: 'Every day', modeOf: 'browser', also: 'Read later Reading list Articles' },
-  { id: 'passwords', name: 'Passwords', available: true, group: 'Every day', also: 'Password manager Vault Logins Keychain KeePass KeePassXC 1Password Bitwarden LastPass Dashlane Two-factor 2FA TOTP One-time codes Authenticator Secrets' },
-  { id: 'media', name: 'Media', available: true, group: 'Every day', also: 'Films Movies TV Shows Music Songs Albums Podcasts Audiobooks Player Library Plex Jellyfin Kodi VLC iTunes Apple Music Spotify Pocket Casts Overcast Audible Playlists Watch Listen' },
-  { id: 'docs', name: 'Docs', available: true, group: 'Work' },
-  { id: 'research', name: 'Research', available: true, group: 'Work', modeOf: 'docs', also: 'Deep research Reports Sources' },
-  { id: 'pdf', name: 'PDF', available: true, group: 'Work', modeOf: 'docs', also: 'PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Combine Pages Rotate Extract Foxit' },
-  { id: 'publish', name: 'Page layout', available: true, group: 'Work', modeOf: 'docs', also: 'Publish Layout InDesign Publisher Brochure Flyer Zine Magazine Newsletter Booklet Poster Print PDF' },
-  { id: 'sheets', name: 'Sheets', available: true, group: 'Work' },
-  { id: 'slides', name: 'Slides', available: true, group: 'Work' },
-  { id: 'database', name: 'Database', available: true, group: 'Work' },
-  { id: 'forms', name: 'Forms', available: true, group: 'Work', modeOf: 'database', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
-  { id: 'views', name: 'Dashboards', available: true, group: 'Work', modeOf: 'database', also: 'Dashboard Views Live view Overview Widgets Tiles' },
-  { id: 'wiki', name: 'Knowledge', available: true, group: 'Work', modeOf: 'notes', also: 'Wiki Pages Graph Links Encyclopedia' },
-  { id: 'board', name: 'Whiteboard', available: true, group: 'Work', also: 'Board Boards Stickies Sticky notes Diagram Mind map' },
-  { id: 'money', name: 'Money', available: true, group: 'Work', also: 'Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts' },
-  { id: 'photo', name: 'Photo', available: true, group: 'Studio' },
-  { id: 'canvas', name: 'Paint', available: true, group: 'Studio', also: 'Canvas Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
-  { id: 'design', name: 'Design', available: true, group: 'Studio' },
-  { id: 'type', name: 'Type', available: true, group: 'Studio', modeOf: 'design', also: 'Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont' },
-  { id: 'video', name: 'Video', available: true, group: 'Studio' },
-  { id: 'motion', name: 'Motion', available: true, group: 'Studio', modeOf: 'video', also: 'Animation Animate Motion graphics After Effects Keyframes Timeline Titles Lottie Logo sting Explainer' },
-  { id: 'studio', name: 'Music', available: true, group: 'Studio', also: 'Studio songs' },
-  { id: 'scene', name: '3D', available: true, group: 'Studio', also: 'Scene Blender Render Objects Materials Lights Camera glTF GLB Mesh Sculpt Animation Maya Cinema 4D' },
-  { id: 'cad', name: 'CAD', available: true, group: 'Studio', also: 'Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh' },
-  { id: 'rooms', name: 'Rooms', available: true, group: 'Studio', also: 'Home House Flat Apartment Floor plan Plan Interior Rooms Walls Doors Windows Architecture SketchUp Planner 5D Sweet Home 3D' },
-  { id: 'code', name: 'Code', available: true, group: 'Studio' },
-  { id: 'notebook', name: 'Notebook', available: true, group: 'Studio', modeOf: 'code', also: 'Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab' },
-  { id: 'terminal', name: 'Terminal', available: true, group: 'Studio', modeOf: 'code', also: 'Shell Command line Console' },
+  { id: 'mail', name: 'Mail', available: true, group: 'Communication' },
+  { id: 'calendar', name: 'Calendar', available: true, group: 'Communication' },
+  { id: 'messages', name: 'Messages', available: true, group: 'Communication', also: 'Chat Slack Matrix Teams Telegram Channels' },
+  { id: 'contacts', name: 'Contacts', available: true, group: 'Communication', also: 'People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex' },
+  { id: 'tasks', name: 'Tasks', available: true, group: 'Essentials' },
+  { id: 'notes', name: 'Notes', available: true, group: 'Essentials' },
+  { id: 'cards', name: 'Cards', available: true, group: 'Essentials', modeOf: 'notes', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
+  { id: 'wiki', name: 'Knowledge', available: true, group: 'Essentials', modeOf: 'notes', also: 'Wiki Pages Graph Links Encyclopedia' },
+  { id: 'files', name: 'Files', available: true, group: 'Essentials', also: 'Drive Made by Mobius Artifacts' },
+  { id: 'browser', name: 'Browser', available: true, group: 'Essentials' },
+  { id: 'reader', name: 'Reader', available: true, group: 'Essentials', modeOf: 'browser', also: 'Read later Reading list Articles' },
+  { id: 'passwords', name: 'Passwords', available: true, group: 'Essentials', also: 'Password manager Vault Logins Keychain KeePass KeePassXC 1Password Bitwarden LastPass Dashlane Two-factor 2FA TOTP One-time codes Authenticator Secrets' },
+  { id: 'media', name: 'Media', available: true, group: 'Essentials', also: 'Films Movies TV Shows Music Songs Albums Podcasts Audiobooks Player Library Plex Jellyfin Kodi VLC iTunes Apple Music Spotify Pocket Casts Overcast Audible Playlists Watch Listen' },
+  { id: 'docs', name: 'Docs', available: true, group: 'Business' },
+  { id: 'research', name: 'Research', available: true, group: 'Business', modeOf: 'docs', also: 'Deep research Reports Sources' },
+  { id: 'pdf', name: 'PDF', available: true, group: 'Business', modeOf: 'docs', also: 'PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Combine Pages Rotate Extract Foxit' },
+  { id: 'publish', name: 'Page layout', available: true, group: 'Business', modeOf: 'docs', also: 'Publish Layout InDesign Publisher Brochure Flyer Zine Magazine Newsletter Booklet Poster Print PDF' },
+  { id: 'sheets', name: 'Sheets', available: true, group: 'Business' },
+  { id: 'slides', name: 'Slides', available: true, group: 'Business' },
+  { id: 'board', name: 'Whiteboard', available: true, group: 'Business', also: 'Board Boards Stickies Sticky notes Diagram Mind map' },
+  { id: 'money', name: 'Money', available: true, group: 'Business', also: 'Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts' },
+  { id: 'cad', name: 'CAD', available: true, group: 'Engineering and architecture', also: 'Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh' },
+  { id: 'rooms', name: 'Rooms', available: true, group: 'Engineering and architecture', also: 'Home House Flat Apartment Floor plan Plan Interior Rooms Walls Doors Windows Architecture SketchUp Planner 5D Sweet Home 3D' },
+  { id: 'code', name: 'Code', available: true, group: 'Software and data' },
+  { id: 'notebook', name: 'Notebook', available: true, group: 'Software and data', modeOf: 'code', also: 'Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab' },
+  { id: 'terminal', name: 'Terminal', available: true, group: 'Software and data', modeOf: 'code', also: 'Shell Command line Console' },
+  { id: 'database', name: 'Database', available: true, group: 'Software and data' },
+  { id: 'forms', name: 'Forms', available: true, group: 'Software and data', modeOf: 'database', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
+  { id: 'views', name: 'Dashboards', available: true, group: 'Software and data', modeOf: 'database', also: 'Dashboard Views Live view Overview Widgets Tiles' },
+  { id: 'design', name: 'Design', available: true, group: 'Design and art' },
+  { id: 'type', name: 'Type', available: true, group: 'Design and art', modeOf: 'design', also: 'Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont' },
+  { id: 'photo', name: 'Photo', available: true, group: 'Design and art' },
+  { id: 'canvas', name: 'Paint', available: true, group: 'Design and art', also: 'Canvas Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
+  { id: 'scene', name: '3D', available: true, group: 'Design and art', also: 'Scene Blender Render Objects Materials Lights Camera glTF GLB Mesh Sculpt Animation Maya Cinema 4D' },
+  { id: 'video', name: 'Video', available: true, group: 'Film and music' },
+  { id: 'motion', name: 'Motion', available: true, group: 'Film and music', modeOf: 'video', also: 'Animation Animate Motion graphics After Effects Keyframes Timeline Titles Lottie Logo sting Explainer' },
+  { id: 'studio', name: 'Music', available: true, group: 'Film and music', also: 'Studio songs' },
 ];
 
 /**
@@ -82,10 +82,10 @@ export const isInstalled = (id: string): boolean => {
 export const isListed = (app: AppInfo): boolean => !app.modeOf;
 /** The apps that can be opened now: built, and added. */
 export const isAvailable = (id: string): boolean => findApp(id)?.available === true && isInstalled(id);
-/** The added apps after adding or removing one, for the preferences. Removing keeps the app's files. */
-export function withApp(id: AppId, add: boolean): AppId[] {
+/** The added apps after adding or removing some, for the preferences. Removing keeps the apps' files. */
+export function withApps(ids: readonly AppId[], add: boolean): AppId[] {
   const now = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as readonly string[]).includes(a.id) && isInstalled(a.id)).map((a) => a.id);
-  return add ? [...new Set([...now, id])] : now.filter((a) => a !== id);
+  return add ? [...new Set([...now, ...ids])] : now.filter((a) => !ids.includes(a));
 }
 export const appName = (id: string): string => findApp(id)?.name ?? id;
 
