@@ -38,6 +38,9 @@ impl Computer for SystemComputer {
     fn act(&self, window: u64, action: &Action) -> Result<(), String> {
         crate::computer_act::act(window, action)
     }
+    fn pointer(&self) -> Option<((i32, i32), u64)> {
+        crate::computer_act::pointer()
+    }
     fn show(&self, mark: Option<&Mark>) {
         crate::computer_act::show(mark);
     }

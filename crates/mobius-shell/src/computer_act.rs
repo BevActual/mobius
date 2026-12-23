@@ -44,6 +44,18 @@ use windows::core::{BSTR, w};
 
 const CLOSED: &str = "That window has closed. Use computer.windows to see what is open now.";
 
+/// Where the person's pointer is on the screen, and the window it is over: for "this" and "that". A menu the window has
+/// open counts as that menu, which is no window a person switches to, so nothing is said of it.
+pub fn pointer() -> Option<((i32, i32), u64)> {
+    let mut at = POINT::default();
+    // SAFETY: plain queries.
+    let over = unsafe {
+        GetCursorPos(&mut at).ok()?;
+        GetAncestor(WindowFromPoint(at), GA_ROOT)
+    };
+    (!over.is_invalid()).then_some(((at.x, at.y), over.0 as usize as u64))
+}
+
 /// The element under a point, checked to be in the window named (or a menu it has open).
 fn element_at(window: u64, x: i32, y: i32) -> Result<IUIAutomationElement, String> {
     let automation = automation()?;

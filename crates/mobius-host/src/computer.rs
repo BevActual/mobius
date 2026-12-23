@@ -166,6 +166,10 @@ pub trait Computer: Send + Sync {
     fn act(&self, _window: u64, _action: &Action) -> Result<(), String> {
         Err(NO_ACTING.into())
     }
+    /// Where the person's pointer is on the screen, and the window it is over. `None` when that is Mobius's own.
+    fn pointer(&self) -> Option<((i32, i32), u64)> {
+        None
+    }
     /// Show the frame and pointer while Mobius acts, or take them away (`None`).
     fn show(&self, _mark: Option<&Mark>) {}
     /// A picture of the window as it is on the screen now.
@@ -335,7 +339,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "List the windows open on this computer, front first: each one's app, title and id. Use it before reading or acting in another program.",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": FRONT, "capability": "computer.read",
-            "description": "The program the person is working in now (the window in front, when it is not Mobius), with its controls as computer.read gives them, and the other windows open. Mobius Live gives it with what the person says, so you can act at once.",
+            "description": "The program the person is working in now (the window in front, when it is not Mobius), with its controls as computer.read gives them, what their pointer is on, and the other windows open. Mobius Live gives it with what the person says, so you can act at once.",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": READ, "capability": "computer.read", "resource_arg": "app",
             "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
@@ -812,11 +816,65 @@ fn front(computer: &dyn Computer) -> Result<String, String> {
     if drawn(&controls) {
         text.push_str("This window says little about itself as an outline: computer.look shows it as a picture.\n");
     }
+    text.push_str(&pointed_at(computer, &windows, window, &controls).unwrap_or_default());
     let others: Vec<Window> = windows.iter().filter(|w| w.id != window.id).take(8).cloned().collect();
     if !others.is_empty() {
         text.push_str(&format!("Also open: {}", windows_text(&others).trim_start_matches("Windows, front first:\n")));
     }
     Ok(text)
+}
+
+/// What the person's pointer is on, for "add this to my budget": the control under it, and what it belongs to when that
+/// is a small part of the window (a product's picture, with its name and price). Read only here, with what they said.
+fn pointed_at(computer: &dyn Computer, windows: &[Window], front: &Window, controls: &[Control]) -> Option<String> {
+    const MEANS: &str = "\"This\", \"that\" or \"here\" most likely means that; if it could mean something else, ask.\n";
+    let (at, id) = computer.pointer()?;
+    let window = windows.iter().find(|w| w.id == id && !w.minimized)?;
+    let found = (id == front.id).then(|| under(controls, at)).flatten();
+    let (control, part_of) = match found {
+        Some((i, whole)) => (controls[i].clone(), &controls[whole]),
+        // Past the controls read, or in another window: asked for by the point alone.
+        None => (computer.find(id, &Target::Point { x: at.0, y: at.1 }).ok()?, &controls[..0]),
+    };
+    let place = if id == front.id { String::new() } else { format!(", in {} \"{}\" (window {})", window.app, cut(&window.title), window.id) };
+    let mut text = format!("Their pointer is on {}{place}. ", control_line(&Control { depth: 0, ..control }, true));
+    let told: Vec<String> = part_of.iter().filter(|c| says_something(c)).take(MAX_PART).map(|c| control_line(&Control { depth: 1, ..c.clone() }, true)).collect();
+    if !told.is_empty() {
+        text.push_str(&format!("It belongs with:\n{}\n", told.join("\n")));
+    }
+    text.push_str(MEANS);
+    Some(text)
+}
+
+/// The most controls told of what the pointer is on.
+const MAX_PART: usize = 10;
+
+fn says_something(c: &Control) -> bool {
+    !c.name.trim().is_empty() || c.value.as_deref().is_some_and(|v| !v.trim().is_empty())
+}
+
+/// The control under a point, by its place in the outline, and the outline of what it belongs to: the nearest thing
+/// round it that says two things or more, if that is at most a quarter of the window (else nothing).
+fn under(controls: &[Control], (x, y): (i32, i32)) -> Option<(usize, std::ops::Range<usize>)> {
+    let holds = |c: &Control| x >= c.bounds.0 && y >= c.bounds.1 && x < c.bounds.0 + c.bounds.2 && y < c.bounds.1 + c.bounds.3;
+    let area = |c: &Control| i64::from(c.bounds.2.max(0)) * i64::from(c.bounds.3.max(0));
+    let whole = controls.iter().find(|c| c.depth == 0).map_or(0, area);
+    let hit = controls.iter().enumerate().filter(|(_, c)| c.depth > 0 && holds(c)).max_by_key(|(i, c)| (c.depth, -area(c), *i))?.0;
+    let subtree = |i: usize| i..controls[i + 1..].iter().position(|c| c.depth <= controls[i].depth).map_or(controls.len(), |n| i + 1 + n);
+    let mut at = hit;
+    loop {
+        if area(&controls[at]) * 4 > whole {
+            return Some((hit, hit..hit));
+        }
+        let part = subtree(at);
+        if controls[part.clone()].iter().filter(|c| says_something(c)).count() >= 2 {
+            return Some((hit, part));
+        }
+        match controls[..at].iter().rposition(|c| c.depth < controls[at].depth) {
+            Some(parent) if controls[parent].depth > 0 => at = parent,
+            _ => return Some((hit, hit..hit)),
+        }
+    }
 }
 
 /// Run computer.steps: each step as its own tool would, in order, stopping at the first that fails or when
@@ -1542,6 +1600,8 @@ mod tests {
         hears: Option<Option<u64>>,
         heard: Mutex<Option<std::time::Instant>>,
         most_ms: u64,
+        /// Where the person's pointer is, and over which window.
+        pointer: Option<((i32, i32), u64)>,
     }
     impl Computer for Fake {
         fn windows(&self) -> Result<Vec<Window>, String> {
@@ -1617,6 +1677,9 @@ mod tests {
             }
             Ok(())
         }
+        fn pointer(&self) -> Option<((i32, i32), u64)> {
+            self.pointer
+        }
         fn show(&self, mark: Option<&Mark>) {
             self.did.lock().unwrap().push(format!("show {}", mark.map_or("none", |m| m.label.as_str())));
         }
@@ -1651,12 +1714,48 @@ mod tests {
             hears: None,
             heard: Mutex::new(None),
             most_ms: 20,
+            pointer: None,
         }
     }
 
     /// What the fake did, without the reading done to see what changed.
     fn done(f: &Fake) -> Vec<String> {
         f.did.lock().unwrap().iter().filter(|d| !d.starts_with("read")).cloned().collect()
+    }
+
+    #[test]
+    fn what_the_pointer_is_on_goes_with_what_the_person_says() {
+        let c = |depth, role: &str, name: &str, bounds| Control { depth, role: role.into(), name: name.into(), bounds, enabled: true, ..Control::default() };
+        let mut f = fake();
+        f.controls = vec![
+            c(0, "window", "Shop", (0, 0, 800, 600)),
+            c(1, "list", "Desks", (0, 0, 800, 500)),
+            c(2, "list item", "", (0, 0, 200, 200)),
+            c(3, "image", "", (0, 0, 200, 120)),
+            c(3, "text", "Oak desk", (10, 130, 100, 20)),
+            c(3, "text", "$740", (10, 160, 100, 20)),
+            c(2, "list item", "", (200, 0, 200, 200)),
+            c(3, "text", "Walnut desk", (210, 130, 100, 20)),
+        ];
+        // On the picture, which has no name: the product it belongs to is told, and not the one beside it.
+        f.pointer = Some(((60, 60), 11));
+        let text = run(&f, FRONT, &json!({})).unwrap();
+        let told = text.split("Their pointer is on ").nth(1).unwrap();
+        assert!(told.starts_with("image [0,0 200x120]. It belongs with:\n  text \"Oak desk\" [10,130 100x20]\n  text \"$740\""), "{told}");
+        assert!(!told.contains("Walnut"), "{told}");
+        // On empty space in the big list: only the list is named, not everything in it.
+        f.pointer = Some(((600, 400), 11));
+        let text = run(&f, FRONT, &json!({})).unwrap();
+        let told = text.split("Their pointer is on ").nth(1).unwrap();
+        assert!(told.starts_with("list \"Desks\"") && !told.contains("belongs with"), "{told}");
+        // Over Mobius, or nothing known: nothing is said.
+        f.pointer = None;
+        assert!(!run(&f, FRONT, &json!({})).unwrap().contains("pointer is on"));
+        // A password field is named, never read.
+        let mut f = fake();
+        f.pointer = Some(((20, 55), 11));
+        let text = run(&f, FRONT, &json!({})).unwrap();
+        assert!(text.contains("Their pointer is on edit \"PIN\" (password field, not read)") && !text.contains("1234"), "{text}");
     }
 
     #[test]
