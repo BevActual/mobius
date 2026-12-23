@@ -11,7 +11,7 @@ export type ViewName = '3d' | 'front' | 'top' | 'right';
 export const FOV = (35 * Math.PI) / 180;
 const deg = (d: number) => (d * Math.PI) / 180;
 export const VIEWS: Record<ViewName, { yaw: number; pitch: number }> = {
-  '3d': { yaw: deg(-58), pitch: deg(28) },
+  '3d': { yaw: deg(-58), pitch: deg(35) },
   front: { yaw: deg(-90), pitch: 0 },
   top: { yaw: deg(-90), pitch: deg(89.9) },
   right: { yaw: 0, pitch: 0 },
@@ -106,11 +106,11 @@ float box(vec3 d, vec3 at, vec2 half_, float edge) {
 vec3 room(vec3 d, float r) {
   float e = 0.06 + r * 1.1;
   float hold = 1.0 / (1.0 + r * 1.6);
-  float top = 2.6 * box(d, normalize(vec3(0.18, 0.12, 1.0)), vec2(0.72, 0.5), e);
+  float top = 2.1 * box(d, normalize(vec3(0.18, 0.12, 1.0)), vec2(0.72, 0.5), e);
   float left = 2.1 * box(d, normalize(vec3(0.35, 1.0, 0.32)), vec2(0.26, 0.95), e);
   float right = 1.25 * box(d, normalize(vec3(0.3, -1.0, 0.22)), vec2(0.2, 0.95), e);
   float back = 0.9 * box(d, normalize(vec3(-1.0, 0.25, 0.5)), vec2(0.8, 0.22), e);
-  float air = mix(0.16, 0.5, smoothstep(-0.7, 0.8, d.z));
+  float air = mix(0.26, 0.7, smoothstep(-0.7, 0.8, d.z));
   return vec3(air) + (top * vec3(1.0, 0.99, 0.97) + left * vec3(1.0, 0.97, 0.93) + right * vec3(0.9, 0.95, 1.05) + back) * hold;
 }
 void main() {
@@ -131,7 +131,8 @@ void main() {
   vec3 f = f0 + (max(vec3(1.0 - ro), f0) - f0) * pow(1.0 - nv, 5.0);
   float block = clamp(pow(nv + seen, exp2(-16.0 * ro - 1.0)) - 1.0 + seen, 0.0, 1.0);
   vec3 col = base * (1.0 - me) * light * 1.12 + room(lr, ro) * f * mix(1.0, 0.78, ro) * block;
-  col = col * (1.0 + col * 0.12) / (1.0 + col * 0.42);
+  // Bright places keep their shape: what is over 0.6 is eased towards white.
+  col = mix(col * 0.92, 0.6 + 0.4 * (1.0 - exp((0.6 - col) / 0.9)), step(0.6, col));
   gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
 }`;
 /** How much of the room each place sees, from the depths alone: corners, gaps and the insides of things go darker. */
@@ -186,7 +187,7 @@ const GROUND_FS = `#version 300 es
 precision highp float; uniform sampler2D under; uniform float dark; in vec2 uv; out vec4 o;
 void main() {
   float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, near = 0.0, wide = 0.0;
-  for (int i = 0; i < 40; i++) { float a = turn + float(i) * 2.3999632; vec2 d = vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 40.0); near += texture(under, uv + d * 0.025).r; wide += texture(under, uv + d * 0.13).r; }
+  for (int i = 0; i < 40; i++) { float a = turn + float(i) * 2.3999632; vec2 d = vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 40.0); near += textureLod(under, uv + d * 0.025, 2.0).r; wide += textureLod(under, uv + d * 0.12, 4.0).r; }
   o = vec4(0.0, 0.0, 0.0, dark * (near * 0.45 + wide * 0.55) / 40.0);
 }`;
 
@@ -218,7 +219,7 @@ function weld(P: Float32Array): Uint32Array {
   return out;
 }
 
-/** The part's triangles one by one, round sides with round normals, and its sharp edges (where faces meet at more than 25°). */
+/** The part's triangles one by one, round sides with round normals, and its sharp edges (where faces meet at more than 35°). */
 export function meshBuffers(mesh: Pick<PartMesh, 'positions' | 'triangles'>): { tris: Float32Array; edges: Float32Array } {
   const P = mesh.positions, T = mesh.triangles, n = T.length / 3, at = weld(P);
   const tris = new Float32Array(n * 18), normals = new Float32Array(n * 3), wide = new Float32Array(n);
@@ -234,7 +235,7 @@ export function meshBuffers(mesh: Pick<PartMesh, 'positions' | 'triangles'>): { 
   for (let i = 1; i < first.length; i++) first[i]! += first[i - 1]!;
   const fill = first.slice(), round = new Uint32Array(T.length);
   for (let i = 0; i < T.length; i++) round[fill[at[T[i]!]!]!++] = Math.floor(i / 3);
-  const smooth = Math.cos(deg(28));
+  const smooth = Math.cos(deg(35));
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
     const i = T[t * 3 + k]!, w = at[i]!, nx = normals[t * 3]!, ny = normals[t * 3 + 1]!, nz = normals[t * 3 + 2]!;
     let x = 0, y = 0, z = 0;
@@ -245,7 +246,7 @@ export function meshBuffers(mesh: Pick<PartMesh, 'positions' | 'triangles'>): { 
     const l = Math.hypot(x, y, z) || 1, to = t * 18 + k * 6;
     tris[to] = P[i * 3]!; tris[to + 1] = P[i * 3 + 1]!; tris[to + 2] = P[i * 3 + 2]!; tris[to + 3] = x / l; tris[to + 4] = y / l; tris[to + 5] = z / l;
   }
-  const seen = new Map<number, number>(), many = P.length / 3, sharp = Math.cos(deg(25)), edges: number[] = [];
+  const seen = new Map<number, number>(), many = P.length / 3, sharp = Math.cos(deg(35)), edges: number[] = [];
   const line = (x: number, y: number) => edges.push(P[x * 3]!, P[x * 3 + 1]!, P[x * 3 + 2]!, P[y * 3]!, P[y * 3 + 1]!, P[y * 3 + 2]!);
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
     const x = at[T[t * 3 + k]!]!, y = at[T[t * 3 + ((k + 1) % 3)]!]!, key = Math.min(x, y) * many + Math.max(x, y), o = seen.get(key);
@@ -499,7 +500,7 @@ export class PartView {
       const tex = gl.createTexture()!, fb = gl.createFramebuffer()!, deep = gl.createRenderbuffer()!;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
       gl.bindRenderbuffer(gl.RENDERBUFFER, deep);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, N, N);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -526,8 +527,9 @@ export class PartView {
     gl.useProgram(s.ground);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.under.tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1i(this.u(s.ground, 'ground', 'under'), 0);
-    gl.uniform1f(this.u(s.ground, 'ground', 'dark'), 0.62);
+    gl.uniform1f(this.u(s.ground, 'ground', 'dark'), 0.5);
     gl.uniform3fv(this.u(s.ground, 'ground', 'mid'), mid);
     gl.uniform1f(this.u(s.ground, 'ground', 'reach'), reach);
     gl.uniformMatrix4fv(this.u(s.ground, 'ground', 'm'), false, m);
