@@ -33,7 +33,7 @@ import {
   topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type MeshData, type Topology,
 } from './scene-edit';
 import { turnAbout } from './scene-turn';
-import { BRUSHES, MAX_SCULPT_CORNERS, SCULPT_DETAIL, dab, densify, grab, neighboursOf, within, type Brush } from './scene-sculpt';
+import { BRUSHES, FINE, MAX_SCULPT_CORNERS, NEEDS_DETAIL, SCULPT_DETAIL, caughtBy, dab, densify, detailed, grabBoth, meets, type Brush, type Clay } from './scene-sculpt';
 import { GLTF_PICTURE, fromGltf, toGlb, type PictureBytes } from './scene-gltf';
 import { MakeModel, ModelTrial } from './SceneModel';
 import { finishOf, intoScene, useModels } from './scene-model';
@@ -342,7 +342,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const [brush, setBrush] = useState<Brush>('draw');
   const [brushSize, setBrushSize] = useState(50);
   const [strength, setStrength] = useState(0.5);
-  const [stroke, setStroke] = useState<{ id: string; positions: number[] } | null>(null);
+  /** Both sides at once (across its own x), and corners added where a brush works. */
+  const [bothSides, setBothSides] = useState(true), [addsDetail, setAddsDetail] = useState(true);
+  const [stroke, setStroke] = useState<{ id: string; mesh: Clay } | null>(null);
   /** A character in a pose, on a path or with its moves being dragged, until it is let go. */
   const [trying, setTrying] = useState<{ name: string; pose?: BodyPose; path?: [number, number][]; moves?: Character['moves'] } | null>(null);
   /** The bones shown over a chosen character while animating, and the move chosen on the timeline. */
@@ -450,12 +452,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const trialObjects = useMemo(() => (doc && trial && trialAt ? intoScene(trial.model, trial.name, trialAt, false, doc.objects).objects : null), [trial, trialAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const trying3d = trialObjects && !editing && !sculpting && !filming && !taking ? trialObjects : null;
   const shown = useMemo(() => {
-    if (doc && stroke) return { ...doc, objects: doc.objects.map((o) => (o.id === stroke.id && o.mesh ? { ...o, mesh: { ...o.mesh, positions: stroke.positions } } : o)) };
+    // What is masked shows darker while it is sculpted, and only then.
+    if (doc && sculpting) return { ...doc, objects: doc.objects.map((o) => { const mesh = o.id === stroke?.id ? stroke.mesh : o.mesh; return o.id === sculpting && mesh ? { ...o, mesh: mesh.masked?.some(Boolean) ? { ...mesh, dark: mesh.masked } : mesh } : o; }) };
     if (!doc || !modal) return doc && trying3d ? { ...doc, objects: [...doc.objects, ...trying3d] } : doc;
     const { w, h } = size();
     const moved = new Map(applyModal(modal, w, h, viewFov).map((o) => [o.id, o]));
     return { ...doc, objects: doc.objects.map((o) => moved.get(o.id) ?? o) };
-  }, [doc, modal, stroke, trying3d]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc, modal, stroke, sculpting, trying3d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Edit mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
   const baseObj = (editing && doc?.objects.find((o) => o.id === editing && !o.hidden)) || null;
@@ -675,49 +678,57 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const startStroke = (e: ReactPointerEvent): boolean => {
     const o = sculptObj;
     if (!o?.mesh) return false;
-    const indices = o.mesh.indices;
+    const clay: Clay = { ...o.mesh, positions: [...o.mesh.positions], indices: [...o.mesh.indices], ...(o.mesh.faces ? { faces: [...o.mesh.faces] } : {}), ...(o.mesh.uvs ? { uvs: [...o.mesh.uvs] } : {}), ...(o.mesh.masked ? { masked: [...o.mesh.masked] } : {}) };
     const mm = matrixOf(o);
     const inv = invertAffine(mm);
     const toLocal = (p: Vec3): Vec3 => [inv[0]! * p[0] + inv[4]! * p[1] + inv[8]! * p[2] + inv[12]!, inv[1]! * p[0] + inv[5]! * p[1] + inv[9]! * p[2] + inv[13]!, inv[2]! * p[0] + inv[6]! * p[1] + inv[10]! * p[2] + inv[14]!];
     const wayLocal = (v: Vec3): Vec3 => [inv[0]! * v[0] + inv[4]! * v[1] + inv[8]! * v[2], inv[1]! * v[0] + inv[5]! * v[1] + inv[9]! * v[2], inv[2]! * v[0] + inv[6]! * v[1] + inv[10]! * v[2]];
     const scale = (Math.abs(o.scale[0]) + Math.abs(o.scale[1]) + Math.abs(o.scale[2])) / 3 || 1;
-    const positions = [...o.mesh.positions];
+    const { positions } = clay;
+    /** The mesh as it stands, for the view: its lists are written on, so they are copied. */
+    const now = (): Clay => ({ ...clay, positions: [...positions], indices: [...clay.indices], ...(clay.masked ? { masked: [...clay.masked] } : {}), ...(clay.uvs ? { uvs: [...clay.uvs] } : {}) });
     const hitAt = (clientX: number, clientY: number) => {
       const ray = rayFor(clientX, clientY);
-      const world = worldCorners({ ...o, mesh: { positions, indices } });
-      const hit = hitTriangles(world, indices, ray);
-      if (!hit) return null;
-      const p: Vec3 = [ray.o[0] + ray.d[0] * hit.t, ray.o[1] + ray.d[1] * hit.t, ray.o[2] + ray.d[2] * hit.t];
-      return { world: p, local: toLocal(p), radius: brushReach(hit.t) / scale, depth: hit.t };
+      const t = meets(clay, toLocal(ray.o), wayLocal(ray.d));
+      if (t === null) return null;
+      const p = add3(ray.o, scale3(ray.d, t));
+      return { world: p, local: toLocal(p), radius: brushReach(t) / scale };
     };
     const first = hitAt(e.clientX, e.clientY);
     if (!first) return false;
     const smoothing = e.shiftKey && brush !== 'grab';
     const kind: Brush = smoothing ? 'smooth' : brush;
-    const neighbours = kind === 'smooth' ? neighboursOf(o.mesh) : undefined;
     let last = first.local, touched = false;
-    const touch = (at: Vec3, radius: number, invert: boolean) => {
+    const touch = (at: Vec3, radius: number, invert: boolean, by?: Vec3) => {
       if (kind === 'grab') return;
-      dab(positions, indices, { brush: kind, at, radius, strength, invert }, neighbours);
-      touched = true;
+      if (addsDetail && NEEDS_DETAIL.has(kind)) detailed(clay, at, radius, radius * FINE, bothSides);
+      dab(clay, { brush: kind, at, radius, strength, invert, both: bothSides, ...(by ? { by } : {}) });
+      touched = kind !== 'pull' || !!by;
     };
     // Grab: what the brush caught at the start follows the pointer, across the plane facing the view where it began.
     const start = kind === 'grab' ? [...positions] : null;
-    const caught = kind === 'grab' ? within(positions, first.local, first.radius) : [];
+    const caught = kind === 'grab' ? caughtBy(clay, first.local, first.radius, bothSides) : [];
     const eye = eyeOf(viewCam);
     const facing = (() => { const f = sub3(first.world, eye); const l = Math.hypot(...f) || 1; return [f[0] / l, f[1] / l, f[2] / l] as Vec3; })();
     touch(first.local, first.radius, e.ctrlKey || e.metaKey);
-    setStroke({ id: o.id, positions: [...positions] });
+    setStroke({ id: o.id, mesh: now() });
     let frame = 0;
-    const show = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; setStroke({ id: o.id, positions: [...positions] }); }); };
+    const show = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; setStroke({ id: o.id, mesh: now() }); }); };
     const move = (ev: PointerEvent) => {
       pointer.current = local(ev.clientX, ev.clientY);
       placeRing(ev.clientX, ev.clientY);
-      if (start) {
+      if (start || kind === 'pull') {
         const ray = rayFor(ev.clientX, ev.clientY);
         const along = ((first.world[0] - ray.o[0]) * facing[0] + (first.world[1] - ray.o[1]) * facing[1] + (first.world[2] - ray.o[2]) * facing[2]) / ((ray.d[0] * facing[0] + ray.d[1] * facing[1] + ray.d[2] * facing[2]) || 1);
         const to: Vec3 = [ray.o[0] + ray.d[0] * along, ray.o[1] + ray.d[1] * along, ray.o[2] + ray.d[2] * along];
-        grab(start, positions, caught, wayLocal(sub3(to, first.world)), Math.min(1, strength * 2));
+        if (start) grabBoth(start, positions, caught, wayLocal(sub3(to, first.world)), Math.min(1, strength * 2));
+        else {
+          // Pull out: a little at a time, so what it has pulled is caught again and corners are added behind it.
+          const end = toLocal(to), whole = sub3(end, last), far = Math.hypot(...whole), steps = Math.min(40, Math.ceil(far / (first.radius * 0.15)));
+          if (!steps) return;
+          const by = scale3(whole, 1 / steps);
+          for (let k = 0; k < steps; k++) { touch(last, first.radius, false, by); last = add3(last, by); }
+        }
         touched = true;
         show();
         return;
@@ -729,10 +740,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       const spacing = Math.max(1e-6, hit.radius * 0.2);
       if (gap < spacing) return;
       const steps = Math.min(32, Math.floor(gap / spacing));
-      for (let k = 1; k <= steps; k++) {
-        const f = k / steps;
-        touch([last[0] + (hit.local[0] - last[0]) * f, last[1] + (hit.local[1] - last[1]) * f, last[2] + (hit.local[2] - last[2]) * f], hit.radius, ev.ctrlKey || ev.metaKey);
-      }
+      const by = scale3(sub3(hit.local, last), 1 / steps);
+      for (let k = 1; k <= steps; k++) touch(add3(last, scale3(by, k)), hit.radius, ev.ctrlKey || ev.metaKey, by);
       last = hit.local;
       show();
     };
@@ -743,8 +752,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       setStroke(null);
       if (!touched) return;
       const id = o.id;
-      const kept = positions.map((v) => Math.round(v * 1e5) / 1e5);
-      change((d) => { d.objects = d.objects.map((x) => (x.id === id && x.mesh ? { ...x, mesh: { ...x.mesh, positions: kept } } : x)); });
+      const kept = { ...clay, positions: positions.map((v) => Math.round(v * 1e5) / 1e5) };
+      change((d) => { d.objects = d.objects.map((x) => (x.id === id && x.mesh ? { ...x, mesh: kept } : x)); });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -1851,7 +1860,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       <ToolbarControls label="Sculpt" tab="sculpt">
         <button type="button" className="strip-btn bar-text-btn" aria-pressed title="Stop sculpting (Tab)" onClick={toggleSculpt}>Sculpt</button>
         <Menu label="Brush" entries={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, run: () => setBrush(b.id) }))}
-          trigger={<button type="button" className="strip-btn bar-text-btn" title="The brush (X, S, G, I or T)">{BRUSHES.find((b) => b.id === brush)!.label} ▾</button>} />
+          trigger={<button type="button" className="strip-btn bar-text-btn" title="The brush">{BRUSHES.find((b) => b.id === brush)!.label} ▾</button>} />
       </ToolbarControls>
       {/* Look: how the view shows the scene and where it looks from. */}
       <ToolbarControls label="Look" tab="look" every>
@@ -1938,7 +1947,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
           onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onBevel={bevelNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} bare={one} />
-          : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength}
+          : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength} both={bothSides} onBoth={setBothSides} adding={addsDetail} onAdding={setAddsDetail}
+              onMask={(way) => edit([sculptObj.id], (x) => { if (!x.mesh) return; if (way === 'none') delete x.mesh.masked; else { const n = x.mesh.positions.length / 3, was = x.mesh.masked; x.mesh = { ...x.mesh, masked: Array.from({ length: n }, (_, i) => 1 - (was?.[i] ?? 0)) }; } })}
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
           : person && personNow ? <CharacterInspector key={person.name} character={person} frame={frameNo} anim={anim} clip={clip} onClip={setClip} change={(fn, drag) => changePerson(person.name, fn, drag)} onMove={(m) => giveMove(person, m)} pose={personNow.pose} onPose={keepPose} onUnpose={() => unkey(chosen)}
               {...(onAsk ? { onAsk: (words: string) => onAsk(movePrompt(words, person)) } : {})} onTake={() => { change((d) => { d.characters = d.characters?.filter((c) => c.name !== person.name); }); setNote(`${person.name} is a group of shapes again.`); }} />
@@ -2297,8 +2307,9 @@ function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onIn
   );
 }
 
-function SculptInspector({ o, brush, size, strength, onBrush, onSize, onStrength, onSmooth, onFiner, onLeave }: {
+function SculptInspector({ o, brush, size, strength, both, onBoth, adding, onAdding, onMask, onBrush, onSize, onStrength, onSmooth, onFiner, onLeave }: {
   o: SceneObject; brush: Brush; size: number; strength: number; onBrush: (b: Brush) => void; onSize: (px: number) => void; onStrength: (s: number) => void; onSmooth: (on: boolean) => void; onFiner: () => void; onLeave: () => void;
+  both: boolean; onBoth: (on: boolean) => void; adding: boolean; onAdding: (on: boolean) => void; onMask: (way: 'other' | 'none') => void;
 }) {
   const corners = (o.mesh?.positions.length ?? 0) / 3;
   const about = BRUSHES.find((b) => b.id === brush)!;
@@ -2313,7 +2324,13 @@ function SculptInspector({ o, brush, size, strength, onBrush, onSize, onStrength
         <NumberField label="Brush radius in pixels" short="Radius px" value={size} min={5} max={400} step={5} onChange={(v) => onSize(Math.round(v))} />
         <NumberField label="Brush strength" short="Strength" value={strength} min={0.05} max={1} step={0.05} onChange={onStrength} />
       </div>
+      <Switch label="Both sides at once" checked={both} onChange={onBoth} />
+      <Switch label="Add detail where you work" checked={adding} onChange={onAdding} />
       <Switch label="Shade smooth" checked={!!o.smooth} onChange={onSmooth} />
+      {(brush === 'mask' || o.mesh?.masked) && <div className="scene-row">
+        <Button title="What is masked may move, and the rest may not" onClick={() => onMask('other')}>Swap mask</Button>
+        <Button disabled={!o.mesh?.masked} onClick={() => onMask('none')}>Clear mask</Button>
+      </div>}
       <dl className="scene-facts">
         <div><dt>Corners</dt><dd>{corners.toLocaleString('en')}</dd></div>
         <div><dt>Triangles</dt><dd>{((o.mesh?.indices.length ?? 0) / 3).toLocaleString('en')}</dd></div>

@@ -1303,9 +1303,13 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Sculpt mode** (**Sculpt** in **Build**) shapes the chosen shape with brushes, like clay, as
   Blender's does. A shape with few corners is first cut finer (about 6,000 corners, its shape kept exactly);
   **More detail** cuts it four times finer again. Drag on the shape to sculpt, and drag off it (or
-  Alt+drag) to turn the view. **Draw** (X) builds the surface up, **Smooth** (S) evens out bumps, **Grab** (G) pulls a
-  piece along with the pointer, **Inflate** (I) swells it out, and **Flatten** (T) presses it towards a plane. Ctrl
-  works the other way (digs in, shrinks), and Shift smooths with any brush. **[** and **]** size the brush, whose
+  Alt+drag) to turn the view. **Draw** (X) builds the surface up, **Clay** (L) lays it on in
+  flat strips and fills hollows, **Crease** (V) cuts a fold, **Smooth** (S) evens out bumps, **Flatten** (T) presses it
+  towards a plane, **Inflate** (I) swells it out, **Pinch** (P) draws it together, **Grab** (G) moves a piece along with
+  the pointer and **Pull out** (K) draws out a horn, a finger or a tail. **Mask** (M) darkens what no brush may move;
+  **Swap mask** turns it round and **Clear mask** takes it off. Ctrl works the other way (digs in, shrinks, rubs the mask
+  out), and Shift smooths with any brush. **Both sides at once** does the same across the shape's own x, and **Add detail
+  where you work** gives it more corners only under the brush: the smaller the brush, the finer. **[** and **]** size the brush, whose
   circle follows the pointer. Each stroke is one undo. Tab goes back to objects.
 - **Modifiers** (**Add modifier** in **Build**, or **Add** under Modifiers in the Inspector) change a shape without
   changing its corners, top first, as Blender's modifier stack: **Mirror** copies it across its own x, y or z and

@@ -918,6 +918,58 @@ test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls
   await expect(shell().getByLabel('Sculpting Cube')).toHaveCount(0);
 });
 
+test('Sculpt mode, more: detail where the brush works, both sides at once, a mask that holds, and a piece pulled out', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await shell().getByRole('button', { name: 'Sculpt', exact: true }).click();
+  type Mesh = { mesh?: { positions: number[]; masked?: number[] } };
+  const mesh = () => (object('Cube') as unknown as Mesh).mesh, corners = () => (mesh()?.positions.length ?? 0) / 3;
+  await expect.poll(corners).toBeGreaterThanOrEqual(6000);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('7');
+  const box = (await canvas().boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const drag = async (x0: number, y0: number, x1: number, y1: number) => { await shell().mouse.move(cx + x0, cy + y0); await shell().mouse.down(); await shell().mouse.move(cx + x1, cy + y1, { steps: 12 }); await shell().mouse.up(); };
+  // How high the top stands on one side of the middle.
+  const high = (side: 1 | -1) => { const p = mesh()!.positions; let most = 0; for (let i = 0; i < p.length; i += 3) if (p[i]! * side > 0.1) most = Math.max(most, p[i + 2]!); return most; };
+  // A small brush adds corners where it goes, and does the same on the other side.
+  for (let i = 0; i < 3; i++) await shell().keyboard.press('[');
+  const was = corners();
+  await shell().keyboard.press('l');
+  await expect(view().locator('.scene-status')).toContainText('Clay');
+  await drag(35, -20, 35, 20);
+  await expect.poll(corners).toBeGreaterThan(was);
+  expect(high(1)).toBeGreaterThan(1.001);
+  expect(high(-1)).toBeCloseTo(high(1), 2);
+  // What is masked stays where it is.
+  await shell().keyboard.press('m');
+  await inspector().getByRole('spinbutton', { name: 'Brush strength' }).fill('1');
+  await inspector().getByRole('spinbutton', { name: 'Brush strength' }).press('Enter');
+  await view().locator('.scene-stage').focus();
+  await drag(35, -20, 35, 20);
+  await expect.poll(() => mesh()?.masked?.some((v) => v > 0.9)).toBe(true);
+  await shot('52-mask.png');
+  await inspector().getByRole('button', { name: 'Swap mask' }).click();
+  await expect.poll(() => mesh()?.masked?.filter((v) => v === 1).length ?? 0).toBeGreaterThan(3000);
+  await inspector().getByRole('button', { name: 'Clear mask' }).click();
+  await expect.poll(() => mesh()?.masked).toBeUndefined();
+  // Seen from the front, a piece is pulled up out of it.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('1');
+  await shell().keyboard.press('k');
+  const before = high(1), top = await canvas().boundingBox();
+  for (let y = 0.5; y > 0.1; y -= 0.02) {
+    await shell().mouse.move(cx + 35, top!.y + top!.height * y);
+    await shell().mouse.down();
+    await shell().mouse.move(cx + 35, top!.y + top!.height * (y - 0.2), { steps: 8 });
+    await shell().mouse.up();
+    await shell().waitForTimeout(150);
+    if (high(1) > before + 0.2) break;
+  }
+  expect(high(1)).toBeGreaterThan(before + 0.2);
+  expect(high(-1)).toBeGreaterThan(before + 0.2);
+  await shot('53-pulled.png');
+});
+
 test('glTF animation comes back in: the keyed cube exported, brought in beside itself, and moving as it did', async () => {
   await start();
   type Animated = { at: number[]; keys?: { frame: number; at: number[]; ease?: string }[] };

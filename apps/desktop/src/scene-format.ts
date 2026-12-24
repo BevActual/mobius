@@ -125,7 +125,7 @@ export interface SceneObject {
   /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops. */
   camera?: { lens: number; fstop?: number; focus?: number; exposure?: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
-  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[] };
+  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[] };
   /** One part of a person (scene-people.ts): the skin, the hair, a shirt. The file has the person on its character instead. */
   person?: { who: Person; part: string };
   /** The words of a `text` object (scene-letters.ts makes their shape). */
@@ -301,6 +301,7 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
     if (corners === 0 || corners > MAX_MESH_CORNERS || indices.length < 3) return null;
     out.mesh = { positions: positions.slice(0, corners * 3), indices: indices.slice(0, indices.length - (indices.length % 3)) };
     if (Array.isArray(m.uvs) && m.uvs.length === corners * 2) out.mesh.uvs = m.uvs.map((v) => num(v, 0));
+    if (Array.isArray(m.masked) && m.masked.length === corners) out.mesh.masked = m.masked.map((v) => num(v, 0, 0, 1));
     if (Array.isArray(m.faces) && m.faces.length * 3 === out.mesh.indices.length) out.mesh.faces = m.faces.map((v) => Math.floor(num(v, 0, 0, 1e7)));
   }
   if (kind !== 'light' && kind !== 'camera' && Array.isArray(r.modifiers)) {
@@ -362,7 +363,7 @@ function corners(positions: readonly number[]): number[] {
 }
 /** The file's text: one object a line. */
 export function writeScene(doc: SceneDoc): string {
-  const mesh = (m: NonNullable<SceneObject['mesh']>) => ({ positions: corners(m.positions), indices: m.indices, ...(m.uvs ? { uvs: m.uvs.map(round) } : {}), ...(m.faces ? { faces: m.faces } : {}) });
+  const mesh = (m: NonNullable<SceneObject['mesh']>) => ({ positions: corners(m.positions), indices: m.indices, ...(m.uvs ? { uvs: m.uvs.map(round) } : {}), ...(m.faces ? { faces: m.faces } : {}), ...(m.masked?.length === m.positions.length / 3 && m.masked.some(Boolean) ? { masked: m.masked.map((v) => Math.round(v * 100) / 100) } : {}) });
   const modifier = (m: Modifier): Modifier => (m.type !== 'combine' ? m
     : { ...m, with: m.with.map((p) => ({ ...p, at: p.at.map(round) as Vec3, turn: p.turn.map(round) as Vec3, scale: p.scale.map(round) as Vec3, ...(p.modifiers ? { modifiers: p.modifiers.map(modifier) } : {}), ...(p.mesh ? { mesh: mesh(p.mesh) } : {}) })) });
   const obj = (o: SceneObject) => {
@@ -571,7 +572,10 @@ export function geometryOf(o: SceneObject): Geometry | null {
     }
     default: return null;
   }
-  return o.smooth ? g : flatten(g);
+  const dark = o.kind === 'mesh' ? o.mesh?.dark : undefined, out = o.smooth ? g : flatten(g);
+  // How dark a corner is goes along as how short its normal is: the view draws with it, and all else makes normals one long first.
+  if (dark?.length === g.positions.length / 3) for (let i = 0; i < out.normals.length / 3; i++) { const k = 1 - 0.7 * dark[o.smooth ? i : g.indices[i]!]!; for (let c = 0; c < 3; c++) out.normals[i * 3 + c] = out.normals[i * 3 + c]! * k; }
+  return out;
 }
 
 // ---- Places: matrices, column-major as WebGL takes them. ----

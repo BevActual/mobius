@@ -40,12 +40,12 @@ export function throughCamera(o: SceneObject, dist = 10): Camera {
   return { yaw: Math.atan2(-d[1], -d[0]), pitch: Math.asin(Math.max(-1, Math.min(1, -d[2]))), dist, target: [o.at[0] + d[0] * dist, o.at[1] + d[1] * dist, o.at[2] + d[2] * dist] };
 }
 
-const OBJECT_VS = `attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv;
-void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; wn = nm * n; vuv = uv; gl_Position = vp * w; }`;
+const OBJECT_VS = `attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
+void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; light = min(1.0, length(n)); wn = nm * n; vuv = uv; gl_Position = vp * w; }`;
 
 const OBJECT_FS = (kind: number) => `#extension GL_OES_standard_derivatives : enable
 precision highp float;
-varying vec3 wp; varying vec3 wn; varying vec2 vuv;
+varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
 uniform sampler2D tex; uniform float textured; uniform float cut;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
 uniform vec3 sky; uniform int count; uniform float mist; uniform float soft;
@@ -88,7 +88,7 @@ void main() {
     float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.75))), 0.0);
     float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.25))), 0.0);
     float head = abs(dot(n, v));
-    gl_FragColor = vec4(pow(base, vec3(1.0 / 2.2)) * (0.3 + 0.5 * key + 0.16 * fill + 0.16 * head), 1.0);
+    gl_FragColor = vec4(pow(base, vec3(1.0 / 2.2)) * (0.3 + 0.5 * key + 0.16 * fill + 0.16 * head) * light, 1.0);
     return;
   }
   float a = max(0.03, rough_ * rough_);
@@ -127,7 +127,7 @@ void main() {
   sum += base * emit;
   if (mist > 0.0) sum = mix(sky, sum, exp(-mist * length(eye - wp)));
   // Glass lets what is behind it through, less at its edges, where it shines.
-  gl_FragColor = vec4(tone(sum), mix(1.0, 0.22 + 0.6 * pow(1.0 - nv, 2.0), glass));
+  gl_FragColor = vec4(tone(sum) * light, mix(1.0, 0.22 + 0.6 * pow(1.0 - nv, 2.0), glass));
 }`;
 
 // The edge round a chosen object: drawn fattened a few pixels, only where the object itself is not.
@@ -250,7 +250,7 @@ function plainKey(o: SceneObject): string {
     if (sum === undefined) {
       // FNV-1a over every number, worked out once for each mesh read.
       let h = 0x811c9dc5;
-      for (const list of [o.mesh.positions, o.mesh.indices]) for (const v of list) { h ^= Math.round(v * 1e4) | 0; h = Math.imul(h, 0x01000193); }
+      for (const list of [o.mesh.positions, o.mesh.indices, o.mesh.dark ?? []]) for (const v of list) { h ^= Math.round(v * 1e4) | 0; h = Math.imul(h, 0x01000193); }
       sum = `${o.mesh.positions.length}:${o.mesh.indices.length}:${(h >>> 0).toString(36)}`;
       meshSums.set(o.mesh, sum);
     }

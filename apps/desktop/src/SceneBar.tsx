@@ -98,7 +98,7 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, sol
     ] },
     does('soft', 'Soft area', 'Soft area: what is near follows what you move, the wheel changes how far (O)', SCENE_ICONS.soft),
   ];
-  const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: SCENE_ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', SCENE_ICONS.finer)];
+  const clay = [{ label: 'Brush', title: 'The brush', icon: SCENE_ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', SCENE_ICONS.finer)];
   const groups: Record<ScenePart, BarTool[][]> = {
     build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier, { label: 'Join and cut', title: 'Join and cut: the chosen shapes made one, or cut out of each other', icon: SCENE_ICONS.solids, menu: solids, disabled: solids.every((m) => m.disabled) }, { label: 'Grow', title: 'Grow: trees, grass, stones or what is chosen, over the ground', icon: SCENE_ICONS.tree, menu: grow }],
       [does('group', act.group.on ? 'Ungroup' : 'Group', act.group.on ? 'Ungroup: each shape on its own again (Ctrl+Shift+G)' : 'Group: the chosen things move as one (Ctrl+G)', SCENE_ICONS.group)]],
