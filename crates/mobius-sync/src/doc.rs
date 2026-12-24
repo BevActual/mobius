@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use similar::{Algorithm, DiffOp};
 use yrs::types::ToJson;
 use yrs::updates::decoder::Decode;
-use yrs::{Any, Doc, GetString, Map, MapRef, OffsetKind, Options, Out, ReadTxn, StateVector, Text, TextRef, Transact, Update};
+use yrs::{Any, Doc, GetString, Map, MapRef, OffsetKind, Options, Out, ReadTxn, StateVector, Text, TextRef, Transact, TransactionMut, Update};
 
 use crate::Res;
 
@@ -191,15 +191,21 @@ impl TextDoc {
         }
         let mut txn = self.doc.transact_mut();
         // Edits go from the end back, so the offsets still to come stay right.
-        for (at, remove, insert) in edits(&old, new).into_iter().rev() {
-            if remove > 0 {
-                self.text.remove_range(&mut txn, at as u32, remove as u32);
-            }
-            if !insert.is_empty() {
-                self.text.insert(&mut txn, at as u32, insert);
-            }
-        }
+        apply_edits(&self.text, &mut txn, &old, new);
         Some(txn.encode_update_v1())
+    }
+}
+
+/// Turns `text`, which says `old`, into `new` with only the edits that takes.
+pub(crate) fn apply_edits(text: &TextRef, txn: &mut TransactionMut, old: &str, new: &str) {
+    // From the end back, so the places still to come stay right.
+    for (at, remove, insert) in edits(old, new).into_iter().rev() {
+        if remove > 0 {
+            text.remove_range(txn, at as u32, remove as u32);
+        }
+        if !insert.is_empty() {
+            text.insert(txn, at as u32, insert);
+        }
     }
 }
 
@@ -382,6 +388,79 @@ mod tests {
 
     fn json(d: &TextDoc) -> serde_json::Value {
         serde_json::from_slice(&d.content(Content::Json)).unwrap()
+    }
+
+    /// Two devices start from `base` and each make one change at the same moment; both must end the same.
+    fn at_once(base: serde_json::Value, a: impl FnOnce(&mut serde_json::Value), b: impl FnOnce(&mut serde_json::Value)) -> serde_json::Value {
+        let one = TextDoc::new();
+        one.set_content(Content::Json, base.to_string().as_bytes()).unwrap();
+        let two = TextDoc::load(&one.state()).unwrap();
+        let (mut x, mut y) = (base.clone(), base);
+        a(&mut x);
+        b(&mut y);
+        one.set_content(Content::Json, x.to_string().as_bytes()).unwrap();
+        two.set_content(Content::Json, y.to_string().as_bytes()).unwrap();
+        sync(&one, &two);
+        assert_eq!(json(&one), json(&two));
+        json(&one)
+    }
+
+    #[test]
+    fn two_things_added_at_once_under_one_id_are_both_kept_and_stay_themselves() {
+        use serde_json::json as j;
+        let base = j!({"items": [{"id": "s1", "text": "one"}]});
+        let add = |t: &'static str| move |v: &mut serde_json::Value| v["items"].as_array_mut().unwrap().push(j!({"id": "s2", "text": t}));
+        let both = at_once(base.clone(), add("from Ann"), add("from Ben"));
+        let items = both["items"].as_array().unwrap();
+        let texts: std::collections::BTreeSet<&str> = items.iter().map(|x| x["text"].as_str().unwrap()).collect();
+        assert_eq!(texts, ["from Ann", "from Ben", "one"].into());
+        let ids: std::collections::BTreeSet<&str> = items.iter().map(|x| x["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids.contains("s2"));
+
+        // Taking the first away leaves the other's id as it was shown.
+        let d = TextDoc::new();
+        d.set_content(Content::Json, base.to_string().as_bytes()).unwrap();
+        let e = TextDoc::load(&d.state()).unwrap();
+        for (x, t) in [(&d, "from Ann"), (&e, "from Ben")] {
+            let mut v = base.clone();
+            add(t)(&mut v);
+            x.set_content(Content::Json, v.to_string().as_bytes()).unwrap();
+        }
+        sync(&d, &e);
+        let mut v = json(&d);
+        let other = v["items"].as_array().unwrap().iter().find(|x| x["id"].as_str().unwrap().starts_with("s2-")).unwrap().clone();
+        v["items"].as_array_mut().unwrap().retain(|x| x["id"] != "s2");
+        d.set_content(Content::Json, v.to_string().as_bytes()).unwrap();
+        sync(&d, &e);
+        assert_eq!(json(&e)["items"][1], other);
+
+        // The same thing added on both is one thing.
+        assert_eq!(at_once(base, add("same"), add("same"))["items"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_first_things_two_people_put_in_an_empty_list_are_both_kept() {
+        use serde_json::json as j;
+        let both = at_once(j!({"items": []}), |v| v["items"] = j!([{"id": "s1", "text": "a"}]), |v| v["items"] = j!([{"id": "t1", "text": "b"}]));
+        assert_eq!(both["items"].as_array().unwrap().len(), 2);
+        let d = TextDoc::new();
+        d.set_content(Content::Json, br#"{"tags":[],"items":[]}"#).unwrap();
+        d.set_content(Content::Json, br#"{"tags":["x"],"items":[]}"#).unwrap();
+        assert_eq!(json(&d), j!({"tags": ["x"], "items": []}));
+    }
+
+    #[test]
+    fn two_people_rewording_one_note_both_keep_their_words_but_a_colour_is_one_persons() {
+        use serde_json::json as j;
+        let base = j!({"items": [{"id": "s1", "color": "yellow", "text": "Book the caf\u{e9}"}]});
+        let both = at_once(
+            base,
+            |v| v["items"][0] = j!({"id": "s1", "color": "blue", "text": "Book the big caf\u{e9}"}),
+            |v| v["items"][0] = j!({"id": "s1", "color": "green", "text": "Book the caf\u{e9} today"}),
+        );
+        assert_eq!(both["items"][0]["text"], "Book the big caf\u{e9} today");
+        assert!(["blue", "green"].contains(&both["items"][0]["color"].as_str().unwrap()));
     }
 
     #[test]

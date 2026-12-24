@@ -334,6 +334,7 @@ impl Bridge {
                 return Ok(failed("That turn is not known."));
             }
             self.syncs.kept();
+            self.server_sync.saved();
             return Ok(json!({ "ok": true }));
         }
         if let Some(out) = self.older_turns_call(method, conversation, args) {
