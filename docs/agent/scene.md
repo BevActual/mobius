@@ -26,8 +26,6 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
 - **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.
   `glass` 0 to 1 (clear, tinted by `colour`; `rough` 0 for clear glass, 0.3 for frosted) and `coat` 0 to 1 (a clear
   shiny lacquer over it, as car paint has). Glass needs thickness: a sphere or a thin cube, not a plane.
-  `glass` 0 to 1 (clear, tinted by `colour`; `rough` 0 for clear glass, 0.3 for frosted) and `coat` 0 to 1 (a clear
-  shiny lacquer over it, as car paint has). Glass needs thickness: a sphere or a thin cube, not a plane.
   `smooth: true` shades round shapes smooth. `texture` puts a picture from the scene's files over it (the reference
   `attach` gave, e.g. `"Still life files/wood.png"`), tinted by `colour` (use `#ffffff` for its own colours).
 - **light**: `type` `point` (power in watts, about 1000 for a room lamp), `sun` (strength, about 3 for daylight; only
@@ -48,6 +46,15 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
   a plane a thickness in metres), `{"type": "bevel", "width": 0.05, "segments": 3, "angle": 30}` (rounds every edge
   sharper than 30°, 5 cm across in 3 faces: hard-surface pieces stop looking like raw boxes). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
+- **Joining and cutting** is a modifier too: `{"type": "combine", "op": "cut", "with": [{"kind": "cylinder", "name":
+  "Window", "at": [0.5, 0, 0.3], "turn": [90, 0, 0], "scale": [0.4, 0.4, 1]}]}` cuts those shapes out of the object;
+  `"join"` makes them one with it, `"overlap"` keeps only what they share. Each part is a shape as in `objects` (its own
+  `modifiers` too, no `id`), with its place **in metres from the object's middle**, along the object's own turn; it is
+  not stretched by the object's `scale`. (Mobius adds `from`, the scale it was cut at; leave it as it is.) Let a hole's
+  shape stick out on both sides, so it goes right through. Use it for doors and windows, mugs, pipes, rings, brackets.
+  Put a `bevel` before it in the list, not after: it rounds the shape's own edges, not a round hole's. A `plane` has no inside and cannot be cut or cut with.
+- **group**: objects with the same `"group": "Table"` are chosen and moved as one. Group what belongs together (a
+  chair's legs, seat and back), with a name a person would use.
 - **Animation**: an object's `keys` hold its place, turn and scale at frames, e.g. `"keys": [{"frame": 1, "at": [0, 0,
   1], "turn": [0, 0, 0], "scale": [1, 1, 1]}, {"frame": 48, "at": [3, 0, 1], "turn": [0, 0, 90], "scale": [1, 1,
   1]}]`; between keys it eases in and out (`"ease": "linear"` on a key goes straight to the next). The scene's
@@ -56,4 +63,6 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   leave their numbers as they are.
 - After writing or changing a scene, run `scene.check` on it: it says each object's size and height, which objects the
   camera's picture takes in fully, partly or not at all, and what looks wrong (under the floor, broken meshes, no
-  camera or light). Fix what it finds.
+  camera or light). Then see it with `scene.look`: once through the camera, and once with `"from": "around"` for four
+  sides at once. Fix what it finds and what does not look right (floating or sunken parts, holes that did not go
+  through, too dark or too bright), and look again.

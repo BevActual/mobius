@@ -33,6 +33,7 @@ pub mod recordings;
 pub mod reading;
 pub mod said_days;
 pub mod sheet_check;
+pub mod solids;
 pub mod similar;
 pub mod sheets;
 pub mod when;

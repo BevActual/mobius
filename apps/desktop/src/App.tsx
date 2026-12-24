@@ -1,6 +1,7 @@
 import { Boundary, AppBoundary } from './AppBoundary';
 import { MenuBar } from './MenuBar';
 import { MeantRings, PointRing } from './PointRing';
+import { SceneLooks } from './SceneLooks';
 import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -520,6 +521,7 @@ export function App() {
       />
       </Boundary>
       <PointRing conversation={conversation.state.conversation} />
+      <SceneLooks />
       <MeantRings />
       <Boundary name="The launcher" resetKey={launcherOpen} onFailed={() => { closeLauncher(); setToast('The launcher ran into a problem. Try it again.'); }}>
       <Launcher open={launcherOpen} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}

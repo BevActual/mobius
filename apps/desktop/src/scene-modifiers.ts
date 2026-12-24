@@ -6,6 +6,7 @@
 import { MAX_MESH_CORNERS, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
 import { facesOf, weld, type MeshData } from './scene-edit';
 import { bevelAt, sharpEdges } from './scene-bevel';
+import { combine, whileMaking } from './scene-solids';
 
 /** Faces of any number of corners, counter-clockwise from outside: what subdivision works on. */
 export interface PolyMesh { positions: number[]; faces: number[][] }
@@ -259,6 +260,7 @@ export function applyModifier(m: MeshData, mod: Modifier): MeshData {
     case 'array': return array(m, mod.count, mod.offset);
     case 'subdivide': return subdivide(m, mod.levels);
     case 'solidify': return mod.thickness === 0 ? m : solidify(m, mod.thickness);
+    case 'combine': return combine(m, mod);
     case 'bevel': return mod.width <= 0 ? m : bevelAt(m, sharpEdges(m, mod.angle), mod.width, mod.segments) ?? m;
   }
 }
@@ -272,12 +274,44 @@ export function modifiedMesh(o: SceneObject, mods: readonly Modifier[] = activeM
   return m;
 }
 
+/** Whether a shape joined to it or cut out of it is shaded smooth. */
+const hasRound = (o: Pick<SceneObject, 'modifiers'>): boolean => activeModifiers(o).some((m) => m.type === 'combine' && m.with.some((p) => p.smooth || hasRound(p)));
+
+/** The mesh shaded smooth over edges flatter than `angle` degrees, sharp over the rest. */
+export function creased(m: MeshData, angle: number): Geometry {
+  const flat = flatten({ positions: new Float32Array(m.positions), normals: new Float32Array(m.positions.length), indices: new Uint32Array(m.indices) });
+  if (angle <= 0) return flat;
+  const least = Math.cos((angle * Math.PI) / 180), at = new Map<number, number[]>(), n = flat.normals;
+  m.indices.forEach((corner, i) => { const l = at.get(corner); if (l) l.push(i); else at.set(corner, [i]); });
+  // Each triangle counts by its size, so slivers a cut leaves do not bend the light.
+  const size = (i: number) => { const t = Math.floor(i / 3) * 9, p = flat.positions; const u = [p[t + 3]! - p[t]!, p[t + 4]! - p[t + 1]!, p[t + 5]! - p[t + 2]!], v = [p[t + 6]! - p[t]!, p[t + 7]! - p[t + 1]!, p[t + 8]! - p[t + 2]!]; return Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!); };
+  const sizes = Float32Array.from({ length: m.indices.length }, (_, i) => size(i)), normals = new Float32Array(n.length);
+  for (const round of at.values()) for (const i of round) {
+    let x = 0, y = 0, z = 0;
+    for (const j of round) if (n[i * 3]! * n[j * 3]! + n[i * 3 + 1]! * n[j * 3 + 1]! + n[i * 3 + 2]! * n[j * 3 + 2]! >= least) { const k = sizes[j]!; x += n[j * 3]! * k; y += n[j * 3 + 1]! * k; z += n[j * 3 + 2]! * k; }
+    const l = Math.hypot(x, y, z) || 1;
+    normals.set([x / l, y / l, z / l], i * 3);
+  }
+  return { ...flat, normals };
+}
+
 /** What the window draws and glTF takes: the object's shape with its modifiers. */
 export function shapeOf(o: SceneObject): Geometry | null {
   if (!activeModifiers(o).length) return geometryOf(o);
-  const m = modifiedMesh(o);
+  const { made: m, waiting } = whileMaking(() => modifiedMesh(o));
+  // While a join or a cut is worked out, the shape stays as it was last seen.
+  const before = lastShape.get(o.id);
+  if (waiting && before) return before;
+  const g = drawn(o, m);
+  if (activeModifiers(o).some((x) => x.type === 'combine')) { if (!waiting && g) lastShape.set(o.id, g); } else lastShape.delete(o.id);
+  return g;
+}
+const lastShape = new Map<string, Geometry>();
+function drawn(o: SceneObject, m: MeshData | null): Geometry | null {
   if (!m || !m.indices.length) return null;
   const positions = new Float32Array(m.positions);
+  // Joined and cut shapes have sharp edges between round sides: those stay sharp when the rest is shaded smooth.
+  if (activeModifiers(o).some((x) => x.type === 'combine')) return creased(m, o.smooth || hasRound(o) ? 30 : 0);
   const g: Geometry = { positions, normals: smoothNormals(positions, m.indices), indices: new Uint32Array(m.indices) };
   return o.smooth ? g : flatten(g);
 }

@@ -1185,6 +1185,16 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
   can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
   Edit mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
+- **Join and cut** (in **Build**, once two or more shapes are chosen): **Join shapes** makes them one, **Cut out** cuts
+  the others out of the one chosen last (choose the hole first, then Shift+click the wall), **Keep the overlap** keeps
+  only where they share the same place. The parts stay in the shape: the Inspector lists them, **Take out** puts one back
+  in the scene where it was, to move or change and cut again. To round the shape's own edges, have **Bevel** above the
+  cut in the list: below a round hole it does nothing yet. The shape keeps the color of the one chosen last. Flat or open shapes have no inside to cut: give them a
+  thickness first (Solidify).
+- **Groups** (Ctrl+G, or **Group** in **Build**): the chosen things, lights too, are chosen, moved, turned, sized, hidden
+  and copied as one. A click takes the whole group, a double click (or its own row at the left) one thing in it. The list
+  at the left shows a group's things under its name, which can be changed in the Inspector. **Ctrl+Shift+G** lets them go.
+  A glTF file's own groups come in as groups, and go out again as ones.
 - **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
   **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
   Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).
@@ -1213,6 +1223,8 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
   smooth shading; a light's kind, power and color; a camera's lens. With nothing chosen it sets the
   **world**, the light all round.
+- **Mobius sees the scene.** After building or changing one it looks at it as a picture, through the camera or from four
+  sides, and puts right what does not look as you asked. Mobius's window has to be open for it, since the window draws it.
 - **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
   scene's files (a new picture replaces the last). In the Rendered look it takes a rendered one, and says how far it is;
   **Export** has it at 3840 × 2160 too. A film is rendered as well when the view is, frame by frame, however long each takes.

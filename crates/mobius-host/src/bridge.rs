@@ -454,7 +454,7 @@ struct StepMark {
 fn may_change_workspace(tool: &str) -> bool {
     let verb = tool.rsplit('.').next().unwrap_or(tool);
     let reading = matches!(verb, "read" | "list" | "search" | "get" | "find" | "now" | "output" | "status" | "tabs" | "info" | "query" | "preview");
-    let looking = matches!(verb, "check" | "calc" | "analyze" | "picture" | "listen" | "free" | "suggest" | "similar" | "compare" | "everything");
+    let looking = matches!(verb, "check" | "look" | "calc" | "analyze" | "picture" | "listen" | "free" | "suggest" | "similar" | "compare" | "everything");
     let elsewhere = ["browser.", "web.", "computer.", "show."].iter().any(|p| tool.starts_with(p));
     !(reading || looking || elsewhere || mobius_mcp::hub::is_mcp_tool(tool))
 }
@@ -715,6 +715,8 @@ pub struct Bridge {
     pdfs: mobius_workspace::notes::Notes,
     /// Mobius's answers for PDFs' fields, by the PDF's path in PDF's folder, until the PDF app takes them.
     pdf_fills: Mutex<std::collections::HashMap<String, serde_json::Map<String, Value>>>,
+    /// Pictures of scenes Mobius asked for (`scene.look`) that the window is drawing, each with who waits for it.
+    scene_looks: Mutex<std::collections::HashMap<String, std::sync::mpsc::Sender<Value>>>,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
     media: crate::media_lib::MediaLib,
     /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.
@@ -1131,6 +1133,7 @@ impl Bridge {
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             typefaces: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "type").of_files("json", mobius_workspace::notes::type_starter).with_files(),
             pdf_fills: Mutex::new(std::collections::HashMap::new()),
+            scene_looks: Mutex::new(std::collections::HashMap::new()),
             pdfs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "pdf").of_files("pdf", mobius_workspace::notes::pdf_starter).without_kept_versions().with_files(),
             media: crate::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
             passwords: {
@@ -1656,6 +1659,20 @@ impl Bridge {
                 }
                 _ => cad_failed("a scene or home, a file name and its data are needed"),
             }),
+            // Shapes joined, or cut out of each other, for the scene the window shows.
+            ("scene", "combine") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_array)) {
+                (Some(op), Some(shapes)) => mobius_workspace::solids::combine(op, shapes).unwrap_or_else(cad_failed),
+                _ => cad_failed("what to do and the shapes are needed"),
+            }),
+            // The picture of a scene that `scene.look` waits for. The first window to draw it answers.
+            ("scene", "looked") => {
+                if let (Some(id), Some(seen)) = (args.first().and_then(Value::as_str), args.get(1))
+                    && let Some(waiting) = lock(&self.scene_looks).remove(id)
+                {
+                    let _ = waiting.send(seen.clone());
+                }
+                Ok(Value::Null)
+            }
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
             ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
             // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.

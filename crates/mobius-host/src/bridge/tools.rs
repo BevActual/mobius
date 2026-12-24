@@ -1,6 +1,9 @@
 //! The tools the agent uses in Mobius, run here.
 use super::*;
 
+/// Numbers the pictures of scenes Mobius asks the window for.
+static SCENE_LOOK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 impl Bridge {
     /// A tool the core has allowed and the application must run: only the browser's, and only while a window is open.
     pub fn host_request(&self, method: &str, params: &Value) -> Result<Value, String> {
@@ -377,6 +380,18 @@ impl Bridge {
         if crate::scene_tools::is_scene_tool(tool) {
             let path = crate::scene_tools::scene_path(&args)?;
             let text = self.scene.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
+            if tool == crate::scene_tools::LOOK {
+                // Only the window draws in 3D, so it draws the scene as the person would see it and sends the picture back.
+                let ask = crate::scene_tools::look_of(&args, &path)?;
+                let id = format!("{:x}", SCENE_LOOK.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+                let (send, seen) = std::sync::mpsc::channel();
+                lock(&self.scene_looks).insert(id.clone(), send);
+                (self.emit)("mobius:scene-look", json!({ "id": id, "path": path, "from": ask.from, "look": ask.look }));
+                let got = seen.recv_timeout(crate::scene_tools::LOOK_WAIT);
+                lock(&self.scene_looks).remove(&id);
+                let seen = got.map_err(|_| "Mobius's window did not draw the scene in time (it draws only while it is open). Use scene.check for its numbers instead.")?;
+                return crate::scene_tools::looked(&path, &ask, &seen).map(Value::String);
+            }
             return crate::scene_tools::report(&text).map(|v| Value::String(v.to_string()));
         }
         if crate::projects_tools::is_project_tool(tool) {

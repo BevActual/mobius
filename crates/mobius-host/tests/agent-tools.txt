@@ -97,6 +97,7 @@ projects.update
 cad.check
 cad.export
 scene.check
+scene.look
 pdf.fill
 audio.analyze
 audio.picture
