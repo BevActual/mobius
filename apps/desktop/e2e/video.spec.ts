@@ -809,7 +809,8 @@ test('a film on a background keeps it through a transition, under the bars and a
   const dir = path.join(project(), 'Exports'), name = fs.readdirSync(dir)[0]!;
   const seen = await shell().evaluate(async ({ data, type }) => {
     const v = document.createElement('video');
-    v.muted = true; v.src = URL.createObjectURL(await (await fetch(`data:${type};base64,${data}`)).blob());
+    // Not fetched as a data address: Chromium drops an address over 2 MB, and the film made on Windows is larger.
+    v.muted = true; v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, out: Record<string, number[]>[] = [];
     c.width = 640; c.height = 360;
