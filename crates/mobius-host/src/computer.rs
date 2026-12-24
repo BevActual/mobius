@@ -135,13 +135,16 @@ pub struct Mark {
 
 /// A picture of a window as the screen shows it: where its top left corner is on the screen, its size in pixels, and
 /// its pixels as red, green, blue, alpha, row by row from the top.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Shot {
     pub left: i32,
     pub top: i32,
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// How large the program draws itself, as a share of its size on the screen. Not 1 for a program that doesn't know
+    /// this screen's scale: Windows enlarges it on the screen, but its picture can come out at its own size.
+    pub own_scale: f32,
 }
 
 /// Where a picture of a window was taken on the screen, its size there, and how much smaller it was sent.
@@ -222,6 +225,15 @@ pub trait Computer: Send + Sync {
     fn windows(&self) -> Result<Vec<Window>, String>;
     /// The controls of one window, in tree order, at most `limit` of them.
     fn read(&self, window: u64, limit: usize) -> Result<Vec<Control>, String>;
+    /// Every field of the window that could hold a password, wherever it is in the outline and however long that is:
+    /// `look` covers those in its picture. An error when that can't be known for sure; then no picture is given.
+    fn fields(&self, window: u64) -> Result<Vec<Control>, String> {
+        let controls = self.read(window, MAX_CONTROLS)?;
+        if controls.len() >= MAX_CONTROLS {
+            return Err("It has more controls than can be read at once.".into());
+        }
+        Ok(fields_of(&controls))
+    }
     /// Start an app by its name ("excel", "notepad", "Microsoft Word"), or bring it forward if it is running.
     fn open(&self, app: &str) -> Result<(), String>;
     /// Bring a window to the front.
@@ -358,7 +370,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": LOOK, "capability": "computer.read", "resource_arg": "app",
-            "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the picture. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Click a marked control by its name with computer.click, and a spot without one with computer.click_at and x and y on this picture.",
+            "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the picture. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Password fields are covered. Click a marked control by its name with computer.click, and a spot without one with computer.click_at and x and y on this picture.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": POINT, "capability": "computer.read", "resource_arg": "app",
             "description": format!("Point something out to the person on their screen, in another program's window: a ring round the control and a short label beside it, for {POINT_HOLD_SECS} seconds. Use it to show where something is (\"This is the Export button\") rather than to act. {aim}"),
@@ -1452,11 +1464,31 @@ fn changes(before: &Snapshot, after: &Snapshot) -> String {
 /// agent hands to the model as a picture.
 fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
     let window = find_window(computer, args)?;
-    let shot = computer.capture(window.id)?;
+    let controls = computer.read(window.id, MAX_CONTROLS).unwrap_or_default();
+    // Asked for before and after the picture, so a field that moves or appears while it is taken is covered too.
+    let mut fields = fields_of(&controls);
+    fields.extend(computer.fields(window.id).map_err(no_picture)?);
+    let mut shot = computer.capture(window.id)?;
+    fields.extend(computer.fields(window.id).map_err(no_picture)?);
     if shot.width == 0 || shot.height == 0 || shot.rgba.len() != shot.width as usize * shot.height as usize * 4 {
         return Err("The picture of that window came back empty. Is it minimised? Use computer.focus first.".into());
     }
-    let controls = computer.read(window.id, MAX_CONTROLS).unwrap_or_default();
+    // A password can be on the screen in plain letters ("Show password"), so its field is painted over before anything
+    // else is made from the picture.
+    let small = picture::drawn_small(&shot);
+    let mut covered = false;
+    for field in fields.iter().filter(|c| secret(c)) {
+        // Where it is on the screen, and where it is at the program's own size, whenever that differs: a bit too much
+        // covered is better than a password missed.
+        covered |= picture::cover(&mut shot, field.bounds);
+        if (shot.own_scale - 1.0).abs() > f32::EPSILON {
+            let own = picture::at_own_size(&shot, field.bounds);
+            covered |= picture::cover(&mut shot, own);
+        }
+    }
+    if small {
+        picture::enlarge(&mut shot);
+    }
     let inside = |c: &Control| {
         let (x, y, w, h) = c.bounds;
         w > 0 && h > 0 && x + w > shot.left && y + h > shot.top && x < shot.left + shot.width as i32 && y < shot.top + shot.height as i32
@@ -1481,6 +1513,9 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
     use base64::Engine as _;
     let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png));
     let mut text = format!("{} \"{}\" window {}: a picture {w}x{h} of it is attached.", window.app, cut(&window.title), window.id);
+    if covered {
+        text.push_str(" Password fields are covered on it: Mobius never reads them.");
+    }
     if marks.is_empty() {
         text.push_str(" No controls are marked on it: click a spot with computer.click_at and x and y measured on this picture.");
     } else {
@@ -1493,6 +1528,11 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
         }
     }
     Ok(json!({ "text": text, "pictures": [url] }).to_string())
+}
+
+/// Why no picture of a window is given: a password showing in it could not be ruled out.
+fn no_picture(why: String) -> String {
+    format!("No picture of that window: Mobius could not tell where its password fields are, so one could show. {why} Read it with computer.read, or ask the person.")
 }
 
 /// When acting changed a drawn window's picture, the new picture comes back with the result, as computer.look gives
@@ -1582,6 +1622,13 @@ pub fn secret(control: &Control) -> bool {
     control.password || (matches!(control.role.as_str(), "edit" | "document" | "combo box") && (dots || name.split(|c: char| !c.is_alphanumeric()).any(|word| NAMES.contains(&word))))
 }
 
+/// The controls of an outline, in tree order, that a password could be typed in. A document with controls in it is a
+/// page, not a field: one titled "Reset your password" is not covered whole.
+fn fields_of(controls: &[Control]) -> Vec<Control> {
+    let page = |i: usize, c: &Control| c.role == "document" && controls.get(i + 1).is_some_and(|next| next.depth > c.depth);
+    controls.iter().enumerate().filter(|(i, c)| c.password || (matches!(c.role.as_str(), "edit" | "document" | "combo box") && !page(*i, c))).map(|(_, c)| c.clone()).collect()
+}
+
 /// One control as a line of the outline: indent, role, "name", = value, [where] when asked for, and its state.
 fn control_line(c: &Control, place: bool) -> String {
     let mut line = "  ".repeat(usize::from(c.depth.min(30)));
@@ -1650,6 +1697,68 @@ mod picture {
     ];
     /// How many screen pixels one pixel of a digit is.
     const DOT: i32 = 2;
+
+    /// What a password field is painted over with, and how far past its edges.
+    const COVER: [u8; 4] = [70, 70, 78, 255];
+    const PAST: i32 = 3;
+
+    /// Paints over a control, given where it is on the screen. Whether any of it was on the picture.
+    pub fn cover(shot: &mut Shot, (x, y, w, h): (i32, i32, i32, i32)) -> bool {
+        if w <= 0 || h <= 0 {
+            return false;
+        }
+        let part = |from: i32, long: i32, origin: i32, most: u32| {
+            let at = |v: i64| v.clamp(0, i64::from(most)) as usize;
+            let start = i64::from(from) - i64::from(origin);
+            (at(start - i64::from(PAST)), at(start + i64::from(long) + i64::from(PAST)))
+        };
+        let ((left, right), (top, bottom)) = (part(x, w, shot.left, shot.width), part(y, h, shot.top, shot.height));
+        for row in top..bottom {
+            for column in left..right {
+                let i = (row * shot.width as usize + column) * 4;
+                shot.rgba[i..i + 4].copy_from_slice(&COVER);
+            }
+        }
+        left < right && top < bottom
+    }
+
+    /// A place on the screen, where the program's own size puts it in the picture.
+    pub fn at_own_size(shot: &Shot, (x, y, w, h): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+        let own = |v: i32| (v as f32 * shot.own_scale).floor() as i32;
+        (shot.left + own(x - shot.left), shot.top + own(y - shot.top), own(w) + 2, own(h) + 2)
+    }
+
+    /// How much of the shot, from its top left corner, a program drawing at its own size fills.
+    fn own_size(shot: &Shot) -> (usize, usize) {
+        let own = |v: u32| ((v as f32 * shot.own_scale).ceil() as usize + 1).min(v as usize);
+        (own(shot.width), own(shot.height))
+    }
+
+    /// Whether the window was surely drawn at its own, smaller size: nothing at all is drawn past that.
+    pub fn drawn_small(shot: &Shot) -> bool {
+        let (width, (w, h)) = (shot.width as usize, own_size(shot));
+        shot.own_scale > 0.0
+            && shot.own_scale < 1.0
+            && shot.rgba.chunks_exact(width * 4).enumerate().all(|(y, row)| row[if y < h { w * 4 } else { 0 }..].chunks_exact(4).all(|p| p[..3] == [0, 0, 0]))
+            && shot.rgba.chunks_exact(4).any(|p| p[..3] != [0, 0, 0])
+    }
+
+    /// A window drawn small, enlarged to its size on the screen as Windows does, so every place in it is where the
+    /// screen has it: the marks, and a spot clicked on the picture.
+    pub fn enlarge(shot: &mut Shot) {
+        let (width, height) = (shot.width as usize, shot.height as usize);
+        let mut out = vec![0u8; shot.rgba.len()];
+        for y in 0..height {
+            let from = (((y as f32 + 0.5) * shot.own_scale) as usize).min(height - 1) * width;
+            for x in 0..width {
+                let i = (from + (((x as f32 + 0.5) * shot.own_scale) as usize).min(width - 1)) * 4;
+                let o = (y * width + x) * 4;
+                out[o..o + 4].copy_from_slice(&shot.rgba[i..i + 4]);
+            }
+        }
+        shot.rgba = out;
+        shot.own_scale = 1.0;
+    }
 
     /// The shot scaled so its longest side is at most `edge` (averaging the pixels each new one covers).
     pub fn scaled(shot: &Shot, edge: u32) -> (u32, u32, Vec<u8>) {
@@ -1804,7 +1913,7 @@ mod tests {
         }
         fn capture(&self, _window: u64) -> Result<Shot, String> {
             let shade = if self.paints && *self.acted.lock().unwrap() { 10 } else { 240 };
-            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![shade; 200 * 120 * 4] })
+            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![shade; 200 * 120 * 4], own_scale: 1.0 })
         }
         fn saw(&self, window: u64, seen: Seen) {
             self.looks.lock().unwrap().insert(window, seen);
@@ -2478,9 +2587,95 @@ mod tests {
         assert!(url.starts_with("data:image/png;base64,iVBORw0KGgo"));
     }
 
+    /// A result's picture, unpacked: its width and its pixels.
+    fn seen_in(result: &str) -> (usize, Vec<u8>) {
+        use base64::Engine as _;
+        let result: Value = serde_json::from_str(result).unwrap();
+        let url = result["pictures"][0].as_str().unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(url.trim_start_matches("data:image/png;base64,")).unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let size = reader.next_frame(&mut pixels).unwrap();
+        (size.width as usize, pixels)
+    }
+
+    #[test]
+    fn a_password_showing_in_plain_letters_is_never_in_a_picture() {
+        // The fake draws every pixel in one shade: what is left of it inside a field is what a model would have read.
+        let left = |(width, pixels): &(usize, Vec<u8>), (x, y, w, h): (usize, usize, usize, usize), shade: u8| {
+            (y..y + h).flat_map(|row| (x..x + w).map(move |column| (row * width + column) * 4)).filter(|i| pixels[*i..*i + 3] == [shade; 3]).count()
+        };
+        let args = json!({ "app": "excel", "window": 11 });
+        // Marked as a password, and one that shows its letters and is only named like one.
+        let mut f = fake();
+        f.controls.push(Control { depth: 1, role: "edit".into(), name: "Bank password".into(), value: Some("hunter2".into()), bounds: (120, 50, 70, 24), enabled: true, ..Control::default() });
+        let said = run(&f, LOOK, &args).unwrap();
+        assert!(said.contains("Password fields are covered on it") && !said.contains("hunter2"), "{said}");
+        let seen = seen_in(&said);
+        assert_eq!(left(&seen, (10, 50, 100, 24), 240), 0, "the marked one");
+        assert_eq!(left(&seen, (120, 50, 70, 24), 240), 0, "the one that shows its letters");
+        assert!(left(&seen, (30, 22, 78, 20), 240) > 1000, "another field stays readable");
+
+        // In the picture that comes with a step, too, and on a big window made smaller.
+        f.controls.truncate(2);
+        f.controls[0].role = "text".into();
+        f.paints = true;
+        let said = run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 150, "y": 100, "on": "screen" })).unwrap();
+        assert!(said.contains(PICTURE_CHANGED), "{said}");
+        assert_eq!(left(&seen_in(&said), (10, 50, 100, 24), 10), 0, "after a step");
+        let mut shot = Shot { left: -500, top: 30, width: 4000, height: 1000, rgba: vec![240; 4000 * 1000 * 4], own_scale: 1.0 };
+        assert!(picture::cover(&mut shot, (-400, 130, 801, 31)));
+        assert!(!picture::cover(&mut shot, (5000, 130, 80, 30)) && !picture::cover(&mut shot, (0, 0, 0, 0)));
+        let (w, _, pixels) = picture::scaled(&shot, 1000);
+        assert_eq!(left(&(w as usize, pixels), (25, 25, 201, 8), 240), 0, "scaled");
+    }
+
+    #[test]
+    fn a_program_that_does_not_know_the_screens_scale_is_shown_at_its_size_with_its_passwords_covered() {
+        const FIELD: [u8; 4] = [255, 0, 255, 255];
+        // A window 200 by 120 on the screen, with a password field at 80,40 that is 60 by 20.
+        let field = Control { role: "edit".into(), password: true, bounds: (80, 40, 60, 20), enabled: true, ..Control::default() };
+        for own_scale in [1.0, 0.8, 2.0 / 3.0, 96.0 / 168.0, 0.5] {
+            // The picture as such a program draws it: at its own size in the top left corner, and black past that.
+            let mut shot = Shot { left: 300, top: 200, width: 200, height: 120, rgba: vec![0; 200 * 120 * 4], own_scale };
+            for (i, pixel) in shot.rgba.chunks_exact_mut(4).enumerate() {
+                let (x, y) = ((i % 200) as f32 / own_scale, (i / 200) as f32 / own_scale);
+                if x < 200.0 && y < 120.0 {
+                    pixel.copy_from_slice(if (80.0..140.0).contains(&x) && (40.0..60.0).contains(&y) { &FIELD } else { &[240; 4] });
+                }
+            }
+            let (x, y, w, h) = field.bounds;
+            let on_screen = (300 + x, 200 + y, w, h);
+            assert_eq!(picture::drawn_small(&shot), own_scale < 1.0, "{own_scale}");
+            // Before it is enlarged, both places are enough on their own.
+            let place = if own_scale < 1.0 { picture::at_own_size(&shot, on_screen) } else { on_screen };
+            assert!(picture::cover(&mut shot, place));
+            assert!(!shot.rgba.chunks_exact(4).any(|p| p == FIELD), "covered at {own_scale}");
+            if own_scale < 1.0 {
+                picture::enlarge(&mut shot);
+            }
+            let at = |x: usize, y: usize| shot.rgba[(y * 200 + x) * 4];
+            assert_eq!((at(110, 50), at(20, 50), at(110, 100), at(197, 117)), (70, 240, 240, 240), "where the screen has it, at {own_scale}");
+        }
+    }
+
+    #[test]
+    fn no_picture_is_given_when_a_password_field_could_be_missed() {
+        let args = json!({ "app": "excel", "window": 11 });
+        // An outline cut short at its limit.
+        let mut f = fake();
+        f.controls = vec![f.controls[2].clone(); MAX_CONTROLS + 1];
+        let said = run(&f, LOOK, &args).unwrap_err();
+        assert!(said.starts_with("No picture of that window") && said.contains("computer.read"), "{said}");
+        // A page titled like a password field isn't one: only the field in it is covered.
+        let c = |depth, role: &str, name: &str, bounds| Control { depth, role: role.into(), name: name.into(), bounds, enabled: true, ..Control::default() };
+        let page = [c(0, "document", "Reset your password", (0, 0, 200, 120)), c(1, "edit", "New password", (10, 10, 50, 20)), c(0, "document", "Token", (0, 0, 9, 9))];
+        assert_eq!(fields_of(&page).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["New password", "Token"]);
+    }
+
     #[test]
     fn a_big_window_is_scaled_down_and_marks_draw_inside_the_picture() {
-        let shot = Shot { left: 0, top: 0, width: 4000, height: 1000, rgba: vec![0; 4000 * 1000 * 4] };
+        let shot = Shot { left: 0, top: 0, width: 4000, height: 1000, rgba: vec![0; 4000 * 1000 * 4], own_scale: 1.0 };
         let (w, h, mut pixels) = picture::scaled(&shot, 1000);
         assert_eq!((w, h), (1000, 250));
         picture::mark(&mut pixels, w, h, (-20, -20, 2000, 2000), 123);

@@ -182,6 +182,8 @@ test('what Mobius writes comes in row by row while its chart grows, once, and ty
   await composer.press('Enter');
   await log.getByRole('button', { name: 'Allow once' }).first().click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Added two and a chart.');
+  // The sheet can hear of the change a moment after the answer is written.
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('path')))).toBe(true);
   const first = await moved();
   expect(first.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 5:0', 'TD 5:1', 'TD 6:0', 'TD 6:1']);
   const at = (what: string) => first.find((m) => m.what === what)!;
@@ -203,6 +205,7 @@ test('what Mobius writes comes in row by row while its chart grows, once, and ty
   await log.getByRole('button', { name: 'Allow once' }).last().click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Doubled the taxis.');
   await expect(cell('B7')).toHaveText('10');
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('path')))).toBe(true);
   const second = await moved();
   expect(second.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 6:1']);
   const grew = second.filter((m) => m.what.startsWith('path')).at(-1)!;

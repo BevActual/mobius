@@ -26,7 +26,7 @@
 .live-bar > :not(.live-glass) { position: relative; }
 /* The glass is a layer of its own under what the bar says, so it can change shape without squeezing the words
    (live-flow.ts). */
-.live-glass { position: absolute; inset: 0; border-radius: inherit; background: var(--live-glass); -webkit-backdrop-filter: var(--live-blur); backdrop-filter: var(--live-blur); box-shadow: var(--live-edge), var(--live-lift); }
+.live-glass { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: var(--live-glass); -webkit-backdrop-filter: var(--live-blur); backdrop-filter: var(--live-blur); box-shadow: var(--live-edge), var(--live-lift); }
 
 /* Mobius's light, caught in the edge of the glass and never behind the words: it starts at the mark and reaches as far as
    you are loud, or as far as the work is (lightReach). None at rest, so color still means that something is happening. */
