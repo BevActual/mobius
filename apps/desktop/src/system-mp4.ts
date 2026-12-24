@@ -16,14 +16,55 @@ export const systemMp4 = (): Mp4Api | null =>
 /** Encoders want even sizes, 16 to 4096. */
 export const encoderSize = (v: number): number => Math.max(16, Math.min(4096, Math.round(v / 2) * 2));
 
+const JPEG_QUALITY = 0.95;
+
+/** The worker that makes the JPEGs, once one is wanted; null where there can be none. */
+let maker: Worker | null | undefined;
+let made = 0;
+const wanted = new Map<number, { done: (jpeg: Uint8Array) => void; failed: (e: Error) => void }>();
+
+function jpegMaker(): Worker | null {
+  if (maker !== undefined) return maker;
+  maker = null;
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return null;
+  try {
+    const worker = maker = new Worker(new URL('./film-jpeg.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<{ id: number; jpeg?: Uint8Array; error?: string }>) => {
+      const want = wanted.get(e.data.id);
+      wanted.delete(e.data.id);
+      if (e.data.jpeg) want?.done(e.data.jpeg);
+      else want?.failed(new Error(e.data.error));
+    };
+    worker.onerror = () => {
+      maker = null;
+      worker.terminate();
+      for (const want of wanted.values()) want.failed(new Error('The film\u2019s picture cannot be read.'));
+      wanted.clear();
+    };
+  } catch { maker = null; }
+  return maker;
+}
+
 /**
  * A canvas's picture now, as a JPEG for the shell to encode. Whole pixels took a third of a second a 1080p frame to
- * cross to the shell; this is some thirty times smaller, and finer than the film it goes into.
+ * cross to the shell; this is some thirty times smaller, and finer than the film it goes into. It is made in a worker:
+ * the window's own `toBlob` waits until the window is idle, so a film made on a busy computer stood still for up to a
+ * second at a time.
  */
 export async function jpegOf(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.95));
-  if (!blob) throw new Error('The film’s picture cannot be read.');
-  return new Uint8Array(await blob.arrayBuffer());
+  const worker = jpegMaker();
+  if (!worker) {
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', JPEG_QUALITY));
+    if (!blob) throw new Error('The film\u2019s picture cannot be read.');
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  // The picture is taken here, before anything more is drawn on the canvas.
+  const picture = await createImageBitmap(canvas);
+  return new Promise((done, failed) => {
+    const id = ++made;
+    wanted.set(id, { done, failed });
+    worker.postMessage({ id, picture, quality: JPEG_QUALITY }, [picture]);
+  });
 }
 
 /** Sound as the encoder takes it: the channels interleaved as 16-bit little-endian samples. */

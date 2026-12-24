@@ -149,11 +149,17 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
     MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
     const got = { shape: null as unknown, frames: [] as number[], size: [] as number[], sound: 0 };
     (window as unknown as { got: typeof got }).got = got;
+    // Only the last picture is read, at the end: reading each one here would hold back the next, which the shell never does.
+    let last: Uint8Array | null = null;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
       open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
-      frame: async (_id: number, at: number, jpeg: Uint8Array) => { got.frames.push(at); const p = await createImageBitmap(new Blob([jpeg as BlobPart])); got.size = [p.width, p.height]; },
+      frame: async (_id: number, at: number, jpeg: Uint8Array) => { got.frames.push(at); last = jpeg; },
       sound: async (_id: number, _at: number, pcm: Uint8Array) => { got.sound += pcm.length; },
-      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      finish: async () => {
+        const picture = await createImageBitmap(new Blob([last as unknown as BlobPart]));
+        got.size = [picture.width, picture.height];
+        return new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.'));
+      },
       cancel: async () => undefined,
     };
   });
