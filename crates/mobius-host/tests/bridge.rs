@@ -2250,6 +2250,38 @@ fn discarding_a_tidy_puts_the_folder_back_exactly() {
     assert_eq!(left, ["plan.md", "quote.md", "setup.zip"], "every file back, the archive too, and no folder left");
 }
 
+/// A skill written in one turn is discarded after another was asked: by its own turn it goes, folder and all. Asked of
+/// the last turn, which didn't write it, that is said, rather than a yes with the skill still there.
+#[test]
+fn a_skill_is_discarded_by_the_turn_that_wrote_it() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let skill = dir.path().join("workspace/skills/friday-report/SKILL.md");
+    let wait = |what: &dyn Fn(&serde_json::Value) -> bool| {
+        let start = Instant::now();
+        while !what(&call(&b, "changes", "turns", json!(["c-1"]))["turns"]) {
+            assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "write what I showed you"]))["ok"], true);
+    wait(&|t| t.as_array().is_some_and(|t| t.len() == 1));
+    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    std::fs::write(&skill, "# Friday report\n").unwrap();
+    b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
+    wait(&|t| t[0]["ended"] == true);
+    let wrote = call(&b, "changes", "lastTurn", json!(["c-1"]));
+    assert_eq!(wrote["files"], json!(["skills/friday-report/SKILL.md"]), "{wrote}");
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "what is this?"]))["ok"], true);
+    wait(&|t| t.as_array().is_some_and(|t| t.len() == 2));
+    b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 2, "event": { "kind": "done" } }));
+    wait(&|t| t[0]["ended"] == true);
+    let last = call(&b, "changes", "undoFiles", json!(["c-1", ["skills/friday-report/SKILL.md"]]));
+    assert_eq!((&last["ok"], skill.is_file()), (&json!(false), true), "{last}");
+    let own = call(&b, "changes", "undoTurnFile", json!(["c-1", wrote["checkpoint"], "skills/friday-report/SKILL.md", false]));
+    assert_eq!(own["ok"], true, "{own}");
+    assert!(!skill.parent().unwrap().exists());
+}
+
 /// Each step of a turn is kept with when it happened, so a slow turn can be taken apart afterwards.
 #[test]
 fn a_turns_steps_are_kept_with_their_times() {

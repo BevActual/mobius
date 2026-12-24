@@ -3,7 +3,7 @@ import type { DeviceSoundStatus, MadeSong, SongMaker, SongStem } from '@mobius/s
 import './studio-sung.css';
 import { MobiusMark } from './MobiusMark';
 import { byWords, costWords, madeWords, partSpanOf, wordsOf } from './song-made';
-import type { Sung } from './song-format';
+import type { SungSong } from './song-format';
 import { SoundSetup } from './StudioMake';
 import { Button, Segmented, Select } from './ui';
 
@@ -61,7 +61,7 @@ export function useSongMaker(path: string | null, time: () => { tempo?: number; 
     who, step, problem, load,
     make: (ask: SongAsk) => work((p) => music?.makeSong?.(p, { ...ask, ...time(), seed: seed.current++ }), (made) => onMade(made, ask)),
     /** One part sung again. */
-    sing: (sung: Sung, part: number, words: string, song: { tempo: number; key: string; signature: readonly [number, number] }, done: (got: { file: string; stems: { stem: SongStem; file: string }[] }) => void) =>
+    sing: (sung: SungSong, part: number, words: string, song: { tempo: number; key: string; signature: readonly [number, number] }, done: (got: { file: string; stems: { stem: SongStem; file: string }[] }) => void) =>
       work((p) => music?.singAgain?.(p, { file: sung.file, prompt: sung.prompt, words: wordsOf(sung.parts.map((x, i) => (i === part ? { ...x, words } : x))), ...partSpanOf(sung, part), ...song, seed: seed.current++, stems: sung.stems }), done),
     /** A song that is one track taken apart, once the splitter is here. */
     split: (made: MadeSong, done: (stems: MadeSong['stems']) => void) =>
@@ -172,7 +172,7 @@ export function SongCard({ takes, at, ask, making, maker, playing, onPlay, onTak
 }
 
 /** The words, part by part. The one being sung is lit; one can be changed and only it is sung again. */
-export function SongWords({ sung, now, making, onGo, onSing }: { sung: Sung; /** The part the playhead is in, or -1. */ now: number; making: SongMaking; onGo: (part: number) => void; onSing: (part: number, words: string) => void }) {
+export function SongWords({ sung, now, making, onGo, onSing }: { sung: SungSong; /** The part the playhead is in, or -1. */ now: number; making: SongMaking; onGo: (part: number) => void; onSing: (part: number, words: string) => void }) {
   const [edit, setEdit] = useState<{ part: number; words: string } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { setEdit(null); }, [sung.file]);

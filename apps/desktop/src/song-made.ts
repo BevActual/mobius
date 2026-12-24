@@ -1,5 +1,5 @@
 import type { MadeSong, SongStem } from '@mobius/shared';
-import { barBeats, freshTrackId, MAX_LOCATORS, type ArrangeClip, type Song, type Sung, type TrackColour } from './song-format';
+import { barBeats, freshTrackId, MAX_LOCATORS, type ArrangeClip, type Song, type SungSong, type TrackColour } from './song-format';
 
 /**
  * A whole song Mobius made from words (docs/design/looks 97-make, 3-song-from-words), opened as a song: its voice, drums,
@@ -35,7 +35,7 @@ export function putSong(s: Song, made: MadeSong, at: number): string[] {
   const start = round(pickup > 0.1 && perBar - pickup > 0.1 ? bar + perBar - pickup : bar);
   const end = start + made.seconds * perSecond;
   // Each part starts on the bar nearest to where it was heard.
-  const parts: Sung['parts'] = [];
+  const parts: SungSong['parts'] = [];
   const beats: number[] = [];
   for (const p of made.sections.length ? made.sections : [{ name: 'Song', words: '', from: 0 }]) {
     const beat = parts.length === 0 ? start : Math.round((start + p.from * perSecond) / perBar) * perBar;
@@ -75,17 +75,17 @@ export function putSong(s: Song, made: MadeSong, at: number): string[] {
 }
 
 /** Where part `i` of the words is, in seconds of the song's sound. */
-export const partSpanOf = (sung: Sung, i: number): { from: number; to: number } => ({ from: sung.parts[i]!.from, to: sung.parts[i + 1]?.from ?? sung.seconds });
+export const partSpanOf = (sung: SungSong, i: number): { from: number; to: number } => ({ from: sung.parts[i]!.from, to: sung.parts[i + 1]?.from ?? sung.seconds });
 
 /** The part the playhead is in, or -1. */
-export function partAt(sung: Sung, tempo: number, beat: number): number {
+export function partAt(sung: SungSong, tempo: number, beat: number): number {
   const at = ((beat - sung.start) * 60) / tempo;
   if (at < -1e-6 || at >= sung.seconds) return -1;
   return sung.parts.reduce((now, p, i) => (p.from <= at + 1e-6 ? i : now), -1);
 }
 
 /** All the words, each part's name in brackets over its lines, as they are sung from. */
-export const wordsOf = (parts: Sung['parts']): string => parts.map((p) => (p.words ? `[${p.name}]\n${p.words}` : `[${p.name}]`)).join('\n\n');
+export const wordsOf = (parts: SungSong['parts']): string => parts.map((p) => (p.words ? `[${p.name}]\n${p.words}` : `[${p.name}]`)).join('\n\n');
 
 /** The song playing a part sung again: every clip of the old sound, wherever it has gone, plays the new one. */
 export function putSungAgain(s: Song, done: { file: string; stems: readonly { stem: SongStem; file: string }[] }, part: number, words: string): string[] {
