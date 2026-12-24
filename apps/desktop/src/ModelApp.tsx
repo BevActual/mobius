@@ -1381,14 +1381,12 @@ function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part:
       <dl className="cad-facts">
         {part.components && <div><dt>Components</dt><dd>{part.components.length}</dd></div>}
         <div><dt>Shapes</dt><dd>{part.shapes.length}</dd></div>
-        <div><dt>Size</dt><dd>{size ? size.map((x) => Math.round(x * 100) / 100).join(' × ') + ' mm' : '–'}</dd></div>
-        <div><dt>Volume</dt><dd>{cm3 ? `${cm3.toFixed(2)} cm³` : '–'}</dd></div>
         {part.components && mesh?.components ? <div><dt>Weight</dt><dd title="Each component in what it looks to be made of">about {assemblyWeight(part, mesh)}</dd></div> : <div><dt>In PLA</dt><dd title="Solid, at 1.24 g a cubic centimetre; printed with infill it weighs less">{cm3 ? `about ${Math.round(cm3 * PLA * 10) / 10} g` : '–'}</dd></div>}
         {mesh && <div><dt>Triangles</dt><dd>{(mesh.triangles.length / 3).toLocaleString()}</dd></div>}
       </dl>
       {part.shapes.length > 0 && !part.components && <label className="cad-field cad-colour"><span>Color</span><input type="color" aria-label="Color" value={colour} onChange={(e) => onColour(e.target.value)} /></label>}
       <div className="cad-group" role="group" aria-label="Export">
-        <strong>Export <span className="muted">saved with the part’s files</span></strong>
+        <strong title="Saved with the part’s files">Export</strong>
         <div className="cad-row">
           <Button onClick={() => onExport('stl')}>STL</Button>
           <Button onClick={() => onExport('3mf')}>3MF</Button>
@@ -1396,7 +1394,6 @@ function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part:
           <Button onClick={() => onExport('step')}>STEP</Button>
         </div>
       </div>
-      <p className="muted">{part.components ? 'Click a component to choose it, and again for the shape of it under the pointer. ' : ''}Choose a shape to size, place and turn it. Drag beside the part to turn the view, with Shift to move it, and use the wheel to zoom.</p>
     </div>
   );
 }

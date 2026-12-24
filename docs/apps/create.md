@@ -222,7 +222,7 @@ Your pictures, with edits you can always take back.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
-  **Add** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
+  **Add**, **Make pictures** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
@@ -315,7 +315,17 @@ Your pictures, with edits you can always take back.
   take away what is there), and press **Fill**. The result is placed over the photo as a layer, dashed until you
   **Keep** it, **Discard** it or **Try another**. Only the painted part changes, and the photo itself never does. Each
   fill may cost money on your account.
-- Pictures made with your Images model are saved here.
+- **Make pictures** (over an album, or on Photo's first page) makes pictures from words: say what they show, choose the shape, how
+  many (up to four at once) and a style, and press **Enter**. The button says about what they will cost. On each picture:
+  **Keep in** the album you came from, **More like this**, **Change a part** (opens it with Fill) and **Discard**. **Made with**, at
+  the right, has the models of the services you have connected (OpenAI, OpenRouter and xAI make pictures) and what each
+  costs; under **Always the same person or thing**, add a picture or a few to have new ones keep to them. **Make
+  pictures like this…**, in a photo's menu, starts from that photo. Your words and the pictures you add go to the service you
+  chose, on your own account.
+- Every picture Mobius makes is kept in the album **Made by Mobius**, with its words, its model and what it cost. **Info**,
+  under the open picture, shows them.
+
+  ![Making pictures in Photo](../readme/apps/photo-make.png)
 
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
@@ -428,12 +438,23 @@ library and for adjusting photos.
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
-- **Animation frames**: **Image › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
-  strip along the foot shows the frames: click one to draw on it, or press **+** for a new frame after it. The frames
-  either side show faint behind it (**onion skin**: earlier ones red, later ones green; up to 3 each way, or off).
-  **Play** runs them at the **Speed** set (1 to 24 frames a second). The bottom layer stays under every frame as the
-  **Background** (untick it to make it a frame too), and hidden layers are left out. **Export animation to
-  Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
+- **Animation**: **Image › Animation** puts a **Timeline** under the picture, to draw frame by frame. The marked layer
+  becomes the first drawing of a row; every other layer stays still, showing on every frame, as a background does. A
+  drawing is a card as wide as it is held: drag its right edge to hold it for longer, or drag the card to move it, and
+  what follows makes room. Go to an empty frame and paint, and a drawing starts there; **New drawing** (**N**) puts one
+  after this one. **New row** is for something that moves on its own, such as dust behind a runner.
+  - The drawings either side show faint behind the one you are on (**onion skin**: earlier ones red, later ones green),
+    as many as **Before** and **After** say. They are only a guide: the eyedropper, the paint bucket and exports see
+    the frame without them.
+  - **Enter** plays and pauses, at 6 to 60 frames a second, over and over unless **Loop** is off. **,** and **.** step
+    a frame, and with Shift a drawing. The animation ends with its last drawing; click **Frame 1 of 48** to end it on
+    another frame.
+  - Right-click a drawing to duplicate it, hold every drawing in its row alike, or show it on every frame.
+    Right-click a still layer's name to make it a drawing.
+  - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
+    The other exports, and **Save back to Photo**, take the frame you are on.
+  - Each drawing is a layer, so a picture holds up to 100 of them. Pictures animated before the timeline, with a layer
+    for each frame, open as a row of drawings.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks, clipping, groups, drop shadows and outlines come across. A group inside
   a group becomes part of the outer one, as Paint's groups are one level deep. Text, adjustment and smart-object
@@ -452,8 +473,12 @@ A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
-- **First Light**, offered where there are no songs yet, is a finished piece for strings, brass, piano and drums to open,
-  play and change.
+- **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
+  beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
+  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **Hum a
+  tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
+  a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
+  the Music menu brings the page back.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
   trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the
@@ -462,21 +487,31 @@ A studio for writing, recording and mixing songs.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
-- **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is a grid
-  of clips, a column per track and a row per scene. Click an empty slot to make a clip there; its notes open in the
-  bottom area, where Clip length sets how long it goes round (1 to 16 bars). Press a clip's triangle to launch it: it
-  starts on the next bar and loops until the track is stopped or another of its clips is launched. A scene's triangle
-  launches its whole row, and a scene's name is yours to type. The squares under the grid stop a track, or every clip.
-  Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D and Delete work on the chosen clip).
+- **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is for
+  trying parts against each other and playing them: tracks are rows, the song's parts (scenes) run across, and a clip is
+  a circle of its own notes with a hand that goes round as it plays. Press a clip's circle to start it on the next bar;
+  it goes round until its track is stopped or another of its clips starts. Press its name to open its notes, where Clip
+  length sets how long it goes round (1 to 16 bars). A scene's block at the top starts every clip under it and shows how
+  loud that part is; double-click it to name it. Rest on an empty place for **Record**, and **Idea**: a loop that fits
+  there, in the song's key and over that scene's chords (Try another idea here, in a clip's menu, writes another).
+  Click the place itself for an empty clip. Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D
+  and Delete work on the chosen clip).
+- **Play the whole song.** Under the clips, hold a pad and the whole song does it until you let go: Close the filter,
+  Stutter, Echo out, Drop out, Slow to a stop, Lift off. **Move** does two things at once under one finger: darker to
+  brighter across, more room up. What you play is drawn beside them. Press Record first and it is written into Arrange
+  as you play; without it, **Put it in Arrange** keeps it afterwards. In Arrange the pads you held are blocks under the
+  tracks, and Delete takes one out.
   Clips are saved in the song as each track's `slots`, and scene names as `scenes`.
 - **Tracks** are rows: a small picture of what plays each one in the track's color, its name and instrument on the left,
   the notes as solid clips in the track's color along the bars. The rows share the height there is, so a song of a few
-  tracks fills the page and a long list stays small. In Session each clip shows its notes under its name. The whole song fits across the window; Ctrl and the
+  tracks fills the page and a long list stays small. The whole song fits across the window; Ctrl and the
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
-- **A part from Mobius** has a colored edge and a light tint until you keep it. Keep, Discard and Try another are in
-  the bar above the tracks. The panel on the right is always Mobius.
+- **What Mobius changed** is lit in place, with a few words on each track ("2 dB louder", "Silent for half a bar"),
+  and the sections it touched show how loud they were as a dashed line. A card says what you asked and what it did.
+  Play on the card starts a bar before the change, and **Before** and **After** go between the two at the same moment,
+  without stopping. Then Edit, Discard, Try another or Keep.
 - **The bottom area** shows the chosen track: its notes or its devices. **Shift+Tab** switches between them (or pick
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header
   opens its devices.
@@ -505,19 +540,48 @@ A studio for writing, recording and mixing songs.
   band across for its frequency and up for its level, and scroll on the bell to make it wider or narrower), a
   Compressor (Threshold, Ratio, Attack, Release, Makeup), a Delay (a time in notes, Feedback, Mix) or a Reverb (Size,
   Damp, Mix) at the end of the track's chain. After Live 12's (26), there are also a Gate (Threshold, Return, Floor,
-  Attack, Hold, Release), a Limiter (Gain, Ceiling, Release), a Saturator (Drive, Shape, Output, Dry/Wet), an Auto
-  Filter (a filter type, Frequency and Resonance, swept by an LFO of a Shape, Rate and Amount), a Chorus (Delay, Rate,
+  Attack, Hold, Release), a Limiter (Gain, Ceiling, Release, and switches for True peak, which holds the wave between samples too, and Soft
+  clip, which rounds the sharpest peaks off), a Saturator (Drive, Shape, Output, Dry/Wet), an Auto
+  Filter (a filter type, Frequency and Resonance, swept by an LFO of a Shape, Rate and Amount; its **Warm** circuit filters as old
+  synths do, twice as steep, with a Drive, and sings with the resonance all the way up), a Chorus (Delay, Rate,
   Amount, Dry/Wet), a Phaser (Frequency, Rate, Amount, Dry/Wet) and a Beat Repeat (Live 12's, 29.5: every Interval,
   Offset sixteenths in and by Chance, it takes a Grid of what comes in and repeats it for its Gate, each repeat
   quieter by Decay, at its Volume, mixed with the input, in its place or alone; it follows the song's beat). The
-  Workbench can't draw the Gate, Limiter, Beat Repeat or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
+  Workbench can't draw the Gate, Limiter, Beat Repeat, Pump, Beat Shaper, Talk Box or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
   chain (or move it with the arrow keys), and a button to remove it. They are saved in the song as `fx`.
+- **Pump** makes a track breathe with the beat, as French house does: it ducks by **Amount** on every beat (or every
+  1/8, 1/2 or bar) and swells back over **Length**. **Ducks to** picks a drums track instead, and then it follows that
+  track's kicks and nothing else in it, even when that track is turned all the way down.
+- **Beat Shaper** moves a sound along curves you draw over the beat. **Moves** picks what the curve is for: Volume,
+  Filter, Pan, Width, Drive or Time, each with its own curve and a dot when it has one. Click to add a point, Alt-drag
+  the line to bend it, turn on **Draw steps** to draw in steps, or start from **Ready curves** (a gate, a wah, a
+  stutter, a slow stop, a turn backwards). The drawing **Goes round every** 1/16 to 4 bars, with the beat or from each
+  kick of the track in **Starts with**, and moves all of the sound or only its lows, middle or highs. **Amount** can be
+  automated, so a stutter comes in just where you want it.
+- **Analog**, an instrument, sounds like an old synth: no two notes come out quite the same. **Character** has what
+  matters most: Brightness, Resonance, Drive, and **Drift**, how unsteady it is. Then come its two oscillators (saw,
+  pulse or triangle), the envelopes for its warm filter and its loudness, and **Playing**: Glide slides from note to
+  note, and One note at a time suits basses and leads.
+- **Talk Box** makes a synth say vowels: **From** one **To** another, with each note, with the beat or by hand
+  (**Mouth**, which automation can move), in the time **Takes** gives. **Tone** makes the mouth smaller or bigger,
+  **Sharp** clearer and **Drive** brighter. **Says** picks another track, a voice for instance, and the synth then says
+  what that track says, as a vocoder. It works best on a bright sound.
+- **Chorus-Ensemble** has an **Ensemble** mode beside Chorus and Vibrato: three voices a side, for a wide sound out of a
+  synth that has none, with its lows left in the middle.
 - **Sidechain**: a Compressor or Gate (and a song's own device with a compressor in it) has a Sidechain section, as in Live
   (29.9.1). **Audio from** picks another track whose level triggers it, so a kick can duck a bass or pad; **Gain** raises
   or lowers that level and **Dry/Wet** blends the ducking with the compressor's own. Automatic makeup is off while
   keyed. **Sidechain EQ**, with or without another track, lets only one band of what triggers it count (a type,
-  Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. Saved as the effect's
+  Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. **Before its volume**
+  hears the other track before its fader and effects, so a silent kick can still duck. Saved as the effect's
   `sidechain`.
+- **Finish the song** (in the bar, beside Mixer) takes a loop to a finished song. **Build a short song** or **a full
+  song from the loop** (40 or 80 bars) lays it out as an intro, a groove, a rise, a drop, a break, a second rise, a
+  bigger drop and an outro: filters open into each drop, drum rolls and a riser lead up to it, a crash lands on it,
+  the kick is heard as through a wall before the last one, and that has the lead an octave up. Each drop is louder than what leads into it. **Balance the tracks** listens to each track and sets its volume by what it is
+  for (drums, bass, chords, a lead, a voice); how it moves is kept. **Finish for streaming** (−14 LUFS) and **Finish loud** (−9) listen to the whole
+  song and put a limiter at the end of Main, with no peak over −1 dB.
+  Sections stay apart in loudness, and a song is not pushed on once more would only flatten it. Each is one Undo.
 - **Stack** (Live's Audio Effect Rack, 22): in Add effect, a Stack runs chains of effects side by side, each with its
   own Volume, Pan, mute and effects (Add chain for another, up to 16). Its eight macros each have a **Map** menu of the
   settings in its chains; a mapped setting moves between From and To as the macro turns. Automation and modulators can
@@ -560,10 +624,20 @@ A studio for writing, recording and mixing songs.
   sound plays, pressure swells it and slide below the middle darkens its tone. Plug-in instruments get it as each
   note's own expression (CLAP note expressions; VST3 note expression and polyphonic pressure), so instruments that
   support MPE bend, press and brighten each note on its own.
-- **Automation** (the line button in the top bar, in Arrange, or A): a line under each track in the Arrange view. Its name (Volume
-  at first) chooses the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
-  feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
-  a point to move it, double-click it (or Delete) to take it out. With points, the setting follows the line as it plays;
+- **Sections**: over the tracks, the song's parts (Intro, Break, Drop) stand as blocks, each with its length and how loud
+  the song is through it, as Mobius hears it a moment after you stop changing things. Press one to go there, drag it to move it with everything
+  in it, on every track, drag its left edge to change where it starts, double-click to name it. Right-click to loop it,
+  play it again, copy it to the end, join it to the one before or delete it with its music. **+** at the end adds one. Previous
+  and Next, above the song, step from one to the next. Saved as the song's `locators`.
+- **Automation** (the line button in the top bar, in Arrange, or A): lines drawn over each track's clips that move its settings
+  as the song plays. The chosen track opens up, with its lines listed under its name: press one to draw it, press it again
+  to choose the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
+  feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). **Another line** shows one more. Click
+  the clips to add a point and drag to place it, drag a point to move it, double-click it (or Delete) to take it out.
+  Alt-drag between two points bends the line. Press a section, or Shift-drag, to pick a stretch: ready shapes (Rise,
+  Open up, Fall, Drop out, Wobble) appear beside it, and its right-click menu has more, with copy, paste and repeat. B draws in steps, or freehand with Alt. A
+  clip is still taken by the strip along its top. **Record knob
+  moves** in the ruler's menu writes the knobs you turn as the song plays. With points, the setting follows the line as it plays;
   with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which grays with a
   Re-enable button; the track menu's Re-enable automation brings back every line (Live 12, 25.4). Saved as each
   track's `auto` and `autoOff`.
@@ -582,8 +656,8 @@ A studio for writing, recording and mixing songs.
   recordings beside it.
 - A song just opened has the keyboard, so **Space** plays it straight away.
 - **Ask Mobius** for a part ("a bassline under this") or a sound ("make the pad warmer", "more space on the keys").
-  Its change is a proposal: new parts are dashed, and a sound change opens the track's devices, with the bar above
-  the tracks naming each setting it moved ("Pad: cutoff 4.2 kHz → 1.8 kHz"). Keep, Discard or Try another. While the
+  Its change is a proposal until you keep it, and the card names each setting it moved ("Pad: cutoff 4.2 kHz →
+  1.8 kHz"); Edit opens it. While the
   song plays, a change is heard within a beat or two without stopping it.
 
 **Kept in:** `workspace/studio/`, each song a JSON file of notes; exported sound in `workspace/Exports/`.
@@ -986,14 +1060,21 @@ in [Video](#video), under its projects: New animation is beside New project, and
 - **The stage** in the middle at the animation's size (16:9, square, 9:16 or 720p), the **timeline** under it and the
   [inspector](../getting-started/tour.md#the-inspector) for the chosen layer.
 - **Layers:** draw a rectangle (R) or ellipse (E), click to write words (T), or add a **Picture…**. V picks; drag to
-  move, drag the corner to size; arrows nudge (Shift: 10); Delete removes. Layers are listed front first in the
-  timeline, each with a bar for when it shows: drag the bar to move it in time, or its ends to shorten it.
-- **Animate** a property (place, size, scale, rotation, opacity, colour) with its **stopwatch** in the inspector: from
-  then on each change sets a key at the playhead. ◇ adds a key where the playhead is, ◆ removes it. Open a layer in the
-  timeline to see its keys; drag a key to move it in time, or choose it to set its **ease**: Steady, In, Out, In‑out or
-  Hold.
-- **Ready-made moves** (the **Animate** menu, or the inspector): fade in or out, slide in from any side, pop, spin in,
-  half a second from the playhead.
+  move, drag the corner to size; arrows nudge (Shift: 10); Delete removes.
+- **How a layer moves:** choose it, then a picture under **Comes in** (fade, slide, pop, spin, grow), **Moves** (drift,
+  grow, beat, sway, turn) or **Goes out**. It plays once to show you. **Going** sets the way it goes; **Starts at** and
+  **Takes** set when. No move takes it away and leaves the layer where it was. On the stage, a sliding layer shows
+  faintly where it comes from.
+- **The timeline:** a colored strip for each layer, front first, with a line for how much of it is there and its moves
+  in words. Drag a strip to change when the layer shows, or its ends to shorten it. ˅ beside a name opens a lane for
+  each setting that moves: drag its points in time.
+- **Look:** the words, font, size and color, round corners, the layer's name and when it shows.
+- **All settings:** place, size, scale, turn, opacity and color, each with a ◇. Click it to make the setting move:
+  from then on each change sets a point at the time shown. Click again to add or remove a point there. Choose a point
+  in the timeline to set how the layer gets to it: Even, Speeds, Settles, Both or Holds. × beside a lane stops that
+  setting moving.
+- **Ready-made moves** (the **Animate** menu): fade in or out, slide in from any side, pop, spin in, half a second
+  from the playhead.
 - **Play** with Space; Home and End go to the start and the end, comma and full stop step a frame; click or drag the
   ruler to scrub.
 - **Settings…** sets the size, frames a second (24, 25, 30 or 60), the length and the background.
@@ -1185,6 +1266,33 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
   can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
   Edit mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
+- **Join and cut** (in **Build**, once two or more shapes are chosen): **Join shapes** makes them one, **Cut out** cuts
+  the others out of the one chosen last (choose the hole first, then Shift+click the wall), **Keep the overlap** keeps
+  only where they share the same place. The parts stay in the shape: the Inspector lists them, **Take out** puts one back
+  in the scene where it was, to move or change and cut again. To round the shape's own edges, have **Bevel** above the
+  cut in the list: below a round hole it does nothing yet. The shape keeps the color of the one chosen last. Flat or open shapes have no inside to cut: give them a
+  thickness first (Solidify).
+- **Groups** (Ctrl+G, or **Group** in **Build**): the chosen things, lights too, are chosen, moved, turned, sized, hidden
+  and copied as one. A click takes the whole group, a double click (or its own row at the left) one thing in it. The list
+  at the left shows a group's things under its name, which can be changed in the Inspector. **Ctrl+Shift+G** lets them go.
+  A glTF file's own groups come in as groups, and go out again as ones.
+- **Characters**: **Add**, **Character** stands an explorer in the scene, with bones in it. For figures of your own (shapes
+  grouped, or a model brought in), choose them and press **Make a character** in **Animate**: the bones are worked out from
+  where the shapes are, so have it stand upright, facing the front (y minus), its arms out a little. With a character
+  chosen in **Animate**, the Inspector has **Moves**: Stand, Walk, Run, Wave, Sit, Jump, Dance, Point and Look round. A
+  click puts one after what it does already, and plays it; the timeline shows them as clips to drag, make longer at the
+  end, or delete. Each has its **Speed** and which way it goes (**Turn**), and **Blend in** says how long one takes to become
+  the next. A walk or a run goes as far as its steps do, straight on or along a path (**Follow a path**, its places
+  dragged on the floor). **Feet stay on the floor** and **Look at the camera** do what they say.
+- **Posing a character:** drag a hand, a foot, an elbow, a knee, the head, the chest or the hips in the view. The arm bends
+  to reach, and the body leans after a hand taken further than it goes. The pose is held at that frame (the small
+  diamonds under the frames), also in the middle of a move, which then goes on. **Pose** turns and bends the head and the
+  body by numbers, **Mirror** changes left and right over, and **Alt+I** lets go of the pose at this frame. **Or say how it
+  moves** has Mobius put the moves and poses together from your words, to keep or discard.
+- A character's own shapes stay in the file as they were built. **Edit** and **Sculpt** show it that way, and what is
+  grouped with it (Ctrl+G with a hat chosen too) is put on it and goes with its bones. glTF export takes the skeleton, what
+  each bone holds and every frame of its moves; a model with a skeleton comes in with bones where its own are, when they have the usual
+  names (Mixamo, Blender, VRM), but without its own animation.
 - **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
   **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
   Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).
@@ -1193,6 +1301,15 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   and the frames a second. Keys show as diamonds on it, for the chosen objects or all of them. Cameras and lights can
   be animated too. glTF export carries the animation, and **Bring in glTF…** brings it back as keys (at 24 frames a
   second, with keys kept only where the movement bends).
+- **Things that fall**: in **Animate**, choose shapes and press **Falls**, or pick **Falls, rolls and bounces** at the
+  right. When the scene plays they drop from where they stand at its first frame, hit each other, and roll and bounce off
+  everything else. What follows its keys pushes what is in its way, and things bounce off characters, which do not fall
+  themselves. **Made of** (steel, wood, rubber, stone) sets the weight for the shape's size, the bounce and the grip, not
+  how it looks; each has its own slider too. **Push** starts it moving: set how fast, or **Draw the push in the view** and
+  drag from it the way it should go. The dotted lines show where everything goes.
+- A fall is worked out again after each change and is the same every time, on every computer. The grid is the ground when
+  nothing else is under it. **Keep as keys** turns everything that fell into keys, to slow down, trim or change by hand.
+  Pictures, films, Video and glTF export have the fall in them either way.
 - **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
   scene's files; **Send to Video** adds it to the end of a Video project's cut.
@@ -1213,6 +1330,8 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
   smooth shading; a light's kind, power and color; a camera's lens. With nothing chosen it sets the
   **world**, the light all round.
+- **Mobius sees the scene.** After building or changing one it looks at it as a picture, through the camera or from four
+  sides, and puts right what does not look as you asked. Mobius's window has to be open for it, since the window draws it.
 - **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
   scene's files (a new picture replaces the last). In the Rendered look it takes a rendered one, and says how far it is;
   **Export** has it at 3840 × 2160 too. A film is rendered as well when the view is, frame by frame, however long each takes.
@@ -1226,6 +1345,41 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
   materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).
+
+## Circuits
+
+Circuits drawn from parts and wires, checked while you draw, tried out before anything is soldered, and laid out on a
+board you can have made.
+
+- **Start** from a blinker, a light with a button, a night light or an amplifier, or with an empty page.
+- **Parts:** **Add** has every kind: resistors, capacitors, lights, switches and sensors, transistors, a 555 timer, an op
+  amp, a regulator and logic gates; for anything else a chip or a connector with pins you name. Click where it goes. **R** turns it, **M**
+  mirrors it, Shift+click puts down more of the same.
+- **Wires:** drag from a pin to a pin, or press **W** and click. End on another wire and the two are joined, with a dot. Wires find their own way round
+  the parts; drag a piece of one to move it. Put a part down on a wire and it goes into the wire.
+- **Values** as you would write them: `4k7`, `10u`, `2.2 nF`. Up and Down go through the values parts are sold in.
+- **Checks**, under the parts at the left, says what is not right yet: a pin on nothing, no ground, a supply shorted.
+  Press one to see where.
+- **Try it** (**2**) runs the circuit. Lights glow, and a press on a wire shows its voltage and puts it on the graph. Press buttons and
+  switches on the page, make it darker for a light sensor, slide a resistor's value, and see what changes. Fast
+  circuits are slowed down so you can follow them; the bar's **Speed** changes that. **Space** pauses.
+- **Board** (**3**) puts the parts on a circuit board at their real sizes and lays the copper between them. Drag a part
+  and its copper follows; **R** turns it, **B** shows the other side. At the right are the board's size, screw holes,
+  words to print on it, and whether parts lie flat or have legs to solder by hand.
+- **Save for a board maker**, in Board, once everything there is ticked: one zip with the files board makers ask for
+  (Gerber and drill files, a parts list, where each part goes). Parts with one name can have their legs in another
+  order, so check their data sheets before you order.
+- **Share:** a picture (PNG or SVG), or a parts list in Sheets.
+- **Circuits with Mobius…** (under the circuit's name): say what it should do or ask how it works. Mobius draws it, checks
+  it and runs it before it says it is done; you keep or discard what it changed.
+- **Keys:** 1, 2 and 3 switch between Circuit, Try it and Board, F fits it in the window, Shift+drag chooses several, Ctrl+D makes
+  them again, the arrows move them.
+
+What it shows is worked out from simple models of usual parts. A built circuit differs a little, and Circuits is not for mains voltage.
+
+**Kept in:** `workspace/circuits/`, each circuit a JSON file (see the agent guide,
+[docs/agent/circuits.md](../agent/circuits.md)). How it works and what comes next is in
+[docs/design/circuits.md](../design/circuits.md).
 
 ## Rooms
 
@@ -1278,24 +1432,28 @@ macOS and Linux. Sizes are font units, 1000 to the em by default. A new typeface
 H, O, n and o to build on. Typefaces are listed in [Design](#design), beside your designs: New typeface is beside New
 design.
 
-- **Glyphs**: every letter drawn so far, then faint tiles for the ones most fonts need that are not drawn yet; click
-  one to add it. **Glyph** in the toolbar adds glyphs for any characters you type.
+- **Letters**: a line of words set large in your typeface, then the whole alphabet. What is not drawn yet is faint, in
+  Mobius's own font; click a faint letter to draw it. Click the words to type others: they are set in the font itself,
+  compiled again as you draw, so they show what the exported font will do. The count at the bottom has **Draw the rest
+  in this style**, which asks Mobius. **Add glyphs** in the bar adds glyphs for any characters you type.
+- **One letter**: click it to open it large, between its neighbors, with lines for the capitals, small letters and
+  baseline. The other letters are along the foot; Esc or **All letters** goes back.
 - **Select**: drag points to move them (a point on the outline takes its handles with it), or drag round several.
   Arrows nudge by 1, Shift by 10; Delete removes points. Double-click a point to make it smooth or a corner.
 - **Pen**: click to place corners, drag to pull out a curve; click the first point or press Enter to close the
-  contour, Esc to stop. Outlines and holes are turned the right way round by themselves.
-- The editor shows the baseline, x-height, cap height, ascender and descender, and the glyph's width. Beside it, set
-  the glyph's **name**, the **characters** it draws, its **width** and its **left and right side bearings**.
-- **Kerning**: type a pair such as AV and set how much closer (negative) or further apart it sits.
-- **Info**: family and style names, and the ascender, cap height, x-height and descender.
-- **Test line**: under every view, set in the font itself, compiled again as you draw, so it shows what the exported
-  font will do. Type anything to try it.
-- **Parts** (beside the glyph): a glyph can draw other glyphs in, each moved by x and y, such as Ó drawn from O and
-  the acute accent. Change the O and the Ó changes with it. **Make parts into outlines** turns them into the glyph's
-  own contours.
+  contour, Esc to stop. Outlines and holes are turned the right way round by themselves. A letter with nothing in it
+  opens with the pen, over a faint letter to trace.
+- Beside the letter: its **Space** (left, right and width; or drag the numbers under it), **Compare with** (another
+  letter shown behind it), what it is **built from**, the characters it **draws** and its **name**.
+- **Spacing**: pairs that need more or less room between them, such as AV. Drag the large pair, use the arrow keys or
+  type the number. **Another pair** adds one, and **Space the rest with Mobius** asks Mobius for the common ones.
+- **About**: family and style names, and the heights: ascender, capitals, small letters and descender.
+- **Built from** (beside the letter): a glyph can draw other glyphs in, each moved across and up, such as Ó drawn from
+  O and the acute accent. Change the O and the Ó changes with it. **Make parts into outlines** turns them into the
+  glyph's own contours.
 - **Accented letters…** (the Type menu) builds the accented letters of Latin-1 and Latin Extended-A (é, ñ, ü, ç, ő,
   š… about 180) from their letter and accent, each accent centred over the letter (a cedilla under it, an ogonek at
-  its foot); move one under Parts. It lists the accents still to draw, and **Add these to draw** adds them. í and ì
+  its foot); move one under Built from. It lists the accents still to draw, and **Add these to draw** adds them. í and ì
   use dotless ı.
 - **Share**, at the end of the bar, holds what takes the font out. **Export font (.ttf)** writes `<family>.ttf` beside the
   typeface (TrueType, with kerning as GPOS and a kern table). **Export font (.otf)** writes OpenType with PostScript outlines, which keeps cubic curves exactly as drawn.

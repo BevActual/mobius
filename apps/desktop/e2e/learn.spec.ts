@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, startFixture, type Fixture, type Launched } from './harness';
+import { goButton, launch, startFixture, type Fixture, type Launched } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched;
@@ -89,4 +89,29 @@ test('"?" outside a text field shows the open app\'s shortcuts at a glance, read
   await sheet.getByRole('button', { name: 'Change shortcuts…' }).click();
   await expect(sheet).toBeHidden();
   await expect(shell().getByRole('list', { name: 'Keyboard shortcuts' })).toBeVisible();
+});
+
+test('Ctrl+K opens the field alone: Enter waits, the down arrow brings the rest, and the app\'s icon opens it whole', async () => {
+  await shell().keyboard.press('Control+k');
+  const launcher = shell().getByRole('dialog', { name: 'Launcher' });
+  const field = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
+  await expect(field).toBeFocused();
+  await expect(launcher.getByRole('option')).toHaveCount(0);
+  await field.press('Enter');
+  await expect(field).toBeFocused();
+  await field.press('ArrowDown');
+  await expect(launcher.getByRole('group', { name: 'Pinned' })).toBeVisible();
+  await field.press('Escape');
+  await expect(launcher).toBeHidden();
+  // The next opening is the field alone again, and its buttons go where they say.
+  await shell().keyboard.press('Control+k');
+  await expect(launcher.getByRole('option')).toHaveCount(0);
+  await launcher.getByRole('button', { name: 'All apps' }).click();
+  await expect(launcher.getByRole('group', { name: 'All apps' })).toBeVisible();
+  await expect(shell().getByRole('combobox', { name: 'Find an app' })).toBeFocused();
+  await shell().keyboard.press('Escape');
+  await shell().keyboard.press('Escape');
+  await expect(launcher).toBeHidden();
+  await goButton(shell()).click();
+  await expect(launcher.getByRole('group', { name: 'Pinned' })).toBeVisible();
 });

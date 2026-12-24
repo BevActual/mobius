@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, chartTable, defaultTheme, parseDeck, parseTheme, tableChart, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, newOnSlide, slideBefore, chartTable, defaultTheme, parseDeck, parseTheme, tableChart, writeDeck } from './slides-format';
 import { inkOn, themeVars } from './slides-theme';
 
 const DECK = `<!-- style: warm -->
@@ -195,5 +195,23 @@ describe('tables', () => {
     expect(reshapeTable(t, { add: 'column', at: 2 }).rows[1]).toEqual(['Mon', 'Lisbon', '']);
     expect(reshapeTable(t, { remove: 'column', at: 0 }).rows).toEqual([['Where'], ['Lisbon']]);
     expect(reshapeTable({ rows: [['a']], header: true }, { remove: 'row', at: 0 }).rows).toEqual([['a']]);
+  });
+});
+
+describe('newOnSlide', () => {
+  it('names every part of a new slide, and only the changed parts of one that was there', () => {
+    const [was] = parseDeck('### Agenda\n## Three days\n- Arrive\n- Plan\n');
+    const [now] = parseDeck('### Agenda\n## Four days\n- Arrive\n- Walk\n- Plan\n');
+    expect(newOnSlide(null, was!)).toMatchObject({ kicker: true, title: true, text: false, picture: false, bullets: [0, 1], boxes: [] });
+    expect(newOnSlide(was!, now!)).toMatchObject({ kicker: false, title: true, bullets: [1] });
+  });
+});
+
+describe('slideBefore', () => {
+  it('pairs a slide with the one it was, also when others came in beside it', () => {
+    const was = parseDeck('## One\n\n---\n\n## Two\n- a\n');
+    const now = parseDeck('## New\n\n---\n\n## One\n\n---\n\n## Two\n- a\n- b\n');
+    expect([0, 1, 2].map((i) => slideBefore(was, now, i)?.title ?? null)).toEqual([null, 'One', 'Two']);
+    expect(slideBefore(was, parseDeck('## One\n\n---\n\n## Three\n'), 1)?.title).toBe('Two');
   });
 });

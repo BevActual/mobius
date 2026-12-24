@@ -26,16 +26,106 @@ const MAX_LISTEN: f64 = 300.0;
 /// What a listening model hears of speech: 16 kHz mono 16-bit WAV (every service takes it, and it is small).
 const LISTEN_RATE: f64 = 16_000.0;
 
+/// The listening model on this computer, as `hearingModel` keeps it: a gateway of its own, so nothing is sent.
+pub const HERE: (&str, &str, &str) = ("device", "moss-music", "MOSS-Music");
+
+/// A server of the person's own (Settings keeps its address in `hearingUrl`), for a listening model they run themselves.
+pub const OWN: &str = "own";
+
 /// Listening models Settings offers for each gateway: (gateway, model, label). The person can only choose a gateway
-/// they have a key for.
+/// they have a key for. Gateways that say which of their models take sound add those ([`models_at`]).
 pub const MODELS: &[(&str, &str, &str)] = &[
     ("gemini", "gemini-flash-latest", "Gemini Flash"),
     ("gemini", "gemini-pro-latest", "Gemini Pro"),
     ("openrouter", "google/gemini-2.5-flash", "Gemini 2.5 Flash"),
     ("openrouter", "google/gemini-2.5-pro", "Gemini 2.5 Pro"),
-    ("openai", "gpt-audio", "GPT Audio"),
-    ("openai", "gpt-audio-mini", "GPT Audio Mini"),
+    ("openai", "gpt-audio-1.5", "GPT Audio 1.5"),
+    ("qwen", "qwen3.8-omni-flash", "Qwen3.8 Omni Flash"),
 ];
+
+/// The model to ask when the one chosen has been retired: OpenAI switches gpt-audio and gpt-audio-mini off on
+/// 2027-01-20 and names gpt-audio-1.5 in their place.
+#[must_use]
+pub fn current(model: &str) -> &str {
+    match model {
+        "gpt-audio" | "gpt-audio-mini" => "gpt-audio-1.5",
+        "openai/gpt-audio" | "openai/gpt-audio-mini" => "openai/gpt-audio-1.5",
+        other => other,
+    }
+}
+
+/// The models in a gateway's list that take sound and answer in words, as (id, name). OpenRouter and llama.cpp's server
+/// both say what each model reads (`architecture.input_modalities`); a list that doesn't say gives none.
+fn that_hear(list: &Value) -> Vec<(String, String)> {
+    let has = |m: &Value, key: &str, what: &str| m["architecture"][key].as_array().is_some_and(|a| a.iter().any(|v| v == what));
+    let mut found: Vec<(String, String)> = list["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| has(m, "input_modalities", "audio") && has(m, "output_modalities", "text"))
+        .filter_map(|m| {
+            let id = m["id"].as_str().filter(|id| mobius_store::preferences::is_model_name(&json!(id)))?;
+            // llama.cpp names a model by its file's path.
+            let name = m["name"].as_str().unwrap_or_else(|| id.rsplit(['/', '\\']).next().unwrap_or(id));
+            Some((id.to_owned(), name.chars().take(80).collect()))
+        })
+        .collect();
+    found.sort_by_key(|(_, name)| name.to_lowercase());
+    found.dedup_by(|a, b| a.0 == b.0);
+    found.truncate(100);
+    found
+}
+
+/// Asks a gateway which of its models take sound. A service's answer is kept for an hour; one on this computer is asked
+/// each time, as its model changes with what the person runs. Empty when it can't be asked or doesn't say.
+pub fn models_at(base_url: &str, key: Option<&str>, keep: bool) -> Vec<(String, String)> {
+    type Kept = std::collections::HashMap<String, (std::time::Instant, Vec<(String, String)>)>;
+    static KEPT: std::sync::LazyLock<std::sync::Mutex<Kept>> = std::sync::LazyLock::new(Default::default);
+    let kept = || KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if keep && let Some((at, models)) = kept().get(base_url)
+        && at.elapsed().as_secs() < 3_600
+    {
+        return models.clone();
+    }
+    // A server on this computer connects at once or isn't there. Windows takes two seconds to say that a port here is
+    // closed, so it isn't waited for.
+    let (connect, whole) = if keep { (3_000, 5_000) } else { (300, 1_500) };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_connect(Some(std::time::Duration::from_millis(connect)))
+        .timeout_global(Some(std::time::Duration::from_millis(whole)))
+        .build()
+        .into();
+    let mut request = agent.get(&format!("{}/models", base_url.trim_end_matches('/')));
+    if let Some(key) = key {
+        request = request.header("Authorization", &format!("Bearer {key}"));
+    }
+    let list = request.call().ok().and_then(|mut r| r.body_mut().with_config().limit(16 * 1024 * 1024).read_to_string().ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let found = that_hear(&list.unwrap_or(Value::Null));
+    if keep && !found.is_empty() {
+        kept().insert(base_url.to_owned(), (std::time::Instant::now(), found.clone()));
+    }
+    found
+}
+
+/// What "Try it" plays: three short beeps, each higher than the last.
+pub const TRY_PLAYED: &str = "three beeps, each higher than the last";
+
+/// The request that tries a listening model: whether it hears at all shows in its answer.
+pub fn try_body() -> Value {
+    let samples: Vec<i16> = (0..48_000)
+        .map(|i| {
+            let (beep, t) = (i / 16_000, f64::from(i % 16_000) / 16_000.0);
+            let fade = (t * 50.0).min((0.4 - t) * 50.0).clamp(0.0, 1.0);
+            ((t * [330.0, 495.0, 740.0][beep as usize] * std::f64::consts::TAU).sin() * fade * 12_000.0) as i16
+        })
+        .collect();
+    let data = base64::engine::general_purpose::STANDARD.encode(mobius_audio::meeting::wav16(&samples));
+    json!({ "messages": [{ "role": "user", "content": [
+        { "type": "text", "text": "What do you hear in this recording? Say how many sounds there are and how they change, in one short sentence. If you can't hear a recording, say so." },
+        { "type": "input_audio", "input_audio": { "data": data, "format": "wav" } }
+    ] }] })
+}
 /// Music's bit rate for a listening model.
 const MUSIC_KBPS: u32 = 160;
 /// The largest file heard: a long WAV recording.
@@ -78,7 +168,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                     "from": { "type": "number" }, "to": { "type": "number" }, "label": { "type": "string" } }, "required": ["from", "to"] } }
             }, "required": ["path"] } }),
         json!({ "name": LISTEN, "capability": "audio.listen", "resource_arg": "path",
-            "description": "Hear a recording instead of only measuring it: the listening model the person chose in Settings, AI model, Hearing listens to a stretch (up to 5 minutes, music in stereo) and answers your question, and the same stretch is measured on this computer, part by part, so you can hold one against the other. Use it for what numbers miss: is the melody catchy, does the build work, what sounds cheap, silly or muddy, mood, genre, instruments, how a voice comes across. Ask one open question that doesn't hint at the answer you expect (\"What is the weakest moment, and why?\", not \"Is the lead too thin?\"). To judge a change you made, use audio.compare. The sound leaves this computer for that service, and each use may cost money on the person's account, so use audio.analyze alone for anything it can measure. If no model is chosen, nothing is sent; say they can choose one in Settings.",
+            "description": "Hear a recording instead of only measuring it: the listening model the person chose in Settings, AI model, Hearing listens to a stretch (up to 5 minutes, music in stereo) and answers your question, and the same stretch is measured on this computer, part by part, so you can hold one against the other. Use it for what numbers miss: is the melody catchy, does the build work, what sounds cheap, silly or muddy, mood, genre, instruments, how a voice comes across. Ask one open question that leaves room for both sides and doesn't hint at the answer you expect (\"What works and what doesn't, and where?\", not \"What sounds cheap?\" or \"Is the lead too thin?\"): listeners tend to find what they are asked for. To judge a change you made, use audio.compare. The sound leaves this computer for that service, and each use may cost money on the person's account, so use audio.analyze alone for anything it can measure. If no model is chosen, nothing is sent; say they can choose one in Settings.",
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": PATH_HELP },
                 "question": { "type": "string", "description": "What to listen for, in a sentence or two." },
@@ -110,6 +200,15 @@ pub trait Source {
         let _ = body;
         Err(NO_LISTENER.to_owned())
     }
+    /// Whether the listening model chosen is the one on this computer, which [`Source::listen_here`] asks.
+    fn here(&self) -> bool {
+        false
+    }
+    /// Has the model on this computer hear each recording (a 16 kHz mono 16-bit WAV) and answer its question.
+    fn listen_here(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+        let _ = asks;
+        Err(NO_LISTENER.to_owned())
+    }
     /// The voice print model's file (set up for meeting notes' "Who spoke"), when it is here.
     fn speaker_print(&self) -> Option<std::path::PathBuf> {
         None
@@ -133,13 +232,32 @@ fn prints(path: &std::path::Path) -> Result<std::sync::Arc<hear::speakers::Print
     Ok(prints)
 }
 
-pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, AI model, Hearing (Gemini, OpenRouter or OpenAI, with a key); until then use audio.analyze and audio.picture, which hear on this computer.";
+pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, AI model, Hearing (one on this computer where it is offered, a service with a key such as Gemini, OpenRouter, OpenAI or Qwen, or a server of their own); until then use audio.analyze and audio.picture, which hear on this computer.";
 
 /// A stretch of a recording ready for a listening model: its bytes in base64, and "wav" or "mp3".
 struct Clip {
     data: String,
     format: &'static str,
 }
+
+/// A stretch of `sound` as 16 kHz mono 16-bit WAV.
+fn small_wav(sound: &mobius_audio::wav::Sound, from: f64, to: f64) -> Vec<u8> {
+    let part = hear::slice(sound, from, to);
+    let mono: Vec<f32> = part.left.iter().zip(&part.right).map(|(l, r)| 0.5 * (l + r)).collect();
+    let down = hear::frames::resample(&mono, part.rate, LISTEN_RATE);
+    let samples: Vec<i16> = down.iter().map(|v| (v.clamp(-1.0, 1.0) * 32_767.0) as i16).collect();
+    mobius_audio::meeting::wav16(&samples)
+}
+
+/// What the model on this computer is asked: short, as a small model follows few instructions, and it counts time from
+/// the start of what it hears.
+fn here_question(question: &str, one_of_two: bool) -> String {
+    let two = if one_of_two { "This is one of two versions being compared. You hear only this one: say what you hear in it that helps answer, and don't guess about the other. " } else { "" };
+    format!("{two}{question}\n\nBe frank, and give times in seconds.")
+}
+
+/// How to read an answer of the model on this computer (what its first listen showed, docs/design/audio-understanding.md).
+const HERE_READING: &str = "This model was made for music, not speech. It is good at a song's shape and which part is weak, while its likes and dislikes swing with how it is asked and from one listen to the next, so never treat one as a score; it can hear singing that isn't there and gets the tempo wrong. Its times count from the start of the clip: add `clip_starts_at`.";
 
 /// A stretch of `sound` for a listening model. Speech goes as 16 kHz mono WAV, which every service takes. Music keeps
 /// both channels and its highs, as an MP3 (two of five minutes stay under Gemini's 20 MB). The service may still mix it
@@ -148,10 +266,7 @@ fn clip_of(sound: &mobius_audio::wav::Sound, from: f64, to: f64, speech: bool) -
     let part = hear::slice(sound, from, to);
     let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
     if speech {
-        let mono: Vec<f32> = part.left.iter().zip(&part.right).map(|(l, r)| 0.5 * (l + r)).collect();
-        let down = hear::frames::resample(&mono, part.rate, LISTEN_RATE);
-        let samples: Vec<i16> = down.iter().map(|v| (v.clamp(-1.0, 1.0) * 32_767.0) as i16).collect();
-        return Ok(Clip { data: encode(&mobius_audio::meeting::wav16(&samples)), format: "wav" });
+        return Ok(Clip { data: encode(&small_wav(sound, from, to)), format: "wav" });
     }
     let whole = part.rate.round() as u32;
     let rate = if mobius_audio::mp3::RATES.contains(&whole) { whole } else { 44_100 };
@@ -261,6 +376,17 @@ fn take(rec: decode::Recording, path: &str, from: f64, to: Option<f64>) -> Resul
 /// Has the listening model hear the takes, and answers with what it said beside what was measured.
 fn listen(args: &Value, takes: &[Take], source: &dyn Source) -> Result<String, String> {
     let question = args.get("question").and_then(Value::as_str).map(str::trim).filter(|q| !q.is_empty() && q.len() <= 2_000).ok_or("Say what to listen for.")?;
+    let measured: Vec<Value> = takes
+        .iter()
+        .map(|t| json!({ "path": t.path, "from": t.report.from, "to": t.report.to, "file_seconds": t.report.file_seconds, "notices": t.report.notices, "parts": t.moments }))
+        .collect();
+    if source.here() {
+        let asks: Vec<(Vec<u8>, String)> = takes.iter().map(|t| (small_wav(&t.rec.sound, t.report.from, t.report.to), here_question(question, takes.len() > 1))).collect();
+        let said = source.listen_here(&asks)?;
+        let answers: Vec<Value> = takes.iter().zip(&said).map(|(t, a)| json!({ "path": t.path, "clip_starts_at": t.report.from, "answer": a.chars().take(8_000).collect::<String>() })).collect();
+        let apart = if takes.len() > 1 { " It hears one recording at a time, so each was heard alone, the first is A: weigh the two answers yourself." } else { "" };
+        return Ok(json!({ "heard_by": "MOSS-Music, on this computer", "answers": answers, "measured": measured, "reading": format!("{BOTH} {HERE_READING}{apart}") }).to_string());
+    }
     let ask = |plain: bool| -> Result<String, String> {
         let clips: Result<Vec<Heard>, String> = takes
             .iter()
@@ -271,10 +397,6 @@ fn listen(args: &Value, takes: &[Take], source: &dyn Source) -> Result<String, S
     // Every service takes WAV; one that can't take the MP3 is asked again with that.
     let sent_mp3 = takes.iter().any(|t| t.report.kind != "speech");
     let answer = ask(false).or_else(|e| if sent_mp3 && e.starts_with(NOT_TAKEN) { ask(true) } else { Err(e) })?;
-    let measured: Vec<Value> = takes
-        .iter()
-        .map(|t| json!({ "path": t.path, "from": t.report.from, "to": t.report.to, "file_seconds": t.report.file_seconds, "notices": t.report.notices, "parts": t.moments }))
-        .collect();
     Ok(json!({ "heard_by": "the listening model chosen in Settings", "answer": answer.chars().take(8_000).collect::<String>(), "measured": measured, "reading": BOTH }).to_string())
 }
 
@@ -363,16 +485,50 @@ const NOT_TAKEN: &str = "The listening model could not take the recording";
 /// The most a listening model's answer may be.
 const MAX_ANSWER: u64 = 4 * 1024 * 1024;
 
-/// Sends `body` to a listening model on `base_url` (Chat Completions with `input_audio`) and answers with its text.
+/// Sends `body` to a listening model on `base_url` (Chat Completions with `input_audio`) and answers with its text. A
+/// server of the person's own that can't take that is asked once more with `audio_url`, the way SGLang and vLLM take it.
 ///
 /// # Errors
 /// When the service cannot be reached or says no.
-pub fn ask(base_url: &str, key: Option<&str>, model: &str, mut body: Value) -> Result<String, String> {
+pub fn ask(base_url: &str, key: Option<&str>, model: &str, body: Value) -> Result<String, String> {
     let base = base_url.trim_end_matches('/');
-    body["model"] = json!(model);
+    let service = crate::providers::CATALOG.iter().any(|p| p.needs_key && base.starts_with(p.base_url.split("{}").next().unwrap_or(p.base_url)));
+    let first = ask_once(base, key, model, body.clone());
+    match first {
+        Err(e) if !service && e.starts_with(NOT_TAKEN) => ask_once(base, key, model, as_audio_urls(body)).map_err(|_| e),
+        other => other,
+    }
+}
+
+/// Changes each recording in `body`, by `change`.
+fn each_recording(mut body: Value, change: impl Fn(&str, &str) -> Value) -> Value {
+    for part in body.pointer_mut("/messages/0/content").and_then(Value::as_array_mut).into_iter().flatten() {
+        if part["type"] == "input_audio" {
+            *part = change(part["input_audio"]["data"].as_str().unwrap_or(""), part["input_audio"]["format"].as_str().unwrap_or("wav"));
+        }
+    }
+    body
+}
+
+/// The same request with each recording as an `audio_url`.
+fn as_audio_urls(body: Value) -> Value {
+    each_recording(body, |data, format| {
+        let mime = if format == "mp3" { "audio/mpeg" } else { "audio/wav" };
+        json!({ "type": "audio_url", "audio_url": { "url": format!("data:{mime};base64,{data}") } })
+    })
+}
+
+fn ask_once(base: &str, key: Option<&str>, model: &str, mut body: Value) -> Result<String, String> {
+    body["model"] = json!(current(model));
     // OpenAI's audio models answer in sound too unless told text only.
     if base.contains("api.openai.com") {
         body["modalities"] = json!(["text"]);
+    }
+    // Alibaba's take the recording as a data address, and its Omni models only answer as a stream.
+    if base.contains("dashscope") {
+        body = each_recording(body, |data, format| json!({ "type": "input_audio", "input_audio": { "data": format!("data:;base64,{data}"), "format": format } }));
+        body["modalities"] = json!(["text"]);
+        body["stream"] = json!(true);
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .max_redirects(0)
@@ -391,11 +547,25 @@ pub fn ask(base_url: &str, key: Option<&str>, model: &str, mut body: Value) -> R
     std::io::Read::read_to_end(&mut std::io::Read::take(response.into_body().into_reader(), MAX_ANSWER), &mut bytes).map_err(|e| e.to_string())?;
     let answer: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if status != 200 {
-        let said: String = answer.pointer("/error/message").or_else(|| answer.get("error")).and_then(Value::as_str).unwrap_or("").chars().take(300).collect();
+        let said: String = answer.pointer("/error/message").or_else(|| answer.get("error")).or_else(|| answer.get("message")).and_then(Value::as_str).unwrap_or("").chars().take(300).collect();
         let what = if matches!(status, 400 | 415 | 422) { NOT_TAKEN } else { "The listening model said no" };
         return Err(if said.is_empty() { format!("{what} (HTTP {status}).") } else { format!("{what}: {said}") });
     }
-    answer.pointer("/choices/0/message/content").and_then(Value::as_str).map(str::to_owned).filter(|t| !t.trim().is_empty()).ok_or_else(|| "The listening model answered without text. Choose another in Settings, AI model, Hearing.".to_owned())
+    let text = answer.pointer("/choices/0/message/content").and_then(Value::as_str).map_or_else(|| streamed(&String::from_utf8_lossy(&bytes)), str::to_owned);
+    // A model that thinks aloud: only what it concludes.
+    let text = text.rsplit_once("</think>").map_or(text.as_str(), |(_, after)| after).trim();
+    if text.is_empty() {
+        return Err("The listening model answered without text. Choose another in Settings, AI model, Hearing.".to_owned());
+    }
+    Ok(text.to_owned())
+}
+
+/// The words of an answer sent as a stream of events.
+fn streamed(text: &str) -> String {
+    text.lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l.strip_prefix("data:")?.trim()).ok())
+        .filter_map(|v| v.pointer("/choices/0/delta/content").and_then(Value::as_str).map(str::to_owned))
+        .collect()
 }
 
 fn png_of(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
@@ -560,10 +730,119 @@ mod tests {
     }
 
     #[test]
+    fn a_gateways_list_says_which_models_hear() {
+        let both = json!({ "input_modalities": ["text", "audio"], "output_modalities": ["text"] });
+        let list = json!({ "data": [
+            { "id": "google/gemini", "name": "Google: Gemini", "architecture": both },
+            { "id": "C:\\models\\Qwen3-Omni.gguf", "architecture": both },
+            { "id": "a/reads", "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] } },
+            { "id": "a/speaks", "architecture": { "input_modalities": ["audio"], "output_modalities": ["audio"] } },
+            { "id": "doesnt-say" }
+        ] });
+        let names: Vec<String> = that_hear(&list).into_iter().map(|(_, n)| n).collect();
+        assert_eq!(names, ["Google: Gemini", "Qwen3-Omni.gguf"]);
+        assert!(that_hear(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn a_server_that_says_nothing_is_not_waited_for() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let started = std::time::Instant::now();
+        assert!(models_at(&format!("http://{}/v1", silent.local_addr().unwrap()), None, false).is_empty());
+        assert!(started.elapsed().as_millis() < 3_000, "{:?}", started.elapsed());
+    }
+
+    /// A server that answers each request in turn, and gives back what it was sent.
+    fn server(answers: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+        use std::io::{BufRead, Read, Write};
+        let at = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/v1", at.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            answers
+                .into_iter()
+                .map(|(status, answer)| {
+                    let (stream, _) = at.accept().unwrap();
+                    let mut read = std::io::BufReader::new(stream);
+                    let mut long = 0;
+                    loop {
+                        let mut line = String::new();
+                        read.read_line(&mut line).unwrap();
+                        if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                            long = n.trim().parse().unwrap();
+                        }
+                        if line.trim().is_empty() {
+                            break;
+                        }
+                    }
+                    let mut body = vec![0; long];
+                    read.read_exact(&mut body).unwrap();
+                    write!(read.get_mut(), "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).unwrap();
+                    serde_json::from_slice(&body).unwrap_or(Value::Null)
+                })
+                .collect()
+        });
+        (base, served)
+    }
+
+    #[test]
+    fn a_server_of_ones_own_may_want_an_audio_url() {
+        let said = "<think>hm</think>Three rising beeps.";
+        let (base, served) = server(vec![(422, "{}".into()), (200, json!({ "choices": [{ "message": { "content": said } }] }).to_string())]);
+        assert_eq!(ask(&base, None, "default", try_body()).unwrap(), "Three rising beeps.");
+        let asked = served.join().unwrap();
+        assert_eq!(asked[0]["messages"][0]["content"][1]["type"], "input_audio");
+        assert!(asked[1]["messages"][0]["content"][1]["audio_url"]["url"].as_str().unwrap().starts_with("data:audio/wav;base64,UklG"));
+        assert_eq!(asked[1]["model"], "default");
+    }
+
+    #[test]
+    fn an_answer_can_come_as_a_stream() {
+        let events = "data: {\"choices\":[{\"delta\":{\"content\":\"Three \"}}]}\n\ndata: {\"choices\":[]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"beeps.\"}}]}\n\ndata: [DONE]\n\n";
+        let (base, served) = server(vec![(200, events.into())]);
+        assert_eq!(ask(&base, None, "gpt-audio", try_body()).unwrap(), "Three beeps.");
+        assert_eq!(served.join().unwrap()[0]["model"], "gpt-audio-1.5");
+    }
+
+    #[test]
     fn every_tool_that_sends_sound_gets_the_listener() {
         for tool in tool_descriptions() {
             assert_eq!(listens(tool["name"].as_str().unwrap()), tool["capability"] == "audio.listen", "{}", tool["name"]);
         }
+    }
+
+    /// The model on this computer: hears WAVs, one at a time.
+    struct Here(Files, std::cell::RefCell<Vec<(Vec<u8>, String)>>);
+
+    impl Source for Here {
+        fn bytes(&self, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+            self.0.bytes(path, limit)
+        }
+        fn song(&self, path: &str) -> Result<mobius_audio::wav::Sound, String> {
+            self.0.song(path)
+        }
+        fn here(&self) -> bool {
+            true
+        }
+        fn listen_here(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+            self.1.borrow_mut().extend_from_slice(asks);
+            Ok((1..=asks.len()).map(|i| format!("answer {i}")).collect())
+        }
+    }
+
+    #[test]
+    fn the_model_on_this_computer_hears_each_version_alone() {
+        let h = Here(files(), Vec::new().into());
+        let one: Value = serde_json::from_str(&run(LISTEN, &json!({ "path": "studio/Songs/Demo.json", "question": "What is weak?", "from": 0.5, "to": 1.5 }), &h).unwrap()).unwrap();
+        assert_eq!((&one["answers"][0]["answer"], &one["answers"][0]["clip_starts_at"]), (&json!("answer 1"), &json!(0.5)));
+        assert!(one["measured"][0]["notices"].is_array());
+        let ask = json!({ "folder": "studio/Songs", "a": "Demo.json", "b": "Demo.json", "question": "Which lifts more?" });
+        let two: Value = serde_json::from_str(&run(COMPARE, &ask, &h).unwrap()).unwrap();
+        assert_eq!(two["answers"].as_array().map(Vec::len), Some(2));
+        assert!(two["reading"].as_str().unwrap().contains("each was heard alone"));
+        let asked = h.1.borrow();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked[0].0.len(), 44 + 2 * 16_000);
+        assert!(!asked[0].1.contains("two versions") && asked[1].1.contains("two versions") && asked[1].1.contains("Which lifts more?"));
     }
 
     #[test]

@@ -413,6 +413,7 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes a animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
   { id: 'cad', label: 'CAD', help: { off: 'Mobius cannot open or change your parts.', ask: 'Mobius asks before it opens or changes a part.', read: 'Mobius opens your parts without asking, and asks before changing one.', act: 'Mobius opens and changes your parts without asking. You can still keep or discard what it changed.' } },
   { id: 'scene', label: '3D', help: { off: 'Mobius cannot open or change your scenes.', ask: 'Mobius asks before it opens or changes a scene.', read: 'Mobius opens your scenes without asking, and asks before changing one.', act: 'Mobius opens and changes your scenes without asking. You can still keep or discard what it changed.' } },
+  { id: 'circuits', label: 'Circuits', help: { off: 'Mobius cannot open or change your circuits.', ask: 'Mobius asks before it opens or changes a circuit.', read: 'Mobius opens and runs your circuits without asking, and asks before changing one.', act: 'Mobius opens and changes your circuits without asking. You can still keep or discard what it changed.' } },
   { id: 'rooms', label: 'Rooms', help: { off: 'Mobius cannot open or change your home plans.', ask: 'Mobius asks before it opens or changes a plan.', read: 'Mobius opens your home plans without asking, and asks before changing one.', act: 'Mobius opens and changes your home plans without asking. You can still keep or discard what it changed.' } },
   { id: 'notebook', label: 'Notebook', help: { off: 'Mobius cannot open or change your notebooks.', ask: 'Mobius asks before it opens or changes a notebook.', read: 'Mobius opens your notebooks without asking, and asks before changing one.', act: 'Mobius opens and changes your notebooks without asking. You can still keep or discard what it changed.' } },
   { id: 'money', label: 'Money', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },
@@ -856,7 +857,8 @@ function useBrowserSettings() {
   const change = useCallback((patch: Partial<BrowserSettings>) => {
     if (!api) return;
     setSettings((s) => (s ? { ...s, ...patch } : s));
-    void api.set(patch).then((s) => { setSettings(s); setProblem(null); }, (error: { message?: string }) => setProblem(error?.message ?? String(error)));
+    // What was kept comes with onChange, in order: this answer can be older than the change made after it.
+    void api.set(patch).then(() => setProblem(null), (error: { message?: string }) => setProblem(error?.message ?? String(error)));
   }, [api]);
   return { api, settings, change, problem };
 }

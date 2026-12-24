@@ -2,11 +2,12 @@
 //! owes no licence fee: Windows is licensed for them (docs/design/mp4-export.md). The window draws each frame and mixes
 //! the sound; it hands them over in order, and a writer on a thread of its own encodes them into the file.
 //!
-//! A frame is the picture as RGBA (top row first, as a canvas gives it), `width` × `height` × 4 bytes. Sound is
+//! A frame is the picture as a JPEG of the film's size: whole pixels are 8 MB at 1080p, and took a third of a second each
+//! to come over from the window. Sound is
 //! interleaved 16-bit PCM at the film's rate and channel count. Times are in microseconds from the film's start.
 //!
 //! Or the window encodes the picture itself (WebCodecs' H.264, on the GPU) and hands over each frame already
-//! compressed, as Annex B (`Shape::coded`): far less to send than 8 MB a frame at 1080p. The writer then only puts
+//! compressed, as Annex B (`Shape::coded`). The writer then only puts
 //! those frames in the file, taking the H.264 settings (SPS and PPS) from the first key frame, and still encodes the
 //! sound.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -26,7 +27,7 @@ pub struct Shape {
     /// Sound: samples per second (44100 or 48000), and channels (1 or 2). No sound when `channels` is 0.
     pub sample_rate: u32,
     pub channels: u32,
-    /// The picture comes already encoded as H.264 (Annex B), not as RGBA.
+    /// The picture comes already encoded as H.264 (Annex B), not as JPEGs.
     pub coded: bool,
 }
 
@@ -53,7 +54,7 @@ impl Shape {
 }
 
 enum Part {
-    Video { at_us: i64, rgba: Vec<u8> },
+    Video { at_us: i64, jpeg: Vec<u8> },
     Coded { at_us: i64, key: bool, h264: Vec<u8> },
     Audio { at_us: i64, pcm: Vec<u8> },
     Finish(Sender<Result<(), String>>),
@@ -126,13 +127,13 @@ fn send(id: u64, part: Part) -> Result<(), String> {
     parts.send(part).map_err(|_| lock(&failed).clone().unwrap_or_else(|| "The encoder stopped.".into()))
 }
 
-/// The next frame, at `at_us` microseconds into the film.
-pub fn video(id: u64, at_us: i64, rgba: Vec<u8>) -> Result<(), String> {
+/// The next frame, a JPEG of the film's size, at `at_us` microseconds into the film.
+pub fn video(id: u64, at_us: i64, jpeg: Vec<u8>) -> Result<(), String> {
     let want = lock(jobs()).get(&id).map(|j| j.shape.frame_bytes()).ok_or("That film is not being made.")?;
-    if rgba.len() != want || at_us < 0 {
-        return Err(format!("A frame for this film is {want} bytes."));
+    if jpeg.is_empty() || jpeg.len() > want || at_us < 0 {
+        return Err("A frame for this film is a JPEG of its size.".into());
     }
-    send(id, Part::Video { at_us, rgba })
+    send(id, Part::Video { at_us, jpeg })
 }
 
 /// The next frame, already encoded as H.264 (Annex B), at `at_us` microseconds into the film. The first must be a
@@ -241,11 +242,15 @@ pub fn cancel(id: u64) {
     }
 }
 
-/// RGBA (a canvas's order) to BGRA (Windows' RGB32), in place.
-fn rgba_to_bgra(pixels: &mut [u8]) {
-    for p in pixels.chunks_exact_mut(4) {
-        p.swap(0, 2);
+/// A frame's picture as Windows' RGB32 (BGRA, top row first).
+fn picture(jpeg: &[u8], shape: Shape) -> Result<Vec<u8>, String> {
+    use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
+    let options = DecoderOptions::default().set_max_width(shape.width as usize).set_max_height(shape.height as usize).jpeg_set_out_colorspace(ColorSpace::BGRA);
+    let pixels = zune_jpeg::JpegDecoder::new_with_options(jpeg, options).decode().map_err(|e| format!("A frame's picture could not be read ({e})."))?;
+    if pixels.len() != shape.frame_bytes() {
+        return Err("A frame must be a color picture of the film's size.".into());
     }
+    Ok(pixels)
 }
 
 #[cfg(windows)]
@@ -322,14 +327,13 @@ fn encode(path: &Path, shape: Shape, parts: Receiver<Part>, ready: Sender<Result
                     writer.coded(at_us, key, &h264)
                 }
             }
-            Part::Video { at_us, mut rgba } => {
+            Part::Video { at_us, jpeg } => {
                 // Frames go in order; one that would go back in time is a mistake in the window, not a film.
                 if last_frame.is_some_and(|t| at_us <= t) {
                     Err("Frames must come in order.".to_owned())
                 } else {
                     last_frame = Some(at_us);
-                    rgba_to_bgra(&mut rgba);
-                    writer.video(at_us, &rgba)
+                    picture(&jpeg, shape).and_then(|bgra| writer.video(at_us, &bgra))
                 }
             }
             Part::Audio { at_us, pcm } => {
@@ -557,10 +561,19 @@ mod tests {
     }
 
     #[test]
-    fn a_canvas_pixel_becomes_the_order_windows_reads() {
-        let mut px = vec![1, 2, 3, 255, 10, 20, 30, 128];
-        rgba_to_bgra(&mut px);
-        assert_eq!(px, vec![3, 2, 1, 255, 30, 20, 10, 128]);
+    fn a_frame_is_read_in_the_order_windows_takes_and_must_be_the_films_size() {
+        use base64::Engine as _;
+        // 32 × 16, red on the left and blue on the right.
+        let jpeg = base64::engine::general_purpose::STANDARD.decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAQACADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAQF/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABYBAQEBAAAAAAAAAAAAAAAAAAcEBv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AMMBC2CUAgDx/9k=").unwrap();
+        let shape = Shape { width: 32, height: 16, fps: 30, sample_rate: 0, channels: 0, coded: false };
+        let bgra = picture(&jpeg, shape).unwrap();
+        assert_eq!(bgra.len(), 32 * 16 * 4);
+        let (left, right) = (&bgra[..4], &bgra[31 * 4..32 * 4]);
+        assert!(left[2] > 180 && left[0] < 70, "red, last of the three: {left:?}");
+        assert!(right[0] > 200 && right[2] < 50, "blue, first of the three: {right:?}");
+        assert!(picture(&jpeg, Shape { width: 16, ..shape }).is_err(), "bigger than the film");
+        assert!(picture(&jpeg, Shape { width: 64, ..shape }).is_err(), "smaller than the film");
+        assert!(picture(b"not a picture", shape).is_err());
     }
 
     #[cfg(not(windows))]

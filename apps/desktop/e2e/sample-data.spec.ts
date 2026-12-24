@@ -13,7 +13,7 @@ const APPS: Array<[string, string, string, string]> = [
   ['Money', 'money', 'Home budget', 'Northway Payroll'],
   ['Forms', 'forms', 'Offsite feedback', 'Which session was most useful?'],
   ['Cards', 'cards', 'Spanish basics', 'Show answer'],
-  ['Type', 'type', 'Harbour Sans', 'Glyphs 13'],
+  ['Type', 'type', 'Harbour Sans', '12 of 74'],
   ['Notebook', 'notebook', 'Spending by month', 'What stands out'],
   ['Page layout', 'publish', 'Riverside news', 'This publication'],
   ['Whiteboard', 'board', 'Offsite retro', 'Lisbon offsite: retro'],

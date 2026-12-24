@@ -91,6 +91,10 @@ fn month_of(word: &str) -> Option<u32> {
     (w == "sept").then_some(9).or_else(|| MONTHS.iter().position(|m| *m == w || (w.len() == 3 && m.starts_with(&w))).and_then(|i| u32::try_from(i + 1).ok()))
 }
 
+pub fn is_month(word: &str) -> bool {
+    month_of(word).is_some()
+}
+
 fn number_in(text: &str, range: std::ops::RangeInclusive<u32>) -> Option<u32> {
     text.parse::<u32>().ok().filter(|n| range.contains(n))
 }

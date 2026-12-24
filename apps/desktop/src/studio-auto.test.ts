@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { stackTargets, autoChoices, envelopeChoices, setEnvelope, setUnlinked, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, toLane, movedSettings } from './studio-auto';
-import { newEffect, newStack, type Track } from './song-format';
+import { stackTargets, autoChoices, envelopeChoices, setEnvelope, setUnlinked, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, toLane, movedSettings, KnobRecorder } from './studio-auto';
+import { autoValueAt, newEffect, newStack, type Track } from './song-format';
 
 const track = (more: Partial<Track> = {}): Track => ({ id: 'a', name: 'A', instrument: 'pad', volume: 0.8, pan: 0.5, muted: false, solo: false, color: 'blue', clips: [], ...more } as Track);
 
@@ -102,5 +102,46 @@ describe('the instrument filter as a target', () => {
     const t = track({ instrument: 'lead', auto: { 'synth:cutoff': [{ beat: 0, value: 300 }] } });
     override(t, 'synth:cutoff');
     expect(t.autoOff).toEqual(['synth:cutoff']);
+  });
+});
+
+describe('recording a knob as the song plays (Live 12, 25.1)', () => {
+  const turn = (rec: KnobRecorder, t: Track, beat: number, volume: number): Track => { const next = structuredClone(t); next.volume = volume; rec.moved(t, next, beat); return next; };
+
+  it('writes what the hand did, leaves the song before it alone, and stays where it was let go', () => {
+    const rec = new KnobRecorder();
+    let t = track();
+    for (let i = 0; i <= 40; i++) t = turn(rec, t, 8 + i / 10, 0.8 - i * 0.01 - 0.005);
+    rec.done([t], 12.2);
+    const line = t.auto!.volume!;
+    expect(line.length).toBeLessThan(8);
+    expect(autoValueAt(line, 4, 0)).toBe(0.8);
+    expect(autoValueAt(line, 10, 0)).toBeCloseTo(0.595, 1);
+    expect(autoValueAt(line, 40, 0)).toBeCloseTo(0.395, 2);
+    expect(t.autoOff).toBeUndefined();
+    expect(rec.busy).toBe(false);
+  });
+
+  it('gives the setting back to its line when the hand lets go, and holds level while the hand is still', () => {
+    const rec = new KnobRecorder();
+    let t = track({ auto: { volume: [{ beat: 0, value: 0.2 }, { beat: 32, value: 0.2 }] }, autoOff: ['volume'] });
+    t = turn(rec, t, 8, 0.6);
+    t = turn(rec, t, 12, 1);
+    rec.done([t], 14);
+    const at = (b: number) => autoValueAt(t.auto!.volume!, b, 0);
+    expect([at(6), at(11), at(13), at(16)].map((v) => Math.round(v * 100) / 100)).toEqual([0.2, 0.6, 1, 0.2]);
+    expect(t.autoOff).toBeUndefined();
+  });
+
+  it('records effect settings too, and starts a pass again when the loop comes round', () => {
+    const rec = new KnobRecorder();
+    const a = track({ fx: [newEffect('delay', 'd')] });
+    const b = structuredClone(a); (b.fx![0] as unknown as Record<string, number>).mix = 0.9;
+    expect(rec.moved(a, b, 15)).toEqual(['fx:d:mix']);
+    const c = structuredClone(b); (c.fx![0] as unknown as Record<string, number>).mix = 0.1;
+    rec.moved(b, c, 1);
+    rec.done([c], 2);
+    expect(autoValueAt(c.auto!['fx:d:mix']!, 1.5, 0)).toBeCloseTo(0.1);
+    expect(autoValueAt(c.auto!['fx:d:mix']!, 15.5, 0)).toBeCloseTo(0.9);
   });
 });

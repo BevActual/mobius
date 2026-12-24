@@ -379,17 +379,33 @@ test('if the agent changes the page while the person is typing, nothing is lost 
   await mobius!.shell.evaluate(() => (window as unknown as { releaseSave: () => void }).releaseSave());
   // The disk change comes from outside Mobius here, so ask the editor to save; the stale save is refused.
   await shell().keyboard.type('!');
-  await expect(shell().getByRole('alert')).toContainText('changed this note');
+  await expect(shell().getByRole('alert')).toContainText('This note was changed somewhere else');
   await expect(text().locator('h1')).toHaveText('Plan mine!');
   expect(onDisk('Work', 'Plan.md')).toBe('# Plan\nfrom the agent\n');
   // Another page waits until the person has chosen: leaving now would drop what they typed.
   await side().getByRole('button', { name: 'Other', exact: true }).click();
-  await expect(status()).toHaveText('Choose Keep mine or Use their version first.');
+  await expect(status()).toHaveText('Choose Keep mine or Use that version first.');
   await expect(text().locator('h1')).toHaveText('Plan mine!');
   await shell().getByRole('button', { name: 'Keep mine' }).click();
   // Once saved, the status line says so again, not the earlier message.
   await expect(status()).toHaveText('Saved');
   expect(onDisk('Work', 'Plan.md')).toBe('# Plan mine!\n');
+});
+
+test('a note written again elsewhere with the same words asks nothing, and what you type is saved', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nOne thing.\n');
+  await start();
+  await side().getByRole('button', { name: 'Plan', exact: true }).click();
+  await expect(text()).toContainText('One thing.');
+  await text().locator('p', { hasText: 'One thing.' }).click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Min');
+  // A backup or a sync program puts the same file down again while you type: a new date, the same words.
+  fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nOne thing.\n');
+  await shell().keyboard.type('e.');
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nOne thing. Mine.\n');
+  await expect(shell().locator('.note-conflict')).toHaveCount(0);
 });
 
 test('the bar makes a checklist you tick, and clips a web page where the cursor is', async () => {

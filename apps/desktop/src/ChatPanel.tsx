@@ -1179,7 +1179,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             />,
             document.body,
           )}
-          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={!!desk && configured && state.items.length === 0} />
+          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={!!desk && configured && state.items.length === 0} atRest={resting} />
           {queue.items.length > 0 && (
             <QueuePanel
               queue={queue}
@@ -1192,7 +1192,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
           {/* On Home the quick starts sit just above the message box, where the hand already is. */}
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           {!homeWithout && <Composer
-            tidy={one && variant === 'full'}
+            tidy={one || variant === 'panel'}
             talkToken={talkToken}
             onTalk={setTalking}
             onAsked={(spoken) => { askedAloud.current = spoken; }}

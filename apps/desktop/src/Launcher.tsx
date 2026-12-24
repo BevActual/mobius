@@ -155,6 +155,8 @@ interface Props {
   onContinue?: (conversation: string) => void;
   /** With nothing typed: what waits for you (answers Mobius needs, changes not kept) and agents at work, at the top. */
   home?: { waiting: readonly LauncherHomeRow[]; agents: readonly LauncherAgentRow[] };
+  /** Opens as the field alone, with All apps, Home and Activity beside it; the down arrow brings the rest. */
+  fieldAlone?: boolean;
   /** With nothing typed: the widgets chosen in Settings › Launcher (next event, due today, unread mail, model usage), in a row at the top. */
   widgets?: readonly LauncherWidgetRow[];
   /** Start a task with what is typed: it runs in the background (Ctrl+Enter, or the Start a task fallback). */
@@ -320,9 +322,11 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
   </span>
 );
 
+const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden="true"><rect x="4" y="4" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="4" width="4.5" height="4.5" rx="1" /><rect x="4" y="11.5" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="11.5" width="4.5" height="4.5" rx="1" /></svg>;
+
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -406,6 +410,9 @@ export function Launcher({
     againWas.current = again;
     if (open) switchView(view === 'apps' ? 'start' : 'apps');
   }, [again, open, view, switchView]);
+  const [grown, setGrown] = useState(false);
+  // The field and nothing else, until something is typed, chosen from its buttons, or asked for with the down arrow.
+  const alone = fieldAlone && !inline && !grown && !query && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
   const [status, setStatus] = useState('');
   // While a pinned app is dragged the order lives here; it is saved once, when it is let go.
   const [dragOrder, setDragOrder] = useState<AppId[] | null>(null);
@@ -461,6 +468,7 @@ export function Launcher({
     setScope(null);
     setActionsFor(null);
     setNaming(null);
+    setGrown(false);
     setInlineAnswer(null);
     stopListening.current?.();
     stopListening.current = null;
@@ -904,6 +912,13 @@ export function Launcher({
     const own = !naming && !actionsFor ? keyHit(shortcuts, comboOf(event)) : null;
     const ownRow = own ? resolveShortcut(own) : null;
     if (ownRow) { event.preventDefault(); onClose(); ownRow.run(); return; }
+    if (alone) {
+      if (k === 'ArrowDown') { event.preventDefault(); setGrown(true); return; }
+      // Nothing is chosen while nothing shows: Enter waits, and Tab goes on to the buttons beside the field.
+      if (k === 'Enter') { event.preventDefault(); return; }
+      if (k === 'Escape') { event.preventDefault(); onClose(); }
+      return;
+    }
     // Back out of the actions, then out of an app, then out of All apps.
     if (actionsFor && (k === 'Escape' || (empty && (k === 'Backspace' || k === 'ArrowLeft')))) { event.preventDefault(); setActionsFor(null); setQuery(''); setChosenId(actionsFor.id); return; }
     if (aboutNow && empty && k === 'Backspace' && !scope && !actionsFor && view === 'start') { event.preventDefault(); setAboutLeftOut(true); setChosenId(null); return; }
@@ -997,6 +1012,7 @@ export function Launcher({
   const body = (
     <>
       <div className="launcher-search">
+        {!scope && !actionsFor && <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>}
         {(scope || actionsFor) && (
           <span className="launcher-scope" aria-hidden="true">
             {scope && !actionsFor && <AppMark app={scope} kind="app" />}
@@ -1008,9 +1024,9 @@ export function Launcher({
           ref={input}
           id="launcher-input"
           role="combobox"
-          aria-expanded="true"
+          aria-expanded={!alone}
           aria-controls="launcher-list"
-          aria-activedescendant={activeId}
+          aria-activedescendant={alone ? undefined : activeId}
           aria-autocomplete="list"
           aria-label={actionsFor ? `Actions for ${actionsFor.label}` : scope ? `Search in ${appName(scope)}` : view === 'apps' ? 'Find an app' : 'Find apps, pages and commands'}
           placeholder={naming ? (naming.what === 'alias' ? `Alias for ${naming.label}` : `Press the keys for ${naming.label}`) : actionsFor ? 'Choose an action' : scope ? `Search in ${appName(scope)}` : view === 'apps' ? 'Find an app' : 'Find, open or ask anything'}
@@ -1021,8 +1037,16 @@ export function Launcher({
           onKeyDown={keys}
         />
         {finding && <span className="launcher-finding" aria-hidden="true" />}
-        {view === 'apps' ? <button type="button" className="launcher-back" onClick={() => { switchView('start'); input.current?.focus(); }}>Back</button> : <kbd>Esc</kbd>}
+        {view === 'apps' ? <button type="button" className="launcher-back" onClick={() => { switchView('start'); input.current?.focus(); }}>Back</button> : !alone && <kbd>Esc</kbd>}
       </div>
+      {alone && (
+        <div className="launcher-beside" role="group" aria-label="Go to">
+          <button type="button" className="launcher-round" aria-label="All apps" title="All apps (Ctrl+K again)" onClick={() => { switchView('apps'); input.current?.focus(); }}><AllAppsMark /></button>
+          {(['home', 'activity'] as const).map((p) => places[p] && (
+            <button key={p} type="button" className="launcher-round" aria-label={PLACE_NAMES[p]} title={PLACE_NAMES[p]} onClick={() => { onClose(); places[p]!(); }}><svg viewBox="0 0 20 20" aria-hidden="true">{PLACE_ICONS[p]}</svg></button>
+          ))}
+        </div>
+      )}
       {aboutNow && view === 'start' && (
         <div className="launcher-about" role="group" aria-label="About the selection">
           <small>About</small>
@@ -1037,7 +1061,7 @@ export function Launcher({
           ))}
         </div>
       )}
-      <div className="launcher-body">
+      {!alone && <div className="launcher-body">
       <div id="launcher-list" role="listbox" aria-label="Results" className="launcher-list">
         {inlineAnswer && inlineAnswer.question === query && <AnswerCard answer={inlineAnswer.answer} />}
         {sections.map((kind) => {
@@ -1072,7 +1096,7 @@ export function Launcher({
                   {members.filter(({ item }) => !item.app).map(({ item, index }) => (
                     <div key={item.id} {...option(item, index)}>
                       <span className="launcher-mark launcher-icon" aria-hidden="true">
-                        <svg viewBox="0 0 20 20" data-all-apps=""><rect x="4" y="4" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="4" width="4.5" height="4.5" rx="1" /><rect x="4" y="11.5" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="11.5" width="4.5" height="4.5" rx="1" /></svg>
+                        <AllAppsMark />
                       </span>
                       <span className="launcher-tile-name">{item.label}</span>
                     </div>
@@ -1149,7 +1173,7 @@ export function Launcher({
         )}
       </div>
       {current?.preview && <Preview preview={current.preview} />}
-      </div>
+      </div>}
       {/* One footer: the places when nothing is typed, else one hint for the chosen row. */}
       {(query.trim() !== '' || view === 'apps' || scope || actionsFor) && current && (
         <div className="launcher-foot" aria-hidden="true">
@@ -1168,7 +1192,7 @@ export function Launcher({
     <>
       {/* The shade behind it: a click on it closes the launcher, as a click outside a modal dialog did. */}
       {open && <div className="launcher-backdrop" aria-hidden="true" onClick={onClose} />}
-      <dialog ref={dialog} className="launcher" aria-label="Launcher" aria-modal={open || undefined}
+      <dialog ref={dialog} className="launcher" data-alone={alone || undefined} data-typed={query.trim() !== '' || view === 'apps' || !!scope || !!actionsFor || undefined} aria-label="Launcher" aria-modal={open || undefined}
         onCancel={(event) => { event.preventDefault(); onClose(); }}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
         {body}

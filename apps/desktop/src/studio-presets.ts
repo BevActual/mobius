@@ -1,8 +1,9 @@
 import { LIBRARY } from './studio-library';
+import { READY_CURVES } from './studio-shaper';
 import {
-  EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
-  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readFm, fmOf, isSynth, newEffect,
-  type Effect, type EffectKind, type Instrument, type Track,
+  ANALOG_DEFAULTS, ANALOG_RANGE, ANALOG_WAVES, EFFECT_CURVES, EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
+  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, WOODS, SECOND_BODIES, BREATH_DEFAULTS, BREATH_RANGE, PIPES, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readCurves, readFm, fmOf, isSynth, newEffect,
+  type Effect, type EffectKind, type ShaperCurves, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
 import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type BuiltinMidiEffect, type MidiEffectKind } from './midi-effects';
@@ -15,7 +16,7 @@ import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type Builtin
  */
 
 /** A device's settings: numbers, words and switches, and for a MIDI effect its lists (a Chord's notes, a Scale's steps). */
-export type Settings = Record<string, number | string | boolean | readonly unknown[]>;
+export type Settings = Record<string, number | string | boolean | readonly unknown[] | ShaperCurves>;
 export interface Preset { name: string; settings: Settings; own?: true }
 
 const fx = (name: string, settings: Settings): Preset => ({ name, settings });
@@ -47,10 +48,10 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
     fx('Brick Wall', { gain: 10, ceiling: -0.1, release: 0.01 }),
   ],
   saturator: [
-    fx('Tape Warmth', { drive: 4, shape: 0.2, output: -2, mix: 1 }),
-    fx('Crunch', { drive: 14, shape: 0.6, output: -8, mix: 1 }),
-    fx('Parallel Grit', { drive: 20, shape: 0.8, output: -10, mix: 0.35 }),
-    fx('Fuzz', { drive: 30, shape: 1, output: -14, mix: 1 }),
+    fx('Tape Warmth', { drive: 4, shape: 0.2, output: 0, mix: 1 }),
+    fx('Crunch', { drive: 14, shape: 0.6, output: 0, mix: 1 }),
+    fx('Parallel Grit', { drive: 20, shape: 0.8, output: 0, mix: 0.35 }),
+    fx('Fuzz', { drive: 30, shape: 1, output: 0, mix: 1 }),
   ],
   drumbuss: [
     fx('Glue Kit', { drive: 0.25, type: 'soft', comp: true, transients: 0.2, mix: 1 }),
@@ -61,10 +62,13 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
   autofilter: [
     fx('Slow Sweep', { filter: 'lowpass', cutoff: 800, resonance: 4, rate: 0.12, depth: 2500, shape: 'sine' }),
     fx('Wah', { filter: 'bandpass', cutoff: 900, resonance: 8, rate: 2, depth: 1500, shape: 'triangle' }),
+    fx('Disco Sweep', { filter: 'lowpass', circuit: 'warm', cutoff: 1800, resonance: 6, drive: 8, rate: 0.06, depth: 1500, shape: 'sine' }),
+    fx('Squelch', { filter: 'lowpass', circuit: 'warm', cutoff: 700, resonance: 14, drive: 12, rate: 1, depth: 0 }),
     fx('Thin Out', { filter: 'highpass', cutoff: 400, resonance: 1, rate: 0.5, depth: 0 }),
     fx('Dark', { filter: 'lowpass', cutoff: 500, resonance: 1.5, rate: 0.5, depth: 0 }),
   ],
   chorus: [
+    fx('Wide Ensemble', { mode: 'ensemble', delay: 0.012, rate: 0.5, depth: 0.003, mix: 0.6 }),
     fx('Wide Chorus', { mode: 'chorus', delay: 0.015, rate: 0.6, depth: 0.004, mix: 0.5 }),
     fx('Subtle Double', { mode: 'chorus', delay: 0.02, rate: 0.3, depth: 0.0015, mix: 0.35 }),
     fx('Flange', { mode: 'chorus', delay: 0.002, rate: 0.25, depth: 0.0018, feedback: 0.7, mix: 0.5 }),
@@ -79,6 +83,30 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
     fx('Stutter', { interval: 16, gate: 4, grid: 1, chance: 0.5, decay: 0.2, mix: 'insert' }),
     fx('Fill', { interval: 64, offset: 12, gate: 4, grid: 0.5, chance: 1, decay: 0.4, mix: 'insert' }),
     fx('Glitch Layer', { interval: 8, gate: 2, grid: 0.5, chance: 0.3, mix: 'mix' }),
+  ],
+  pump: [
+    fx('Breathe', { amount: 0.35, length: 0.7, rate: 4 }),
+    fx('House Pump', { amount: 0.75, length: 0.6, rate: 4 }),
+    fx('Hard Duck', { amount: 1, length: 0.45, rate: 4 }),
+    fx('Off-Beat Chop', { amount: 1, length: 0.95, rate: 2 }),
+    fx('Slow Swell', { amount: 0.9, length: 1, rate: 16 }),
+  ],
+  beatshaper: [
+    fx('Breathe', { rate: 4, curves: { volume: READY_CURVES.volume.Duck } }),
+    fx('Trance Gate', { rate: 16, smooth: 0.05, curves: { volume: READY_CURVES.volume.Gate } }),
+    fx('Stutter', { rate: 16, curves: { time: READY_CURVES.time.Stutter } }),
+    fx('Tape Stop', { rate: 16, curves: { time: READY_CURVES.time['Slow stop'], filter: [{ beat: 0, value: 0.5 }, { beat: 0.5, value: 0.45 }, { beat: 1, value: 0.2 }] } }),
+    fx('Turn Back', { rate: 8, curves: { time: READY_CURVES.time['Turn back'] } }),
+    fx('Opening Filter', { rate: 32, resonance: 0.5, curves: { filter: READY_CURVES.filter['Open up'] } }),
+    fx('Side to Side', { rate: 16, smooth: 0.3, curves: { pan: READY_CURVES.pan['Side to side'] } }),
+    fx('Dancing Highs', { rate: 4, band: 'high', curves: { volume: READY_CURVES.volume.Duck, width: [{ beat: 0, value: 1 }] } }),
+  ],
+  talkbox: [
+    fx('Robot Yeah', { from: 'ee', to: 'ah', moves: 'note', time: 2, sharp: 0.6, drive: 0.5 }),
+    fx('Wow', { from: 'oo', to: 'ah', moves: 'note', time: 3, sharp: 0.6, drive: 0.4 }),
+    fx('Oh', { from: 'ah', to: 'oh', moves: 'note', time: 4, sharp: 0.5, drive: 0.3 }),
+    fx('Yoi Yoi', { from: 'oh', to: 'ee', moves: 'beat', time: 2, sharp: 0.7, drive: 0.6 }),
+    fx('Small Robot', { from: 'oh', to: 'eh', moves: 'note', time: 2, tone: 5, sharp: 0.7, drive: 0.5 }),
   ],
   delay: [
     fx('Slapback', { time: 0.25, feedback: 0.1, mix: 0.3 }),
@@ -114,13 +142,29 @@ const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
     fx('Steel Guitar', { exciter: 'pluck', decay: 4, damping: 0.25, position: 0.12, tone: 0.8 }),
     fx('Dulcimer', { exciter: 'hammer', decay: 5, damping: 0.3, position: 0.1, tone: 0.7 }),
     fx('Bowed Cello', { exciter: 'bow', decay: 6, damping: 0.5, position: 0.12, tone: 0.5 }),
+    fx('Solo Cello', { exciter: 'bow', decay: 6, damping: 0.35, position: 0.1, tone: 0.5, grip: 0.85, body: 'cello', bodyAmount: 0.7, vibrato: 0.4, slide: 0.07, shape: 0.65, vary: 0.4 }),
+    fx('Solo Violin', { exciter: 'bow', decay: 5, damping: 0.25, position: 0.1, tone: 0.6, grip: 0.85, body: 'violin', bodyAmount: 0.7, vibrato: 0.45, slide: 0.05, shape: 0.6, vary: 0.4 }),
+    fx('Parlor Guitar', { exciter: 'pluck', decay: 3.5, damping: 0.35, position: 0.13, tone: 0.6, body: 'guitar', bodyAmount: 0.65, vary: 0.35 }),
+    fx('Twelve String', { exciter: 'pluck', decay: 4, damping: 0.2, position: 0.1, tone: 0.8, pair: 9, body: 'guitar', bodyAmount: 0.5, vary: 0.35 }),
+    fx('Old Upright', { exciter: 'hammer', decay: 6, damping: 0.4, position: 0.12, tone: 0.5, pair: 5, body: 'piano', bodyAmount: 0.6, vary: 0.25 }),
   ],
   mallet: [
     fx('Marimba', { resonator: 'marimba', decay: 1.2, material: 0.7, hardness: 0.45, position: 0.2 }),
     fx('Vibes', { resonator: 'beam', decay: 3, material: 0.15, hardness: 0.5, position: 0.25 }),
     fx('Tuned Drum', { resonator: 'membrane', decay: 0.8, material: 0.8, hardness: 0.3, position: 0.3 }),
     fx('Glass Bell', { resonator: 'bell', decay: 6, material: 0, hardness: 0.8, position: 0.15 }),
+    fx('Kalimba', { resonator: 'beam', decay: 1.4, material: 0.55, hardness: 0.35, position: 0.12, second: 'plate', tune: -12, secondDecay: 0.6, secondMaterial: 0.8, join: 0.35, balance: 0.25, vary: 0.3 }),
+    fx('Skin and Tube', { resonator: 'membrane', decay: 0.7, material: 0.6, hardness: 0.35, position: 0.35, second: 'pipe', tune: 0, secondDecay: 1.6, secondMaterial: 0.35, join: 0.6, balance: 0.6, vary: 0.35 }),
+    fx('Rubbed Bowl', { resonator: 'bell', decay: 9, material: 0.05, hardness: 0.1, position: 0.2, second: 'plate', tune: 7, secondDecay: 6, secondMaterial: 0.1, join: 0.3, balance: 0.35, noise: 0.7, noiseTone: 0.25, noiseLength: 3, vary: 0.4 }),
     fx('Steel Plate', { resonator: 'plate', decay: 4, material: 0.1, hardness: 0.7, position: 0.35 }),
+  ],
+  breath: [
+    fx('Warm Clarinet', { pipe: 'clarinet', blow: 0.45, bright: 0.35, air: 0.15, vibrato: 0.1, shape: 0.55 }),
+    fx('Night Saxophone', { pipe: 'saxophone', blow: 0.5, bright: 0.45, air: 0.45, vibrato: 0.4, vibratoRate: 4.8, scoop: 0.45, attack: 0.07, slide: 0.08, shape: 0.75, vary: 0.5 }),
+    fx('Honking Saxophone', { pipe: 'saxophone', blow: 0.85, bright: 0.8, air: 0.2, vibrato: 0.2, scoop: 0.25, growl: 0.6, attack: 0.02, shape: 0.35 }),
+    fx('Breathy Flute', { pipe: 'flute', blow: 0.45, bright: 0.45, air: 0.6, vibrato: 0.45, vibratoRate: 5, shape: 0.65, vary: 0.5 }),
+    fx('Far Horn', { pipe: 'horn', blow: 0.35, bright: 0.3, air: 0.1, vibrato: 0.05, attack: 0.12, release: 0.3, shape: 0.6 }),
+    fx('Bold Brass', { pipe: 'horn', blow: 0.8, bright: 0.8, air: 0.1, vibrato: 0.15, attack: 0.03, shape: 0.35 }),
   ],
   recorded: [
     fx('Orchestra Strings', { name: 'strings', attack: 0, release: 0.5, tone: 1, dynamics: 0.8 }),
@@ -141,6 +185,15 @@ const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
     fx('Sync Lead', { table1: 'sync', position1: 0.3, envPosition: 0.6, modDecay: 0.4, cutoff: 10000, resonance: 0.2 }),
     fx('Sub Bass', { table1: 'basic', position1: 0, sub: 0.8, cutoff: 600, decay: 0.3, sustain: 0.9, release: 0.1 }),
     fx('Fold Pluck', { table1: 'fold', position1: 0.2, envPosition: 0.8, modDecay: 0.25, attack: 0.002, decay: 0.35, sustain: 0, release: 0.3, cutoff: 6000, filterEnv: 0.4 }),
+  ],
+  analog: [
+    fx('Warm Bass', { second: 0.6, interval: -12, detune: 6, sub: 0.5, cutoff: 320, resonance: 0.3, drive: 0.45, filterEnv: 0.35, filterDecay: 0.25, filterSustain: 0.15, sustain: 0.7, release: 0.12, mono: true, glide: 0.04 }),
+    fx('Robot Lead', { wave2: 'pulse', width: 0.3, second: 0.9, detune: 14, sub: 0.2, cutoff: 1400, resonance: 0.35, drive: 0.6, filterEnv: 0.4, filterDecay: 0.3, filterSustain: 0.45, sustain: 0.9, release: 0.15, glide: 0.09, mono: true }),
+    fx('Slow Strings', { second: 1, detune: 16, sub: 0, cutoff: 1500, resonance: 0.1, drive: 0.15, filterEnv: 0.15, filterAttack: 0.9, filterDecay: 2, filterSustain: 0.7, attack: 0.7, decay: 1, sustain: 0.9, release: 1.4, drift: 0.5 }),
+    fx('Brass Stab', { second: 1, detune: 12, sub: 0.15, cutoff: 500, resonance: 0.15, drive: 0.35, filterEnv: 0.55, filterAttack: 0.05, filterDecay: 0.35, filterSustain: 0.45, attack: 0.02, sustain: 0.85, release: 0.2 }),
+    fx('Funk Pluck', { wave1: 'pulse', width: 0.35, second: 0.4, detune: 8, cutoff: 500, resonance: 0.5, drive: 0.4, filterEnv: 0.55, filterDecay: 0.16, filterSustain: 0, decay: 0.3, sustain: 0, release: 0.15, level: 3 }),
+    fx('Squelch', { second: 0, sub: 0, cutoff: 260, resonance: 0.85, drive: 0.7, filterEnv: 0.6, filterDecay: 0.2, filterSustain: 0.05, sustain: 0.6, release: 0.08, glide: 0.06, mono: true, drift: 0.15, level: 7 }),
+    fx('Worn Keys', { wave1: 'triangle', wave2: 'pulse', second: 0.35, width: 0.25, detune: 9, sub: 0, cutoff: 1800, resonance: 0.1, drive: 0.25, filterEnv: 0.2, filterDecay: 0.8, decay: 1.6, sustain: 0.25, release: 0.5, drift: 0.8 }),
   ],
   // Operators: ratio, level, attack, decay, sustain, release.
   fm: [
@@ -243,20 +296,24 @@ export function instrumentSettings(t: Track): Settings | null {
   if (isSynth(t.instrument)) return { ...SOUND_DEFAULTS[t.instrument], ...t.sound };
   if (t.instrument === 'string') return { ...STRING_DEFAULTS, ...t.string };
   if (t.instrument === 'mallet') return { ...MALLET_DEFAULTS, ...t.mallet };
+  if (t.instrument === 'breath') return { ...BREATH_DEFAULTS, ...t.breath };
   if (t.instrument === 'electric') return { ...ELECTRIC_DEFAULTS, ...t.electric };
   if (t.instrument === 'wavetable') return { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+  if (t.instrument === 'analog') return { ...ANALOG_DEFAULTS, ...t.analog };
   if (t.instrument === 'recorded') { const r = recordedOf(t)!; return { ...r, release: r.release ?? RECORDED_RELEASE[r.name] }; }
   if (t.instrument === 'fm') return { ...fmOf(t)! } as unknown as Settings;
   return null;
 }
 
-type Shape = Record<string, { lo: number; hi: number } | readonly string[] | 'flag'>;
+type Shape = Record<string, { lo: number; hi: number } | readonly string[] | 'flag' | 'curves'>;
 const range = (r: Record<string, { lo: number; hi: number }>, words: Record<string, readonly string[]> = {}): Shape => ({ ...r, ...words });
 const SOUND_SHAPE: Shape = { ...SOUND_RANGE };
 const INSTRUMENT_SHAPES: Partial<Record<Instrument, Shape>> = {
-  string: range(STRING_RANGE, { exciter: EXCITERS }),
-  mallet: range(MALLET_RANGE, { resonator: RESONATORS }),
+  string: range(STRING_RANGE, { exciter: EXCITERS, body: WOODS }),
+  mallet: { ...range(MALLET_RANGE, { resonator: RESONATORS, second: SECOND_BODIES }), both: 'flag' },
+  breath: range(BREATH_RANGE, { pipe: PIPES }),
   electric: range(ELECTRIC_RANGE, { fork: FORKS }),
+  analog: { ...range(ANALOG_RANGE, { wave1: ANALOG_WAVES, wave2: ANALOG_WAVES }), mono: 'flag' },
   recorded: range(RECORDED_RANGE, { name: RECORDED }),
   wavetable: { ...range(WAVETABLE_RANGE, { table1: TABLES, table2: TABLES }), subOctave: { lo: -2, hi: -1 } },
 };
@@ -266,7 +323,7 @@ export function shapeOf(device: string): Shape | null {
   if (device.startsWith('fx:')) {
     const kind = device.slice(3) as EffectKind;
     if (!(kind in EFFECT_PARAMS)) return null;
-    return { ...EFFECT_PARAMS[kind], ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.choices])), ...Object.fromEntries(Object.keys(EFFECT_FLAGS[kind] ?? {}).map((k) => [k, 'flag' as const])) };
+    return { ...EFFECT_PARAMS[kind], ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.choices])), ...Object.fromEntries(Object.keys(EFFECT_FLAGS[kind] ?? {}).map((k) => [k, 'flag' as const])), ...(EFFECT_CURVES[kind] ? { curves: 'curves' as const } : {}) };
   }
   if (device.startsWith('instrument:')) {
     const inst = device.slice(11) as Instrument;
@@ -295,6 +352,7 @@ export function readSettings(device: string, v: unknown): Settings {
   for (const [k, s] of Object.entries(shape)) {
     const x = at[k];
     if (s === 'flag') { if (typeof x === 'boolean') out[k] = x; }
+    else if (s === 'curves') { if (x && typeof x === 'object') out[k] = readCurves(x); }
     else if (Array.isArray(s)) { if (typeof x === 'string' && s.includes(x)) out[k] = x; }
     else if (typeof x === 'number' && Number.isFinite(x)) { const r = s as { lo: number; hi: number }; out[k] = Math.min(r.hi, Math.max(r.lo, x)); }
   }
@@ -317,9 +375,11 @@ export function applyInstrumentPreset(t: Track, settings: Settings): void {
   if (isSynth(t.instrument)) t.sound = { ...SOUND_DEFAULTS[t.instrument], ...read };
   else if (t.instrument === 'string') t.string = { ...STRING_DEFAULTS, ...read };
   else if (t.instrument === 'mallet') t.mallet = { ...MALLET_DEFAULTS, ...read };
+  else if (t.instrument === 'breath') t.breath = { ...BREATH_DEFAULTS, ...read };
   else if (t.instrument === 'recorded') t.recorded = { ...RECORDED_DEFAULTS, ...read };
   else if (t.instrument === 'electric') t.electric = { ...ELECTRIC_DEFAULTS, ...read };
   else if (t.instrument === 'wavetable') t.wavetable = { ...WAVETABLE_DEFAULTS, ...read };
+  else if (t.instrument === 'analog') t.analog = { ...ANALOG_DEFAULTS, ...read };
   else if (t.instrument === 'fm') t.fm = readFm({ ...FM_DEFAULTS, ...read });
 }
 
@@ -346,7 +406,7 @@ export function defaultsOf(device: string): Settings {
   }
   const inst = device.slice(11) as Instrument;
   if (isSynth(inst)) return { ...SOUND_DEFAULTS[inst] };
-  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS, recorded: { ...RECORDED_DEFAULTS, release: RECORDED_RELEASE.strings } };
+  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, breath: BREATH_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS, analog: ANALOG_DEFAULTS, recorded: { ...RECORDED_DEFAULTS, release: RECORDED_RELEASE.strings } };
   return { ...(modelled[inst] as Settings | undefined) };
 }
 

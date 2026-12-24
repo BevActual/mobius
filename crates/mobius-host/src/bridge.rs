@@ -244,6 +244,8 @@ struct HearingSource<'a> {
     music: &'a crate::music::Music,
     /// The listening model chosen in Settings (its address, key and model), when one is.
     listener: Option<(String, Option<String>, String)>,
+    /// The listening model on this computer, when that is the one chosen.
+    here: Option<Arc<crate::sound_local::DeviceSound>>,
     /// The voice print model, when Speaker labels are set up.
     speaker_print: Option<std::path::PathBuf>,
 }
@@ -267,6 +269,12 @@ impl crate::hearing::Source for HearingSource<'_> {
     fn listen(&self, body: Value) -> Result<String, String> {
         let (address, key, model) = self.listener.as_ref().ok_or(crate::hearing::NO_LISTENER)?;
         crate::hearing::ask(address, key.as_deref(), model, body)
+    }
+    fn here(&self) -> bool {
+        self.here.is_some()
+    }
+    fn listen_here(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+        self.here.as_ref().ok_or(crate::hearing::NO_LISTENER)?.listen(asks)
     }
     fn speaker_print(&self) -> Option<std::path::PathBuf> {
         self.speaker_print.clone()
@@ -454,7 +462,7 @@ struct StepMark {
 fn may_change_workspace(tool: &str) -> bool {
     let verb = tool.rsplit('.').next().unwrap_or(tool);
     let reading = matches!(verb, "read" | "list" | "search" | "get" | "find" | "now" | "output" | "status" | "tabs" | "info" | "query" | "preview");
-    let looking = matches!(verb, "check" | "calc" | "analyze" | "picture" | "listen" | "free" | "suggest" | "similar" | "compare" | "everything");
+    let looking = matches!(verb, "check" | "look" | "calc" | "analyze" | "picture" | "listen" | "free" | "suggest" | "similar" | "compare" | "everything");
     let elsewhere = ["browser.", "web.", "computer.", "show."].iter().any(|p| tool.starts_with(p));
     !(reading || looking || elsewhere || mobius_mcp::hub::is_mcp_tool(tool))
 }
@@ -623,6 +631,8 @@ pub struct Bridge {
     endpoints: Mutex<crate::endpoints::Endpoints>,
     archive: Mutex<mobius_store::archive::Archive>,
     last_notice: Mutex<Option<(String, std::time::Instant)>>,
+    /// The words of the newest letters, which never change, so Second look reads each file once and not at every pause.
+    letters: Mutex<std::collections::HashMap<String, String>>,
     models: OnceLock<Arc<crate::models::Models>>,
     quick: Mutex<Option<QuickEntry>>,
     /// The launcher's key that works from anywhere on the computer (Ctrl+Space unless changed).
@@ -698,6 +708,8 @@ pub struct Bridge {
     cad: mobius_workspace::notes::Notes,
     /// 3D's 3D scenes: JSON files of objects, lights and cameras in `scene/<folder>/<name>.json`, pictures beside them.
     scene: mobius_workspace::notes::Notes,
+    /// Circuits: JSON files of parts and the wires between them in `circuits/<folder>/<circuit>.json`.
+    circuits: mobius_workspace::notes::Notes,
     /// Rooms' homes: JSON files of walls, doors, windows and room names in `rooms/<folder>/<home>.json`, exports beside them.
     rooms: mobius_workspace::notes::Notes,
     /// The Notebook app's notebooks: Jupyter files (`.ipynb`) in `notebooks/<folder>/<name>.ipynb`; cells run in the
@@ -715,6 +727,8 @@ pub struct Bridge {
     pdfs: mobius_workspace::notes::Notes,
     /// Mobius's answers for PDFs' fields, by the PDF's path in PDF's folder, until the PDF app takes them.
     pdf_fills: Mutex<std::collections::HashMap<String, serde_json::Map<String, Value>>>,
+    /// Pictures of scenes Mobius asked for (`scene.look`) that the window is drawing, each with who waits for it.
+    scene_looks: Mutex<std::collections::HashMap<String, std::sync::mpsc::Sender<Value>>>,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
     media: crate::media_lib::MediaLib,
     /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.
@@ -749,6 +763,8 @@ pub struct Bridge {
     device_sing: Arc<crate::sound_local::DeviceSound>,
     /// The Studio voice: MOSS reading aloud on this computer's NVIDIA card.
     device_studio: Arc<crate::sound_local::DeviceSound>,
+    /// The listening model on this computer (Settings, AI model, Hearing).
+    device_listener: Arc<crate::sound_local::DeviceSound>,
     /// While the Studio voice loads in the background.
     studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
@@ -853,6 +869,8 @@ pub struct Bridge {
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
     browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
     browser_settings_file: PathBuf,
+    /// Held while they are changed and applied.
+    browser_settings_turn: Mutex<()>,
     /// Ads and trackers in the Browser's tabs, blocked when the person asks for it.
     ad_block: Arc<crate::ad_block::AdBlock>,
     /// The computer's Downloads folder, for when no folder of the person's is chosen.
@@ -921,6 +939,9 @@ impl Bridge {
                 }
                 if let Some(scene) = path.replace('\\', "/").strip_prefix("scene/") {
                     notes_emit("mobius:scene-changed", json!({ "path": scene, "by": "another app" }));
+                }
+                if let Some(circuit) = path.replace('\\', "/").strip_prefix("circuits/") {
+                    notes_emit("mobius:circuits-changed", json!({ "path": circuit, "by": "another app" }));
                 }
                 if let Some(home) = path.replace('\\', "/").strip_prefix("rooms/") {
                     notes_emit("mobius:rooms-changed", json!({ "path": home, "by": "another app" }));
@@ -1011,6 +1032,7 @@ impl Bridge {
             engine: std::sync::OnceLock::new(),
             archive: Mutex::new(mobius_store::archive::Archive::open(data_dir.join("archive.json"))),
             last_notice: Mutex::new(None),
+            letters: Mutex::default(),
             models: OnceLock::new(),
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
@@ -1049,6 +1071,7 @@ impl Bridge {
             },
             browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
             browser_settings_file: data_dir.join("browser-settings.json"),
+            browser_settings_turn: Mutex::new(()),
             default_downloads_dir: Mutex::new(None),
             browser_hooks: OnceLock::new(),
             bookmarks,
@@ -1115,6 +1138,7 @@ impl Bridge {
             device_singer: Arc::new(crate::sound_local::DeviceSound::voice(data_dir.join("sound"), emit.clone())),
             device_sing: Arc::new(crate::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
             device_studio: Arc::new(crate::sound_local::DeviceSound::studio(data_dir.join("studio-voice"), emit.clone())),
+            device_listener: Arc::new(crate::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
@@ -1124,6 +1148,7 @@ impl Bridge {
             motion: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "motion").of_files("json", mobius_workspace::notes::composition_starter).with_files(),
             cad: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cad").of_files("json", mobius_workspace::cad::part_starter).with_files(),
             scene: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "scene").of_files("json", mobius_workspace::notes::scene_starter).with_files(),
+            circuits: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "circuits").of_files("json", mobius_workspace::notes::circuit_starter).with_files(),
             rooms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "rooms").of_files("json", mobius_workspace::notes::rooms_starter).with_files(),
             notebook_pages: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "notebooks").of_files("ipynb", mobius_workspace::notes::notebook_starter),
             money: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "money").of_files("json", mobius_workspace::notes::money_starter).with_files(),
@@ -1131,6 +1156,7 @@ impl Bridge {
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             typefaces: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "type").of_files("json", mobius_workspace::notes::type_starter).with_files(),
             pdf_fills: Mutex::new(std::collections::HashMap::new()),
+            scene_looks: Mutex::new(std::collections::HashMap::new()),
             pdfs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "pdf").of_files("pdf", mobius_workspace::notes::pdf_starter).without_kept_versions().with_files(),
             media: crate::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
             passwords: {
@@ -1449,8 +1475,7 @@ impl Bridge {
             }
             ("browserSettings", "get") => Ok(json!(*lock(&self.browser_settings))),
             ("browserSettings", "set") => {
-                let next = lock(&self.browser_settings).patched(&arg(0)).map_err(BridgeError::Invalid)?;
-                Ok(self.use_browser_settings(next))
+                self.change_browser_settings(|s| s.patched(&arg(0))).map_err(BridgeError::Invalid)
             }
             // Ads and trackers on the page a tab shows, and allowing or blocking them on its site.
             ("browserSettings", "blocking") => Ok(self.blocking_on(arg(0).as_str().unwrap_or(""))),
@@ -1645,10 +1670,10 @@ impl Bridge {
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
             // Scene and Rooms: a picture, a plan or a glTF file saved with the item's files, taking the place of the one saved before.
-            (ns @ ("scene" | "rooms"), "keep") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+            (ns @ ("scene" | "rooms" | "circuits"), "keep") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
                 (Some(path), Some(file), Some(data)) if !file.is_empty() && !file.contains(['/', '\\']) && !file.starts_with('.') => {
                     let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
-                    let (notes, changed) = if ns == "scene" { (&self.scene, "mobius:scene-changed") } else { (&self.rooms, "mobius:rooms-changed") };
+                    let (notes, changed) = match ns { "scene" => (&self.scene, "mobius:scene-changed"), "circuits" => (&self.circuits, "mobius:circuits-changed"), _ => (&self.rooms, "mobius:rooms-changed") };
                     if let Some(old) = notes.asset_file(path, &format!("{name} files/{file}")) {
                         let _ = std::fs::remove_file(old);
                     }
@@ -1656,7 +1681,36 @@ impl Bridge {
                 }
                 _ => cad_failed("a scene or home, a file name and its data are needed"),
             }),
+            // Shapes joined, or cut out of each other, for the scene the window shows.
+            ("scene", "combine") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_array)) {
+                (Some(op), Some(shapes)) => mobius_workspace::solids::combine(op, shapes).unwrap_or_else(cad_failed),
+                _ => cad_failed("what to do and the shapes are needed"),
+            }),
+            // Where what falls in the scene the window shows is at every frame.
+            ("scene", "fall") => Ok(match args.first() {
+                Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
+                None => cad_failed("what falls is needed"),
+            }),
+            // The picture of a scene that `scene.look` waits for. The first window to draw it answers.
+            ("scene", "looked") => {
+                if let (Some(id), Some(seen)) = (args.first().and_then(Value::as_str), args.get(1))
+                    && let Some(waiting) = lock(&self.scene_looks).remove(id)
+                {
+                    let _ = waiting.send(seen.clone());
+                }
+                Ok(Value::Null)
+            }
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
+            // A circuit from the window's text (it may not be saved yet): what is joined to what and what is wrong, how
+            // fast it goes round, and what it does over the next stretch of time.
+            ("circuits", "look") => Ok(circuit_said(mobius_circuit::look(args.first().and_then(Value::as_str).unwrap_or_default()))),
+            ("circuits", "pace") => Ok(circuit_said(mobius_circuit::read(args.first().and_then(Value::as_str).unwrap_or_default()).map(|c| json!({ "period": mobius_circuit::pace(&c, &mobius_circuit::nets(&c)) })))),
+            ("circuits", "run") => Ok(circuit_said(crate::circuit_tools::stretch(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1), arg(2).as_f64().unwrap_or(0.0), arg(3).as_u64().unwrap_or(0)))),
+            // The board it is made on, completed (`again`: "copper" lays the copper anew, "all" places the parts anew too),
+            // and what a board maker takes, in one zip.
+            ("circuits", "board") => Ok(circuit_said(mobius_circuit::board::look(args.first().and_then(Value::as_str).unwrap_or_default(), crate::circuit_tools::again(arg(1).as_str())))),
+            ("circuits", "make") => Ok(circuit_said(crate::circuit_tools::make(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1).as_str().unwrap_or("Board"), arg(2)))),
+            ("circuits", _) => Ok(self.notes_call(&self.circuits, "mobius:circuits-changed", method, args)),
             ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
             // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.
             ("notebooks", "run") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
@@ -2100,6 +2154,11 @@ impl Bridge {
             ("sound", "singSetup") => Ok(self.device_sing.setup()),
             ("sound", "singCancel") => Ok(self.device_sing.cancel()),
             ("sound", "singRemove") => Ok(self.device_sing.remove()),
+            // Settings, AI model, Hearing, on this computer (docs/design/audio-understanding.md).
+            ("sound", "listeningStatus") => Ok(self.device_listener.status()),
+            ("sound", "listeningSetup") => Ok(self.device_listener.setup()),
+            ("sound", "listeningCancel") => Ok(self.device_listener.cancel()),
+            ("sound", "listeningRemove") => Ok(self.device_listener.remove()),
             ("voice", "deviceStatus") if arg(0) == "studio" => Ok(self.device_studio.status()),
             ("voice", "deviceSetup") if arg(0) == "studio" => Ok(self.device_studio.setup()),
             ("voice", "deviceRemove") if arg(0) == "studio" => Ok(self.device_studio.remove()),
@@ -2577,9 +2636,14 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
     Err("Exports has too many files with that name.".into())
 }
 
+/// An answer about a circuit, or why there is none.
+fn circuit_said(said: Result<Value, String>) -> Value {
+    said.map_or_else(|message| json!({ "ok": false, "message": message }), |mut v| { v["ok"] = json!(true); v })
+}
+
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

@@ -22,8 +22,11 @@ impl Bridge {
         lock(&self.browser_settings).clone()
     }
 
-    /// Keeps new settings, applies them everywhere they matter, and tells the windows.
-    pub(super) fn use_browser_settings(&self, next: crate::browser_settings::BrowserSettings) -> Value {
+    /// Changes the settings, one change at a time (two at once each keep what the other changed), applies them everywhere
+    /// they matter, and tells the windows.
+    pub(super) fn change_browser_settings(&self, change: impl FnOnce(crate::browser_settings::BrowserSettings) -> Result<crate::browser_settings::BrowserSettings, String>) -> Result<Value, String> {
+        let _turn = lock(&self.browser_settings_turn);
+        let next = change(self.browser_settings())?;
         next.save(&self.browser_settings_file);
         *lock(&self.browser_settings) = next.clone();
         self.apply_download_dir();
@@ -32,7 +35,7 @@ impl Bridge {
             (hooks.apply)(next.chromium_prefs());
         }
         (self.emit)("mobius:browser-settings-changed", json!(next));
-        json!(next)
+        Ok(json!(next))
     }
 
     /// Whether adverts and trackers are blocked at all: asked before anything about a request is worked out.
@@ -44,6 +47,14 @@ impl Bridge {
     /// page engine asks on the thread requests start on, so this never waits; see ad_block.rs.
     pub fn blocks_request(&self, tab: &str, page: &str, url: &str, kind: crate::ad_block::Kind) -> bool {
         self.ad_block.blocks(tab, self.browser.get().is_some_and(|b| b.is_private(tab)), page, url, kind)
+    }
+
+    /// Closes the boxes adverts leave in the page a tab is opening, or has `loaded`; see ad_hide.rs. Waits for the page:
+    /// call it on a thread of its own.
+    pub fn hide_ads(&self, tab: &str, page: &str, loaded: bool) {
+        if let Some(browser) = self.browser.get().filter(|_| self.blocks_ads()) {
+            crate::ad_hide::hide(&self.ad_block, browser, tab, page, loaded);
+        }
     }
 
     fn page_of(&self, tab: &str) -> Option<(String, bool)> {
@@ -65,8 +76,7 @@ impl Bridge {
             if private {
                 self.ad_block.set_private(&site, !block);
             } else {
-                let next = lock(&self.browser_settings).clone().with_ads_on(&site, !block);
-                self.use_browser_settings(next);
+                let _ = self.change_browser_settings(|s| Ok(s.with_ads_on(&site, !block)));
             }
         }
         self.blocking_on(tab)

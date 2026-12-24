@@ -19,10 +19,11 @@ function wrap(text: string, w: number, size: number): string[] {
 
 /**
  * The board as an SVG drawing, for Export: everything on it, `pad` around, pictures inlined from `pictures`
- * (their `src` to a data: address; a missing one is drawn as a grey box). Null for an empty board.
+ * (their `src` to a data: address; a missing one is drawn as a grey box). `within`: another board whose edges it is cut to,
+ * so a board drawn as it grew stays still. Null for an empty board.
  */
-export function boardSvg(board: Board, pictures: ReadonlyMap<string, string> = new Map(), pad = 40): string | null {
-  const b = boardBounds(board);
+export function boardSvg(board: Board, pictures: ReadonlyMap<string, string> = new Map(), pad = 40, within: Board = board): string | null {
+  const b = boardBounds(within);
   if (!b) return null;
   const x0 = b.x - pad, y0 = b.y - pad, w = b.w + pad * 2, h = b.h + pad * 2;
   const parts: string[] = [];

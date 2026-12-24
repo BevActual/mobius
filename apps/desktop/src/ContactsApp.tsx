@@ -128,6 +128,9 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   // Ctrl+N makes a person from anywhere in the app, not only with the keyboard in the list.
   const newNow = useRef<() => void>(() => undefined);
   useEffect(() => onNewKey(() => document.querySelector('.ct-view'), () => newNow.current()), []);
+  // Whoever is chosen from elsewhere (a sender's name in Mail) is in sight in the list too.
+  const listed = people !== null;
+  useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); }, [c.chosen, listed]);
   if (!people) return <section className="ct-view" aria-label="Contacts" />;
 
   const startNew = () => setEditing({ before: null, book: placeBook || c.books[0] || 'Contacts' });

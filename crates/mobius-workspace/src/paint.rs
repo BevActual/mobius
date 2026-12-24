@@ -28,6 +28,8 @@ pub const MAX_LAYERS: usize = 100;
 const MAX_FILE: u64 = 1024 * 1024 * 1024;
 /// The largest part of a file read for its size alone (stack.xml).
 const MAX_STACK: u64 = 1024 * 1024;
+/// The furthest frame a drawing can be at, and the longest it can be held (paint-timeline.ts has the same).
+const MAX_FRAMES: u64 = 9999;
 const DELETED: &str = ".deleted";
 
 /// The blend modes Paint draws, as OpenRaster names them (`svg:` plus the canvas's own word).
@@ -115,6 +117,14 @@ pub(crate) fn layer_groups<'a>(xml: &'a str) -> Vec<Option<(usize, Vec<(&'a str,
         at = end.max(from + 1);
     }
     out
+}
+
+/// When a drawing shows (`mobius:cel="25 2"`): its first frame, from 1, and how many frames it is held for. None when it
+/// says no such thing, and the layer is a still one.
+fn cel_of(text: &str) -> Option<(u64, u64)> {
+    let mut parts = text.split(' ').map(|p| p.parse::<u64>().ok().filter(|n| (1..=MAX_FRAMES).contains(n)));
+    let cel = (parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(cel)
 }
 
 /// The size a stack.xml gives its picture.
@@ -280,6 +290,9 @@ impl Paint {
             if attr(&l, "mobius:reference") == Some("true") {
                 layer["reference"] = json!(true);
             }
+            if let Some((at, hold)) = attr(&l, "mobius:cel").and_then(cel_of) {
+                layer["cel"] = json!({ "at": at, "hold": hold });
+            }
             // A layer group (OpenRaster's nested stack): its name, whether it shows, its opacity, and whether its
             // layers are folded away in the list.
             if let Some(Some((n, g))) = groups.get(i) {
@@ -306,7 +319,7 @@ impl Paint {
             if let Some(saved) = attr(&image, "mobius:saved-to") {
                 doc["savedTo"] = json!(saved);
             }
-            // Animation frames (Mobius's own): its frames per second, onion skin and background.
+            // Animation (Mobius's own): its frames per second, length, onion skin and looping.
             if let Some(anim) = attr(&image, "mobius:animation").filter(|t| t.len() <= 256) {
                 doc["animation"] = json!(anim);
             }
@@ -456,6 +469,11 @@ impl Paint {
                 }
                 if l["reference"].as_bool() == Some(true) {
                     mask.push_str(" mobius:reference=\"true\"");
+                }
+                if let (Some(at), Some(hold)) = (l["cel"]["at"].as_u64(), l["cel"]["hold"].as_u64()) {
+                    if let Some((at, hold)) = cel_of(&format!("{at} {hold}")) {
+                        mask.push_str(&format!(" mobius:cel=\"{at} {hold}\""));
+                    }
                 }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
@@ -613,6 +631,25 @@ mod tests {
         assert_eq!(paint.read("Walk").unwrap()["animation"], r#"{"fps":12,"onion":2,"background":true}"#);
         paint.save("Still", &doc(&[("A", "src-over", true)]), None).unwrap();
         assert!(paint.read("Still").unwrap().get("animation").is_none());
+    }
+
+    #[test]
+    fn a_drawing_keeps_its_place_in_the_timeline() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("Two", "src-over", true), ("One", "src-over", true), ("Paper", "src-over", true)]);
+        d["layers"][0]["cel"] = json!({ "at": 25, "hold": 2 });
+        d["layers"][1]["cel"] = json!({ "at": 0, "hold": 4 });
+        paint.save("Fox", &d, None).unwrap();
+        assert!(paint.stack("Fox").unwrap().stack.contains("mobius:cel=\"25 2\""));
+        let back = paint.read("Fox").unwrap();
+        assert_eq!(back["layers"][0]["cel"], json!({ "at": 25, "hold": 2 }));
+        // Frames count from 1: a drawing with no such place stays a still layer.
+        assert!(back["layers"][1].get("cel").is_none());
+        assert!(back["layers"][2].get("cel").is_none());
+        for bad in ["", "3", "0 2", "3 0", "a b", "3 2 1", "99999 1"] {
+            assert_eq!(cel_of(bad), None, "{bad}");
+        }
     }
 
     #[test]

@@ -87,6 +87,7 @@ export function useAppData() {
   const cad = useNotes('cad', used('cad'));
   const scenes = useNotes('scene', used('scene'));
   const homes = useNotes('rooms', used('rooms'));
+  const circuits = useNotes('circuits', used('circuits'));
   const nbooks = useNotes('notebooks', used('notebook') || used('code')); // Code's Explorer lists them.
   const books = useNotes('money', used('money'));
   const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
@@ -157,7 +158,7 @@ export function useAppData() {
   // Mobius sits in the right panel, beside the work, in every app (docs/design: five zones). The sidebar is always the
   // app's own; it no longer turns into Mobius.
   const [chatOpen, setChatOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers' | 'usage' | 'launcher' | undefined>(undefined);
   // A short message about something done without the agent, such as a task made from a selection.
   const [toast, setToast] = useState<string | null>(null);
   // Pinned favourites: notes and task lists one click away in the sidebar.
@@ -169,7 +170,7 @@ export function useAppData() {
   return {
     browser, coreStatus, bots, botIds, conversation, handoffs, codeTasks, archive, sideMode, setSideMode, agentView,
     setAgentView, agentRun, setAgentRun, appearance, newLook, downloads, preferences, bookmarks, notes, docs,
-    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, nbooks, books, formsList, decks,
+    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks,
     cardsDue, faces, pdfs, contacts, media, recorder, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
     wikiPlace, setWikiPlace, databases, terminal, review, files, terminalFocus, setTerminalFocus, lastTerminal,
     askingResearch, setAskingResearch, photos, paint, songs, video, skills, sheets, code, mail, chat, chatSpaceSetup,

@@ -283,6 +283,8 @@ test('a Knowledge page can move to another folder and to the Trash, with Undo, P
   await trash.getByRole('button', { name: /Old plan/ }).click();
   await shell().getByRole('menuitem', { name: 'Put back' }).click();
   await expect.poll(() => fs.existsSync(path.join(pages, 'Old plan.md'))).toBe(true);
+  // The Trash's own row goes once the list is read again.
+  await expect(side.getByRole('button', { name: /^Old plan$/ })).toHaveCount(1);
   await side.getByRole('button', { name: /^Old plan$/ }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();
   await trash.getByRole('button', { name: /Old plan/ }).click();

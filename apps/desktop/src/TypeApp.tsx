@@ -2,9 +2,10 @@
  * Type (docs/design/new-apps.md): draw the letters of a typeface, space and kern them, and export a font that
  * installs. A typeface is `type/<folder>/<family>.json` (type-format.ts); Export writes `<family>.ttf` (type-ttf.ts)
  * or a `<family>.ufo` folder (type-ufo.ts) beside it, and Bring in reads a UFO from Glyphs, FontLab or RoboFont.
- * Glyphs is the letters with the one chosen drawn large (select and move points, or draw with the pen); Kerning is
- * the pairs; Info is the vertical metrics. The test line under every view is set in the font itself, compiled as you
- * draw, so what it shows is what the exported font will do.
+ * Letters is a line of words set large and the whole alphabet, the letters still to draw faint (TypeLetters.tsx); one
+ * opened is drawn large, to move its points and its space or draw with the pen. Spacing is the pairs and About the
+ * name and heights (TypeSpacing.tsx). The words are set in the font itself, compiled as you draw, so what they show is
+ * what the exported font will do.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newItemIn } from './NotesSidebar';
@@ -13,19 +14,21 @@ import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
-import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, ValueRow, type MenuEntry } from './ui';
 
 const SELECT = barIcon('M5 3.500 15 9l-4.500 1.200L13 15.500l-1.800.8-2.400-5.200L5 14z');
 const PEN = barIcon('m4 16 1.200-5L11.500 4.500l4 4L9 14.800zM4 16l4.500-4.500');
 import {
-  ACCENTED, accentPlan, correctDirections, decompose, familyOf, glyphFor, hasOutline, layoutLine, makeAccented, MARKS, nameFor, nameOk, onCurve, outlineOf, parseFace, pathOf, shiftGlyph, sideBearings, writeFace,
+  ACCENTED, accentPlan, correctDirections, decompose, familyOf, glyphFor, hasOutline, makeAccented, MARKS, nameFor, nameOk, onCurve, outlineOf, parseFace, pathOf, shiftGlyph, sideBearings, writeFace,
   type Contour, type Face, type Glyph, type Pt,
 } from './type-format';
+import { LetterGrid, LettersDone, LetterPicture, WordsLine, glyphWords, useTestWords } from './TypeLetters';
+import { TypeAbout, TypeSpacing } from './TypeSpacing';
 import { compileOtf, compileTtf } from './type-ttf';
 import { readUfo, writeUfo } from './type-ufo';
 import './type-app.css';
 
-type View = 'glyphs' | 'kerning' | 'info';
+type View = 'letters' | 'spacing' | 'about';
 type Tool = 'select' | 'pen';
 
 /** What Mobius is asked when the person says what they want drawn, with what it needs to start. */
@@ -44,24 +47,24 @@ export const TYPE_IDEAS = [
   'Draw the capitals A to Z',
 ];
 
-/** The letters most fonts start with, offered as faint tiles until they are drawn. */
-const STARTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;!?\'"-()&'];
-
 export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (prompt: string) => void }) {
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => parseFace(notes.text), [notes.text]);
   const face = 'face' in parsed ? parsed.face : null;
   const one = useOneBar();
-  const [view, setView] = useState<View>('glyphs');
+  const [view, setView] = useState<View>('letters');
   const [tool, setTool] = useState<Tool>('select');
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [adding, setAdding] = useState(false);
   const [accenting, setAccenting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  /** Another letter shown faint behind the open one, to compare them. */
+  const [words, setWords] = useTestWords(face, path ?? '');
+  const [behind, setBehind] = useState<string | null>(null);
   const lastEdit = useRef<string | null>(null);
 
-  useEffect(() => { setNote(null); lastEdit.current = null; setChosen(null); }, [path]);
+  useEffect(() => { setNote(null); lastEdit.current = null; setChosen(null); setBehind(null); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t); }, [note]);
 
   const history = useUndo('type', path, notes.text, notes.edit);
@@ -85,7 +88,10 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   }
   if (!face) return <section className="type-view" aria-label="Type"><p className="type-problem" role="alert">{'problem' in parsed ? parsed.problem : 'This typeface could not be read.'}</p></section>;
   const family = familyOf(face, path);
-  const glyph = face.glyphs.find((g) => g.name === chosen) ?? face.glyphs.find(hasOutline) ?? face.glyphs[0] ?? null;
+  /** The letter that is open; none while all of them are shown. */
+  const glyph = view === 'letters' ? face.glyphs.find((g) => g.name === chosen) ?? null : null;
+  // A letter with nothing in it opens with the pen in hand.
+  const open = (name: string) => { setChosen(name); setView('letters'); setTool(face.glyphs.some((g) => g.name === name && hasOutline(g)) ? 'select' : 'pen'); };
 
   const addGlyph = (chars: string) => {
     const made: Glyph[] = [];
@@ -94,10 +100,10 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
       const lower = ch !== ch.toUpperCase();
       made.push({ name: nameFor({ ...face, glyphs: [...face.glyphs, ...made] }, ch), chars: ch, advance: Math.round(face.unitsPerEm * (ch === ' ' ? 0.26 : lower ? 0.55 : 0.65)), contours: [] });
     }
-    if (!made.length) { const g = glyphFor(face, [...chars][0] ?? ''); if (g) setChosen(g.name); return; }
+    if (!made.length) { const g = glyphFor(face, [...chars][0] ?? ''); if (g) open(g.name); return; }
     change({ ...face, glyphs: [...face.glyphs, ...made] });
     setChosen(made[0]!.name);
-    setView('glyphs');
+    setView('letters'); setTool('pen');
   };
   const setGlyph = (name: string, next: Glyph, typing?: string) => {
     const renamed = next.name !== name;
@@ -177,8 +183,9 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
     if (!made.length) return;
     change({ ...face, glyphs: [...face.glyphs, ...made] });
     setChosen(made[0]!.name);
-    setView('glyphs');
+    setView('letters');
   };
+  const askFor = (words: string) => onAsk?.(typePrompt(words, path, face));
   const tidy = () => { if (glyph) setGlyph(glyph.name, { ...glyph, contours: correctDirections(glyph.contours) }); };
 
   const saves: MenuEntry[] = [
@@ -204,10 +211,10 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
       <ToolbarUndoFrom undo={undo} redo={redo} />
       {one && <>
         <OneBarTools app="type" first={{ label: 'Add glyphs', title: 'Add glyphs for the characters you type', icon: BAR_ICONS.add, run: () => setAdding(true) }}
-          modes={{ label: 'Show', now: view, choose: (v) => setView(v as View), items: [{ id: 'glyphs', label: `Glyphs ${face.glyphs.length}` }, { id: 'kerning', label: `Kerning ${face.kerning.length}` }, { id: 'info', label: 'Info' }] }}
-          groups={view === 'glyphs' ? [[
-            { label: 'Select', title: 'Choose and move points', icon: SELECT, pressed: tool === 'select', run: () => setTool('select') },
-            { label: 'Pen', title: 'Draw an outline, point by point', icon: PEN, pressed: tool === 'pen', run: () => setTool('pen') },
+          modes={{ label: 'Show', now: view, choose: (v) => { setView(v as View); setChosen(null); }, items: [{ id: 'letters', label: 'Letters' }, { id: 'spacing', label: 'Spacing' }, { id: 'about', label: 'About' }] }}
+          groups={glyph ? [[
+            { label: 'Select', title: 'Move points: drag one, or round several; arrows nudge, Shift by 10. Double-click one to make it smooth or a corner', icon: SELECT, pressed: tool === 'select', run: () => setTool('select') },
+            { label: 'Pen', title: 'Draw: click for a corner, drag for a curve. Click the first point or press Enter to close, Esc to stop', icon: PEN, pressed: tool === 'pen', run: () => setTool('pen') },
           ]] : []}
           name={menu.filter((m) => m.label !== 'Add glyphs…')} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: install the font, or export it', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
@@ -217,7 +224,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
         <button type="button" className="strip-btn bar-tool-btn" title="Add glyphs for the characters you type" onClick={() => setAdding(true)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Glyph</span>
         </button>
-        {view === 'glyphs' && <Segmented<Tool> label="Tool" value={tool} onChange={setTool} choices={[{ value: 'select', label: 'Select' }, { value: 'pen', label: 'Pen' }]} />}
+        {glyph && <Segmented<Tool> label="Tool" value={tool} onChange={setTool} choices={[{ value: 'select', label: 'Select' }, { value: 'pen', label: 'Pen' }]} />}
         <button type="button" className="strip-btn bar-tool-btn" title="Export a TrueType font (.ttf) beside the typeface; ⋯ has .otf" onClick={() => { void exportFont('ttf'); }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 16h12" /></svg><span>Export</span>
         </button>
@@ -226,7 +233,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
         </button>
       </ToolbarControls>
       <ToolbarControls label="Show" place="view">
-        <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'glyphs', label: `Glyphs ${face.glyphs.length}` }, { value: 'kerning', label: `Kerning ${face.kerning.length}` }, { value: 'info', label: 'Info' }]} />
+        <Segmented<View> label="Show" value={view} onChange={(v) => { setView(v); setChosen(null); }} choices={[{ value: 'letters', label: 'Letters' }, { value: 'spacing', label: 'Spacing' }, { value: 'about', label: 'About' }]} />
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Mobius draws glyphs in your style, or kerns pairs" onClick={() => setAsking(true)}>With Mobius…</button>
@@ -235,60 +242,33 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
       </>}
 
       <div className="type-main">
-        {view === 'glyphs' ? (
-          <div className="type-glyphs-page">
-            <GlyphGrid face={face} chosen={glyph?.name ?? null} onChoose={setChosen} onAdd={addGlyph} />
-            {glyph ? <GlyphEditor key={glyph.name} face={face} glyph={glyph} tool={tool} onChange={(g, typing) => setGlyph(glyph.name, g, typing)} onTool={setTool} />
-              : <div className="type-editor type-faint-center"><p>Add a glyph to start drawing.</p></div>}
-            {glyph && <GlyphInspector face={face} glyph={glyph} onChange={(g, typing) => setGlyph(glyph.name, g, typing)} />}
-          </div>
-        ) : view === 'kerning' ? <Kerning face={face} onChange={change} /> : <Info face={face} path={path} onChange={change} />}
-        <TestLine face={face} family={family} path={path} />
+        {view === 'spacing' ? <TypeSpacing face={face} onChange={change} onRest={onAsk && (() => askFor('Add kerning for the common pairs that need it, and leave the pairs already set as they are'))} />
+          : view === 'about' ? <TypeAbout face={face} path={path} familyHint={familyOf({ ...face, family: undefined }, path)} onChange={change} />
+          : glyph ? (
+            <div className="type-letter-page">
+              <div className="type-letter">
+                <button type="button" className="type-back" title="All letters" onClick={() => setChosen(null)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.500 7 10l5.500 5.500" /></svg>All letters</button>
+                <GlyphEditor key={glyph.name} face={face} glyph={glyph} tool={tool} behind={behind} onChange={(g, typing) => setGlyph(glyph.name, g, typing)} onTool={setTool} onClose={() => setChosen(null)} />
+                <div className="type-foot">
+                  <LetterGrid face={face} chosen={glyph.name} onChoose={open} onAdd={addGlyph} size={52} />
+                  <WordsLine face={face} family={family} words={words} onWords={setWords} size={44} least={20} />
+                </div>
+              </div>
+              <GlyphInspector face={face} glyph={glyph} behind={behind} onBehind={setBehind} onChange={(g, typing) => setGlyph(glyph.name, g, typing)} />
+            </div>
+          ) : (
+            <div className="type-letters-page">
+              <WordsLine face={face} family={family} words={words} onWords={setWords} size={150} least={48} />
+              <LetterGrid face={face} chosen={null} onChoose={open} onAdd={addGlyph} size={84} />
+              <LettersDone face={face} onRest={onAsk && (() => askFor('Draw the rest of the letters, digits and punctuation in this style'))} />
+            </div>
+          )}
       </div>
       {note && <p className="type-note" role="status">{note}</p>}
       {accenting && <AccentsDialog face={face} onClose={() => setAccenting(false)} onMake={(chars) => { setAccenting(false); makeAccents(chars); }} onDraw={(chars) => { setAccenting(false); addMarks(chars); }} />}
       <AddDialog open={adding} onOpenChange={setAdding} onAdd={(chars) => { setAdding(false); addGlyph(chars); }} />
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(typePrompt(words, path, face)); }} />
     </section>
-  );
-}
-
-/** A glyph drawn small: its outline in the em, baseline and side bearings included. */
-function GlyphPicture({ face, glyph, size = 56 }: { face: Face; glyph: Glyph; size?: number }) {
-  const h = face.ascender - face.descender;
-  const w = Math.max(glyph.advance, h * 0.3);
-  return (
-    <svg className="type-mini" viewBox={`${(glyph.advance - w) / 2} ${-face.ascender} ${w} ${h}`} width={size} height={size} aria-hidden="true">
-      <path d={pathOf(outlineOf(face, glyph))} transform="scale(1,-1)" />
-    </svg>
-  );
-}
-
-function GlyphGrid({ face, chosen, onChoose, onAdd }: { face: Face; chosen: string | null; onChoose: (n: string) => void; onAdd: (chars: string) => void }) {
-  const missing = STARTERS.filter((ch) => !glyphFor(face, ch));
-  return (
-    <div className="type-grid-pane">
-      <ul className="type-grid" aria-label="Glyphs">
-        {face.glyphs.map((g) => (
-          <li key={g.name}>
-            <button type="button" className="type-tile" aria-pressed={g.name === chosen} aria-label={`Glyph ${g.name}`} onClick={() => onChoose(g.name)}>
-              <GlyphPicture face={face} glyph={g} />
-              <span className="type-tile-name">{g.chars && g.chars !== ' ' ? g.chars : g.name}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {missing.length > 0 && (
-        <>
-          <h3 className="type-grid-head">Not drawn yet</h3>
-          <ul className="type-grid type-grid-missing" aria-label="Not drawn yet">
-            {missing.map((ch) => (
-              <li key={ch}><button type="button" className="type-tile type-tile-missing" aria-label={`Add ${ch}`} title={`Add a glyph for ${ch}`} onClick={() => onAdd(ch)}>{ch}</button></li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
   );
 }
 
@@ -314,7 +294,7 @@ export function contourOfNodes(nodes: Node[]): Contour {
   return [...out.slice(lead), ...out.slice(0, lead)];
 }
 
-function GlyphEditor({ face, glyph, tool, onChange, onTool }: { face: Face; glyph: Glyph; tool: Tool; onChange: (g: Glyph, typing?: string) => void; onTool: (t: Tool) => void }) {
+function GlyphEditor({ face, glyph, tool, behind, onChange, onTool, onClose }: { face: Face; glyph: Glyph; tool: Tool; behind: string | null; onClose: () => void; onChange: (g: Glyph, typing?: string) => void; onTool: (t: Tool) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Glyph | null>(null); // the glyph while a drag is under way
@@ -322,11 +302,23 @@ function GlyphEditor({ face, glyph, tool, onChange, onTool }: { face: Face; glyp
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const drag = useRef<{ kind: 'points' | 'box' | 'pen'; x: number; y: number; base: Glyph; moved: boolean } | null>(null);
   const shown = draft ?? glyph;
-  const pad = face.unitsPerEm * 0.15;
-  const top = Math.max(face.ascender, face.capHeight) + pad;
-  const bottom = Math.min(face.descender, 0) - pad;
-  const left = -pad;
-  const width = Math.max(shown.advance, face.unitsPerEm * 0.3) + 2 * pad;
+  // The view fills the page: the letter in the middle, its neighbors running off either side.
+  const [size, setSize] = useState<[number, number]>([800, 500]);
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return undefined;
+    const watch = new ResizeObserver(() => { if (el.clientWidth && el.clientHeight) setSize([el.clientWidth, el.clientHeight]); });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  /** The width it is centered by, kept while a side is dragged so that the letter goes with the pointer. */
+  const [still, setStill] = useState<number | null>(null);
+  const top = Math.max(face.ascender, face.capHeight) + face.unitsPerEm * 0.1;
+  const bottom = Math.min(face.descender, 0) - face.unitsPerEm * 0.06;
+  const across = still ?? glyph.advance;
+  const u = Math.max((top - bottom) / size[1], (across + face.unitsPerEm * 0.3) / size[0]); // font units to a pixel
+  const width = size[0] * u, height = size[1] * u;
+  const left = across / 2 - width / 2, over = (top + bottom) / 2 + height / 2;
 
   useEffect(() => { if (tool === 'select' && nodes.length) setNodes([]); }, [tool, nodes.length]);
 
@@ -414,7 +406,7 @@ function GlyphEditor({ face, glyph, tool, onChange, onTool }: { face: Face; glyp
     onChange({ ...glyph, contours: glyph.contours.map((con, ci) => (ci !== c ? con : con.map((q, qi): Pt => (qi !== i ? q : q[2] === 's' ? [q[0], q[1]] : [q[0], q[1], 's'])))) });
   };
   const keyDown = (e: React.KeyboardEvent) => {
-    if (tool === 'pen' && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); finishPen(e.key === 'Enter'); if (e.key === 'Escape') onTool('select'); return; }
+    if (tool === 'pen' && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); const going = !!penPath; finishPen(e.key === 'Enter'); if (e.key === 'Escape') { if (going || hasOutline(glyph)) onTool('select'); else onClose(); } return; }
     if (!sel.size) return;
     const step = e.shiftKey ? 10 : 1;
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
@@ -425,30 +417,63 @@ function GlyphEditor({ face, glyph, tool, onChange, onTool }: { face: Face; glyp
       const contours = glyph.contours.map((c, ci) => c.filter((_, i) => !sel.has(key({ c: ci, i })))).filter((c) => c.some(onCurve) && c.length >= 2);
       onChange({ ...glyph, contours }); setSel(new Set());
     }
-    if (e.key === 'Escape') setSel(new Set());
+    if (e.key === 'Escape') { if (sel.size) setSel(new Set()); else onClose(); }
   };
 
-  const lines: Array<[number, string]> = [[face.ascender, 'Ascender'], [face.capHeight, 'Cap height'], [face.xHeight, 'x-height'], [0, 'Baseline'], [face.descender, 'Descender']];
-  const stroke = (width / 600).toFixed(2);
-  const r = width / 140;
+  const lines: Array<[number, string]> = [[face.ascender, 'Ascender'], [face.capHeight, 'Capitals'], [face.xHeight, 'Small letters'], [0, 'Baseline'], [face.descender, 'Descender']];
+  const stroke = (1.5 * u).toFixed(2);
+  const r = 5 * u;
+  const near = (list: string[]) => list.map((c) => glyphFor(face, c)).find((g) => g && hasOutline(g) && g.name !== glyph.name) ?? null;
+  const before = near(['n', 'H', 'O', 'o']), after = near(['o', 'O', 'H', 'n']);
+  const compare = behind && behind !== glyph.name ? face.glyphs.find((g) => g.name === behind) : undefined;
+  const sides = sideBearings({ ...shown, contours: outlineOf(face, shown) });
+  const empty = !hasOutline(shown) && !nodes.length;
+  /** A side's space, dragged by its number under the letter. */
+  const side = (which: 'left' | 'right') => {
+    if (!sides) return null;
+    const v = sides[which], x0 = which === 'left' ? 0 : shown.advance - v;
+    return (
+      <g className="type-side-space" data-side={which}>
+        <rect className="type-space" x={Math.min(x0, x0 + v)} y={-face.capHeight} width={Math.abs(v)} height={face.capHeight} />
+        <g className="type-pill" data-drag="" transform={`translate(${x0 + v / 2} ${24 * u}) scale(${u})`}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            const el = e.currentTarget, x = e.clientX;
+            el.setPointerCapture(e.pointerId);
+            setStill(glyph.advance);
+            const go = (m: PointerEvent) => { const d = Math.round((m.clientX - x) * u); onChange(withSide(glyph, which, v + (which === 'left' ? -d : d), v), `${which}:${glyph.name}`); };
+            const end = () => { el.removeEventListener('pointermove', go); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); setStill(null); };
+            el.addEventListener('pointermove', go); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+          }}>
+          <rect x={-21} y={-13} width={42} height={26} rx={13} /><text textAnchor="middle" y={4.5} fontSize={13}>{String(v).replace('-', '−')}</text>
+        </g>
+      </g>
+    );
+  };
   const penPath = nodes.length ? pathOf([contourOfNodes(nodes)]).replace(/Z$/, '') : '';
 
   return (
     <div className="type-editor" data-tool={tool}>
       <svg ref={svg} className="type-canvas" role="application" aria-label={`Drawing ${glyph.name}`} tabIndex={0}
-        viewBox={`${left} ${-top} ${width} ${top - bottom}`} preserveAspectRatio="xMidYMid meet"
+        viewBox={`${left} ${-over} ${width} ${height}`}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={toggleSmooth} onKeyDown={keyDown}>
         {lines.map(([y, label]) => (
-          <g key={label} className="type-metric">
-            <line x1={left} x2={left + width} y1={-y} y2={-y} strokeWidth={stroke} />
-            <text x={left + width - r} y={-y - r} fontSize={r * 2.4} textAnchor="end">{label}</text>
+          <g key={label}>
+            <line className="type-metric-line" x1={left} x2={left + width} y1={-y} y2={-y} strokeWidth={u} />
+            <text className="type-metric-name" x={left + 16 * u} y={-y - 6 * u} fontSize={11.5 * u}>{label}</text>
           </g>
         ))}
-        <line className="type-side" x1={0} x2={0} y1={-top} y2={-bottom} strokeWidth={stroke} />
-        <line className="type-side" x1={shown.advance} x2={shown.advance} y1={-top} y2={-bottom} strokeWidth={stroke} />
+        <g transform="scale(1,-1)">
+          {before && <path className="type-near" d={pathOf(outlineOf(face, before))} transform={`translate(${-before.advance} 0)`} />}
+          {after && <path className="type-near" d={pathOf(outlineOf(face, after))} transform={`translate(${shown.advance} 0)`} />}
+        </g>
+        {side('left')}{side('right')}
+        {empty && glyph.chars && glyph.chars !== ' ' && <text className="type-stand-in" x={shown.advance / 2} y={0} textAnchor="middle" fontSize={face.capHeight / 0.727}>{[...glyph.chars][0]}</text>}
         <g transform="scale(1,-1)">
           {shown.components?.length ? <path className="type-part" d={pathOf(outlineOf(face, { ...shown, contours: [] }))} /> : null}
           <path className="type-fill" d={pathOf(shown.contours)} strokeWidth={stroke} />
+          {compare && <path className="type-behind" d={pathOf(outlineOf(face, compare))} strokeWidth={stroke} />}
           {penPath && <path className="type-pen-path" d={penPath} strokeWidth={stroke} />}
           {shown.contours.map((c, ci) => c.map((p, i) => {
             if (onCurve(p)) return null;
@@ -467,49 +492,57 @@ function GlyphEditor({ face, glyph, tool, onChange, onTool }: { face: Face; glyp
         </g>
         {box && <rect className="type-box" x={Math.min(box.x0, box.x1)} y={-Math.max(box.y0, box.y1)} width={Math.abs(box.x1 - box.x0)} height={Math.abs(box.y1 - box.y0)} strokeWidth={stroke} />}
       </svg>
-      <p className="type-hint">{tool === 'pen'
-        ? nodes.length ? 'Click to add a corner, drag for a curve. Click the first point or press Enter to close; Esc to stop.' : 'Click to place the first point of a new contour.'
-        : 'Drag points to move them, or drag round several. Arrows nudge, Shift by 10. Double-click a point to make it smooth or a corner.'}</p>
     </div>
   );
 }
 
-/** A number input that writes as it is typed, one undo step a field. */
-function Num({ label, value, onChange, min = -32768, max = 32767 }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  return (
-    <label className="type-field">
-      <span>{label}</span>
-      <input type="number" value={text} min={min} max={max} onChange={(e) => { setText(e.target.value); const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) onChange(Math.max(min, Math.min(max, Math.round(v)))); }} />
-    </label>
-  );
+/** The glyph with a side's space set to `to` (it was `was`). */
+function withSide(glyph: Glyph, which: 'left' | 'right', to: number, was: number): Glyph {
+  const g = which === 'left' ? shiftGlyph(glyph, to - was) : glyph;
+  return { ...g, advance: Math.max(0, glyph.advance + to - was) };
 }
 
-function GlyphInspector({ face, glyph, onChange }: { face: Face; glyph: Glyph; onChange: (g: Glyph, typing?: string) => void }) {
+const Num = ({ label, value, onChange, min = -32768, max = 32767 }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number }) => <ValueRow label={label} value={value} min={min} max={max} onChange={(v) => onChange(Math.round(v))} />;
+
+/** Letters worth comparing with: the ones that share most with it, then the first drawn. */
+function compareWith(face: Face, glyph: Glyph): Glyph[] {
+  const alike = ['HITLEFN', 'OCGQDU', 'VAWXYZMNK', 'nhmru', 'oecdbpqg', 'iljtf', 'vwxyzk', 'BPRDS', '0689', '1457'].filter((s) => glyph.chars && s.includes(glyph.chars)).join('');
+  const all = [...new Set([...alike, ...'HOnoTEl'])].map((c) => glyphFor(face, c)).filter((g): g is Glyph => !!g && hasOutline(g) && g.name !== glyph.name);
+  return all.slice(0, 5);
+}
+
+function GlyphInspector({ face, glyph, behind, onBehind, onChange }: { face: Face; glyph: Glyph; behind: string | null; onBehind: (name: string | null) => void; onChange: (g: Glyph, typing?: string) => void }) {
   const sb = sideBearings({ ...glyph, contours: outlineOf(face, glyph) });
   const [name, setName] = useState(glyph.name);
   useEffect(() => setName(glyph.name), [glyph.name]);
-  const nameProblem = name !== glyph.name && (!nameOk(name) ? 'No spaces; letters, digits and . _ - only.' : face.glyphs.some((g) => g.name === name) ? 'Another glyph has that name.' : null);
+  const nameProblem = name !== glyph.name && (!nameOk(name) ? 'No spaces; letters, digits and . _ - only.' : face.glyphs.some((g) => g.name === name) ? 'Another letter has that name.' : null);
+  const points = glyph.contours.reduce((s, c) => s + c.length, 0), shapes = glyph.contours.length;
+  const others = compareWith(face, glyph);
   return (
     <aside className="type-inspector" aria-label="Glyph">
-      <label className="type-field">
-        <span>Name</span>
-        <input value={name} maxLength={63} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name !== glyph.name && !nameProblem) onChange({ ...glyph, name }); else setName(glyph.name); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} aria-invalid={!!nameProblem || undefined} />
-      </label>
-      {nameProblem && <p className="type-field-problem">{nameProblem}</p>}
-      <label className="type-field">
-        <span>Characters</span>
-        <input value={glyph.chars ?? ''} maxLength={8} onChange={(e) => { const chars = [...new Set([...e.target.value])].join(''); const g = { ...glyph }; if (chars) g.chars = chars; else delete g.chars; onChange(g, `chars:${glyph.name}`); }} />
-      </label>
-      <Num label="Width" value={glyph.advance} min={0} max={65535} onChange={(v) => onChange({ ...glyph, advance: v }, `width:${glyph.name}`)} />
-      {sb && <>
-        <Num label="Left side" value={sb.left} onChange={(v) => { const g = shiftGlyph(glyph, v - sb.left); onChange({ ...g, advance: Math.max(0, glyph.advance + v - sb.left) }, `left:${glyph.name}`); }} />
-        <Num label="Right side" value={sb.right} onChange={(v) => onChange({ ...glyph, advance: Math.max(0, glyph.advance + v - sb.right) }, `right:${glyph.name}`)} />
-      </>}
-      <p className="type-faint">{glyph.contours.length} contour{glyph.contours.length === 1 ? '' : 's'}, {glyph.contours.reduce((s, c) => s + c.length, 0)} points</p>
+      <header className="type-inspector-head"><LetterPicture face={face} glyph={glyph} size={72} /><div><h2>{glyphWords(glyph)}</h2><p className="type-faint">{points ? `${points} points, ${shapes === 1 ? 'one shape' : `${shapes} shapes`}` : glyph.components?.length ? 'Built from parts' : 'Not drawn yet'}</p></div></header>
+      <section aria-label="Space">
+        <h3>Space</h3>
+        {sb && <>
+          <Num label="Left" value={sb.left} onChange={(v) => onChange(withSide(glyph, 'left', v, sb.left), `left:${glyph.name}`)} />
+          <Num label="Right" value={sb.right} onChange={(v) => onChange(withSide(glyph, 'right', v, sb.right), `right:${glyph.name}`)} />
+        </>}
+        <Num label="Width" value={glyph.advance} min={0} max={65535} onChange={(v) => onChange({ ...glyph, advance: v }, `width:${glyph.name}`)} />
+      </section>
+      {others.length > 0 && (
+        <section aria-label="Compare with">
+          <h3>Compare with</h3>
+          <div className="type-compare">{others.map((g) => <button key={g.name} type="button" aria-pressed={behind === g.name} aria-label={`Compare with ${glyphWords(g)}`} onClick={() => onBehind(behind === g.name ? null : g.name)}><LetterPicture face={face} glyph={g} size={40} /></button>)}</div>
+        </section>
+      )}
       <Parts face={face} glyph={glyph} onChange={onChange} />
+      <section aria-label="Name">
+        <h3>In the font</h3>
+        <TextRow label="Draws" value={glyph.chars ?? ''} maxLength={8} onChange={(v) => { const chars = [...new Set([...v])].join(''); const g = { ...glyph }; if (chars) g.chars = chars; else delete g.chars; onChange(g, `chars:${glyph.name}`); }} />
+        <TextRow label="Name" value={name} maxLength={63} aria-invalid={!!nameProblem || undefined} onChange={setName} onBlur={() => { if (name !== glyph.name && !nameProblem) onChange({ ...glyph, name }); else setName(glyph.name); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        {nameProblem && <p className="type-problem-line">{nameProblem}</p>}
+      </section>
     </aside>
   );
 }
@@ -522,128 +555,20 @@ function Parts({ face, glyph, onChange }: { face: Face; glyph: Glyph; onChange: 
   const remove = (i: number) => { const rest = parts.filter((_, k) => k !== i); const g: Glyph = { ...glyph, components: rest }; if (!rest.length) delete g.components; onChange(g); };
   return (
     <section className="type-parts" aria-label="Parts">
-      <h3>Parts</h3>
-      {parts.length === 0 && <p className="type-faint">Draw another glyph in, such as an accent over a letter.</p>}
+      <h3>Built from</h3>
+      {parts.length === 0 && <p className="type-faint">{glyph.contours.length ? 'Drawn by hand' : 'Nothing yet'}</p>}
       {parts.map((c, i) => (
         <div key={i} className="type-part-row">
-          <span className="type-part-name">{c.glyph}</span>
-          <Num label="x" value={c.x} onChange={(v) => set(i, { x: v })} />
-          <Num label="y" value={c.y} onChange={(v) => set(i, { y: v })} />
-          <button type="button" className="type-x" aria-label={`Remove part ${c.glyph}`} onClick={() => remove(i)}>×</button>
+          <div className="type-part-head"><span className="type-part-name">{c.glyph}</span><button type="button" className="type-x" aria-label={`Remove part ${c.glyph}`} title="Remove" onClick={() => remove(i)}>×</button></div>
+          <Num label="Across" value={c.x} onChange={(v) => set(i, { x: v })} />
+          <Num label="Up" value={c.y} onChange={(v) => set(i, { y: v })} />
         </div>
       ))}
-      <label className="type-field">
-        <span>Add a part</span>
-        <select value="" onChange={(e) => { if (e.target.value) onChange({ ...glyph, components: [...parts, { glyph: e.target.value, x: 0, y: 0 }] }); }}>
-          <option value="">Choose a glyph…</option>
-          {others.map((g) => <option key={g.name} value={g.name}>{g.chars ? `${[...g.chars][0]} ${g.name}` : g.name}</option>)}
-        </select>
-      </label>
-      {parts.length > 0 && <Button kind="quiet" onClick={() => onChange(decompose(face, glyph))}>Make parts into outlines</Button>}
+      <div className="type-parts-do">
+        <Menu label="Add a part" entries={others.map((g) => ({ label: g.chars ? `${[...g.chars][0]}  ${glyphWords(g)}` : g.name, run: () => onChange({ ...glyph, components: [...parts, { glyph: g.name, x: 0, y: 0 }] }) }))} trigger={<Button disabled={!others.length}>Add a part</Button>} />
+        {parts.length > 0 && <Button kind="quiet" onClick={() => onChange(decompose(face, glyph))}>Make parts into outlines</Button>}
+      </div>
     </section>
-  );
-}
-
-function Kerning({ face, onChange }: { face: Face; onChange: (f: Face, typing?: string) => void }) {
-  const [pair, setPair] = useState('');
-  const [chosen, setChosen] = useState(0);
-  const chars = [...pair];
-  const l = chars[0] ? glyphFor(face, chars[0]) : undefined; const r = chars[1] ? glyphFor(face, chars[1]) : undefined;
-  const problem = pair && chars.length !== 2 ? 'Type two characters, such as AV.' : pair && (!l || !r) ? `There is no glyph for ${!l ? chars[0] : chars[1]} yet.` : null;
-  const add = () => {
-    if (!l || !r || problem) return;
-    const at = face.kerning.findIndex((k) => k.left === l.name && k.right === r.name);
-    if (at >= 0) { setChosen(at); setPair(''); return; }
-    onChange({ ...face, kerning: [...face.kerning, { left: l.name, right: r.name, value: -Math.round(face.unitsPerEm * 0.04) }] });
-    setChosen(face.kerning.length); setPair('');
-  };
-  const show = face.kerning[chosen] ?? face.kerning[0];
-  const label = (n: string): string => { const g = face.glyphs.find((x) => x.name === n); return g?.chars && g.chars !== ' ' ? [...g.chars][0]! : n; };
-  return (
-    <div className="type-kerning">
-      <div className="type-kern-list">
-        <form className="type-kern-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <input aria-label="Pair to kern" placeholder="Pair, such as AV" value={pair} maxLength={4} onChange={(e) => setPair(e.target.value)} />
-          <Button kind="primary" disabled={!l || !r || !!problem} onClick={add}>Add pair</Button>
-        </form>
-        {problem && <p className="type-field-problem">{problem}</p>}
-        {face.kerning.length === 0 ? <p className="type-faint">No pairs yet. Kern the pairs that look too far apart or too close, such as AV, To or LT.</p> : (
-          <ul aria-label="Pairs">
-            {face.kerning.map((k, i) => (
-              <li key={`${k.left} ${k.right}`} className="type-kern-row" aria-current={k === show || undefined}>
-                <button type="button" className="type-kern-pair" onClick={() => setChosen(i)}>{label(k.left)}{label(k.right)}</button>
-                <Num label={`Kerning ${label(k.left)}${label(k.right)}`} value={k.value} onChange={(v) => onChange({ ...face, kerning: face.kerning.map((x, j) => (j === i ? { ...x, value: v } : x)) }, `kern:${k.left} ${k.right}`)} />
-                <button type="button" className="type-kern-remove" aria-label={`Remove ${label(k.left)}${label(k.right)}`} onClick={() => { onChange({ ...face, kerning: face.kerning.filter((_, j) => j !== i) }); setChosen(0); }}>×</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="type-kern-show">
-        {show && <Outlines face={face} text={`${label(show.left)}${label(show.right)}`} height={220} />}
-      </div>
-    </div>
-  );
-}
-
-/** A line set from the outlines themselves, kerning included. */
-function Outlines({ face, text, height }: { face: Face; text: string; height: number }) {
-  const placed = layoutLine(face, text);
-  const last = placed[placed.length - 1];
-  const w = last ? last.x + last.glyph.advance : face.unitsPerEm;
-  const h = face.ascender - face.descender;
-  return (
-    <svg className="type-outlines" viewBox={`0 ${-face.ascender} ${w} ${h}`} style={{ height, width: (height * w) / h }} role="img" aria-label={text}>
-      <g transform="scale(1,-1)">{placed.map((p, i) => <path key={i} d={pathOf(outlineOf(face, p.glyph))} transform={`translate(${p.x} 0)`} />)}</g>
-    </svg>
-  );
-}
-
-function Info({ face, path, onChange }: { face: Face; path: string; onChange: (f: Face, typing?: string) => void }) {
-  return (
-    <div className="type-info">
-      <label className="type-field">
-        <span>Family</span>
-        <input value={face.family ?? ''} placeholder={familyOf({ ...face, family: undefined }, path)} maxLength={63} onChange={(e) => { const f = { ...face }; if (e.target.value.trim()) f.family = e.target.value; else delete f.family; onChange(f, 'family'); }} />
-      </label>
-      <label className="type-field">
-        <span>Style</span>
-        <input value={face.style ?? ''} placeholder="Regular" maxLength={63} onChange={(e) => { const f = { ...face }; if (e.target.value.trim()) f.style = e.target.value; else delete f.style; onChange(f, 'style'); }} />
-      </label>
-      <Num label="Ascender" value={face.ascender} onChange={(v) => onChange({ ...face, ascender: v }, 'ascender')} />
-      <Num label="Cap height" value={face.capHeight} onChange={(v) => onChange({ ...face, capHeight: v }, 'capHeight')} />
-      <Num label="x-height" value={face.xHeight} onChange={(v) => onChange({ ...face, xHeight: v }, 'xHeight')} />
-      <Num label="Descender" value={face.descender} onChange={(v) => onChange({ ...face, descender: v }, 'descender')} />
-      <p className="type-faint">{face.unitsPerEm} units to the em. Ascender and descender set the line height of the exported font.</p>
-    </div>
-  );
-}
-
-let fontCount = 0;
-/** The test line, set in the font compiled from what is drawn now. */
-function TestLine({ face, family, path }: { face: Face; family: string; path: string }) {
-  const [text, setText] = useState(() => { try { return window.localStorage.getItem(`mobius.type.test:${path}`) ?? ''; } catch { return ''; } });
-  const [loaded, setLoaded] = useState<{ name: string; problem?: string } | null>(null);
-  const sample = text || face.glyphs.filter((g) => g.chars && hasOutline(g)).map((g) => [...g.chars!][0]).join('').slice(0, 40) || 'Type here';
-  useEffect(() => {
-    let live = true; let added: FontFace | null = null;
-    const t = setTimeout(() => {
-      try {
-        const { bytes } = compileTtf(face, family);
-        const name = `mobius-type-${(fontCount += 1)}`;
-        const ff = new FontFace(name, bytes.buffer as ArrayBuffer);
-        void ff.load().then((f) => { if (!live) return; document.fonts.add(f); added = f; setLoaded({ name }); }, (e: unknown) => { if (live) setLoaded({ name: '', problem: e instanceof Error ? e.message : 'the font did not load' }); });
-      } catch (e) { setLoaded({ name: '', problem: e instanceof Error ? e.message : String(e) }); }
-    }, 250);
-    return () => { live = false; clearTimeout(t); if (added) document.fonts.delete(added); };
-  }, [face, family]);
-  return (
-    <div className="type-test">
-      <input className="type-test-input" aria-label="Test line" placeholder={`Type to try ${family}`} value={text}
-        onChange={(e) => { setText(e.target.value); try { window.localStorage.setItem(`mobius.type.test:${path}`, e.target.value); } catch { /* not kept */ } }} />
-      {loaded?.problem ? <p className="type-field-problem" role="alert">The font does not load yet: {loaded.problem}</p>
-        : <p className="type-test-line" data-ready={loaded ? 'true' : undefined} style={loaded ? { fontFamily: `"${loaded.name}", "Adobe NotDef"` } : { visibility: 'hidden' }}>{sample}</p>}
-    </div>
   );
 }
 

@@ -193,6 +193,22 @@ fn db(v: f64) -> f64 {
     20.0 * v.max(1e-10).log10()
 }
 
+/// The loudness of each stretch of `sound` between two of `edges` (in frames, going up), in LUFS; none where it is silent.
+#[must_use]
+pub fn stretches(sound: &Sound, edges: &[usize]) -> Vec<Option<f64>> {
+    let [shelf, high_pass] = Biquad::k_weighting(sound.rate);
+    let weigh = |c: &[f32]| high_pass.run(&shelf.run(c).iter().map(|&v| v as f32).collect::<Vec<_>>());
+    let heard = [weigh(&sound.left), weigh(&sound.right)];
+    edges
+        .windows(2)
+        .map(|w| {
+            let (from, to) = (w[0].min(sound.left.len()), w[1].min(sound.left.len()));
+            let power: f64 = heard.iter().map(|c| c[from..to].iter().map(|v| v * v).sum::<f64>()).sum::<f64>() / to.saturating_sub(from).max(1) as f64;
+            Some(lufs(power)).filter(|l| *l > -70.0).map(|l| (l * 10.0).round() / 10.0)
+        })
+        .collect()
+}
+
 /// Below this a 20 ms stretch is silent (-66 dBFS: an MP3 of silence is not quite zero).
 const SILENT: f32 = 0.0005;
 

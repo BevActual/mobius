@@ -4,12 +4,9 @@ import { exportFormat, recordFilm, RecorderFailed, SYSTEM_MP4 } from './video-ex
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** A 2D canvas as encodeFrames reads it (its picture, as bytes). */
+/** A canvas as encodeFrames reads it (its picture, as a JPEG). */
 function fakeCanvas(width: number, height: number): HTMLCanvasElement {
-  const canvas: { width: number; height: number; getContext?: () => unknown } = { width, height };
-  const g = { canvas, getImageData: () => ({ data: new Uint8ClampedArray(width * height * 4) }) };
-  canvas.getContext = () => g;
-  return canvas as unknown as HTMLCanvasElement;
+  return { width, height, toBlob: (done: (b: Blob) => void) => done(new Blob(['a picture'], { type: 'image/jpeg' })) } as unknown as HTMLCanvasElement;
 }
 
 /** The shell's encoder as the window sees it, keeping what it was given. */
@@ -54,6 +51,17 @@ describe('the system’s MP4 encoders', () => {
     stop.abort();
     await expect(encodeFrames(fakeCanvas(64, 36), 25, 3, () => undefined, () => undefined, stop.signal)).rejects.toThrow('Stopped');
     expect(got.cancelled).toBe(1);
+  });
+
+  it('stop when a picture is not taken, and send no more', async () => {
+    const got = fakeMp4();
+    const api = systemMp4()!, take = api.frame;
+    api.frame = async (id, at, jpeg) => { if (at >= 80_000) throw new Error('The encoder stopped.'); await take(id, at, jpeg); };
+    let drawn = 0;
+    await expect(encodeFrames(fakeCanvas(64, 36), 25, 50, () => { drawn++; }, () => undefined, new AbortController().signal)).rejects.toThrow('The encoder stopped.');
+    expect(got.frames).toEqual([0, 40_000]);
+    expect(drawn).toBeLessThan(8);
+    expect([got.finished, got.cancelled]).toEqual([0, 1]);
   });
 
   it('say so when they cannot make one, and the film is made the old way', async () => {
@@ -113,7 +121,7 @@ describe('frames encoded in the window', () => {
     expect(got.frames).toEqual([0]);
   });
 
-  it('are sent whole by a shell that does not take encoded frames', async () => {
+  it('are sent as pictures by a shell that does not take encoded frames', async () => {
     const got = fakeMp4({ ok: true, id: 7 }, false);
     fakeWebCodecs();
     await encodeFrames(fakeCanvas(64, 36), 25, 2, () => undefined, () => undefined, new AbortController().signal);

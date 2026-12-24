@@ -26,8 +26,6 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
 - **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.
   `glass` 0 to 1 (clear, tinted by `colour`; `rough` 0 for clear glass, 0.3 for frosted) and `coat` 0 to 1 (a clear
   shiny lacquer over it, as car paint has). Glass needs thickness: a sphere or a thin cube, not a plane.
-  `glass` 0 to 1 (clear, tinted by `colour`; `rough` 0 for clear glass, 0.3 for frosted) and `coat` 0 to 1 (a clear
-  shiny lacquer over it, as car paint has). Glass needs thickness: a sphere or a thin cube, not a plane.
   `smooth: true` shades round shapes smooth. `texture` puts a picture from the scene's files over it (the reference
   `attach` gave, e.g. `"Still life files/wood.png"`), tinted by `colour` (use `#ffffff` for its own colours).
 - **light**: `type` `point` (power in watts, about 1000 for a room lamp), `sun` (strength, about 3 for daylight; only
@@ -48,12 +46,45 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
   a plane a thickness in metres), `{"type": "bevel", "width": 0.05, "segments": 3, "angle": 30}` (rounds every edge
   sharper than 30°, 5 cm across in 3 faces: hard-surface pieces stop looking like raw boxes). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
+- **Joining and cutting** is a modifier too: `{"type": "combine", "op": "cut", "with": [{"kind": "cylinder", "name":
+  "Window", "at": [0.5, 0, 0.3], "turn": [90, 0, 0], "scale": [0.4, 0.4, 1]}]}` cuts those shapes out of the object;
+  `"join"` makes them one with it, `"overlap"` keeps only what they share. Each part is a shape as in `objects` (its own
+  `modifiers` too, no `id`), with its place **in metres from the object's middle**, along the object's own turn; it is
+  not stretched by the object's `scale`. (Mobius adds `from`, the scale it was cut at; leave it as it is.) Let a hole's
+  shape stick out on both sides, so it goes right through. Use it for doors and windows, mugs, pipes, rings, brackets.
+  Put a `bevel` before it in the list, not after: it rounds the shape's own edges, not a round hole's. A `plane` has no inside and cannot be cut or cut with.
+- **group**: objects with the same `"group": "Table"` are chosen and moved as one. Group what belongs together (a
+  chair's legs, seat and back), with a name a person would use.
 - **Animation**: an object's `keys` hold its place, turn and scale at frames, e.g. `"keys": [{"frame": 1, "at": [0, 0,
   1], "turn": [0, 0, 0], "scale": [1, 1, 1]}, {"frame": 48, "at": [3, 0, 1], "turn": [0, 0, 90], "scale": [1, 1,
   1]}]`; between keys it eases in and out (`"ease": "linear"` on a key goes straight to the next). The scene's
   `"animation": {"fps": 24, "start": 1, "end": 120}` sets the run. Cameras and lights can have keys too.
+- **Things that fall**: `"falls": {"made": "wood"}` on a shape makes it drop, roll and bounce when the scene plays, from
+  where it stands at the first frame, off everything else in the scene. `made` is `steel`, `wood`, `rubber` or `stone`, and
+  sets its weight for its size, its bounce and its grip; `kg`, `bounce` (0 to 1) and `grip` (0 to 1) set them by hand.
+  `"push": [7, 0, 0]` starts it moving, in metres a second. Do not write keys for it: how it falls is worked out by the
+  app. Leave out `falls` on floors, walls and tables. Things that fall must not start inside each other: they would burst
+  apart. Rest them exactly on each other, or a millimetre apart, and look at two or three frames with `scene.look`.
+- **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
+  "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
+  worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the
+  `joints` that are there. Never key or move a character's own objects to animate it: they stay as built.
+  - `move` is `stand`, `walk`, `run`, `wave`, `sit`, `jump`, `dance`, `point` or `look`, one after another, none overlapping.
+    `speed` (1) and `turn` (degrees to its left from the way it was built facing; the walk goes that way) are optional. A
+    walk covers about 1.1 of its leg's length a second (half its height), a run about 3. Make `"animation"` long enough for the last.
+  - `blend` is the seconds one move takes to become the next (0.3), `"watch": true` turns its head to the scene's
+    camera, `"path": [[1, -2], [3, -2.5]]` takes its walks through those places on the floor from where it stands, and
+    `"float": true` leaves it at its height rather than standing on the floor (swimming, flying).
+  - For anything the moves do not have, hold `poses`: `"poses": [{"frame": 30, "pose": {"spine": [10, 0, 0], "limbs":
+    {"upperArmR": [0.3, -0.6, 0.8], "lowerArmR": [0.1, 0.2, 1]}}}]`. `hips`, `spine` and `head` are degrees [bent forward, turned to its
+    left, tipped to its left]. Each limb is the way it points, [forward, to its left, up]: `upperArmL`, `lowerArmL`, `handL`,
+    `thighL`, `shinL`, `footL`, and the same with `R`. An arm hanging down is [0, 0.2, -1] on the left and [0, -0.2, -1] on
+    the right; a limb left out is as built. It eases between poses; one inside a move is come to and left again. `lift` takes it off the
+    floor, in leg lengths. See how it looks with `scene.look` and `"frames": [1, 30, 60, 90]`.
 - `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
   leave their numbers as they are.
 - After writing or changing a scene, run `scene.check` on it: it says each object's size and height, which objects the
   camera's picture takes in fully, partly or not at all, and what looks wrong (under the floor, broken meshes, no
-  camera or light). Fix what it finds.
+  camera or light). Then see it with `scene.look`: once through the camera, and once with `"from": "around"` for four
+  sides at once. Fix what it finds and what does not look right (floating or sunken parts, holes that did not go
+  through, too dark or too bright), and look again.

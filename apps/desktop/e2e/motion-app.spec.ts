@@ -35,6 +35,7 @@ function file() { return path.join(userData, 'workspace', 'motion', 'Club', 'Int
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Comp;
 const view = (): Locator => shell().getByRole('region', { name: 'Animation: Intro' });
 const stage = (): Locator => view().getByRole('application', { name: 'Stage' });
+const panel = (): Locator => shell().locator('.mo-panel');
 const timeline = (): Locator => view().getByRole('group', { name: 'Timeline' });
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
@@ -92,28 +93,30 @@ test('an animation is layers on a stage: draw a shape, key its place over time w
   expect(rect.name).toBe('Rectangle 1');
   await expect(timeline().getByRole('button', { name: 'Rectangle 1', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
-  // Turn on X's stopwatch: a first key at the start. At one second, a new X makes a second key.
-  await shell().getByRole('button', { name: 'Animate X' }).click();
+  // All settings: make its place move, a first point at the start. At one second, a new place makes a second point.
+  await panel().getByRole('button', { name: 'All settings' }).click();
+  await panel().getByRole('button', { name: 'Move Left to right' }).click();
   await expect.poll(() => Array.isArray(saved().layers[0]?.props.x)).toBe(true);
   await scrubTo(1);
-  await expect(shell().getByLabel('Time', { exact: true })).toContainText('0:01.00');
-  await shell().getByRole('spinbutton', { name: 'X', exact: true }).fill('1400');
+  await expect(shell().getByLabel('Time', { exact: true })).toHaveText('1 of 4 s');
+  const place = panel().getByRole('spinbutton', { name: 'Left to right' });
+  await place.fill('1400');
   await expect.poll(() => (saved().layers[0]?.props.x as Key[] | undefined)?.length).toBe(2);
   expect(saved().layers[0]!.props.x).toEqual([{ t: 0, v: (rect.props.x as number) }, { t: 1, v: 1400 }]);
 
   // Halfway there the shape is halfway along.
   await scrubTo(0.5);
-  const half = Number(await shell().getByRole('spinbutton', { name: 'X', exact: true }).inputValue());
+  const half = Number(await place.inputValue());
   expect(Math.abs(half - ((rect.props.x as number) + 1400) / 2)).toBeLessThan(40);
 
-  // The keys show under the layer in the timeline; choosing the first sets its ease.
-  await timeline().getByRole('button', { name: 'Show the keys of Rectangle 1' }).click();
-  await timeline().getByRole('button', { name: 'X key at 0:00.00' }).click();
-  const keyBox = shell().getByRole('group', { name: 'The chosen key' });
-  await expect(keyBox).toContainText('X key at 0:00.00');
-  await keyBox.getByRole('radio', { name: 'Out', exact: true }).click();
+  // Its line and points are under the layer in the timeline; choosing the first sets how it leaves.
+  await timeline().getByRole('button', { name: 'Left to right at 0 seconds' }).click();
+  const point = panel().getByRole('group', { name: 'This point' });
+  await expect(point).toContainText('Left to right, at 0 seconds');
+  await point.getByRole('radio', { name: 'Settles' }).click();
   await expect.poll(() => (saved().layers[0]?.props.x as Key[] | undefined)?.[0]?.ease).toBe('out');
   await shot('motion-keys.png');
+  await panel().getByRole('button', { name: 'Back' }).click();
 
   // A ready-made move: fade in from the playhead.
   await scrubTo(0);
@@ -127,13 +130,14 @@ test('an animation is layers on a stage: draw a shape, key its place over time w
   const box = (await stage().boundingBox())!;
   await shell().mouse.click(box.x + box.width * 0.7, box.y + box.height * 0.3);
   await expect.poll(() => saved().layers.length).toBe(2);
+  await panel().getByRole('button', { name: 'Look' }).click();
   await shell().getByRole('textbox', { name: 'Words' }).fill('Spring fair');
   await expect.poll(() => saved().layers[1]?.text).toBe('Spring fair');
   await expect(stage().locator('text').filter({ hasText: 'Spring fair' })).toHaveCount(1);
 
   // Play: the clock runs; Stop holds it.
   await shell().getByRole('button', { name: 'Play', exact: true }).click();
-  await expect.poll(async () => (await shell().getByLabel('Time', { exact: true }).textContent()) ?? '').not.toContain('0:00.00 ');
+  await expect.poll(async () => (await shell().getByLabel('Time', { exact: true }).textContent()) ?? '').not.toMatch(/^0(\.0)? /);
   await shell().getByRole('button', { name: 'Stop', exact: true }).click();
   await scrubTo(0.8);
   await shot('motion-stage.png');
@@ -147,6 +151,31 @@ test('an animation is layers on a stage: draw a shape, key its place over time w
   await expect.poll(() => saved().layers.length).toBe(2);
 });
 
+test('a layer comes in, moves and goes out by choosing pictures, and the time is a slider that keeps one undo', async () => {
+  const props = { x: 960, y: 500, w: 400, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#ffffff' };
+  fs.writeFileSync(file(), JSON.stringify({ ...EMPTY, layers: [{ id: 'l1', kind: 'text', name: 'Title', in: 0, out: 4, text: 'Kestrel', props }] }));
+  await start();
+  await timeline().getByRole('button', { name: 'Title', exact: true }).click();
+  await panel().getByRole('button', { name: 'Slide', exact: true }).click();
+  await expect.poll(() => saved().layers[0]!.props.y).toEqual([{ t: 0, v: 770, ease: 'out' }, { t: 0.7, v: 500 }]);
+  await expect(timeline()).toContainText('Slides up');
+  await panel().getByRole('button', { name: 'Going left' }).click();
+  await expect.poll(() => saved().layers[0]!.props.x).toEqual([{ t: 0, v: 1230, ease: 'out' }, { t: 0.7, v: 960 }]);
+  expect(saved().layers[0]!.props.y).toBe(500);
+  // Later: the whole move goes, as it was.
+  await panel().getByRole('slider', { name: 'Starts at' }).focus();
+  for (let i = 0; i < 3; i += 1) await shell().keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => (saved().layers[0]!.props.x as Key[]).map((k) => k.t)).toEqual([1, 1.7]);
+  // Going out is its own; taking coming in away leaves it, and the layer where it was.
+  await panel().getByRole('radio', { name: 'Goes out' }).click();
+  await panel().getByRole('button', { name: 'Fade', exact: true }).click();
+  await expect(timeline()).toContainText('Fades out');
+  await shot('motion-moves.png');
+  await panel().getByRole('radio', { name: 'Comes in' }).click();
+  await panel().getByRole('button', { name: 'No move' }).click();
+  await expect.poll(() => saved().layers[0]!.props).toEqual({ ...props, opacity: [{ t: 3.5, v: 1, ease: 'in' }, { t: 4, v: 0 }] });
+});
+
 test('animation settings change the stage size, frame rate and length', async () => {
   await start();
   await shell().getByRole('button', { name: 'Settings…' }).first().click();
@@ -157,7 +186,7 @@ test('animation settings change the stage size, frame rate and length', async ()
   await expect.poll(() => saved().stage).toMatchObject({ w: 1080, h: 1080, fps: 60, duration: 6 });
   await shot('motion-settings.png');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(shell().getByLabel('Time', { exact: true })).toContainText('0:06.00');
+  await expect(shell().getByLabel('Time', { exact: true })).toContainText('of 6 s');
 });
 
 test('an animation goes out as a Lottie file, and a Lottie file comes in as layers', async () => {

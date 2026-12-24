@@ -171,8 +171,8 @@ impl Bridge {
         })
     }
 
-    /// The image model chosen in Settings, AI model, Pictures: its gateway's address, its key and its name.
-    pub(super) fn image_model(&self) -> Result<(String, Option<String>, String), String> {
+    /// The image model chosen in Settings, AI model, Pictures: its gateway's address and key, and its name there now.
+    pub(super) fn image_model(&self) -> Result<crate::images::Service, String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
         let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
         let provider = crate::providers::find(id).ok_or("The image model's gateway is not known.")?;
@@ -180,24 +180,45 @@ impl Bridge {
         if provider.needs_key && key.is_none() {
             return Err(format!("The key for {} is gone. The person can add it again in Settings, AI services.", provider.name));
         }
-        Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
+        let address = self.providers.address(id).ok_or("The image model's gateway has no address.")?;
+        Ok(crate::images::Service { gateway: id.to_owned(), address, key, model: crate::images::current(id, model).to_owned() })
+    }
+
+    /// Makes a picture and keeps it in `album` at once, so nothing paid for is lost, with its words, model and cost beside
+    /// it. Answers with where it is and what it cost.
+    pub(super) fn make_picture(&self, prompt: &str, name: Option<&str>, shape: &str, album: &str, references: &[String], by: &str) -> Result<(String, Option<f64>), String> {
+        let to = self.image_model()?;
+        let picture = crate::images::generate(&to, prompt, shape, references)?;
+        let album = mobius_workspace::notes::file_name_for(album);
+        {
+            // Several are made at once: only one of them makes the album, and none takes another's name.
+            static KEEPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _one = lock(&KEEPING);
+            if !self.photos.albums()?.as_array().is_some_and(|a| a.iter().any(|x| x["name"] == album.as_str())) {
+                self.photos.create_album(&album)?;
+            }
+            let kept = self.photos.add(&album, &crate::images::file_name(name, prompt, picture.ext), &picture.data)?;
+            let path = kept["path"].as_str().unwrap_or("").to_owned();
+            // The picture is what matters: it stays even if the note beside it could not be written.
+            let _ = self.photos.save_edits(&path, &crate::images::made_note(&to, prompt, shape, picture.cost), None);
+            (self.emit)("mobius:photos-changed", json!({ "path": path, "by": by }));
+            Ok((path, picture.cost))
+        }
     }
 
     /// Mobius making a picture and keeping it in Photo.
     pub(super) fn image_tool(&self, args: &Value) -> Result<String, String> {
         let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
         let prompt = text("prompt").filter(|p| p.len() <= 4000).ok_or("prompt must describe the picture")?;
-        let (address, key, model) = self.image_model()?;
-        let picture = crate::images::generate(&address, key.as_deref(), &model, prompt, text("shape").unwrap_or("square"))?;
-        let album = mobius_workspace::notes::file_name_for(text("album").unwrap_or("Made by Mobius"));
-        let known = self.photos.albums()?.as_array().is_some_and(|a| a.iter().any(|x| x["name"] == album.as_str()));
-        if !known {
-            self.photos.create_album(&album)?;
+        let like: Vec<&str> = args.get("like").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let mut references = Vec::new();
+        for path in like {
+            let read = self.photos.read_as(path.strip_prefix("photos/").unwrap_or(path), false).map_err(|e| format!("{path}: {e}"))?;
+            references.push(read["dataUrl"].as_str().unwrap_or("").to_owned());
         }
-        let made = self.photos.add(&album, &crate::images::file_name(text("name"), prompt), &picture)?;
-        let path = made["path"].as_str().unwrap_or("").to_owned();
-        (self.emit)("mobius:photos-changed", json!({ "path": path, "by": "assistant" }));
-        Ok(format!("Made the picture and kept it in Photo as photos/{path}."))
+        let (path, cost) = self.make_picture(prompt, text("name"), text("shape").unwrap_or("square"), text("album").unwrap_or("Made by Mobius"), &references, "assistant")?;
+        let cost = cost.map(|c| format!(" It cost ${c:.3}.")).unwrap_or_default();
+        Ok(format!("Made the picture and kept it in Photo as photos/{path}.{cost}"))
     }
 
     /// Point a provider at a local fake server. Does nothing unless the test hooks are on.
@@ -468,17 +489,20 @@ impl Bridge {
                     self.stop_quick_here(&id);
                 }
                 let result = self.restore_quick();
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 result
             }
             // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
             "imageModels" => {
                 let choices: Vec<Value> = crate::images::MODELS
                     .iter()
-                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
-                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
+                    .filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| (m, g)))
+                    .map(|(m, g)| json!({ "gateway": m.gateway, "gatewayName": g.name, "model": m.id, "label": m.label, "about": m.about, "references": m.references }))
                     .collect();
-                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["imageModel"] })
+                // One chosen before its service closed it reads as the model that is used in its place.
+                let chosen = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
+                let chosen = chosen.split_once('|').map(|(id, model)| format!("{id}|{}", crate::images::current(id, model))).unwrap_or_default();
+                json!({ "choices": choices, "chosen": chosen })
             }
             "useImages" => {
                 let choice = match (text(0), text(1).map(str::trim)) {
@@ -495,21 +519,68 @@ impl Bridge {
                 if !lock(&self.preferences).set(&json!({ "imageModel": choice })) {
                     return failed("That model cannot be used.");
                 }
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
-            // Settings, AI model, Hearing: the listening models on gateways with a key, and choosing one (or none).
+            // Settings, AI model, Hearing: the listening models on gateways with a key, those of a gateway that says which
+            // of its models take sound (OpenRouter, a llama.cpp server running here), and choosing one, another or none.
             "hearingModels" => {
-                let choices: Vec<Value> = crate::hearing::MODELS
-                    .iter()
-                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
-                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
-                    .collect();
-                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["hearingModel"] })
+                use crate::hearing::{HERE, MODELS, OWN, models_at};
+                let ready: Vec<&crate::providers::Provider> = crate::providers::CATALOG.iter().filter(|g| !g.voice_only && (!g.needs_key || p.key(g.id).is_some())).collect();
+                let choice = |id: &str, name: &str, model: &str, label: &str| json!({ "gateway": id, "gatewayName": name, "model": model, "label": label });
+                // The one on this computer comes first, where its program is published for this computer.
+                let status = self.device_listener.status();
+                let mut choices: Vec<Value> = (status["available"] == true || status["state"] == "ready").then(|| choice(HERE.0, "On this computer", HERE.1, HERE.2)).into_iter().collect();
+                // All asked at once, so the list waits for the slowest and not for each in turn.
+                let lists: Vec<Vec<(String, String)>> = std::thread::scope(|scope| {
+                    let asking: Vec<_> = ready
+                        .iter()
+                        .map(|g| {
+                            let ask = if g.id == "openrouter" || !g.needs_key { p.address(g.id).map(|a| (a, p.key(g.id))) } else { None };
+                            ask.map(|(address, key)| scope.spawn(move || models_at(&address, key.as_deref(), g.needs_key)))
+                        })
+                        .collect();
+                    asking.into_iter().map(|a| a.and_then(|a| a.join().ok()).unwrap_or_default()).collect()
+                });
+                for (g, asked) in ready.iter().zip(&lists) {
+                    let known = MODELS.iter().filter(|(id, _, _)| *id == g.id);
+                    if asked.is_empty() {
+                        choices.extend(known.map(|(_, model, label)| choice(g.id, g.name, model, label)));
+                    } else {
+                        choices.extend(asked.iter().map(|(model, label)| choice(g.id, g.name, model, label)));
+                    }
+                }
+                let kept = lock(&self.preferences).get();
+                let chosen = kept["hearingModel"].as_str().unwrap_or("");
+                // One the person named themselves is not on the list, so it is added.
+                if let Some((id, model)) = chosen.split_once('|')
+                    && id != HERE.0
+                    && !choices.iter().any(|c| c["gateway"] == id && c["model"] == model)
+                {
+                    if id == OWN {
+                        choices.push(choice(OWN, "Your own server", model, model));
+                    } else if let Some(g) = ready.iter().find(|g| g.id == id) {
+                        choices.push(choice(id, g.name, model, model));
+                    }
+                }
+                // Where another model may be named. Claude takes no sound.
+                let services: Vec<Value> = ready.iter().filter(|g| g.id != "anthropic").map(|g| json!({ "id": g.id, "name": g.name })).chain([json!({ "id": OWN, "name": "Your own server" })]).collect();
+                json!({ "choices": choices, "chosen": chosen, "services": services, "url": kept["hearingUrl"] })
             }
+            "tryHearing" => match self.hearing_model().and_then(|(base, key, model)| crate::hearing::ask(&base, key.as_deref(), &model, crate::hearing::try_body())) {
+                Ok(answer) => json!({ "ok": true, "played": crate::hearing::TRY_PLAYED, "answer": answer.chars().take(400).collect::<String>() }),
+                Err(e) => failed(e),
+            },
             "useHearing" => {
                 let choice = match (text(0), text(1).map(str::trim)) {
                     (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if (id, model) == (crate::hearing::HERE.0, crate::hearing::HERE.1) => format!("{id}|{model}"),
+                    (Some(crate::hearing::OWN), Some(model)) if !model.is_empty() => {
+                        if !text(2).is_some_and(|url| lock(&self.preferences).set(&json!({ "hearingUrl": url.trim() }))) {
+                            return failed("The address must start with http:// or https://.");
+                        }
+                        format!("{}|{model}", crate::hearing::OWN)
+                    }
                     (Some(id), Some(model)) if !model.is_empty() => {
                         let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
                         if provider.needs_key && p.key(id).is_none() {
@@ -522,7 +593,7 @@ impl Bridge {
                 if !lock(&self.preferences).set(&json!({ "hearingModel": choice })) {
                     return failed("That model cannot be used.");
                 }
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
             "cancelKeySignIn" => {

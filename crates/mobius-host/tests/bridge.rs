@@ -535,9 +535,12 @@ mod browser {
         assert_eq!(driver(first), json!(null), "a tab is the person's until a task uses it");
         b.host_request("host.tool", &json!({ "tool": "browser.read", "arguments": {}, "conversation": "c1" })).unwrap();
         assert_eq!(driver(first), json!("reading"));
-        // The page Mobius opens loads a moment later.
+        // The page Mobius opens loads a moment after its tab is there (on a busy machine the tab itself can take a while).
         let loader = br.clone();
         std::thread::spawn(move || {
+            while !loader.state()["tabs"].as_array().unwrap().iter().any(|t| t["id"] == "tab-2") {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
             std::thread::sleep(std::time::Duration::from_millis(300));
             loader.navigated("tab-2", "https://b.example/", false, false);
             loader.finished("tab-2");
@@ -1308,6 +1311,25 @@ fn tasks_are_real_files_the_window_and_the_agent_both_change() {
     events.lock().unwrap().clear();
     b.host_request("host.tool", &json!({ "tool": "tasks.list", "arguments": {} })).unwrap();
     assert!(!events.lock().unwrap().iter().any(|(name, _)| name == "mobius:tasks-changed"), "reading changes nothing");
+}
+
+#[test]
+fn two_browser_settings_changed_at_once_are_both_kept() {
+    let (b, _core) = bridge();
+    for on in [true, false].repeat(100) {
+        let together = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            for patch in [json!({ "blockAds": on }), json!({ "httpsOnly": on })] {
+                let (b, together) = (&b, &together);
+                s.spawn(move || {
+                    together.wait();
+                    call(b, "browserSettings", "set", json!([patch]));
+                });
+            }
+        });
+        let now = call(&b, "browserSettings", "get", json!([]));
+        assert_eq!((&now["blockAds"], &now["httpsOnly"]), (&json!(on), &json!(on)));
+    }
 }
 
 #[test]
@@ -2296,7 +2318,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
             let mut body = vec![0; length];
             reader.read_exact(&mut body).unwrap();
             heard.lock().unwrap().push((line.clone(), String::from_utf8_lossy(&body).into_owned()));
-            let reply = if line.contains("/images/generations") { format!(r#"{{"data":[{{"b64_json":"{PNG}"}}]}}"#) } else { r#"{"data":[]}"#.to_owned() };
+            let reply = if line.contains("/images/") { format!(r#"{{"data":[{{"b64_json":"{PNG}"}}],"usage":{{"output_tokens":1000}}}}"#) } else { r#"{"data":[]}"#.to_owned() };
             let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
         }
     });
@@ -2309,22 +2331,92 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], false, "no key yet");
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
     let offered = call(&b, "providers", "imageModels", json!([]));
-    assert!(offered["choices"].as_array().unwrap().iter().any(|c| c["model"] == "gpt-image-1"), "{offered}");
+    assert!(offered["choices"].as_array().unwrap().iter().any(|c| c["model"] == "gpt-image-2.6-flare" && c["about"].as_f64().unwrap() > 0.0 && c["references"] == 16), "{offered}");
+    // A model the service has closed since it was chosen goes to the one that took its place.
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], true);
     assert_eq!(call(&b, "preferences", "get", json!([]))["imageModel"], "openai|gpt-image-1");
     let made = tool(json!({ "prompt": "A red kite over the hills", "name": "Kite", "shape": "wide" })).unwrap();
-    assert_eq!(made, json!("Made the picture and kept it in Photo as photos/Made by Mobius/Kite.png."));
+    assert_eq!(made, json!("Made the picture and kept it in Photo as photos/Made by Mobius/Kite.png. It cost $0.030."));
     assert!(dir.path().join("workspace/photos/Made by Mobius/Kite.png").is_file());
     let (line, body) = seen.lock().unwrap().iter().find(|(l, _)| l.contains("/images/generations")).cloned().unwrap();
     assert!(line.starts_with("POST /v1/images/generations"), "{line}");
     let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(sent["model"], "gpt-image-1");
+    assert_eq!(sent["model"], "gpt-image-2.6-flare");
+    assert_eq!(call(&b, "providers", "imageModels", json!([]))["chosen"], "openai|gpt-image-2.6-flare");
     assert_eq!(sent["size"], "1536x1024");
     assert!(sent.get("response_format").is_none());
     assert!(events.lock().unwrap().iter().any(|(n, v)| n == "mobius:photos-changed" && v["by"] == "assistant"));
     // A second picture of the same name is kept beside the first.
     tool(json!({ "prompt": "Another kite", "name": "Kite" })).unwrap();
     assert!(dir.path().join("workspace/photos/Made by Mobius/Kite 2.png").is_file());
+    // Photo's own Make pictures, from a picture already there: kept with its words, model and cost, which edits leave be.
+    let from = format!("data:image/png;base64,{PNG}");
+    let one = call(&b, "photos", "make", json!(["The same kite at night", "tall", [from]]));
+    assert_eq!(one, json!({ "ok": true, "path": "Made by Mobius/The same kite at night.png", "cost": 0.03 }));
+    let (_, body) = seen.lock().unwrap().iter().find(|(l, _)| l.starts_with("POST /v1/images/edits")).cloned().unwrap();
+    let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!((sent["images"][0]["image_url"].as_str(), sent["size"].as_str()), (Some(from.as_str()), Some("1024x1536")));
+    let note: serde_json::Value = serde_json::from_str(call(&b, "photos", "read", json!([one["path"]]))["edits"].as_str().unwrap()).unwrap();
+    assert_eq!(note["made"], json!({ "words": "The same kite at night", "model": "gpt-image-2.6-flare", "service": "openai", "shape": "tall", "cost": 0.03 }));
+    assert_eq!(call(&b, "photos", "make", json!(["", "square", []]))["ok"], false);
+    assert_eq!(call(&b, "photos", "make", json!(["a kite", "square", ["https://example.com/a.png"]]))["ok"], false);
+    // Mobius works from photos named to it, and says which one is not there.
+    tool(json!({ "prompt": "The kite in snow", "like": ["photos/Made by Mobius/Kite.png"] })).unwrap();
+    assert!(tool(json!({ "prompt": "x", "like": ["photos/Made by Mobius/Gone.png"] })).unwrap_err().contains("Gone.png"));
+}
+
+/// The other services each have their own address and names for the same picture: OpenRouter's one address for every
+/// maker, and xAI's.
+#[test]
+fn openrouter_and_xai_are_asked_for_pictures_in_their_own_words() {
+    use mobius_host::images::{Service, fill, generate};
+    use std::io::{BufRead, BufReader, Read, Write};
+    const JPG: &str = "/9j/4AAQSkZJRg==";
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/v1", site.local_addr().unwrap());
+    let (told, asked) = std::sync::mpsc::channel::<(String, serde_json::Value)>();
+    std::thread::spawn(move || {
+        for stream in site.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut length, mut line) = (0usize, String::new());
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header.trim().is_empty() {
+                    break;
+                }
+                if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            told.send((line.split(' ').nth(1).unwrap().to_owned(), serde_json::from_slice(&body).unwrap())).unwrap();
+            let reply = format!(r#"{{"data":[{{"b64_json":"{JPG}","media_type":"image/jpeg"}}],"usage":{{"cost":0.067}}}}"#);
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+        }
+    });
+    let to = |gateway: &str, model: &str| Service { gateway: gateway.into(), address: address.clone(), key: Some("k".into()), model: model.into() };
+    let picture = "data:image/png;base64,AAAA".to_owned();
+    let router = to("openrouter", "google/gemini-3.1-flash-image");
+    let made = generate(&router, "a kite", "wide", std::slice::from_ref(&picture)).unwrap();
+    assert_eq!((made.ext, made.cost), ("jpg", Some(0.067)));
+    let (path, sent) = asked.recv().unwrap();
+    assert_eq!((path.as_str(), &sent["aspect_ratio"], &sent["input_references"][0]["image_url"]["url"]), ("/v1/images", &json!("16:9"), &json!(picture)));
+    assert_eq!(fill(&router, "AAAA", "BBBB", "CCCC", "a boat").unwrap(), JPG);
+    let (path, sent) = asked.recv().unwrap();
+    assert_eq!((path.as_str(), sent["input_references"].as_array().unwrap().len()), ("/v1/images", 2));
+    let xai = to("xai", "grok-imagine-image-2.0");
+    generate(&xai, "a kite", "tall", &[]).unwrap();
+    let (path, sent) = asked.recv().unwrap();
+    assert_eq!((path.as_str(), &sent["aspect_ratio"], &sent["response_format"]), ("/v1/images/generations", &json!("9:16"), &json!("b64_json")));
+    generate(&xai, "a kite", "square", std::slice::from_ref(&picture)).unwrap();
+    let (path, sent) = asked.recv().unwrap();
+    assert_eq!((path.as_str(), &sent["images"][0]["url"]), ("/v1/images/edits", &json!(picture)));
+    assert!(generate(&xai, "a kite", "square", &vec![picture; 4]).unwrap_err().contains("3 pictures at most"));
+    assert!(asked.try_recv().is_err(), "nothing is sent when there are too many pictures");
 }
 
 /// Generative fill in Photo: the picture and the part to change go to GPT Image's edits as a form, the answer comes
@@ -2369,7 +2461,7 @@ fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
     b.redirect_provider_for_tests("openai", &url);
     assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, AI model, Pictures"));
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
-    assert_eq!(call(&b, "providers", "useImages", json!(["openai", "dall-e-3"]))["ok"], true);
+    assert_eq!(call(&b, "providers", "useImages", json!(["openai", "another-model"]))["ok"], true);
     assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("cannot fill"));
     assert!(seen.lock().unwrap().is_empty(), "nothing is sent to a model that cannot fill");
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], true);
@@ -2379,7 +2471,7 @@ fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
     assert!(line.starts_with("POST /v1/images/edits"), "{line}");
     assert!(kind.contains("multipart/form-data; boundary="), "{kind}");
     let text = String::from_utf8_lossy(&body);
-    assert!(text.contains("name=\"model\"\r\n\r\ngpt-image-1\r\n") && text.contains("a small red boat"), "{text}");
+    assert!(text.contains("name=\"model\"\r\n\r\ngpt-image-2.6-flare\r\n") && text.contains("a small red boat"), "{text}");
     assert!(text.contains("name=\"image\"; filename=\"picture.png\"") && text.contains("name=\"mask\"; filename=\"mask.png\""));
     assert!(body.windows(4).any(|w| w == b"\x89PNG"), "the pictures are sent as PNG bytes");
     // Nothing asked: what is there is taken away.

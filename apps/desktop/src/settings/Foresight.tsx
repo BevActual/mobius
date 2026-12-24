@@ -7,6 +7,7 @@ import { LOOK_NOW_EVENT, changeForesight, unleave, useForesightState, type LastL
 import { dollars, keyOf, nameOf, useForesightModels, usualOf } from '../foresight-models';
 import { useLooking } from '../useForesight';
 import { changeOnceOn, setChangeOnceOn } from '../change-once';
+import { secondLookOn, setSecondLookOn } from '../second-look';
 import { Placeholder, Row } from './primitives';
 import { settingPath } from './manifest';
 import { Toggle, type SectionProps } from './sections';
@@ -38,6 +39,7 @@ export function ForesightSection(props: SectionProps) {
   if (subpage === 'learned') return <Learned {...props} />;
   if (subpage === 'last') return <Last {...props} />;
   if (subpage === 'once') return <Once {...props} />;
+  if (subpage === 'second') return <Second {...props} />;
   return <Main {...props} />;
 }
 
@@ -66,6 +68,16 @@ function Once({ subpage, highlight }: SectionProps) {
   return (
     <Row path={settingPath('foresight', subpage, 'change-once')} title="Change it once" description="When you change a date, a price or a name in Docs, Notes or Slides, Mobius offers the other places that still have the old one. It looks on this computer, without a model, and changes nothing until you keep it." highlight={highlight === 'change-once'}>
       <Toggle label="Change it once" checked={once} onChange={(on) => { setChangeOnceOn(on); setOnce(on); }} />
+    </Row>
+  );
+}
+
+/** Second look (second-look.ts): no model reads anything for it either. */
+function Second({ subpage, highlight }: SectionProps) {
+  const [second, setSecond] = useState(secondLookOn);
+  return (
+    <Row path={settingPath('foresight', subpage, 'second-look')} title="Second look" description="Before a message is sent or a document is exported or printed, Mobius says what does not add up: a day, a number or an amount your own files have differently, a time you are busy, a missing attachment. It looks on this computer, without a model, and changes nothing until you press it." highlight={highlight === 'second-look'}>
+      <Toggle label="Second look" checked={second} onChange={(on) => { setSecondLookOn(on); setSecond(on); }} />
     </Row>
   );
 }

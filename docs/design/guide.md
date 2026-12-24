@@ -141,7 +141,7 @@ People move between pieces of work, not between apps, so what is open is one lis
 
 Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
 **Essentials** (Tasks, Notes, Files, Browser, Passwords, Media), **Business** (Docs, Sheets, Slides, Whiteboard, Money),
-**Engineering and architecture** (CAD, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
+**Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
 Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
 is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit
 engineers, architects, developers, scientists, business owners, designers, film makers and musicians, or teachers and
@@ -178,7 +178,7 @@ A family changes where things are, never how they work.
 | --- | --- | --- |
 | Documents | Docs, Notes, Sheets, Slides, Notebook, Knowledge, Database, Forms, PDF | The page in the middle, its list aside once one is open, tools above |
 | Triage | Mail, Messages, Calendar, Tasks, Contacts, Files, Reader | A list, what is chosen beside it, a short tool row |
-| Studio | Music, Photo, Paint, Design, Video, Motion, 3D, CAD, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
+| Studio | Music, Photo, Paint, Design, Video, Motion, 3D, CAD, Circuits, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
 
 - The most important thing is at the top left. Nothing essential sits only along the window's bottom edge.
 - Show what most people need first, and put the rest one step away: under ⋯, a closed section, or a tab. The main
@@ -440,12 +440,16 @@ and the person can change it.
 
 ## Shape, lines and shadows
 
-- **Corners:** 3px on small things (tags, checkboxes), 6px on controls and rows, 8px on panels, menus and popovers,
-  12px on what floats over the window (the launcher, dialogs, the Live bar's card). Use `--radius-small`,
+- **Corners:** 3px on small things (tags, checkboxes), 6px on fields and rows, 8px on panels, menus and popovers,
+  12px on what floats over the window (dialogs, the Live bar's card), 22px on the panel's message box and 26px on the launcher. Use `--radius-small`,
   `--radius-control`, `--radius-panel` and `--radius-sheet`, never a number. A name a stylesheet uses must exist
-  (`style-names.test.ts`). Only round things are round: avatars, dots, switches. Corners are concentric: inner radius = outer radius
+  (`style-names.test.ts`). Corners are concentric: inner radius = outer radius
   − inset.
-- **Lines:** 1px hairlines (`--line`) around controls and panels. Rows inside a panel have no lines between them.
+- **A button with words is a capsule** (`--radius-pill`) with a soft fill and no line: `--fill`, `--fill-hover` under the
+  pointer, `--fill-press` as it is pressed. Pop-up buttons and view switches are the same shape. Only Keep, or the one
+  main action, is filled in ink. A field you type in keeps its corners, so the two never look alike.
+- **A shortcut is plain gray words** beside its command (Ctrl+N), never keys drawn in boxes.
+- **Lines:** 1px hairlines (`--line`) around fields and panels. Rows inside a panel have no lines between them.
 - **Shadows show height, in two steps.** A panel docked on the frame has its hairline, a thin light along its top and a
   soft contact shadow (`--panel-card-shadow`), just enough to sit on the frame. Things that float over others (menus,
   popovers, the floating change bar, dialogs, a floating Mobius panel, popped-out panels) have a real shadow
@@ -691,6 +695,10 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 24 Dec 2026 | Ctrl K opens the launcher as the field alone, with three round buttons; the down arrow, or the app's icon in the bar, shows the day and the apps (Andrew chose "The simpler one") | The day, what waits and every pinned app each time | Most of the time you open it to type, and your work stays in view |
+| 24 Dec 2026 | The Mobius panel at rest has no boxes: what is open as plain large facts, what waits as rows with the app's tile, listed once. Its message box is rounder and holds +, the permission and Talk, Dictate, Send; mode, model and speaking aloud wait under + unless they are not at their usual (Andrew said yes to the pictures) | Outlined cards, dashed icon squares, a gray dashed strip repeating what waits, and five controls in one row | Space instead of outlines, and choices you rarely change out of the way, as on Home |
+| 24 Dec 2026 | The launcher is glass over the page, as tall as what it holds, with the day as plain words; model usage shows there once turned on in Settings (Andrew said yes to the pictures) | A white sheet over a gray window, four stat boxes, an empty lower third | The page stays in view, and tokens and cost are for whoever asks |
+| 24 Dec 2026 | Buttons with words, pop-up buttons and view switches are soft capsules with no line; shortcuts are plain gray words; Activity and Changes start below the bar (Andrew: "making apps more apple like", "some things might be dated") | 6px boxes with a hairline; each key in its own box | Round and soft is how the bar, Live and Home already look, so the rest looked older beside them |
 | 23 Dec 2026 | What Mobius has just made is seen arriving, one way in every app | It was simply there, or pulsed, or rose, each app its own way | You see what was made and where, without looking for it |
 | 2026-12-23 | With no AI chosen, Home keeps the day and the apps and offers the choice as one card; the Ask box says the app works without one | The choice of a model filled Home and hid everything else | The apps work without an AI, and a new person should see that first |
 | 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |

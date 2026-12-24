@@ -25,6 +25,7 @@ import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
 import './sheets.css';
 import { onSheetWritten, type SheetsState } from './useSheets';
+import { arrive } from './arrive';
 import { rowsOf, useRowsToDraw } from './sheets-rows';
 import { COL_W, textWidth, useSheetSums } from './sheets-sums';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -493,6 +494,21 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     caretTo.current = null;
   });
   // The cell that moves stays in view. Picking a whole row or column keeps the focus on its first cell, so the view stays put.
+  // What Mobius just wrote comes in row by row, as far as it is in view; its charts grow with it (Chart's `news`).
+  useLayoutEffect(() => {
+    const box = grid.current?.getBoundingClientRect();
+    if (!sheets.news || !box) return;
+    const rows = new Map<string, Element[]>();
+    for (const td of grid.current!.querySelectorAll<HTMLElement>('td[data-cell]')) {
+      const key = td.dataset.cell!;
+      if (!sheets.news.cells.has(key) || !td.hasChildNodes()) continue;
+      const at = td.getBoundingClientRect();
+      if (at.bottom < box.top || at.top > box.bottom) continue;
+      const r = key.split(':')[0]!;
+      rows.set(r, [...(rows.get(r) ?? []), td]);
+    }
+    arrive([...rows.values()], 'cell');
+  }, [sheets.news]);
   useEffect(() => { grid.current?.querySelector<HTMLElement>(`[data-cell="${focus.r}:${focus.c}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [focus]);
   useEffect(() => {
     const up = () => {
@@ -1556,7 +1572,6 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                       data-error={isError(value) || undefined}
                       data-formula={raw(r, c).startsWith('=') || undefined}
                       data-changed={showReview && changed.has(key) ? true : undefined}
-                      data-fresh={sheets.fresh.has(key) || undefined}
                       data-match={matchKeys.has(key) || undefined}
                       data-rule={paint?.rule}
                       data-open={(protect && ownStyle?.open) || undefined}
@@ -1650,7 +1665,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                 tabIndex={0} aria-label={`Chart: ${name}`} onClick={() => setChosenChart(c.at)}
                 onKeyDown={(e) => { if (e.key === 'Escape') { setChosenChart(null); grid.current?.focus(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setChosenChart(c.at); } }}>
                 <figcaption>{name}</figcaption>
-                {drawn ? <Chart label={name} kind={c.kind} categories={drawn.categories} series={drawn.series} height={200} proposed={newCharts.has(chartKey(c))} /> : <p className="note-empty">No numbers in {c.range} to draw.</p>}
+                {drawn ? <Chart label={name} kind={c.kind} categories={drawn.categories} series={drawn.series} height={200} proposed={newCharts.has(chartKey(c))} news={sheets.news} /> : <p className="note-empty">No numbers in {c.range} to draw.</p>}
               </figure>
             );
           })}

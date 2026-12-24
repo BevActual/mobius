@@ -35,7 +35,7 @@ const OWN: Partial<Record<EffectKind, Record<string, string>>> = {
   },
   limiter: { gain: 'Level into the limiter: push it into the ceiling to sound louder.', ceiling: 'The level no peak goes over.', release: 'How fast it lets go after a peak.' },
   saturator: { drive: 'How hard the sound is pushed into the curve: more is warmer, then grittier.', shape: 'Bends the curve from smooth to harder edges.', mix: 'How much of the driven sound you hear.' },
-  autofilter: { cutoff: 'Where the filter cuts.', resonance: 'A peak at the cutoff: higher rings more.', rate: 'How fast the filter sweeps up and down.', depth: 'How far the sweep moves the frequency, in hertz.' },
+  autofilter: { cutoff: 'Where the filter cuts.', resonance: 'A peak at the cutoff: higher rings more.', drive: 'Pushes the warm circuit: thicker and grittier.', rate: 'How fast the filter sweeps up and down.', depth: 'How far the sweep moves the frequency, in hertz.' },
   chorus: {
     delay: 'The delay the copy moves around: short for chorus, longer for doubling.', depth: 'How far the delay moves: more is a deeper wobble.',
     highpass: 'Keeps the lows out of the effect, so they stay clean.',
@@ -62,6 +62,15 @@ const OWN: Partial<Record<EffectKind, Record<string, string>>> = {
   beatrepeat: {
     offset: 'Where in the interval the slice starts, in sixteenths.', chance: 'How likely each interval is to repeat.',
     gate: 'How long the repeats go on, in sixteenths.', volume: 'How loud the repeats are.', decay: 'Each repeat a little quieter than the last.',
+  },
+  pump: { amount: 'How far the track ducks: at 100% it is silent on the beat.', length: 'How long it takes to swell back, as a share of the time between ducks.', rate: 'How often it ducks.' },
+  beatshaper: {
+    amount: 'How far the curves move the sound: at 0% it passes as it came.', smooth: 'Softens the steps in the curves: more glides, less clicks.', resonance: 'How sharply the filter sings where it cuts.',
+    lowFreq: 'Where the lows end.', highFreq: 'Where the highs begin.',
+  },
+  talkbox: {
+    time: 'How long the mouth takes to move.', mouth: 'Where the mouth is between the two vowels, when it moves by hand. Draw it along the song to make words.',
+    tone: 'A smaller head, higher, or a bigger one, lower.', sharp: 'How clearly the vowels stand out.', drive: 'Pushes the sound first, so the mouth has more to shape.',
   },
 };
 

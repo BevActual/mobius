@@ -18,6 +18,7 @@ test.beforeEach(async () => {
   servers = await startMailServers('app-pass', [{ uid: 3, flags: '', raw: `From: Priya Raman <priya@northway.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Parts on Friday\r\nMessage-ID: <s1@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nHi Ana,\r\n\r\nThe parts ship Friday.\r\n\r\nPriya Raman\r\nBuyer, Northway Motors\r\nMobile: +44 7700 900999\r\n` }]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-signature-'));
   fs.mkdirSync(path.dirname(file()), { recursive: true });
+  for (let i = 10; i < 40; i++) fs.writeFileSync(path.join(path.dirname(file()), `ann${i}.vcf`), `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:ann${i}\r\nFN:Ann ${i}\r\nEND:VCARD\r\n`);
   fs.writeFileSync(file(), ['BEGIN:VCARD', 'VERSION:3.0', 'UID:priya', 'FN:Priya Raman', 'EMAIL:priya@northway.example', 'TEL;TYPE=cell:+44 7700 900123', 'X-KEEP:yes', 'END:VCARD', ''].join('\r\n'));
 });
 test.afterEach(async () => {
@@ -55,4 +56,10 @@ test('a number in a signature that is not on the card is added with one press, t
   expect(fs.readFileSync(file(), 'utf8')).not.toContain('900999');
   await news.getByRole('button', { name: 'Not now' }).click();
   await expect(news).toHaveCount(0);
+
+  // Their name opens their card, in sight in a long list.
+  await shell().getByRole('button', { name: 'Priya Raman', exact: true }).click();
+  await expect(shell().locator('.ct-row[aria-current]')).toHaveText(/Priya Raman/);
+  await expect(shell().locator('.ct-row[aria-current]')).toBeInViewport();
+  await expect(shell().locator('.ct-pane')).toContainText('+44 7700 900123');
 });

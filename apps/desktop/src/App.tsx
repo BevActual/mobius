@@ -1,6 +1,7 @@
 import { Boundary, AppBoundary } from './AppBoundary';
 import { MenuBar } from './MenuBar';
 import { MeantRings, PointRing } from './PointRing';
+import { SceneLooks } from './SceneLooks';
 import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -18,7 +19,7 @@ import { TasksGlance } from './Tasks';
 import { CalendarGlance } from './Calendar';
 import { SheetsGlance } from './Sheets';
 import { CodeGlance } from './Code';
-import { StudioSub } from './lazy-apps';
+import { MakingOf, StudioSub } from './lazy-apps';
 import { saveToReader, readerSub } from './Reader';
 import { parseArticle } from './reader-format';
 import { databaseSub } from './Database';
@@ -114,7 +115,7 @@ export function App() {
     place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, nativeMenus, fileMenu, setMenuOpen,
     workingElsewhere, work, workProjects, workListed, workMarks, pageIcons, chooseWork, closeWork, homeTab, setWork,
     closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, spaceNow, closedWork, reopenWork,
-    workInWindow, workToMain, tucked, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher,
+    workInWindow, workToMain, tucked, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
     inTasks, inSkills, extPlace, skills, inStudio, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
@@ -323,7 +324,7 @@ export function App() {
         },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
-          <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
+          <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
@@ -520,9 +521,10 @@ export function App() {
       />
       </Boundary>
       <PointRing conversation={conversation.state.conversation} />
+      <SceneLooks />
       <MeantRings />
       <Boundary name="The launcher" resetKey={launcherOpen} onFailed={() => { closeLauncher(); setToast('The launcher ran into a problem. Try it again.'); }}>
-      <Launcher open={launcherOpen} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
+      <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
         waiting={waiting}
@@ -567,6 +569,7 @@ export function App() {
         onCancel={() => setQuitAsk(0)}
         onConfirm={() => { setQuitAsk(0); void window.mobius.tray?.quit?.().catch(() => undefined); }} />
       <NewSpace open={spaceSheet === 'new'} onClose={() => setSpaceSheet(null)} onCreate={makeSpace} />
+      {spaceSheet === 'making' && spaceInfo && <MakingOf project={spaceInfo} onClose={() => setSpaceSheet(null)} onOpenVideo={(project) => openTarget({ app: 'video', project })} />}
       {spaceSheet === 'settings' && <SpaceSettings space={spaceInfo} projects={projects} onClose={() => setSpaceSheet(null)} onOpenLink={(url) => { setSpaceSheet(null); openTarget({ app: 'browser', url }); }} />}
     </AppFrame>
     </ClaimSources.Provider>

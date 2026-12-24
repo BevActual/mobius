@@ -27,7 +27,7 @@ function context(app: MenuContext['app'], over: Partial<MenuContext['state']> = 
       docs: { newDocument: noop, newFolder: noop, fromTemplate: noop, saveAsTemplate: noop },
       video: { newProject: noop, showFolder: noop },
       recorder: { record: noop, screenshot: noop },
-      studio: { newSong: noop, play: noop },
+      studio: { newSong: noop, firstPage: noop, play: noop },
       photo: { newAlbum: noop, export: noop },
       paint: { newPicture: noop, exportPng: noop },
       design: { newDesign: noop, newFolder: noop },

@@ -970,7 +970,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
                   </button>
                 )}
                 {tidy && <>
-                  <p className="popmenu-heading" aria-hidden="true">This chat</p>
+                  <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This chat</p>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={busy} title={`${modeInfo.hint}. Shift+Tab in the message box changes it.`} onClick={() => { close(); bring('mode'); }}><span>Mode</span><span className="model-effort-value">{modeInfo.name}</span>{ARROW}</button>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={!configured || busy} onClick={() => { close(); bring('model'); }}><span>Model</span><span className="model-effort-value">{modelShown === 'Model' ? '' : modelShown}</span>{ARROW}</button>
                   {canUseComputer() && <button type="button" role="menuitemcheckbox" aria-checked={preferences.value.computerUse} className="popmenu-item popmenu-checkable" title="Mobius can see and use other programs on this computer. Sending, paying or deleting still asks." onClick={() => { close(); void preferences.set({ computerUse: !preferences.value.computerUse }); }}><Check on={preferences.value.computerUse} /><span>Use this computer</span></button>}
@@ -1100,7 +1100,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" /></svg>
           </button>
-          {inRow('speaker', false) && <SpeakerMenu value={preferences.value.speakReplies} onChange={(speakReplies) => void preferences.set({ speakReplies })} {...(onOpenVoice ? { onOpenVoice } : {})} />}
+          {inRow('speaker', preferences.value.speakReplies !== 'auto') && <SpeakerMenu value={preferences.value.speakReplies} onChange={(speakReplies) => void preferences.set({ speakReplies })} {...(onOpenVoice ? { onOpenVoice } : {})} />}
           {busy && onTakeOver && <button type="button" className="btn take-over" title="Mobius pauses at the next safe point and the apps are yours" onClick={() => void onTakeOver()}>Take over</button>}
           {busy && !(onAnswer && draft.trim()) ? (
             <button type="button" className="round stop" aria-label="Stop" title="Stop" onClick={onStop}>

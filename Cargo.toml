@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/mobius-core", "crates/mobius-cored", "crates/mobius-agent", "crates/mobius-runtime", "crates/mobius-host", "crates/mobius-store", "crates/mobius-browser", "crates/mobius-shell", "crates/mobius-workspace", "crates/mobius-mcp", "crates/mobius-claude", "crates/mobius-audio", "crates/mobius-plugin-link", "crates/mobius-occt", "crates/mobius-stress", "crates/mobius-sync", "crates/mobius-server"]
+members = ["crates/mobius-core", "crates/mobius-cored", "crates/mobius-agent", "crates/mobius-runtime", "crates/mobius-host", "crates/mobius-store", "crates/mobius-browser", "crates/mobius-shell", "crates/mobius-workspace", "crates/mobius-mcp", "crates/mobius-claude", "crates/mobius-audio", "crates/mobius-plugin-link", "crates/mobius-occt", "crates/mobius-stress", "crates/mobius-circuit", "crates/mobius-sync", "crates/mobius-server"]
 # Programs in workspaces of their own: see crates/mobius-voice/Cargo.toml and crates/mobius-plugins/Cargo.toml.
 exclude = ["crates/mobius-voice", "crates/mobius-plugins"]
 
@@ -43,12 +43,31 @@ opt-level = 3
 # CAD's stress check adds up millions of numbers: unoptimised it takes minutes.
 [profile.dev.package.mobius-stress]
 opt-level = 3
+# A circuit is worked out while it is watched: unoptimised a fast one falls behind.
+[profile.dev.package.mobius-circuit]
+opt-level = 3
 # Finding a photo's subject takes thirteen seconds unoptimised, and one here.
 [profile.dev.package.tract-core]
 opt-level = 3
 [profile.dev.package.tract-linalg]
 opt-level = 3
 [profile.dev.package.tract-data]
+opt-level = 3
+# A film's frames come as JPEGs, thirty for each second of it.
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+# Things that fall in 3D: a tower takes ten seconds unoptimised, and a twentieth of one here.
+[profile.dev.package.rapier3d-f64]
+opt-level = 3
+[profile.dev.package.parry3d-f64]
+opt-level = 3
+[profile.dev.package.glam]
+opt-level = 3
+[profile.dev.package.glamx]
+opt-level = 3
+[profile.dev.package.simba]
 opt-level = 3
 [profile.dev.package.realfft]
 opt-level = 3

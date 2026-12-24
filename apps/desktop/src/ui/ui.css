@@ -81,8 +81,8 @@
 .ui-toolbar-group[hidden] { display: none !important; }
 
 /* The view switch: segmented, the current view on a light fill (timeless: never ink-inverted). */
-.ui-views { display: inline-flex; align-items: center; gap: 0; padding: calc(var(--sp-1) / 2); border-radius: var(--radius-control); background: var(--soft); }
-.ui-view { height: calc(var(--control-h) - var(--sp-1)); padding: 0 var(--sp-3); border-radius: var(--radius-small); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.ui-views { display: inline-flex; align-items: center; gap: 0; padding: calc(var(--sp-1) / 2); border-radius: var(--radius-pill); background: var(--fill); }
+.ui-view { height: calc(var(--control-h) - var(--sp-1)); padding: 0 var(--sp-3); border-radius: var(--radius-pill); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .ui-view:hover:not([aria-checked="true"]) { color: var(--ink); background: transparent; }
 .ui-view[aria-checked="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
 
@@ -183,13 +183,12 @@
 .ui-tooltip:not([data-below]) { transform: translate(-50%, -100%); }
 .ui-tooltip-keys, .ui-keycaps { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
 .ui-tooltip-combo { display: inline-flex; gap: var(--hairline-w); }
-/* A key cap: a small bordered cap with a heavier bottom edge (menus, tooltips, the New button, the key-hint bar). */
+/* A key: plain grey words, as in a Mac menu. No box is drawn around it, and a plus stands between keys. */
+.ui-tooltip-combo > .ui-keycap + .ui-keycap::before { content: '+'; }
 .ui-keycap {
-  display: inline-grid; place-items: center; min-width: var(--sp-5); height: var(--sp-5); padding: 0 var(--sp-1); box-sizing: border-box;
-  border: var(--hairline-w) solid var(--line); border-bottom-width: calc(var(--hairline-w) * 2); border-radius: var(--radius-small);
-  background: var(--paper, var(--bg)); color: var(--muted); font: var(--fw-medium) var(--fs-xs)/1 var(--font); font-variant-numeric: tabular-nums;
+  color: var(--muted); font: var(--fw-medium) var(--fs-xs)/1 var(--font); font-variant-numeric: tabular-nums;
 }
-.ui-tooltip .ui-keycap { border-color: color-mix(in srgb, var(--on-ink) 35%, transparent); background: transparent; color: color-mix(in srgb, var(--on-ink) 85%, transparent); }
+.ui-tooltip .ui-keycap { color: color-mix(in srgb, var(--on-ink) 85%, transparent); }
 
 /* The key-hint bar (KeyHintBar.tsx): floats at the bottom of a list with its most useful keys. */
 .ui-key-hints {

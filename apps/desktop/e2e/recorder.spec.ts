@@ -196,11 +196,13 @@ test('only a part of the screen, a voice, and everything in the library by day',
   await shell().getByRole('complementary', { name: 'Recorder' }).getByRole('button', { name: /^Everything/ }).click();
   await expect(view().getByRole('region', { name: 'Today' }).getByRole('listitem')).toHaveCount(2);
   await shot('23-library.png');
-  // Moved to the Trash from its menu.
+  // Moved to the Trash from its menu, also while the folder of the saved film is open, as Explorer has it after saving.
+  const open = fs.watch(path.join(userData, 'workspace', 'recordings', kept().find((n) => n.startsWith('Voice'))!, 'Exports')).on('error', () => undefined);
   await view().getByRole('listitem').first().getByRole('button').click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();
   await expect(view().locator('.rec-toast')).toHaveText(/is in the Trash/, { timeout: 10_000 });
   await expect.poll(() => kept().map((n) => [n, fs.readdirSync(path.join(userData, 'workspace', 'recordings', n))])).toHaveLength(1);
+  open.close();
 });
 
 test('the real screen of a Windows computer is recorded, and only when it is asked for', async () => {

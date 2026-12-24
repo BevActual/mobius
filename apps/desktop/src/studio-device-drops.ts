@@ -1,4 +1,4 @@
-import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, barBeats, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
+import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, type EffectKind, barBeats, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
 import { LIBRARY, savedDevices, type LibraryItem } from './studio-library';
 import { newInstrumentDevice, type Device } from './device-format';
 import { MAX_MIDI_EFFECTS, MIDI_EFFECT_NAMES, newMidiEffect } from './midi-effects';
@@ -39,19 +39,27 @@ function newTrack(song: Song, name: string, over: Partial<Track> = {}): Track {
   return t;
 }
 
-/** Puts an instrument or sound from the Browser on a track, in place of what it played (its notes stay). */
-function putInstrument(t: Track, it: LibraryItem) {
+/** How the ids of effects that came with a sound start, so they go when another takes its place. */
+const WITH_SOUND = 'sound-';
+/** An effect of `kind` as a sound or template sets it, under `id`. */
+export const setEffect = (kind: EffectKind, set: Record<string, unknown>, id: string): Effect => ({ ...newEffect(kind, id), ...set } as Effect);
+
+/** Puts an instrument or sound from the Browser on a track, in place of what it played (its notes stay). A sound's own effects come first in the track's, in place of the last sound's. */
+export function putInstrument(t: Track, it: LibraryItem) {
   const instrument = it.instrument!;
   t.instrument = instrument;
   if (it.sound) t.sound = { ...it.sound }; else delete t.sound;
   // An instrument device plays its own parts: the one saved, or a new one.
-  if (instrument === 'device') t.device = it.device ? structuredClone(it.device) : newInstrumentDevice(); else delete t.device;
-  delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm;
+  if (instrument === 'device') t.device = it.device ? structuredClone(it.device) : t.device ?? newInstrumentDevice(); else delete t.device;
+  delete t.string; delete t.mallet; delete t.breath; delete t.electric; delete t.wavetable; delete t.fm; delete t.analog;
   if (it.recorded) t.recorded = { ...it.recorded }; else delete t.recorded;
   if (it.kit) t.kit = { ...it.kit }; else if (instrument === 'drums') t.kit = t.kit ?? { ...KIT_DEFAULTS }; else delete t.kit;
-  if (instrument !== 'drums') delete t.pads;
+  if (it.pads) t.pads = structuredClone(it.pads); else if (instrument !== 'drums') delete t.pads;
   delete t.stack;
   delete t.instrumentOn;
+  const others = (t.fx ?? []).filter((e) => !e.id.startsWith(WITH_SOUND));
+  const own = (it.fx ?? []).map((e, i) => setEffect(e.kind, e.set, `${WITH_SOUND}${i + 1}`));
+  if (own.length || others.length !== (t.fx?.length ?? 0)) t.fx = [...own, ...others];
 }
 
 /**

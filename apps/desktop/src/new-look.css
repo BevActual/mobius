@@ -256,6 +256,16 @@
 @supports not (backdrop-filter: blur(1px)) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-dark: #3f424b; } }
 @media print { .one-bar { display: none; } }
 
+/* Activity and Changes lie over the whole page, so they begin under the bar themselves; Activity's rows float, with no
+   lines between them, as in every other list. */
+.app[data-one] .stage .act-page > :is(.act-scroll, .act-detail) { padding-top: var(--bar-h); }
+.app[data-one] .stage .review-page { padding-top: calc(var(--bar-h) + var(--sp-3)); }
+.app[data-one] .act-scroll { padding-inline: var(--sp-2); }
+.app[data-one] :is(.act-row, .act-label, .act-embed .clist-group, .act-embed .clist-item) { border-bottom: 0; }
+.app[data-one] :is(.act-row, .act-embed .clist-item) { border-radius: 10px; }
+.app[data-one] .act-label { position: static; padding-inline: var(--sp-2); }
+.app[data-one] .act-embed .clist-group { padding-inline: var(--sp-2); }
+
 /* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and
    Forward in the bar, and what the app underneath had in the bar or beside its work waits until Settings closes. */
 .app[data-one][data-settings] { --one-tint: #6b7280; }

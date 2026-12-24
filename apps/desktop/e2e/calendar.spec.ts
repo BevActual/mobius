@@ -177,6 +177,26 @@ test('a task due at a time sits at its hour in Day view, and a task due only on 
   await expect.poll(() => fs.readFileSync(path.join(tasks, 'Work.md'), 'utf8')).not.toContain(`Call the yard (due ${today()} 15:30)`);
 });
 
+test('the quick event is a small pop-up under its button, and Details… carries what was said into the whole form', async () => {
+  await start();
+  const add = shell().getByRole('button', { name: 'Add an event', exact: true });
+  await add.click();
+  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  await expect(quick).toBeFocused();
+  const [button, box] = [await add.boundingBox(), await shell().locator('.cal-quick-at').boundingBox()];
+  expect(Math.abs(box!.x - button!.x)).toBeLessThan(12);
+  expect(box!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
+  await quick.fill('Site walk tomorrow 10am for 30m');
+  await tools().getByRole('button', { name: 'Details…' }).click();
+  await expect(quick).toHaveCount(0);
+  const editor = shell().getByRole('dialog', { name: 'New event' });
+  await expect(editor.getByRole('textbox', { name: 'Title' })).toHaveValue('Site walk tomorrow 10am for 30m');
+  await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
+  const tomorrow = day(new Date(Date.now() + 86_400_000));
+  await expect.poll(() => { try { return fs.readFileSync(file('Calendar'), 'utf8'); } catch { return ''; } }).toContain(`DTSTART:${ics(tomorrow)}T100000`);
+  expect(fs.readFileSync(file('Calendar'), 'utf8')).toContain('SUMMARY:Site walk\r\n');
+});
+
 test('an event typed in words is set to repeat, then dragged an hour later, and every time it happens moves', async () => {
   await start();
   await tools().getByRole('radio', { name: 'Day' }).click();

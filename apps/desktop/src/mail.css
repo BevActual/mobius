@@ -60,6 +60,8 @@
 .mail-reader-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mail-subject { margin: 0; font-size: var(--fs-2xl); line-height: var(--lh-tight); font-weight: var(--fw-semibold); letter-spacing: -0.015em; color: var(--ink); }
 .mail-reader-who b { color: var(--ink); font-weight: var(--fw-semibold); }
+.mail-from-name { padding: 0; border: 0; background: none; font: inherit; text-align: left; border-radius: var(--radius-control); }
+.mail-from-name:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .mail-to { color: var(--muted); }
 /* An email with colors or pictures of its own is drawn on white, as its sender designed it, in every theme, with room
    around its words where the white shows as a sheet. Plain words are on the page itself, in its ink (the frame's
@@ -131,13 +133,10 @@
 .mail-compose-title { margin-bottom: var(--sp-2); }
 .mail-field { display: flex; align-items: center; gap: var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
 .mail-field span { width: 60px; color: var(--muted); font-size: var(--fs-sm); }
-.mail-field { border-radius: var(--radius-control); }
 .mail-field input { flex: 1; height: var(--row-list); border: 0; background: transparent; font: inherit; color: inherit; outline: none; box-shadow: none; appearance: none; }
 .mail-field input:focus, .mail-field input:focus-visible { outline: none; box-shadow: none; background: transparent; }
-/* The body is borderless like the fields above it, and takes the same ring only while it has focus. */
-.mail-compose .mail-body:focus, .mail-compose .mail-body:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: none; background: transparent; }
-/* Every field focuses the same way: the shared ring on its underline row. */
-.mail-field:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Writing has no boxes: the line under the field in use darkens (data-bare), and in the body the caret says enough. */
+.mail-compose .mail-body:focus, .mail-compose .mail-body:focus-visible { outline: none; box-shadow: none; background: transparent; }
 .mail-body-wrap { flex: 1; display: flex; flex-direction: column; }
 .mail-compose .mail-body { flex: 1; min-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--sp-2) var(--sp-1); border: 0; box-shadow: none; border-radius: var(--radius-control); resize: none; font: inherit; font-size: var(--fs-reading); line-height: 1.6; background: transparent; color: inherit; outline: none; }
 .mail-later { position: relative; display: inline-flex; }
@@ -203,7 +202,7 @@
 .mail-folder-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 
 /* The compose bar: at the foot of the pane, staying there as the body scrolls. */
-.mail-compose-bar { position: sticky; bottom: calc(-1 * var(--sp-8)); display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; padding: var(--sp-3) 0 var(--sp-4); border-top: var(--hairline-w) solid var(--line); background: var(--paper); }
+.mail-compose-bar { position: sticky; bottom: calc(-1 * var(--sp-8)); display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; padding: var(--sp-3) 0 var(--sp-4); border-top: var(--hairline-w) solid var(--line); background: var(--page); }
 .mail-compose-ask { font-size: var(--fs-sm); color: var(--ink); }
 /* The reading pane stacks its message and its keys: the key bar sits at the pane's foot. */
 .mail-reading-pane { display: flex; flex-direction: column; }
@@ -213,10 +212,10 @@
 .mail-suggested .doc-change-bar .review-btn { padding: 0 8px; }
 
 /* Remind if no reply, in the compose bar: pressed once a day is picked, saying which. */
-.mail-remind[aria-pressed="true"] { border-color: var(--ink); }
 /* The Later clock in the leading slot, as the list's icons sit: icon at 10px, text at 34px. */
 .mail-compose-bar { flex-wrap: wrap; }
 .mail-compose-bar .btn { white-space: nowrap; }
+.mail-compose-bar .mail-remind[aria-pressed="true"] { background: var(--sel); }
 
 /* ---- The panel look (docs/design/panel-look.md, review design/reviews/panel-look/mail.md) ---------------------------- */
 /* The list and the message are two panels on the frame, beside Mailboxes, 8px apart. */

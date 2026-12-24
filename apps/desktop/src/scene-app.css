@@ -19,6 +19,9 @@
 .scene-row-name svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .scene-objects svg, .scene-corner svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .scene-row[data-chosen] .scene-row-name svg { color: #e06a10; }
+.scene-group-row .scene-eye { opacity: 1; }
+.scene-group-row .scene-row-name { padding-left: 2px; }
+.scene-row[data-grouped] .scene-row-name { padding-left: 30px; }
 .scene-badge { margin-left: auto; font-size: var(--fs-floor); }
 .scene-eye { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); opacity: 0; }
 .scene-row:hover .scene-eye, .scene-eye[aria-pressed="true"], .scene-eye:focus-visible { opacity: 1; }
@@ -70,6 +73,10 @@
 .scene-mod-actions { display: flex; gap: 2px; }
 .scene-mod .scene-eye { opacity: 1; }
 .scene-mod > .ui-button { justify-self: start; }
+.scene-parts { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.scene-parts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scene-parts span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-problem-line { margin: 0; color: var(--danger, #d93025); line-height: 1.45; }
 .scene-axes { display: flex; gap: 4px; }
 .scene-axis { flex: 1; height: 26px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--muted); font: inherit; font-weight: 600; }
 .scene-axis[aria-pressed="true"] { border-color: transparent; background: color-mix(in srgb, #f07a20 22%, var(--bg)); color: var(--ink); }
@@ -145,3 +152,59 @@ input.scene-name:hover { background: var(--soft); }
 .app[data-one] .scene-modal { color: color-mix(in srgb, #f07a20 70%, var(--ink)); }
 :root .app[data-one] .ui-dock[data-dock="left"] .scene-objects .side-search { width: 100%; margin: 0; }
 .app[data-one] .scene-objects .scene-row[data-chosen] .scene-row-name:hover { background: none; }
+
+/* A character's bones over the view, each joint a handle to drag. */
+.scene-bones { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 2; }
+.scene-bone { fill: rgb(255 255 255 / 0.42); stroke: #fff; stroke-width: 1.2; stroke-linejoin: round; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.55)); }
+.scene-bone[data-lit] { fill: rgb(240 150 40 / 0.85); stroke: #ffb347; }
+.scene-joint { pointer-events: all; cursor: grab; }
+.scene-joint[data-held] { cursor: grabbing; }
+.scene-bones .scene-joint-reach { fill: transparent; stroke: none; }
+.scene-joint-dot, .scene-place-dot { fill: #fff; stroke: rgb(0 0 0 / 0.55); stroke-width: 1; }
+.scene-joint:hover .scene-joint-dot, .scene-joint[data-held] .scene-joint-dot { fill: #ffa733; stroke: #fff; }
+.scene-place-dot { fill: #ffa733; stroke: #fff; stroke-width: 1.5; }
+.scene-path { fill: none; stroke: #ffa733; stroke-width: 2; stroke-dasharray: 5 5; }
+.scene-bones[data-quiet] .scene-joint { pointer-events: none; }
+.scene-bones[data-quiet] { opacity: 0.55; }
+.scene-bone-hint { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; }
+
+/* The ready moves, each with a little figure doing it. */
+.scene-moves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.scene-moves button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px 7px; border: 1.5px solid transparent; border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.scene-moves button:hover { background: var(--pick); }
+.scene-moves button[aria-pressed="true"] { border-color: var(--ink); background: var(--pick); }
+.scene-moves svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A character's moves under the frames. */
+.scene-timeline > .scene-tl-track[data-clips] { height: 52px; flex-direction: column; justify-content: space-between; align-items: stretch; }
+.scene-tl-track[data-clips] > input { height: 20px; }
+.scene-clips { position: relative; height: 26px; border-radius: 8px; background: var(--soft); overflow: hidden; }
+.scene-clip { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; min-width: 6px; padding: 0 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 38%, var(--page, var(--bg))); color: #fff; font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; cursor: grab; touch-action: none; }
+.scene-clip[aria-pressed="true"] { background: #ec9f35; color: #22160a; }
+.scene-clip > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.scene-clip > i { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
+.scene-clips .scene-tl-key { top: 9px; z-index: 1; }
+.scene-tl-now { position: absolute; bottom: 0; height: 28px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); pointer-events: none; }
+
+/* Things that fall: what a shape does when the scene plays, what it is made of, and the ways they go. */
+.scene-choices { display: grid; gap: 6px; }
+.scene-choices button { display: grid; gap: 2px; padding: 9px 12px; border: 1.5px solid transparent; border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.scene-choices button:hover:not(:disabled) { background: var(--pick); }
+.scene-choices button[aria-checked="true"] { border-color: var(--ink); background: var(--pick); }
+.scene-choices button:disabled { opacity: 0.55; cursor: default; }
+.scene-choices small { font-size: var(--fs-sm); }
+.scene-made { display: grid; grid-template-columns: repeat(4, 1fr); }
+.scene-made button { display: grid; justify-items: center; gap: 6px; padding: 4px 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.scene-made i { width: 38px; height: 38px; border-radius: 50%; }
+.scene-made button[aria-pressed="true"] i { outline: 2px solid var(--ink); outline-offset: 2px; }
+.scene-made [data-made="steel"] i { background: linear-gradient(165deg, #f4f6f8 12%, #aab0b7 40%, #596068 62%, #c9ced4 88%); }
+.scene-made [data-made="wood"] i { background: radial-gradient(circle at 34% 28%, #e0ab78, #b0743f 50%, #7f4f27); }
+.scene-made [data-made="rubber"] i { background: radial-gradient(circle at 34% 28%, #ef7a6b, #cf3b32 50%, #96241d); }
+.scene-made [data-made="stone"] i { background: radial-gradient(circle at 34% 28%, #c9c6bd, #97948b 50%, #67645d); }
+.scene-fall-paths { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 2; }
+.scene-fall-paths polyline { fill: none; stroke: rgb(255 255 255 / 0.85); stroke-width: 1.8; stroke-dasharray: 1 6; stroke-linecap: round; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.6)); }
+.scene-fall-paths polyline[data-on] { stroke: #ffa733; stroke-width: 2.4; }
+.scene-fall-paths rect { fill: transparent; stroke: none; pointer-events: all; cursor: crosshair; }
+.scene-push { stroke: #ffa733; stroke-width: 3; stroke-linecap: round; }
+.scene-push-end { fill: #ffa733; stroke: #fff; stroke-width: 1.5; }
+.scene-fall-paths text { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; }

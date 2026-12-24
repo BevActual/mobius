@@ -121,9 +121,12 @@ export function StudioMake({ songPath, songTime, made, targetName, onMade, onUse
   const blocked = ask.kind === 'clip' ? (!clipAt ? arrange?.clipProblem ?? 'Open an audio clip in Arrange to make it again or longer.' : null)
     : ask.kind === 'part' && !arrange ? 'Parts go in the arrangement.' : null;
   useEffect(() => {
-    if (!setup) return;
-    void window.mobius?.preferences?.get().then((p) => setAddress(loop ? p.loopUrl : p.soundUrl), () => {});
-  }, [setup, loop]);
+    // Read before the box for it shows, and never over what is typed in it.
+    let gone = false;
+    setAddress('');
+    void window.mobius?.preferences?.get().then((p) => { if (!gone) setAddress((typed) => typed || (loop ? p.loopUrl : p.soundUrl)); }, () => {});
+    return () => { gone = true; };
+  }, [loop]);
   const music = typeof window === 'undefined' ? undefined : window.mobius?.music;
 
   const make = async () => {

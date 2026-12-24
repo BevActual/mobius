@@ -4,11 +4,15 @@
  * (KHR_lights_punctual, in Blender's units: 683 lumens a watt) and cameras. In: a `.glb` or a `.gltf` with its data
  * inside; each mesh becomes a Scene mesh object, its node's place baked into its corners, with lights and cameras.
  * Animated nodes come in with keys instead (their place, turn and scale at each frame, straight between keys).
+ * Things under one node come in as a group, and a group goes out as one.
+ * A character goes out as a skeleton with its shapes on it and every frame of its moves; a skinned model comes in as it
+ * stands, with bones here where its own are.
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
+import { BONE_NAMES, BONE_ON, characterAt, jointsNamed, rigOf, type Character } from './scene-character';
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
-import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshGroup, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { turnMatrix, turnOf } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
 
@@ -85,6 +89,14 @@ function addData(w: Writer, data: Float32Array | Uint32Array, type: 'VEC3' | 'VE
   return w.accessors.length - 1;
 }
 
+/** Which bones hold each corner, four to a corner. */
+function addJoints(w: Writer, bones: readonly number[]): number {
+  const view = addBytes(w, Uint8Array.from(bones));
+  Object.assign(w.bufferViews[view] as object, { target: 34962 });
+  w.accessors.push({ bufferView: view, componentType: 5121, count: bones.length / 4, type: 'VEC4' });
+  return w.accessors.length - 1;
+}
+
 /** A picture's bytes as a file has them, and its type (image/png or image/jpeg). */
 export interface PictureBytes { bytes: Uint8Array; mime: string }
 function addBytes(w: Writer, bytes: Uint8Array): number {
@@ -106,12 +118,25 @@ const rotationOf = (o: Pick<SceneObject, 'kind' | 'turn'>): Quat => {
  * One glTF animation for the animated objects: their place, turn and scale sampled at every frame of the scene's run,
  * played back in straight lines between them (so Blender's eases come through as they look here).
  */
-function animationOf(w: Writer, anim: Animation, animated: readonly { o: SceneObject; node: number }[]): unknown {
+function animationOf(w: Writer, doc: SceneDoc, animated: readonly { o: SceneObject; node: number }[], people: readonly { c: Character; first: number }[]): unknown {
+  const anim = doc.animation ?? DEFAULT_ANIMATION;
   const frames: number[] = [];
   const step = Math.max(1, Math.ceil((anim.end - anim.start + 1) / MAX_SAMPLES));
   for (let f = anim.start; f <= anim.end; f += step) frames.push(f);
   const times = addData(w, Float32Array.from(frames, (f) => (f - anim.start) / anim.fps), 'SCALAR', null, true);
   const samplers: unknown[] = [], channels: unknown[] = [];
+  const add = (node: number, path: string, data: number[], type: 'VEC3' | 'VEC4') => {
+    samplers.push({ input: times, output: addData(w, new Float32Array(data), type, null), interpolation: 'LINEAR' });
+    channels.push({ sampler: samplers.length - 1, target: { node, path } });
+  };
+  for (const { c, first } of people) {
+    const all = frames.map((f) => bonesInGl(doc, c, f));
+    BONE_ON.forEach((on, b) => {
+      if (on < 0) add(first + b, 'translation', all.flatMap((k) => k[b]!.t), 'VEC3');
+      let last: Quat | null = null;
+      add(first + b, 'rotation', all.flatMap((k) => { let q = k[b]!.r; if (last && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] + q[3] * last[3] < 0) q = q.map((v) => -v) as Quat; last = q; return q; }), 'VEC4');
+    });
+  }
   for (const { o, node } of animated) {
     const t: number[] = [], r: number[] = [], s: number[] = [];
     let last: Quat | null = null;
@@ -125,18 +150,26 @@ function animationOf(w: Writer, anim: Animation, animated: readonly { o: SceneOb
       r.push(...q);
       s.push(p.scale[0], p.scale[2], p.scale[1]);
     }
-    const add = (path: string, data: number[], type: 'VEC3' | 'VEC4') => {
-      samplers.push({ input: times, output: addData(w, new Float32Array(data), type, null), interpolation: 'LINEAR' });
-      channels.push({ sampler: samplers.length - 1, target: { node, path } });
-    };
-    add('translation', t, 'VEC3');
-    add('rotation', r, 'VEC4');
-    if (o.kind !== 'light' && o.kind !== 'camera') add('scale', s, 'VEC3');
+    add(node, 'translation', t, 'VEC3');
+    add(node, 'rotation', r, 'VEC4');
+    if (o.kind !== 'light' && o.kind !== 'camera') add(node, 'scale', s, 'VEC3');
   }
   return { name: 'Animation', samplers, channels };
 }
 
-/** The scene as one binary glTF file. Hidden objects are left out. */
+/** A character's bones at a frame, each as it stands from the one it hangs from; null for one that stands as it was built. */
+function bonesInGl(doc: SceneDoc, c: Character, frame: number | null): { t: Vec3; r: Quat }[] {
+  const still = frame === null || !(c.moves.length || c.poses.length || c.watch);
+  const bones = characterAt(doc, c, frame ?? 0, doc.animation ?? DEFAULT_ANIMATION).bones.map((b) => (still ? { p: b.from, turn: [1, 0, 0, 0, 1, 0, 0, 0, 1] } : { p: b.p, turn: b.turn as M3 }));
+  return bones.map((b, i) => {
+    const on = bones[BONE_ON[i]!], back: M3 | null = on ? [0, 3, 6, 1, 4, 7, 2, 5, 8].map((k) => on.turn[k]!) : null;
+    const d: Vec3 = on ? [b.p[0] - on.p[0], b.p[1] - on.p[1], b.p[2] - on.p[2]] : b.p, turn = back ? mul(back, b.turn) : b.turn;
+    const t: Vec3 = back ? [0, 1, 2].map((r) => back[r * 3]! * d[0] + back[r * 3 + 1]! * d[1] + back[r * 3 + 2]! * d[2]) as Vec3 : d;
+    return { t: toGl(t), r: m3ToQuat(mul(mul(C, turn), CT)) };
+  });
+}
+
+/** The scene as one binary glTF file. Characters stand in it as they were built. Hidden objects are left out. */
 export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene', pictures: (ref: string) => PictureBytes | null = () => null): Uint8Array {
   const w: Writer = { bin: [], offset: 0, bufferViews: [], accessors: [] };
   // Pictures on materials go inside the file, each once.
@@ -157,8 +190,27 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   const meshes: unknown[] = [], materials: unknown[] = [], nodes: unknown[] = [], cameras: unknown[] = [], lights: unknown[] = [];
   const meshOf = new Map<Geometry, number>(), materialOf = new Map<string, number>();
   const animated: { o: SceneObject; node: number }[] = [];
-  for (const o of doc.objects) {
+  /** Each group as a node of its own round its objects' nodes, as every 3D app has it. */
+  const groups = new Map<string, number[]>(), top: number[] = [];
+  // Each character's bones first, as nodes hanging from one another, and the skin its bent shapes share.
+  const people: { c: Character; first: number; skin: number; from: Vec3[] }[] = [], skins: unknown[] = [];
+  for (const c of doc.characters ?? []) {
+    const first = nodes.length, still = bonesInGl(doc, c, null), from = characterAt(doc, c, 0, doc.animation ?? DEFAULT_ANIMATION).bones.map((b) => b.from);
+    still.forEach((b, i) => nodes.push({ name: BONE_NAMES[i], translation: b.t, rotation: b.r, ...(BONE_ON.includes(i) ? { children: BONE_ON.flatMap((on, k) => (on === i ? [first + k] : [])) } : {}) }));
+    const undo = addData(w, new Float32Array(from.flatMap((p) => { const [x, y, z] = toGl(p); return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1]; })), 'VEC4', null);
+    Object.assign(w.accessors[undo] as object, { count: from.length, type: 'MAT4' });
+    skins.push({ name: c.name, joints: from.map((_, i) => first + i), inverseBindMatrices: undo });
+    people.push({ c, first, skin: skins.length - 1, from });
+    groups.set(c.name, BONE_ON.flatMap((on, i) => (on < 0 ? [first + i] : [])));
+  }
+  for (let o of doc.objects) {
     if (o.hidden) continue;
+    const person = o.group ? people.find((p) => p.c.name === o.group) : undefined, rig = person ? rigOf(person.c.joints, o) : null;
+    if (person && rig && 'bone' in rig) {
+      const f = person.from[rig.bone]!;
+      o = { ...o, at: [o.at[0] - f[0], o.at[1] - f[1], o.at[2] - f[2]] };
+      delete o.keys;
+    } else if (rig && 'built' in rig) { o = rig.built; delete o.keys; }
     if (o.keys?.length) animated.push({ o, node: nodes.length });
     const [sx, sy, sz] = o.scale;
     const r = mul(mul(C, turnMatrix(o.turn)), CT);
@@ -200,24 +252,37 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, Uint32Array.from(g.indices), 'SCALAR', 34963);
         const attributes: Record<string, number> = { POSITION: pos, NORMAL: nor };
         if (texture !== null) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
+        if (rig && 'holds' in rig) {
+          const js: number[] = [], ws: number[] = [];
+          for (let i = 0; i < g.positions.length; i += 3) { const h = rig.holds(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!); js.push(...h.bones); ws.push(...h.holds); }
+          attributes.JOINTS_0 = addJoints(w, js);
+          attributes.WEIGHTS_0 = addData(w, new Float32Array(ws), 'VEC4', 34962);
+        }
         meshes.push({ name: KIND_NAMES[o.kind], primitives: [{ attributes, indices: idx, material }] });
         mesh = meshes.length - 1;
         meshOf.set(g, mesh);
       }
       node.mesh = mesh;
+      if (person && rig && 'holds' in rig) node.skin = person.skin;
       node.rotation = m3ToQuat(r);
       node.scale = [sx, sz, sy];
     }
     nodes.push(node);
+    if (person && rig && 'bone' in rig) { const bone = nodes[person.first + rig.bone] as { children?: number[] }; bone.children = [...(bone.children ?? []), nodes.length - 1]; continue; }
+    const beside = o.group ? groups.get(o.group) : top;
+    if (beside) beside.push(nodes.length - 1); else groups.set(o.group!, [nodes.length - 1]);
   }
-  const animations = animated.length ? [animationOf(w, doc.animation ?? DEFAULT_ANIMATION, animated)] : [];
+  for (const [group, children] of groups) { nodes.push({ name: group, children }); top.push(nodes.length - 1); }
+  const moving = people.filter(({ c }) => c.moves.length || c.poses.length || c.watch);
+  const animations = animated.length || moving.length ? [animationOf(w, doc, animated, moving)] : [];
   const used = lights.length ? ['KHR_lights_punctual'] : [];
   used.push(...new Set(materials.flatMap((m) => Object.keys((m as { extensions?: object }).extensions ?? {}))));
   const json = {
     asset: { version: '2.0', generator: 'Mobius 3D' },
     ...(used.length ? { extensionsUsed: used } : {}),
-    scene: 0, scenes: [{ name, nodes: nodes.map((_, i) => i) }], nodes,
+    scene: 0, scenes: [{ name, nodes: top }], nodes,
     ...(meshes.length ? { meshes, materials } : {}),
+    ...(skins.length ? { skins } : {}),
     ...(images.length ? { images, textures, samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }] } : {}),
     ...(animations.length ? { animations } : {}),
     ...(w.offset ? { accessors: w.accessors, bufferViews: w.bufferViews, buffers: [{ byteLength: w.offset }] } : {}),
@@ -246,7 +311,8 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
 
 interface GltfJson {
   scene?: number; scenes?: { nodes?: number[] }[];
-  nodes?: { name?: string; children?: number[]; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; mesh?: number; camera?: number; extensions?: { KHR_lights_punctual?: { light?: number } } }[];
+  nodes?: { name?: string; children?: number[]; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; mesh?: number; skin?: number; camera?: number; extensions?: { KHR_lights_punctual?: { light?: number } } }[];
+  skins?: { joints?: number[]; inverseBindMatrices?: number }[];
   meshes?: { name?: string; primitives?: { attributes?: Record<string, number>; indices?: number; material?: number; mode?: number }[] }[];
   materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }[];
@@ -404,7 +470,7 @@ function nearTurn(t: Vec3, before: Vec3 | null): Vec3 {
 export interface GltfPicture extends PictureBytes { name: string }
 export const GLTF_PICTURE = 'gltf-picture:';
 
-export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[]; animation: Animation | null } {
+export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[]; animation: Animation | null; characters: Character[] } {
   const { json, buffers } = readGltfFile(bytes);
   const pictures: GltfPicture[] = [];
   const pictureOf = new Map<number, number | null>();
@@ -485,6 +551,28 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
     lastFrame = Math.max(lastFrame, frames + 1);
     return thinKeys(keys);
   };
+  // Where every node stands, for the bones of skinned models.
+  const stands = new Map<number, M4>();
+  const stand = (index: number, parent: M4, depth: number) => { const n = json.nodes?.[index]; if (!n || depth > 200 || stands.has(index)) return; const m = mul4(parent, trs(n)); stands.set(index, m); for (const c of n.children ?? []) stand(c, m, depth + 1); };
+  const under = new Set((json.nodes ?? []).flatMap((n) => n.children ?? []));
+  (json.nodes ?? []).forEach((_, i) => { if (!under.has(i)) stand(i, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], 0); });
+  /** The bones that made objects hang on, by the object's id. */
+  const skinned = new Map<string, number>(), characters: Character[] = [];
+  /** A skinned mesh's corners where its bones hold them as the file stands; null when it cannot be read. */
+  const onBones = (skin: number, attributes: Record<string, number>, raw: number[]): number[] | null => {
+    const s = json.skins?.[skin];
+    if (!s?.joints?.length || attributes.JOINTS_0 === undefined || attributes.WEIGHTS_0 === undefined) return null;
+    const undo = s.inverseBindMatrices !== undefined ? readAccessor(json, buffers, s.inverseBindMatrices, 16) : null;
+    const now = s.joints.map((j, i) => { const m = stands.get(j) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; return undo ? mul4(m, undo.slice(i * 16, i * 16 + 16)) : m; });
+    const js = readAccessor(json, buffers, attributes.JOINTS_0, 4), ws = readAccessor(json, buffers, attributes.WEIGHTS_0, 4), out = new Array<number>(raw.length);
+    for (let i = 0; i < raw.length / 3; i++) {
+      const p: Vec3 = [raw[i * 3]!, raw[i * 3 + 1]!, raw[i * 3 + 2]!], q: Vec3 = [0, 0, 0];
+      let sum = 0;
+      for (let k = 0; k < 4; k++) { const v = ws[i * 4 + k]!, m = now[js[i * 4 + k]!]; if (!v || !m) continue; const r = point(m, p); for (let x = 0; x < 3; x++) q[x]! += r[x]! * v; sum += v; }
+      for (let x = 0; x < 3; x++) out[i * 3 + x] = sum ? q[x]! / sum : p[x]!;
+    }
+    return out;
+  };
   const visit = (index: number, parent: M4, depth: number) => {
     const n = json.nodes?.[index];
     if (!n || depth > 64) return;
@@ -498,13 +586,14 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
       (mesh?.primitives ?? []).forEach((p, k) => {
         const label = `${n.name || mesh?.name || 'Mesh'}${(mesh?.primitives?.length ?? 0) > 1 ? ` ${k + 1}` : ''}`;
         if ((p.mode ?? 4) !== 4 || p.attributes?.POSITION === undefined) { skipped.push(`${label} (not triangles)`); return; }
-        const raw = readAccessor(json, buffers, p.attributes.POSITION, 3);
+        // A skinned mesh stands where its bones have it, whatever node it is under.
+        const flat = readAccessor(json, buffers, p.attributes.POSITION, 3), bent = n.skin !== undefined ? onBones(n.skin, p.attributes, flat) : null, raw = bent ?? flat;
         if (raw.length / 3 > MAX_MESH_CORNERS) { skipped.push(`${label} (more than ${MAX_MESH_CORNERS.toLocaleString()} corners)`); return; }
         const indices = p.indices !== undefined ? readAccessor(json, buffers, p.indices, 1) : Array.from({ length: raw.length / 3 }, (_, i) => i);
         const positions: number[] = [];
         const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
         for (let i = 0; i < raw.length; i += 3) {
-          const q = fromGl(point(corners, [raw[i]!, raw[i + 1]!, raw[i + 2]!]));
+          const q = fromGl(bent ? [raw[i]!, raw[i + 1]!, raw[i + 2]!] : point(corners, [raw[i]!, raw[i + 1]!, raw[i + 2]!]));
           positions.push(...q);
           for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, q[k]!); max[k] = Math.max(max[k]!, q[k]!); }
         }
@@ -512,7 +601,7 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
         for (let i = 0; i < positions.length; i++) positions[i] = round4(positions[i]! - mid[i % 3]!);
         // A mirroring node turns the triangles inside out: put them back the right way round.
         const det = corners[0]! * (corners[5]! * corners[10]! - corners[9]! * corners[6]!) - corners[4]! * (corners[1]! * corners[10]! - corners[9]! * corners[2]!) + corners[8]! * (corners[1]! * corners[6]! - corners[5]! * corners[2]!);
-        if (det < 0) for (let t = 0; t + 2 < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
+        if (!bent && det < 0) for (let t = 0; t + 2 < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
         const gm = p.material !== undefined ? json.materials?.[p.material] : undefined;
         const pbr = gm?.pbrMetallicRoughness;
         const material: Material = {
@@ -536,6 +625,7 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
         }
         const pose = meshKeys?.[0];
         add({ kind: 'mesh', at: pose?.at ?? mid, turn: pose?.turn ?? [0, 0, 0], scale: pose?.scale ?? [1, 1, 1], ...(meshKeys && meshKeys.length > 1 ? { keys: meshKeys } : {}), material, smooth: true, mesh: { positions, indices: indices.map((i) => Math.min(Math.max(0, i), raw.length / 3 - 1)), ...(uvs ? { uvs } : {}) } }, label);
+        if (bent) skinned.set(made.at(-1)!.id, n.skin!);
       });
     }
     const lightIndex = n.extensions?.KHR_lights_punctual?.light;
@@ -559,7 +649,23 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
   };
   const roots = json.scenes?.[json.scene ?? 0]?.nodes ?? (json.nodes ?? []).map((_, i) => i);
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  for (const r of roots) visit(r, identity, 0);
+  for (const r of roots) {
+    const before = made.length;
+    visit(r, identity, 0);
+    // What stood together in the file (a car and its wheels) comes in as a group, moved as one.
+    const whole = made.slice(before);
+    if (whole.length > 1 || whole.some((o) => skinned.has(o.id))) { const group = freshGroup(all, (json.nodes?.[r]?.name || 'Group').slice(0, 80)); for (const o of whole) o.group = group; }
+  }
+  // Bones here where the file's are, for each body whose bones say what they are.
+  for (const group of new Set(made.flatMap((o) => (skinned.has(o.id) && o.group ? [o.group] : [])))) {
+    const mine = json.skins?.[skinned.get(made.find((o) => o.group === group && skinned.has(o.id))!.id)!]?.joints ?? [];
+    // A bone's end (HeadTop_End) is often left out of the skin, but hangs from it.
+    const ends = mine.flatMap((j) => (json.nodes?.[j]?.children ?? []).filter((k) => !mine.includes(k)));
+    const joints = jointsNamed([...mine, ...ends].map((j) => ({ name: json.nodes?.[j]?.name ?? '', at: fromGl(point(stands.get(j) ?? trs(json.nodes![j]!), [0, 0, 0])) })));
+    if (joints) characters.push({ name: group, joints, moves: [], poses: [] });
+    if (mine.some((j) => tracks.has(j))) skipped.push(joints ? `how ${group} moves (give it a move here)` : `how ${group} moves`);
+    for (const o of made) if (joints && o.group === group) delete o.keys;
+  }
   const moving = made.some((o) => o.keys?.length);
-  return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null };
+  return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null, characters };
 }

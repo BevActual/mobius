@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CalendarSuggestion, MailDraft, MobiusBridge, TurnChanges, TurnRecord } from '@mobius/shared';
 import { ReviewActions } from './ReviewBar';
 import { loadApply } from './chat-mode';
 import { APP_ICONS } from './Rail';
+import type { AppId } from './apps';
 import { changeTarget } from './actions';
 import type { HubTarget } from './search-hub';
 import { dateTimeLabel, nearDayLabel, timeLabel } from './dates';
@@ -33,7 +34,7 @@ export function describeChange(path: string): ReturnType<typeof describeFile> {
   return title ? { kind: described.kind, name: p.split('/').length === 3 && folder ? `${folder} / ${title}` : title } : described;
 }
 
-function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Recording' | 'Skill' | 'File'; name: string } {
+function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Circuit' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Recording' | 'Skill' | 'File'; name: string } {
   const strip = (p: string) => p.replace(/\.md$/i, '');
   if (path.startsWith('notes/')) return { kind: 'Note', name: strip(path.slice('notes/'.length)).replace('/', ' / ') };
   if (path.startsWith('docs/')) return { kind: 'Doc', name: strip(path.slice('docs/'.length)).replace('/', ' / ') };
@@ -49,6 +50,7 @@ function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | '
   if (path.startsWith('reading/')) return { kind: 'Article', name: strip(path.slice('reading/'.length)).replace('/', ' / ') };
   if (path.startsWith('research/')) return { kind: 'Report', name: strip(path.slice('research/'.length)).replace('/', ' / ') };
   if (path.startsWith('publish/')) return { kind: 'Publication', name: path.slice('publish/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
+  if (path.startsWith('circuits/')) return { kind: 'Circuit', name: path.slice('circuits/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
   if (path.startsWith('rooms/')) return { kind: 'Home', name: path.slice('rooms/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
   if (path.startsWith('pdf/')) return { kind: 'PDF', name: path.slice('pdf/'.length).replace(/\.pdf$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('type/')) return { kind: 'Typeface', name: path.slice('type/'.length).replace(/\.json$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
@@ -347,7 +349,7 @@ export function ReviewStrip({ conversation, busy, onOpenItem, since, onShown, on
   ];
   if (variant === 'waiting') {
     // One row for the chat's changes, named for the chat: Open goes to its list of changes, each kept in its app.
-    return <WaitingRow icon={APP_ICONS.agent} name={title ?? 'Last chat'} state={`${count === 1 ? '1 change' : `${count} changes`} · ${apps.join(', ')}`} onOpen={onOpenChat} />;
+    return <WaitingRow app="agent" name={title ?? 'Last chat'} state={`${count === 1 ? '1 change' : `${count} changes`} · ${apps.join(', ')}`} onOpen={onOpenChat} />;
   }
   const groups = groupByApp(entries);
   const words = count === 1 ? '1 change' : `${count} changes`;
@@ -369,7 +371,7 @@ export function ReviewStrip({ conversation, busy, onOpenItem, since, onShown, on
             const target = onOpenItem ? first.target : null;
             return (
               <li key={g.app} className="turn-summary-row">
-                <svg className="turn-summary-icon" viewBox="0 0 20 20" aria-hidden="true">{APP_ICONS[APP_IDS[g.app] ?? 'files']}</svg>
+                <span className="turn-summary-icon launcher-icon" aria-hidden="true"><svg viewBox="0 0 20 20" data-app={APP_IDS[g.app] ?? 'files'}>{APP_ICONS[APP_IDS[g.app] ?? 'files']}</svg></span>
                 <span className="turn-summary-app">{g.app}</span>
                 <span className="turn-summary-sep" aria-hidden="true">·</span>
                 {/* What changed, counted; the names and paths are in the tooltip. */}
@@ -393,10 +395,10 @@ export function ReviewStrip({ conversation, busy, onOpenItem, since, onShown, on
  * One thing waiting for you in the resting panel's card: its app's icon in a dashed Mobius square (Mobius made it), its
  * name, one grey line of state, and Open, which goes to it in its app.
  */
-export function WaitingRow({ icon, name, state, title, onOpen }: { icon: ReactNode; name: string; state: string; title?: string | undefined; onOpen?: (() => void) | undefined }) {
+export function WaitingRow({ app, name, state, title, onOpen }: { app: AppId; name: string; state: string; title?: string | undefined; onOpen?: (() => void) | undefined }) {
   const inner = (
     <>
-      <span className="waiting-row-mark" aria-hidden="true"><svg viewBox="0 0 20 20">{icon}</svg></span>
+      <span className="waiting-row-mark launcher-icon" aria-hidden="true"><svg viewBox="0 0 20 20" data-app={app}>{APP_ICONS[app]}</svg></span>
       <span className="waiting-row-text">
         <span className="waiting-row-name">{name}</span>
         <span className="waiting-row-state">{state}</span>

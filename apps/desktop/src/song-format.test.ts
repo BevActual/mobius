@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { RECORDED_DEFAULTS, instrumentName, recordedOf, readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
+import { ANALOG_DEFAULTS, analogOf, RECORDED_DEFAULTS, instrumentName, recordedOf, readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, BREATH_DEFAULTS, BREATH_RANGE, breathOf, SECOND_BODIES, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
 
 const FILE = JSON.stringify({
   tempo: 112, key: 'A minor', bars: 4,
@@ -181,7 +181,7 @@ describe('a track\'s effects', () => {
   it('keeps Chorus-Ensemble\'s mode, feedback, invert and high-pass, in range, and an old chorus as it sounded', () => {
     const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [], fx: [
       { id: 'c', kind: 'chorus', mode: 'vibrato', feedback: 2, invert: true, highpass: 5000 },
-      { id: 'd', kind: 'chorus', mode: 'ensemble', delay: 0.02, invert: 'yes' },
+      { id: 'd', kind: 'chorus', mode: 'flange', delay: 0.02, invert: 'yes' },
       { id: 'e', kind: 'chorus', mode: 'vibrato', delay: 0.008 },
     ] }] }));
     const fx = s.tracks[0]!.fx!;
@@ -218,6 +218,29 @@ describe('a track\'s effects', () => {
     expect(s.tracks[1]!.stack).toBeUndefined();
     expect(song(writeSong(s)).tracks[0]!.stack).toEqual(s.tracks[0]!.stack);
     expect(writeSong(s)).not.toContain('"stack":{"chains":[]}');
+  });
+  it('keeps a beat shaper’s curves in order and in range, and leaves out what it does not know', () => {
+    const song = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 'a', name: 'A', instrument: 'keys', color: 'blue', volume: 0.8, notes: [], fx: [
+      { id: 's', kind: 'beatshaper', rate: 99, band: 'treble', curves: { volume: [{ beat: 2, value: 5 }, { beat: 0.5, value: -1, curve: 0.5 }], time: [], smell: [{ beat: 0, value: 1 }] }, other: { curves: { pan: [{ beat: 0, value: 0.25 }] } } },
+      newEffect('beatshaper', 'n'),
+    ] }] }));
+    if ('error' in song) throw new Error(song.error);
+    const [s, n] = song.song.tracks[0]!.fx!;
+    expect(s).toMatchObject({ rate: 64, band: 'all', amount: 1, curves: { volume: [{ beat: 0.5, value: 0, curve: 0.5 }, { beat: 1, value: 1 }] }, other: { curves: { pan: [{ beat: 0, value: 0.25 }] } } });
+    expect(Object.keys((s as unknown as { curves: object }).curves)).toEqual(['volume']);
+    expect(n).toEqual(newEffect('beatshaper', 'n'));
+  });
+  it('keeps a pump and a talk box, in range, with the track they follow', () => {
+    const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [], fx: [
+      { id: 'p', kind: 'pump', amount: 3, sidechain: { track: 'kick', pre: true } },
+      { id: 't', kind: 'talkbox', from: 'ee', to: 'uh', moves: 'beat', tone: 99 },
+      { id: 'c', kind: 'compressor', sidechain: { track: 'kick', pre: 'yes' } },
+      { id: 'e', kind: 'chorus', mode: 'ensemble' },
+    ] }] })).tracks[0]!.fx!;
+    expect(s[0]).toEqual({ id: 'p', kind: 'pump', on: true, amount: 1, length: 0.6, rate: 4, sidechain: { track: 'kick', pre: true } });
+    expect(s[1]).toMatchObject({ from: 'ee', to: 'ah', moves: 'beat', tone: 12, mix: 1 });
+    expect((s[2] as { sidechain?: unknown }).sidechain).toEqual({ track: 'kick' });
+    expect(s[3]).toMatchObject({ mode: 'ensemble' });
   });
   it('keeps a sidechain EQ, with or without a track, in range', () => {
     const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [], fx: [
@@ -595,7 +618,7 @@ describe('a string track', () => {
     const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'string', clips: [], sound: { cutoff: 900 }, string: { exciter: 'bow', decay: 99, damping: 0.25, position: -3, tone: 'loud' } }] }));
     if (!('song' in read)) throw new Error(read.error);
     const t = read.song.tracks[0]!;
-    expect(t.string).toEqual({ exciter: 'bow', decay: 30, damping: 0.25, position: 0.02, tone: 0.6 });
+    expect(t.string).toEqual({ ...STRING_DEFAULTS, exciter: 'bow', decay: 30, damping: 0.25, position: 0.02 });
     expect(t.sound).toBeUndefined();
     expect(soundOf(t)).toBeNull();
     expect(stringOf(t)?.exciter).toBe('bow');
@@ -612,7 +635,7 @@ describe('a mallet track', () => {
     const read = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'mallet', clips: [], sound: { cutoff: 900 }, string: { decay: 2 }, mallet: { resonator: 'gong', decay: 40, material: 0, hardness: 2, position: 'middle' } }] }));
     if (!('song' in read)) throw new Error(read.error);
     const t = read.song.tracks[0]!;
-    expect(t.mallet).toEqual({ resonator: 'marimba', decay: 20, material: 0, hardness: 1, position: 0.2 });
+    expect(t.mallet).toEqual({ ...MALLET_DEFAULTS, resonator: 'marimba', decay: 20, material: 0, hardness: 1 });
     expect(t.sound).toBeUndefined();
     expect(t.string).toBeUndefined();
     expect(soundOf(t)).toBeNull();
@@ -621,6 +644,46 @@ describe('a mallet track', () => {
     if (!('song' in plain)) throw new Error(plain.error);
     expect(malletOf(plain.song.tracks[0]!)).toEqual({ ...MALLET_DEFAULTS, resonator: 'bell' });
     expect(malletOf({ instrument: 'string' })).toBeNull();
+  });
+});
+
+describe('a string, mallet and breath track as they are now', () => {
+  const read = (track: object) => {
+    const r = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', clips: [], ...track }] }));
+    if (!('song' in r)) throw new Error(r.error);
+    return { song: r.song, track: r.song.tracks[0]! };
+  };
+  it('plays a song from before them as it was: no body, no grip, nothing joined, nothing varied', () => {
+    const string = read({ instrument: 'string', string: { exciter: 'bow', decay: 4 } }).track.string!;
+    expect([string.grip, string.pair, string.body, string.vary]).toEqual([0, 0, 'none', 0]);
+    const mallet = read({ instrument: 'mallet', mallet: { resonator: 'bell' } }).track.mallet!;
+    expect([mallet.second, mallet.noise, mallet.vary]).toEqual(['none', 0, 0]);
+  });
+  it('keeps a pipe and its settings in range, and writes them back', () => {
+    const { song, track } = read({ instrument: 'breath', sound: { cutoff: 900 }, breath: { pipe: 'tuba', blow: 4, air: 0.3 } });
+    expect(track.breath).toEqual({ ...BREATH_DEFAULTS, blow: BREATH_RANGE.blow.hi, air: 0.3 });
+    expect(track.sound).toBeUndefined();
+    expect(JSON.parse(writeSong(song)).tracks[0].breath).toEqual(track.breath);
+    expect(breathOf(read({ instrument: 'breath' }).track)).toEqual(BREATH_DEFAULTS);
+    expect(breathOf({ instrument: 'string' })).toBeNull();
+  });
+  it('joins a second body only when the song names one it knows', () => {
+    expect(read({ instrument: 'mallet', mallet: { second: SECOND_BODIES[1], join: 9 } }).track.mallet).toMatchObject({ second: SECOND_BODIES[1], join: 1 });
+    expect(read({ instrument: 'mallet', mallet: { second: 'piano' } }).track.mallet!.second).toBe('none');
+  });
+});
+
+describe('an analog track', () => {
+  it('keeps its settings in range, writes them back, and has none of its own until one is changed', () => {
+    const read = (track: object) => { const r = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'analog', clips: [], ...track }] })); if ('error' in r) throw new Error(r.error); return r.song; };
+    const s = read({ analog: { wave1: 'pulse', wave2: 'square', interval: 6.6, cutoff: 1e9, filterEnv: -4, drift: 'lots', mono: true }, fm: { feedback: 1 } });
+    expect(s.tracks[0]!.analog).toEqual({ ...ANALOG_DEFAULTS, wave1: 'pulse', interval: 7, cutoff: 16000, filterEnv: -1, mono: true });
+    expect(s.tracks[0]!.fm).toBeUndefined();
+    expect(JSON.parse(writeSong(s)).tracks[0].analog).toEqual(s.tracks[0]!.analog);
+    const plain = read({});
+    expect(plain.tracks[0]!.analog).toBeUndefined();
+    expect(analogOf(plain.tracks[0]!)).toEqual(ANALOG_DEFAULTS);
+    expect(analogOf({ instrument: 'fm' })).toBeNull();
   });
 });
 

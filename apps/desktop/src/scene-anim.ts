@@ -4,11 +4,18 @@
  * smooth through the keys, never overshooting one), or goes straight when the first of the two says `ease: "linear"`.
  * The scene's `animation` says how many frames a second and which frames it runs from and to.
  */
+import { posedCharacters, type Pose as BodyPose } from './scene-character';
 import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 
 export interface Key { frame: number; at: Vec3; turn: Vec3; scale: Vec3; ease?: 'linear' }
 export interface Animation { fps: number; start: number; end: number }
 export interface Pose { at: Vec3; turn: Vec3; scale: Vec3 }
+
+/** What a thing that falls is made of, and what was set by hand: its weight (kg), bounce, grip, and a push at the start (metres a second). */
+export type Made = 'steel' | 'wood' | 'rubber' | 'stone';
+export interface Fall { made: Made; kg?: number; bounce?: number; grip?: number; push?: Vec3 }
+/** Where what falls is, from frame `start` on (scene-falls.ts works it out): for each object six numbers a frame, its place and its turn. */
+export interface Run { start: number; paths: ReadonlyMap<string, Float64Array> }
 
 export const DEFAULT_ANIMATION: Animation = { fps: 24, start: 1, end: 120 };
 export const FPS_CHOICES = [24, 25, 30, 60] as const;
@@ -41,6 +48,26 @@ export function readKeys(v: unknown, o: Pick<SceneObject, 'at' | 'turn' | 'scale
   }
   const keys = [...byFrame.values()].sort((a, b) => a.frame - b.frame);
   return keys.length ? keys : undefined;
+}
+
+/** What falls as the file has it; nothing when it is not said, or not in a way 3D knows. */
+export function readFall(v: unknown): Fall | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const r = v as Record<string, unknown>, given = (k: string, lo: number, hi: number) => (typeof r[k] === 'number' && Number.isFinite(r[k]) ? { [k]: num(r[k], lo, lo, hi) } : {});
+  const push = vec(r.push, [0, 0, 0]).map((x) => Math.max(-100, Math.min(100, x))) as Vec3;
+  return { made: r.made === 'steel' || r.made === 'rubber' || r.made === 'stone' ? r.made : 'wood', ...given('kg', 0.001, 100_000), ...given('bounce', 0, 1), ...given('grip', 0, 1), ...(push.some((x) => x) ? { push } : {}) };
+}
+/** The object, no longer falling. */
+export function withoutFall<T extends SceneObject>(o: T): T { const { falls: _falls, ...rest } = o; return rest as T; }
+
+/** The object where its fall has it at `frame` (any number, between frames too), or null when that is not worked out. */
+export function fallenAt<T extends SceneObject>(o: T, run: Run | undefined, frame: number): T | null {
+  const p = o.falls && run?.paths.get(o.id);
+  if (!run || !p?.length) return null;
+  const f = Math.min(p.length / 6 - 1, Math.max(0, frame - run.start)), i = Math.floor(f), t = f - i, a = i * 6, b = Math.min(p.length - 6, a + 6);
+  if (f === 0) return o;
+  const v = [0, 1, 2, 3, 4, 5].map((k) => p[a + k]! + (p[b + k]! - p[a + k]!) * t);
+  return { ...o, at: [v[0]!, v[1]!, v[2]!], turn: [v[3]!, v[4]!, v[5]!] };
 }
 
 const channels = (k: Pose): number[] => [...k.at, ...k.turn, ...k.scale];
@@ -78,10 +105,17 @@ export function posed<T extends SceneObject>(o: T, frame: number): T {
   return { ...o, at: p.at, turn: p.turn, scale: p.scale };
 }
 
-/** Every object where it is at `frame`. */
-export function posedScene(doc: SceneDoc, frame: number): SceneDoc {
-  if (!doc.objects.some((o) => o.keys?.length)) return doc;
-  return { ...doc, objects: doc.objects.map((o) => posed(o, frame)) };
+/**
+ * Every object where it is at `frame`, and every character as it holds itself there. `built` leaves the characters
+ * standing as they were made (while their shapes are changed), and what falls where it starts; `held` shows one in a
+ * pose being tried. What falls is where its run has it, when that is worked out, and else where it starts.
+ */
+export function posedScene(doc: SceneDoc, frame: number, built = false, held: { name: string; pose: BodyPose } | null = null, falling = true): SceneDoc {
+  // A character's things go with its bones, not by keys of their own.
+  const bones = new Set((doc.characters ?? []).map((c) => c.name)), alone = (o: SceneObject) => !(o.group && bones.has(o.group));
+  const keyed = doc.objects.some((o) => (o.keys?.length || o.falls) && alone(o))
+    ? { ...doc, objects: doc.objects.map((o) => (!alone(o) ? o : o.falls ? (built || !falling ? o : fallenAt(o, doc.run, frame) ?? o) : posed(o, frame))) } : doc;
+  return built || !bones.size ? keyed : posedCharacters(keyed, frame, doc.animation ?? DEFAULT_ANIMATION, held);
 }
 
 /** The keys with one at `frame` holding `pose` (replacing one there, keeping its ease). */

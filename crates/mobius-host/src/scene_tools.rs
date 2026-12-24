@@ -5,20 +5,67 @@
 use serde_json::{Value, json};
 
 pub const CHECK: &str = "scene.check";
+/// `scene.look`: the scene as a picture, drawn by the window (work-cover-draw.ts and scene-look.ts), for the model to see.
+pub const LOOK: &str = "scene.look";
+/// The window starts its drawing code, reads the scene's pictures and joins its shapes before it can draw.
+pub const LOOK_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
 
 /// The picture F12 takes, as the 3D app's (scene-view.ts PICTURE).
 const PICTURE: [f64; 2] = [1920.0, 1080.0];
 const KINDS: [&str; 9] = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "mesh", "light", "camera"];
 
 pub fn is_scene_tool(name: &str) -> bool {
-    name == CHECK
+    name == CHECK || name == LOOK
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({ "name": CHECK, "capability": "files.read",
         "description": "Read a scene as the 3D app does and say where each object ends up (its size and height in metres), which objects the scene's camera takes in fully, partly or not at all in its picture, and what looks wrong: objects under the floor, unknown kinds, broken meshes, a missing camera or light. Use it after writing or changing a scene, and fix what it finds before saying it is done.",
         "input_schema": { "type": "object", "properties": {
-            "path": { "type": "string", "description": "The scene's path in the workspace: scene/<folder>/<name>.json." } }, "required": ["path"] } })]
+            "path": { "type": "string", "description": "The scene's path in the workspace: scene/<folder>/<name>.json." } }, "required": ["path"] } }),
+        json!({ "name": LOOK, "capability": "files.read",
+            "description": "See a scene yourself: the 3D app draws it and shows you the picture. Look after making or changing a scene, and again after each fix: shapes that float, sink into each other or face the wrong way, holes that did not go through, colours and light that do not suit what was asked for. scene.check gives the exact numbers beside it.",
+            "input_schema": { "type": "object", "properties": {
+                "path": { "type": "string", "description": "The scene's path in the workspace: scene/<folder>/<name>.json." },
+                "from": { "type": "string", "enum": FROM, "description": "camera (the default): through the scene's camera, as its picture will be. around: four views in one picture (from a corner, the front, the right and the top), all of it in sight, to check how things stand." },
+                "look": { "type": "string", "enum": ["lit", "solid"], "description": "lit (the default): its own lights and materials. solid: plain shading, to see shapes that are too dark or too bright." },
+                "frames": { "type": "array", "items": { "type": "integer" }, "description": "Up to four frames of the animation to see it at, through the camera, side by side: how something moves. Without them, the first frame." } }, "required": ["path"] } })]
+}
+
+const FROM: [&str; 2] = ["camera", "around"];
+
+/// What `scene.look` asks the window for.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Look {
+    pub from: &'static str,
+    pub look: &'static str,
+    /// The frames of its animation to see it at, side by side; none for the first.
+    pub frames: Vec<u64>,
+}
+
+pub fn look_of(args: &Value, path: &str) -> Result<Look, String> {
+    let from = args.get("from").and_then(Value::as_str).unwrap_or("camera");
+    let from = FROM.into_iter().find(|f| *f == from).ok_or_else(|| format!("{path} can be seen from \"camera\" or \"around\", not \"{from}\"."))?;
+    let look = match args.get("look").and_then(Value::as_str) {
+        None | Some("lit") => "lit",
+        Some("solid") => "solid",
+        Some(other) => return Err(format!("A scene can be drawn \"lit\" or \"solid\", not \"{other}\".")),
+    };
+    let frames: Vec<u64> = args.get("frames").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).take(4).collect()).unwrap_or_default();
+    Ok(Look { from, look, frames })
+}
+
+/// The window's answer as the model gets it: words, and the picture beside them.
+pub fn looked(path: &str, ask: &Look, seen: &Value) -> Result<String, String> {
+    let picture = seen.get("picture").and_then(Value::as_str).filter(|p| p.starts_with("data:image/"));
+    let Some(picture) = picture else {
+        return Err(seen.get("message").and_then(Value::as_str).unwrap_or("The scene could not be drawn.").to_owned());
+    };
+    let what = if ask.from == "around" { "from a corner (top left), the front (top right), the right (bottom left) and above (bottom right)" } else { "through its camera" };
+    let when = if ask.frames.is_empty() { String::new() } else { format!(", at frame{} {}", if ask.frames.len() == 1 { "" } else { "s" }, ask.frames.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")) };
+    let notes: Vec<&str> = seen.get("notes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let said = if notes.is_empty() { String::new() } else { format!(" {}", notes.join(" ")) };
+    Ok(json!({ "text": format!("scene/{path}, {}, {what}{when}, is shown to you below as a picture.{said}", ask.look), "pictures": [picture] }).to_string())
 }
 
 /// The scene's path inside 3D's folder: the workspace path less its `scene/`.
@@ -178,7 +225,7 @@ pub fn report(text: &str) -> Result<Value, String> {
                     notes.push(format!("{name} is wholly under the floor (its top is at z = {}).", round(hi[2])));
                 }
                 if o.get("modifiers").and_then(Value::as_array).is_some_and(|m| !m.is_empty()) {
-                    notes.push(format!("{name}: its size is before its modifiers (an array or mirror makes it bigger)."));
+                    notes.push(format!("{name}: its size is before its modifiers (an array, a mirror or a shape joined to it makes it bigger, a cut smaller)."));
                 }
                 let size = [0, 1, 2].map(|i| round(hi[i] - lo[i]));
                 let middle = [0, 1, 2].map(|i| round((lo[i] + hi[i]) / 2.0));
@@ -230,6 +277,19 @@ mod tests {
             { "id": "light", "name": "Light", "kind": "light", "at": [4, 1, 6], "turn": [0, 0, 0], "scale": [1, 1, 1] },
             { "id": "camera", "name": "Camera", "kind": "camera", "at": [7.4, -6.9, 5.0], "turn": [68.4, 0, 47], "scale": [1, 1, 1], "camera": { "lens": 50 } },
         ] })
+    }
+
+    #[test]
+    fn a_look_is_asked_for_and_told_in_words_with_its_picture() {
+        assert_eq!(super::look_of(&json!({}), "a/b.json"), Ok(super::Look { from: "camera", look: "lit", frames: vec![] }));
+        assert_eq!(super::look_of(&json!({ "frames": [1, 24, 48] }), "a/b.json").unwrap().frames, [1, 24, 48]);
+        assert!(super::look_of(&json!({ "from": "below" }), "a/b.json").is_err());
+        assert!(super::look_of(&json!({ "look": "rendered" }), "a/b.json").is_err());
+        let around = super::look_of(&json!({ "from": "around", "look": "solid" }), "a/b.json").unwrap();
+        let told: serde_json::Value = serde_json::from_str(&super::looked("a/b.json", &around, &json!({ "picture": "data:image/jpeg;base64,AA", "notes": ["Cup: open."] })).unwrap()).unwrap();
+        assert_eq!(told["pictures"], json!(["data:image/jpeg;base64,AA"]));
+        assert!(told["text"].as_str().unwrap().ends_with("Cup: open."));
+        assert_eq!(super::looked("a/b.json", &around, &json!({ "message": "Nothing to see." })).unwrap_err(), "Nothing to see.");
     }
 
     #[test]

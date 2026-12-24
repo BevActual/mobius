@@ -1,6 +1,6 @@
 import type { EqBand } from './ui';
 import { PART_KINDS, type Device, type PartSetting } from './device-format';
-import { BEATS_PER_BAR, noteWord, EFFECT_NAMES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip, fitFades, withFades } from './song-format';
+import { BEATS_PER_BAR, noteWord, EFFECT_NAMES, SHAPER_LANES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip, fitFades, withFades } from './song-format';
 
 /**
  * The piano roll's editing, kept apart from the screen so it can be tested: notes picked by their place in the track,
@@ -292,7 +292,10 @@ export function effectText(kind: EffectKind, k: string, v: number): string {
     // Offset and Gate in sixteenths, as Live shows them; a whole bar or more as bars.
     if (k === 'offset' || k === 'gate') return v >= 16 && v % 16 === 0 ? `${v / 16} ${v === 16 ? 'bar' : 'bars'}` : `${Number(v.toFixed(2))}/16`;
   }
+  if (kind === 'beatshaper' && (k === 'lowFreq' || k === 'highFreq')) return hz(v);
+  if (kind === 'talkbox' && k === 'tone') return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Number(v.toFixed(1)))} st`;
   if (kind === 'autofilter' || kind === 'chorus' || kind === 'phaser') {
+    if (k === 'drive') return `${v.toFixed(1)} dB`;
     if (k === 'cutoff' || k === 'center') return hz(v);
     if (k === 'depth') return kind === 'chorus' ? secs(v) : hz(v);
     if (k === 'rate') return `${v < 10 ? v.toFixed(2) : v.toFixed(1)} Hz`;
@@ -543,6 +546,10 @@ export function soundChanges(was: Track | undefined, now: Track): SoundChange[] 
     for (const k of Object.keys(EFFECT_PARAMS[e.kind])) {
       const p = (o as unknown as Record<string, number>)[k]!, q = (e as unknown as Record<string, number>)[k]!;
       if (p !== q) out.push({ key: `fx:${e.id}:${k}`, text: `${e.kind === 'eq' ? 'EQ' : name.toLowerCase()} ${k} ${effectText(e.kind, k, p)} → ${effectText(e.kind, k, q)}` });
+    }
+    if (o.kind === 'beatshaper' && e.kind === 'beatshaper') {
+      const redrawn = SHAPER_LANES.filter((l) => JSON.stringify(o.curves[l]) !== JSON.stringify(e.curves[l]));
+      if (redrawn.length) out.push({ key: `fx:${e.id}:curves`, text: `${name} drew ${redrawn.join(' and ')}` });
     }
   }
   const kept = new Set((now.fx ?? []).map((e) => e.id));

@@ -45,7 +45,8 @@ export const WIDGETS: ReadonlyArray<{ id: WidgetId; label: string; app: AppId; d
 const KEY = 'mobius.launcher.widgets';
 const EVENT = 'mobius:launcher-widgets';
 
-/** Every widget, in the order chosen; a widget added since (not in what was kept) comes last, on. */
+/** Every widget, in the order chosen; one not in what was kept comes last. Model usage waits until
+ * it is turned on: tokens and cost are for whoever asks, not the first thing everyone sees. */
 export function readWidgets(): WidgetChoice[] {
   let kept: WidgetChoice[] = [];
   try {
@@ -55,12 +56,12 @@ export function readWidgets(): WidgetChoice[] {
   return settleWidgets(kept);
 }
 
-/** Kept choices made whole: each widget once, in the kept order, then the ones not kept yet, on. */
+/** Kept choices made whole: each widget once, in the kept order, then the ones not kept yet. */
 export function settleWidgets(kept: readonly WidgetChoice[]): WidgetChoice[] {
   const seen = new Set<WidgetId>();
   const out: WidgetChoice[] = [];
   for (const c of kept) if (!seen.has(c.id)) { seen.add(c.id); out.push({ id: c.id, on: c.on }); }
-  for (const w of WIDGETS) if (!seen.has(w.id)) out.push({ id: w.id, on: true });
+  for (const w of WIDGETS) if (!seen.has(w.id)) out.push({ id: w.id, on: w.id !== 'usage' });
   return out;
 }
 

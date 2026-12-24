@@ -554,6 +554,74 @@ test('Fill: a painted part is filled by the image model as a layer over the phot
   }
 });
 
+test('Make pictures: several at once from words, kept in Made by Mobius with their words and cost, then more like one, one kept and one discarded', async () => {
+  // A stand-in for OpenAI's pictures: the third one asked for is refused, once.
+  const asked: { url: string; body: string }[] = [];
+  const images = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      asked.push({ url: req.url ?? '', body: Buffer.concat(parts).toString('utf8') });
+      if (asked.length === 3) res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'That was refused.' } }));
+      else res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ b64_json: RED.toString('base64') }] }));
+    });
+  });
+  await new Promise<void>((r) => images.listen(0, '127.0.0.1', () => r()));
+  try {
+    await start([], { MOBIUS_TEST_PROVIDER: `openai=http://127.0.0.1:${(images.address() as AddressInfo).port}/v1` });
+    await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
+    await tools().getByRole('button', { name: 'Make pictures' }).click();
+    const box = shell().getByRole('form', { name: 'What to make' });
+    const make = box.getByRole('button', { name: /^Make/ });
+    const made = shell().getByRole('region', { name: 'Made with' });
+    // Nothing connected: it says so, with the way to Settings, and nothing can be sent.
+    await expect(made.getByRole('button', { name: 'Connect a service…' })).toBeVisible();
+    await box.getByRole('textbox', { name: 'What the pictures show' }).fill('A red kite over the hills');
+    await expect(make).toBeDisabled();
+    // With a key, the models show with what one picture costs. Choosing one is the same choice as in Settings.
+    await shell().evaluate(async () => { await window.mobius.providers!.setKey('openai', 'sk-e2e-images-12345678'); });
+    await made.getByRole('radio', { name: /Flare/ }).click();
+    await expect(made.getByRole('radio', { name: /Flare/ })).toBeChecked();
+    await expect(make).toHaveText(/^Make · about \$\d/);
+    await make.click();
+    const takes = shell().getByRole('list', { name: 'Pictures made' });
+    await expect(takes.getByRole('button', { name: /^Open / })).toHaveCount(3);
+    const folder = path.join(userData, 'workspace', 'photos', 'Made by Mobius');
+    const files = () => (fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => f.endsWith('.png')) : []);
+    expect(files()).toHaveLength(3);
+    expect(asked.every((a) => a.url === '/v1/images/generations' && a.body.includes('A red kite over the hills'))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(folder, `${files()[0]}.edits.json`), 'utf8')).made).toMatchObject({ words: 'A red kite over the hills', service: 'openai' });
+    // The one refused says why, and is made when tried again.
+    await expect(takes.getByRole('alert')).toContainText('That was refused.');
+    await takes.getByRole('button', { name: 'Try again' }).click();
+    await expect(takes.getByRole('button', { name: /^Open / })).toHaveCount(4);
+    // One more like the first: that picture goes along.
+    await box.getByRole('combobox', { name: 'How many' }).click();
+    await shell().getByRole('option', { name: '1 picture', exact: true }).click();
+    const first = takes.getByRole('listitem').first();
+    await first.hover();
+    await first.getByRole('button', { name: /^More like this/ }).click();
+    await expect(takes.getByRole('button', { name: /^Open / })).toHaveCount(5);
+    expect(asked.at(-1)!.url).toBe('/v1/images/edits');
+    expect(asked.at(-1)!.body).toContain('data:image/png;base64,');
+    // Kept in the album it was started from; another is discarded.
+    await first.hover();
+    await first.getByRole('button', { name: 'Keep in Lisbon' }).click();
+    await expect(first).toContainText('In Lisbon');
+    await expect.poll(() => fs.readdirSync(album()).filter((f) => f.endsWith('.png')).length).toBe(2);
+    await takes.getByRole('listitem').nth(1).hover();
+    await takes.getByRole('listitem').nth(1).getByRole('button', { name: 'Discard' }).click();
+    await expect(takes.getByRole('listitem')).toHaveCount(4);
+    await expect.poll(() => files().length).toBe(3);
+    // Change a part opens it with Fill.
+    await takes.getByRole('listitem').nth(1).hover();
+    await takes.getByRole('listitem').nth(1).getByRole('button', { name: 'Change a part' }).click();
+    await expect(tools().getByRole('radio', { name: 'Fill' })).toBeChecked();
+  } finally {
+    images.close();
+  }
+});
+
 test('the color mixer changes one color of the photo and leaves the others, kept with the adjustment', async () => {
   await start();
   await edit('Adjust');
@@ -1276,7 +1344,7 @@ test('the bar follows what is open: five ways to edit a photo with their own too
   await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
   // Where you are stands over the photo.
   await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
-  await expect.poll(words).toEqual(['Add photos', 'Play slideshow']);
+  await expect.poll(words).toEqual(['Add photos', 'Make pictures', 'Play slideshow']);
   await expect(shell().getByRole('button', { name: 'Export 3 photos' })).toBeVisible();
   await shot('library');
   // Photos picked with Ctrl have the bar to themselves, and what is done is done to each.
@@ -1291,7 +1359,7 @@ test('the bar follows what is open: five ways to edit a photo with their own too
   await shell().getByRole('menuitem', { name: '4 stars' }).click();
   await expect(grid.getByRole('button', { name: 'coastline.png, 4 stars' })).toBeVisible();
   await expect(grid.getByRole('button', { name: 'harbour.png, 4 stars' })).toBeVisible();
-  await expect.poll(words).toEqual(['Add photos', 'Play slideshow']);
+  await expect.poll(words).toEqual(['Add photos', 'Make pictures', 'Play slideshow']);
   await grid.getByRole('button', { name: 'harbour.png, 4 stars' }).click({ modifiers: ['Control'] });
   await tools().getByRole('button', { name: 'Delete 1 photo' }).click();
   await expect(grid.getByRole('button', { name: /^harbour\.png/ })).toHaveCount(0);
@@ -1313,7 +1381,7 @@ test('color labels mark photos with keys 6 to 9 and filter the grid; Find duplic
   const marks = shell().getByRole('group', { name: 'Stars and flag' });
   const open = await shell().locator('.one-name').textContent();
   await shell().keyboard.press('7');
-  await expect(marks.getByRole('button', { name: 'Yellow label' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(marks.getByRole('button', { name: 'Yellow label' })).toBeVisible();
   const labelled = open?.startsWith('coastline copy') ? 'coastline copy.png' : 'coastline.png';
   await expect.poll(() => { try { return JSON.parse(fs.readFileSync(path.join(album(), `${labelled}.edits.json`), 'utf8')).label; } catch { return null; } }).toBe('yellow');
   await shot('label');

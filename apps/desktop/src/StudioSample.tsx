@@ -51,12 +51,12 @@ export function SampleSlot({ label, songPath, sample, onSample }: { label: strin
         const inSong = e.dataTransfer.getData(SAMPLE_DRAG);
         if (inSong) { setProblem(null); onSample(withFile(sample, inSong)); } else void take(e.dataTransfer.files[0]);
       }}>
-      <span className="studio-sample-name" title={sample?.file}>{busy ? 'Adding…' : sample ? sampleName(sample.file) : 'Drop a WAV file here'}</span>
+      <span className="studio-sample-name" title={sample?.file}>{busy ? 'Adding…' : sample ? sampleName(sample.file) : 'Drop a sound here'}</span>
       <span className="studio-sample-actions">
         <button type="button" className="studio-sample-btn" onClick={() => pick.current?.click()}>{sample ? 'Replace…' : 'Choose…'}</button>
         {sample && <button type="button" className="studio-sample-btn" onClick={() => onSample(null)}>Remove</button>}
       </span>
-      <input ref={pick} type="file" accept=".wav,.wave,audio/wav,audio/x-wav" hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={pick} type="file" accept="audio/*,.wav,.wave" hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ''; }} />
       {problem && <p className="studio-sample-problem" role="alert">{problem}</p>}
     </div>
   );

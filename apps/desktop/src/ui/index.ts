@@ -33,6 +33,7 @@ export { AppMenu, AppMenuProvider, useAppMenuHost, type AppMenuState } from './A
 export { TooltipLayer, KeyCaps, splitTitle, useTipOverPage } from './Tooltip';
 export { Button, IconButton, type ButtonKind, type ButtonProps, type IconButtonProps } from './Button';
 export { TextField, Select, type TextFieldProps, type SelectChoice } from './Field';
+export { ValueRow, TextRow, type ValueRowProps } from './ValueRow';
 export { Switch, Checkbox } from './Switch';
 export { Segmented, type SegmentChoice } from './Segmented';
 export { Slider, ParamCell, ParamGrid, Meter, Progress, logNudge, MOVED_WORDS, type SliderProps, type Moved } from './Slider';
@@ -46,7 +47,8 @@ export {
   Knob, EnvelopeGraph, FilterGraph, StepGrid, ENVELOPE_RANGES, musicQ, envelopePoints, filterLevel, secondsLabel, hertzLabel, panLabel,
   type KnobProps, type Envelope, type EnvelopeRanges, type FilterType, type FilterValue, type StepRow,
 } from './Instrument';
-export { AutomationLane, beatLabel, laneValueAt, type AutomationPoint } from './Automation';
+export { AutomationLane, beatLabel, laneValueAt, type AutomationPoint, type LanePick } from './Automation';
+export { LINE_SHAPES, LINE_SHAPE_NAMES, replaceStretch, shapePoints, simplify, takeStretch, type LineShape } from './automation-line';
 export { DeviceChain, DeviceFrame, type DeviceEdit, EqGraph, EQ_TYPE_NAMES, bandLevel, eqLevel, type EqBand, type EqType } from './Devices';
 export { PadGrid, type Pad } from './Pads';
 export { TOOL_ICONS, ToolGroup, type ToolIconName } from './ToolIcons';

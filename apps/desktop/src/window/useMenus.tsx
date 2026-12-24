@@ -35,7 +35,7 @@ export function useMenus(w: WithAsking) {
     conversation, createActions, openSettings, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
     setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
-    slides, exportDeck, video, recorder, paint, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, files,
+    slides, exportDeck, video, recorder, paint, songs, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, files,
     chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
     openRight, setFocusToken, setIncoming, settings, setChatOpen, homeTab, startTaskNow, widgetsForWindow,
   } = w;
@@ -76,7 +76,7 @@ export function useMenus(w: WithAsking) {
       zoom: (zoom) => void appearance.set({ zoom }),
       open: (id) => { closeSettings(); openApp(id); },
       allApps: openHub,
-      launcher: openLauncher,
+      launcher: () => openLauncher(),
       browser: {
         back: () => { if (active) window.mobius.browser.back(active.id); },
         forward: () => { if (active) window.mobius.browser.forward(active.id); },
@@ -188,6 +188,8 @@ export function useMenus(w: WithAsking) {
       },
       studio: {
         newSong: () => createActions.find((a) => a.id === 'song')!.run(),
+        // Music's first page: the open song is saved and put away, and opens again next time.
+        firstPage: () => { if (songs.page) void songs.putAway(songs.page.path); },
         play: () => (document.querySelector<HTMLButtonElement>('.ui-transport > button'))?.click(), // Music (marked): the toolbar Transport's Play
       },
       paint: {
