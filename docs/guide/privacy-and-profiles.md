@@ -10,7 +10,7 @@ that leave it are the requests you send to the model services you chose.
 | Your files, conversations, memory | Stay in the [data folder](../getting-started/install.md#where-your-things-are-kept) on this computer |
 | What you ask, and what Mobius reads to answer | To the model service you chose. With a [local model](models-and-gateways.md#models-on-this-computer), nowhere |
 | API keys | The Windows credential store. Each key is only ever sent to its own service |
-| Synced files | Only if you turn on [sync](sync-and-teams.md): to the Mobius server you chose, sealed so it can't read them |
+| Synced files | Only if you turn on [sync](sync-and-teams.md): straight to your other computers on the same network, or to the Mobius server you chose, sealed so it can't read them |
 | Mail | Mirrored from your mail account to this computer. Email is shown without scripts or remote images, so no tracking pixels load |
 
 ## The privacy report

@@ -1,27 +1,51 @@
 # Sync and teams
 
-Mobius can keep your work the same on several computers, and let you share it with other people, through a Mobius server
-that you or someone you know runs.
+Mobius can keep your work the same on several computers of yours, with one switch. To share work with other people you
+need a Mobius server that you or someone you know runs.
 
-You don't need any of this to use Mobius. Without a server, everything stays on your computer. There is no Mobius server
-run by us, and no Mobius account. Setting one up takes some experience with servers: see
-[Running a Mobius server](../developers/mobius-server.md).
+You don't need any of this to use Mobius. Everything stays on your computer until you turn it on. There is no Mobius
+server run by us, and no Mobius account.
 
 ## Keep your computers in step
 
-1. On the first computer, open **Settings › Sync and backup**, choose **Set up…** and **First computer**, then type the server's
-   address and the invite code from whoever runs it.
+1. On the computer that is on most, open **Settings › Sync and backup** and turn on **Keep my computers in step**.
+2. Choose **Show a code…** there. The code works once, for ten minutes.
+3. On the other computer, open the same page, choose **Join with a code…** and type it.
+
+Good to know:
+
+- Both computers have to be on the same network, such as your Wi-Fi at home. Windows may ask once whether Mobius may use
+  it: allow private networks.
+- The first computer passes the changes on while Mobius is open there. While it is off, changes wait on the others and go
+  when it is back. **Settings › General** can start Mobius with the computer.
+- Each computer has a key of its own, and only the ones you let in can connect. What they send each other is sealed.
+- **Remove…** beside a computer shuts it out at once. Its files stay on it.
+- The first computer keeps a second, sealed copy of the files for the others, so it needs that much more room. It isn't a
+  backup: a file you delete goes from every computer.
+- Turning the switch off, or leaving, keeps every file where it is.
+
+## Use a server instead
+
+With a [Mobius server](../developers/mobius-server.md), your computers stay in step from anywhere, and you can share
+folders. Running one takes some experience. A computer uses the switch or a server, not both.
+
+1. On the first computer, open **Settings › Sync and backup**, choose **Set up…** and **First computer**, then type the
+   server's address and the invite code from whoever runs it.
 2. Mobius shows a **recovery key** once. Write it down: it is the only way back in if you lose your computers.
-3. On that computer, choose **Add a computer** to show a pairing code. It works once, for ten minutes.
+3. On that computer, choose **Show pairing code…**. The code works once, for ten minutes.
 4. On the other computer, choose **Set up…** and **Add this computer**, then type the same address and the code.
 
-Your files are sealed on your computer before they leave it, so the server can't read them or their names. When two
+## When two computers change the same thing
+
+Your files are sealed before they leave your computer, so a server can't read them or their names. When two
 computers change the same page, sheet or board at once, both changes are kept, and what the other person types shows up
 in the page you have open about a second after it is saved. Mobius asks which version to keep only when you both changed
 the very same words of a page. When two people type in the same cell or move the same shape, one of the two stays. When they change the same picture or video, both copies
 are kept side by side. Code projects are left out, because git keeps those in step.
 
 ## Share a folder
+
+This needs a Mobius server.
 
 Right-click a folder inside an app's folder in **Files** (such as `docs/Trip`) and choose **Share…**. Invite people with a
 link, which works once, for seven days, and choose whether they can edit or only read. A shared folder keeps **Version
@@ -45,5 +69,5 @@ If the server also has a runner, the message box's **+** menu shows **Run on my 
 there, even with your computer shut. The result waits on Home to keep or discard, and a step that needs your OK
 waits for you.
 
-**Settings:** **Settings › Sync and backup** (the server, your team, shared folders, adding a computer, the recovery key, and
+**Settings:** **Settings › Sync and backup** (your computers, a server, your team, shared folders, the recovery key, and
 turning sync off).

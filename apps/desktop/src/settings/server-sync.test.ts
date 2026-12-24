@@ -71,3 +71,26 @@ describe('Settings › Sync groups', () => {
     expect(groupLine({ id: 'g', name: 'F', members: ['ann', 'ben', 'cy', 'dee', 'eve'] }, people)).toBe('Ann, Ben, Cy and 2 more');
   });
 });
+
+describe('Settings › Your computers', () => {
+  const home = { first: false, me: 'Laptop', name: 'Studio PC', computers: [], waiting: 0, over: null };
+  const on = { on: true, folders: ['docs'] };
+  it('says how it is going, and what waits while the first computer is away', async () => {
+    const { homeLine } = await import('./YourComputers');
+    expect(homeLine({ ...on, state: 'upToDate', home })).toBe('Up to date');
+    expect(homeLine({ ...on, state: 'offline', retryIn: 60, home })).toBe("Studio PC can't be reached.");
+    expect(homeLine({ ...on, state: 'offline', home: { ...home, waiting: 1 } })).toBe("Studio PC can't be reached. 1 change waits here and goes when it is back.");
+    expect(homeLine({ ...on, state: 'offline', home: { ...home, waiting: 3 } })).toBe("Studio PC can't be reached. 3 changes wait here and go when it is back.");
+    expect(homeLine({ ...on, state: 'error', message: 'x', home: { ...home, over: 'removed' } })).toBe('Studio PC took this computer off its list.');
+    expect(homeLine({ ...on, state: 'error', message: 'x', home: { ...home, over: 'ended' } })).toBe('This was turned off on Studio PC.');
+  });
+  it('says when a computer was last here', async () => {
+    const { seenLine, wholeCode } = await import('./YourComputers');
+    const now = 1_800_000_000_000;
+    expect(seenLine({ here: true, seen: 0 }, now)).toBe('Connected');
+    expect(seenLine({ here: false, seen: now - 1000 }, now)).toBe('Last here 1 minute ago');
+    expect(seenLine({ here: false, seen: now - 3 * 3_600_000 }, now)).toBe('Last here 3 hours ago');
+    expect(wholeCode('abcd efgh jklm npqr') && wholeCode('ABCD-EFGH-JKLM-NPQR')).toBe(true);
+    expect(wholeCode('ABCD-EFGH-JKLM')).toBe(false);
+  });
+});

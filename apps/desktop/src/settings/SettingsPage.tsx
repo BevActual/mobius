@@ -23,6 +23,7 @@ import { MessagesAccountsSettings } from '../MessagesAccounts';
 import { AppsSettings } from './AppsPage';
 import { LauncherSection } from './LauncherSettings';
 import { ServerSyncSettings } from './ServerSync';
+import { YourComputers } from './YourComputers';
 
 type Passed = Omit<SectionProps, 'subpage' | 'highlight' | 'detail' | 'onOpen'>;
 
@@ -68,7 +69,7 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   // Messages' accounts (from the Messages app).
   messages: ({ highlight }) => <MessagesAccountsSettings highlight={highlight === 'messages-accounts'} />,
   // Docs and Notes on every computer, through a Mobius server; and every setting in one file.
-  sync: (props) => (props.subpage === 'backup' ? <AdvancedSection {...props} /> : <ServerSyncSettings highlight={props.highlight} />),
+  sync: (props) => (props.subpage === 'backup' ? <AdvancedSection {...props} /> : props.subpage === 'computers' ? <YourComputers highlight={props.highlight} /> : <ServerSyncSettings highlight={props.highlight} />),
   apps: (props) => <AppsSettings {...props} />,
   launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
