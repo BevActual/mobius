@@ -39,6 +39,18 @@ fn cut(text: &str) -> String {
         .collect()
 }
 
+/// The words between the marks a plain text box gives: where the selection starts and ends, 16 bits each. A box too
+/// long for that says -1.
+#[cfg(any(windows, test))]
+fn between(text: &[u16], marks: usize) -> Option<String> {
+    let marks = marks as u32;
+    if marks == u32::MAX || text.len() > 0xFFFF {
+        return None;
+    }
+    let (from, to) = ((marks & 0xFFFF) as usize, (marks >> 16) as usize);
+    text.get(from..to).filter(|words| !words.is_empty()).map(String::from_utf16_lossy)
+}
+
 fn failed(message: &str) -> Value {
     json!({ "ok": false, "error": message })
 }
@@ -67,6 +79,8 @@ mod on_windows {
     use std::time::Duration;
 
     use serde_json::{Value, json};
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{RealGetWindowClassW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETTEXT, WM_GETTEXTLENGTH};
     use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_TextPatternId, UIA_ValuePatternId};
 
     use super::{cut, failed, runs_what_it_is_given, typed_safely};
@@ -83,6 +97,9 @@ mod on_windows {
         /// They were in a box that takes words.
         writes: bool,
     }
+
+    /// Asks a plain text box where its selection starts and ends.
+    const EM_GETSEL: u32 = 0x00B0;
 
     static HERE: Mutex<Option<Here>> = Mutex::new(None);
     /// The field waits no longer than this for a program slow to answer: it then opens knowing nothing.
@@ -144,12 +161,39 @@ mod on_windows {
                     }
                     Ok(words.join("\n"))
                 })
+                .ok()
+                .filter(|words| !words.is_empty())
+                .or_else(|| element.CurrentNativeWindowHandle().ok().and_then(in_plain_box))
                 .unwrap_or_default();
             let read_only = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|value| value.CurrentIsReadOnly()).map(|r| r.as_bool());
             let control = control_of(&element, 1)?;
             // A web page as a whole says it is read only; a word processor's page does not.
             let writes = control.enabled && matches!(control.role.as_str(), "edit" | "combo box" | "document") && read_only != Ok(true);
             Some((cut(selected.trim()), writes))
+        }
+    }
+
+    /// The words selected in one of Windows' own plain text boxes, asked of the box itself: older programs' boxes don't
+    /// tell UI Automation. The caller has seen that it is not a password field, and Windows refuses those too.
+    fn in_plain_box(window: HWND) -> Option<String> {
+        let mut class = [0u16; 32];
+        // SAFETY: plain messages to a window, each given up on after a moment; Windows copies the text over into `held`,
+        // which is as long as the message says and outlives the call.
+        unsafe {
+            let named = RealGetWindowClassW(window, &mut class) as usize;
+            if !String::from_utf16_lossy(&class[..named]).eq_ignore_ascii_case("Edit") {
+                return None;
+            }
+            let ask = |message: u32, wide: usize, long: isize| {
+                let mut answer = 0usize;
+                let sent = SendMessageTimeoutW(window, message, WPARAM(wide), LPARAM(long), SMTO_ABORTIFHUNG, 60, Some(&raw mut answer));
+                (sent.0 != 0).then_some(answer)
+            };
+            let length = ask(WM_GETTEXTLENGTH, 0, 0)?;
+            let marks = ask(EM_GETSEL, 0, 0)?;
+            let mut held = vec![0u16; length + 1];
+            let got = ask(WM_GETTEXT, held.len(), held.as_mut_ptr() as isize)?;
+            super::between(held.get(..got)?, marks)
         }
     }
 
@@ -221,6 +265,16 @@ mod tests {
         for app in ["Microsoft Edge", "Word", "Slack", "Notepad"] {
             assert!(!runs_what_it_is_given(app), "{app}");
         }
+    }
+
+    #[test]
+    fn a_plain_box_gives_the_words_between_its_marks() {
+        let text: Vec<u16> = "Monday works".encode_utf16().collect();
+        assert_eq!(between(&text, 6 << 16).as_deref(), Some("Monday"));
+        assert_eq!(between(&text, (12 << 16) | 7).as_deref(), Some("works"));
+        assert_eq!(between(&text, (3 << 16) | 3), None);
+        assert_eq!(between(&text, (99 << 16) | 3), None);
+        assert_eq!(between(&text, u32::MAX as usize), None);
     }
 
     #[test]

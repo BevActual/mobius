@@ -104,7 +104,10 @@ fn hide(window: &Window) {
     if !window.is_visible().unwrap_or(true) {
         return;
     }
+    // Both ways: shown beside the person's program it is shown by Windows alone, and Tauri, which believes it is hidden
+    // still, would do nothing. Tauri has to know too, or showing it again later would do nothing.
     let _ = window.hide();
+    front::hide(window);
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     let app = window.app_handle().clone();
     tell(&app);

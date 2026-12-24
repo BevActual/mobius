@@ -45,6 +45,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form -Property @{ Text = 'Another program'; TopMost = $true; StartPosition = 'Manual'; Left = 0; Top = 0; Width = 180; Height = 120 }
 $field = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill' }
 $field.Add_TextChanged({ [IO.File]::WriteAllText('${kept}', $field.Text) })
+$field.Add_KeyDown({ if ($_.KeyCode -eq 'F2') { $field.SelectAll() } })
 $form.Controls.Add($field)
 [void]$form.ShowDialog()`], { stdio: 'ignore' });
   return {
@@ -107,8 +108,8 @@ test('it knows the words selected in the program under it, and Insert puts an an
     await toggleFloatingMobius(mobius.app);
     await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
     await mobius.shell.evaluate(() => window.mobius.preferences.set({ computerUse: true }));
-    // Back to the start of the line, picking what was typed.
-    type('+{HOME}');
+    // The other program selects all it holds.
+    type('{F2}');
     const { page, here } = await under();
     expect(here).toMatchObject({ selected: typed, writes: true });
     expect(await page.evaluate(() => window.mobius.float!.insert('Monday works.'))).toEqual({ ok: true });
@@ -145,7 +146,7 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
       await expect.poll(async () => (await windows()).float, { timeout: 20_000 }).toEqual({ visible: true, front: true });
       await expect.poll(async () => (await Promise.all((await otherWindows(mobius.app)).map((page) => page.evaluate(() => document.activeElement?.matches('.float textarea') ?? false)))).some(Boolean)).toBe(true);
       await away();
-      await expect.poll(async () => (await windows()).float).toBeUndefined();
+      await expect.poll(async () => (await windows()).float?.visible ?? false).toBe(false);
       type(word);
       typed += word;
       await expect.poll(other.typed).toBe(typed);
@@ -183,7 +184,7 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
     expect(await card.evaluate(() => (window as unknown as { pressed: string[] }).pressed)).toEqual(drawn);
     await working(false);
     await shell.evaluate(() => window.mobius.float!.close());
-    await expect.poll(async () => (await windows()).float).toBeUndefined();
+    await expect.poll(async () => (await windows()).float?.visible ?? false).toBe(false);
     await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });
     await cardThenAway('live', escape);
     // The mark is back, and stays behind the program that is typed in.
