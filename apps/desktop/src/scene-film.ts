@@ -24,21 +24,22 @@ interface Stage { canvas: HTMLCanvasElement; drawAt: (frame: number) => void; di
 export async function recordScene(
   doc: SceneDoc, anim: Animation, camera: SceneObject, geometry: (o: SceneObject) => Geometry | null,
   progress: (u: number) => void, signal: AbortSignal, pictures: (ref: string) => TexImageSource | null = () => null, look: 'lit' | 'rendered' = 'lit',
+  size: [number, number] = PICTURE,
 ): Promise<{ blob: Blob; ext: string }> {
   if (look === 'rendered') return rendered();
   // The system's MP4 writer, frame by frame (each frame drawn exactly, as fast as it is encoded), where the window
   // encodes H.264 itself; or where the window's recorder cannot make an MP4 (the shell then encodes each picture,
   // which is slow).
-  const tried = systemMp4() !== null && (!windowMakesMp4() || (await framesHere(PICTURE[0], PICTURE[1], anim.fps)));
+  const tried = systemMp4() !== null && (!windowMakesMp4() || (await framesHere(size[0], size[1], anim.fps)));
   const made = tried ? await encode().catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
   if (made) return { blob: made, ext: 'mp4' };
   const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, record);
   return { blob: film, ext: format.ext };
   /** Every frame drawn in the Rendered look, however long each takes, and only then played into the recorder where there is no writer that takes them one by one. */
   async function rendered(): Promise<{ blob: Blob; ext: string }> {
-    const maker = new PictureMaker(PICTURE, FILM_SAMPLES, geometryCache(renderShape), pictures), count = anim.end - anim.start + 1;
+    const maker = new PictureMaker(size, FILM_SAMPLES, geometryCache(renderShape), pictures), count = anim.end - anim.start + 1;
     const copy = document.createElement('canvas');
-    [copy.width, copy.height] = PICTURE;
+    [copy.width, copy.height] = size;
     const g = copy.getContext('2d', { willReadFrequently: true })!;
     const paint = async (i: number) => {
       const posed = posedScene(doc, anim.start + i), cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
@@ -65,22 +66,22 @@ export async function recordScene(
   async function encode(): Promise<Blob | null> {
     if (!systemMp4()) return null;
     const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = PICTURE;
+    [canvas.width, canvas.height] = size;
     const r = new SceneRenderer(canvas);
     r.look = 'lit';
     r.clean = true;
     r.pictures = pictures;
-    const fov = cameraFrame(camera.camera?.lens ?? 50, ...PICTURE).fov;
+    const fov = cameraFrame(camera.camera?.lens ?? 50, ...size).fov;
     // The picture is copied to a 2D canvas right after each frame is drawn, while WebGL still has it.
     const copy = document.createElement('canvas');
-    [copy.width, copy.height] = PICTURE;
+    [copy.width, copy.height] = size;
     const g = copy.getContext('2d', { willReadFrequently: true });
     if (!g) return null;
     try {
       return await encodeFrames(copy, anim.fps, anim.end - anim.start + 1, (i) => {
         const posed = posedScene(doc, anim.start + i);
         const cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
-        r.draw(posed, geometry, throughCamera(cam), fov, PICTURE);
+        r.draw(posed, geometry, throughCamera(cam), fov, size);
         g.drawImage(canvas, 0, 0, copy.width, copy.height);
       }, progress, signal);
     } finally {
@@ -89,16 +90,16 @@ export async function recordScene(
   }
   function lit(): Stage {
     const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = PICTURE;
+    [canvas.width, canvas.height] = size;
     const r = new SceneRenderer(canvas);
     r.look = 'lit';
     r.clean = true;
     r.pictures = pictures;
-    const fov = cameraFrame(camera.camera?.lens ?? 50, ...PICTURE).fov;
+    const fov = cameraFrame(camera.camera?.lens ?? 50, ...size).fov;
     const drawAt = (frame: number) => {
       const posed = posedScene(doc, frame);
       const cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
-      r.draw(posed, geometry, throughCamera(cam), fov, PICTURE);
+      r.draw(posed, geometry, throughCamera(cam), fov, size);
     };
     return { canvas, drawAt, dispose: () => r.dispose() };
   }

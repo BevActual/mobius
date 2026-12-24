@@ -36,6 +36,7 @@ import { WorkingIndicator } from './Working';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from './settings/ProviderKeys';
 import { SignInForTask } from './SignIn';
+import { FilmPlanCard } from './FilmPlan';
 import { TurnStepsContext, useTurnStep, useTurnSteps } from './useTurnSteps';
 
 /** Why a step's Undo puts nothing back: what it changed was changed again since. The host says the same when pressed. */
@@ -269,6 +270,16 @@ function ToolGroup({ items, onAnswer, onDetails, onOpenItem }: { items: Extract<
 }
 
 /** Where each run of three or more of the same finished call starts, and how long it is. */
+/** Where a planned film's card goes: after the newest plan made for each project. */
+function plannedFilms(items: readonly Item[]): Map<number, string> {
+  const at = new Map<string, number>();
+  items.forEach((it, i) => {
+    const project = it.kind === 'tool' && it.name === 'video.plan_film' && it.status === 'done' ? (it.args as { project?: unknown } | null | undefined)?.project : null;
+    if (typeof project === 'string' && project.trim()) at.set(project.trim(), i);
+  });
+  return new Map([...at].map(([project, i]) => [i, project]));
+}
+
 function toolRuns(items: readonly Item[]): Map<number, number> {
   const runs = new Map<number, number>();
   for (let i = 0; i < items.length;) {
@@ -277,7 +288,7 @@ function toolRuns(items: readonly Item[]): Map<number, number> {
     // Finished reads in a row fold into one line whatever they read; other calls when three or more are the same.
     const reading = it.kind === 'tool' && it.status === 'done' && isReadTool(it.name);
     if (it.kind === 'tool' && it.status === 'done') {
-      while (j + 1 < items.length) { const next = items[j + 1]!; if (next.kind === 'tool' && next.status === 'done' && (reading ? isReadTool(next.name) : next.name === it.name)) j++; else break; }
+      while (j + 1 < items.length) { const next = items[j + 1]!; if (next.kind === 'tool' && next.status === 'done' && it.name !== 'video.plan_film' && (reading ? isReadTool(next.name) : next.name === it.name)) j++; else break; }
     }
     if (j - i + 1 >= (reading ? 2 : 3)) runs.set(i, j - i + 1);
     i = j + 1;
@@ -724,6 +735,9 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
+/** The last of what other places handed to the message box (`incoming`). */
+let taken = 0;
+
 /** Puts an answer where the person was typing. It never sends it, and says so. */
 function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   const [problem, setProblem] = useState<string | null>(null);
@@ -912,6 +926,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   // this conversation ("Has used Tasks"), which is not what it is looking at.
   // It says it sees only what actually goes with the message: the chip for what is open here, unless it was removed.
   const runs = toolRuns(state.items);
+  const films = plannedFilms(state.items);
   const inRun = new Set([...runs].flatMap(([at, n]) => Array.from({ length: n - 1 }, (_, k) => at + k + 1)));
   const here = hereOf(surface);
   // The Asking state: a question waits, so what you type in the message box answers it.
@@ -985,7 +1000,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [focusToken]);
 
   useEffect(() => {
-    if (!incoming) return;
+    // Once each: a panel made again later (back on Home) is not handed what the last one already took.
+    if (!incoming || incoming.token === taken) return;
+    taken = incoming.token;
     const { item, text } = incoming;
     if (text !== undefined) setDraft(text);
     if (item) setContext((items) => (items.some((i) => i.source === item.source && i.text === item.text) ? items : [...items, item].slice(-5)));
@@ -1165,7 +1182,10 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               ) : runs.has(index) ? (
                 <ToolGroup key={item.id} items={state.items.slice(index, index + runs.get(index)!) as Extract<Item, { kind: 'tool' }>[]} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
               ) : inRun.has(index) ? null : (
-                <ToolRow key={item.id} item={item} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
+                <Fragment key={item.id}>
+                  <ToolRow item={item} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
+                  {films.has(index) && <FilmPlanCard project={films.get(index)!} onOpenItem={onOpenItem} />}
+                </Fragment>
               ),
             )}
             {state.items.length > 0 && <ReviewStrip conversation={state.conversation} busy={state.busy} onOpenItem={onOpenItem} onShown={onReviewShown} since={(() => { const last = state.items.findLast((item) => item.kind === 'user'); return last?.kind === 'user' ? last.at : undefined; })()} />}

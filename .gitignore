@@ -14,3 +14,7 @@ apps/desktop/shots
 # Pictures and scripts made while checking a change
 /apps/desktop/*.png
 /apps/desktop/scripts/_scratch-*
+
+# The phone page: its end of the link is built by scripts/build-link.mjs.
+apps/phone/public/link/
+apps/phone/link/target/

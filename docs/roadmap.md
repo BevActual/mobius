@@ -45,7 +45,7 @@ promises or dates. Changes to it land in pull requests like any other doc.
 
 - **One live copy of an open file**, shared by every tab and window it shows in.
 - **A macOS release.** The shell already compiles on macOS in CI; it needs an end-to-end suite and packaging.
-- **Mobius on a phone and the web**, through the server.
+- **Mobius on a phone** ([the plan](design/phone.md)), then the web, through the server.
 - **Plugins** in Store.
 
 ## Ideas and feedback

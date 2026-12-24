@@ -1,0 +1,109 @@
+{
+ "version": 1,
+ "name": "Lantern",
+ "look": {
+  "objects": [
+   {
+    "kind": "cylinder",
+    "at": [0,0,0.04],
+    "scale": [0.15,0.15,0.05],
+    "material": {
+     "colour": "#33363f",
+     "rough": 0.5,
+     "metal": 0.6
+    },
+    "smooth": true,
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cylinder",
+    "at": [0,0,0.5],
+    "scale": [0.03,0.03,0.45],
+    "material": {
+     "colour": "#33363f",
+     "rough": 0.5,
+     "metal": 0.6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cylinder",
+    "at": [0,0,0.965],
+    "scale": [0.12,0.12,0.025],
+    "material": {
+     "colour": "#33363f",
+     "rough": 0.5,
+     "metal": 0.6
+    },
+    "smooth": true,
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.01,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "name": "Glass",
+    "kind": "sphere",
+    "at": [0,0,1.14],
+    "scale": [0.16,0.16,0.18],
+    "material": {
+     "colour": "#dfe6ee",
+     "rough": 0.25
+    },
+    "smooth": true,
+    "lit": {
+     "colour": "#ffc45e",
+     "emit": 9
+    }
+   },
+   {
+    "kind": "cone",
+    "at": [0,0,1.36],
+    "scale": [0.2,0.2,0.09],
+    "material": {
+     "colour": "#33363f",
+     "rough": 0.5,
+     "metal": 0.6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0,0,1.47],
+    "scale": [0.028,0.028,0.028],
+    "material": {
+     "colour": "#33363f",
+     "rough": 0.5,
+     "metal": 0.6
+    },
+    "smooth": true
+   }
+  ],
+  "light": {
+   "at": [0,0,1.14],
+   "colour": "#ffb14a",
+   "power": 900,
+   "far": 7
+  }
+ },
+ "body": {
+  "as": "stays",
+  "solid": [
+   {
+    "kind": "cylinder",
+    "at": [0,0,0.7],
+    "scale": [0.09,0.09,0.7]
+   }
+  ],
+  "near": 0.8
+ }
+}

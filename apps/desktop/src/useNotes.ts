@@ -1,6 +1,6 @@
 import { changeOnce } from './change-once';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook } from '@mobius/shared';
+import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook, type WayHere } from '@mobius/shared';
 import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveStatus } from './notes-state';
 import { NOTE_ADDED_EVENT } from './pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from './saveBeforeQuit';
@@ -15,7 +15,11 @@ export const CHOOSE_FIRST = 'Choose Keep mine or Use that version first.';
 /** The page last open, so Notes (or Docs) opens on it again (after a restart too). Per device; nothing breaks without it. */
 const lastKey = (kind: NotesKind) => `mobius.${kind}.last`;
 
-export interface OpenPage { path: string; title: string; base: number | null }
+export interface OpenPage { path: string; title: string; base: number | null; /** The other way being tried that it was read from (useWays.ts); none for the real page. */ way?: WayHere }
+/** What an open page is known by in this window: the same page read from another way is another page (its own undo history and live copy). */
+export const pageKey = (page: OpenPage | null): string | null => (page?.way ? `${page.path}?way=${page.way.id}` : page?.path ?? null);
+/** The page's path, from its key. */
+export const pathOfKey = (key: string): string => key.replace(/\?way=[^?]*$/, '');
 
 /**
  * The Notes app's state: the notebooks, the open page and its text, and saving as the person types. Docs keeps its
@@ -145,7 +149,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       return false;
     }
     if (live.current.page?.path === p.path) inFile.current = { path: p.path, words };
-    if (lockNow.current?.path !== p.path) changeOnce.saved(`${kind}/${p.path}`, sent);
+    if (lockNow.current?.path !== p.path && !p.way) changeOnce.saved(`${kind}/${p.path}`, sent);
     setPage((cur) => (cur && cur.path === p.path ? { ...cur, base: result.modified } : cur));
     // Typing went on while saving: keep it marked as edited, the next timer saves it.
     setStatus(live.current.text === sent ? 'saved' : 'unsaved');
@@ -222,10 +226,10 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     }
     sameAgain.current = reread && live.current.page?.path === path && live.current.text === words;
     inFile.current = { path, words: got.content };
-    setPage({ path, title, base: got.modified });
+    setPage({ path, title, base: got.modified, ...(got.way ? { way: got.way } : {}) });
     setText(words);
     // Read from the file, whoever wrote it: what the person changes is counted from here (Change it once).
-    changeOnce.read(`${kind}/${path}`, words);
+    if (!got.way) changeOnce.read(`${kind}/${path}`, words);
     setAsRead(words);
     setStatus('saved');
     setMessage('');
@@ -619,6 +623,22 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       }
     });
   }, [active, api, refresh, readTrash, load, remembered, remember, kind, tell]);
+
+  // Another way of the space shown, or the real one again (useWays.ts): the list and the open page are read from it. A
+  // page only the other way has gives its place to the one beside it.
+  useEffect(() => {
+    if (!active || (kind !== 'docs' && kind !== 'notes')) return undefined;
+    return window.mobius.ways?.onChanged(() => { void (async () => {
+      const before = shown.current;
+      const list = await refresh();
+      const { page: p, status: s } = live.current;
+      if (!p || !list || s !== 'saved') return;
+      if (list.some((nb) => nb.pages.some((pg) => pg.path === p.path))) { await load(p.path, p.title, true); return; }
+      const next = nearestPage(before, list, p.path);
+      setPage(null); setText('');
+      if (next) await load(next.path, next.title);
+    })(); });
+  }, [active, kind, refresh, load, setPage, setText]);
 
   // A line jotted onto the open page from its piece (NotePiece.tsx): read it again while nothing here is unsaved. With
   // typing still to save, Notes' own save meets the newer page and asks, as for any change made elsewhere.

@@ -36,6 +36,7 @@ request, or move it to the archive with a line saying what replaced it.
 | --- | --- | --- |
 | [Spaces](spaces.md) | Grouping work across apps; replaced the Projects app | In |
 | [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
+| [Try it both ways](both-ways.md) | A space's work tried another way beside the real one, and one kept | Partly |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
 | [Home](home.md) | One Inbox for what needs you | In |
 | [Ease](ease.md) | Setting Mobius up and changing it, made simpler | Partly |
@@ -72,6 +73,8 @@ request, or move it to the archive with a line saying what replaced it.
 | [Voice, audio and capabilities](voice-and-capabilities.md) | Voice features on your own computer | Partly; for the models, Voice models is newer |
 | [Hearing sound](audio-understanding.md) | Mobius analysing music and voices | Partly |
 | [Making sounds and loops](sample-generation.md) | Samples from a local model | Partly |
+| [Making pictures and shots](pictures-on-this-computer.md) | Pictures and short shots from local models | Built; its program is not published yet |
+| [A whole film from one ask](film-from-one-ask.md) | A plan with prices, then every part made and put in the film | Built; not tried with real services |
 | [Plug-ins in Music](plugins.md) | Hosting instruments and effects you own | Partly |
 
 ## Apps
@@ -89,6 +92,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
 | [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
 | [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing and Try it; the board is next |
+| [Play](play.md) | The game engine, and its first game | Partly: the engine and one game; the app is next |
 | [New apps](new-apps.md) | Rooms, Notebook, Money, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
 | [MP4 export](mp4-export.md) | Films through the system's own codecs | In, on Windows |
@@ -103,6 +107,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Team chat and meetings](mobius-team-chat.md) | How chat and calls sit on the server | In |
 | [Our own chat and calls](own-chat-and-calls.md) | Why Mobius has its own, and what follows | Partly |
 | [Jobs on a server](mobius-job-runner.md) | Work that goes on when the laptop is shut | In |
+| [Mobius on a phone](phone.md) | One screen: what waits for you, and a place to ask | Partly; not tried on a real phone |
 
 ## The shell
 
