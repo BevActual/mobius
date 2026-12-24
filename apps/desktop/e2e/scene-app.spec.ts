@@ -1343,7 +1343,7 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   await expect.poll(() => falls('Ball')).toEqual({ made: 'wood' });
   await expect(inspector().getByRole('radio', { name: /^Falls, rolls/ })).toHaveAttribute('aria-checked', 'true');
   await expect(view().getByRole('button', { name: 'Pause' })).toBeVisible();
-  await inspector().getByRole('button', { name: 'Steel' }).click();
+  await inspector().getByRole('button', { name: 'Steel', exact: true }).click();
   await expect.poll(() => falls('Ball')).toEqual({ made: 'steel' });
   await expect(inspector()).toContainText('510 kg');
 
