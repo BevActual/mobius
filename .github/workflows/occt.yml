@@ -63,6 +63,7 @@ jobs:
         shell: pwsh
         run: |
           $env:MOBIUS_OCCT = (Resolve-Path target\occt-bundle).Path
-          cargo test --locked -p mobius-occt -p mobius-workspace --lib --tests -- cad kernel occt crash step solid finishes engine
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The whole of mobius-occt first: it builds mobius-cad and the stand-in kernel the crash tests use.
           cargo test --locked -p mobius-occt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --locked -p mobius-workspace --lib --test cad_stops -- cad kernel step

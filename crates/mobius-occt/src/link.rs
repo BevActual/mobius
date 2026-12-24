@@ -162,10 +162,31 @@ impl Link {
     }
 }
 
-/// The places the program is looked for, in order: `MOBIUS_CAD_PROGRAM`, beside Mobius's own, and (for tests, which run
-/// from a folder inside it) one folder up.
+/// The places the program is looked for, in order: `MOBIUS_CAD_PROGRAM`, and beside Mobius's own. A test runs from
+/// somewhere under `deps` or `build` (which one is Cargo's to choose), with the programs beside that folder.
 pub fn programs() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = std::env::var_os("MOBIUS_CAD_PROGRAM").map(PathBuf::from).into_iter().collect();
-    if let Ok(exe) = std::env::current_exe() { out.extend(exe.ancestors().skip(1).take(2).map(|dir| dir.join(PROGRAM))) }
+    if let Ok(exe) = std::env::current_exe() {
+        out.extend(exe.parent().map(|dir| dir.join(PROGRAM)));
+        if cfg!(debug_assertions) { out.extend(built_in(&exe).map(|dir| dir.join(PROGRAM))) }
+    }
     out
+}
+
+/// The folder Cargo puts programs in (`target/debug`), for a test at `exe`.
+fn built_in(exe: &Path) -> Option<&Path> {
+    exe.ancestors().skip(1).find(|dir| dir.file_name().is_some_and(|n| n == "deps" || n == "build"))?.parent()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_test_finds_the_programs_wherever_cargo_puts_it() {
+        for exe in ["/t/debug/deps/cad-1", "/t/debug/build/mobius-workspace/1f/out/cad-1"] {
+            assert_eq!(built_in(Path::new(exe)), Some(Path::new("/t/debug")), "{exe}");
+        }
+        assert_eq!(built_in(Path::new("/opt/Mobius/mobius")), None);
+    }
 }

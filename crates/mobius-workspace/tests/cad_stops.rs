@@ -9,6 +9,12 @@ const PART: &str = r#"{"shapes":[{"id":"a","kind":"box","size":[2,3,4]},{"id":"r
 
 const MACHINE: &str = r#"{"components":[{"id":"c1"},{"id":"c2"}],"shapes":[{"id":"a","kind":"box","size":[2,2,2],"in":"c1"},{"id":"b","kind":"box","size":[1,1,1],"in":"c2"},{"id":"r","kind":"fillet","r":13,"in":"c2"}]}"#;
 
+/// The other tests pass over what needs the kernel where there is none; where one is named, it must be there.
+#[test]
+fn the_kernel_that_was_named_answers() {
+    if std::env::var_os("MOBIUS_OCCT").is_some() { assert_eq!(mobius_occt::kernel().err(), None) }
+}
+
 #[test]
 fn the_step_it_stops_on_is_left_out_and_the_rest_is_built() {
     if std::env::var_os("MOBIUS_CAD_STOPS").is_some() {
@@ -24,7 +30,8 @@ fn the_step_it_stops_on_is_left_out_and_the_rest_is_built() {
     }
     // The kernel is found by the environment, which is this process's alone: so once more, in one of its own.
     let me = std::env::current_exe().unwrap();
-    let built: PathBuf = me.ancestors().nth(2).unwrap().into();
+    // Under `deps` or `build`, whichever this Cargo uses; the programs are beside that folder.
+    let built: PathBuf = me.ancestors().skip(1).find(|dir| dir.file_name().is_some_and(|n| n == "deps" || n == "build")).unwrap().parent().unwrap().into();
     let program = built.join(format!("mobius-cad{}", std::env::consts::EXE_SUFFIX));
     let library = built.join("examples").join(format!("{}stand_in_kernel{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX));
     if !program.is_file() || !library.is_file() { return }
