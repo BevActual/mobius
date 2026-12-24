@@ -480,7 +480,8 @@ impl Bridge {
         let m = &self.mail;
         let result = match method {
             "accounts" => Ok(m.accounts()),
-            "correspondents" => Ok(m.correspondents(200)),
+            // Enough that someone written to once is still among them (an address field looks here as you type).
+            "correspondents" => Ok(m.correspondents(2000)),
             "connect" => {
                 let a = args.first().cloned().unwrap_or(Value::Null);
                 let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
@@ -536,7 +537,7 @@ impl Bridge {
                 (Some(_), Some(_), Some(_)) => Err("That's more than 25 MB, more than most mail servers take. Share a link to it instead.".to_owned()),
                 _ => Err("a draft and a file are needed".to_owned()),
             },
-            // A document, workbook or deck Mobius made a file of to send (Share, Email): the file goes from where it was made to
+            // A document, workbook, deck or photo Mobius made a file of to send (Share, Email): the file goes from where it was made to
             // the draft. Only one made this minute, and only from the two folders they are made in.
             "attachMade" => match (text(0), text(1), text(2)) {
                 (Some(id), Some(file), Some(title)) => made_file(&self.data_dir.join("workspace"), file).and_then(|(path, ext)| {
@@ -1179,7 +1180,7 @@ fn made_file(workspace: &std::path::Path, file: &str) -> Result<(std::path::Path
     if name.contains(['/', '\\', ':']) || name.starts_with('.') {
         return Err(gone());
     }
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf")).ok_or_else(gone)?;
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf" | "jpg" | "png" | "webp")).ok_or_else(gone)?;
     let path = workspace.join(file);
     let new = std::fs::symlink_metadata(&path).ok().filter(std::fs::Metadata::is_file).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 120);
     if new { Ok((path, ext)) } else { Err(gone()) }
@@ -1195,12 +1196,13 @@ mod made_file_tests {
         for d in ["Exports", "pdf/Saved", "docs"] {
             std::fs::create_dir_all(dir.path().join(d)).unwrap();
         }
-        for f in ["Exports/Plan.docx", "Exports/notes.md", "pdf/Saved/Plan.pdf", "docs/Plan.docx", "Exports/old.docx"] {
+        for f in ["Exports/Plan.docx", "Exports/notes.md", "pdf/Saved/Plan.pdf", "docs/Plan.docx", "Exports/old.docx", "Exports/coast edited.jpg"] {
             std::fs::write(dir.path().join(f), "x").unwrap();
         }
         std::fs::File::options().write(true).open(dir.path().join("Exports/old.docx")).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600)).unwrap();
         let ok = |f: &str| made_file(dir.path(), f).map(|(_, e)| e).ok();
         assert_eq!(ok("Exports/Plan.docx").as_deref(), Some("docx"));
+        assert_eq!(ok("Exports/coast edited.jpg").as_deref(), Some("jpg"));
         assert_eq!(ok("pdf/Saved/Plan.pdf").as_deref(), Some("pdf"));
         for f in ["docs/Plan.docx", "Exports/../docs/Plan.docx", "Exports/notes.md", "Exports/old.docx", "Exports/none.docx", "/etc/passwd"] {
             assert_eq!(ok(f), None, "{f}");

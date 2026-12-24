@@ -74,7 +74,7 @@ const FINISH_NAMES = Object.entries(FINISH_LOOKS).map(([value, f]) => ({ value, 
 export const weigh = (g: number): string => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${g >= 100 ? Math.round(g) : Math.round(g * 10) / 10} g`);
 const weightOf = (part: Part, c: Component, volume: number): number => (volume / 1000) * DENSITY[c.finish ?? part.components?.find((x) => x.id === c.like)?.finish ?? 'plastic'];
 /** What the whole assembly weighs, each component in what it is made of. */
-export const assemblyWeight = (part: Part, mesh: PartMesh | null): string | null => (mesh?.components && part.components?.length ? weigh(mesh.components.reduce((n, b) => { const c = part.components!.find((x) => x.id === b.id); return n + (c ? weightOf(part, c, b.volume) : (b.volume / 1000) * DENSITY.plastic); }, 0)) : null);
+export const assemblyWeight = (part: Part, mesh: PartMesh | null): string | null => (mesh?.components && part.components?.length ? weigh(mesh.components.reduce((n, b) => { const c = part.components!.find((x) => x.id === b.id); return c?.fit ? n : n + (c ? weightOf(part, c, b.volume) : (b.volume / 1000) * DENSITY.plastic); }, 0)) : null);
 
 /** The chosen component: what it is called, what it looks to be made of, and how it moves. */
 export function ComponentInspector({ part, component: c, mesh, edit, onDuplicate, onDelete }: { part: Part; component: Component; mesh: PartMesh | null; edit: (fn: (c: Component) => void) => void; onDuplicate: () => void; onDelete: () => void }) {
@@ -103,6 +103,7 @@ export function ComponentInspector({ part, component: c, mesh, edit, onDuplicate
         <Slider label="Turns" value={c.runs?.turns ?? 0} min={-3} max={3} step={0.01} onChange={(v) => setRuns(v, c.runs?.orbits ?? 0)} />
         <Slider label="Orbits" value={c.runs?.orbits ?? 0} min={-3} max={3} step={0.01} onChange={(v) => setRuns(c.runs?.turns ?? 0, v)} />
       </div>
+      <Switch label="Only to see the fit (not printed)" checked={!!c.fit} onChange={(on) => edit((x) => { if (on) x.fit = true; else delete x.fit; })} />
       <Switch label="Hidden (left out of the part)" checked={!!c.hidden} onChange={(h) => edit((x) => { if (h) x.hidden = true; else delete x.hidden; })} />
       <div className="cad-row">
         <Button kind="quiet" onClick={onDuplicate}>Duplicate</Button>

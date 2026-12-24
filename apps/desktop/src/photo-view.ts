@@ -230,8 +230,9 @@ export const hasKeyword = (p: { keywords?: readonly string[] }, keyword: string)
  */
 export type ExportFormat = 'jpg' | 'png' | 'webp';
 export type WatermarkPlace = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'centre';
-export interface ExportSettings { format: ExportFormat; size: number; quality: number; watermark: string; markPlace: WatermarkPlace; markSize: number; markOpacity: number }
-export const EXPORT_DEFAULTS: ExportSettings = { format: 'jpg', size: 0, quality: 92, watermark: '', markPlace: 'bottom-right', markSize: 4, markOpacity: 70 };
+export type ExportTo = 'album' | 'folder';
+export interface ExportSettings { format: ExportFormat; size: number; quality: number; watermark: string; markPlace: WatermarkPlace; markSize: number; markOpacity: number; /** Beside the photo, or in the folder on this computer last chosen. */ to: ExportTo }
+export const EXPORT_DEFAULTS: ExportSettings = { format: 'jpg', size: 0, quality: 92, watermark: '', markPlace: 'bottom-right', markSize: 4, markOpacity: 70, to: 'album' };
 export const WATERMARK_PLACES: readonly { value: WatermarkPlace; label: string }[] = [
   { value: 'bottom-right', label: 'Bottom right' }, { value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }, { value: 'top-left', label: 'Top left' }, { value: 'centre', label: 'Center' },
 ];
@@ -267,10 +268,12 @@ export function readExportSettings(v: unknown): ExportSettings {
   const watermark = typeof o.watermark === 'string' ? o.watermark.replace(/[\r\n\t]+/g, ' ').slice(0, MAX_WATERMARK) : '';
   const markPlace = WATERMARK_PLACES.some((p) => p.value === o.markPlace) ? (o.markPlace as WatermarkPlace) : EXPORT_DEFAULTS.markPlace;
   const pct = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : d);
-  return { format, size, quality, watermark, markPlace, markSize: pct(o.markSize, 2, 12, EXPORT_DEFAULTS.markSize), markOpacity: pct(o.markOpacity, 10, 100, EXPORT_DEFAULTS.markOpacity) };
+  return { format, size, quality, watermark, markPlace, markSize: pct(o.markSize, 2, 12, EXPORT_DEFAULTS.markSize), markOpacity: pct(o.markOpacity, 10, 100, EXPORT_DEFAULTS.markOpacity), to: o.to === 'folder' ? 'folder' : 'album' };
 }
 /** The longest side to draw an export at: the size chosen, never more than Photo's largest. */
 export const exportMax = (s: ExportSettings, largest: number): number => (s.size > 0 ? Math.min(s.size, largest) : largest);
+/** A folder's own name, from its whole path on this computer. */
+export const folderName = (folder: string): string => folder.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || folder;
 /** The settings in words, for the Export button's tooltip ("JPEG, 2048 px, quality 92"). */
 export function exportWords(s: ExportSettings): string {
   const f = EXPORT_FORMATS.find((x) => x.value === s.format)!;
@@ -280,6 +283,14 @@ export function exportWords(s: ExportSettings): string {
 /** A photo's name as shown, from its path: a copy (`album/photo.jpg~1`) is "photo.jpg (copy 1)". */
 export function photoName(path: string): string {
   return path.slice(path.indexOf('/') + 1).replace(/~(\d+)$/, ' (copy $1)');
+}
+
+/** The name a photo's file has outside Photo: the photo's own, a copy's with its number, ending as its kind (`type`) does. */
+export function photoFileName(path: string, type: string): string {
+  const [, stem, copy] = /^(.*?)(?:\.[^.~]*)?(?:~(\d+))?$/.exec(path.split('/').pop() ?? '') ?? [];
+  const own = /\.([^.~]+)(?:~\d+)?$/.exec(path)?.[1] ?? '';
+  const ext = type === 'image/jpeg' ? (/^jpe?g$/i.test(own) ? own : 'jpg') : type.replace('image/', '');
+  return `${stem || 'Photo'}${copy ? ` copy ${copy}` : ''}.${ext}`;
 }
 
 /** Raw camera files Photo opens (shown by way of the JPEG in them, or Windows' camera codecs). */

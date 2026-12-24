@@ -100,7 +100,7 @@ export function paneContentOf(w: WithRequests) {
       case 'studio':
         return <StudioEditor onServices={() => openSettingsAt('providers')} songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':
-        return <PhotoEditor photos={photos} onServices={() => openSettingsAt('providers')} listPanels={listFor('photo')} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={photos.open && liveMarks.photos.has(photos.open.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} changed={liveMarks.photos} />;
+        return <PhotoEditor photos={photos} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onServices={() => openSettingsAt('providers')} listPanels={listFor('photo')} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={photos.open && liveMarks.photos.has(photos.open.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} changed={liveMarks.photos} />;
       case 'canvas':
         return <PaintEditor paint={paint} onOpenVoice={openListening} toVideo={{ at: (project) => (video.project === project ? video.playhead.current : 0), sent: (project, show) => { if (show) { openApp('video'); void video.open(project); } else { void video.refresh(); if (video.project === project) void video.reload(); } } }} listPanels={listFor('canvas')} />;
       case 'design':
@@ -153,7 +153,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' })]);
         }} />;
       case 'circuits':
-        return <CircuitsView circuits={circuits} listPanels={listFor('circuits')} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
+        return <CircuitsView circuits={circuits} listPanels={listFor('circuits')} onPart={(path, title) => { openApp('cad'); void cad.open(path, title); }} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !circuits.page) { startWithMobius(prompt); return; }
@@ -263,7 +263,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' })]);
         }} />;
       case 'board':
-        return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
+        return <CanvasBoard boards={boards} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!send || !ready || !boards.page) { startWithMobius(prompt); return; }

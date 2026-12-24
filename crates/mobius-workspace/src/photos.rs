@@ -736,7 +736,27 @@ impl Photos {
     /// Saves a picture made from photo `path` (its edits drawn in) beside it as `<stem> edited.<ext>`: `ext` is jpg
     /// (left out), png or webp.
     pub fn export(&self, path: &str, base64: &str, ext: Option<&str>) -> Res<Value> {
-        let (album, file) = photo_ok(path).ok_or("that is not a photo")?;
+        let (album, _) = photo_ok(path).ok_or("that is not a photo")?;
+        self.add(album, &self.export_name(path, ext)?, base64)
+    }
+
+    /// Saves a picture made from photo `path` in `dir`, a folder outside the albums, named as [`Photos::export`] names it.
+    /// Answers with the file's name; one already there is never written over.
+    pub fn export_to(&self, path: &str, base64: &str, ext: Option<&str>, dir: &Path) -> Res<String> {
+        let name = self.export_name(path, ext)?;
+        if base64.len() as u64 > MAX_PHOTO / 3 * 4 + 8 {
+            return Err("that photo is too big".into());
+        }
+        let bytes = base64_decode(base64)?;
+        let chosen = free_name(dir, &name);
+        let mut file = fs::File::create_new(dir.join(&chosen)).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut file, &bytes).map_err(|e| e.to_string())?;
+        Ok(chosen)
+    }
+
+    /// The name an exported picture of photo `path` gets: `<name> edited.<ext>`.
+    fn export_name(&self, path: &str, ext: Option<&str>) -> Res<String> {
+        let (_, file) = photo_ok(path).ok_or("that is not a photo")?;
         self.photo(path)?;
         let (base, copy) = split_copy(file);
         let ext = match ext.unwrap_or("jpg") {
@@ -744,12 +764,10 @@ impl Photos {
             _ => return Err("a picture is exported as jpg, png or webp".into()),
         };
         let stem = base.rsplit_once('.').map_or(base, |s| s.0);
-        let name = match copy {
+        Ok(match copy {
             Some(n) => format!("{stem} copy {n} edited.{ext}"),
             None => format!("{stem} edited.{ext}"),
-        };
-        let made = self.add(album, &name, base64)?;
-        Ok(made)
+        })
     }
 }
 
@@ -1442,6 +1460,13 @@ mod tests {
         assert_eq!(photos.export("Lisbon/coast.png", &base64_encode(b"png"), Some("png")).unwrap()["path"], "Lisbon/coast edited.png");
         assert_eq!(photos.export("Lisbon/coast.png", &base64_encode(b"webp"), Some("webp")).unwrap()["path"], "Lisbon/coast edited.webp");
         assert!(photos.export("Lisbon/coast.png", &base64_encode(b"x"), Some("exe")).is_err());
+        // Into a folder of the person's: named the same, and never over what is there.
+        let out = tempfile::tempdir().unwrap();
+        assert_eq!(photos.export_to("Lisbon/coast.png", &base64_encode(b"one"), None, out.path()).unwrap(), "coast edited.jpg");
+        assert_eq!(photos.export_to("Lisbon/coast.png", &base64_encode(b"two"), None, out.path()).unwrap(), "coast edited 2.jpg");
+        assert_eq!(fs::read(out.path().join("coast edited.jpg")).unwrap(), b"one");
+        assert!(photos.export_to("Lisbon/coast.png", &base64_encode(b"x"), Some("exe"), out.path()).is_err());
+        assert!(photos.export_to("Lisbon/coast.png", &base64_encode(b"x"), None, &out.path().join("gone")).is_err());
         for bad in ["../x.png", "Lisbon/../x.png", "Lisbon/a.txt", "x.png", "Lisbon/sub/x.png"] {
             assert!(photos.read(bad).is_err(), "{bad}");
         }

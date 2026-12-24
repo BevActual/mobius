@@ -49,6 +49,7 @@ import { Peek } from './Peek';
 import { reminderSaid } from './task-reminders';
 import { ChangeOnce } from './ChangeOnce';
 import { DiscardWhy } from './DiscardWhy';
+import { PickFromMobiusHost } from './PickFromMobius';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub } from './AppHub';
@@ -476,6 +477,7 @@ export function App() {
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
           {tasksMade && <UndoToast text={tasksMade.text} onOpen={() => { closeSettings(); openTasksMade(); }} onUndo={() => void undoTasksMade()} onDismiss={() => setTasksMade(null)} />}
+          <PickFromMobiusHost />
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
             onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />

@@ -202,3 +202,47 @@ test('a bracket of a machine is held, pushed and checked, and the set-up is kept
   await inspector().getByRole('button', { name: 'Close' }).click();
   await expect(works()).toBeVisible();
 });
+
+test('a circuit board’s case opens as an assembly whose named sizes change it, and prints as its pieces', async () => {
+  const made = path.join(import.meta.dirname, '../../../crates/mobius-workspace/src/testdata/boards/busy-case.json');
+  await start(JSON.parse(fs.readFileSync(made, 'utf8')) as object);
+  await expect(list().getByRole('list', { name: 'Components', exact: true }).getByRole('button', { name: 'Lid', exact: true })).toBeVisible();
+  // 60 × 40 with half a millimeter round it and walls of 2; the caps stand out a millimeter.
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('65 × 45 × 25.1 mm');
+  await expect(view().locator('.cad-bad')).toHaveCount(0);
+  await shot('case.png');
+  await works().getByRole('button', { name: 'Take apart' }).click();
+  await shell().waitForTimeout(1200);
+  await shot('case-apart.png');
+  await works().getByRole('button', { name: 'Take apart' }).click();
+
+  // One number changes the base and the lid together.
+  await list().getByRole('textbox', { name: 'wall', exact: false }).first().fill('3');
+  await shell().keyboard.press('Tab');
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('67 × 47 × 25.1 mm');
+
+  // Each piece is checked as it is printed; the board, there only to see the fit, is not among them.
+  await shell().getByRole('radio', { name: 'Check', exact: true }).click();
+  await shell().getByRole('button', { name: 'Check for printing' }).click();
+  const check = shell().getByRole('dialog', { name: 'Check for printing' });
+  const pieces = check.getByRole('list', { name: 'Components' });
+  await expect(pieces.getByRole('listitem', { name: 'Lid', exact: true })).toContainText('67 × 47 × 5 mm');
+  await expect(pieces.locator('.cad-print-name')).toHaveCount(4);
+  await expect(pieces).not.toContainText('Player (board)');
+  await shot('case-check.png');
+  await check.getByRole('button', { name: 'Done' }).click();
+
+  // An STL for each, and one 3MF with them all.
+  const files = () => { const dir = path.join(path.dirname(file()), 'Drive files'); return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []; };
+  for (const [kind, says] of [['STL', 'Saved 4 files'], ['3MF', 'Saved Drive.3mf']] as const) {
+    await shell().getByRole('button', { name: 'Export', exact: true }).click();
+    await shell().getByRole('menuitem', { name: new RegExp(`^${kind}`) }).click();
+    await expect(shell().getByRole('status').filter({ hasText: says })).toBeVisible();
+  }
+  expect(files()).toEqual(['Drive - Base.stl', 'Drive - Cap for S1.stl', 'Drive - Cap for S2.stl', 'Drive - Lid.stl', 'Drive.3mf']);
+
+  // Any component can be there only to see the fit.
+  await list().getByRole('list', { name: 'Components', exact: true }).getByRole('button', { name: 'Lid', exact: true }).click();
+  await inspector().getByRole('switch', { name: 'Only to see the fit (not printed)' }).click();
+  await expect.poll(() => (saved().components as { id: string; fit?: boolean }[]).find((c) => c.id === 'lid')?.fit).toBe(true);
+});

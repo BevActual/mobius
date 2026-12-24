@@ -55,7 +55,12 @@ impl<'a> Plan<'a> {
     }
     fn cost(&self, i: usize) -> f64 {
         let ([a, z], [w, h]) = (self.rooms[i], self.b.size);
-        let edge = if self.outside[i] { (a[0].min(a[1]).min(w - z[0]).min(h - z[1]) + self.room[0] - 0.5).max(0.0) * 2.5 } else { ((a[0] + z[0] - w).abs() + (a[1] + z[1] - h).abs()) * 0.04 };
+        let edge = if self.outside[i] {
+            // A screw terminal takes its wires on one side, and that side looks out over the edge.
+            let beside = [h - z[1], a[0], a[1], w - z[0]];
+            let (near, pull) = if self.places[i].package.id == "terminal" { (beside[usize::from(self.places[i].turn / 90)], 6.0) } else { (beside.into_iter().fold(f64::MAX, f64::min), 2.5) };
+            (near + self.room[0] - 0.5).max(0.0) * pull
+        } else { ((a[0] + z[0] - w).abs() + (a[1] + z[1] - h).abs()) * 0.04 };
         self.wires(i) + edge + self.clash(i) * 25.0
     }
     fn settled(&self) -> bool { (0..self.places.len()).all(|i| self.clash(i) < 1e-6) }

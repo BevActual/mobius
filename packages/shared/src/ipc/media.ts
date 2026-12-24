@@ -12,7 +12,7 @@ export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: 
 export interface CircuitBoardLook {
   board: Record<string, unknown>; changed: boolean; size: [number, number]; corner: number; screws: [number, number][]; screw: number;
   /** Pads and body lie round the part's own middle, before it is turned; what is printed lies on the board. */
-  parts: { id: string; at: [number, number]; turn: 0 | 90 | 180 | 270; package: string; words: string; flat: boolean; round: boolean; body: [[number, number], [number, number]]; packages: { id: string; words: string }[]; pads: { at: [number, number]; size: [number, number]; round: boolean; drill: number; net: string | null; name: string }[]; print: [number, number][][] }[];
+  parts: { id: string; at: [number, number]; turn: 0 | 90 | 180 | 270; package: string; words: string; flat: boolean; round: boolean; body: [[number, number], [number, number]]; packages: { id: string; words: string }[]; pads: { /** As the package counts it. */ number: string; at: [number, number]; size: [number, number]; round: boolean; drill: number; net: string | null; name: string }[]; print: [number, number][][]; /** How many of `print` are its outline and marks; its name's strokes follow. */ marks: number; /** Where its name is, when there was room for it. */ title: { at: [number, number]; high: number; up: boolean } | null }[];
   tracks: { net: string; back: boolean; width: number; points: [number, number][] }[]; vias: { net: string; at: [number, number] }[]; via: [number, number]; words: [number, number][][];
   /** The ground over the back: lines from x to x at a height, and what joins its legs to it. */
   pour: { width: number; net: string | null; runs: [number, number, number][]; spokes: [[number, number], [number, number]][] };
@@ -307,6 +307,14 @@ export interface MediaBridge {
     saveSmartAlbums?(text: string): Promise<{ saved: true } | NotesFailure>;
     /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
     export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
+    /** The folder on this computer exported photos can go to, once the person has chosen one. */
+    exportFolder?(): Promise<{ folder: string | null } | NotesFailure>;
+    /** Asks the person for that folder and keeps it; null when they cancel. */
+    chooseExportFolder?(): Promise<{ folder: string | null } | NotesFailure>;
+    /** Saves a picture made from photo `path` in that folder, as `export` names it; `file` is its name there. */
+    exportToFolder?(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ file: string } | NotesFailure>;
+    /** Keeps a picture made from photo `path` for a new email; `file` is what `emailFile` takes. */
+    exportToSend?(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ file: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */
     rename(path: string, name: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits into another album. */
@@ -606,6 +614,10 @@ export interface MediaBridge {
     board?(text: string, again?: 'copper' | 'all' | 'fit'): Promise<({ ok: true } & CircuitBoardLook) | NotesFailure>;
     /** What a board maker takes, as one zip in base64. `values` are the parts' values in words. */
     make?(text: string, name: string, values: Record<string, string>): Promise<{ ok: true; files: string[]; zip: string } | NotesFailure>;
+    /** A case for its board: a new part in CAD, whose path in CAD's folder is given back. */
+    case?(text: string, name: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Files of text as one zip in base64. */
+    pack?(files: { name: string; text: string }[]): Promise<{ ok: true; zip: string } | NotesFailure>;
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
   };
   /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */
@@ -613,8 +625,10 @@ export interface MediaBridge {
     /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
     /** `path` is the part, whose files folder holds the meshes it brought in. */
     mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
-    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. */
-    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. For a printer an assembly comes apart: an STL for each component (all of them in `saved`), or one 3MF with them side by side. */
+    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<(NoteAttachment & { saved?: { name: string; ref: string }[] }) | NotesFailure>;
+    /** What there is to print, each lying as the export has it: the part, or an assembly's components (`ids`: the ones it stands for). */
+    prints?(text: string, path?: string): Promise<{ ok: true; prints: { ids: string[]; name: string; mesh: CadMeshData }[] } | NotesFailure>;
     /** The solids in a STEP file that is in the part's files (`file` is its `ref`), before they are brought in. */
     stepSolids?(path: string, file: string): Promise<{ ok: true; solids: CadStepSolid[] } | NotesFailure>;
     /** The stress check the part's text sets up in `stress`, worked out by finite elements: seconds, not at once. */

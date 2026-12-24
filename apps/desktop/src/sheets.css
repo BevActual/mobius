@@ -317,3 +317,7 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-change { position: absolute; z-index: 5; max-width: calc(100% - 2 * var(--sp-4)); }
 .sheet-change .change-float { margin: 0; align-items: flex-start; }
 .sheet-change .change-float-why { padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--shadow-2); text-align: left; }
+/* Compare groups: the choices across the whole form, and the columns to tick under one another. */
+.sheet-pivot-dialog .ui-segmented, .sheet-pivot-dialog .sheet-rule-form > .ui-check, .sheet-compare-columns { grid-column: 1 / -1; }
+.sheet-compare-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-3); max-height: 200px; overflow: auto; }
+.sheet-compare-columns p { margin: 0; color: var(--muted); }

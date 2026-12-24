@@ -192,8 +192,8 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     // A verb is the whole name or its first word: "set" and "setViews", not "settle".
     let starts = |verb: &&str| method.strip_prefix(*verb).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_uppercase()));
     match (namespace, method) {
-        // The Trash's list only looks; a query may change rows, and says so only in its words.
-        ("files", "trashList") => false,
+        // The Trash's list only looks and a file handed on stays as it is; a query may change rows, and says so only in its words.
+        ("files", "trashList" | "copyOut") => false,
         ("databases", "query" | "linkNames" | "unlinkNames" | "linkBack") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
@@ -1784,6 +1784,20 @@ impl Bridge {
             // and what a board maker takes, in one zip.
             ("circuits", "board") => Ok(circuit_said(mobius_circuit::board::look(args.first().and_then(Value::as_str).unwrap_or_default(), crate::circuit_tools::again(arg(1).as_str())))),
             ("circuits", "make") => Ok(circuit_said(crate::circuit_tools::make(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1).as_str().unwrap_or("Board"), arg(2)))),
+            ("circuits", "pack") => Ok(circuit_said(crate::circuit_tools::pack(arg(0)))),
+            // A case for it: a new part in CAD, in a folder of cases, never in the place of one the person has changed.
+            ("circuits", "case") => {
+                let title = arg(1).as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Board").to_owned();
+                let made = crate::circuit_tools::case(args.first().and_then(Value::as_str).unwrap_or_default(), &title)
+                    .and_then(|part| self.cad.create_page_text(&self.cad.ensure_notebook(crate::circuit_tools::CASES)?, &format!("{title} case"), &part));
+                Ok(match made {
+                    Ok(page) => {
+                        (self.emit)("mobius:cad-changed", json!({ "path": page["path"], "by": "person" }));
+                        json!({ "ok": true, "path": page["path"] })
+                    }
+                    Err(message) => json!({ "ok": false, "message": message }),
+                })
+            }
             ("circuits", _) => Ok(self.notes_call(&self.circuits, "mobius:circuits-changed", method, args)),
             ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
             // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.
@@ -1982,6 +1996,13 @@ impl Bridge {
                     let load = self.cad_files(args.get(1).and_then(Value::as_str));
                     mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
                 }
+                None => cad_failed("a part is needed"),
+            }),
+            // What there is to print: an assembly's components each by itself, lying as the export for a printer has them.
+            ("cad", "prints") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::prints(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |all| {
+                    json!({ "ok": true, "prints": all.iter().map(|p| json!({ "ids": p.ids, "name": p.name, "mesh": mobius_workspace::cad::mesh_json(&p.built) })).collect::<Vec<_>>() })
+                }),
                 None => cad_failed("a part is needed"),
             }),
             // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
@@ -2356,6 +2377,28 @@ impl Bridge {
             // Recents and Search everywhere: across the whole workspace, newest first or by name.
             ("files", "recent") => Ok(self.workspace.recent(arg(0).as_u64().map_or(100, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
             ("files", "find") => Ok(self.workspace.find_named(arg(0).as_str().unwrap_or(""), arg(1).as_u64().map_or(200, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            // A file as other people and programs take it, for the person to attach, send or paste: a document or a note
+            // as Word, a workbook as Excel, a deck as PowerPoint (drawn by the window, in `deck`), anything else as it is.
+            ("files", "copyOut") => {
+                let path = arg(0).as_str().unwrap_or("").to_owned();
+                let most = arg(1).as_u64().unwrap_or(200 * 1024 * 1024).min(200 * 1024 * 1024);
+                let (top, inner) = path.split_once('/').unwrap_or(("", &path));
+                let made = match top {
+                    "docs" if inner.ends_with(".md") => self.docs.word_copy(inner),
+                    "notes" if inner.ends_with(".md") => self.notes.word_copy(inner),
+                    "sheets" if inner.ends_with(".csv") && inner.matches('/').count() == 1 => self.sheets.excel_copy(inner.split('/').next().unwrap_or("")),
+                    "slides" if inner.ends_with(".md") => match arg(2).as_str() {
+                        Some(deck) => self.slides.powerpoint_copy(inner, deck),
+                        None => Err("a deck has to be drawn first".to_owned()),
+                    },
+                    _ => self.workspace.file_copy(&path, most),
+                };
+                Ok(match made {
+                    Ok((name, bytes)) if bytes.len() as u64 <= most => json!({ "ok": true, "name": name, "base64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes) }),
+                    Ok(_) => json!({ "ok": false, "error": format!("it is bigger than {} MB", most / (1024 * 1024)) }),
+                    Err(error) => json!({ "ok": false, "error": error }),
+                })
+            }
             // The person's own: files from this computer added to a folder, and .zip archives made and unpacked.
             ("files", "addFile" | "compress" | "extract") => {
                 let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
@@ -2789,7 +2832,7 @@ mod edits_files_tests {
         for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "linkNames"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
             assert!(super::edits_files(app, method), "{app}.{method}");
         }
-        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
+        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("files", "copyOut"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
             assert!(!super::edits_files(app, method), "{app}.{method}");
         }
     }

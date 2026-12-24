@@ -1,12 +1,13 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { AppSidebar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
-import type { MessagesState } from './useMessages';
+import { MAX_FILE, type MessagesState } from './useMessages';
+import { pickFromMobius } from './PickFromMobius';
 import { TeamChatAdd } from './messages-team';
 import { CallBar, CallElsewhere, joinCall, useCall, useCallPeople } from './messages-call';
 import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
-import { isNotesFailure, type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
+import { type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
 import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs, type MessagesPrefs } from './messages-prefs';
 import { MobiusMark } from './MobiusMark';
 import { MobiusAnswerReview, MobiusWorking } from './messages-mobius';
@@ -471,35 +472,6 @@ function Beginning({ name, kind, on, people }: { name: string; kind: 'channel' |
   );
 }
 
-/** Someone in a chat: their address-book card when a contact has their name, else who they are on the service. */
-function ChatPerson({ author, service }: { author: ChatMessage['author']; service: string }) {
-  const [email, setEmail] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    const book = window.mobius.contacts;
-    if (!book) { setEmail(null); return undefined; }
-    let live = true;
-    setEmail(undefined);
-    void book.search(author.name, 5).then((found) => {
-      if (!live) return;
-      const same = isNotesFailure(found) ? undefined : found.find((c) => c.name.trim().toLowerCase() === author.name.trim().toLowerCase());
-      setEmail(same?.emails[0]?.value ?? null);
-    }).catch(() => { if (live) setEmail(null); });
-    return () => { live = false; };
-  }, [author.name]);
-  if (email === undefined) return null;
-  if (email) return <ContactPanel person={{ name: author.name, email }} />;
-  return (
-    <div className="contact-card" aria-label="Contact">
-      <div className="contact-head">
-        <span className="contact-initial" aria-hidden="true">{author.name.trim().charAt(0).toUpperCase() || '?'}</span>
-        <div className="contact-who"><strong className="contact-name">{author.name}</strong><span className="contact-org">On {service}</span></div>
-      </div>
-      <p className="contact-note">Not in your contacts.</p>
-    </div>
-  );
-}
-
-
 /**
  * A box to write in; Enter sends, Shift+Enter starts a new line. Only the person sends. Opening a channel from the list
  * puts the keyboard here, as in Slack, unless something else (Mobius's box, a search) has it.
@@ -600,12 +572,18 @@ function Compose({ label, reset, onSend, put, onFiles, people = [], editing = nu
       )}
       <div className="messages-box">
         {onFiles && !editing && <>
-          <button type="button" className="messages-attach" aria-label="Send a file" title="Send a file or picture (or drop one here)" disabled={sending} onClick={() => picker.current?.click()}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2L12.6 6.4a2.8 2.8 0 0 0-4-4L3.6 7.4a4.2 4.2 0 0 0 6 6l4-4" /></svg>
-          </button>
+          <Menu label="Send a file" side="top" align="start"
+            entries={[
+              { label: 'From this computer…', run: () => picker.current?.click() },
+              { label: 'From Mobius…', run: () => void pickFromMobius({ many: true, most: MAX_FILE, action: 'Send' }).then(sendFiles) },
+            ]}
+            trigger={<button type="button" className="messages-attach" aria-label="Send a file" title="Send a file or picture (or drop one here)" disabled={sending}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2L12.6 6.4a2.8 2.8 0 0 0-4-4L3.6 7.4a4.2 4.2 0 0 0 6 6l4-4" /></svg>
+            </button>} />
           <input ref={picker} type="file" multiple hidden aria-label="Files to send" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ''; void sendFiles(list); }} />
         </>}
-        <textarea ref={box} aria-label={editing ? 'Change message' : label} placeholder={label} rows={1} value={value}
+        {/* One box for each conversation: a file still being pasted when another is opened has nowhere to go, not the wrong place. */}
+        <textarea key={reset} ref={box} aria-label={editing ? 'Change message' : label} placeholder={label} rows={1} value={value}
           aria-controls={choices.length ? listId : undefined} aria-autocomplete="list"
           aria-activedescendant={choices.length ? `${listId}-${chosen}` : undefined}
           onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionStart); }}
@@ -791,7 +769,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
     keepDraft(at, [messagesPrefs().drafts[at]?.trimEnd(), forwardedText(m)].filter(Boolean).join('\n\n'));
     messages.choose({ account: to.account, channel: to.id });
   };
-  const sendFiles = messages.can.files ? (inThread: boolean) => async (list: File[]) => { for (const f of list) if (!(await messages.sendFile(f, inThread))) break; } : null;
+  const sendFiles = messages.can.files ? (inThread: boolean) => (list: File[]) => messages.sendFiles(list, inThread) : null;
   const threadActions: MessageActions = { ...actions, ...(actions.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: true }) } : {}) };
   // Who has written here, newest first, for @ in the box.
   const people = [...new Set([...messages.messages, ...messages.replies].filter((m) => !m.author.me).sort((a, b) => b.at - a.at).map((m) => m.author.name))];
@@ -815,7 +793,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
       <Compose label="Reply in thread" reset={`${where}/${thread}`} put={put?.inThread ? put : null} onSend={(text) => messages.send(text, true)} {...(sendFiles ? { onFiles: sendFiles(true) } : {})} {...editProps(true)} />
     </div>
   ) } : null;
-  const personPanel: PanelSpec | null = person ? { id: 'person', name: 'Person', dock: 'right', group: 'side', shown: true, onHide: () => setPerson(null), render: () => <ChatPerson author={person} service={SERVICE_NAMES[account.service] ?? account.service} /> } : null;
+  const personPanel: PanelSpec | null = person ? { id: 'person', name: 'Person', dock: 'right', group: 'side', shown: true, onHide: () => setPerson(null), render: () => <ContactPanel person={{ name: person.name, email: '' }} on={`On ${SERVICE_NAMES[account.service] ?? account.service}`} /> } : null;
   const panels = [...lists, ...(threadPanel ? [threadPanel] : []), ...(personPanel ? [personPanel] : [])];
   const key = conversationKey(account.id, channel.id);
   const callHere = !!call && call.account === account.id && call.room === channel.id;
