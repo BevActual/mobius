@@ -804,12 +804,19 @@ test('a film on a background keeps it through a transition, under the bars and a
   await expect(frame.locator('.video-overlay')).toHaveAttribute('data-round', 'true');
   await expect(frame.locator('.video-caption')).toHaveText('Down by the water');
 
+  // Made as WebM: a computer without a graphics card, as Windows CI is, can't play an MP4 back in the window.
+  await shell().evaluate(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
+  });
   await shell().getByRole('button', { name: 'Export', exact: true }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.' })).toBeVisible({ timeout: 60_000 });
   const dir = path.join(project(), 'Exports'), name = fs.readdirSync(dir)[0]!;
+  expect(name).toBe('Offsite recap.webm');
   const seen = await shell().evaluate(async ({ data, type }) => {
     const v = document.createElement('video');
-    // Not fetched as a data address: Chromium drops an address over 2 MB, and the film made on Windows is larger.
+    // Not fetched as a data address: the window's own rules (connect-src in tauri.conf.json) don't allow one.
     v.muted = true; v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, out: Record<string, number[]>[] = [];
@@ -822,7 +829,7 @@ test('a film on a background keeps it through a transition, under the bars and a
       out.push({ beside: read(0.012, 0.5), bar: read(0.5, 0.03), picture: read(0.3, 0.5) });
     }
     return out;
-  }, { data: fs.readFileSync(path.join(dir, name)).toString('base64'), type: name.endsWith('.mp4') ? 'video/mp4' : 'video/webm' });
+  }, { data: fs.readFileSync(path.join(dir, name)).toString('base64'), type: 'video/webm' });
   for (const { beside, bar, picture } of seen) {
     // The ocean's blue beside the picture, black bars over both.
     expect(beside![2]! - beside![0]!, JSON.stringify(seen)).toBeGreaterThan(40);
