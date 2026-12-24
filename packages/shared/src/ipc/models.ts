@@ -63,12 +63,15 @@ export type DiscoverResult = { ok: true; results: Recommendation[] } | { ok: fal
 export interface LocalEntry { model: LocalModel; assessment: Assessment }
 
 export interface RuntimeInfo {
-  state: 'starting' | 'ready' | 'failed' | 'stopped';
+  /** `resting` has freed its memory and loads again when it is asked something; `waking` is that loading. */
+  state: 'starting' | 'ready' | 'failed' | 'stopped' | 'resting' | 'waking';
   reason: string | null;
   /** The identifier of the model in the list of local models. */
   modelId: string;
   /** The name the server is asked for. */
   model: string;
+  /** The smaller model that answers in its place while the computer has too little memory for it. */
+  instead?: string | null;
   baseUrl: string;
   log: string[];
   /** The agent has been pointed at this server. */

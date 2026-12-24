@@ -1,6 +1,37 @@
 //! Models: the quick and local ones, which models there are, and the calls about them.
 use super::*;
 
+/// The model run on this computer, as the graphics card's memory is looked after.
+struct LocalModel {
+    models: Arc<crate::models::Models>,
+    bridge: std::sync::Weak<Bridge>,
+}
+
+impl crate::model_memory::Loads for LocalModel {
+    fn name(&self) -> &'static str {
+        crate::models::LOCAL
+    }
+
+    fn held(&self) -> Option<crate::model_memory::Held> {
+        self.models.held()
+    }
+
+    fn rest(&self) -> bool {
+        self.models.rest()
+    }
+
+    fn back(&self) -> bool {
+        self.models.wake();
+        true
+    }
+
+    /// Settings, Models on this computer: minutes, or 0 for one that stays loaded.
+    fn rests_after(&self) -> Option<Duration> {
+        let minutes = lock(&self.bridge.upgrade()?.preferences).get()["localRest"].as_u64().unwrap_or(10);
+        (minutes > 0).then(|| Duration::from_secs(minutes * 60))
+    }
+}
+
 impl Bridge {
     /// Starts the models service. Needs the bridge to be shared, because pointing the agent at a model it has loaded goes back
     /// through the bridge.
@@ -30,7 +61,17 @@ impl Bridge {
             (bridge.emit)("mobius:agent-settings", bridge.agent.settings());
             if result.get("ok") == Some(&Value::Bool(true)) { Ok(()) } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned()) }
         });
-        let _ = self.models.set(crate::models::Models::new(self.core.clone(), events, assistant));
+        let models = crate::models::Models::new(self.core.clone(), events, assistant);
+        let memory = Arc::downgrade(&self.model_memory);
+        models.set_room(Box::new(move |needed| {
+            if let Some(memory) = memory.upgrade() {
+                memory.make_room(crate::models::LOCAL, needed, false);
+            }
+        }));
+        if self.models.set(models.clone()).is_ok() {
+            self.model_memory.look_after(Arc::new(LocalModel { models, bridge: Arc::downgrade(self) }));
+            self.model_memory.keep_watch();
+        }
     }
 
     /// The local model last run, and whether to run it again when Mobius opens.
@@ -80,7 +121,18 @@ impl Bridge {
         });
     }
 
-    /// Give the agent the quick model run on this computer while it is ready, and take it away when it is not.
+    /// The core's model needs room on the graphics card to load again: other models not at work rest.
+    pub(super) fn room_wanted(&self, params: &Value) {
+        let (needed, patient) = (params["needed"].as_u64().unwrap_or(0), params["patient"] == true);
+        let (memory, core) = (self.model_memory.clone(), self.core.clone());
+        std::thread::spawn(move || {
+            memory.make_room(crate::models::LOCAL, needed, patient);
+            let _ = core.call("models.room_made", json!({}), Duration::from_secs(5));
+        });
+    }
+
+    /// Give the agent the quick model run on this computer while it is ready or rests, and take it away when it is
+    /// not.
     pub(super) fn follow_quick(&self, runtime: &Value) {
         let Some(id) = self.quick_here() else { return };
         let now = quick_from(runtime, &id);
@@ -99,7 +151,7 @@ impl Bridge {
         let models = self.models.get().ok_or("Models are not ready yet.")?;
         let status = models.status();
         let runtime = &status["runtime"];
-        let runs = matches!(runtime["state"].as_str(), Some("ready" | "starting"));
+        let runs = matches!(runtime["state"].as_str(), Some("ready" | "starting" | "resting" | "waking"));
         if runs && runtime["modelId"] == id {
             return Ok(());
         }

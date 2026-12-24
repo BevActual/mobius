@@ -127,6 +127,8 @@ export interface PreferencesSettings {
   language: LanguageId;
   /** How much text a local model keeps in view. More uses more graphics memory. */
   localContext: number;
+  /** Minutes a local model may go unused before it frees the graphics memory: 10, 60, or 0 to keep it loaded. */
+  localRest: number;
   /** Let the agent open, read and act on addresses on this computer or the local network. Off unless chosen. */
   agentPrivateUrls: boolean;
   /** Let Mobius read and act in other programs on this computer, each app asked about the first time. Off unless chosen. */
@@ -231,7 +233,7 @@ export type ClockChoice = 'auto' | '12' | '24';
 /** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
 export type StayAwake = 'plugged' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
   notifyFinished: isFlag,
@@ -247,6 +249,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   minimizeToTray: isFlag,
   language: isLanguage,
   localContext: (v): v is number => typeof v === 'number' && CONTEXT_SIZES.includes(v),
+  localRest: (v): v is number => v === 0 || v === 10 || v === 60,
   agentPrivateUrls: isFlag,
   computerUse: isFlag,
   approvalMode: oneOf<ApprovalModeChoice>('manual', 'propose', 'smart', 'off'),

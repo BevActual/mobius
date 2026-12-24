@@ -530,8 +530,9 @@ fn cad_failed(message: impl Into<String>) -> Value {
 }
 
 /// The quick model as the agent is told it, when the model running on this computer is the one chosen and has loaded.
+/// One that rests counts: the core loads it again when it is asked, and has the chat model answer meanwhile.
 fn quick_from(runtime: &Value, id: &str) -> Option<QuickModel> {
-    if runtime["modelId"] != id || runtime["state"] != "ready" {
+    if runtime["modelId"] != id || !matches!(runtime["state"].as_str(), Some("ready" | "resting" | "waking")) {
         return None;
     }
     let text = |k: &str| runtime[k].as_str().map(str::to_owned);
@@ -634,6 +635,8 @@ pub struct Bridge {
     /// The words of the newest letters, which never change, so Second look reads each file once and not at every pause.
     letters: Mutex<std::collections::HashMap<String, String>>,
     models: OnceLock<Arc<crate::models::Models>>,
+    /// The memory AI models hold on the graphics card (model_memory.rs).
+    model_memory: Arc<crate::model_memory::ModelMemory>,
     quick: Mutex<Option<QuickEntry>>,
     /// The launcher's key that works from anywhere on the computer (Ctrl+Space unless changed).
     launcher_key: Mutex<Option<QuickEntry>>,
@@ -1034,6 +1037,7 @@ impl Bridge {
             last_notice: Mutex::new(None),
             letters: Mutex::default(),
             models: OnceLock::new(),
+            model_memory: crate::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect)),
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
@@ -1210,6 +1214,10 @@ impl Bridge {
             data_dir,
             emit,
         };
+        for part in [&bridge.device_sound, &bridge.device_loop, &bridge.device_singer, &bridge.device_sing, &bridge.device_studio, &bridge.device_listener] {
+            part.set_memory(&bridge.model_memory);
+            bridge.model_memory.look_after(part.clone());
+        }
         // Only sets what the agent will send: nothing is configured until a chat model is.
         // A new install listens on this computer for free once that is set up (where there's a build of it for this
         // computer), and until then with the chat model's server, as before. One already in use keeps what it had.
@@ -1575,6 +1583,7 @@ impl Bridge {
                 Some(Ok(folder)) => match crate::sound_make::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
                         let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
+                        let _at_work = self.device_sound.at_work();
                         match crate::sound_local::address(&self.device_sound, &preference) {
                             Ok(url) => {
                                 let done = crate::sound_make::make(&url, &folder, &ask);
@@ -1594,6 +1603,7 @@ impl Bridge {
                 Some(Ok(folder)) => match crate::sound_loop::LoopAsk::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
                         let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
+                        let _at_work = self.device_loop.at_work();
                         match crate::sound_local::loop_address(&self.device_loop, &preference) {
                             Ok(url) => {
                                 let done = crate::sound_loop::make(&url, &folder, &ask);
@@ -1613,6 +1623,7 @@ impl Bridge {
                 Some(Ok(folder)) => match crate::sound_loop::ReworkAsk::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
                         let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
+                        let _at_work = self.device_loop.at_work();
                         match crate::sound_local::loop_address(&self.device_loop, &preference) {
                             Ok(url) => {
                                 let done = crate::sound_loop::rework(&url, &folder, &ask);
@@ -2419,6 +2430,7 @@ impl Bridge {
         self.device_voice.stop();
         self.device_sound.stop();
         self.device_loop.stop();
+        self.device_studio.stop();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();

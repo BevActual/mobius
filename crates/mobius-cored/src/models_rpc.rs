@@ -13,18 +13,18 @@ use mobius_runtime::fit::assess;
 use mobius_runtime::hardware;
 use mobius_runtime::hub::{HubClient, files_of_model, safe_file_path, valid_repo_id};
 use mobius_runtime::local::{LocalModel, scan};
-use mobius_runtime::server::{LaunchSpec, Runtime, RuntimeError, State, default_binary_candidates, forget_pid, free_port, locate_binary, reap_stale, remember_pid};
+use mobius_runtime::server::{LaunchSpec, RuntimeError, default_binary_candidates, free_port, locate_binary, reap_stale};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::inbox::Inbox;
+use crate::local_server::LocalServer;
 
 const DEFAULT_CONTEXT: u32 = 16_384;
 const MAX_JOBS: usize = 2;
 const MAX_QUERY_CHARS: usize = 100;
 const DEFAULT_RESULTS: usize = 12;
 const MAX_RESULTS: usize = 20;
-const LOG_LINES: usize = 30;
 
 pub struct ModelsConfig {
     pub hub: String,
@@ -42,12 +42,6 @@ pub struct ModelsConfig {
     pub engine_prefix: String,
 }
 
-struct Active {
-    runtime: Runtime,
-    model_id: String,
-    model: String,
-}
-
 pub struct Models {
     config: ModelsConfig,
     inbox: SyncSender<Inbox>,
@@ -55,7 +49,8 @@ pub struct Models {
     next_job: u64,
     /// The download in progress: its job and the switch that stops it.
     download: Option<(String, Arc<AtomicBool>)>,
-    active: Option<Active>,
+    /// The model that runs here, or rests.
+    local: Arc<LocalServer>,
     windows: crate::agent_rpc::KnownWindows,
     /// The engine install in progress: its job and the switch that stops it.
     engine_job: Option<(String, Arc<AtomicBool>)>,
@@ -108,16 +103,19 @@ impl Models {
     }
 
     pub fn new(config: ModelsConfig, inbox: SyncSender<Inbox>) -> Self {
-        let models = Models { config, inbox, jobs_running: Arc::new(AtomicUsize::new(0)), next_job: 1, download: None, active: None, windows: crate::agent_rpc::KnownWindows::default(), engine_job: None };
+        let pid_file = config.state_dir.as_ref().map(|dir| dir.join("llama.pid"));
+        let local = LocalServer::new(inbox.clone(), pid_file.clone(), config.roots.clone());
+        let models = Models { config, inbox, jobs_running: Arc::new(AtomicUsize::new(0)), next_job: 1, download: None, local, windows: crate::agent_rpc::KnownWindows::default(), engine_job: None };
         // A server left over from a daemon that was killed would hold the graphics memory.
-        if let Some(file) = models.pid_file() {
+        if let Some(file) = pid_file {
             reap_stale(&file, &models.program_name());
         }
         models
     }
 
-    fn pid_file(&self) -> Option<PathBuf> {
-        self.config.state_dir.as_ref().map(|dir| dir.join("llama.pid"))
+    /// The model that runs here, for the agent: asking it something loads it again when it rests.
+    pub fn local_server(&self) -> Arc<LocalServer> {
+        self.local.clone()
     }
 
     fn binary(&self) -> Option<PathBuf> {
@@ -164,7 +162,7 @@ impl Models {
         if self.engine_job.is_some() {
             return Err(ExtensionError::application("busy", "the engine is already being installed"));
         }
-        if self.active.is_some() {
+        if self.local.running() {
             return Err(ExtensionError::application("busy", "stop the model that is running first"));
         }
         let job = format!("j{}", self.next_job);
@@ -218,6 +216,9 @@ impl Models {
         }
         if self.engine_job.as_ref().is_some_and(|(id, _)| id == job) {
             self.engine_job = None;
+            if let Some(binary) = self.binary() {
+                self.local.use_program(binary);
+            }
         }
         let params = match result {
             Ok(value) => json!({ "job": job, "ok": true, "result": value }),
@@ -326,45 +327,19 @@ impl Models {
         let Some(binary) = self.binary() else {
             return Err(ExtensionError::application("no_program", "llama-server was not found. Install llama.cpp, or set MOBIUS_LLAMA_SERVER to its path."));
         };
-        self.stop();
+        self.local.stop();
         let port = free_port().map_err(|e| ExtensionError::application("spawn", &e.to_string()))?;
         let spec = LaunchSpec { binary, model: model.path.clone(), projector: model.projector.clone(), port, context, gpu_layers: -1, extra_env: self.config.llama_env.clone() };
-        let runtime = Runtime::start(spec).map_err(|e| runtime_error(&e))?;
-        if let (Some(file), Some(pid)) = (self.pid_file(), runtime.pid()) {
-            remember_pid(&file, pid);
-        }
-        let name = model.file.strip_suffix(".gguf").or_else(|| model.file.strip_suffix(".GGUF")).unwrap_or(&model.file).to_owned();
-        let result = json!({ "base_url": runtime.base_url(), "model": name });
+        let (base_url, name) = self.local.start(spec, &model).map_err(|e| runtime_error(&e))?;
         if let Ok(mut windows) = self.windows.lock() {
             windows.clear();
-            windows.insert(runtime.base_url().trim_end_matches('/').to_owned(), context as usize);
+            windows.insert(base_url.trim_end_matches('/').to_owned(), context as usize);
         }
-        self.active = Some(Active { runtime, model_id: model.id, model: name });
-        Ok(result)
+        Ok(json!({ "base_url": base_url, "model": name }))
     }
 
-    pub fn stop(&mut self) {
-        if let Some(mut active) = self.active.take() {
-            active.runtime.stop();
-        }
-        if let Some(file) = self.pid_file() {
-            forget_pid(&file);
-        }
-    }
-
-    fn status(&mut self) -> Value {
-        let binary = self.binary().map(|p| p.to_string_lossy().into_owned());
-        let runtime = self.active.as_mut().map(|active| {
-            let state = active.runtime.poll();
-            let (name, reason) = match &state {
-                State::Stopped => ("stopped", None),
-                State::Starting => ("starting", None),
-                State::Ready => ("ready", None),
-                State::Failed(reason) => ("failed", Some(reason.clone())),
-            };
-            json!({ "state": name, "reason": reason, "model_id": active.model_id, "model": active.model, "base_url": active.runtime.base_url(), "log": active.runtime.log_tail(LOG_LINES) })
-        });
-        json!({ "binary": binary, "runtime": runtime })
+    fn status(&self) -> Value {
+        json!({ "binary": self.binary().map(|p| p.to_string_lossy().into_owned()), "runtime": self.local.status() })
     }
 }
 
@@ -387,7 +362,17 @@ impl Extension for Models {
             "models.install_engine" => self.install_engine(),
             "models.start" => self.start(params),
             "models.stop" => {
-                self.stop();
+                self.local.stop();
+                Ok(json!({}))
+            }
+            // The application decides when it rests: unused for a while, or its memory is needed.
+            "models.rest" => Ok(json!({ "resting": self.local.rest() })),
+            "models.wake" => {
+                self.local.wake();
+                Ok(json!({}))
+            }
+            "models.room_made" => {
+                self.local.room_made();
                 Ok(json!({}))
             }
             _ => return None,
@@ -397,6 +382,6 @@ impl Extension for Models {
 
 impl Drop for Models {
     fn drop(&mut self) {
-        self.stop();
+        self.local.stop();
     }
 }

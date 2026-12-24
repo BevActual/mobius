@@ -41,15 +41,19 @@
 //! `mobius-listen` (Mobius's own program around HOT-Step CPP's GGML port, MIT) built for Vulkan, and MOSS-Music
 //! (OpenMOSS, Apache-2.0) as GGUFs, about 6.9 GB. No server: each question loads the model, asks and lets the graphics
 //! card go again. Its events are `mobius:listening-device`.
+//!
+//! Before any of them loads on the graphics card, it asks for room (model_memory.rs): models not at work rest. A part
+//! that runs once uses the processor instead when even then its model wouldn't fit.
 
+use crate::model_memory::{Held, Loads, ModelMemory};
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
 use mobius_runtime::hub::{HubClient, RepoFile};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 /// The version of the add-on: a new one is a new folder, so an old build is never run by mistake.
@@ -409,6 +413,18 @@ pub struct DeviceSound {
     model_progress: Progress,
     emit: crate::bridge::Emit,
     server: Arc<Mutex<Option<Server>>>,
+    /// How many things it is doing now.
+    working: Arc<AtomicUsize>,
+    memory: OnceLock<Weak<ModelMemory>>,
+}
+
+/// Held while a model is at work, so it isn't stopped.
+pub struct AtWork(Arc<AtomicUsize>);
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 impl DeviceSound {
@@ -461,6 +477,7 @@ impl DeviceSound {
         if self.sources.kind != Kind::Studio {
             return Err("Only the Studio voice reads aloud.".into());
         }
+        let _at_work = self.at_work();
         let url = self.url().ok_or("The Studio voice isn't set up yet. Set it up in Settings, Voice.")??;
         let wav = read_aloud(&url, text);
         if let Some(s) = lock(&self.server).as_mut() {
@@ -485,7 +502,52 @@ impl DeviceSound {
             model_progress: Progress::default(),
             emit,
             server: Arc::new(Mutex::new(None)),
+            working: Arc::default(),
+            memory: OnceLock::new(),
         }
+    }
+
+    /// Who looks after the graphics card's memory: asked for room before a model loads.
+    pub fn set_memory(&self, memory: &Arc<ModelMemory>) {
+        let _ = self.memory.set(Arc::downgrade(memory));
+    }
+
+    /// It is at work until this is dropped.
+    #[must_use]
+    pub fn at_work(&self) -> AtWork {
+        self.working.fetch_add(1, Ordering::AcqRel);
+        AtWork(Arc::clone(&self.working))
+    }
+
+    /// The size of the model's files.
+    fn weights(&self) -> u64 {
+        let models: u64 = self.sources.models.iter().map(|f| f.size).sum();
+        let extras: u64 = self.sources.extras.iter().filter(|a| !STUDIO_PARTS.iter().any(|(n, ..)| *n == a.name)).map(|a| a.size).sum();
+        models + extras + if self.sources.kind == Kind::Studio { STUDIO_MODEL.1 } else { 0 }
+    }
+
+    /// What it holds on the graphics card once loaded: the model and some working space (the Studio voice's 4.9 GB
+    /// takes 5.3 GB).
+    fn needed(&self) -> u64 {
+        let weights = self.weights();
+        weights + (weights / 12).max(512 * 1024 * 1024)
+    }
+
+    /// Makes room for the model, as far as others can rest. Returns what is free, when the card says.
+    fn make_room(&self) -> Option<u64> {
+        // The Studio voice has a stand-in for the sentence, so it doesn't push out a model in the middle of a talk.
+        self.memory.get().and_then(Weak::upgrade)?.make_room(self.name(), self.needed(), self.sources.kind == Kind::Studio)
+    }
+
+    /// Whether the model fits on the graphics card now, once others have rested. Yes when nothing says otherwise.
+    #[must_use]
+    pub fn fits(&self) -> bool {
+        self.make_room().is_none_or(|free| free >= self.needed())
+    }
+
+    /// For a part that runs once: makes room, and says whether it has to use the processor all the same.
+    fn on_processor(&self) -> bool {
+        self.make_room().is_some_and(|free| free < self.weights())
     }
 
     /// Whether a build is published for this computer.
@@ -755,6 +817,7 @@ impl DeviceSound {
             s.used = Instant::now();
             return Some(Ok(s.url.clone()));
         }
+        self.make_room();
         Some(self.start().map(|s| {
             let url = s.url.clone();
             *slot = Some(s);
@@ -823,7 +886,7 @@ impl DeviceSound {
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        let server = Arc::downgrade(&self.server);
+        let (server, working) = (Arc::downgrade(&self.server), Arc::clone(&self.working));
         let idle = if self.sources.kind == Kind::Studio { STUDIO_IDLE } else { IDLE };
         let _ = std::thread::Builder::new().name("mobius-sound-idle".into()).spawn(move || {
             loop {
@@ -831,7 +894,7 @@ impl DeviceSound {
                 let Some(server) = server.upgrade() else { return };
                 let mut slot = lock(&server);
                 match slot.as_mut() {
-                    Some(s) if s.used.elapsed() >= idle => {
+                    Some(s) if s.used.elapsed() >= idle && working.load(Ordering::Acquire) == 0 => {
                         let _ = s.child.kill();
                         let _ = s.child.wait();
                         *slot = None;
@@ -938,6 +1001,7 @@ impl DeviceSound {
     }
 
     fn run_listen(&self, program: &Path, models: [&Path; 2], lead: bool, asks: &[(Vec<u8>, String)], work: &Path) -> Result<Vec<String>, String> {
+        let _at_work = self.at_work();
         let kept = |e: std::io::Error| format!("The recording could not be made ready to listen to: {e}");
         std::fs::create_dir_all(work).map_err(kept)?;
         let mut command = Command::new(program);
@@ -952,6 +1016,9 @@ impl DeviceSound {
             std::fs::write(&ask, question).map_err(kept)?;
             command.arg(sound).arg(ask).arg(&out);
             outs.push(out);
+        }
+        if self.on_processor() {
+            command.env("GGML_BACKEND", "CPU");
         }
         // Kept in a file, so a talkative program never waits for its words to be read.
         let log = work.join("log.txt");
@@ -1002,12 +1069,14 @@ impl DeviceSound {
             return Err("Another part is being sung. Wait for it to finish.".into());
         }
         (self.emit)("mobius:sing-progress", json!({ "done": 0.0 }));
+        let _at_work = self.at_work();
+        let backend = if self.on_processor() { "cpu" } else { "best" };
         let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get).clamp(1, 16);
         let mut command = Command::new(&program);
         if lead {
             command.arg(&model);
         }
-        command.args(["--task", "gen", "--family", "soulx_singer", "--backend", "best", "--threads", &threads.to_string()]);
+        command.args(["--task", "gen", "--family", "soulx_singer", "--backend", backend, "--threads", &threads.to_string()]);
         command.arg("--model").arg(&model).arg("--voice-ref").arg(reference);
         command.arg("--request-option").arg(format!("reference_metadata_file={}", reference_notes.display()));
         command.arg("--request-option").arg(format!("target_metadata_file={}", target.display()));
@@ -1065,8 +1134,10 @@ impl DeviceSound {
         if lead {
             command.arg(model);
         }
-        // Vulkan when the computer has a graphics card for it, the processor otherwise (audio.cpp's `best`).
-        command.args(["--task", "svc", "--family", "soulx_singer", "--backend", "best", "--threads", &threads.to_string()]);
+        let _at_work = self.at_work();
+        // Vulkan when the computer has a graphics card with room for it, the processor otherwise (audio.cpp's `best`).
+        let backend = if self.on_processor() { "cpu" } else { "best" };
+        command.args(["--task", "svc", "--family", "soulx_singer", "--backend", backend, "--threads", &threads.to_string()]);
         command.arg("--model").arg(model).arg("--audio").arg(input).arg("--voice-ref").arg(reference).arg("--out").arg(out);
         if match_pitch && shift == 0 {
             command.args(["--request-option", "auto_pitch_shift=true"]);
@@ -1094,6 +1165,39 @@ impl DeviceSound {
         if let Some(s) = lock(&self.server).as_mut() {
             s.used = Instant::now();
         }
+    }
+}
+
+impl Loads for DeviceSound {
+    fn name(&self) -> &'static str {
+        self.sources.kind.what()
+    }
+
+    fn held(&self) -> Option<Held> {
+        let working = self.working.load(Ordering::Acquire) > 0;
+        let held = |idle| Some(Held { bytes: self.needed(), idle });
+        match self.sources.kind {
+            // On the processor.
+            Kind::Stems => None,
+            Kind::Voice | Kind::Sing | Kind::Listen => working.then(|| held(None)).flatten(),
+            Kind::Sound | Kind::Loop | Kind::Studio => match self.server.try_lock() {
+                Ok(slot) => slot.as_ref().and_then(|s| held((!working).then(|| s.used.elapsed()))),
+                Err(std::sync::TryLockError::Poisoned(_)) => None,
+                // Its slot is held while it starts.
+                Err(std::sync::TryLockError::WouldBlock) => held(None),
+            },
+        }
+    }
+
+    fn rest(&self) -> bool {
+        let Ok(mut slot) = self.server.try_lock() else { return false };
+        if self.working.load(Ordering::Acquire) > 0 {
+            return false;
+        }
+        let Some(mut s) = slot.take() else { return false };
+        let _ = s.child.kill();
+        let _ = s.child.wait();
+        true
     }
 }
 
@@ -1611,5 +1715,53 @@ mod tests {
         assert_eq!(sound.status()["state"], "ready");
         assert!(sound.remove()["ok"].as_bool().unwrap());
         assert!(!dir.path().join("sound").exists());
+    }
+
+    /// A server that is only a program that stays: enough to be held and stopped.
+    #[cfg(unix)]
+    fn running(sound: &DeviceSound, idle: Duration) {
+        let child = Command::new("sleep").arg("60").spawn().unwrap();
+        *lock(&sound.server) = Some(Server { child, url: "http://127.0.0.1:9".into(), used: Instant::now().checked_sub(idle).unwrap() });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_loaded_model_gives_up_its_memory_unless_it_is_at_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let studio = DeviceSound::studio(dir.path().to_path_buf(), quiet());
+        assert_eq!(studio.held(), None);
+        assert!(!studio.rest(), "nothing to stop");
+        assert!((5_000_000_000..5_700_000_000).contains(&studio.needed()), "measured: 5.3 GB");
+        running(&studio, Duration::from_secs(50));
+        assert!(studio.held().unwrap().idle.unwrap() >= Duration::from_secs(50));
+        let at_work = studio.at_work();
+        assert_eq!(studio.held().unwrap().idle, None);
+        assert!(!studio.rest());
+        drop(at_work);
+        assert!(studio.rest());
+        assert!(!studio.running());
+        assert_eq!(studio.held(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_part_that_runs_once_uses_the_processor_only_when_the_card_has_no_room_even_then() {
+        use mobius_runtime::fit::Hardware;
+        const GIB: u64 = 1024 * 1024 * 1024;
+        let dir = tempfile::tempdir().unwrap();
+        let (studio, listener) = (Arc::new(DeviceSound::studio(dir.path().join("a"), quiet())), DeviceSound::listening(dir.path().join("b"), quiet()));
+        assert!(!listener.on_processor(), "nobody looks after the memory");
+        // 12 GB: another program has 3, the Studio voice 5 while it is loaded.
+        let voice = Arc::clone(&studio);
+        let memory = ModelMemory::new(Box::new(move || Hardware { gpu_name: None, vram_total: 12 * GIB, vram_free: if voice.running() { 4 * GIB } else { 9 * GIB }, ram_total: 0, ram_free: 0 }));
+        memory.look_after(studio.clone());
+        listener.set_memory(&memory);
+        running(&studio, Duration::from_secs(1));
+        {
+            let _reading = studio.at_work();
+            assert!(listener.on_processor(), "the voice is reading, and 4 GB is too little");
+        }
+        assert!(!listener.on_processor());
+        assert!(!studio.running(), "it gave way");
     }
 }
