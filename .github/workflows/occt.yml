@@ -5,7 +5,7 @@ on:
   pull_request:
     paths:
       - scripts/build-occt.ps1
-      - crates/mobius-occt/shim/**
+      - crates/mobius-occt/**
       - .github/workflows/occt.yml
   workflow_dispatch:
 
@@ -55,3 +55,15 @@ jobs:
           [Occt]::occt_free($box)
           Write-Host "ABI $abi; a 60 x 40 x 20 box is $volume mm3"
           if ([math]::Abs($volume - 48000) -gt 0.001) { throw "Expected 48000 mm3, got $volume" }
+      # CAD's own tests with this kernel, through the program it runs in (mobius-cad). Everywhere else they pass over
+      # what needs the kernel.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: CAD's tests with this kernel
+        shell: pwsh
+        run: |
+          $env:MOBIUS_OCCT = (Resolve-Path target\occt-bundle).Path
+          # The whole of mobius-occt first: it builds mobius-cad and the stand-in kernel the crash tests use.
+          cargo test --locked -p mobius-occt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --locked -p mobius-workspace --lib --test cad_stops -- cad kernel step

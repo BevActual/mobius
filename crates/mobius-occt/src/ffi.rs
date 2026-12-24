@@ -64,6 +64,12 @@ pub struct Calls {
 /// A handle the shim made; freed when dropped.
 pub struct Handle<'k> { calls: &'k Calls, ptr: S }
 
+// SAFETY: a shape is counted with atomic counts and may be used from any thread, one at a time; the engine's workers use
+// one only for the request that names it, and Mobius waits for each answer before it asks about that solid again.
+unsafe impl Send for Handle<'_> {}
+// SAFETY: as above.
+unsafe impl Sync for Handle<'_> {}
+
 impl Drop for Handle<'_> {
     fn drop(&mut self) {
         // SAFETY: the pointer came from the shim and is freed once, here.

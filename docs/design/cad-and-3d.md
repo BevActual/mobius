@@ -70,6 +70,21 @@ first and round after works and is valid, so Model's timeline does that: a shell
 it, and Model says so. Next: the `mobius-occt` crate (shim DLL + Rust calls), a Windows CI job that builds and caches
 OCCT (CMake and Ninja, as the Chromium engine's job has), and Model's first B-rep feature.
 
+### In a program of its own (2026-12-23)
+
+The kernel is a large C++ library, and a part can bring it down or keep it busy for ever. So it runs in `mobius-cad`, a
+small program installed beside Mobius that starts the first time a part needs the kernel and ends with Mobius.
+`crates/mobius-occt` looks the same to the rest of Mobius: its calls go over a pipe, and the solids stay in that program
+under a number.
+
+- **A crash** loses the solids it held. The part (each component of an assembly) is built again; the shape it stops on twice is left out and named in the
+  part's problems, and the rest is there. Saved files are not touched by any of this.
+- **A step that takes ten minutes** is stopped the same way.
+- **Two parts** can be built at the same time, as before.
+- **Speed** (Linux, optimised, with Open CASCADE): a hollowed, rounded tray builds in 37 ms, 35 ms before; a plate with 64
+  holes and rounded edges (54,000 triangles) in 2.13 s, 2.06 s before.
+- **A new kernel call** is an entry in `wire::Op`, its line in `engine::answer`, and its method in `lib.rs`.
+
 ### What it adds, in parts
 
 1. **Sketches.** On the floor, a plane or any flat face: lines, arcs, circles, rectangles, slots, splines; dimensions
