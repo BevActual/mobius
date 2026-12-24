@@ -396,7 +396,7 @@ export const isStarter = (s: Suggestion) => s.prompt.endsWith(' ');
 export function tasksContext(tasks: Pick<TasksState, 'view' | 'all'>): { title: string; text: string } {
   const { view, all } = tasks;
   if (view.kind === 'list') {
-    const lines = (all[view.name] ?? []).map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}${t.due ? ` (due ${t.due}${t.time ? ` ${t.time}` : ''})` : ''}${t.repeat ? ` (every ${t.repeat})` : ''}`);
+    const lines = (all[view.name] ?? []).map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}${t.due ? ` (due ${t.due}${t.time ? ` ${t.time}` : ''})` : ''}${t.repeat ? ` (every ${t.repeat})` : ''}${(t.after ?? []).map((a) => ` (after "${a}")`).join('')}`);
     return { title: view.name, text: `# ${view.name}\n${lines.join('\n')}` };
   }
   const title = smartName(view.id);
