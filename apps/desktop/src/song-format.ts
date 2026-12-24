@@ -298,6 +298,12 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  *   input's envelope by `envMix`; `gate` and `duck` with their threshold dB and release s; `noise` and `wobble` with their
  *   morph; `repitch`; `reverb` 0 to 1 at `reverbAt` (pre, post, feedback) with its `decay`; `stereo` width 0 to 2;
  *   `output` dB and `mix`.
+ * - `pump` (ours, mobius-audio pump.rs): ducks by `amount` (0 to 1) every `rate` sixteenths and swells back over
+ *   `length` (0.05 to 1) of that; with a `sidechain` track it ducks on that track's kicks instead of the song's beat.
+ * - `talkbox` (ours, talk.rs): the mouth's resonances on the sound, going `from` one vowel `to` another as each note
+ *   starts, on the beat or by hand (`moves` "note", "beat", "hand"), over `time` sixteenths or where `mouth` (0 to 1) is;
+ *   `tone` semitones up or down, `sharp` 0 to 1, driven first by `drive`, blended by `mix`. With a `sidechain` track it
+ *   says what that track says, band by band, as a vocoder. Both hear that track before its volume and effects.
  */
 /**
  * A built-in effect's A/B states (Live 12 manual, 23.2.2 "Device A/B Comparison"): `other` holds the settings of the
@@ -318,6 +324,8 @@ export type Effect = AbState & (
   | ({ id: string; kind: 'echo'; on: boolean; mode: EchoMode; wave: EchoWave; reverbAt: EchoReverbAt } & Record<EchoNumber, number> & Record<EchoFlag, boolean>)
   | { id: string; kind: 'drumbuss'; on: boolean; trim: number; comp: boolean; type: BussDrive; drive: number; crunch: number; damp: number; transients: number; boom: number; freq: number; force: boolean; decay: number; output: number; mix: number }
   | { id: string; kind: 'beatrepeat'; on: boolean; interval: number; offset: number; gate: number; grid: number; chance: number; decay: number; volume: number; mix: BeatRepeatMix }
+  | { id: string; kind: 'pump'; on: boolean; amount: number; length: number; rate: number; sidechain?: Sidechain }
+  | { id: string; kind: 'talkbox'; on: boolean; from: Vowel; to: Vowel; moves: MouthMoves; time: number; mouth: number; tone: number; sharp: number; drive: number; mix: number; sidechain?: Sidechain }
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
   | PluginEffect
   | StackEffect);
@@ -397,12 +405,12 @@ export const allEffects = (fx: readonly Effect[]): Effect[] => fx.flatMap((e) =>
 export const newStack = (id: string): StackEffect => ({ id, kind: 'stack', on: true, chains: [{ fx: [] }], macros: Array.from({ length: 8 }, () => ({ value: 0, maps: [] })) });
 /**
  * Another track keying an effect's compressors (Live 12 manual, 29.9.1 "Sidechain Parameters"): that track's level after
- * its volume and effects, raised by `gain` dB (-24 to 24, 0 when left out), triggers them, in the share `mix` (0 to 1,
+ * its volume and effects (or before them, with `pre`: a kick turned all the way down is still heard here), raised by `gain` dB (-24 to 24, 0 when left out), triggers them, in the share `mix` (0 to 1,
  * 1 when left out) of the sidechain to the effect's own sound. Automatic makeup is off while keyed.
  * The sidechain EQ (`eq`), with or without a track, lets only its band of what triggers it count: a filter of `type`
  * at `freq` Hz, with `q` and (shelves and peaking) `gain` dB; `on: false` keeps it but leaves it out.
  */
-export interface Sidechain { track?: string; gain?: number; mix?: number; eq?: SideEq }
+export interface Sidechain { track?: string; pre?: true; gain?: number; mix?: number; eq?: SideEq }
 export interface SideEq { type: (typeof FILTER_TYPES)[number]; freq: number; q?: number; gain?: number; on?: false }
 export const SIDECHAIN_GAIN = { lo: -24, hi: 24 } as const;
 export const SIDE_EQ_RANGE = { freq: { lo: 20, hi: 20000, start: 100 }, q: { lo: 0.1, hi: 20, start: 0.7 }, gain: { lo: -24, hi: 24, start: 0 } } as const;
@@ -412,6 +420,7 @@ export function readSidechain(v: unknown): Sidechain | undefined {
   const side: Sidechain = {};
   if (typeof o.track === 'string' && o.track) side.track = o.track.slice(0, 40);
   if (side.track !== undefined) {
+    if (o.pre === true) side.pre = true;
     if (typeof o.gain === 'number' && Number.isFinite(o.gain) && o.gain !== 0) side.gain = Math.round(Math.max(SIDECHAIN_GAIN.lo, Math.min(SIDECHAIN_GAIN.hi, o.gain)) * 10) / 10;
     if (typeof o.mix === 'number' && Number.isFinite(o.mix) && o.mix !== 1) side.mix = Math.round(Math.max(0, Math.min(1, o.mix)) * 100) / 100;
   }
@@ -430,20 +439,25 @@ export function readSidechain(v: unknown): Sidechain | undefined {
 /** The four built-in effects; a song's own devices (`kind: "device"`) are the rest. */
 export type EffectKind = Exclude<Effect['kind'], 'device' | 'stack' | 'plugin'>;
 export type BuiltinEffect = Extract<Effect, { kind: EffectKind }>;
-export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'delay', 'echo', 'reverb'];
-export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
+export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'pump', 'talkbox', 'delay', 'echo', 'reverb'];
+export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', pump: 'Pump', talkbox: 'Talk Box', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
 /** An auto filter's filter types and LFO shapes, as a device's filter and LFO parts take them. */
 export const AUTO_FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const;
 export type AutoFilterType = (typeof AUTO_FILTER_TYPES)[number];
 export type LfoShape = (typeof LFO_SHAPES)[number];
-/** Chorus-Ensemble's modes (Live 12, 29.8): the voice with the dry sound, or the voice alone (no Feedback or Dry/Wet). */
-export const CHORUS_MODES = ['chorus', 'vibrato'] as const;
+/** Chorus-Ensemble's modes (Live 12, 29.8): the voice with the dry sound; three voices a side, wide, with the lows in the middle (no Feedback); or the voice alone (no Feedback or Dry/Wet). */
+export const CHORUS_MODES = ['chorus', 'ensemble', 'vibrato'] as const;
 export type ChorusMode = (typeof CHORUS_MODES)[number];
 /** Where a Vibrato starts, as the engine has it (mobius-audio fx.rs "chorus"): a quicker, narrower wobble than a Chorus's. */
 export const VIBRATO_START = { delay: 0.005, rate: 5, depth: 0.002 } as const;
 /** Beat Repeat's mix modes (Live 12, 29.5): its repeats with the input, in its place, or alone. */
 export const BEAT_REPEAT_MIXES = ['mix', 'insert', 'gate'] as const;
 export type BeatRepeatMix = (typeof BEAT_REPEAT_MIXES)[number];
+/** Talk Box's vowels (as in father, bed, see, go, too), and what moves its mouth from the first to the second. */
+export const VOWELS = ['ah', 'eh', 'ee', 'oh', 'oo'] as const;
+export type Vowel = (typeof VOWELS)[number];
+export const MOUTH_MOVES = ['note', 'beat', 'hand'] as const;
+export type MouthMoves = (typeof MOUTH_MOVES)[number];
 /** Drum Buss's distortions (Live 12, 29.12): waveshaping, limiting, or clipping with a bass boost. */
 export const BUSS_DRIVES = ['soft', 'medium', 'hard'] as const;
 export type BussDrive = (typeof BUSS_DRIVES)[number];
@@ -462,6 +476,7 @@ export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: 
   autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
   beatrepeat: { mix: { choices: BEAT_REPEAT_MIXES, start: 'mix' } },
   drumbuss: { type: { choices: BUSS_DRIVES, start: 'soft' } },
+  talkbox: { from: { choices: VOWELS, start: 'oh' }, to: { choices: VOWELS, start: 'ah' }, moves: { choices: MOUTH_MOVES, start: 'note' } },
   echo: { mode: { choices: ECHO_MODES, start: 'stereo' }, wave: { choices: ECHO_WAVES, start: 'sine' }, reverbAt: { choices: ECHO_REVERB_AT, start: 'post' } },
   chorus: { mode: { choices: CHORUS_MODES, start: 'chorus' } },
 };
@@ -469,7 +484,7 @@ export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: 
 export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, drumbuss: { comp: false, force: false },
   echo: { link: true, sync: true, distort: false, invert: false, filter: true, modSync: false, x4: false, gate: false, duck: false, repitch: false } };
 /** The effects another track can key (Live 12, 29.9.1). */
-export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate'];
+export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate', 'pump', 'talkbox'];
 /** Each effect's settings: range, and where a new one starts. */
 export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi: number; start: number }> } = {
   eq: {
@@ -508,6 +523,9 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
     interval: { lo: 0.5, hi: 64, start: 16 }, offset: { lo: 0, hi: 15, start: 0 }, gate: { lo: 1, hi: 64, start: 8 }, grid: { lo: 0.5, hi: 16, start: 2 },
     chance: { lo: 0, hi: 1, start: 1 }, decay: { lo: 0, hi: 1, start: 0 }, volume: { lo: -36, hi: 12, start: 0 },
   },
+  // `rate` and `time` in sixteenths, as the engine takes them (mobius-audio pump.rs, talk.rs).
+  pump: { amount: { lo: 0, hi: 1, start: 0.7 }, length: { lo: 0.05, hi: 1, start: 0.6 }, rate: { lo: 1, hi: 32, start: 4 } },
+  talkbox: { time: { lo: 0.25, hi: 64, start: 2 }, mouth: { lo: 0, hi: 1, start: 0 }, tone: { lo: -12, hi: 12, start: 0 }, sharp: { lo: 0, hi: 1, start: 0.5 }, drive: { lo: 0, hi: 1, start: 0.3 }, mix: { lo: 0, hi: 1, start: 1 } },
 };
 /**
  * Each built-in effect as the device it is: the same parts and cables a song's own device would use, so the four
@@ -539,7 +557,7 @@ export function builtinDevice(e: BuiltinEffect): Device | null {
       return { name: 'Phaser', parts: [p('in', 'input'), ...stages.map((id) => p(id, 'filter', { type: 'allpass', cutoff: e.center, resonance: 0.7, gain: 0 })), p('lfo', 'lfo', { rate: e.rate, depth: e.depth }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'a1'], ['a1', 'a2'], ['a2', 'a3'], ['a3', 'a4'], ['a4', 'mix.wet'], ...stages.map((id): [string, string] => ['lfo', `${id}.cutoff`]), ['mix', 'out']], controls: [] };
     }
-    // The gate, limiter and Beat Repeat are parts the Workbench doesn't draw yet, and the chorus's delay is in seconds,
+    // The gate, limiter, Beat Repeat, Pump and Talk Box are parts the Workbench doesn't draw yet, and the chorus's delay is in seconds,
     // not beats.
     default:
       return null;

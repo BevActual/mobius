@@ -63,6 +63,11 @@ const OWN: Partial<Record<EffectKind, Record<string, string>>> = {
     offset: 'Where in the interval the slice starts, in sixteenths.', chance: 'How likely each interval is to repeat.',
     gate: 'How long the repeats go on, in sixteenths.', volume: 'How loud the repeats are.', decay: 'Each repeat a little quieter than the last.',
   },
+  pump: { amount: 'How far the track ducks: at 100% it is silent on the beat.', length: 'How long it takes to swell back, as a share of the time between ducks.', rate: 'How often it ducks.' },
+  talkbox: {
+    time: 'How long the mouth takes to move.', mouth: 'Where the mouth is between the two vowels, when it moves by hand. Draw it along the song to make words.',
+    tone: 'A smaller head, higher, or a bigger one, lower.', sharp: 'How clearly the vowels stand out.', drive: 'Pushes the sound first, so the mouth has more to shape.',
+  },
 };
 
 /** What a built-in effect's setting does, or nothing for one without a sentence yet. */

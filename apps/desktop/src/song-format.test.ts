@@ -181,7 +181,7 @@ describe('a track\'s effects', () => {
   it('keeps Chorus-Ensemble\'s mode, feedback, invert and high-pass, in range, and an old chorus as it sounded', () => {
     const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [], fx: [
       { id: 'c', kind: 'chorus', mode: 'vibrato', feedback: 2, invert: true, highpass: 5000 },
-      { id: 'd', kind: 'chorus', mode: 'ensemble', delay: 0.02, invert: 'yes' },
+      { id: 'd', kind: 'chorus', mode: 'flange', delay: 0.02, invert: 'yes' },
       { id: 'e', kind: 'chorus', mode: 'vibrato', delay: 0.008 },
     ] }] }));
     const fx = s.tracks[0]!.fx!;
@@ -218,6 +218,18 @@ describe('a track\'s effects', () => {
     expect(s.tracks[1]!.stack).toBeUndefined();
     expect(song(writeSong(s)).tracks[0]!.stack).toEqual(s.tracks[0]!.stack);
     expect(writeSong(s)).not.toContain('"stack":{"chains":[]}');
+  });
+  it('keeps a pump and a talk box, in range, with the track they follow', () => {
+    const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [], fx: [
+      { id: 'p', kind: 'pump', amount: 3, sidechain: { track: 'kick', pre: true } },
+      { id: 't', kind: 'talkbox', from: 'ee', to: 'uh', moves: 'beat', tone: 99 },
+      { id: 'c', kind: 'compressor', sidechain: { track: 'kick', pre: 'yes' } },
+      { id: 'e', kind: 'chorus', mode: 'ensemble' },
+    ] }] })).tracks[0]!.fx!;
+    expect(s[0]).toEqual({ id: 'p', kind: 'pump', on: true, amount: 1, length: 0.6, rate: 4, sidechain: { track: 'kick', pre: true } });
+    expect(s[1]).toMatchObject({ from: 'ee', to: 'ah', moves: 'beat', tone: 12, mix: 1 });
+    expect((s[2] as { sidechain?: unknown }).sidechain).toEqual({ track: 'kick' });
+    expect(s[3]).toMatchObject({ mode: 'ensemble' });
   });
   it('keeps a sidechain EQ, with or without a track, in range', () => {
     const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [], fx: [

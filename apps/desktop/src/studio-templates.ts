@@ -1,5 +1,5 @@
 import { barBeats, freshEffectId, newEffect, parseSong, writeSong, type EffectKind, type Song } from './song-format';
-import { dropLibraryItem, libraryItem } from './studio-device-drops';
+import { dropLibraryItem, libraryItem, setEffect } from './studio-device-drops';
 
 /**
  * Song templates: starting points for a new song, built from the Browser's starter clips (studio-clips.ts) and its
@@ -13,13 +13,18 @@ export interface SongTemplate {
   line: string;
   tempo: number;
   /** Starter clips by id, each on a track of its own, with the effects it gets. */
-  parts: { clip: string; fx?: EffectKind[] }[];
+  parts: { clip: string; fx?: EffectKind[]; /** How loud it is (0.8 when left out). */ volume?: number; /** How deep it ducks to the first part's kick (Pump's amount). */ pump?: number }[];
+  /** Main's effects. */
+  main?: { kind: EffectKind; set: Record<string, number | string | boolean> }[];
 }
 
 export const TEMPLATES: readonly SongTemplate[] = [
   { id: 'band', name: 'Band', line: 'Drums, walking bass, four chords and a hook at 108', tempo: 108, parts: [{ clip: 'backbeat' }, { clip: 'walking' }, { clip: 'four-chord' }, { clip: 'hook', fx: ['reverb'] }] },
   { id: 'beat', name: 'Beat', line: 'A breakbeat, an off-beat bass and soft keys at 92', tempo: 92, parts: [{ clip: 'breakbeat', fx: ['compressor'] }, { clip: 'off-beat' }, { clip: 'circle', fx: ['reverb'] }] },
   { id: 'dance', name: 'Dance', line: 'Four on the floor, an octave bass, a dark pad and an arpeggio at 124', tempo: 124, parts: [{ clip: 'four-floor' }, { clip: 'octave-bounce' }, { clip: 'night-drive', fx: ['reverb'] }, { clip: 'arp-rise', fx: ['delay'] }] },
+  { id: 'french-house', name: 'French house', line: 'A hard kick, a funk bass, a filtered disco loop and a robot that talks, all breathing with the kick, at 123', tempo: 123,
+    parts: [{ clip: 'house' }, { clip: 'funk-line', volume: 0.16, pump: 0.6 }, { clip: 'filter-disco', volume: 0.32, pump: 0.8 }, { clip: 'robot-hook', volume: 0.8, pump: 0.35 }],
+    main: [{ kind: 'compressor', set: { threshold: -16, ratio: 2, attack: 0.02, release: 0.12 } }, { kind: 'eq', set: { low: -1, lowFreq: 90, high: 2.5, highFreq: 5000 } }, { kind: 'limiter', set: { gain: 3, ceiling: -1, release: 0.08 } }] },
   { id: 'ambient', name: 'Ambient', line: 'A slow pad, a falling arpeggio with echoes and a half-time beat at 76', tempo: 76, parts: [{ clip: 'slow-lift', fx: ['reverb'] }, { clip: 'arp-fall', fx: ['delay', 'reverb'] }, { clip: 'half-time' }] },
 ];
 
@@ -36,6 +41,7 @@ export function applyTemplate(song: Song, id: string): boolean {
   song.tempo = t.tempo;
   song.bars = TEMPLATE_BARS;
   const length = TEMPLATE_BARS * barBeats(song);
+  let first = '';
   for (const part of t.parts) {
     const item = libraryItem(`clip:${part.clip}`);
     const trackId = item ? dropLibraryItem(song, item, null) : null;
@@ -44,9 +50,13 @@ export function applyTemplate(song: Song, id: string): boolean {
     if (!track || !clip) continue;
     // Round its loop for the whole song.
     clip.length = length;
+    first ||= track.id;
+    if (part.volume !== undefined) track.volume = part.volume;
+    if (part.pump !== undefined) track.fx = [...(track.fx ?? []), setEffect('pump', { amount: part.pump, sidechain: { track: first } }, freshEffectId(track))];
     for (const kind of part.fx ?? []) track.fx = [...(track.fx ?? []), newEffect(kind, freshEffectId(track))];
   }
   song.bars = TEMPLATE_BARS;
+  if (t.main) song.main = { volume: 1, ...song.main, fx: t.main.map((e, i) => setEffect(e.kind, e.set, `fx${i + 1}`)) };
   return song.tracks.length > 0;
 }
 

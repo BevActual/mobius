@@ -510,14 +510,30 @@ A studio for writing, recording and mixing songs.
   Amount, Dry/Wet), a Phaser (Frequency, Rate, Amount, Dry/Wet) and a Beat Repeat (Live 12's, 29.5: every Interval,
   Offset sixteenths in and by Chance, it takes a Grid of what comes in and repeats it for its Gate, each repeat
   quieter by Decay, at its Volume, mixed with the input, in its place or alone; it follows the song's beat). The
-  Workbench can't draw the Gate, Limiter, Beat Repeat or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
+  Workbench can't draw the Gate, Limiter, Beat Repeat, Pump, Talk Box or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
   chain (or move it with the arrow keys), and a button to remove it. They are saved in the song as `fx`.
+- **Pump** makes a track breathe with the beat, as French house does: it ducks by **Amount** on every beat (or every
+  1/8, 1/2 or bar) and swells back over **Length**. **Ducks to** picks a drums track instead, and then it follows that
+  track's kicks and nothing else in it, even when that track is turned all the way down.
+- **Talk Box** makes a synth say vowels: **From** one **To** another, with each note, with the beat or by hand
+  (**Mouth**, which automation can move), in the time **Takes** gives. **Tone** makes the mouth smaller or bigger,
+  **Sharp** clearer and **Drive** brighter. **Says** picks another track, a voice for instance, and the synth then says
+  what that track says, as a vocoder. It works best on a bright sound.
+- **Chorus-Ensemble** has an **Ensemble** mode beside Chorus and Vibrato: three voices a side, for a wide sound out of a
+  synth that has none, with its lows left in the middle.
 - **Sidechain**: a Compressor or Gate (and a song's own device with a compressor in it) has a Sidechain section, as in Live
   (29.9.1). **Audio from** picks another track whose level triggers it, so a kick can duck a bass or pad; **Gain** raises
   or lowers that level and **Dry/Wet** blends the ducking with the compressor's own. Automatic makeup is off while
   keyed. **Sidechain EQ**, with or without another track, lets only one band of what triggers it count (a type,
-  Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. Saved as the effect's
+  Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. **Before its volume**
+  hears the other track before its fader and effects, so a silent kick can still duck. Saved as the effect's
   `sidechain`.
+- **Finish the song** (in the bar, beside Mixer) takes a loop to a finished song. **Build a short song** or **a full
+  song from the loop** (40 or 80 bars) lays it out as an intro, a groove, a rise, a drop, a break, a second rise, a
+  bigger drop and an outro: filters open into each drop, drum rolls and a riser lead up to it, a crash lands on it and
+  the last drop has the lead an octave up. **Balance the tracks** listens to each track and sets its volume by what it is
+  for (drums, bass, chords, a lead, a voice); how it moves is kept. **Finish for streaming** (−14 LUFS) and **Finish loud** (−9) listen to the whole
+  song and put a limiter at the end of Main, with no peak over −1 dB. Each is one Undo.
 - **Stack** (Live's Audio Effect Rack, 22): in Add effect, a Stack runs chains of effects side by side, each with its
   own Volume, Pan, mute and effects (Add chain for another, up to 16). Its eight macros each have a **Map** menu of the
   settings in its chains; a mapped setting moves between From and To as the macro turns. Automation and modulators can

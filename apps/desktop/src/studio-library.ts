@@ -1,4 +1,4 @@
-import { EFFECT_KINDS, EFFECT_NAMES, INSTRUMENT_NAMES, KIT_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_NAMES, SOUND_DEFAULTS, type RecordedName, type RecordedSound, type EffectKind, type Instrument, type SynthInstrument, type KitSound, type Sound } from './song-format';
+import { EFFECT_KINDS, EFFECT_NAMES, type DrumPad, INSTRUMENT_NAMES, KIT_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_NAMES, SOUND_DEFAULTS, type RecordedName, type RecordedSound, type EffectKind, type Instrument, type SynthInstrument, type KitSound, type Sound } from './song-format';
 import type { TagPicks } from './ui';
 import { MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, type MidiEffectKind } from './midi-effects';
 import { STARTER_CLIPS, STARTER_TYPE, starterNotes, type StarterClip } from './studio-clips';
@@ -23,6 +23,10 @@ export interface LibraryItem {
   instrument?: Instrument;
   sound?: Sound;
   kit?: KitSound;
+  /** A kit's own drums, by pad, over the kit's. */
+  pads?: Record<number, DrumPad>;
+  /** The effects that make the sound what it is, with the settings that differ from where each starts: they come with it, and go when another sound takes its place. */
+  fx?: readonly SoundEffect[];
   /** Which recorded instrument it is, and how it is set. */
   recorded?: RecordedSound;
   effect?: EffectKind;
@@ -36,6 +40,10 @@ export interface LibraryItem {
   /** Tags by group id (see TAG_GROUPS). */
   tags: Record<string, string[]>;
 }
+
+/** An effect that comes with a sound: its kind, and the settings it doesn't start with. */
+export interface SoundEffect { kind: EffectKind; set: Record<string, number | string | boolean> }
+const fx = (kind: EffectKind, set: SoundEffect['set'] = {}): SoundEffect => ({ kind, set });
 
 /** What a saved device is, by what it is for, as the Browser's Type column says. */
 export const DEVICE_KIND = (d: Device): string => (d.for === 'instrument' ? 'Instrument Device' : d.for === 'notes' ? 'Notes Device' : d.for === 'control' ? 'Control Device' : 'Audio Device');
@@ -70,8 +78,19 @@ export const TAG_GROUPS = [
 const sound = (base: SynthInstrument, over: Partial<Sound>): Sound => ({ ...SOUND_DEFAULTS[base], ...over });
 const preset = (id: string, name: string, instrument: SynthInstrument, over: Partial<Sound>, type: string, character: string[]): LibraryItem =>
   ({ id: `sound:${id}`, name, category: 'sounds', instrument, sound: sound(instrument, over), tags: { type: [type], character } });
+const madeSound = (id: string, name: string, instrument: SynthInstrument, over: Partial<Sound>, effects: readonly SoundEffect[], type: string, character: string[]): LibraryItem =>
+  ({ ...preset(id, name, instrument, over, type, character), fx: effects });
 const kit = (id: string, name: string, k: Partial<KitSound>, character: string[]): LibraryItem =>
   ({ id: `drums:${id}`, name, category: 'drums', instrument: 'drums', kit: { ...KIT_DEFAULTS, ...k }, tags: { type: ['Drums'], character } });
+
+/** House Kit's drums: a tuned, driven kick, a wide clap, and hats that choke each other. */
+const HOUSE_PADS: Record<number, DrumPad> = {
+  36: { tune: 0, decay: 0.8, level: 1, pan: 0, synth: { type: 'kick', pitch: 49, env: 0.55, drive: 0.45, ot: 0.15, attack: 0.05, click: true, decay: 0.3, volume: 1 } },
+  38: { tune: 1, decay: 0.7, level: 0.7, pan: 0 },
+  39: { tune: 0, decay: 1, level: 0.8, pan: 0, synth: { type: 'clap', tune: 0.5, sloppy: 0.25, tail: 0.3, spread: 0.6, tone: 0.6, decay: 0.25, volume: 0.9 } },
+  42: { tune: 3, decay: 0.45, level: 0.5, pan: 0.12, choke: 1 },
+  46: { tune: 2, decay: 0.55, level: 0.6, pan: 0.08, choke: 1 },
+};
 
 /** What each recorded instrument is and sounds like, for the filter bar. */
 const RECORDED_TAGS: Record<RecordedName, [string, string[]]> = {
@@ -95,6 +114,14 @@ export const LIBRARY: readonly LibraryItem[] = [
   preset('acid-lead', 'Acid Lead', 'lead', { shape: 1, cutoff: 900, resonance: 0.8, envAmount: 0.8, drive: 0.4 }, 'Lead', ['Hard', 'Bright']),
   preset('pluck', 'Pluck', 'lead', { shape: 0.8, cutoff: 1200, envAmount: 0.7, decay: 0.2, sustain: 0, release: 0.15 }, 'Pluck', ['Bright']),
   preset('mallet', 'Mallet', 'piano', { shape: 0, decay: 0.35, sustain: 0, cutoff: 4000 }, 'Pluck', ['Soft']),
+  // French house: a funk bass, a robot that talks, a disco loop heard through a filter, and a kit with a hard kick.
+  madeSound('funk-bass', 'Funk Bass', 'bass', { shape: 0.85, detune: 4, sub: 0.45, drive: 0.45, cutoff: 420, resonance: 0.42, envAmount: 0.55, attack: 0.003, decay: 0.16, sustain: 0.35, release: 0.05, vibrato: 0 },
+    [fx('saturator', { drive: 8, shape: 0.3, output: -5, mix: 0.7 }), fx('eq', { low: 1, lowFreq: 90, mid: 2, midFreq: 900, midQ: 0.8 })], 'Bass', ['Warm', 'Hard']),
+  madeSound('robot-lead', 'Robot Lead', 'lead', { shape: 1, detune: 6, sub: 0.25, drive: 0.4, cutoff: 9000, resonance: 0.1, envAmount: 0.1, attack: 0.004, decay: 0.3, sustain: 0.85, release: 0.05, vibrato: 0 },
+    [fx('talkbox', { from: 'ee', to: 'ah', moves: 'note', time: 2, sharp: 0.6, drive: 0.5 }), fx('eq', { low: -8, lowFreq: 180, high: 2, highFreq: 4000 }), fx('chorus', { mode: 'ensemble', delay: 0.01, rate: 0.6, depth: 0.0015, mix: 0.4 })], 'Lead', ['Hard', 'Bright']),
+  madeSound('filter-disco', 'Filtered Disco', 'lead', { shape: 1, detune: 14, sub: 0, drive: 0.15, cutoff: 5200, resonance: 0.15, envAmount: 0.3, attack: 0.003, decay: 0.2, sustain: 0.55, release: 0.05, vibrato: 0 },
+    [fx('phaser', { rate: 0.35, depth: 650, center: 900, mix: 0.45 }), fx('autofilter', { cutoff: 2400, resonance: 2 }), fx('saturator', { drive: 7, shape: 0.25, output: -5, mix: 0.6 }), fx('eq', { low: -14, lowFreq: 190, mid: 1.5, midFreq: 1500, midQ: 0.8, high: 2, highFreq: 7500 }), fx('chorus', { mode: 'ensemble', delay: 0.014, rate: 0.5, depth: 0.003, mix: 0.6 })], 'Keys', ['Warm', 'Wide']),
+  { ...kit('house', 'House Kit', { decay: 0.9, tone: 0.6 }, ['Hard', 'Bright']), pads: HOUSE_PADS, fx: [fx('drumbuss', { comp: true, type: 'medium', drive: 0.3, crunch: 0.16, damp: 16000, transients: 0.2, boom: 0.1, freq: 52, decay: 0.25, mix: 0.85 })] },
   kit('classic', 'Classic Kit', {}, ['Warm']),
   kit('tight', 'Tight Kit', { decay: 0.6, tone: 0.7 }, ['Bright', 'Hard']),
   kit('deep', 'Deep Kit', { tune: -4, decay: 1.6, tone: 0.3 }, ['Dark']),

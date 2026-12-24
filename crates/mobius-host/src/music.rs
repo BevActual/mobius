@@ -222,6 +222,14 @@ impl Music {
             },
             "position" => Ok(self.position()),
             // Each track, return and Main as its own WAV (Live's All Individual Tracks), in a folder in Exports.
+            "balance" => match (arg(0).as_str(), arg(2).as_object()) {
+                (Some(path), Some(parts)) => self.balance(arg(1), path, &parts.iter().filter_map(|(id, v)| Some((id.clone(), v.as_f64()?))).collect(), songs),
+                _ => Err("a song and how loud each track should be are needed".to_owned()),
+            },
+            "finish" => match (arg(0).as_str(), arg(2).as_f64()) {
+                (Some(path), Some(target)) => self.finish(arg(1), path, target.clamp(-30.0, -5.0), arg(3).as_f64().unwrap_or(-1.0).clamp(-12.0, 0.0), arg(4).as_f64().unwrap_or(0.08).clamp(0.001, 3.0), songs),
+                _ => Err("a song and how loud it should be are needed".to_owned()),
+            },
             "renderStems" => match (arg(0).as_str(), arg(1).as_str()) {
                 (Some(path), Some(name)) => self.render_stems(arg(2), path, name, mobius_audio::export::Format::of(arg(3).as_str().unwrap_or("")), songs),
                 _ => Err("a song and a name are needed".to_owned()),
@@ -738,6 +746,26 @@ impl Music {
         Ok(mobius_audio::wav::Sound { rate: f64::from(RENDER_RATE), left, right })
     }
 
+    /// How far to turn each track's fader for it to be as loud as `parts` asks (LU against each other), by listening to
+    /// the song as it is in the window (mobius-audio mix.rs).
+    fn balance(&self, value: &Value, path: &str, parts: &std::collections::BTreeMap<String, f64>, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+        let mut song = song_of(value)?;
+        self.attach(&mut song, Some(path), songs);
+        let sets = mobius_audio::mix::balance(&song, parts);
+        if sets.is_empty() {
+            return Err("There is nothing to hear yet, so nothing to balance.".to_owned());
+        }
+        Ok(json!({ "ok": true, "tracks": sets }))
+    }
+
+    /// The limiter that makes the song `target` LUFS with no peak over `peak` dBTP (mobius-audio mix.rs).
+    fn finish(&self, value: &Value, path: &str, target: f64, peak: f64, release: f64, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+        let mut song = song_of(value)?;
+        self.attach(&mut song, Some(path), songs);
+        let made = mobius_audio::mix::finish(&song, target, peak, release).ok_or("There is nothing to hear yet, so nothing to finish.")?;
+        Ok(json!({ "ok": true, "made": made }))
+    }
+
     fn render(&self, value: &Value, path: &str, name: &str, format: mobius_audio::export::Format, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
         let song = match value {
             Value::Null => lock(&self.song).clone().ok_or("load a song first")?,
@@ -1029,6 +1057,30 @@ mod tests {
         let loaded = m.call("load", &[song, json!("Songs/Song.md")], &songs);
         assert_eq!(loaded["missing"], json!([]), "{loaded}");
         assert_eq!(lock(&m.song).as_ref().unwrap().sounds.len(), 2);
+    }
+
+    #[test]
+    fn a_song_is_balanced_and_finished_by_listening_to_it() {
+        let m = music();
+        let dir = tempfile::tempdir().unwrap();
+        let songs = mobius_workspace::notes::Notes::in_folder(dir.path().join("w"), dir.path().join("c"), "studio");
+        let notes = |pitch: u8| json!([{ "start": 0, "length": 16, "notes": (0..16).map(|b| json!({ "pitch": pitch, "start": b, "length": 0.9, "velocity": 0.8 })).collect::<Vec<_>>() }]);
+        let song = json!({ "version": 2, "tempo": 120, "bars": 4, "tracks": [
+            { "id": "a", "instrument": "lead", "volume": 0.5, "clips": notes(60) }, { "id": "b", "instrument": "lead", "volume": 0.05, "clips": notes(67) }] });
+        let path = json!("Songs/Song.json");
+        let balanced = m.call("balance", &[path.clone(), song.clone(), json!({ "a": 0, "b": -3 })], &songs);
+        let sets = balanced["tracks"].as_array().unwrap();
+        assert_eq!(sets.len(), 2, "{balanced}");
+        // The quiet one comes up against the other.
+        assert!(sets[1]["by"].as_f64().unwrap() / sets[0]["by"].as_f64().unwrap() > 3.0, "{balanced}");
+        let finished = m.call("finish", &[path.clone(), song.clone(), json!(-14), json!(-1), json!(0.08)], &songs);
+        assert!((finished["made"]["lufs"].as_f64().unwrap() + 14.0).abs() < 0.5, "{finished}");
+        assert!(finished["made"]["true_peak"].as_f64().unwrap() <= -0.9, "{finished}");
+        // Nothing to hear, and nothing asked for, are said.
+        let empty = json!({ "version": 2, "tempo": 120, "bars": 4, "tracks": [] });
+        assert_eq!(m.call("finish", &[path.clone(), empty.clone(), json!(-14)], &songs)["ok"], false);
+        assert_eq!(m.call("balance", &[path.clone(), empty, json!({})], &songs)["ok"], false);
+        assert_eq!(m.call("finish", &[path, song], &songs)["ok"], false);
     }
 
     #[test]

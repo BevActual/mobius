@@ -53,6 +53,18 @@ describe('dropLibraryItem', () => {
     expect(t.sound).toBeUndefined();
     expect(t.kit).toBeDefined();
   });
+  it('brings a sound’s own effects with it, before the track’s, and takes them away with it', () => {
+    const s = song([track('a')]);
+    const t = s.tracks[0]!;
+    const own = (t.fx ?? []).map((e) => e.id);
+    dropLibraryItem(s, libraryItem('sound:robot-lead')!, t.id);
+    expect(t.fx!.map((e) => e.kind).slice(0, 3)).toEqual(['talkbox', 'eq', 'chorus']);
+    expect(t.fx!.slice(3).map((e) => e.id)).toEqual(own);
+    dropLibraryItem(s, libraryItem('sound:funk-bass')!, t.id);
+    expect(t.fx!.map((e) => e.kind).slice(0, 2)).toEqual(['saturator', 'eq']);
+    dropLibraryItem(s, libraryItem('sound:soft-lead')!, t.id);
+    expect((t.fx ?? []).map((e) => e.id)).toEqual(own);
+  });
   it('makes a new track after the others, or for an instrument dropped on an audio track', () => {
     const s = song([track('a', { kind: 'audio' })]);
     const id = dropLibraryItem(s, libraryItem('instrument:pad')!, 'a');

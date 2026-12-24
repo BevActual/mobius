@@ -469,6 +469,12 @@ enum Kind {
     Buss(Box<crate::buss::Buss>),
     /// Echo (29.14); its feedback, reverb and mod delay rest in `rest`.
     Echo(Box<crate::echo::Echo>),
+    /// Pump (pump.rs); its amount and length rest in `rest`.
+    Pump(Box<crate::pump::Pump>),
+    /// Talk Box (talk.rs); its mouth, tone and drive rest in `rest`.
+    Talk(Box<crate::talk::Talk>),
+    /// The chorus's Ensemble (ensemble.rs); its depth and rate rest in `rest`.
+    Ensemble(Box<crate::ensemble::Ensemble>),
 }
 
 /// Where a cable goes: a part's sound in (its first or second input), or one of its settings.
@@ -961,6 +967,18 @@ impl Device {
                     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     Kind::Echo(Box::new(crate::echo::Echo::new(p, seconds_per_beat, rate, *seed)))
                 }
+                "ensemble" => {
+                    rest = [num(p, "depth", 0.003).clamp(0.0, 0.01), num(p, "rate", 0.8).clamp(0.0, 10.0), 0.0];
+                    Kind::Ensemble(Box::new(crate::ensemble::Ensemble::new(num(p, "seconds", 0.012), num(p, "highpass", 0.0), rate)))
+                }
+                "pump" => {
+                    rest = [num(p, "amount", 0.7).clamp(0.0, 1.0), num(p, "length", 0.6).clamp(0.05, 1.0), 0.0];
+                    Kind::Pump(Box::new(crate::pump::Pump::new(p, seconds_per_beat, rate)))
+                }
+                "talk" => {
+                    rest = [num(p, "mouth", 0.0).clamp(0.0, 1.0), num(p, "tone", 0.0).clamp(-12.0, 12.0), num(p, "drive", 0.3).clamp(0.0, 1.0)];
+                    Kind::Talk(Box::new(crate::talk::Talk::new(p, seconds_per_beat, rate)))
+                }
                 _ => return None,
             };
             ids.push(id);
@@ -1023,7 +1041,7 @@ impl Device {
             }
             for p in &mut parts {
                 // A compressor always sends two channels on, as browsers make it.
-                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_)) {
+                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_) | Kind::Pump(_) | Kind::Talk(_) | Kind::Ensemble(_)) {
                     p.stereo = true;
                 }
             }
@@ -1065,8 +1083,9 @@ impl Device {
 
     /// Runs `l` and `r` (at most `QUANTUM` long) through the device, in place.
     /// `key` is the keying track's level, sample by sample (empty when it isn't keyed).
-    /// `clock` is the beat at its first sample and the beats a sample, while the song plays.
-    fn process(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, key: &[f32], clock: Option<(f64, f64)>) {
+    /// `clock` is the beat at its first sample and the beats a sample, while the song plays; `starts` the samples of the
+    /// piece a note starts at, a bit each, where the track says.
+    fn process(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, key: &[f32], clock: Option<(f64, f64)>, starts: Option<u128>) {
         let n = l.len().min(r.len()).min(QUANTUM);
         let input = self.input;
         let pace = pace(clock, rate, self.seconds_per_beat);
@@ -1084,7 +1103,7 @@ impl Device {
             } else {
                 self.gather(p, n);
             }
-            self.run(p, n, rate, feedback_delay, key, clock, pace);
+            self.run(p, n, rate, feedback_delay, key, clock, pace, starts);
         }
         // Feedback delays take what has come in now that the piece is made.
         for step in 0..self.order.len() {
@@ -1186,7 +1205,7 @@ impl Device {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn run(&mut self, p: usize, n: usize, rate: f64, feedback_delay: bool, key: &[f32], clock: Option<(f64, f64)>, pace: f64) {
+    fn run(&mut self, p: usize, n: usize, rate: f64, feedback_delay: bool, key: &[f32], clock: Option<(f64, f64)>, pace: f64, starts: Option<u128>) {
         let part = &mut self.parts[p];
         let Part { kind, ins, out, moved, has_cable, rest, .. } = part;
         let param = |k: usize, i: usize| if has_cable[k] { f64::from(moved[k][i]) } else { rest[k] };
@@ -1322,6 +1341,24 @@ impl Device {
                     out[1][i] = b;
                 }
             }
+            Kind::Ensemble(ensemble) => {
+                for i in 0..n {
+                    (out[0][i], out[1][i]) = ensemble.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i)], rate);
+                }
+            }
+            Kind::Pump(pump) => {
+                for i in 0..n {
+                    let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
+                    (out[0][i], out[1][i]) = pump.process((ins[0][0][i], ins[0][1][i]), at, key.get(i).copied().unwrap_or(0.0), [param(0, i), param(1, i)], rate);
+                }
+            }
+            Kind::Talk(talk) => {
+                for i in 0..n {
+                    let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
+                    let starts = starts.map(|s| s >> i & 1 == 1);
+                    (out[0][i], out[1][i]) = talk.process((ins[0][0][i], ins[0][1][i]), at, starts, key.get(i).copied().unwrap_or(0.0), [param(0, i), param(1, i), param(2, i)], rate);
+                }
+            }
             Kind::Echo(echo) => {
                 echo.set_pace(pace);
                 for i in 0..n {
@@ -1438,6 +1475,16 @@ fn builtin(e: &Value) -> Option<Value> {
         ),
         // Live 12's Chorus-Ensemble (29.8) in its Chorus and Vibrato modes: a delayed voice whose time an LFO moves,
         // with an optional high-pass on it and feedback (inverted with `invert`); Vibrato plays the voice alone.
+        // Its Ensemble: the part has the other modes' LFO's name, so automation of Rate and Amount finds it.
+        "chorus" if e.get("mode").and_then(Value::as_str) == Some("ensemble") => (
+            vec![
+                part("in", "input", serde_json::json!({})),
+                part("lfo", "ensemble", serde_json::json!({ "seconds": n("delay", 0.012), "rate": n("rate", 0.8), "depth": n("depth", 0.003), "highpass": n("highpass", 0.0) })),
+                part("mix", "mix", serde_json::json!({ "amount": n("mix", 0.5) })),
+                part("out", "output", serde_json::json!({})),
+            ],
+            vec![["in", "mix.dry"], ["in", "lfo"], ["lfo", "mix.wet"], ["mix", "out"]],
+        ),
         "chorus" => {
             let vibrato = e.get("mode").and_then(Value::as_str) == Some("vibrato");
             let highpass = n("highpass", 0.0).clamp(0.0, 2000.0);
@@ -1500,6 +1547,16 @@ fn builtin(e: &Value) -> Option<Value> {
                 vec![["in", "pan"], ["pan", "out"]],
             )
         }
+        // Ours: the ducking a kick's sidechain makes, by itself (pump.rs). The part takes the effect's settings as they are.
+        "pump" => (
+            vec![part("in", "input", serde_json::json!({})), part("pump", "pump", e.clone()), part("out", "output", serde_json::json!({}))],
+            vec![["in", "pump"], ["pump", "out"]],
+        ),
+        // Ours: vowels, or another track's voice, on a synth (talk.rs), then Dry/Wet.
+        "talkbox" => (
+            vec![part("in", "input", serde_json::json!({})), part("talk", "talk", e.clone()), part("mix", "mix", serde_json::json!({ "amount": n("mix", 1.0) })), part("out", "output", serde_json::json!({}))],
+            vec![["in", "mix.dry"], ["in", "talk"], ["talk", "mix.wet"], ["mix", "out"]],
+        ),
         // Live 12's Echo (29.14): Input, the echoes, Output, then Dry/Wet with what came in.
         "echo" => {
             let mut settings = e.clone();
@@ -1543,18 +1600,45 @@ fn builtin(e: &Value) -> Option<Value> {
     Some(serde_json::json!({ "parts": parts, "cables": cables }))
 }
 
+/// A track whose sound an effect follows (its sidechain): by id, heard after its volume and effects, or `before` them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    pub track: String,
+    pub before: bool,
+}
+
+/// How many pieces ahead a chain keeps where notes start: a whole block of the renderer's.
+const STARTS: usize = crate::render::MAX_BLOCK.div_ceil(QUANTUM) + 1;
+
+/// The first `n` samples' note starts (a bit each, `n` up to a piece), and moves the rest up.
+fn take(starts: &mut [u128; STARTS], n: usize) -> u128 {
+    let now = starts[0] & (u128::MAX >> (QUANTUM - n));
+    if n >= QUANTUM {
+        starts.rotate_left(1);
+        starts[STARTS - 1] = 0;
+    } else {
+        for i in 0..STARTS {
+            let next = starts.get(i + 1).copied().unwrap_or(0);
+            starts[i] = starts[i] >> n | next << (QUANTUM - n);
+        }
+    }
+    now
+}
+
 /// A track's effects in order, the ones switched off left out.
 pub struct Chain {
     devices: Vec<Device>,
     stereo_out: bool,
-    /// The tracks keying its effects' compressors (by id), each once.
-    sources: Vec<String>,
+    /// The tracks keying its effects, each once.
+    sources: Vec<Source>,
     /// Its stacks, its plug-ins, and the order its devices, stacks and plug-ins run in.
     stacks: Vec<Stack>,
     plugins: Vec<crate::plugin::Unit>,
     order: Vec<Unit>,
     /// While the song plays, the beat at the next block's first sample and the beats a sample ([`Chain::set_clock`]).
     clock: Option<(f64, f64)>,
+    /// Where its track's notes start from here on, a bit a sample, once it has been told of one ([`Chain::note`]).
+    starts: Option<[u128; STARTS]>,
     /// While its track's devices are shown (Live 12 manual, 23.2: meters between devices): the loudest sample coming
     /// in, then after each of its devices and stacks in order, since last read ([`Chain::taps`]).
     metered: bool,
@@ -1700,7 +1784,7 @@ impl Chain {
         let mut seed = 0x2545_F491u32;
         let mut stereo = stereo_in;
         let mut devices = Vec::new();
-        let mut sources: Vec<String> = Vec::new();
+        let mut sources: Vec<Source> = Vec::new();
         let mut plugins = Vec::new();
         for e in fx.iter().take(16) {
             if e.get("on").and_then(Value::as_bool) == Some(false) {
@@ -1735,17 +1819,27 @@ impl Chain {
                     let side = side.unwrap_or(&Value::Null);
                     let (gain, mix) = (num(side, "gain", 0.0), num(side, "mix", 1.0));
                     let mut keyed = false;
+                    // Before that track's volume and effects, when asked; Pump and Talk Box always hear it there.
+                    let mut before = side.get("pre").and_then(Value::as_bool) == Some(true);
                     for part in &mut d.parts {
                         match &mut part.kind {
                             Kind::Compressor(c) => c.key(gain, mix),
                             Kind::Gate(g) => g.key(gain, mix),
+                            Kind::Pump(p) => {
+                                p.follow();
+                                before = true;
+                            }
+                            Kind::Talk(t) => {
+                                t.follow(rate);
+                                before = true;
+                            }
                             _ => continue,
                         }
                         keyed = true;
                     }
                     if keyed {
-                        d.side = Some(sources.iter().position(|s| s == track).unwrap_or_else(|| {
-                            sources.push(track.to_owned());
+                        d.side = Some(sources.iter().position(|s| s.track == track && s.before == before).unwrap_or_else(|| {
+                            sources.push(Source { track: track.to_owned(), before });
                             sources.len() - 1
                         }));
                     }
@@ -1771,7 +1865,7 @@ impl Chain {
             }
         }
         let taps = vec![0.0; order.len() + 1];
-        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, plugins, order, clock: None, metered: false, taps })
+        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, plugins, order, clock: None, starts: None, metered: false, taps })
     }
 
     /// Whether what comes out has two channels (so the track's pan moves it as a stereo sound).
@@ -1833,9 +1927,9 @@ impl Chain {
         }
     }
 
-    /// The tracks keying its compressors (by id): [`Chain::process_keyed`] takes their levels in this order.
+    /// The tracks keying its effects: [`Chain::process_keyed`] takes their levels in this order.
     #[must_use]
-    pub fn sources(&self) -> &[String] {
+    pub fn sources(&self) -> &[Source] {
         &self.sources
     }
 
@@ -1850,6 +1944,15 @@ impl Chain {
     /// isn't playing.
     pub fn set_clock(&mut self, beat: f64, beats_per_sample: f64) {
         self.clock = (beat.is_finite() && beats_per_sample.is_finite() && beats_per_sample > 0.0).then_some((beat, beats_per_sample));
+    }
+
+    /// Tells it a note of the track starts `offset` samples from now, for effects that move with each note (Talk Box).
+    /// Told as each block's notes are, before the block; it forgets them as it goes by.
+    pub fn note(&mut self, offset: usize) {
+        let starts = self.starts.get_or_insert([0; STARTS]);
+        if let Some(word) = starts.get_mut(offset / QUANTUM) {
+            *word |= 1 << (offset % QUANTUM);
+        }
     }
 
     /// Runs a block through every effect, in place.
@@ -1871,6 +1974,7 @@ impl Chain {
             if self.metered {
                 self.taps[0] = self.taps[0].max(loudest(&left[done..done + m], &right[done..done + m]));
             }
+            let starts = self.starts.as_mut().map(|s| take(s, m));
             for (u, &unit) in self.order.iter().enumerate() {
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
                 match unit {
@@ -1880,7 +1984,7 @@ impl Chain {
                             Some(k) => keys.get(k).and_then(|k| k.get(done..done + m)).unwrap_or(&SILENT[..m]),
                             None => &[],
                         };
-                        d.process(l, r, rate, key, at);
+                        d.process(l, r, rate, key, at, starts);
                     }
                     Unit::Stack(i) => self.stacks[i].process(l, r, rate, at),
                     Unit::Plugin(i) => self.plugins[i].process(l, r, at, rate),
@@ -1981,7 +2085,9 @@ impl Chain {
                 ("drumbuss", "drive" | "transients" | "boom") => ("buss", setting, Scale::Same),
                 ("drumbuss" | "echo", "output") => ("output", "gain", Scale::Db),
                 ("echo", "feedback" | "reverb" | "modDelay") => ("echo", setting, Scale::Same),
-                ("echo", "mix") => ("mix", "amount", Scale::Same),
+                ("echo" | "talkbox", "mix") => ("mix", "amount", Scale::Same),
+                ("pump", "amount" | "length") => ("pump", setting, Scale::Same),
+                ("talkbox", "mouth" | "tone" | "drive") => ("talk", setting, Scale::Same),
                 ("drumbuss", "mix") => ("mix", "amount", Scale::Same),
                 _ => return None,
             },
@@ -2005,6 +2111,13 @@ impl Chain {
             (Kind::AutoPan(_), "amount") => Slot::Rest(0),
             (Kind::AutoPan(_), "rate") => Slot::Rest(1),
             (Kind::AutoPan(_), "shape") => Slot::Rest(2),
+            (Kind::Ensemble(_), "depth") => Slot::Rest(0),
+            (Kind::Ensemble(_), "rate") => Slot::Rest(1),
+            (Kind::Pump(_), "amount") => Slot::Rest(0),
+            (Kind::Pump(_), "length") => Slot::Rest(1),
+            (Kind::Talk(_), "mouth") => Slot::Rest(0),
+            (Kind::Talk(_), "tone") => Slot::Rest(1),
+            (Kind::Talk(_), "drive") => Slot::Rest(2),
             _ => return None,
         };
         let scale = if matches!(self.devices[device].parts[part].kind, Kind::Delay { .. }) { Scale::Beats(seconds_per_beat) } else { scale };
@@ -2425,7 +2538,7 @@ mod tests {
         // Keyed by a track that is silent, it stays shut however loud its own sound.
         let fx = json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "track": "k" } }]);
         let mut chain = Chain::new(fx.as_array().unwrap(), RATE, 0.5, false).unwrap();
-        assert_eq!(chain.sources(), ["k"]);
+        assert_eq!(chain.sources(), [Source { track: "k".to_owned(), before: false }]);
         let (mut a, mut b) = (input.clone(), input);
         chain.process(&mut a, &mut b, f64::from(RATE));
         assert!(peak(&a) < 1e-6);
@@ -2705,6 +2818,101 @@ mod tests {
         assert!(l.abs() < 1e-12 && (r - std::f64::consts::SQRT_2).abs() < 1e-12);
         let (l, r) = balance(1.0, 0.0, 1.0);
         assert!(l.abs() < 1e-12 && r.abs() < 1e-12, "the far channel is not folded in");
+    }
+
+    /// A held sound's level through `fx`, song playing at 120, read in the 10 ms from each of `beats`.
+    fn at_beats(fx: &Value, beats: &[f64], notes: &[f64]) -> Vec<f32> {
+        let mut chain = Chain::new(std::slice::from_ref(fx), RATE, 0.5, false).unwrap();
+        let n = 48_000 * 2;
+        let saw = |hz: f64| (0..n).map(|i| ((f64::from(i) * hz / 48_000.0).fract() * 0.5 - 0.25) as f32).collect::<Vec<f32>>();
+        let (mut l, mut r) = (saw(110.0), saw(110.0));
+        for (k, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
+            for at in notes.iter().map(|b| (b * 24_000.0) as usize).filter(|at| at / 1000 == k) {
+                chain.note(at % 1000);
+            }
+            chain.set_clock(k as f64 * 1000.0 / 24_000.0, 1.0 / 24_000.0);
+            chain.process(l, r, 48_000.0);
+        }
+        beats.iter().map(|b| l[(b * 24_000.0) as usize..][..480].iter().fold(0.0f32, |p, x| p.max(x.abs()))).collect()
+    }
+
+    #[test]
+    fn a_pump_is_down_on_each_beat_and_back_after_its_length() {
+        let got = at_beats(&json!({ "id": "p", "kind": "pump", "amount": 0.8, "length": 0.5, "rate": 4 }), &[1.0, 1.25, 1.6, 2.0, 2.6], &[]);
+        assert!(got[0] < 0.08 && got[3] < 0.08, "{got:?}");
+        assert!(got[1] > 0.1 && got[1] < 0.2, "{got:?}");
+        assert!(got[2] > 0.24 && got[4] > 0.24, "{got:?}");
+        // Every two beats, it is left alone on the ones between.
+        let half = at_beats(&json!({ "id": "p", "kind": "pump", "amount": 0.8, "length": 0.5, "rate": 8 }), &[1.2, 2.0], &[]);
+        assert!(half[0] > 0.24 && half[1] < 0.08, "{half:?}");
+        // At none of it, or with no song playing, the sound passes as it came.
+        let input: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.02).sin() * 0.3).collect();
+        assert_eq!(run_fx(&json!({ "id": "p", "kind": "pump" }), &input), input);
+    }
+
+    /// How much of `x` is at `hz` (one bin of a Fourier transform).
+    fn tone(x: &[f32], hz: f64) -> f64 {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, v) in x.iter().enumerate() {
+            let a = TAU * hz * i as f64 / f64::from(RATE);
+            re += f64::from(*v) * a.cos();
+            im += f64::from(*v) * a.sin();
+        }
+        (re * re + im * im).sqrt() / x.len() as f64
+    }
+
+    #[test]
+    fn a_talk_box_says_its_vowels_as_loud_as_what_comes_in() {
+        let saw: Vec<f32> = (0..48_000).map(|i| ((f64::from(i) * 110.0 / 48_000.0).fract() * 0.5 - 0.25) as f32).collect();
+        let say = |mouth: f64| run_fx(&json!({ "id": "t", "kind": "talkbox", "from": "ee", "to": "ah", "moves": "hand", "mouth": mouth, "drive": 0 }), &saw)[24_000..].to_vec();
+        let (ee, ah) = (say(0.0), say(1.0));
+        // "ee" is strong near 270 and 2290 Hz, "ah" near 730 and 1090.
+        assert!(tone(&ee, 220.0) > tone(&ah, 220.0) * 3.0);
+        assert!(tone(&ee, 2310.0) > tone(&ah, 2310.0) * 2.0, "{} {}", tone(&ee, 2310.0), tone(&ah, 2310.0));
+        assert!(tone(&ah, 770.0) > tone(&ee, 770.0) * 5.0);
+        let rms = |x: &[f32]| (x.iter().map(|v| f64::from(v * v)).sum::<f64>() / x.len() as f64).sqrt();
+        for said in [&ee, &ah] {
+            assert!((rms(said) / rms(&saw[24_000..]) - 1.0).abs() < 0.1, "{}", rms(said));
+        }
+    }
+
+    #[test]
+    fn an_ensemble_spreads_a_mono_sound_and_keeps_its_lows_in_the_middle() {
+        let apart = |hz: f64| {
+            let fx = json!({ "id": "c", "kind": "chorus", "mode": "ensemble", "rate": 0.8, "depth": 0.004, "mix": 1 });
+            let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
+            let mut l: Vec<f32> = (0..96_000).map(|i| (TAU * hz * f64::from(i) / 48_000.0).sin() as f32 * 0.3).collect();
+            let mut r = l.clone();
+            chain.process(&mut l, &mut r, 48_000.0);
+            let power = |x: &mut dyn Iterator<Item = f32>| x.map(|v| f64::from(v * v)).sum::<f64>();
+            let side = power(&mut l[9_600..].iter().zip(&r[9_600..]).map(|(a, b)| a - b));
+            (side / power(&mut l[9_600..].iter().zip(&r[9_600..]).map(|(a, b)| a + b)), power(&mut l[9_600..].iter().copied()) / (86_400.0 * 0.045))
+        };
+        let ((high, loud), (low, _)) = (apart(900.0), apart(45.0));
+        assert!(high > 0.3, "{high}");
+        assert!(low < 0.02, "{low}");
+        assert!(loud > 0.5 && loud < 2.0, "{loud}");
+    }
+
+    #[test]
+    fn a_talk_box_moves_with_each_note_it_is_told_of() {
+        let fx = json!({ "id": "t", "kind": "talkbox", "from": "oo", "to": "ah", "moves": "note", "time": 4, "drive": 0 });
+        let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
+        let mut l: Vec<f32> = (0..72_000).map(|i| ((f64::from(i) * 110.0 / 48_000.0).fract() * 0.5 - 0.25) as f32).collect();
+        let mut r = l.clone();
+        // One note at the start, the next at a second and a half less a bit, in blocks that are not whole pieces.
+        for (k, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
+            if k == 0 || k == 36 {
+                chain.note(0);
+            }
+            chain.process(l, r, 48_000.0);
+        }
+        // Said "ah" by the end of the first, back at "oo" as the second starts.
+        assert!(tone(&l[28_000..36_000], 770.0) > tone(&l[36_100..38_500], 770.0) * 2.0);
+        let mut starts = [0; STARTS];
+        starts[1] = 0b101;
+        assert_eq!(take(&mut starts, 100), 0);
+        assert_eq!(take(&mut starts, 128), 0b101 << 28);
     }
 
     #[test]

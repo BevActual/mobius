@@ -2114,7 +2114,7 @@ test('an empty song offers templates that fill eight bars from the starter clips
   await shell().keyboard.press('Enter');
   await openSong('Night Drive');
   const templates = shell().getByRole('group', { name: 'Start from a template' });
-  await expect(templates.getByRole('button')).toHaveText(['Band', 'Beat', 'Dance', 'Ambient']);
+  await expect(templates.getByRole('button')).toHaveText(['Band', 'Beat', 'Dance', 'French house', 'Ambient']);
   await templates.getByRole('button', { name: 'Band' }).click();
   await expect(tracks().getByRole('listitem', { name: 'Walking Bass' })).toBeVisible();
   type Saved = { tempo: number; bars: number; tracks: { name: string; clips?: { length: number; notes: { pitch: number }[] }[] }[] };
@@ -4172,4 +4172,62 @@ test('opening a clip late in a song shows its notes, however high they are', asy
   await tracks().getByRole('button', { name: /^Late, bars/ }).dblclick();
   const roll = shell().getByRole('grid', { name: 'Notes of High' });
   await expect(roll.getByLabel(/^G6 at beat 49/)).toBeInViewport();
+});
+
+test('Pump breathes with the beat or a drums track’s kicks, and Talk Box says vowels or what another track says, kept in the song', async () => {
+  await start();
+  await addTrack('Drums');
+  const device = await openDevice('Keys');
+  type Fx = Record<string, unknown>;
+  const fx = (i: number) => ((saved().tracks[0] as { fx?: Fx[] }).fx ?? [])[i];
+  const pick = async (box: string, option: string) => {
+    await device.getByRole('combobox', { name: box, exact: true }).click();
+    await shell().getByRole('option', { name: option, exact: true }).click();
+  };
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Pump/ }).click();
+  await expect.poll(() => fx(0)).toMatchObject({ kind: 'pump', amount: 0.7, length: 0.6, rate: 4 });
+  await pick('Every', '1/8');
+  await pick('Ducks to', 'Drums');
+  await expect(device.getByRole('combobox', { name: 'Swells back within', exact: true })).toBeVisible();
+  await expect.poll(() => fx(0)).toMatchObject({ rate: 2, sidechain: { track: (saved().tracks[1] as unknown as { id: string }).id } });
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Talk Box/ }).click();
+  await expect.poll(() => fx(1)).toMatchObject({ kind: 'talkbox', from: 'oh', to: 'ah', moves: 'note' });
+  await device.getByRole('radiogroup', { name: 'To', exact: true }).getByRole('radio', { name: 'Ee' }).click();
+  const mouth = device.getByRole('group', { name: 'Talk Box settings' }).getByRole('slider', { name: 'Mouth' });
+  await expect(mouth).toHaveAttribute('aria-disabled', 'true');
+  await pick('Moves with', 'By hand');
+  await expect(mouth).not.toHaveAttribute('aria-disabled', 'true');
+  await expect.poll(() => fx(1)).toMatchObject({ to: 'ee', moves: 'hand' });
+  // Saying what another track says, it has no vowels of its own.
+  await pick('Says', 'Drums');
+  await expect(device.getByRole('radiogroup', { name: 'To', exact: true })).toHaveCount(0);
+  await expect.poll(() => fx(1)?.sidechain).toBeTruthy();
+});
+
+test('Finish the song builds a loop into a song, balances its tracks by listening, and sets how loud it is', async () => {
+  test.setTimeout(150_000);
+  // The same part twice, one far too quiet.
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, { ...SONG.tracks[0], id: 'deep', name: 'Deep', instrument: 'bass', volume: 0.02 }] }));
+  await start();
+  const finish = async (name: RegExp) => {
+    await barTools(shell()).getByRole('button', { name: 'Finish the song', exact: true }).click();
+    await shell().getByRole('menuitem', { name }).click();
+  };
+  const said = (text: RegExp) => expect(shell().getByRole('status').filter({ hasText: text })).toBeVisible({ timeout: 90_000 });
+  type Saved = { bars: number; locators?: { name: string }[]; tracks: { name: string; volume: number }[]; main?: { fx?: { kind: string }[] } };
+  const song = () => saved() as unknown as Saved;
+  await finish(/^Balance the tracks/);
+  await said(/Balanced/);
+  await expect.poll(() => song().tracks.find((t) => t.name === 'Deep')!.volume).toBeGreaterThan(0.02);
+  await finish(/^Finish for streaming/);
+  await said(/LUFS/);
+  await expect.poll(() => song().main?.fx?.map((e) => e.kind)).toEqual(['compressor', 'limiter']);
+  await finish(/^Build a short song/);
+  await expect.poll(() => song().bars).toBe(40);
+  expect(song().locators!.map((l) => l.name)).toContain('Big drop');
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => song().bars).toBe(4);
 });

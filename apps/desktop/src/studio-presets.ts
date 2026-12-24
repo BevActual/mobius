@@ -65,6 +65,7 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
     fx('Dark', { filter: 'lowpass', cutoff: 500, resonance: 1.5, rate: 0.5, depth: 0 }),
   ],
   chorus: [
+    fx('Wide Ensemble', { mode: 'ensemble', delay: 0.012, rate: 0.5, depth: 0.003, mix: 0.6 }),
     fx('Wide Chorus', { mode: 'chorus', delay: 0.015, rate: 0.6, depth: 0.004, mix: 0.5 }),
     fx('Subtle Double', { mode: 'chorus', delay: 0.02, rate: 0.3, depth: 0.0015, mix: 0.35 }),
     fx('Flange', { mode: 'chorus', delay: 0.002, rate: 0.25, depth: 0.0018, feedback: 0.7, mix: 0.5 }),
@@ -79,6 +80,20 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
     fx('Stutter', { interval: 16, gate: 4, grid: 1, chance: 0.5, decay: 0.2, mix: 'insert' }),
     fx('Fill', { interval: 64, offset: 12, gate: 4, grid: 0.5, chance: 1, decay: 0.4, mix: 'insert' }),
     fx('Glitch Layer', { interval: 8, gate: 2, grid: 0.5, chance: 0.3, mix: 'mix' }),
+  ],
+  pump: [
+    fx('Breathe', { amount: 0.35, length: 0.7, rate: 4 }),
+    fx('House Pump', { amount: 0.75, length: 0.6, rate: 4 }),
+    fx('Hard Duck', { amount: 1, length: 0.45, rate: 4 }),
+    fx('Off-Beat Chop', { amount: 1, length: 0.95, rate: 2 }),
+    fx('Slow Swell', { amount: 0.9, length: 1, rate: 16 }),
+  ],
+  talkbox: [
+    fx('Robot Yeah', { from: 'ee', to: 'ah', moves: 'note', time: 2, sharp: 0.6, drive: 0.5 }),
+    fx('Wow', { from: 'oo', to: 'ah', moves: 'note', time: 3, sharp: 0.6, drive: 0.4 }),
+    fx('Oh', { from: 'ah', to: 'oh', moves: 'note', time: 4, sharp: 0.5, drive: 0.3 }),
+    fx('Yoi Yoi', { from: 'oh', to: 'ee', moves: 'beat', time: 2, sharp: 0.7, drive: 0.6 }),
+    fx('Small Robot', { from: 'oh', to: 'eh', moves: 'note', time: 2, tone: 5, sharp: 0.7, drive: 0.5 }),
   ],
   delay: [
     fx('Slapback', { time: 0.25, feedback: 0.1, mix: 0.3 }),

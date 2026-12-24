@@ -831,3 +831,7 @@
 /* A small window keeps the views and what leaves the app in sight: Pause and Enter stop the song too. */
 @media (max-width: 860px) { .app[data-app="studio"] .one-group:has([aria-label="Stop"]) { display: none; } }
 .app[data-one] .ui-dock[data-dock="left"] .studio-browser-place[aria-current] { background: var(--pick); color: var(--tint-ink); }
+/* Pump's picture: the track's level over a bar, ducking and swelling back. */
+.studio-pump { display: block; width: 100%; height: 48px; }
+.studio-pump-fill { fill: var(--tc); opacity: 0.16; }
+.studio-pump-line { fill: none; stroke: var(--tc); stroke-width: 1.5; vector-effect: non-scaling-stroke; }

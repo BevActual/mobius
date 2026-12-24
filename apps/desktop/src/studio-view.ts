@@ -292,6 +292,7 @@ export function effectText(kind: EffectKind, k: string, v: number): string {
     // Offset and Gate in sixteenths, as Live shows them; a whole bar or more as bars.
     if (k === 'offset' || k === 'gate') return v >= 16 && v % 16 === 0 ? `${v / 16} ${v === 16 ? 'bar' : 'bars'}` : `${Number(v.toFixed(2))}/16`;
   }
+  if (kind === 'talkbox' && k === 'tone') return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Number(v.toFixed(1)))} st`;
   if (kind === 'autofilter' || kind === 'chorus' || kind === 'phaser') {
     if (k === 'cutoff' || k === 'center') return hz(v);
     if (k === 'depth') return kind === 'chorus' ? secs(v) : hz(v);
