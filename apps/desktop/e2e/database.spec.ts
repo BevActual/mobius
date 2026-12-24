@@ -608,6 +608,117 @@ test('a column links to another table’s rows: picked by name, shown as chips, 
   expect(fs.existsSync(path.join(userData, 'workspace', 'databases', 'Data.links.json'))).toBe(false);
 });
 
+test('columns work themselves out: a formula, one said in words, a look up through a link and the rows that link here added up', async () => {
+  model = await startModel([says(['`[Cost] * 1.1`'])]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell.waitForTimeout(400);
+    await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `database-${name}.png`) });
+  };
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const tables = shell.getByRole('complementary', { name: 'Tables' });
+  const grid = shell.getByRole('region', { name: 'Database' }).getByLabel('Rows', { exact: true });
+  const heads = grid.getByRole('columnheader');
+  await tables.locator('input[type="file"]').setInputFiles({ name: 'suppliers.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,Contact\nVeltro,dana@veltro.example\nArdent,sam@ardent.example\n') });
+  await expect(grid.getByRole('row')).toHaveCount(3);
+  await tables.locator('input[type="file"]').setInputFiles({ name: 'parts.csv', mimeType: 'text/csv', buffer: Buffer.from('Part,Supplier,Qty,Unit price,Status\nPack,1,2,10.5,Ordered\nPlate,1,3,4,Received\nCell,2,4,7,Ordered\n') });
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  const cells = async (name: string) => { const at = (await heads.allInnerTexts()).findIndex((t) => t.replace('ƒ', '').trim() === name); return grid.locator(`tbody tr td:nth-child(${at + 1})`).allInnerTexts(); };
+
+  // Work out: columns are named as they are, and what it comes to shows before it is kept.
+  await runTool(shell, 'Worked-out column…');
+  const card = shell.getByRole('dialog', { name: 'New column' });
+  await card.getByRole('textbox', { name: 'Column name' }).fill('Cost');
+  const formula = card.getByRole('textbox', { name: 'What to work out' });
+  await formula.fill('Qty * Price');
+  await expect(card.getByRole('alert')).toContainText('PRICE is not something a formula knows');
+  await expect(card.getByRole('button', { name: 'Add column' })).toBeDisabled();
+  await formula.fill('qty * ');
+  await card.getByRole('group', { name: 'Put in a column' }).getByRole('button', { name: 'Unit price' }).click();
+  await expect(formula).toHaveValue('qty × Unit price');
+  await expect(card.locator('.db-formula mark')).toHaveText(['qty', 'Unit price']);
+  await expect(card.getByRole('status', { name: 'What it comes to now' }).getByRole('definition')).toHaveText(['21', '12', '28']);
+  await shot('works-out');
+  await card.getByRole('button', { name: 'Add column' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(heads).toHaveText(['Part', 'Supplier', 'Qty', 'Unit price', 'ƒCost', 'Status']);
+  expect(await cells('Cost')).toEqual(['21', '12', '28']);
+  // A number changed is worked out again, and the column sorts as any other. It takes no typing: a double-click opens its card.
+  await grid.getByRole('row', { name: /Plate/ }).getByRole('gridcell').nth(2).dblclick();
+  await grid.getByRole('textbox', { name: 'Cell value' }).fill('10');
+  await grid.getByRole('textbox', { name: 'Cell value' }).press('Enter');
+  await expect.poll(() => cells('Cost')).toEqual(['21', '40', '28']);
+  await heads.filter({ hasText: 'Cost' }).getByRole('button').click();
+  await expect.poll(() => cells('Cost')).toEqual(['21', '28', '40']);
+
+  // Said in words: Mobius's formula goes in the field to be read first, and no chat is left behind.
+  await runTool(shell, 'Worked-out column…');
+  await card.getByRole('textbox', { name: 'Or say it in words, and Mobius fills it in' }).fill('the cost with 10% tax');
+  await card.getByRole('button', { name: 'Fill it in' }).click();
+  await expect(formula).toHaveValue('Cost × 1.1', { timeout: 15_000 });
+  await card.getByRole('textbox', { name: 'Column name' }).fill('With tax');
+  await card.getByRole('button', { name: 'Add column' }).click();
+  await expect.poll(() => cells('With tax')).toEqual(['23.1', '30.8', '44.0']);
+
+  // Look up needs a link; through it, a column of the linked row stands beside it.
+  await runTool(shell, 'Worked-out column…');
+  await card.getByRole('radio', { name: 'Look up' }).click();
+  await expect(card).toContainText('No column of parts links to another table yet.');
+  await card.getByRole('button', { name: 'Cancel' }).click();
+  await heads.filter({ hasText: 'Supplier' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Link to a table…' }).click();
+  await shell.getByRole('combobox', { name: 'Table to link to' }).selectOption('suppliers');
+  await shell.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(grid.locator('.db-link')).toHaveText(['Veltro', 'Ardent', 'Veltro']);
+  await runTool(shell, 'Worked-out column…');
+  await card.getByRole('radio', { name: 'Look up' }).click();
+  await expect(card.getByRole('combobox', { name: 'Column to show' })).toHaveValue('Contact');
+  await card.getByRole('button', { name: 'Add column' }).click();
+  await expect(heads).toHaveText(['Part', 'Supplier', 'ƒContact', 'Qty', 'Unit price', 'ƒCost', 'ƒWith tax', 'Status']);
+  await expect.poll(() => cells('Contact')).toEqual(['dana@veltro.example', 'sam@ardent.example', 'dana@veltro.example']);
+
+  // Add up: each supplier's parts, only the ones still to come.
+  await tables.getByRole('button', { name: /^suppliers/ }).click();
+  await expect(heads).toHaveText(['Name', 'Contact']);
+  await runTool(shell, 'Worked-out column…');
+  await card.getByRole('radio', { name: 'Add up' }).click();
+  await card.getByRole('combobox', { name: 'Column to add up' }).selectOption('Cost');
+  await expect(card.getByRole('definition')).toHaveText(['61', '28']);
+  await card.getByRole('button', { name: 'Only some…' }).click();
+  await card.getByRole('combobox', { name: 'Test' }).selectOption('is not');
+  await card.getByRole('textbox', { name: 'Value' }).fill('received');
+  await expect(card.getByRole('definition')).toHaveText(['21', '28']);
+  await card.getByRole('textbox', { name: 'Column name' }).fill('Still to pay');
+  await shot('works-add');
+  await card.getByRole('button', { name: 'Add column' }).click();
+  await expect.poll(() => cells('Still to pay')).toEqual(['21', '28']);
+
+  // Its card changes it; renaming a column it uses does not break it; a file made from the table has it.
+  await grid.getByRole('row', { name: /Veltro/ }).getByRole('gridcell').nth(2).dblclick();
+  const change = shell.getByRole('dialog', { name: 'Change Still to pay' });
+  await change.getByRole('button', { name: 'All of them' }).click();
+  await change.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => cells('Still to pay')).toEqual(['61', '28']);
+  await tables.getByRole('button', { name: /^parts/ }).click();
+  await heads.filter({ hasText: 'Cost' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Rename column…' }).click();
+  await grid.getByRole('textbox', { name: 'New name for Cost' }).fill('Line cost');
+  await grid.getByRole('textbox', { name: 'New name for Cost' }).press('Enter');
+  await expect(heads.filter({ hasText: 'Line cost' })).toBeVisible();
+  await tables.getByRole('button', { name: /^suppliers/ }).click();
+  await expect.poll(() => cells('Still to pay')).toEqual(['61', '28']);
+  await heads.filter({ hasText: 'Still to pay' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Delete column…' }).click();
+  await shell.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(heads).toHaveText(['Name', 'Contact']);
+});
+
 test('a database kept as a list: its rows live in a file that merges, and another person’s change shows up', async () => {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });

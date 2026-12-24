@@ -3,12 +3,14 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { createPortal } from 'react-dom';
 import { onCommand, sendCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
-import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
+import { isNotesFailure, type DbCell, type DbChoice, type DbColumn, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
 import { pastedCells, databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './db-look';
 import type { DatabasesState, DbView } from './useDatabases';
+import { ownColumns, saysOf } from './db-works';
+import { WorkCard } from './DbWorkCard';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { SheetPreview } from './StartChoices';
@@ -314,6 +316,8 @@ interface GridEdit {
   addChoice?: (col: number, choice: DbChoice) => Promise<boolean>;
   /** A value kept as it is (a linked row's number), not typed. */
   saveValue?: (row: number, col: number, value: DbCell) => Promise<boolean>;
+  /** Opens the card of a column that works itself out, in place of typing in its cells. */
+  openWork?: (column: string) => void;
 }
 
 /** A link column as the grid shows it: the table it points at, and the names of the rows on the page. */
@@ -348,7 +352,7 @@ interface GridHead {
   adding: ReactNode;
 }
 
-function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], links = [], looks = [], raw }: { /** How each column's values are drawn (db-look.ts); without it, as they are. */ looks?: readonly ColumnLook[]; /** What a statement gave, as the database says it: an empty cell reads NULL. */ raw?: boolean; columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[]; /** Each link column's table and row names. */ links?: readonly (GridLink | undefined)[] }) {
+function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], links = [], looks = [], works = [], picked, raw }: { /** What each column that works itself out does; undefined for the rest. */ works?: readonly (DbColumn['works'] | undefined)[]; /** The column whose card is open. */ picked?: string | null; /** How each column's values are drawn (db-look.ts); without it, as they are. */ looks?: readonly ColumnLook[]; /** What a statement gave, as the database says it: an empty cell reads NULL. */ raw?: boolean; columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[]; /** Each link column's table and row names. */ links?: readonly (GridLink | undefined)[] }) {
   const decimals = columns.map((_, j) => columnDecimals(rows, j));
   const numbers = columns.map((_, j) => rows.some((r) => typeof r[j] === 'number'));
   const table = useRef<HTMLTableElement>(null);
@@ -366,7 +370,7 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
           <tr>{columns.map((c, i) => {
             const by = sort?.column === c ? (sort.desc ? 'descending' : 'ascending') : undefined;
             return (
-              <th key={i} scope="col" data-look={looks[i]?.look} data-number={numbers[i] || undefined} aria-sort={onSort ? (by ?? 'none') : undefined} onContextMenu={head ? (e) => head.menu(e, c) : undefined}>
+              <th key={i} scope="col" data-picked={(picked !== null && picked === c) || undefined} data-works={works[i] ? (works[i]!.error ? 'gone' : true) : undefined} title={works[i]?.error} data-look={looks[i]?.look} data-number={numbers[i] || undefined} aria-sort={onSort ? (by ?? 'none') : undefined} onContextMenu={head ? (e) => head.menu(e, c) : undefined}>
                 {head?.renaming === c ? (
                   <form className="db-col-form" onSubmit={(e) => { e.preventDefault(); head.rename(c, String(new FormData(e.currentTarget).get('name') ?? '')); }}>
                     <input autoFocus name="name" aria-label={`New name for ${c}`} defaultValue={c} maxLength={60} onFocus={(e) => e.currentTarget.select()}
@@ -374,7 +378,7 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
                   </form>
                 ) : onSort ? (
                   <button type="button" className="db-sort" title={by === 'ascending' ? `Sort ${c} high to low` : by === 'descending' ? 'Unsorted' : `Sort by ${c}`} onClick={() => onSort(c)}>
-                    <span>{c}</span>
+                    {works[i] && <i className="db-fx" aria-hidden="true">ƒ</i>}<span>{c}</span>
                     <svg viewBox="0 0 20 20" aria-hidden="true" data-dir={by}><path d="m6.5 8.5 3.5-3.5 3.5 3.5M6.5 11.5l3.5 3.5 3.5-3.5" /></svg>
                   </button>
                 ) : c}
@@ -389,10 +393,10 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
               const typing = edit?.editing?.row === i && edit.editing.col === j;
               const active = edit?.active.row === i && edit.active.col === j;
               return (
-                <td key={j} data-look={looks[j]?.look} data-kind={v === null ? 'null' : typeof v} data-editing={typing || undefined} data-active={active || undefined} aria-label={v === null && !raw && !typing ? 'Empty' : undefined} title={typeof v === 'string' && (v.length > 40 || looks[j]?.look === 'date') ? v.slice(0, 2000) : undefined}
+                <td key={j} data-picked={(picked !== null && picked === columns[j]) || undefined} aria-readonly={(edit && works[j]) ? true : undefined} data-look={looks[j]?.look} data-kind={v === null ? 'null' : typeof v} data-editing={typing || undefined} data-active={active || undefined} aria-label={v === null && !raw && !typing ? 'Empty' : undefined} title={typeof v === 'string' && (v.length > 40 || looks[j]?.look === 'date') ? v.slice(0, 2000) : undefined}
                   tabIndex={edit ? (active ? 0 : -1) : undefined}
                   onMouseDown={edit && !typing ? () => edit.setActive({ row: i, col: j }) : undefined}
-                  onDoubleClick={edit && !typing ? () => edit.setEditing({ row: i, col: j }) : undefined}
+                  onDoubleClick={edit && !typing ? () => (works[j] ? edit.openWork?.(columns[j]!) : edit.setEditing({ row: i, col: j })) : undefined}
                   onContextMenu={edit ? (e) => { edit.setActive({ row: i, col: j }); edit.menu(e, i, j); } : undefined}>
                   {typing && links[j] ? <LinkInput database={links[j]!.database} to={links[j]!.to} start={linkId(v)} onDone={(id, byKey) => {
                     edit.setEditing(null);
@@ -436,6 +440,8 @@ function Loading() {
 /** The grid's active row, for the Record panel: each column and its value, and a way to change one. */
 type RecordRow = {
   key: string; at: number; columns: string[]; values: DbCell[]; save?: (col: number, text: string) => void;
+  /** Columns that work themselves out: read, not typed in. */
+  fixed?: readonly boolean[];
   /** Link columns, shown by the linked row's name. */
   links?: readonly (GridLink | undefined)[];
   /** Where the row is, to list the rows elsewhere that link to it; `open` goes to one of their tables. */
@@ -488,8 +494,8 @@ function RecordPanel({ row }: { row: RecordRow | null }) {
         return (
           <label key={`${row.key}:${j}:${editText(v)}`} className="db-record-field">
             <span>{c}</span>
-            <input defaultValue={editText(v)} placeholder={v === null ? 'Empty' : undefined} readOnly={!row.save} data-kind={v === null ? 'null' : typeof v}
-              onBlur={(e) => { if (row.save && e.currentTarget.value !== editText(v)) row.save(j, e.currentTarget.value); }}
+            <input defaultValue={editText(v)} placeholder={v === null ? 'Empty' : undefined} readOnly={!row.save || row.fixed?.[j]} data-kind={v === null ? 'null' : typeof v}
+              onBlur={(e) => { if (row.save && !row.fixed?.[j] && e.currentTarget.value !== editText(v)) row.save(j, e.currentTarget.value); }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } else if (e.key === 'Escape') { e.currentTarget.value = editText(v); } }} />
           </label>
         );
@@ -527,6 +533,9 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   const typeOf = (c: string) => types.find((t) => t.name === c)?.type ?? '';
   const choicesOf = (c: string) => types.find((t) => t.name === c)?.choices;
   const choices = columns.map(choicesOf);
+  const works = columns.map((c) => types.find((t) => t.name === c)?.works);
+  /** The card of a column that works itself out: the one being changed, or '' for a new one. */
+  const [working, setWorking] = useState<string | null>(null);
   // Link columns: the names of the rows this page points at, read once the page is here.
   const linkTo = columns.map((c) => types.find((t) => t.name === c)?.link);
   const [labels, setLabels] = useState<Record<string, Record<string, string>>>({});
@@ -562,8 +571,8 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     const list = got.ok ? choicesFrom(got.rows.map((r) => r[0] ?? null)) : [];
     if (list.length > 0) await db.setChoices(column, list); else setChoosing(column);
   };
-  const save = (i: number, j: number, text: string) => db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, typedValue(text, typeOf(columns[j]!)));
-  const setNull = (i: number, j: number) => { if (rows[i]?.[j] !== null && rows[i]) void db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, null); };
+  const save = (i: number, j: number, text: string) => works[j] ? Promise.resolve(false) : db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, typedValue(text, typeOf(columns[j]!)));
+  const setNull = (i: number, j: number) => { if (!works[j] && rows[i]?.[j] !== null && rows[i]) void db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, null); };
   const removeRow = (i: number) => { if (rows[i]) void db.deleteRow(rowid(i), columns, rows[i]!); };
   /** The grid's keys, as the ARIA grid pattern has them, while no cell is being typed into. */
   const onKey = (e: React.KeyboardEvent) => {
@@ -579,7 +588,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     };
     const to = move[e.key];
     if (to) { e.preventDefault(); setActive(to); return; }
-    if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); setEditing({ row, col }); }
+    if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); if (works[col]) setWorking(columns[col]!); else setEditing({ row, col }); }
     else if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = (e.target as HTMLElement).getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row, col }); }
     else if (e.key === 'Delete' && ctrl) { e.preventDefault(); removeRow(row); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setNull(row, col); }
@@ -592,32 +601,36 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     if (block.length === 0 || columns.length === 0) return;
     const at = { row: Math.min(active.row, Math.max(0, rows.length - 1)), col: Math.min(active.col, columns.length - 1) };
     const width = Math.min(columns.length - at.col, Math.max(...block.map((r) => r.length)));
-    const cols = columns.slice(at.col, at.col + width);
+    // Columns that work themselves out take no values; what was copied for them is passed over.
+    const places = Array.from({ length: width }, (_, k) => k).filter((k) => !works[at.col + k]);
+    const cols = places.map((k) => columns[at.col + k]!);
     const cells: { rowid: number; column: string; before: DbCell; after: DbCell }[] = [];
     const extra: DbCell[][] = [];
     block.forEach((line, i) => {
       const r = rows.length === 0 ? i + rows.length : at.row + i;
-      const values = cols.map((c, k) => typedValue(line[k] ?? '', typeOf(c)));
-      if (r < rows.length) cols.forEach((c, k) => cells.push({ rowid: rowid(r), column: c, before: rows[r]![at.col + k] ?? null, after: values[k]! }));
+      const values = cols.map((c, n) => typedValue(line[places[n]!] ?? '', typeOf(c)));
+      if (r < rows.length) cols.forEach((c, n) => cells.push({ rowid: rowid(r), column: c, before: rows[r]![at.col + places[n]!] ?? null, after: values[n]! }));
       else extra.push(values);
     });
-    const adding = last && !db.browse.sort ? extra : [];
+    const adding = last && !db.browse.sort && cols.length > 0 ? extra : [];
     if (cells.length === 0 && adding.length === 0) { db.setMessage(extra.length ? 'Go to the last page to paste rows past the end.' : 'Nothing to paste.'); return; }
     void db.pasteCells(cells, adding.length ? { columns: cols, rows: adding } : null).then((done) => {
       if (done && extra.length > adding.length) db.setMessage(`Pasted what fits; ${extra.length - adding.length} more rows go past this page (sort off and the last page add them).`);
     });
   };
   const edit: GridEdit | undefined = hasId ? {
-    save, editing, setEditing, active, setActive, onKey, paste,
+    save, editing, setEditing, active, setActive, onKey, paste, openWork: db.canWork ? setWorking : undefined,
     addChoice: (j, choice) => db.setChoices(columns[j]!, [...(choices[j] ?? []), choice]),
     saveValue: (i, j, value) => db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, value),
     menu: (e, row, col) => { e.preventDefault(); const at = 'clientX' in e ? { x: e.clientX, y: e.clientY } : (() => { const b = e.currentTarget.getBoundingClientRect(); return { x: b.left + 8, y: b.bottom }; })(); setMenu({ ...at, row, col }); },
   } : undefined;
   // Text only, with each item's keys: there is no standard icon for Clear, so none of the items has one.
   const items = (m: CellMenu): ContextMenuItem[] => [
-    { label: `Edit ${columns[m.col]}`, keys: 'Enter', run: () => setEditing({ row: m.row, col: m.col }) },
+    works[m.col]
+      ? { label: `Change how ${columns[m.col]} works out…`, keys: 'Enter', run: () => setWorking(columns[m.col]!) }
+      : { label: `Edit ${columns[m.col]}`, keys: 'Enter', run: () => setEditing({ row: m.row, col: m.col }) },
     { label: 'Copy value', keys: 'Ctrl+C', run: () => void navigator.clipboard?.writeText(editText(rows[m.row]![m.col] ?? null)) },
-    { label: 'Clear', keys: 'Delete', disabled: rows[m.row]![m.col] === null, run: () => setNull(m.row, m.col) },
+    { label: 'Clear', keys: 'Delete', disabled: Boolean(works[m.col]) || rows[m.row]![m.col] === null, run: () => setNull(m.row, m.col) },
     { label: 'Delete row', keys: 'Ctrl+Delete', danger: true, separated: true, run: () => removeRow(m.row) },
   ];
   // A new row opens its first cell for typing once it is on the page.
@@ -625,7 +638,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   useEffect(() => {
     if (fresh === null || !r?.ok || !hasId) return;
     const at = r.rows.findIndex((x) => x[0] === fresh);
-    if (at >= 0) { const c = Math.max(0, types.findIndex((x) => !/^id$/i.test(x.name))); setActive({ row: at, col: c }); setEditing({ row: at, col: c }); setFresh(null); }
+    if (at >= 0) { const c = Math.max(0, types.findIndex((x) => !x.works && !/^id$/i.test(x.name))); setActive({ row: at, col: c }); setEditing({ row: at, col: c }); setFresh(null); }
   }, [r, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // Columns: a heading's menu, renaming one in its heading, adding one at the end, deleting one once asked.
   const [colMenu, setColMenu] = useState<{ x: number; y: number; column: string } | null>(null);
@@ -636,7 +649,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   const renamed = useRef<string | null>(null);
   const numeric = (c: string) => /int|real|floa|doub|num|dec/i.test(typeOf(c)) || rows.some((x) => typeof x[columns.indexOf(c)] === 'number');
   const summarised = columns.some((c) => (db.prefs.summary[c] ?? 'none') !== 'none');
-  useEffect(() => { setColRenaming(null); setAdding(false); setDropping(null); }, [db.table]);
+  useEffect(() => { setColRenaming(null); setAdding(false); setDropping(null); setWorking(null); }, [db.table, db.open]);
   const head: GridHead | undefined = hasId ? {
     menu: (e, column) => { e.preventDefault(); setColMenu({ x: e.clientX, y: e.clientY, column }); },
     renaming: colRenaming,
@@ -652,15 +665,17 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     { label: 'Sort A → Z', run: () => db.setBrowse({ sort: { column: m.column, desc: false } }) },
     { label: 'Sort Z → A', run: () => db.setBrowse({ sort: { column: m.column, desc: true } }) },
     { label: 'Rename column…', separated: true, run: () => { renamed.current = null; setColRenaming(m.column); } },
+    ...(works[columns.indexOf(m.column)] ? [{ label: 'Change how it works out…', run: () => setWorking(m.column) }] : []),
     { label: 'Add column…', run: () => setAdding(true) },
+    ...(db.canWork ? [{ label: 'Add worked-out column…', run: () => setWorking('') }] : []),
     { label: 'Summarize…', run: () => setSummaryFor({ x: m.x, y: m.y, column: m.column }) },
-    ...(db.canChoose ? (choicesOf(m.column)
+    ...(db.canChoose && !works[columns.indexOf(m.column)] ? (choicesOf(m.column)
       ? [{ label: 'Edit choices…', separated: true, run: () => setChoosing(m.column) }, { label: 'Make a plain column', run: () => void db.setChoices(m.column, []) }]
       : [{ label: 'Make a pick list', separated: true, run: () => void makeChoices(m.column) }]) : []),
-    ...(db.canLink && !choicesOf(m.column) ? (linkTo[columns.indexOf(m.column)]
+    ...(db.canLink && !choicesOf(m.column) && !works[columns.indexOf(m.column)] ? (linkTo[columns.indexOf(m.column)]
       ? [{ label: 'Unlink column', separated: !db.canChoose, run: () => void db.setLink(m.column, null) }]
       : [{ label: 'Link to a table…', separated: !db.canChoose, run: () => setLinking(m.column) }]) : []),
-    { label: 'Delete column…', danger: true, separated: true, disabled: columns.length <= 1, run: () => setDropping(m.column) },
+    { label: 'Delete column…', danger: true, separated: true, disabled: !works[columns.indexOf(m.column)] && ownColumns(types).length <= 1, run: () => setDropping(m.column) },
   ];
   const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
   // The active row goes to the Record panel whenever it, or the rows, change.
@@ -671,13 +686,13 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     const name = db.open, table = db.table;
     onRecord({
       key: `${db.table}:${hasId ? rowid(at) : at}`, at: db.browse.page * PAGE_ROWS + at, columns, values: rows[at]!, save: hasId ? (j, text) => void save(at, j, text) : undefined,
-      links, source: hasId && name && table ? { database: name, table, rowid: rowid(at), open: (t) => void db.choose(name, t) } : undefined,
+      fixed: works.map(Boolean), links, source: hasId && name && table ? { database: name, table, rowid: rowid(at), open: (t) => void db.choose(name, t) } : undefined,
     });
   }, [r, at, db.table, labels]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onRecord?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <DbTools db={db} add={hasId ? [{ label: 'Row', run: () => void db.addRow().then((id) => setFresh(id)) }, { label: 'Column', run: () => setAdding(true) }] : NO_ADD}>
+      <DbTools db={db} add={hasId ? [{ label: 'Row', run: () => void db.addRow().then((id) => setFresh(id)) }, { label: 'Column', run: () => setAdding(true) }, ...(db.canWork ? [{ label: 'Worked-out column…', run: () => setWorking('') }] : [])] : NO_ADD}>
         <Conditions db={db} columns={columns} />
         <input className="side-search db-filter" type="search" aria-label="Filter rows" placeholder="Filter rows" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); }} />
         {!one && hasId && (
@@ -695,7 +710,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
         {r && !r.ok && <p className="db-error" role="alert">{r.message}</p>}
         {!r && <Loading />}
         {dropping && (
-          <Confirm label={`Delete the column “${dropping}”?`} line={`Its values in every row go too. This can’t be undone.`}
+          <Confirm label={`Delete the column “${dropping}”?`} line={types.find((t) => t.name === dropping)?.works ? 'Only what it works out goes. The columns it looks at stay as they are.' : `Its values in every row go too. This can’t be undone.`}
             onCancel={() => setDropping(null)} onConfirm={() => { const c = dropping; setDropping(null); void db.dropColumn(c); }} />
         )}
         {choosing && (
@@ -714,7 +729,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
           <LinkDialog column={linking} tables={otherTables} onClose={() => setLinking(null)}
             onDone={(to) => { const c = linking; setLinking(null); void db.setLink(c, to); }} />
         )}
-        {r?.ok && <Grid looks={looksOf(columns, types, rows)} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
+        {r?.ok && <Grid works={works} picked={working} looks={looksOf(columns, types, rows)} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
           foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} />}
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">
@@ -741,6 +756,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
           </footer>
         )}
       </div>
+      {working !== null && db.open && db.table && <WorkCard key={`${db.table}:${working}`} db={db} was={working} onClose={() => { setWorking(null); document.querySelector<HTMLElement>('.db-grid td[tabindex="0"]')?.focus(); }} />}
       {undo && <UndoToast text={undo.label} onUndo={() => void db.undoLast()} onDismiss={() => db.setUndo(null)} />}
       {summaryFor && createPortal(<SummaryMenu db={db} at={summaryFor} numeric={numeric(summaryFor.column)} onClose={() => setSummaryFor(null)} />, document.body)}
       {colMenu && createPortal(<ContextMenu x={colMenu.x} y={colMenu.y} label={colMenu.column} items={colItems(colMenu)} onClose={() => setColMenu(null)} />, document.body)}
@@ -881,7 +897,7 @@ function BoardView({ db }: { db: DatabasesState }) {
     const api = window.mobius.databases;
     if (!api || !db.open || !db.table) return undefined;
     let live = true;
-    void api.query(db.open, boardQuery(db.table, names, db.browse)).then((r) => { if (live) setGot(r); });
+    void api.query(db.open, boardQuery({ name: db.table, columns: types }, names, db.browse)).then((r) => { if (live) setGot(r); });
     return () => { live = false; };
   }, [db.open, db.table, db.rows, db.browse.filter, JSON.stringify(db.browse.where)]); // eslint-disable-line react-hooks/exhaustive-deps
   // Every value the grouping column holds in the whole table, so each keeps its lane while conditions hide its cards.
@@ -897,7 +913,7 @@ function BoardView({ db }: { db: DatabasesState }) {
     if (!api || !db.open || !db.table || !shownGroup) return undefined;
     let live = true;
     const group = shownGroup;
-    void api.query(db.open, laneValuesQuery(db.table, group)).then((r) => { if (live && r.ok) setKnown({ group, values: r.rows.map((x) => x[0] ?? null) }); });
+    void api.query(db.open, laneValuesQuery({ name: db.table, columns: types }, group)).then((r) => { if (live && r.ok) setKnown({ group, values: r.rows.map((x) => x[0] ?? null) }); });
     return () => { live = false; };
   }, [db.open, db.table, shownGroup, db.rows]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!got) return <><DbTools db={db}><Conditions db={db} columns={names} /></DbTools><Loading /></>;
@@ -915,10 +931,12 @@ function BoardView({ db }: { db: DatabasesState }) {
   const extra = columns.map((_, j) => j).filter((j) => j !== g && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 4);
   const toneOf = (v: DbCell) => { const c = choiceOf(looks[g]?.states ?? laneChoices, v); return c ? ({ '--choice': choiceColour(c.colour) } as CSSProperties) : undefined; };
   const laneName = (v: DbCell) => (v === null ? 'Empty' : showCell(v));
-  const move = (i: number, to: DbCell) => { if (group && rows[i] && rows[i]![g] !== to) void db.setCell(rowid(i), group, rows[i]![g] ?? null, to); };
+  // Cards of a column that works itself out go where it says: they are not moved by hand.
+  const fixed = Boolean(types.find((t) => t.name === group)?.works);
+  const move = (i: number, to: DbCell) => { if (group && !fixed && rows[i] && rows[i]![g] !== to) void db.setCell(rowid(i), group, rows[i]![g] ?? null, to); };
   const addCard = async (to: DbCell) => {
     const id = await db.addRow();
-    if (id !== null && group && to !== null) await db.setCell(id, group, null, to);
+    if (id !== null && group && !fixed && to !== null) await db.setCell(id, group, null, to);
   };
   return (
     <>
@@ -942,7 +960,7 @@ function BoardView({ db }: { db: DatabasesState }) {
             <ul className="db-cards">
               {lane.rows.map((i) => (
                 <li key={rowid(i)}>
-                  <button type="button" className="db-card" draggable aria-label={titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}
+                  <button type="button" className="db-card" draggable={!fixed} aria-label={titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}
                     onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}
                     onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, row: i }); }}
                     onKeyDown={(e) => { if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row: i }); } }}>
@@ -957,7 +975,7 @@ function BoardView({ db }: { db: DatabasesState }) {
         ))}
       </div>
       {got.rows.length >= BOARD_ROWS && <p className="db-status">The board shows the first {BOARD_ROWS.toLocaleString()} rows. Add a condition to see others.</p>}
-      {menu && createPortal(
+      {menu && !fixed && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label="Move card" onClose={() => setMenu(null)}
           items={lanes.filter((l) => l.value !== (rows[menu.row]?.[g] ?? null)).map((l) => ({ label: `Move to ${laneName(l.value)}`, run: () => move(menu.row, l.value) }))} />,
         document.body,
@@ -1034,6 +1052,18 @@ function StructureView({ db }: { db: DatabasesState }) {
               </li>
             );
           })}
+          {info?.columns.filter((c) => c.works).map((c) => (
+            <li key={c.name}>
+              <i className="db-col-kind db-fx" aria-hidden="true">ƒ</i>
+              <span className="db-col-name">{c.name}<small data-gone={c.works!.error ? true : undefined}>{c.works!.error ?? saysOf(c.works!)}</small></span>
+              <span className="db-type">Works itself out</span>
+              <span className="db-col-actions">
+                <button type="button" className="strip-btn" aria-label={`Delete ${c.name}`} title="Delete column" onClick={() => void db.dropColumn(c.name)}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M8 6V4.5h4V6M6.5 6l.7 9.5h5.6l.7-9.5" /></svg>
+                </button>
+              </span>
+            </li>
+          ))}
         </ul>
       )}
       {dropping && (
@@ -1131,7 +1161,7 @@ function GalleryView({ db }: { db: DatabasesState }) {
     const api = window.mobius.databases;
     if (!api || !db.open || !db.table) return undefined;
     let live = true;
-    void api.query(db.open, boardQuery(db.table, names, db.browse)).then((r) => { if (live) setGot(r); });
+    void api.query(db.open, boardQuery({ name: db.table, columns: types }, names, db.browse)).then((r) => { if (live) setGot(r); });
     return () => { live = false; };
   }, [db.open, db.table, db.rows, db.browse.filter, JSON.stringify(db.browse.where)]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = got?.ok ? got.columns.slice(1) : [];
@@ -1160,6 +1190,7 @@ function GalleryView({ db }: { db: DatabasesState }) {
   const at = open === null ? -1 : rows.findIndex((_, i) => rowid(i) === open);
   const shownRow: RecordRow | null = at >= 0 ? {
     key: `${db.table}:${open}`, at, columns, values: rows[at]!,
+    fixed: columns.map((x) => Boolean(types.find((t) => t.name === x)?.works)),
     save: db.editable ? (j, text) => void db.setCell(open!, columns[j]!, rows[at]![j] ?? null, typedValue(text, typeOf(columns[j]!))) : undefined,
   } : null;
   return (
@@ -1216,7 +1247,7 @@ function CalendarView({ db }: { db: DatabasesState }) {
     const api = window.mobius.databases;
     if (!api || !db.open || !db.table) return undefined;
     let live = true;
-    void api.query(db.open, boardQuery(db.table, names, db.browse)).then((r) => { if (live) setGot(r); });
+    void api.query(db.open, boardQuery({ name: db.table, columns: types }, names, db.browse)).then((r) => { if (live) setGot(r); });
     return () => { live = false; };
   }, [db.open, db.table, db.rows, db.browse.filter, JSON.stringify(db.browse.where)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!got) return <><DbTools db={db}><Conditions db={db} columns={names} /></DbTools><Loading /></>;
@@ -1242,7 +1273,8 @@ function CalendarView({ db }: { db: DatabasesState }) {
   const key = `${shown.year}-${String(shown.month + 1).padStart(2, '0')}`;
   const days = monthDays(shown.year, shown.month);
   const label = new Date(shown.year, shown.month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  const moveTo = (i: number, day: string) => { if (dateCol && rows[i]) { const was = rows[i]![d] ?? null; const to = withDay(was, day); if (to !== was) void db.setCell(rowid(i), dateCol, was, to); } };
+  const fixed = Boolean(types.find((t) => t.name === dateCol)?.works);
+  const moveTo = (i: number, day: string) => { if (dateCol && !fixed && rows[i]) { const was = rows[i]![d] ?? null; const to = withDay(was, day); if (to !== was) void db.setCell(rowid(i), dateCol, was, to); } };
   const addOn = async (day: string) => { const id = await db.addRow(); if (id !== null && dateCol) await db.setCell(id, dateCol, null, day); };
   return (
     <>
@@ -1275,11 +1307,11 @@ function CalendarView({ db }: { db: DatabasesState }) {
                   onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-mobius-row')) { e.preventDefault(); setOver(day); } }}
                   onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
                   onDrop={(e) => { e.preventDefault(); setOver(null); const i = Number(e.dataTransfer.getData('application/x-mobius-row')); if (Number.isInteger(i)) moveTo(i, day); }}>
-                  <div className="db-cal-date"><span>{n}</span>{db.editable && <button type="button" className="db-cal-add" aria-label={`Add a row on ${day}`} title="Add a row on this day" onClick={() => void addOn(day)}>+</button>}</div>
+                  <div className="db-cal-date"><span>{n}</span>{db.editable && !fixed && <button type="button" className="db-cal-add" aria-label={`Add a row on ${day}`} title="Add a row on this day" onClick={() => void addOn(day)}>+</button>}</div>
                   <ul className="db-cal-cards">
                     {here.map((i) => (
                       <li key={rowid(i)}>
-                        <button type="button" className="db-cal-card" draggable data-tone={toneOf(i) ? true : undefined} style={toneOf(i)?.style} title={[title(i), toneOf(i)?.name].filter(Boolean).join(', ')}
+                        <button type="button" className="db-cal-card" draggable={!fixed} data-tone={toneOf(i) ? true : undefined} style={toneOf(i)?.style} title={[title(i), toneOf(i)?.name].filter(Boolean).join(', ')}
                           onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}>{title(i)}</button>
                       </li>
                     ))}

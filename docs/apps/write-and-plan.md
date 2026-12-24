@@ -318,6 +318,14 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
   shown read-only: change it in SQL.
 - **Columns…** (in the table's name) lists the columns and what each holds, in plain words: text, a number, a date, a
   choice. Point at one to rename or delete it, and add one under them.
+- **Worked-out column…** (in Add, or a column's menu) makes a column that fills itself in and keeps up as the rows
+  change. **Work out** takes a formula with your columns' names in it, such as `Qty × Unit price` or
+  `IF(Due < TODAY(), "Late", "")`; or say it in words and Mobius writes the formula for you to read first. **Look up**
+  shows a column of the row this one links to, such as a supplier's contact. **Add up** counts, adds, averages or finds
+  the smallest or largest of the rows in another table that link here, all of them or only some. The card shows what
+  the first rows come to before you add it. An ƒ marks these columns: they sort, filter and add up like any other, but
+  take no typing. Double-click a cell to change how its column works out. Renaming a column they use does not break
+  them, and the values are never stored, so nothing goes out of date.
 - **Fill in a form…** (in the table's name) is a form with a field for each column.
 - **Work in SQL…** (in the table's name) runs any statement and shows what it gave. **History** brings back an earlier one, and **Copy as CSV** copies
   the result. **How … was made** under it has the statement that made the table.

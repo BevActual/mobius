@@ -274,3 +274,43 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-saved-open .db-count { color: var(--muted); font-size: var(--fs-xs); }
 .db-saved-new { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) var(--sp-1); }
 .db-saved-new input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }
+
+/* A column that works itself out: ƒ before its name, and while its card is open, its cells are tinted. */
+.db-fx { flex: none; color: var(--muted); font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: var(--fw-regular); }
+.db-columns .db-fx { display: grid; place-items: center; font-size: var(--fs-lg); }
+.db-grid th[data-works="gone"] .db-fx, .db-col-name small[data-gone] { color: var(--danger); }
+.db-grid[data-looks] th[data-picked], .db-grid td[data-picked] { background: color-mix(in srgb, var(--app-database) 7%, var(--bg)); }
+
+/* Its card stands over the foot of the rows, so what it comes to can be read beside them. */
+.db-work { position: absolute; z-index: 4; right: var(--sp-4); bottom: calc(var(--info-h) + var(--sp-4)); display: flex; flex-direction: column; gap: var(--sp-3); width: min(calc(var(--card-w) + var(--sp-8) + var(--sp-8)), calc(100% - 2 * var(--sp-4))); max-height: calc(100% - var(--bar-h) - var(--info-h) - 2 * var(--sp-4)); overflow: auto; padding: var(--sp-4); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-float); background: var(--raised); box-shadow: var(--shadow-menu); font-size: var(--fs-md); animation: db-pop var(--dur-fast) var(--ease); }
+.db-work h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.db-work p { margin: 0; }
+.db-work .ui-views { display: flex; }
+.db-work .ui-views > * { flex: 1; }
+.db-work-name, .db-work-ask, .db-formula { border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }
+.db-work-name { height: var(--row-list); padding: 0 var(--sp-3); }
+/* The words typed and the tint behind them are laid out alike, letter for letter. */
+.db-formula { position: relative; display: block; }
+.db-formula-under, .db-formula textarea { display: block; width: 100%; margin: 0; padding: var(--sp-2) var(--sp-3); border: 0; font: inherit; line-height: calc(var(--sp-6) + var(--sp-1)); letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.db-formula-under { min-height: calc(var(--sp-6) + var(--sp-1) + 2 * var(--sp-2)); color: transparent; }
+.db-formula-under mark { border-radius: var(--radius-pill); background: color-mix(in srgb, var(--app-database) 18%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-database) 18%, transparent); color: transparent; }
+.db-formula textarea { position: absolute; inset: 0; height: 100%; background: none; color: var(--ink); resize: none; overflow: hidden; border-radius: inherit; }
+.db-work-columns { display: flex; flex-wrap: wrap; gap: var(--sp-1); max-height: calc(3 * var(--control-h)); overflow: auto; }
+.db-work-columns button { height: calc(var(--control-h) - var(--sp-1)); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
+.db-work-columns button:hover { background: var(--soft); color: var(--ink); }
+.db-work-words { display: flex; flex-direction: column; gap: var(--sp-1); }
+.db-work-words label, .db-work-now > p { color: var(--muted); font-size: var(--fs-sm); }
+.db-work-ask { display: flex; align-items: center; padding-right: var(--sp-1); }
+.db-work-ask:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.db-work .db-work-ask input:focus-visible { box-shadow: none; }
+.db-work-ask input { flex: 1; min-width: 0; height: var(--row-list); padding: 0 var(--sp-3); border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.db-work-says { color: var(--muted); line-height: calc(var(--sp-6) + var(--sp-2)); }
+.db-work-pick { box-sizing: border-box; height: var(--sp-6); max-width: 100%; padding: 0 var(--sp-2); vertical-align: middle; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--app-database) 18%, transparent); color: var(--ink); font: inherit; line-height: var(--sp-6); field-sizing: content; }
+.db-work-more { padding: 0 var(--sp-1); vertical-align: middle; border: 0; background: none; color: var(--accent); font: inherit; line-height: var(--sp-6); }
+.db-work-problem { color: var(--danger); font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.db-work-now dl { margin: var(--sp-1) 0 0; }
+.db-work-now dl > div { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; }
+.db-work-now dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-work-now dd { flex: none; max-width: 60%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.db-work-now dd[data-empty] { color: var(--muted); font-weight: var(--fw-regular); }
+.db-work-foot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
