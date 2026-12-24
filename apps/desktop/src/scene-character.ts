@@ -1,0 +1,697 @@
+/**
+ * Characters: a group (scene-format.ts) with bones in it, that stands, walks and waves. A character's `joints` say
+ * where its hips, elbows and knees are while it stands as it was built; its `moves` lie one after another on the
+ * timeline and its `poses` hold it by hand at a frame. Nothing of its shapes is changed in the file: where they are at
+ * a frame is worked out here (`posedCharacters`), so every look, picture and film has it the same.
+ *
+ * Moves are written as the way each limb points, not as turns from how the character was built, so the same walk fits
+ * a figure built with its arms out, down or half way, tall or short.
+ */
+import { MAX_FRAME, type Animation } from './scene-anim';
+import { freshName, matrixOf, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { modifiedMesh } from './scene-modifiers';
+import { densify } from './scene-sculpt';
+import { solidsVersion } from './scene-solids';
+import { turnMatrix, turnOf } from './scene-turn';
+
+export const JOINTS = ['hips', 'chest', 'neck', 'head', 'shoulderL', 'elbowL', 'wristL', 'handL', 'shoulderR', 'elbowR', 'wristR', 'handR', 'hipL', 'kneeL', 'ankleL', 'toeL', 'hipR', 'kneeR', 'ankleR', 'toeR'] as const;
+export type Joint = (typeof JOINTS)[number];
+export type Joints = Record<Joint, Vec3>;
+/** Each bone from one joint to the next, and the bone it hangs from. */
+const BONES: readonly { from: Joint; to: Joint; on: number }[] = [
+  { from: 'hips', to: 'chest', on: -1 }, { from: 'chest', to: 'neck', on: 0 }, { from: 'neck', to: 'head', on: 1 },
+  { from: 'chest', to: 'shoulderL', on: 0 }, { from: 'shoulderL', to: 'elbowL', on: 3 }, { from: 'elbowL', to: 'wristL', on: 4 }, { from: 'wristL', to: 'handL', on: 5 },
+  { from: 'chest', to: 'shoulderR', on: 0 }, { from: 'shoulderR', to: 'elbowR', on: 7 }, { from: 'elbowR', to: 'wristR', on: 8 }, { from: 'wristR', to: 'handR', on: 9 },
+  { from: 'hips', to: 'hipL', on: -1 }, { from: 'hipL', to: 'kneeL', on: 11 }, { from: 'kneeL', to: 'ankleL', on: 12 }, { from: 'ankleL', to: 'toeL', on: 13 },
+  { from: 'hips', to: 'hipR', on: -1 }, { from: 'hipR', to: 'kneeR', on: 15 }, { from: 'kneeR', to: 'ankleR', on: 16 }, { from: 'ankleR', to: 'toeR', on: 17 },
+];
+/** Each bone's name in files other apps read, as Mixamo and most game engines name them, by where it starts. */
+export const BONE_NAMES = ['Hips', 'Chest', 'Neck', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftHip', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightHip', 'RightUpLeg', 'RightLeg', 'RightFoot'] as const;
+/** The bone each one hangs from, or -1. */
+export const BONE_ON: readonly number[] = BONES.map((b) => b.on);
+export const BONE_PAIRS: readonly (readonly [Joint, Joint])[] = BONES.map((b) => [b.from, b.to]);
+
+/** The limbs a pose points: each a way [forward, to its left, up]. */
+export const LIMBS = ['upperArmL', 'lowerArmL', 'handL', 'upperArmR', 'lowerArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'] as const;
+export type Limb = (typeof LIMBS)[number];
+const LIMB_BONE: Record<Limb, number> = { upperArmL: 4, lowerArmL: 5, handL: 6, upperArmR: 8, lowerArmR: 9, handR: 10, thighL: 12, shinL: 13, footL: 14, thighR: 16, shinR: 17, footR: 18 };
+
+/** How a character holds itself: its trunk and head in degrees [bent forward, turned to its left, tipped to its left], its limbs by the way they point. */
+export interface Pose {
+  hips: Vec3; spine: Vec3; head: Vec3;
+  /** How far off the floor its lower foot is, and how far its hips sway to its left, in leg lengths. */
+  lift: number; sway: number;
+  limbs: Record<Limb, Vec3>;
+}
+export const MOVES = ['stand', 'walk', 'run', 'wave', 'sit', 'jump', 'dance', 'point', 'look'] as const;
+export type MoveName = (typeof MOVES)[number];
+export const MOVE_NAMES: Record<MoveName, string> = { stand: 'Stand', walk: 'Walk', run: 'Run', wave: 'Wave', sit: 'Sit', jump: 'Jump', dance: 'Dance', point: 'Point', look: 'Look round' };
+/** How long a move is when it is first put on the timeline, in seconds. */
+const LONG: Record<MoveName, number> = { stand: 2, walk: 3, run: 2, wave: 2, sit: 3, jump: 1.2, dance: 4, point: 2, look: 3 };
+
+export interface Move { move: MoveName; start: number; end: number; /** Times as fast; 1 when missing. */ speed?: number; /** Which way it goes, in degrees to its left of how it was built. */ turn?: number }
+export interface HeldPose { frame: number; pose: Pose }
+export interface Character {
+  /** The group's name. */
+  name: string;
+  joints: Joints;
+  moves: Move[];
+  poses: HeldPose[];
+  /** Seconds one move takes to become the next; 0.3 when missing. */
+  blend?: number;
+  /** Its head follows the scene's camera. */
+  watch?: true;
+  /** Off the floor: it stays as high as it was built, rather than its lower foot standing where it stood. */
+  float?: true;
+  /** Places on the floor its walks and runs go by, from where it stands; without them it goes straight ahead. */
+  path?: [number, number][];
+}
+
+// ---- Small sums ----
+type M3 = Parameters<typeof turnOf>[0];
+const ONE: M3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const times = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
+const unit = (a: Vec3, or: Vec3 = [0, 0, 1]): Vec3 => { const l = len(a); return l < 1e-9 ? or : times(a, 1 / l); };
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const mix3 = (a: Vec3, b: Vec3, t: number): Vec3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+const onto = (m: M3, v: Vec3): Vec3 => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const mul = (a: M3, b: M3): M3 => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!)) as M3;
+/** A turn by `angle` (radians) about the unit line `k`. */
+function about(k: Vec3, angle: number): M3 {
+  const c = Math.cos(angle), s = Math.sin(angle), t = 1 - c, [x, y, z] = k;
+  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+}
+/** The shortest turn from one way to another. */
+function between(a: Vec3, b: Vec3): M3 {
+  const u = unit(a), v = unit(b), k = cross(u, v), s = len(k), c = dot(u, v);
+  if (s < 1e-9) return c > 0 ? ONE : about(unit(cross(u, Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), Math.PI);
+  return about(times(k, 1 / s), Math.atan2(s, c));
+}
+
+// ---- The body: which way it faces, and how long its limbs are ----
+export interface Body { joints: Joints; forward: Vec3; left: Vec3; rest: Pose; upperLeg: number; lowerLeg: number; leg: number; foot: number; upperArm: number; lowerArm: number; hipsWide: number }
+const UP: Vec3 = [0, 0, 1];
+const bodies = new WeakMap<Joints, Body>();
+export function bodyOf(joints: Joints): Body {
+  const had = bodies.get(joints);
+  if (had) return had;
+  const j = joints;
+  // It faces the way its toes point, or straight away from the line of its hips.
+  const across = sub(j.hipL, j.hipR), toes = add(sub(j.toeL, j.ankleL), sub(j.toeR, j.ankleR));
+  const straight = unit(cross([across[0], across[1], 0], UP), [0, -1, 0]);
+  const forward = len([toes[0], toes[1], 0]) > 1e-3 * len(sub(j.head, j.ankleL)) && dot(toes, straight) !== 0 ? times(straight, Math.sign(dot(toes, straight))) : straight;
+  const left = cross(UP, forward), way = (a: Joint, b: Joint): Vec3 => { const v = unit(sub(j[b], j[a]), [0, 0, -1]); return [dot(v, forward), dot(v, left), v[2]]; };
+  const limbs = Object.fromEntries(LIMBS.map((l) => [l, way(BONES[LIMB_BONE[l]]!.from, BONES[LIMB_BONE[l]]!.to)])) as Record<Limb, Vec3>;
+  const upperLeg = len(sub(j.kneeL, j.hipL)), lowerLeg = len(sub(j.ankleL, j.kneeL));
+  const body: Body = { joints, forward, left, rest: { hips: [0, 0, 0], spine: [0, 0, 0], head: [0, 0, 0], lift: 0, sway: 0, limbs }, upperLeg, lowerLeg, leg: upperLeg + lowerLeg, foot: len(sub(j.toeL, j.ankleL)), upperArm: len(sub(j.elbowL, j.shoulderL)), lowerArm: len(sub(j.wristL, j.elbowL)), hipsWide: len(across) };
+  bodies.set(joints, body);
+  return body;
+}
+
+/** Two bones that reach `to` (from where the first starts), the joint between them bent towards `pole`. */
+export function reach(to: Vec3, first: number, second: number, pole: Vec3): [Vec3, Vec3] {
+  const way = unit(to, [0, 0, -1]), far = Math.min((first + second) * 0.9995, Math.max(Math.abs(first - second) * 1.0005 + 1e-6, len(to)));
+  const side = unit(sub(pole, times(way, dot(pole, way))), Math.abs(way[0]) < 0.9 ? unit(sub([1, 0, 0], times(way, way[0]))) : [0, 1, 0]);
+  const c = Math.min(1, Math.max(-1, (first * first + far * far - second * second) / (2 * first * far))), a = Math.acos(c);
+  const upper = add(times(way, Math.cos(a)), times(side, Math.sin(a)));
+  return [upper, unit(sub(times(way, far), times(upper, first)))];
+}
+
+// ---- The moves ----
+const side = (s: 'L' | 'R') => (s === 'L' ? 1 : -1);
+const wave = (t: number) => Math.sin(t * Math.PI * 2);
+
+/** Standing easy: arms down by the sides, breathing. */
+function stand(b: Body, t: number): Pose {
+  const breath = wave(t / 3.6), limbs = { ...b.rest.limbs };
+  for (const s of ['L', 'R'] as const) {
+    const o = side(s);
+    limbs[`upperArm${s}`] = unit([0.02, o * (0.24 + 0.02 * breath), -1]);
+    limbs[`lowerArm${s}`] = unit([0.22, o * 0.1, -1]);
+    limbs[`hand${s}`] = unit([0.2, o * 0.02, -1]);
+    limbs[`thigh${s}`] = unit([0.02, o * 0.05, -1]);
+    limbs[`shin${s}`] = unit([-0.03, o * 0.03, -1]);
+  }
+  return { hips: [0, 0, 0], spine: [1 + breath, 0, 0], head: [-breath, 0, 0], lift: 0, sway: 0, limbs };
+}
+
+/** Walking and running are one gait: a foot stands while the body goes over it, then swings through. */
+interface Gait { cycle: number; stride: number; stands: number; height: number; step: number; lean: number; swing: number; elbow: number; bounce: number }
+const GAITS: Record<'walk' | 'run', Gait> = {
+  walk: { cycle: 1.05, stride: 0.72, stands: 0.6, height: 0.965, step: 0.13, lean: 3, swing: 0.45, elbow: 0.35, bounce: 0.012 },
+  run: { cycle: 0.66, stride: 0.72, stands: 0.36, height: 0.93, step: 0.42, lean: 12, swing: 0.8, elbow: 1.5, bounce: 0.05 },
+};
+/** How far a gait goes in a second, in leg lengths: just as far as the standing foot goes back under the body. */
+const paceOf = (g: Gait) => g.stride / (g.stands * g.cycle);
+function gait(b: Body, t: number, g: Gait): Pose {
+  const pose = stand(b, t), leg = b.leg;
+  let lowest = Infinity;
+  for (const s of ['L', 'R'] as const) {
+    const o = side(s), p = (((t / g.cycle + (s === 'L' ? 0 : 0.5)) % 1) + 1) % 1, on = p < g.stands, u = on ? p / g.stands : (p - g.stands) / (1 - g.stands);
+    // The foot is flat while it stands, its toes down as it leaves and up as it lands; its heel comes up as it rolls over them.
+    const rest = b.rest.limbs[`foot${s}`], tip = on ? 0.3 * (1 - smooth(u * 5)) - 0.35 * smooth((u - 0.7) / 0.3) : -0.35 - 0.25 * Math.sin(Math.PI * Math.min(1, u * 2)) + 0.65 * smooth((u - 0.3) / 0.7);
+    const foot = unit([rest[0], rest[1], rest[2] + tip]), roll = Math.max(0, rest[2] - foot[2]) * b.foot / leg;
+    const f = on ? g.stride * (0.5 - u) : g.stride * (smooth(u) - 0.5), up = roll + (on ? 0 : g.step * Math.sin(Math.PI * u) * (1 - 0.35 * u));
+    const [thigh, shin] = reach([f * leg, 0, (up - g.height) * leg], b.upperLeg, b.lowerLeg, [1, o * 0.04, 0.1]);
+    pose.limbs[`thigh${s}`] = thigh;
+    pose.limbs[`shin${s}`] = shin;
+    pose.limbs[`foot${s}`] = foot;
+    lowest = Math.min(lowest, up - roll);
+    // The arm goes with the other leg.
+    const a = -Math.cos((p - g.stands / 2 + 0.25) * Math.PI * 2 - Math.PI / 2) * g.swing;
+    pose.limbs[`upperArm${s}`] = unit([a, o * 0.22, -1]);
+    pose.limbs[`lowerArm${s}`] = unit(add([a, o * 0.1, -1], times([1, -o * 0.12, 0.75], g.elbow * (1 + 0.4 * a))));
+    pose.limbs[`hand${s}`] = pose.limbs[`lowerArm${s}`];
+  }
+  const twist = wave(t / g.cycle);
+  pose.hips = [g.lean * 0.4, 4 * twist, 0];
+  pose.spine = [g.lean, -9 * twist, 0];
+  pose.head = [-g.lean * 1.1, 5 * twist, 0];
+  pose.sway = 0.02 * Math.sin((t / g.cycle - g.stands / 2 + 0.25) * Math.PI * 2);
+  // Both feet are off the floor for a moment when it runs.
+  pose.lift = Math.max(0, lowest) * leg > 0 ? lowest * 0.5 + g.bounce : 0;
+  return pose;
+}
+
+const DOES: Record<MoveName, (b: Body, t: number) => Pose> = {
+  stand,
+  walk: (b, t) => gait(b, t, GAITS.walk),
+  run: (b, t) => gait(b, t, GAITS.run),
+  wave: (b, t) => {
+    const p = stand(b, t), w = wave(t * 1.5);
+    p.limbs.upperArmR = unit([0.1, -1, 0.12]);
+    p.limbs.lowerArmR = unit([0.12, -0.4 - 0.42 * w, 1]);
+    p.limbs.handR = unit([0.08, -0.32 - 0.75 * w, 1]);
+    p.spine = [0, -4, 5];
+    p.head = [0, -6, 4 + 2 * w];
+    return p;
+  },
+  sit: (b, t) => {
+    const p = stand(b, t);
+    for (const s of ['L', 'R'] as const) {
+      const o = side(s);
+      p.limbs[`thigh${s}`] = unit([1, o * 0.12, -0.04]);
+      p.limbs[`shin${s}`] = unit([0.06, 0, -1]);
+      p.limbs[`upperArm${s}`] = unit([0.42, o * 0.2, -1]);
+      p.limbs[`lowerArm${s}`] = unit([1, -o * 0.1, -0.35]);
+      p.limbs[`hand${s}`] = unit([1, -o * 0.05, -0.2]);
+    }
+    p.spine = [4 + p.spine[0], 0, 0];
+    return p;
+  },
+  jump: (b, t) => {
+    // Down, up, through the air and down again, 1.2 seconds each time.
+    const u = ((t % 1.2) + 1.2) % 1.2, p = stand(b, 0), air = Math.min(1, Math.max(0, (u - 0.38) / 0.44));
+    const down = u < 0.38 ? smooth(u / 0.26) * (1 - smooth((u - 0.26) / 0.12)) : u > 0.82 ? smooth((u - 0.82) / 0.08) * (1 - smooth((u - 0.92) / 0.26)) * 0.8 : 0;
+    const flying = 4 * air * (1 - air), up = u < 0.26 ? -down : u < 0.82 ? smooth((u - 0.26) / 0.14) : 1 - smooth((u - 0.82) / 0.3);
+    for (const s of ['L', 'R'] as const) {
+      const o = side(s), [thigh, shin] = reach([0.05 * b.leg * down, o * 0.03 * b.leg, -(0.985 - 0.33 * down - 0.14 * flying) * b.leg], b.upperLeg, b.lowerLeg, [1, o * 0.15, 0]);
+      p.limbs[`thigh${s}`] = thigh;
+      p.limbs[`shin${s}`] = shin;
+      p.limbs[`foot${s}`] = unit(add(b.rest.limbs[`foot${s}`], [0, 0, -1.1 * flying]));
+      p.limbs[`upperArm${s}`] = unit(up < 0 ? [up * 0.9, o * 0.3, -1] : mix3([0.05, o * 0.25, -1], [0.3, o * 0.75, 0.9], up));
+      p.limbs[`lowerArm${s}`] = unit(up < 0 ? [up * 0.6, o * 0.15, -1] : mix3([0.2, o * 0.1, -1], [0.2, o * 0.35, 1], up));
+      p.limbs[`hand${s}`] = p.limbs[`lowerArm${s}`];
+    }
+    p.spine = [22 * down, 0, 0];
+    p.head = [-16 * down - 8 * flying, 0, 0];
+    p.lift = 0.42 * flying;
+    return p;
+  },
+  dance: (b, t) => {
+    // Two beats a second: hips from side to side, knees giving on the beat, arms up in turn.
+    const p = stand(b, t), beat = wave(t), dip = Math.abs(Math.cos(t * Math.PI * 2)), other = wave(t / 2);
+    for (const s of ['L', 'R'] as const) {
+      const o = side(s), up = smooth(0.5 + 0.9 * o * wave(t / 4)), [thigh, shin] = reach([0, (o * 0.1 - 0.13 * beat) * b.leg, -(0.965 - 0.07 * dip) * b.leg], b.upperLeg, b.lowerLeg, [1, o * 0.5, 0]);
+      p.limbs[`thigh${s}`] = thigh;
+      p.limbs[`shin${s}`] = shin;
+      p.limbs[`upperArm${s}`] = unit(mix3([0.2, o * 0.75, -0.75], [0.25, o * 0.7, 0.75], up));
+      p.limbs[`lowerArm${s}`] = unit(mix3([1, -o * (0.3 + 0.3 * beat), 0.1], [0.3, o * 0.3 * beat, 1], up));
+      p.limbs[`hand${s}`] = p.limbs[`lowerArm${s}`];
+    }
+    p.sway = 0.13 * beat;
+    p.hips = [0, 8 * other, -7 * beat];
+    p.spine = [4, -14 * other, 11 * beat];
+    p.head = [5 * dip, 10 * other, -6 * beat];
+    return p;
+  },
+  point: (b, t) => {
+    const p = stand(b, t);
+    p.limbs.upperArmR = unit([1, -0.28, 0.02]);
+    p.limbs.lowerArmR = unit([1, -0.02, 0.08]);
+    p.limbs.handR = unit([1, 0, 0.05]);
+    p.spine = [2, 10, 0];
+    p.head = [-2, -8, 0];
+    return p;
+  },
+  look: (b, t) => {
+    const p = stand(b, t), w = wave(t / 3), to = Math.sign(w) * smooth(Math.abs(w) * 1.6);
+    p.spine = [2, 12 * to, 0];
+    p.head = [-3 - 4 * Math.abs(to), 48 * to, 0];
+    return p;
+  },
+};
+
+/** A limb part of the way round from one way to another, at an even speed; to the opposite one it goes round by the front. */
+function swing(a: Vec3, b: Vec3, t: number): Vec3 {
+  const c = Math.min(1, Math.max(-1, dot(a, b)));
+  if (c < -0.99) { const by = unit(add(mix3(a, b, 0.5), [1, 0, 0])); return t < 0.5 ? swing(a, by, t * 2) : swing(by, b, t * 2 - 1); }
+  const angle = Math.acos(c), s = Math.sin(angle);
+  return s < 1e-6 ? b : add(times(a, Math.sin((1 - t) * angle) / s), times(b, Math.sin(t * angle) / s));
+}
+/** One pose part of the way to another. */
+export function mixPose(a: Pose, b: Pose, t: number): Pose {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  return {
+    hips: mix3(a.hips, b.hips, t), spine: mix3(a.spine, b.spine, t), head: mix3(a.head, b.head, t), lift: lerp(a.lift, b.lift, t), sway: lerp(a.sway, b.sway, t),
+    limbs: Object.fromEntries(LIMBS.map((l) => [l, swing(a.limbs[l], b.limbs[l], t)])) as Record<Limb, Vec3>,
+  };
+}
+
+export const blendOf = (c: Pick<Character, 'blend'>) => c.blend ?? 0.3;
+/** The move that is on at a frame. */
+export const moveAt = (c: Character, frame: number): Move | null => [...c.moves].reverse().find((m) => frame >= m.start && frame < m.end) ?? null;
+
+/** How it holds itself at a frame, from its held poses and the moves over them. */
+export function poseOf(c: Character, frame: number, fps: number): Pose {
+  const b = bodyOf(c.joints), held = c.poses;
+  let pose = b.rest;
+  if (held.length) {
+    const i = held.findIndex((h) => h.frame > frame);
+    pose = i === 0 ? held[0]!.pose : i < 0 ? held.at(-1)!.pose : mixPose(held[i - 1]!.pose, held[i]!.pose, smooth((frame - held[i - 1]!.frame) / (held[i]!.frame - held[i - 1]!.frame)));
+  } else if (c.moves.length) pose = stand(b, frame / fps);
+  const over = Math.max(1e-6, blendOf(c) * fps);
+  c.moves.forEach((m, i) => {
+    if (frame < m.start) return;
+    const next = c.moves[i + 1], followed = next && next.start <= m.end + 1;
+    // The first one is there from its first frame when the film starts on it.
+    const come = i === 0 && !held.length ? 1 : smooth((frame - m.start) / over), go = frame <= m.end || followed ? 1 : 1 - smooth((frame - m.end) / over);
+    if (come * go > 0) pose = mixPose(pose, DOES[m.move](b, ((frame - m.start) / fps) * (m.speed ?? 1)), come * go);
+  });
+  // A pose held by hand in the middle of a move is come to and left again, and the move goes on.
+  const moving = moveAt(c, frame);
+  if (moving && held.length) {
+    const near = held.filter((h) => h.frame >= moving.start && h.frame <= moving.end).sort((x, y) => Math.abs(x.frame - frame) - Math.abs(y.frame - frame))[0];
+    if (near) pose = mixPose(pose, near.pose, smooth(1 - Math.abs(near.frame - frame) / over));
+  }
+  return pose;
+}
+
+/** Where a body like this has its joints, `t` seconds into a move. */
+export const moveInPlace = (joints: Joints, move: MoveName, t: number): Joints => skeleton({ joints }, DOES[move](bodyOf(joints), t), { at: [0, 0, 0], turn: 0 }).joints;
+
+/** Where its moves have taken it by a frame, and how far round it has turned (degrees). */
+export function wayOf(c: Character, frame: number, fps: number): { at: Vec3; turn: number } {
+  const b = bodyOf(c.joints), over = Math.max(1e-6, blendOf(c) * fps);
+  let at: Vec3 = [0, 0, 0], turn = 0, walked = 0;
+  c.moves.forEach((m, i) => {
+    if (frame < m.start) return;
+    const from = turn, to = m.turn ?? 0;
+    turn = lerp(from, to, i === 0 ? 1 : smooth((frame - m.start) / over));
+    if (m.move !== 'walk' && m.move !== 'run') return;
+    // As fast as its feet go, getting going and slowing down as the moves blend.
+    const eased = (n: number) => { const u = Math.min(1, Math.max(0, n / over)); return over * (u ** 3 - u ** 4 / 2) + Math.max(0, n - over); };
+    const n = frame - m.start, gone = (i === 0 && !c.poses.length ? n : eased(n)) - eased(frame - m.end);
+    const r = (to * Math.PI) / 180, pace = paceOf(GAITS[m.move]) * b.leg * (m.speed ?? 1);
+    walked += (gone / fps) * pace;
+    at = add(at, times(add(times(b.forward, Math.cos(r)), times(b.left, Math.sin(r))), (gone / fps) * pace));
+  });
+  if (c.path?.length) {
+    // Along its path: as far as its feet have gone, facing the way it goes there.
+    const line = pathOf(c), here = along(line, walked), ahead = along(line, walked + 0.25 * b.leg), back = along(line, walked - 0.25 * b.leg), d = sub(ahead, back);
+    return { at: sub(here, line[0]!), turn: (Math.atan2(dot(d, b.left), dot(d, b.forward)) * 180) / Math.PI };
+  }
+  return { at, turn };
+}
+
+/** Its path as a line of short steps, smooth through its places, from under its hips. */
+export function pathOf(c: Pick<Character, 'joints' | 'path'>): Vec3[] {
+  const j = c.joints.hips, P: Vec3[] = [[j[0], j[1], 0], ...(c.path ?? []).map((p): Vec3 => [p[0], p[1], 0])], out: Vec3[] = [P[0]!];
+  for (let i = 0; i + 1 < P.length; i++) {
+    const p1 = P[i]!, p2 = P[i + 1]!, p0 = P[i - 1] ?? sub(times(p1, 2), p2), p3 = P[i + 2] ?? sub(times(p2, 2), p1);
+    for (let s = 1; s <= 16; s++) {
+      const t = s / 16;
+      out.push([0, 1, 2].map((k) => 0.5 * (2 * p1[k]! + (p2[k]! - p0[k]!) * t + (2 * p0[k]! - 5 * p1[k]! + 4 * p2[k]! - p3[k]!) * t * t + (3 * p1[k]! - p0[k]! - 3 * p2[k]! + p3[k]!) * t ** 3)) as Vec3);
+    }
+  }
+  return out;
+}
+/** The place `d` metres along a line; past either end it goes on straight. */
+function along(line: readonly Vec3[], d: number): Vec3 {
+  let left = d;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i]!, b = line[i + 1]!, l = len(sub(b, a));
+    if ((left <= l || i + 2 === line.length) && l > 1e-9) return add(a, times(sub(b, a), left / l));
+    left -= l;
+  }
+  return line.at(-1)!;
+}
+
+/** Where a bone is: a point of the character as built goes to `p + turn · (point - from)`. */
+interface Placed { from: Vec3; p: Vec3; turn: M3 }
+const rad = Math.PI / 180;
+
+/** Every bone where the pose has it, and the joints with them. */
+export function skeleton(c: Pick<Character, 'joints' | 'float'>, pose: Pose, way: { at: Vec3; turn: number }, watch: Vec3 | null = null): { bones: Placed[]; joints: Joints } {
+  const b = bodyOf(c.joints), j = c.joints, H = about(UP, way.turn * rad);
+  const world = (v: Vec3): Vec3 => onto(H, add(add(times(b.forward, v[0]), times(b.left, v[1])), times(UP, v[2])));
+  // Bent forward, turned to its left, tipped to its left, as the body itself stands.
+  const bend = ([x, y, z]: Vec3): M3 => mul(mul(about(UP, y * rad), about(b.left, x * rad)), about(b.forward, z * -rad));
+  const bones: Placed[] = [], turns: M3[] = [];
+  const hips = mul(H, bend(pose.hips)), spine = mul(hips, bend(pose.spine));
+  const joints = { hips: add(add(j.hips, way.at), times(onto(H, b.left), pose.sway * b.leg)) } as Joints;
+  BONES.forEach((bone, i) => {
+    const p = joints[bone.from], rest = sub(j[bone.to], j[bone.from]), on = i === 0 || i === 11 || i === 15 ? hips : turns[bone.on]!;
+    let turn = i === 0 ? spine : i === 2 ? mul(on, bend(pose.head)) : on;
+    const limb = LIMBS.find((l) => LIMB_BONE[l] === i);
+    if (limb) turn = mul(between(onto(on, rest), world(pose.limbs[limb])), on);
+    if (i === 2 && watch) {
+      // Its head turns to what it watches, as far as a neck goes.
+      const to = unit(sub(watch, joints.neck)), now = onto(turn, b.forward), all = between(now, to), angle = Math.acos(Math.min(1, Math.max(-1, dot(now, to))));
+      const line: Vec3 = [all[7] - all[5], all[2] - all[6], all[3] - all[1]];
+      if (angle > 1e-3 && len(line) > 1e-6) turn = mul(about(unit(line), Math.min(angle, 60 * rad)), turn);
+    }
+    turns.push(turn);
+    bones.push({ from: j[bone.from], p, turn });
+    joints[bone.to] = add(p, onto(turn, rest));
+  });
+  // Down or up until its lower foot is on the floor it was built on, or as far over it as the move has it.
+  const low = Math.min(...(['ankleL', 'ankleR', 'toeL', 'toeR'] as const).map((k) => joints[k][2] - j[k][2])), up: Vec3 = [0, 0, pose.lift * b.leg - (c.float ? 0 : low)];
+  for (const k of JOINTS) joints[k] = add(joints[k], up);
+  for (const bone of bones) bone.p = add(bone.p, up);
+  return { bones, joints };
+}
+
+// ---- Its shapes on its bones ----
+interface Skin { /** Rigid on one bone. */ bone?: number; /** Or bent: its corners as built, in the world, and for each up to four bones and how much each holds it. */ mesh?: { positions: number[]; indices: number[]; faces?: number[] }; bones?: Uint8Array; holds?: Float32Array }
+const far = (p: Vec3, a: Vec3, b: Vec3) => { const d = sub(b, a), t = Math.min(1, Math.max(0, dot(sub(p, a), d) / (dot(d, d) || 1))); return len(sub(p, add(a, times(d, t)))); };
+/** How thick the body is round a bone, next to its trunk: what is as near to an arm as to the trunk is the trunk's. */
+const THICK = BONES.map((b) => (/^(elbow|wrist|hand|ankle|toe)/.test(b.to) ? 0.4 : /^knee/.test(b.to) ? 0.6 : 1));
+const nextTo = (a: number, b: number) => a === b || BONES[a]!.from === BONES[b]!.to || BONES[a]!.to === BONES[b]!.from || BONES[a]!.from === BONES[b]!.from;
+const skins = new WeakMap<Joints, Map<string, { of: SceneObject; made: number; skin: Skin }>>();
+const sameShape = (a: SceneObject, b: SceneObject) => a.kind === b.kind && a.mesh === b.mesh && JSON.stringify([a.at, a.turn, a.scale, a.modifiers]) === JSON.stringify([b.at, b.turn, b.scale, b.modifiers]);
+
+function skinOf(joints: Joints, o: SceneObject): Skin {
+  let of = skins.get(joints);
+  if (!of) skins.set(joints, of = new Map());
+  // A join or a cut is worked out in its own time: its shape is asked for again once it is in.
+  const had = of.get(o.id), made = o.modifiers?.some((m) => m.type === 'combine') ? solidsVersion() : 0;
+  if (had && had.made === made && (had.of === o || sameShape(had.of, o))) return had.skin;
+  const skin = fit(joints, o);
+  of.set(o.id, { of: o, made, skin });
+  return skin;
+}
+function fit(joints: Joints, o: SceneObject): Skin {
+  const nearest = (p: Vec3) => { let best = 0, d = Infinity; BONES.forEach((b, i) => { const e = far(p, joints[b.from], joints[b.to]) / THICK[i]!; if (e < d - 1e-9) { d = e; best = i; } }); return best; };
+  if (o.kind === 'light' || o.kind === 'camera') return { bone: nearest(o.at) };
+  let m = modifiedMesh(o);
+  if (!m?.positions.length) return { bone: nearest(o.at) };
+  const inWorld = (positions: readonly number[]) => { const mm = matrixOf(o), out: Vec3[] = []; for (let i = 0; i < positions.length; i += 3) out.push([0, 1, 2].map((k) => mm[k]! * positions[i]! + mm[4 + k]! * positions[i + 1]! + mm[8 + k]! * positions[i + 2]! + mm[12 + k]!) as Vec3); return out; };
+  // Nearly all of it round one bone (a head, a hat, a shoe, one part of an arm): it stays as it is and goes with the bone.
+  const first = inWorld(m.positions), counts = new Map<number, number>();
+  for (const p of first) { const b = nearest(p); counts.set(b, (counts.get(b) ?? 0) + 1); }
+  const [most, n] = [...counts].sort((a, b) => b[1] - a[1])[0]!;
+  if (n >= first.length * 0.7) return { bone: most };
+  // Else it bends where the bones do, and needs corners there to bend at.
+  if (m.positions.length / 3 < 1500) m = densify(m, 1500);
+  const points = inWorld(m.positions), N = points.length, B = BONES.length, bones = new Uint8Array(N * HELD), holds = new Float32Array(N * HELD);
+  const reachOf = len(sub(joints.head, mid(joints.ankleL, joints.ankleR))) * 0.09;
+  // Corners in one place are one corner here, or the shape would come apart there.
+  const at = new Map<string, number>(), same = points.map((p, i) => { const k = p.map((v) => Math.round(v * 1e4)).join(); const had = at.get(k); if (had !== undefined) return had; at.set(k, i); return i; });
+  let held: Float32Array = new Float32Array(N * B);
+  points.forEach((p, i) => {
+    const away = BONES.map((b, k) => far(p, joints[b.from], joints[b.to]) / THICK[k]!), own = nearest(p);
+    BONES.forEach((_, k) => { if (nextTo(own, k)) held[i * B + k] = k === own ? 1 : smooth(1 - ((away[k]! - away[own]!) * Math.min(THICK[k]!, THICK[own]!)) / reachOf); });
+  });
+  // Evened out over the surface, so it bends in a curve rather than a crease.
+  const beside = Array.from({ length: N }, () => new Set<number>());
+  for (let t = 0; t < m.indices.length; t += 3) for (let k = 0; k < 3; k++) { const x = same[m.indices[t + k]!]!, y = same[m.indices[t + ((k + 1) % 3)]!]!; if (x !== y) { beside[x]!.add(y); beside[y]!.add(x); } }
+  const even = (list: Float32Array) => { for (let i = 0; i < N; i++) { let sum = 0; for (let k = 0; k < B; k++) sum += list[i * B + k]!; if (sum) for (let k = 0; k < B; k++) list[i * B + k]! /= sum; } return list; };
+  held = even(held);
+  for (let pass = 0; pass < 8; pass++) {
+    const next = new Float32Array(held);
+    for (let i = 0; i < N; i++) { const near = beside[i]!; if (near.size) for (let k = 0; k < B; k++) { let sum = 0; for (const n of near) sum += held[n * B + k]!; next[i * B + k] = 0.4 * held[i * B + k]! + (0.6 * sum) / near.size; } }
+    held = next;
+  }
+  for (let i = 0; i < N; i++) {
+    const from = same[i]! * B, most = BONES.map((_, k) => k).sort((x, y) => held[from + y]! - held[from + x]!).slice(0, HELD), sum = most.reduce((n, k) => n + held[from + k]!, 0) || 1;
+    most.forEach((k, h) => { bones[i * HELD + h] = k; holds[i * HELD + h] = held[from + k]! / sum; });
+  }
+  return { mesh: { positions: points.flat(), indices: m.indices, ...(m.faces ? { faces: m.faces } : {}) }, bones, holds };
+}
+/** How many bones hold one corner. */
+const HELD = 4;
+/** How a thing hangs on its character's bones, for files: whole on one bone, or its shape as built with what holds each corner (by where the corner is). */
+export function rigOf(joints: Joints, o: SceneObject): { bone: number } | { built: SceneObject; holds: (x: number, y: number, z: number) => { bones: readonly number[]; holds: readonly number[] } } {
+  const skin = skinOf(joints, o);
+  if (skin.bone !== undefined) return { bone: skin.bone };
+  const P = skin.mesh!.positions, key = (x: number, y: number, z: number) => `${Math.round(Math.fround(x) * 1e4)},${Math.round(Math.fround(y) * 1e4)},${Math.round(Math.fround(z) * 1e4)}`, at = new Map<string, number>();
+  for (let i = 0; i < P.length; i += 3) at.set(key(P[i]!, P[i + 1]!, P[i + 2]!), i / 3);
+  const { modifiers: _made, ...rest } = o;
+  return { built: { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: skin.mesh! }, holds: (x, y, z) => { const i = (at.get(key(x, y, z)) ?? 0) * HELD; return { bones: [...skin.bones!.subarray(i, i + HELD)], holds: [...skin.holds!.subarray(i, i + HELD)] }; } };
+}
+const mid = (a: Vec3, b: Vec3): Vec3 => times(add(a, b), 0.5);
+
+/** One of its things where the bones have it. */
+function put(o: SceneObject, skin: Skin, bones: readonly Placed[]): SceneObject {
+  if (skin.bone !== undefined) {
+    const b = bones[skin.bone]!, q = mul(b.turn, turnMatrix(o.turn));
+    return { ...o, at: add(b.p, onto(b.turn, sub(o.at, b.from))), turn: turnOf(q) };
+  }
+  const P = skin.mesh!.positions, out = new Array<number>(P.length), near = bones.map((b) => ({ m: b.turn, t: sub(b.p, onto(b.turn, b.from)) }));
+  for (let i = 0, c = 0; i < P.length; i += 3, c += HELD) {
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < HELD; k++) {
+      const w = skin.holds![c + k]!;
+      if (!w) continue;
+      const { m, t } = near[skin.bones![c + k]!]!;
+      x += w * (m[0] * P[i]! + m[1] * P[i + 1]! + m[2] * P[i + 2]! + t[0]);
+      y += w * (m[3] * P[i]! + m[4] * P[i + 1]! + m[5] * P[i + 2]! + t[1]);
+      z += w * (m[6] * P[i]! + m[7] * P[i + 1]! + m[8] * P[i + 2]! + t[2]);
+    }
+    out[i] = x; out[i + 1] = y; out[i + 2] = z;
+  }
+  const { modifiers: _made, ...rest } = o;
+  return { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: { ...skin.mesh!, positions: out } };
+}
+
+/** The character's bones at a frame of the scene. */
+export function characterAt(doc: SceneDoc, c: Character, frame: number, anim: Pick<Animation, 'fps'>, pose = poseOf(c, frame, anim.fps)) {
+  const camera = c.watch ? doc.objects.find((o) => o.id === doc.camera) : undefined;
+  return skeleton(c, pose, wayOf(c, frame, anim.fps), camera?.at ?? null);
+}
+
+/** The scene with every character as it is at a frame. `held` shows one in a pose that is being tried. */
+export function posedCharacters(doc: SceneDoc, frame: number, anim: Pick<Animation, 'fps'>, held: { name: string; pose: Pose } | null = null): SceneDoc {
+  const moved = new Map<string, Placed[]>();
+  for (const c of doc.characters ?? []) if (c.moves.length || c.poses.length || c.watch || held?.name === c.name) moved.set(c.name, characterAt(doc, c, frame, anim, held && held.name === c.name ? held.pose : undefined).bones);
+  if (!moved.size) return doc;
+  const joints = new Map((doc.characters ?? []).map((c) => [c.name, c.joints] as const));
+  return { ...doc, objects: doc.objects.map((o) => { const bones = o.group ? moved.get(o.group) : undefined; return bones ? put(o, skinOf(joints.get(o.group!)!, o), bones) : o; }) };
+}
+
+// ---- Making one ----
+/** Bones for shapes that stand upright: where a body this tall and this wide would have them, facing the front. */
+export function guessJoints(points: readonly Vec3[], parts: readonly { min: Vec3; max: Vec3 }[] = []): Joints {
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const p of points) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, p[k]!); max[k] = Math.max(max[k]!, p[k]!); }
+  const tall = max[2] - min[2] || 1, x = (min[0] + max[0]) / 2, z = (f: number) => min[2] + tall * f;
+  const slice = (lo: number, hi: number) => points.filter((p) => p[2] >= z(lo) && p[2] <= z(hi));
+  // How wide its trunk is: without its arms, half its points lie nearer than this.
+  const trunk = slice(0.45, 0.75).map((p) => Math.abs(p[0] - x)).sort((a, b) => a - b), y = middle(slice(0.4, 0.9).map((p) => p[1]), (min[1] + max[1]) / 2);
+  const wide = Math.min(0.13 * tall, Math.max(0.06 * tall, trunk[Math.floor(trunk.length / 2)] ?? 0.1 * tall));
+  // Its hands: what is furthest out to each side.
+  const hand = (s: 1 | -1): Vec3 => { const out = points.filter((p) => (p[0] - x) * s > (max[0] - min[0]) * 0.47 && p[2] > z(0.25)); return out.length ? [middle(out.map((p) => p[0]), x), middle(out.map((p) => p[1]), y), middle(out.map((p) => p[2]), z(0.45))] : [x + s * wide * 1.6, y, z(0.45)]; };
+  // A figure made of parts bends where one part of an arm or a leg ends and the next begins.
+  const seam = (a: Vec3, b: Vec3, or: number) => {
+    const d = sub(b, a), l = len(d) || 1, spans = parts.flatMap((p) => {
+      const c = mid(p.min, p.max), t = dot(sub(c, a), d) / (l * l);
+      if (t < 0 || t > 1.1 || far(c, a, b) > 0.07 * tall) return [];
+      const half = (Math.abs(d[0]) * (p.max[0] - p.min[0]) + Math.abs(d[1]) * (p.max[1] - p.min[1]) + Math.abs(d[2]) * (p.max[2] - p.min[2])) / (2 * l * l);
+      return half < 0.45 && half > 0.08 ? [[t - half, t + half] as const] : [];
+    }).sort((p, q) => p[0] - q[0]);
+    const found = spans.slice(1).map((s, i) => (s[0] + spans[i]![1]) / 2).filter((f) => f > 0.25 && f < 0.75).sort((p, q) => Math.abs(p - or) - Math.abs(q - or));
+    return found[0] ?? or;
+  };
+  const joints = { hips: [x, y, z(0.52)], chest: [x, y, z(0.7)], neck: [x, y, z(0.82)], head: [x, y, z(0.97)] } as Partial<Joints> as Joints;
+  for (const s of ['L', 'R'] as const) {
+    const o = side(s), shoulder: Vec3 = [x + o * wide * 1.15, y, z(0.79)], tip = hand(o as 1 | -1), at = (f: number): Vec3 => mix3(shoulder, tip, f);
+    joints[`shoulder${s}`] = shoulder; joints[`elbow${s}`] = at(seam(shoulder, tip, 0.45)); joints[`wrist${s}`] = at(0.83); joints[`hand${s}`] = tip;
+    const lx = x + o * wide * 0.65, feet = slice(0, 0.08).filter((p) => (p[0] - x) * o > 0), front = feet.length ? Math.min(...feet.map((p) => p[1])) : y - 0.1 * tall, foot = feet.length ? middle(feet.map((p) => p[0]), lx) : lx;
+    joints[`hip${s}`] = [lx, y, z(0.5)]; const bend = seam([lx, y, z(0.5)], [foot, y, z(0.06)], 0.5); joints[`knee${s}`] = [lerp(lx, foot, bend), y - 0.01 * tall, z(lerp(0.5, 0.06, bend))]; joints[`ankle${s}`] = [foot, y, z(0.06)];
+    joints[`toe${s}`] = [foot, Math.min(front * 0.7 + y * 0.3, y - 0.04 * tall), z(0.02)];
+  }
+  return joints;
+}
+const middle = (list: number[], or: number) => { if (!list.length) return or; const s = [...list].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]!; };
+
+/** Joints moved with the shapes they are in. */
+export const joinedTo = (joints: Joints, move: (p: Vec3) => Vec3): Joints => Object.fromEntries(JOINTS.map((k) => [k, move(joints[k]).map((v) => Math.round(v * 1e4) / 1e4)])) as unknown as Joints;
+
+/** A move put on the timeline: at the end of what it does already, `frame` when it does nothing yet. */
+export function withMove(c: Character, move: MoveName, anim: Animation): { character: Character; end: number } {
+  const start = c.moves.length ? Math.max(...c.moves.map((m) => m.end)) : anim.start, end = Math.min(MAX_FRAME, start + Math.round(LONG[move] * anim.fps));
+  const turn = c.moves.at(-1)?.turn;
+  return { character: { ...c, moves: [...c.moves, { move, start, end, ...(turn ? { turn } : {}) }] }, end };
+}
+
+/** What a dragged hand, foot or head does to the pose: `to` is where it is taken, in the world. */
+export function dragPose(c: Character, pose: Pose, way: { at: Vec3; turn: number }, joint: Joint, to: Vec3): Pose {
+  const b = bodyOf(c.joints), now = skeleton(c, pose, way).joints, back = about(UP, -way.turn * rad), next: Pose = { ...pose, limbs: { ...pose.limbs } };
+  const own = (v: Vec3): Vec3 => { const w = onto(back, v); return [dot(w, b.forward), dot(w, b.left), w[2]]; };
+  const m = /^(wrist|elbow|hand|ankle|knee|toe)([LR])$/.exec(joint);
+  if (m) {
+    const s = m[2] as 'L' | 'R', arm = m[1] === 'wrist' || m[1] === 'elbow' || m[1] === 'hand', o = side(s);
+    let start = now[`${arm ? 'shoulder' : 'hip'}${s}`];
+    const way0 = way, first = arm ? b.upperArm : b.upperLeg, second = arm ? b.lowerArm : b.lowerLeg;
+    if (m[1] === 'elbow' || m[1] === 'knee') next.limbs[`${arm ? 'upperArm' : 'thigh'}${s}`] = unit(own(sub(to, start)));
+    else if (m[1] === 'hand' || m[1] === 'toe') next.limbs[`${arm ? 'hand' : 'foot'}${s}`] = unit(own(sub(to, now[`${arm ? 'wrist' : 'ankle'}${s}`])));
+    else {
+      // The elbow keeps to the side it is bent to; a straight arm bends down and out, a leg's knee forward.
+      // Further than the arm goes, the body leans after it.
+      const away = len(sub(to, start)) - (first + second);
+      if (arm && away > 0) {
+        const way = unit(own(sub(to, start))), trunk = len(sub(c.joints.shoulderL, c.joints.hips)) || 1, lean = Math.min(40, Math.atan2(away, trunk) / rad);
+        next.spine = [pose.spine[0] + lean * way[0], pose.spine[1], pose.spine[2] + lean * way[1]];
+        start = skeleton(c, next, way0).joints[`shoulder${s}`];
+      }
+      const was = pose.limbs[`${arm ? 'upperArm' : 'thigh'}${s}`], then = pose.limbs[`${arm ? 'lowerArm' : 'shin'}${s}`], bent = sub(was, then);
+      const [upper, lower] = reach(own(sub(to, start)), first, second, arm ? add(times(bent, 2), [-0.3, o * 0.4, -0.5]) : add(times(bent, 1), [1, o * 0.05, 0]));
+      next.limbs[`${arm ? 'upperArm' : 'thigh'}${s}`] = upper;
+      next.limbs[`${arm ? 'lowerArm' : 'shin'}${s}`] = lower;
+      if (arm) next.limbs[`hand${s}`] = lower;
+    }
+    return next;
+  }
+  if (joint === 'hips') {
+    // Down, up or to a side over its feet, which stay: the knees give.
+    const v = own(sub(to, now.hips)), down = Math.max(-0.95 * b.leg, Math.min(0.2 * b.leg, v[2])), aside = Math.max(-0.5, Math.min(0.5, pose.sway + v[1] / b.leg));
+    for (const s of ['L', 'R'] as const) {
+      const foot = own(sub(now[`ankle${s}`], now[`hip${s}`]));
+      const [thigh, shin] = reach([foot[0], foot[1] - (aside - pose.sway) * b.leg, foot[2] - down], b.upperLeg, b.lowerLeg, [1, side(s) * 0.05, 0]);
+      next.limbs[`thigh${s}`] = thigh;
+      next.limbs[`shin${s}`] = shin;
+    }
+    next.sway = aside;
+    return next;
+  }
+  const v = own(sub(to, joint === 'head' ? now.neck : now.hips)), tip = (max: number): Vec3 => [Math.max(-max, Math.min(max, Math.atan2(v[0], v[2]) / rad)), 0, Math.max(-max, Math.min(max, Math.atan2(v[1], v[2]) / rad))];
+  if (joint === 'head') { const t = tip(60); next.head = [t[0] - pose.spine[0] - pose.hips[0], pose.head[1], t[2] - pose.spine[2] - pose.hips[2]]; }
+  else if (joint === 'chest' || joint === 'neck') { const t = tip(70); next.spine = [t[0] - pose.hips[0], pose.spine[1], t[2] - pose.hips[2]]; }
+  return next;
+}
+/** The same pose with left and right changed over. */
+export function mirrored(p: Pose): Pose {
+  const over = (v: Vec3): Vec3 => [v[0], -v[1] || 0, -v[2] || 0];
+  return { ...p, hips: over(p.hips), spine: over(p.spine), head: over(p.head), sway: -p.sway || 0, limbs: Object.fromEntries(LIMBS.map((l) => { const v = p.limbs[(l.slice(0, -1) + (l.endsWith('L') ? 'R' : 'L')) as Limb]; return [l, [v[0], -v[1] || 0, v[2]]]; })) as Record<Limb, Vec3> };
+}
+/** The pose held at a frame, in place of one there. */
+export const withPose = (c: Character, frame: number, pose: Pose): Character => ({ ...c, poses: [...c.poses.filter((h) => h.frame !== frame), { frame, pose }].sort((a, b) => a.frame - b.frame) });
+
+/** Something put on a character where it stands at a frame (a hat, a bag), turned back to where it would be as built. */
+export function putOn(o: SceneObject, bones: readonly { from: Vec3; p: Vec3; turn: readonly number[] }[], joints: Joints): SceneObject {
+  let best = 0, d = Infinity;
+  BONES.forEach((b, i) => { const e = far(o.at, joints[b.from], joints[b.to]); if (e < d) { d = e; best = i; } });
+  const b = bones[best]!, t = b.turn as M3, back: M3 = [t[0], t[3], t[6], t[1], t[4], t[7], t[2], t[5], t[8]];
+  return { ...o, at: add(b.from, onto(back, sub(o.at, b.p))), turn: turnOf(mul(back, turnMatrix(o.turn))) };
+}
+/** The joints a hand can take hold of. */
+export const HANDLES: readonly Joint[] = ['wristL', 'wristR', 'elbowL', 'elbowR', 'ankleL', 'ankleR', 'kneeL', 'kneeR', 'hips', 'neck', 'head'];
+
+// ---- The file ----
+const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const three = (v: unknown, d: Vec3, lo: number, hi: number): Vec3 => (Array.isArray(v) && v.length === 3 ? [num(v[0], d[0], lo, hi), num(v[1], d[1], lo, hi), num(v[2], d[2], lo, hi)] : [...d]);
+const tidy = (v: Vec3): Vec3 => v.map((x) => Math.round(x * 1000) / 1000 + 0) as Vec3;
+
+/** The file's characters: those with a group in the scene; missing joints are guessed from the ones there are. */
+export function readCharacters(v: unknown, objects: readonly SceneObject[]): Character[] {
+  if (!Array.isArray(v)) return [];
+  const out: Character[] = [];
+  for (const r of v.slice(0, 50) as Record<string, unknown>[]) {
+    const name = typeof r?.name === 'string' ? r.name.trim() : '';
+    const members = objects.filter((o) => o.group === name);
+    if (!name || !members.length || out.some((c) => c.name === name)) continue;
+    const given = (r.joints ?? {}) as Record<string, unknown>;
+    const guess = JOINTS.every((k) => Array.isArray(given[k])) ? null : guessFor(members);
+    const joints = Object.fromEntries(JOINTS.map((k) => [k, three(given[k], guess?.[k] ?? [0, 0, 0], -1e6, 1e6)])) as unknown as Joints;
+    const moves = (Array.isArray(r.moves) ? r.moves : []).slice(0, 500).flatMap((m: Record<string, unknown>): Move[] => {
+      if (!m || !MOVES.includes(m.move as MoveName)) return [];
+      const start = Math.round(num(m.start, 1, 0, MAX_FRAME)), end = Math.round(num(m.end, start + 48, start + 1, MAX_FRAME)), speed = num(m.speed, 1, 0.1, 5), turn = num(m.turn, 0, -3600, 3600);
+      return [{ move: m.move as MoveName, start, end, ...(speed !== 1 ? { speed } : {}), ...(turn ? { turn } : {}) }];
+    }).sort((a, b) => a.start - b.start);
+    const rest = bodyOf(joints).rest, byFrame = new Map<number, HeldPose>();
+    for (const h of (Array.isArray(r.poses) ? r.poses : []).slice(0, 1000) as Record<string, unknown>[]) {
+      if (typeof h?.frame !== 'number') continue;
+      const p = (h.pose ?? {}) as Record<string, unknown>, l = (p.limbs ?? {}) as Record<string, unknown>, frame = Math.round(num(h.frame, 1, 0, MAX_FRAME));
+      byFrame.set(frame, { frame, pose: { hips: three(p.hips, [0, 0, 0], -180, 180), spine: three(p.spine, [0, 0, 0], -180, 180), head: three(p.head, [0, 0, 0], -180, 180), lift: num(p.lift, 0, -2, 10), sway: num(p.sway, 0, -2, 2),
+        limbs: Object.fromEntries(LIMBS.map((k) => [k, unit(three(l[k], rest.limbs[k], -100, 100), rest.limbs[k])])) as Record<Limb, Vec3> } });
+    }
+    const blend = num(r.blend, 0.3, 0, 5);
+    const path = (Array.isArray(r.path) ? r.path : []).slice(0, 100).flatMap((p: unknown): [number, number][] => (Array.isArray(p) && p.length >= 2 ? [[num(p[0], 0, -1e6, 1e6), num(p[1], 0, -1e6, 1e6)]] : []));
+    out.push({ name, joints, moves, poses: [...byFrame.values()].sort((a, b) => a.frame - b.frame), ...(blend !== 0.3 ? { blend } : {}), ...(r.watch === true ? { watch: true as const } : {}), ...(r.float === true ? { float: true as const } : {}), ...(path.length ? { path } : {}) });
+  }
+  return out;
+}
+
+/** The characters as the file keeps them: a limb held as it was built is left out. */
+export function writeCharacters(list: readonly Character[]): unknown[] {
+  return list.map((c) => {
+    const rest = bodyOf(c.joints).rest;
+    return {
+      name: c.name, joints: Object.fromEntries(JOINTS.map((k) => [k, c.joints[k].map((v) => Math.round(v * 1e4) / 1e4 + 0)])),
+      ...(c.moves.length ? { moves: c.moves } : {}),
+      ...(c.poses.length ? { poses: c.poses.map(({ frame, pose }) => ({ frame, pose: {
+        ...Object.fromEntries((['hips', 'spine', 'head'] as const).filter((k) => pose[k].some((v) => v !== 0)).map((k) => [k, tidy(pose[k])])), ...(pose.lift ? { lift: pose.lift } : {}), ...(pose.sway ? { sway: pose.sway } : {}),
+        limbs: Object.fromEntries(LIMBS.filter((l) => len(sub(pose.limbs[l], rest.limbs[l])) > 1e-3).map((l) => [l, tidy(pose.limbs[l])])),
+      } })) } : {}),
+      ...(c.blend !== undefined ? { blend: c.blend } : {}), ...(c.watch ? { watch: true } : {}), ...(c.float ? { float: true } : {}),
+      ...(c.path?.length ? { path: c.path.map((p) => p.map((v) => Math.round(v * 1000) / 1000)) } : {}),
+    };
+  });
+}
+
+/** Bones for these shapes. */
+export const guessFor = (objects: readonly SceneObject[]): Joints => guessJoints(cornersOf(objects), objects.flatMap((o) => {
+  const c = cornersOf([o]), by = (pick: (...n: number[]) => number, k: number) => c.reduce((n, p) => pick(n, p[k]!), c[0]?.[k] ?? 0);
+  return c.length ? [{ min: [0, 1, 2].map((k) => by(Math.min, k)) as Vec3, max: [0, 1, 2].map((k) => by(Math.max, k)) as Vec3 }] : [];
+}));
+/** Every corner of these shapes, in the world. */
+export function cornersOf(objects: readonly SceneObject[]): Vec3[] {
+  return objects.flatMap((o) => {
+    if (o.kind === 'light' || o.kind === 'camera') return [];
+    const m = matrixOf(o), p = modifiedMesh(o)?.positions ?? [], out: Vec3[] = [];
+    for (let i = 0; i < p.length; i += 3) out.push([0, 1, 2].map((k) => m[k]! * p[i]! + m[4 + k]! * p[i + 1]! + m[8 + k]! * p[i + 2]! + m[12 + k]!) as Vec3);
+    return out;
+  });
+}
+
+const SIDED = /^(?:left|l)(?=[^a-z]|[A-Z])|(?:[._ -])(?:left|l)$|^Left|_l_/i, RIGHT = /^(?:right|r)(?=[^a-z]|[A-Z])|(?:[._ -])(?:right|r)$|^Right|_r_/i;
+/** The joints of a skeleton another app made, by its bones' names (Mixamo, Blender, VRM, game engines) and where each starts; null when it is not a body's. */
+export function jointsNamed(bones: readonly { name: string; at: Vec3 }[]): Joints | null {
+  const plain = bones.map((b) => { const name = b.name.replace(/^.*:/, '').replace(/^(DEF|ORG|J_Bip|Bip\d*|CC_Base)[-_ ]?/i, ''), side = RIGHT.test(name) || /^R_/i.test(name) ? 'R' : SIDED.test(name) || /^L_/i.test(name) ? 'L' : ''; return { at: b.at, side, key: name.toLowerCase().replace(/left|right/g, '').replace(/(^|[._ -])[lrc]([._ -]|$)/g, '$1').replace(/[^a-z0-9]/g, '') }; });
+  const find = (side: string, ...names: RegExp[]) => { for (const n of names) { const got = plain.find((b) => b.side === side && n.test(b.key)); if (got) return got.at; } return null; };
+  const hips = find('', /^hips?$/, /^pelvis/, /^root$/), neck = find('', /^neck/), head = find('', /^head$/), chest = find('', /^(upper)?chest/, /^spine(2|3|002|003|02|03)$/, /^spine/);
+  if (!hips || !head) return null;
+  const top = find('', /^head(top|end|tip)/), n = neck ?? mix3(hips, head, 0.88), j = { hips, chest: chest && len(sub(chest, hips)) > 1e-4 ? chest : mix3(hips, n, 0.6), neck: n, head: top ?? add(head, times(sub(head, n), len(sub(head, n)) < 0.05 * len(sub(head, hips)) ? 0 : 1.6)) } as Joints;
+  if (!top && len(sub(j.head, n)) < 1e-3) j.head = add(n, times(sub(n, hips), 0.4));
+  for (const s of ['L', 'R'] as const) {
+    const shoulder = find(s, /^(upperarm|uparm|arm)/), elbow = find(s, /^(forearm|lowerarm|lowarm|elbow)/), wrist = find(s, /^(hand|wrist)$/);
+    const hip = find(s, /^(upleg|upperleg|thigh)/), knee = find(s, /^(leg|lowerleg|lowleg|calf|shin|knee)$/, /^(calf|shin)/), ankle = find(s, /^(foot|ankle)/), toe = find(s, /^(toe|ball)/);
+    if (!shoulder || !elbow || !wrist || !hip || !knee || !ankle) return null;
+    j[`shoulder${s}`] = shoulder; j[`elbow${s}`] = elbow; j[`wrist${s}`] = wrist; j[`hand${s}`] = add(wrist, times(sub(wrist, elbow), 0.4));
+    j[`hip${s}`] = hip; j[`knee${s}`] = knee; j[`ankle${s}`] = ankle; j[`toe${s}`] = toe ?? [ankle[0], ankle[1], ankle[2]];
+  }
+  // No toes named: they point the way it faces, straight away from the line of its hips.
+  for (const s of ['L', 'R'] as const) if (len(sub(j[`toe${s}`], j[`ankle${s}`])) < 1e-4) { const f = unit(cross(sub(j.hipL, j.hipR), UP), [0, -1, 0]), l = len(sub(j.kneeL, j.ankleL)); j[`toe${s}`] = add(j[`ankle${s}`], [f[0] * l * 0.4, f[1] * l * 0.4, -0.12 * l]); }
+  return joinedTo(j, (p) => p);
+}
+
+/** A name for a new character that no group has. */
+export const freshCharacter = (objects: readonly SceneObject[], base = 'Character') => freshName([...new Set(objects.flatMap((o) => (o.group ? [o.group] : [])))].map((name) => ({ name })), base);

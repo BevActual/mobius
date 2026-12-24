@@ -983,6 +983,109 @@ test('Mobius sees the scene it built as a picture, holes and all', async () => {
   expect(seen.runs).toBe(5);
 });
 
+interface Person { name: string; moves?: { move: string; start: number; end: number; speed?: number }[]; poses?: { frame: number; pose: { limbs: Record<string, number[]> } }[]; path?: number[][]; watch?: boolean; joints: Record<string, number[]> }
+const people = () => (saved() as unknown as { characters?: Person[] }).characters ?? [];
+
+test('a character: added ready-made, given moves on the timeline, posed by dragging its hand, and moved and copied with its bones', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Character/ }).click();
+  await expect.poll(() => people().map((c) => c.name)).toEqual(['Explorer']);
+  await part('Animate');
+  await expect(inspector()).toContainText('Character, 19 bones');
+  const bones = () => view().getByLabel('Bones of Explorer');
+  await expect(bones()).toBeVisible();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('f');
+  await shot('40-character.png');
+
+  // A ready move plays at once; the next one comes after it, and the scene runs on to its end.
+  await inspector().getByRole('button', { name: 'Walk' }).click();
+  await expect(view().getByRole('button', { name: 'Pause' })).toBeVisible();
+  await inspector().getByRole('button', { name: 'Wave' }).click();
+  await expect.poll(() => people()[0]?.moves).toEqual([{ move: 'walk', start: 1, end: 73 }, { move: 'wave', start: 73, end: 121 }]);
+  await view().getByRole('button', { name: 'Pause' }).click();
+  const clips = view().getByRole('group', { name: 'Moves of Explorer' });
+  await expect(clips.getByRole('button')).toHaveCount(2);
+
+  // A clip's end dragged makes it longer; its speed is its own.
+  await clips.getByRole('button', { name: /^Wave/ }).click();
+  await expect(clips.getByRole('button', { name: /^Wave/ })).toHaveAttribute('aria-pressed', 'true');
+  const box = (await clips.getByRole('button', { name: /^Walk/ }).boundingBox())!;
+  await shell().mouse.move(box.x + box.width - 4, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width - 60, box.y + box.height / 2, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => people()[0]!.moves![0]!.end).toBeLessThan(70);
+  await view().getByRole('spinbutton', { name: 'Frame', exact: true }).fill('100');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('f');
+  await shot('41-wave.png');
+
+  // A dragged hand is held where it is let go, at this frame.
+  const hand = bones().getByRole('button', { name: 'Drag the left hand' }), at = (await hand.boundingBox())!;
+  await shell().mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(bones()).toContainText('Drag the left hand, the body follows');
+  await shell().mouse.down();
+  await shell().mouse.move(at.x + at.width / 2 + 30, at.y - 110, { steps: 5 });
+  await shot('42-dragging.png');
+  await shell().mouse.up();
+  await expect.poll(() => people()[0]?.poses?.map((p) => p.frame)).toEqual([100]);
+  expect(people()[0]!.poses![0]!.pose.limbs.lowerArmL![2]).toBeGreaterThan(0);
+  const raised = (await hand.boundingBox())!;
+  expect(raised.y).toBeLessThan(at.y - 60);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Alt+i');
+  await expect.poll(() => people()[0]?.poses ?? []).toEqual([]);
+
+  // A path, and its head to the camera.
+  await inspector().getByText('Follow a path').click();
+  await expect.poll(() => people()[0]?.path?.length).toBe(3);
+  await inspector().getByText('Look at the camera').click();
+  await expect.poll(() => people()[0]?.watch).toBe(true);
+
+  // Its shapes in the file stay as they were built, and a move takes the bones along.
+  const before = people()[0]!.joints.hips!, hat = object('Hat')!.at;
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('x');
+  await shell().keyboard.type('2');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => people()[0]!.joints.hips![0]! - before[0]!).toBeCloseTo(2, 3);
+  expect(object('Hat')!.at[0]! - hat[0]!).toBeCloseTo(2, 3);
+  expect(object('Hat')!.at[2]).toBeCloseTo(hat[2]!, 3);
+  await shell().keyboard.press('Shift+D');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => people().map((c) => c.name)).toEqual(['Explorer', 'Explorer.001']);
+});
+
+test('shapes of one\'s own become a character, and a hat put on it goes with its head', async () => {
+  const doc = saved() as unknown as { objects: Record<string, unknown>[] };
+  const block = (id: string, name: string, at: number[], scale: number[]) => ({ id, name, kind: 'cube', at, turn: [0, 0, 0], scale, group: 'Robot' });
+  doc.objects = [...doc.objects.filter((o) => o.kind === 'light' || o.kind === 'camera'), block('b', 'Body', [0, 0, 1.1], [0.25, 0.15, 0.3]), block('h', 'Head', [0, 0, 1.6], [0.15, 0.15, 0.15]),
+    ...[1, -1].flatMap((s) => [block(`a${s}`, `Arm ${s}`, [0.45 * s, 0, 1.25], [0.2, 0.06, 0.06]), block(`f${s}`, `Forearm ${s}`, [0.8 * s, 0, 1.25], [0.15, 0.05, 0.05]), block(`t${s}`, `Thigh ${s}`, [0.12 * s, 0, 0.6], [0.09, 0.09, 0.2]), block(`s${s}`, `Shin ${s}`, [0.12 * s, 0, 0.22], [0.08, 0.08, 0.18]), block(`o${s}`, `Foot ${s}`, [0.12 * s, -0.08, 0.03], [0.08, 0.16, 0.03])]),
+    { ...block('c', 'Cap', [0, 0, 1.8], [0.17, 0.17, 0.05]), group: undefined }];
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await start();
+  await outliner().getByRole('button', { name: 'Robot, group' }).click();
+  await part('Animate');
+  await tool('Make a character').click();
+  await expect.poll(() => people().map((c) => c.name)).toEqual(['Robot']);
+  // Its arms bend where one block ends and the next begins.
+  expect(people()[0]!.joints.elbowL![0]).toBeCloseTo(0.65, 1);
+  await inspector().getByRole('button', { name: 'Dance' }).click();
+  await view().getByRole('button', { name: 'Pause' }).click();
+  // The cap is put on at frame 1 and is its own from then on.
+  await view().getByRole('spinbutton', { name: 'Frame', exact: true }).fill('1');
+  await outliner().getByRole('button', { name: 'Cap, cube' }).click({ modifiers: ['Shift'] });
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Control+g');
+  await expect.poll(() => (object('Cap') as unknown as { group?: string }).group).toBe('Robot');
+  await view().getByRole('spinbutton', { name: 'Frame', exact: true }).fill('20');
+  await shot('43-robot.png');
+  expect(object('Head')!.at).toEqual([0, 0, 1.6]);
+});
+
 test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
   await start();
   await runTool(shell(), 'All scenes');

@@ -4,6 +4,7 @@
  */
 import { isNotesFailure } from '@mobius/shared';
 import { FOV, VIEWS, framing, type ViewName } from './cad-view';
+import { posedScene } from './scene-anim';
 import { parseScene, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { shapeOf } from './scene-modifiers';
 import { solidProblem, solidsReady } from './scene-solids';
@@ -29,12 +30,13 @@ async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTML
  * The scene from each of `views` ("camera": through its own), side by side two to a row, each `size` large; null when
  * there is nothing in it to see.
  */
-export async function drawScene(path: string, doc: SceneDoc, size: [number, number], views: readonly (ViewName | 'camera')[], look: 'lit' | 'solid'): Promise<HTMLCanvasElement | null> {
-  const things = doc.objects.filter(solid);
+export async function drawScene(path: string, scene: SceneDoc, size: [number, number], views: readonly (ViewName | 'camera')[], look: 'lit' | 'solid', frames: readonly number[] = [scene.animation?.start ?? 1]): Promise<HTMLCanvasElement | null> {
+  // As it is at its first frame (a view of its own can have a frame of its own): keys and characters are put where they are then.
+  const doc = posedScene(scene, frames[0]!), things = doc.objects.filter(solid);
   if (!things.length) return null;
-  await solidsReady(doc);
+  await solidsReady(scene);
   const textures = await texturesOf(path, doc), geometry = geometryCache(shapeOf);
-  const boxes = things.map((o) => worldBox(o, geometry(o))), own = sceneCamera(doc);
+  const boxes = things.map((o) => worldBox(o, geometry(o)));
   const edge = (pick: (...of: number[]) => number, side: 'min' | 'max') => [0, 1, 2].map((k) => pick(...boxes.map((b) => b[side][k]!))) as Vec3;
   const min = edge(Math.min, 'min'), max = edge(Math.max, 'max');
   const out = document.createElement('canvas'), across = Math.min(2, views.length), gap = views.length > 1 ? 4 : 0;
@@ -46,8 +48,8 @@ export async function drawScene(path: string, doc: SceneDoc, size: [number, numb
     view.clean = true;
     view.pictures = (ref) => textures.get(ref) ?? null;
     views.forEach((name, i) => {
-      const camera = name === 'camera' ? own : null;
-      view.draw(doc, geometry, camera ? throughCamera(camera) : framing(min, max, VIEWS[name === 'camera' ? '3d' : name], size[0] / size[1], 0.5), camera ? cameraFrame(camera.camera?.lens ?? 50, ...size).fov : FOV, size);
+      const now = frames[i] === undefined || i === 0 ? doc : posedScene(scene, frames[i]!), camera = name === 'camera' ? sceneCamera(now) : null;
+      view.draw(now, geometry, camera ? throughCamera(camera) : framing(min, max, VIEWS[name === 'camera' ? '3d' : name], size[0] / size[1], 0.5), camera ? cameraFrame(camera.camera?.lens ?? 50, ...size).fov : FOV, size);
       page.drawImage(canvas, (i % 2) * (size[0] + gap), Math.floor(i / 2) * (size[1] + gap));
     });
     return out;
@@ -58,12 +60,14 @@ export async function drawScene(path: string, doc: SceneDoc, size: [number, numb
 }
 
 /** Mobius's look at a scene: its picture, and what could not be drawn as the file asks. */
-export async function lookAtScene(ask: { path: string; from: 'camera' | 'around'; look: 'lit' | 'solid' }): Promise<{ picture: string; notes: string[] } | { message: string }> {
+export async function lookAtScene(ask: { path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }): Promise<{ picture: string; notes: string[] } | { message: string }> {
   const got = await window.mobius.scene?.read(ask.path);
   if (!got || isNotesFailure(got)) return { message: got?.message || 'The scene could not be read.' };
   const doc = parseScene(got.content);
   const around = ask.from === 'around', noCamera = !around && !sceneCamera(doc);
-  const canvas = await drawScene(ask.path, doc, around ? [640, 400] : [1280, 720], around ? ['3d', 'front', 'right', 'top'] : ['camera'], ask.look);
+  // At the frames asked for, side by side, or as it is at the start.
+  const frames = ask.frames?.length ? ask.frames.slice(0, 4) : [doc.animation?.start ?? 1], several = frames.length > 1;
+  const canvas = await drawScene(ask.path, doc, around ? [640, 400] : several ? [800, 450] : [1280, 720], around ? ['3d', 'front', 'right', 'top'] : frames.map(() => 'camera' as const), ask.look, frames);
   if (!canvas) return { message: 'There is nothing in this scene to see yet: it has no shapes that are shown.' };
   const notes = doc.objects.flatMap((o) => { const why = solid(o) ? solidProblem(o) : null; return why ? [`${o.name} is drawn without its joins and cuts: ${why}`] : []; });
   if (noCamera) notes.unshift('The scene has no camera, so it is seen from a corner.');
