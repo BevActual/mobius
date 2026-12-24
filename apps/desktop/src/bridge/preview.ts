@@ -294,6 +294,8 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'providers.accountStatus': () => ({ installed: true, signedIn: true, account: 'you@example.com' }),
   'providers.catalog': () => ({ current: 'claude-sonnet-5-5', groups: [{ kind: 'subscription', id: 'claude', name: 'Claude plan', active: true, models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }], error: null }, { kind: 'local', id: 'local', name: 'On this computer', active: false, models: [{ id: 'qwen3-8b', label: 'Qwen3 8B' }], error: null }] }),
   ...PREVIEW_FORESIGHT,
+  'phone.phones': (async () => [{ id: 'a1', name: 'iPhone', added: Date.UTC(2026, 11, 20, 12) }]) as never,
+  'phone.invite': (async () => ({ computer: '5ab1'.repeat(16), relay: 'https://usw1-1.relay.n0.iroh.link/', code: 'K7PQX2MDRT4W', minutes: 10 })) as never,
   'foresight.mail': ((id: string) => { const m = MAIL.find((x) => x.id === id); return m ? { ...m, text: MAIL_TEXT[id] ?? m.preview, attachments: [] } : { ok: false, message: 'that message is not there' }; }) as never,
   'mail.accounts': () => [{ id: 'a1', name: 'Northway', email: 'you@northway.example', lastSyncMs: now, problem: null }],
   // Flags and Archive are kept for as long as the preview is open.

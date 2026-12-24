@@ -266,14 +266,15 @@ const SECTIONS: readonly SettingsSection[] = [
   {
     id: 'sync',
     label: 'Sync and backup',
-    description: "Every app's files kept the same on every computer, through a Mobius server you run.",
-    keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
+    description: "Every app's files kept the same on every computer, through a Mobius server you run, and the phones you connect.",
+    keywords: ['server', 'phone', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
       { id: 'server', label: 'Mobius server', rows: [
         row('server-sync', 'Mobius server', 'Turn on sync with a Mobius server: its address and an invite code on the first computer, a pairing code or the recovery key on the others. Status, Sync now and Pause.', 'sync', 'server', 'devices', 'computers', 'laptop', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
         row('team', 'Team', 'Sign in to your team on its Mobius server with email and password, make a team, or join one from an invitation. Admins invite people, change who is an admin and remove people.', 'team', 'account', 'sign in', 'log in', 'email', 'password', 'organization', 'company', 'invite', 'admin', 'members', 'people', 'sign out'),
         row('shared-folders', 'Shared folders', 'Share a folder with other people through your Mobius server, invite them with a link, see who is in it, or join a folder from a link someone sent you.', 'share', 'sharing', 'shared folder', 'invite', 'link', 'collaborate', 'co-edit', 'people', 'join', 'leave'),
         row('add-computer', 'Add a computer', 'Show a one-time pairing code to type on another computer so it syncs too.', 'pairing code', 'pair', 'add computer', 'another computer', 'laptop', 'link'),
+        row('phones', 'Phones', 'Connect a phone to see what waits, ask Mobius and send it photos and voice notes, or remove one.', 'phone', 'mobile', 'iphone', 'android', 'qr', 'scan', 'code', 'camera', 'connect a phone', 'home screen'),
         row('recovery-key', 'Recovery key', 'The key that opens your synced files, to type on another computer or keep safe.', 'recovery', 'key', 'another computer', 'backup'),
         row('turn-off', 'Turn off sync', 'Stop syncing on this computer and forget the key. Files stay.', 'turn off', 'stop', 'disconnect', 'remove'),
       ] },

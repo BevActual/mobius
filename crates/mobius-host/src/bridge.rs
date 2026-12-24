@@ -819,6 +819,8 @@ pub struct Bridge {
     syncs: Arc<crate::sync_pairs::Syncs>,
     /// Docs and Notes kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
     server_sync: Arc<crate::server_sync::ServerSync>,
+    /// The phones the person connected (docs/design/phone.md).
+    phone: Arc<crate::phone::PhoneLink>,
     /// Address books on CardDAV servers, each synced with its folder under `contacts/`.
     contact_accounts: Arc<crate::contact_accounts::ContactAccounts>,
     mail: Arc<crate::mail::store::Mail>,
@@ -1026,6 +1028,8 @@ impl Bridge {
         let sync_host = Arc::new(SyncHost { browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
+        let phone = crate::phone::PhoneLink::new(&data_dir, secrets.clone(), emit.clone());
+        phone.start();
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
@@ -1210,6 +1214,7 @@ impl Bridge {
             contact_accounts,
             syncs,
             server_sync,
+            phone,
             mail: Arc::new(crate::mail::store::Mail::new(&data_dir, secrets.clone())),
             memory: crate::memory::Memory::new(data_dir.join("memory.md")),
             schedules: crate::schedules::Schedules::open(data_dir.join("schedules.json")),
@@ -1914,6 +1919,7 @@ impl Bridge {
                 Ok(json!(sync.elsewhere(&device).iter().map(|e| json!({ "device": e.device, "name": e.name, "at": e.at, "tabs": e.tabs.iter().map(|(url, title)| json!({ "url": url, "title": title })).collect::<Vec<_>>() })).collect::<Vec<_>>()))
             }
             ("serverSync", _) => Ok(self.server_sync_call(method, args)),
+            ("phone", _) => self.phone.call(method, args).ok_or_else(|| BridgeError::NotAvailable(format!("phone.{method} is not available in this build yet."))),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
