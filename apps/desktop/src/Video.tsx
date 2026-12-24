@@ -347,6 +347,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   // Export: how far along (0 to 1) while the film is made, then where it was saved.
   const [exporting, setExporting] = useState<number | null>(null);
   const [exported, setExported] = useState<string | null>(null);
+  /** What the film just saved was made without, as it couldn't be read. */
+  const [without, setWithout] = useState<string[]>([]);
   const [exportError, setExportError] = useState('');
   const stopExport = useRef<AbortController | null>(null);
   const titleField = useRef<HTMLInputElement>(null);
@@ -570,10 +572,12 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     const project = video.project;
     try {
       // MP4 first; if this window's MP4 recorder fails part way, the film is made again as WebM.
-      const { film, format: made } = await recordFilm(recorderSupports, (f) => renderCut(cut, video.playable, f, (done) => setExporting(done), stop.signal));
+      const left = new Set<string>();
+      const { film, format: made } = await recordFilm(recorderSupports, (f) => { left.clear(); return renderCut(cut, video.playable, f, (done) => setExporting(done), stop.signal, (clip) => left.add(clip.startsWith('blob:') ? 'a sound of a drawing' : clipLabel(clip))); });
       const saved = await video.saveExport(exportName(project, made), await toBase64(film));
       if (!saved) throw new Error('Video is not available here.');
       if (isNotesFailure(saved)) throw new Error(saved.message);
+      setWithout([...left]);
       setExported(saved.file);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setExportError(e instanceof Error ? e.message : String(e));
@@ -1226,11 +1230,11 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
           <div className="video-sounds video-overlays" role="listbox" aria-label="Over the shots" onClick={(e) => { if (e.target === e.currentTarget) setOverlaySel(null); }}>
             {cut.overlays!.map((v) => (
               <div key={v.id} role="option" tabIndex={0} aria-selected={overlaySel === v.id} className="video-sound video-overlay-block" data-past={v.at >= total || undefined}
-                data-drawn={paintOf(v.clip) ? true : undefined} aria-label={`${clipLabel(v.clip)} at ${timecode(v.at)}`} title={`${clipLabel(v.clip)} · from ${timecode(v.at)} for ${timecode(overlayLength(v))}. Drag to move it, or an end to trim it.`}
+                data-drawn={paintOf(v.clip) ? true : undefined} data-missing={(paintOf(v.clip) && drawnOf(v) === null) || undefined} aria-label={`${clipLabel(v.clip)} at ${timecode(v.at)}${paintOf(v.clip) && drawnOf(v) === null ? ", can't be read" : ''}`} title={paintOf(v.clip) && drawnOf(v) === null ? `${clipLabel(v.clip)} can't be read from Paint, so the film is without it` : `${clipLabel(v.clip)} · from ${timecode(v.at)} for ${timecode(overlayLength(v))}. Drag to move it, or an end to trim it.`}
                 style={{ left: v.at * pxPerSec, width: Math.max(10, overlayLength(v) * pxPerSec) }}
                 onPointerDown={overlayDown(v, 'move')} onFocus={() => { setSelected(null); setSoundSel(null); setOverlaySel(v.id); setPart('cut'); }}>
                 {drawnOf(v) && <Painted className="video-overlay-thumb" paint={(g, w, h) => drawSmall(g, drawnOf(v)!, (v.in + v.out) / 2, w, h)} />}
-                <span className="video-sound-name">{clipLabel(v.clip)}</span>
+                <span className="video-sound-name">{clipLabel(v.clip)}{paintOf(v.clip) && drawnOf(v) === null && ' · missing'}</span>
                 {overlaySel === v.id && <>
                   <span className="video-trim" data-edge="in" title="Drag to trim the start" onPointerDown={overlayDown(v, 'in')} />
                   <span className="video-trim" data-edge="out" title="Drag to trim the end" onPointerDown={overlayDown(v, 'out')} />
@@ -1446,7 +1450,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       <footer className="video-status">
         {exported ? (
           <span className="video-done" role="status">
-            <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : exported.endsWith('.srt') ? `Saved the captions as ${exported}.` : `Saved the film as ${exported}.`}</span>
+            <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : exported.endsWith('.srt') ? `Saved the captions as ${exported}.` : `Saved the film as ${exported}${without.length ? `, without ${without.join(' and ')}, which can't be read` : ''}.`}</span>
             <button type="button" className="video-link" onClick={() => void video.showExports()}>Show in folder</button>
             <button type="button" className="video-link" onClick={() => setExported(null)}>Done</button>
           </span>

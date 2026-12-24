@@ -659,6 +659,22 @@ test('Paint sends an animation to Video, over the shots or as a film, and a pict
   await expect.poll(over).toEqual(['@paint/Night fox']);
 });
 
+test('a drawing that is gone from Paint is marked over the shots, and the film says it was made without it', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: '' }], overlays: [{ id: 'v1', clip: '@paint/Gone', at: 0, in: 0, out: 1, place: 'full', volume: 0 }] }));
+  await start([], {}, { 'sunset.webm': BARS });
+  const block = shell().getByRole('listbox', { name: 'Over the shots' }).getByRole('option', { name: "Gone at 0:00.0, can't be read" });
+  await expect(block).toContainText('missing');
+  await block.click();
+  await expect(shell().getByRole('region', { name: 'Drawing' }).getByRole('alert')).toContainText('the film is without it');
+  await shell().evaluate(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
+  });
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as' })).toContainText("without Gone, which can't be read", { timeout: 30_000 });
+});
+
 test('an animation with a sound is heard in the film over the shots, and sent as a film brings its sound along', async () => {
   test.setTimeout(120_000);
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 2, title: '' }] }));

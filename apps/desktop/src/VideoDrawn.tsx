@@ -96,7 +96,7 @@ const names = (parts: readonly string[]) => (parts.length < 2 ? parts[0] ?? 'Dra
 export function DrawnDetails({ overlay, pic, onChange, onOpen }: { overlay: Overlay; pic: ClipPicture | null | undefined; onChange: (patch: Partial<Pick<Overlay, 'scale' | 'x' | 'y' | 'loop' | 'shadow' | 'whole'>>, tag?: string) => void; onOpen?: () => void }) {
   const name = paintOf(overlay.clip)!;
   const thumb = usePaintThumb(name, pic);
-  if (pic === null) return <section className="video-group" aria-label="Drawing"><p className="video-note" role="alert">{`${name} can't be found in Paint, so nothing shows here. Bring it back there, or remove it below.`}</p></section>;
+  if (pic === null) return <section className="video-group" aria-label="Drawing"><p className="video-note" role="alert">{`${name} can't be read from Paint, so nothing shows here and the film is without it. Bring it back there, or remove it below.`}</p></section>;
   const scale = overlay.scale ?? 1;
   return (
     <section className="video-group video-drawn" aria-label="Drawing">

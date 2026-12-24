@@ -361,7 +361,7 @@ const once = (el: HTMLMediaElement, ok: string, signal: AbortSignal) => new Prom
  * Plays the cut through onto a canvas and records it. `source` gives each clip's playable address; `progress` hears
  * how far along the film is, from 0 to 1. Stops with an AbortError when `signal` is aborted.
  */
-export async function renderCut(cut: Cut, source: (clip: string) => Promise<string>, format: ExportFormat, progress: (done: number) => void, signal: AbortSignal): Promise<Blob> {
+export async function renderCut(cut: Cut, source: (clip: string) => Promise<string>, format: ExportFormat, progress: (done: number) => void, signal: AbortSignal, /** Told each clip that can't be read, so the film is made without it. */ left?: (clip: string) => void): Promise<Blob> {
   const total = cutLength(cut);
   if (cut.shots.length === 0 || total <= 0) throw new Error('The cut has no shots yet.');
   const canvas = document.createElement('canvas');
@@ -457,6 +457,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       const pic = name && await import('./paint-clip').then((m) => m.paintPicture(name, v.whole)).catch(() => null);
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
       if (pic) drawings.set(v.id, pic);
+      else if (name) left?.(v.clip);
     }
     for (const placed of [...(cut.sounds ?? []), ...(cut.overlays ?? []).flatMap((v) => { const pic = drawings.get(v.id); return pic ? soundsUnder(v, pic) : []; })]) {
       if (placed.at >= total) continue;
@@ -466,7 +467,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       const ready = once(el, 'loadeddata', signal);
       el.setAttribute('src', placed.clip.startsWith('blob:') ? placed.clip : await source(placed.clip));
       // A sound that cannot be read is left out; the film is still made.
-      try { await ready; } catch (e) { if (signal.aborted) throw e; continue; }
+      try { await ready; } catch (e) { if (signal.aborted) throw e; left?.(placed.clip); continue; }
       const gain = audio.createGain();
       gain.gain.value = placed.volume;
       audio.createMediaElementSource(el).connect(gain).connect(sound);
@@ -483,7 +484,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       const ready = once(el, 'loadeddata', signal);
       el.setAttribute('src', await source(placed.clip));
       // An overlay that cannot be read is left out, as a sound is.
-      try { await ready; } catch (e) { if (signal.aborted) throw e; continue; }
+      try { await ready; } catch (e) { if (signal.aborted) throw e; left?.(placed.clip); continue; }
       const gain = audio.createGain();
       gain.gain.value = placed.volume;
       audio.createMediaElementSource(el).connect(gain).connect(sound);
