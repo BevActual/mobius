@@ -35,6 +35,7 @@ pub mod recordings;
 pub mod reading;
 pub mod said_days;
 pub mod sheet_check;
+pub(crate) mod cloth;
 pub mod falls;
 pub mod grounds;
 pub mod solids;
