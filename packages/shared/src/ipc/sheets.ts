@@ -47,6 +47,9 @@ export interface DbWork {
 export interface DbColumn { /** A column that works itself out, which the table does not keep: what it does, and its SQL, or why it does not work out any more. */ works?: DbWork & { sql?: string; error?: string }; name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[]; /** A link column: the table whose rows it points at by rowid (older cores send none). */ link?: string }
 /** A row another table can link to: its rowid and the text that names it. */
 export interface DbLinkRow { rowid: number; label: string }
+/** What linking a column of names found: how many different names, how many are one row's, those no row has, and those several rows have. `by`: the column they were found in, when it is not the one that names the rows. */
+export interface DbLinked { ok: true; names: number; found: number; missing: string[]; missingCount: number; twice: string[]; by?: string; /** Once linked: what the changed cells held, and the rows added. */ was?: [number, DbCell][]; added?: number[] }
+export interface DbLinkBack { was: [number, DbCell][]; to: string | null; from?: string; added?: number[] }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
 /** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
 export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
@@ -54,6 +57,7 @@ export interface DbInfo { name: string; modified: number; tables: DbTable[]; lis
 export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
+export type DbTableRead = Extract<DbResult, { ok: true }> & { count: number; total?: number | null };
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 export interface CellChange { row: number; col: number; text: string }
 
@@ -138,6 +142,19 @@ export interface SheetsBridge {
     covers?(name: string, table: string, column: string, rowids: number[]): Promise<{ ok: true; covers: Record<string, string> } | NotesFailure>;
     /** Make a column point at another table's rows ('' = plain column again). */
     setLink?(name: string, table: string, column: string, to: string): Promise<{ ok: true } | NotesFailure>;
+    /**
+     * Makes a column point at another table's rows, its names becoming the rows they name; `add` gives a name no row has
+     * a row of its own. Without `keep` nothing changes: it only says what would be found.
+     */
+    linkNames?(name: string, table: string, column: string, to: string, add: boolean, keep: boolean): Promise<DbLinked | NotesFailure>;
+    /** Makes a link column plain again; one of words holds the rows' names once more. */
+    unlinkNames?(name: string, table: string, column: string): Promise<{ ok: true; was: [number, DbCell][]; to: string | null } | NotesFailure>;
+    /** Takes back a linkNames or an unlinkNames: what the cells held, the rows added to `from`, and the table it linked to. */
+    linkBack?(name: string, table: string, column: string, back: DbLinkBack): Promise<{ ok: true } | NotesFailure>;
+    /** The rows of a table these names name, by name: only those that one row has. */
+    rowsNamed?(name: string, table: string, names: string[]): Promise<{ ok: true; rows: Record<string, number> } | NotesFailure>;
+    /** A table for a dashboard: its first rows with what works itself out, links by name, how many rows, and `total` added up over them all. */
+    readTable?(name: string, table: string, rows: number, total: string | null): Promise<DbTableRead | NotesFailure>;
     /** Adds a column that works itself out, changes the one called `was`, or takes it away (null). Refused with why when it does not work out. */
     setWork?(name: string, table: string, was: string, work: DbWork | null): Promise<{ ok: true; name?: string } | NotesFailure>;
     /** What one would come to for the first rows: each row's name and its value. Keeps nothing. */

@@ -6,7 +6,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbColumn, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
-import { pastedCells, databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { pastedCells, databaseFile, databaseLabel, databaseOfFile, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './db-look';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ownColumns, saysOf } from './db-works';
@@ -295,7 +295,16 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
   };
   const discard = async () => {
     if (!review || !name) return;
-    const result = await window.mobius.changes.undoFile(review.conversation, databaseFile(name, list)).catch(() => null);
+    // Its links and the columns that work themselves out are kept beside it: they go back with the rows, unless those stay.
+    const last = await window.mobius.changes.lastTurn(review.conversation).catch(() => null);
+    const own = databaseFile(name, list);
+    const beside = (last && 'files' in last ? last.files : []).filter((f) => f !== own && f.startsWith('databases/') && databaseOfFile(f.slice('databases/'.length)) === name);
+    const paths = last && 'files' in last && beside.length > 0 && !last.files.includes(own) ? beside : [own, ...beside];
+    let result: Awaited<ReturnType<typeof window.mobius.changes.undoFile>> | null = null;
+    for (const path of paths) {
+      result = await window.mobius.changes.undoFile(review.conversation, path).catch(() => null);
+      if (!result?.ok) break;
+    }
     if (!result || !result.ok) problem(result && 'later' in result ? 'You changed this database after Mobius did, so it stays as it is: putting it back would lose your changes too.' : result ? result.error : 'This database could not be put back. Try once more.');
   };
   return { show: Boolean(review) && !kept, keep, discard };
@@ -328,6 +337,7 @@ function LinkCell({ link, v }: { link: GridLink; v: DbCell }) {
   if (v === null || v === '') return null;
   const id = linkId(v);
   const label = id !== null ? link.labels[String(id)] : undefined;
+  if (id === null) return <LinkChip label={editText(v)} unfound />;
   return label !== undefined ? <LinkChip label={label} /> : <LinkChip label={`#${editText(v)}`} gone />;
 }
 
@@ -574,6 +584,8 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   const save = (i: number, j: number, text: string) => works[j] ? Promise.resolve(false) : db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, typedValue(text, typeOf(columns[j]!)));
   const setNull = (i: number, j: number) => { if (!works[j] && rows[i]?.[j] !== null && rows[i]) void db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, null); };
   const removeRow = (i: number) => { if (rows[i]) void db.deleteRow(rowid(i), columns, rows[i]!); };
+  /** A cell as it is copied: a link by the name it shows. */
+  const copyText = (i: number, j: number) => { const v = rows[i]?.[j] ?? null; return links[j]?.labels[String(linkId(v))] ?? editText(v); };
   /** The grid's keys, as the ARIA grid pattern has them, while no cell is being typed into. */
   const onKey = (e: React.KeyboardEvent) => {
     if (editing || (e.target as HTMLElement).tagName === 'INPUT' || rows.length === 0) return;
@@ -592,11 +604,11 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     else if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = (e.target as HTMLElement).getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row, col }); }
     else if (e.key === 'Delete' && ctrl) { e.preventDefault(); removeRow(row); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setNull(row, col); }
-    else if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); void navigator.clipboard?.writeText(editText(rows[row]![col] ?? null)); }
+    else if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); void navigator.clipboard?.writeText(copyText(row, col)); }
     else if (ctrl && e.key.toLowerCase() === 'z' && db.undo) { e.preventDefault(); void db.undoLast(); }
   };
   /** A block of cells from Sheets or Excel, from the active cell right and down: rows here are changed, and on the last page rows past the end are added. */
-  const paste = (text: string) => {
+  const paste = async (text: string) => {
     const block = pastedCells(text);
     if (block.length === 0 || columns.length === 0) return;
     const at = { row: Math.min(active.row, Math.max(0, rows.length - 1)), col: Math.min(active.col, columns.length - 1) };
@@ -604,11 +616,17 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     // Columns that work themselves out take no values; what was copied for them is passed over.
     const places = Array.from({ length: width }, (_, k) => k).filter((k) => !works[at.col + k]);
     const cols = places.map((k) => columns[at.col + k]!);
+    // A name pasted into a link column is the row it names.
+    const named = await Promise.all(places.map(async (k) => {
+      const to = linkTo[at.col + k];
+      const got = to && db.open ? await window.mobius.databases?.rowsNamed?.(db.open, to, [...new Set(block.map((line) => line[k] ?? '').filter((v) => v.trim()))]) : null;
+      return got && !isNotesFailure(got) ? got.rows : null;
+    }));
     const cells: { rowid: number; column: string; before: DbCell; after: DbCell }[] = [];
     const extra: DbCell[][] = [];
     block.forEach((line, i) => {
       const r = rows.length === 0 ? i + rows.length : at.row + i;
-      const values = cols.map((c, n) => typedValue(line[places[n]!] ?? '', typeOf(c)));
+      const values = cols.map((c, n) => { const typed = line[places[n]!] ?? ''; return named[n]?.[typed] ?? typedValue(typed, typeOf(c)); });
       if (r < rows.length) cols.forEach((c, n) => cells.push({ rowid: rowid(r), column: c, before: rows[r]![at.col + places[n]!] ?? null, after: values[n]! }));
       else extra.push(values);
     });
@@ -629,7 +647,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     works[m.col]
       ? { label: `Change how ${columns[m.col]} works out…`, keys: 'Enter', run: () => setWorking(columns[m.col]!) }
       : { label: `Edit ${columns[m.col]}`, keys: 'Enter', run: () => setEditing({ row: m.row, col: m.col }) },
-    { label: 'Copy value', keys: 'Ctrl+C', run: () => void navigator.clipboard?.writeText(editText(rows[m.row]![m.col] ?? null)) },
+    { label: 'Copy value', keys: 'Ctrl+C', run: () => void navigator.clipboard?.writeText(copyText(m.row, m.col)) },
     { label: 'Clear', keys: 'Delete', disabled: Boolean(works[m.col]) || rows[m.row]![m.col] === null, run: () => setNull(m.row, m.col) },
     { label: 'Delete row', keys: 'Ctrl+Delete', danger: true, separated: true, run: () => removeRow(m.row) },
   ];
@@ -725,9 +743,9 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
               })();
             }} />
         )}
-        {linking && (
-          <LinkDialog column={linking} tables={otherTables} onClose={() => setLinking(null)}
-            onDone={(to) => { const c = linking; setLinking(null); void db.setLink(c, to); }} />
+        {linking && db.open && db.table && (
+          <LinkDialog database={db.open!} table={db.table!} column={linking} tables={otherTables} onClose={() => setLinking(null)}
+            onDone={(to, add) => { const c = linking; setLinking(null); void db.setLink(c, to, add); }} />
         )}
         {r?.ok && <Grid works={works} picked={working} looks={looksOf(columns, types, rows)} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
           foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} />}

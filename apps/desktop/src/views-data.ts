@@ -2,6 +2,8 @@ import type { CalendarEvent, ConversationInfo, DbCell, DbResult, MailMessage, No
 import type { AppId } from './apps';
 import { calendarColor, eventsOn, localDate } from './calendar-view';
 import { upcoming, whenLabel } from './desk-view';
+import { dateWords } from './db-look';
+import { columnDecimals, showCellIn } from './db-view';
 import { timeLabel, weekdayLabel } from './dates';
 import { relativeTime } from './relative-time';
 import { dueLabel, smartView } from './tasks-view';
@@ -18,7 +20,7 @@ export interface ViewSources {
   conversations: readonly ConversationInfo[];
   schedules: readonly ScheduleInfo[];
   /** What each database tile's statements gave, by tileQueries' key; missing while they are read. */
-  tables?: Readonly<Record<string, { rows: DbResult; count: DbResult }>>;
+  tables?: Readonly<Record<string, { rows: DbResult; count: DbResult; /** The tile's `total` column added up. */ total?: number | null }>>;
 }
 
 /** A database tile's statement: its query, or its table's rows. Null when it names neither. */
@@ -27,13 +29,15 @@ export function tileStatement(tile: Tile): string | null {
   if (tile.sql?.trim()) return tile.sql.trim().replace(/;\s*$/, '');
   return tile.table ? `SELECT * FROM "${tile.table.replace(/"/g, '""')}"` : null;
 }
-export const tileQueryKey = (tile: Tile): string => `${tile.database ?? ''}\u0000${tileStatement(tile) ?? ''}`;
+export const tileQueryKey = (tile: Tile): string => `${tile.database ?? ''}\u0000${tileStatement(tile) ?? ''}\u0000${tile.sql ? '' : tile.total ?? ''}`;
 /** The two statements a database tile runs: its first rows, and how many there are. */
 export function tileQueries(tile: Tile): { rows: string; count: string } | null {
   const s = tileStatement(tile);
   return s ? { rows: `SELECT * FROM (${s}) LIMIT ${ROWS.wide}`, count: `SELECT count(*) FROM (${s})` } : null;
 }
-const cellText = (v: DbCell | undefined): string => (v === null || v === undefined ? '' : typeof v === 'number' ? v.toLocaleString() : v);
+/** A number as money and measures read: two decimals when its column has any (as in Database), none when all are whole. */
+const numberText = (v: number, decimals: number): string => (decimals > 0 ? showCellIn(v, 2) : v.toLocaleString());
+const cellText = (v: DbCell | undefined, decimals = 0): string => (v === null || v === undefined ? '' : dateWords(v) ?? (typeof v === 'number' ? numberText(v, decimals) : v));
 
 /** Where a row of a tile leads when it is clicked. */
 export type TileTarget =
@@ -47,7 +51,7 @@ export interface TileRow { key: string; text: string; detail?: string; tone?: 'm
 export interface TileContent {
   app: AppId;
   /** The big number, with what it counts ("3 due"), or nothing for a tile that is a list only. */
-  count: { value: number; label: string } | null;
+  count: { value: number; label: string; /** The number as written, when it has decimals. */ text?: string } | null;
   rows: TileRow[];
   /** More than the rows shown. */
   more: number;
@@ -58,6 +62,8 @@ export interface TileContent {
 }
 
 const ROWS = { small: 4, wide: 6 } as const;
+/** Rows a table's tile reads: the most one shows. */
+export const TILE_ROWS = ROWS.wide;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function take<T>(list: readonly T[], tile: Tile): { shown: T[]; more: number } {
@@ -155,11 +161,16 @@ export function tileContent(tile: Tile, src: ViewSources, now: Date): TileConten
       // A row reads as its first column that is not a bare id, with the next one beside it.
       const cols = got.rows.columns;
       const first = Math.max(0, cols.findIndex((c) => !/^(id|rowid)$/i.test(c)));
+      const picked = tile.column && !tile.sql ? cols.indexOf(tile.column) : -1;
+      const beside = picked >= 0 && picked !== first ? picked : first + 1;
       const { shown } = take(got.rows.rows, tile);
+      const all = got.rows.rows;
+      const decimals = { first: columnDecimals(all, first), beside: columnDecimals(all, beside) };
+      const sum = tile.total && typeof got.total === 'number' ? Math.round(got.total * 100) / 100 : null;
       return {
         app, target, more: Math.max(0, total - shown.length),
-        count: { value: total, label: total === 1 ? 'row' : 'rows' },
-        rows: shown.map((r, i) => ({ key: `${i}`, text: cellText(r[first]) || '(empty)', ...(cols.length > first + 1 ? { detail: cellText(r[first + 1]) } : {}), target })),
+        count: sum !== null && tile.total ? { value: sum, label: tile.total, text: numberText(sum, Number.isInteger(sum) ? columnDecimals(all, cols.indexOf(tile.total)) : 2) } : { value: total, label: total === 1 ? 'row' : 'rows' },
+        rows: shown.map((r, i) => ({ key: `${i}`, text: cellText(r[first], decimals.first) || '(empty)', ...(cols.length > beside ? { detail: cellText(r[beside], decimals.beside) } : {}), target })),
         empty: 'No rows.',
       };
     }
@@ -174,8 +185,11 @@ export function tileContent(tile: Tile, src: ViewSources, now: Date): TileConten
   }
 }
 
+/** The tile's big number as written. */
+export const countText = (count: NonNullable<TileContent['count']>): string => count.text ?? count.value.toLocaleString();
+
 /** The one line a tile reads out to a screen reader: its name and what it holds. */
 export function tileSummary(title: string, content: TileContent): string {
-  if (content.count) return `${title}: ${content.count.value} ${content.count.label}`;
+  if (content.count) return `${title}: ${countText(content.count)} ${content.count.label}`;
   return content.rows.length === 0 ? `${title}: ${content.empty}` : `${title}: ${plural(content.rows.length + content.more, 'item')}`;
 }

@@ -134,6 +134,7 @@ const LABELS: Record<string, string> = {
   'web.read': 'Reading a web page',
   'db.list': 'Looking at your databases',
   'db.query': 'Reading a database',
+  'db.column': 'Making a column',
   'db.execute': 'Changing a database',
   'images.generate': 'Making a picture',
   'video.make_shot': 'Asking for a shot',

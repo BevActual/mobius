@@ -328,6 +328,12 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
   the first rows come to before you add it. An ƒ marks these columns: they sort, filter and add up like any other, but
   take no typing. Double-click a cell to change how its column works out. Renaming a column they use does not break
   them, and the values are never stored, so nothing goes out of date.
+- **Link to a table…** (a column's menu) makes each cell point at a row of another table. A column that already holds
+  names is matched to the rows they name, whatever their capitals or spaces: the dialog picks the table that fits, says
+  how many names it found and which it did not, and can add the missing ones as new rows. A name with no row stays as it
+  is, outlined in dashes. Pasting names into a linked column links them too. **Undo** or **Unlink column** brings the names back.
+- **Ask Mobius for a column**: "Show what I spent with each supplier" adds a worked-out column, or links two tables,
+  after showing you how it will work. Mobius can read worked-out columns in its answers too.
 - **Fill in a form…** (in the table's name) is a form with a field for each column.
 - **Work in SQL…** (in the table's name) runs any statement and shows what it gave. **History** brings back an earlier one, and **Copy as CSV** copies
   the result. **How … was made** under it has the statement that made the table.

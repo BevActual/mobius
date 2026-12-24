@@ -130,6 +130,7 @@ const DID: Record<string, (on: string) => string> = {
   'db.query': (on) => (on ? `Looked in ${on}` : 'Looked in a database'),
   'db.read': (on) => (on ? `Looked in ${on}` : 'Looked in a database'),
   'db.write': (on) => (on ? `Changed ${on}` : 'Changed a database'),
+  'db.column': (on) => (on ? `Made a column in ${on}` : 'Made a column in a database'),
   'db.execute': (on) => (on ? `Changed ${on}` : 'Changed a database'),
   'memory.remember': () => 'Remembered something about you',
   'memory.write': () => 'Remembered something about you',
@@ -172,7 +173,7 @@ const ASKED: Record<string, string> = {
   'mail.draft': 'draft email', 'mail.send': 'send email', 'calendar.add': 'add events', 'calendar.write': 'change your calendar',
   'calendar.update': 'change your calendar', 'files.read': 'read files', 'files.write': 'change files', 'files.edit': 'change files', 'files.move': 'move files', 'files.rename': 'rename files',
   'files.delete': 'delete files', 'fs.delete': 'delete files', 'code.run': 'run commands', 'code.push': 'push code',
-  'code.commit': 'commit code', 'db.write': 'change a database', 'db.execute': 'change a database', 'payments.pay': 'pay',
+  'code.commit': 'commit code', 'db.write': 'change a database', 'db.execute': 'change a database', 'db.column': 'change a database', 'payments.pay': 'pay',
   'memory.remember': 'remember things', 'memory.write': 'remember things', 'images.generate': 'make pictures', 'video.generate': 'make shots', 'music.generate': 'make songs', 'audio.listen': 'send recordings to your hearing model',
   'drives.read': 'look on your drives', 'drives.write': 'change files on your drive',
 };
