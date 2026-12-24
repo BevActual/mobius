@@ -997,6 +997,7 @@ export function Launcher({
   const body = (
     <>
       <div className="launcher-search">
+        {!scope && !actionsFor && <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>}
         {(scope || actionsFor) && (
           <span className="launcher-scope" aria-hidden="true">
             {scope && !actionsFor && <AppMark app={scope} kind="app" />}
@@ -1168,7 +1169,7 @@ export function Launcher({
     <>
       {/* The shade behind it: a click on it closes the launcher, as a click outside a modal dialog did. */}
       {open && <div className="launcher-backdrop" aria-hidden="true" onClick={onClose} />}
-      <dialog ref={dialog} className="launcher" aria-label="Launcher" aria-modal={open || undefined}
+      <dialog ref={dialog} className="launcher" data-typed={query.trim() !== '' || view === 'apps' || !!scope || !!actionsFor || undefined} aria-label="Launcher" aria-modal={open || undefined}
         onCancel={(event) => { event.preventDefault(); onClose(); }}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
         {body}

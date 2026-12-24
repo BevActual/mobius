@@ -16,11 +16,11 @@
 :is(.ui-button, .ui-icon-button, .ui-segment, .ui-select, .ui-chip):disabled,
 :is(.ui-switch, .ui-check-box, .ui-select)[data-disabled] { opacity: 0.4; pointer-events: none; }
 
-/* Buttons: primary ink, secondary paper with a hairline, quiet text only. */
+/* Buttons are capsules: primary ink, secondary a soft fill with no line, quiet text only. */
 .ui-button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); flex: none;
   height: var(--button-h); padding: 0 var(--sp-3); border: var(--hairline-w) solid transparent;
-  border-radius: var(--radius-control); background: transparent; color: var(--ink);
+  border-radius: var(--radius-pill); background: transparent; color: var(--ink);
   font: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); line-height: 1; white-space: nowrap; cursor: default;
 }
 .ui-button[data-kind="primary"] { background: var(--ink); color: var(--on-ink); }
@@ -29,8 +29,8 @@
 .ui-button[data-kind="primary"][data-danger] { background: var(--danger-fill); color: var(--on-danger); }
 .ui-button[data-kind="primary"][data-danger]:hover { background: color-mix(in srgb, var(--danger-fill) 88%, black); }
 .ui-button[data-kind="primary"][data-danger]:active { background: color-mix(in srgb, var(--danger-fill) 78%, black); }
-.ui-button[data-kind="secondary"] { background: var(--paper); border-color: var(--line); }
-.ui-button[data-kind="secondary"]:hover { background: color-mix(in srgb, var(--sel) 50%, var(--paper)); }
+.ui-button[data-kind="secondary"] { background: var(--fill); }
+.ui-button[data-kind="secondary"]:hover { background: var(--fill-hover); }
 .ui-button[data-kind="quiet"] { padding: 0 var(--sp-2); }
 .ui-button[data-kind="quiet"]:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); }
 .ui-button:is([data-kind="secondary"], [data-kind="quiet"]):active,
@@ -74,12 +74,11 @@
 
 /* Pop-up: a field with up and down chevrons; its menu is the shared menu with a tick on the chosen row. */
 .ui-select {
-  display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--button-h); padding: 0 var(--sp-2);
-  border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper);
+  display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--button-h); padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 0; border-radius: var(--radius-pill); background: var(--fill);
   color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; cursor: default;
 }
-.ui-select:hover { background: color-mix(in srgb, var(--sel) 50%, var(--paper)); }
-.ui-select[data-popup-open] { border-color: var(--ink); }
+.ui-select:hover, .ui-select[data-popup-open] { background: var(--fill-hover); }
 .ui-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-select-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
 .ui-select-icon svg, .ui-select-tick svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
@@ -124,14 +123,14 @@
 /* Segmented: a grey track; the chosen segment on paper with a hairline and ink text. */
 .ui-segmented {
   display: inline-flex; align-items: stretch; gap: 0; flex: none; height: var(--button-h); padding: calc(var(--sp-1) / 2);
-  border-radius: var(--radius-control); background: var(--sel);
+  border-radius: var(--radius-pill); background: var(--fill);
 }
 .ui-segmented[data-wide] { display: flex; flex: 1; }
 .ui-segmented[data-wide] .ui-segment { flex: 1; }
 .ui-segmented[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
 .ui-segment {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-width: 0; padding: 0 var(--sp-3);
-  border: 0; border-radius: var(--radius-small); background: transparent; color: var(--muted);
+  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--muted);
   font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default;
 }
 .ui-segment:hover:not([aria-checked="true"]) { color: var(--ink); }
@@ -390,7 +389,7 @@ button.ui-chip[aria-pressed="true"] { background: var(--sel); border-color: var(
 
 /* Show and Sort over the work (OverMenu), in the new look. */
 .over-views { position: sticky; top: 0; left: 0; z-index: 6; flex: none; display: flex; align-items: center; justify-content: safe center; overflow-x: auto; scrollbar-width: none; min-height: calc(var(--control-h) + 2 * var(--sp-2)); background: var(--paper); }
-.over-views .ui-segmented { border-radius: var(--radius-panel); }
+.over-views .ui-segmented { border-radius: var(--radius-pill); }
 .over-menu { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: default; }
 .over-menu:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .over-menu[data-on] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-medium); }

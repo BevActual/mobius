@@ -15,9 +15,10 @@ describe('launcher widgets', () => {
   beforeEach(() => setLocaleForTests('en-GB'));
   afterEach(() => setLocaleForTests(null));
 
-  it('shows every widget, on, in the default order, and says so quietly when there is nothing', () => {
+  it('shows every widget but model usage until it is turned on, in the default order, and says so quietly when there is nothing', () => {
     expect(all.map((c) => c.id)).toEqual(WIDGETS.map((w) => w.id));
-    const shown = launcherWidgets(all, none, now);
+    expect(all.filter((c) => !c.on).map((c) => c.id)).toEqual(['usage']);
+    const shown = launcherWidgets(all.map((c) => ({ ...c, on: true })), none, now);
     expect(shown.map((w) => [w.id, w.value, !!w.quiet])).toEqual([
       ['event', 'Nothing else today', true], ['tasks', 'All done', true], ['mail', 'Inbox clear', true], ['usage', 'No calls yet', true],
     ]);
@@ -25,8 +26,8 @@ describe('launcher widgets', () => {
 
   it('keeps the chosen order, leaves out what is off, and adds a widget not chosen yet at the end', () => {
     const kept = settleWidgets([{ id: 'mail', on: true }, { id: 'event', on: false }, { id: 'mail', on: false }]);
-    expect(kept).toEqual([{ id: 'mail', on: true }, { id: 'event', on: false }, { id: 'tasks', on: true }, { id: 'usage', on: true }]);
-    expect(launcherWidgets(kept, none, now).map((w) => w.id)).toEqual(['mail', 'tasks', 'usage']);
+    expect(kept).toEqual([{ id: 'mail', on: true }, { id: 'event', on: false }, { id: 'tasks', on: true }, { id: 'usage', on: false }]);
+    expect(launcherWidgets(kept, none, now).map((w) => w.id)).toEqual(['mail', 'tasks']);
     expect(moveWidget(kept, 'tasks', -1).map((c) => c.id)).toEqual(['mail', 'tasks', 'event', 'usage']);
     expect(moveWidget(kept, 'mail', -1)).toEqual(kept);
   });

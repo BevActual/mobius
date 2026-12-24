@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius, goToSection } from './harness';
+import { launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius, goToSection, openComposerMenu } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'The plan and questions are built in the Tauri shell');
@@ -93,7 +93,7 @@ test('with Plan first, the assistant only proposes steps, and starts them when y
     says(['Done.']),
   ]);
   // Plan is a mode, chosen in the message box; the Mode button says so.
-  await shell().getByRole('button', { name: /^Mode: / }).click();
+  await openComposerMenu(shell(), 'Mode');
   await shell().getByRole('menu', { name: 'Mode', exact: true }).getByRole('menuitemradio', { name: /^Plan/ }).click();
   const planFirst = shell().getByRole('button', { name: /^Mode: / });
   await expect(planFirst).toContainText('Plan');
@@ -122,7 +122,7 @@ test('I’ll Drive puts a proposed plan in Tasks, for you to do yourself', async
     callsTool('todo-write', { items: [{ text: 'Book the room', status: 'pending' }, { text: 'Send the invite', status: 'pending' }] }),
     says(['Here is the plan.']),
   ]);
-  await shell().getByRole('button', { name: /^Mode: / }).click();
+  await openComposerMenu(shell(), 'Mode');
   await shell().getByRole('menu', { name: 'Mode', exact: true }).getByRole('menuitemradio', { name: /^Plan/ }).click();
   await say('plan the offsite');
   const plan = log().getByRole('region', { name: 'Plan' });

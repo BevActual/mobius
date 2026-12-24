@@ -770,3 +770,16 @@ export async function standInForPrint(shell: Page): Promise<() => Promise<number
   });
   return () => shell.evaluate(() => (window as unknown as { framesPrinted: number }).framesPrinted);
 }
+
+/**
+ * Opens the message box's Mode, Model or Speak out loud menu. The row holds little: until one has been chosen, or stands
+ * at something other than its usual, it waits under +.
+ */
+export async function openComposerMenu(shell: Page, what: 'Mode' | 'Model' | 'Speak out loud'): Promise<void> {
+  const named = new RegExp(`^${what}(:|$)`);
+  const inRow = shell.getByRole('button', { name: named });
+  if (await inRow.count() > 0) { await inRow.click(); return; }
+  await shell.getByRole('button', { name: 'Add context', exact: true }).click();
+  await shell.getByRole('menu', { name: 'Add context' }).getByRole('menuitem', { name: new RegExp(`^${what}\\b`) }).click();
+  await inRow.waitFor();
+}

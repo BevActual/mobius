@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, turnEnded, showMobius } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, turnEnded, showMobius, openComposerMenu } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelOptions, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -46,12 +46,19 @@ const say = async (text: string) => {
   await composer().press('Enter');
 };
 
-test('the message box has add context, mode, permission, model and send', async () => {
+test('the message box has add context, permission and send, with mode and model under +', async () => {
   await start();
   // Each pill is named for what it is and what it shows ("Mode: Ask"), so a screen reader says the choice too.
   await expect(shell().getByRole('button', { name: 'Add context', exact: true })).toBeVisible();
-  for (const name of ['Mode', 'Permission', 'Model']) await expect(shell().getByRole('button', { name: new RegExp(`^${name}: `) })).toBeVisible();
+  await expect(shell().getByRole('button', { name: /^Permission: / })).toBeVisible();
   await expect(shell().getByRole('button', { name: 'Send', includeHidden: true })).toBeDisabled();
+  await expect(shell().getByRole('button', { name: /^(Mode|Model)(:|$)/ })).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Add context', exact: true }).click();
+  await expect(menu('Add context').getByRole('menuitem', { name: /^Mode\b/ })).toContainText('Agent');
+  // Brought out from +, a choice stands in the row from then on, with its menu open.
+  await menu('Add context').getByRole('menuitem', { name: /^Model\b/ }).click();
+  await expect(menu('Model')).toBeVisible();
+  await shell().keyboard.press('Escape');
   await expect(shell().getByRole('button', { name: 'Model' })).toContainText('chat-model');
   await composer().fill('hi');
   await expect(shell().getByRole('button', { name: 'Send' })).toBeEnabled();
@@ -70,7 +77,7 @@ test('send becomes stop while the agent works, and stop ends the request', async
 
 test('the model menu lists what the server offers and switching changes the model for the next message', async () => {
   await start([says(['one']), says(['two'])], { models: ['chat-model', 'other-model', 'big-model'] });
-  await shell().getByRole('button', { name: 'Model' }).click();
+  await openComposerMenu(shell(), 'Model');
   await expect(menu('Model').locator('.model-groups').getByRole('menuitemradio')).toHaveText([/big-model/, /chat-model/, /other-model/]);
   await expect(menu('Model').getByRole('menuitemradio', { name: /chat-model/ })).toHaveAttribute('aria-checked', 'true');
   await menu('Model').getByRole('menuitemradio', { name: /other-model/ }).click();
@@ -83,7 +90,7 @@ test('the model menu lists what the server offers and switching changes the mode
 
 test('a server that cannot list its models says so and still shows the one in use', async () => {
   await start();
-  await shell().getByRole('button', { name: 'Model' }).click();
+  await openComposerMenu(shell(), 'Model');
   await expect(menu('Model').getByRole('alert')).toContainText('could not list');
   await expect(menu('Model').getByRole('menuitemradio', { name: /chat-model/ })).toBeVisible();
   await menu('Model').getByRole('menuitem', { name: 'Add providers and models…' }).click();
@@ -93,7 +100,7 @@ test('a server that cannot list its models says so and still shows the one in us
 test('the effort is chosen from the menu, kept, and sent with the next request', async () => {
   await start([says(['ok']), says(['ok again'])]);
   // Effort is in the model's menu, marked with a check; the model's button says it once it is not the default.
-  await shell().getByRole('button', { name: 'Model' }).click();
+  await openComposerMenu(shell(), 'Model');
   await menu('Model').getByRole('menuitem', { name: /^Effort/ }).click();
   const thinking = menu('Model').getByRole('group', { name: 'Thinking' });
   await expect(thinking.getByRole('menuitemradio', { name: /Default/ })).toHaveAttribute('aria-checked', 'true');
@@ -103,7 +110,7 @@ test('the effort is chosen from the menu, kept, and sent with the next request',
   await say('think hard');
   await expect(log().locator('.msg.assistant')).toHaveText('ok');
   expect(model!.requests.at(-1)?.reasoning_effort).toBe('high');
-  await shell().getByRole('button', { name: 'Model' }).click();
+  await openComposerMenu(shell(), 'Model');
   // Chosen and sent at once, with the choice slow to save: the message still goes with what was chosen.
   await shell().evaluate(() => { const real = window.mobius.preferences.set; window.mobius.preferences.set = async (change) => { await new Promise((r) => setTimeout(r, 800)); return real(change); }; });
   await menu('Model').getByRole('menuitem', { name: /^Effort/ }).click();
@@ -251,7 +258,7 @@ test('the model menu groups every provider with a key, can be searched, and swit
   try {
     await start([says(['from the first server'])], { models: ['chat-model', 'other-model'] }, { MOBIUS_TEST_PROVIDER: `openai=${openai.url}` });
     await shell().evaluate(() => window.mobius.providers!.setKey('openai', 'sk-composer-test-1234'));
-    await shell().getByRole('button', { name: 'Model' }).click();
+    await openComposerMenu(shell(), 'Model');
     const groups = menu('Model').locator('.model-groups').getByRole('group');
     await expect(groups).toHaveCount(2);
     await expect(menu('Model').getByRole('group', { name: 'OpenAI' }).getByRole('menuitemradio')).toHaveText([/gpt-5.4-mini/, /gpt-5.5/]);
@@ -265,7 +272,7 @@ test('the model menu groups every provider with a key, can be searched, and swit
     expect(openai.requests.at(-1)?.model).toBe('gpt-5.4-mini');
     expect(openai.authorization.at(-1)).toBe('Bearer sk-composer-test-1234');
     // Now the provider is the one in use, and the old server is no longer offered on its own.
-    await shell().getByRole('button', { name: 'Model' }).click();
+    await openComposerMenu(shell(), 'Model');
     await expect(menu('Model').getByRole('group', { name: 'OpenAI' })).toContainText('In use');
     await expect(menu('Model').getByRole('group', { name: 'This server' })).toHaveCount(0);
   } finally {
@@ -287,7 +294,8 @@ test('permission and mode are changed from the message box, and the permission m
   await expect.poll(async () => (await shell().evaluate(() => window.mobius.preferences.get())).approvalMode).toBe('propose');
   // Shift+Tab in the message box goes to the next mode: Agent, Ask, Plan, Research.
   const mode = shell().getByRole('button', { name: /^Mode: / });
-  await expect(mode).toContainText('Agent');
+  // Agent is the usual one, so the row says a mode only while it is another.
+  await expect(mode).toHaveCount(0);
   await composer().press('Shift+Tab');
   await expect(mode).toContainText('Ask');
   await composer().press('Shift+Tab');
@@ -295,7 +303,7 @@ test('permission and mode are changed from the message box, and the permission m
   await composer().press('Shift+Tab');
   await expect(mode).toContainText('Research');
   await composer().press('Shift+Tab');
-  await expect(mode).toContainText('Agent');
+  await expect(mode).toHaveCount(0);
 });
 
 test('Run everything is turned on for one chat: its steps run without asking, and the pill says so', async () => {
@@ -315,7 +323,7 @@ test('Run everything is turned on for one chat: its steps run without asking, an
 
 test('in Ask mode the model is offered only what reads', async () => {
   await start([says(['Here is what it says.'])]);
-  await shell().getByRole('button', { name: /^Mode: / }).click();
+  await openComposerMenu(shell(), 'Mode');
   await shell().getByRole('menu', { name: 'Mode', exact: true }).getByRole('menuitemradio', { name: /^Ask/ }).click();
   await say('what is in my notes?');
   await expect(log().locator('.msg.assistant')).toHaveText('Here is what it says.');
@@ -326,7 +334,7 @@ test('in Ask mode the model is offered only what reads', async () => {
 
 test('effort Off tells a model on this computer not to think', async () => {
   await start([says(['quick'])]);
-  await shell().getByRole('button', { name: 'Model' }).click();
+  await openComposerMenu(shell(), 'Model');
   await menu('Model').getByRole('menuitem', { name: /^Effort/ }).click();
   await menu('Model').getByRole('group', { name: 'Thinking' }).getByRole('menuitemradio', { name: /^Off/ }).click();
   await expect(shell().getByRole('button', { name: 'Model' })).toHaveAttribute('title', /Off effort/);
@@ -345,7 +353,7 @@ test('an app adds its own mode after the shared four, sent by name with the host
   };
   await openApp('Mail');
   const mode = shell().getByRole('button', { name: /^Mode: / });
-  await mode.click();
+  await openComposerMenu(shell(), 'Mode');
   const modes = menu('Mode').getByRole('menuitemradio');
   await expect(modes).toHaveText([/^Agent/, /^Ask/, /^Plan/, /^Research/, /^Triage/]);
   await menu('Mode').getByRole('menuitemradio', { name: /^Triage/ }).click();
