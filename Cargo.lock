@@ -4482,6 +4482,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-circuit"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "mobius-claude"
 version = "0.0.0"
 dependencies = [
@@ -4537,6 +4544,7 @@ dependencies = [
  "mobius-agent",
  "mobius-audio",
  "mobius-browser",
+ "mobius-circuit",
  "mobius-claude",
  "mobius-core",
  "mobius-mcp",

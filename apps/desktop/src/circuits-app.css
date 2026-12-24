@@ -1,0 +1,135 @@
+/* Circuits (docs/design/circuits.md): the page with its parts and wires, the graph at its foot, the panels beside it. */
+.circ-view { position: relative; display: grid; height: 100%; min-height: 0; background: var(--bg); outline: none; }
+.circ-view:focus, .circ-view:focus-visible { outline: none; box-shadow: none; }
+.circ-empty { place-items: center; }
+.circ-problem { margin: var(--sp-6); color: var(--danger, #d93025); }
+.circ-stage { position: relative; min-height: 0; overflow: hidden; background: var(--page, var(--bg)); --circ-ink: var(--ink); --circ-pick: var(--app-circuits); }
+.app[data-one]:has(.circ-stage[data-one]) .ui-panels-content { padding-top: 0; }
+.app[data-one]:has(.circ-stage[data-one]) .ui-panels-content::before { display: none; }
+.circ-view svg.circ-page { fill: none; stroke: none; stroke-width: 1; }
+.circ-page { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+.circ-stage[data-busy="draw"] .circ-page { cursor: crosshair; }
+.circ-stage[data-busy="pan"] .circ-page { cursor: grabbing; }
+.circ-stage[data-busy="move"] .circ-page, .circ-stage[data-busy="bend"] .circ-page, .circ-stage[data-busy="joint"] .circ-page { cursor: move; }
+.circ-stage[data-mode="try"] .circ-wire, .circ-stage[data-mode="try"] .circ-part:not([data-kind="ground"], [data-kind="label"]) { cursor: pointer; }
+.circ-grid-dot { fill: var(--muted); stroke: none; opacity: 0.3; }
+
+/* Drawn in squares of the grid: a line is a tenth of one. */
+.circ-line, .circ-body, .circ-wire { fill: none; stroke: var(--circ-ink, var(--ink)); stroke-width: 0.11; stroke-linecap: round; stroke-linejoin: round; }
+.circ-body { fill: var(--circ-fill, var(--page, var(--bg))); }
+.circ-solid { fill: var(--circ-ink, var(--ink)); stroke: var(--circ-ink, var(--ink)); stroke-width: 0.08; stroke-linejoin: round; }
+.circ-node { fill: var(--circ-fill, var(--page, var(--bg))); stroke: var(--circ-ink, var(--ink)); stroke-width: 0.1; }
+.circ-thin { stroke-width: 0.09; }
+.circ-wire[data-chosen] { stroke: var(--circ-pick); stroke-width: 0.2; }
+.circ-drawing[data-colored] .circ-wire { stroke-width: 0.14; }
+.circ-drawing[data-colored] .circ-wire[data-chosen] { stroke-width: 0.26; }
+.circ-lead { fill: none; stroke-width: 0.14; stroke-linecap: round; pointer-events: none; }
+.circ-dot { fill: var(--circ-ink, var(--ink)); stroke: none; }
+.circ-free { fill: var(--circ-fill, var(--page, var(--bg))); stroke: var(--circ-pick); stroke-width: 0.09; }
+.circ-loose { fill: var(--circ-pick); stroke: none; }
+.circ-loose[data-chosen] { stroke: var(--circ-pick); stroke-width: 0.2; }
+.circ-part[data-chosen] { --circ-ink: color-mix(in srgb, var(--circ-pick) 75%, var(--ink)); }
+.circ-part[data-wrong], .circ-wire[data-wrong] { --circ-ink: var(--danger, #d93025); }
+.circ-part[data-ghost] { opacity: 0.55; pointer-events: none; }
+.circ-halo { fill: color-mix(in srgb, var(--circ-pick) 16%, transparent); stroke: var(--circ-pick); stroke-width: 0.07; }
+.circ-glow { fill: var(--lit); stroke: none; filter: blur(0.9px); pointer-events: none; }
+.circ-part[data-lit] .circ-solid { fill: var(--lit); }
+.circ-part[data-lit][data-kind="lamp"] .circ-body { fill: var(--lit); }
+.circ-ghost-wire { stroke: var(--circ-pick); stroke-dasharray: 0.35 0.3; pointer-events: none; }
+.circ-target { fill: none; stroke: var(--circ-pick); stroke-width: 0.1; pointer-events: none; }
+.circ-target[data-on] { fill: color-mix(in srgb, var(--circ-pick) 35%, transparent); }
+.circ-box { fill: color-mix(in srgb, var(--circ-pick) 12%, transparent); stroke: var(--circ-pick); stroke-width: 0.06; pointer-events: none; }
+.circ-part text { fill: var(--ink); stroke: none; pointer-events: none; }
+.circ-part .circ-name { font-size: 0.72px; font-weight: 600; letter-spacing: 0; }
+.circ-part .circ-value { fill: var(--muted); font-weight: 400; }
+.circ-part .circ-pin { font-size: 0.62px; font-weight: 500; letter-spacing: 0; }
+.circ-part .circ-number { fill: var(--muted); font-size: 0.5px; letter-spacing: 0; }
+.circ-part .circ-net { font-size: 0.72px; font-weight: 600; letter-spacing: 0; }
+.circ-part[data-chosen] .circ-name { fill: var(--ink); }
+
+.circ-word, .circ-first { position: absolute; left: 50%; bottom: 16px; z-index: 3; max-width: calc(100% - 32px); margin: 0; padding: 7px 14px; border-radius: 17px; background: var(--raised); box-shadow: 0 0 0 0.5px var(--hairline), 0 4px 14px -6px rgb(0 0 0 / 0.35); color: var(--ink); font-size: var(--fs-sm); text-align: center; transform: translateX(-50%); pointer-events: none; }
+.circ-first { top: 46%; bottom: auto; background: none; box-shadow: none; color: var(--muted); font-size: var(--fs-md); }
+.circ-stopped { color: var(--danger, #d93025); }
+.circ-stage:has(.circ-scope) .circ-word { bottom: calc(clamp(150px, 34%, 230px) + 26px); }
+.circ-probe { position: absolute; z-index: 2; padding: 4px 10px; border-radius: 13px; background: var(--net, var(--accent)); color: #fff; font-size: var(--fs-md); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; transform: translate(-50%, calc(-100% - 9px)); pointer-events: none; }
+.circ-note { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 4; }
+
+.circ-scope { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; flex-direction: column; height: clamp(150px, 34%, 230px); border-radius: var(--radius-panel, 12px); background: var(--raised); box-shadow: 0 0 0 0.5px var(--hairline), 0 6px 20px -10px rgb(0 0 0 / 0.4); overflow: hidden; }
+.circ-scope header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 9px 14px 3px; font-size: var(--fs-sm); }
+.circ-scope canvas { flex: 1; min-height: 0; width: 100%; border: 0 solid var(--hairline); color: var(--muted); font-family: inherit; touch-action: none; }
+.circ-trace { display: inline-flex; align-items: center; gap: 2px; color: var(--ink); font-weight: var(--fw-medium); }
+.circ-trace::before { content: ''; width: 12px; height: 3px; margin-right: 5px; border-radius: 2px; background: var(--net); }
+.circ-trace button { width: 24px; height: 24px; margin: -4px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font: inherit; }
+.circ-trace button:hover { background: var(--soft); color: var(--ink); }
+.circ-scale { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.circ-list { display: grid; align-content: start; gap: 14px; min-height: 0; overflow-y: auto; padding: 2px 6px 12px; font-size: var(--fs-md); }
+.circ-list h3, .circ-inspector h3 { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.circ-list h3 { padding: 0 8px 4px; }
+.circ-list ul, .circ-inspector ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.circ-list p { margin: 0; padding: 4px 8px; font-size: var(--fs-sm); line-height: 1.45; }
+.circ-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; text-align: left; }
+.circ-row:hover:not(:disabled) { background: var(--side-hover, var(--soft)); }
+.circ-row[data-selected] { background: color-mix(in srgb, var(--app-circuits) 20%, transparent); font-weight: var(--fw-semibold); }
+.circ-row > svg { flex: none; width: 18px; height: 18px; }
+.circ-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.circ-row-value { flex: none; max-width: 55%; overflow: hidden; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-regular, 400); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.circ-checks svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.circ-checks .circ-fine { display: flex; align-items: center; gap: 8px; color: color-mix(in srgb, var(--app-circuits) 80%, var(--ink)); font-size: var(--fs-md); }
+.circ-found { align-items: start; padding-top: 6px; padding-bottom: 6px; line-height: 1.4; }
+.circ-found svg { margin-top: 1px; color: var(--muted); }
+.circ-found[data-stops] svg { color: var(--danger, #d93025); }
+
+.circ-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; }
+.circ-icon :is(.circ-line, .circ-body, .circ-node) { fill: none; stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.circ-icon .circ-solid { fill: currentColor; stroke: currentColor; }
+
+.circ-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; font-size: var(--fs-sm); }
+.circ-inspector header { display: grid; gap: 2px; }
+.circ-inspector header strong { font-size: var(--fs-lg, 16px); font-weight: var(--fw-semibold); }
+.circ-inspector p { margin: 0; line-height: 1.5; }
+.circ-group { display: grid; gap: 6px; }
+.circ-group p { color: var(--muted); }
+.circ-group .circ-row { margin: 0 -8px; width: calc(100% + 16px); }
+.circ-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.circ-facts { display: grid; margin: 0; }
+.circ-fact { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 0.5px solid var(--hairline); }
+.circ-fact dt { font-weight: var(--fw-medium); }
+.circ-fact dd { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.circ-swatch { flex: none; width: 18px; height: 4px; border-radius: 2px; }
+.circ-net-row[aria-pressed="true"] .circ-row-name { font-weight: var(--fw-semibold); }
+
+/* The board: green in light and dark, as it comes from the maker. In millimeters. */
+.circ-stage[data-mode="board"] > .circ-page:not(.circ-board) { display: none; }
+.circ-board[data-busy="move"] { cursor: move; }
+.circ-board[data-busy="pan"] { cursor: grabbing; }
+.circ-base { fill: #14513a; filter: drop-shadow(0 0.4px 0.8px rgb(0 0 0 / 0.35)); }
+.circ-pour { fill: none; stroke: #1f6e4f; stroke-linecap: round; }
+.circ-track { fill: none; stroke: #4fae82; stroke-linecap: round; stroke-linejoin: round; }
+.circ-track[data-back] { stroke: #2f7d5c; }
+.circ-board:has(.circ-pour) .circ-track { stroke: #20654a; }
+.circ-board:has(.circ-pour) .circ-track[data-back] { stroke: #6cc79c; }
+.circ-track[data-loose] { opacity: 0.25; }
+.circ-gold { fill: #e6c068; stroke: none; }
+.circ-hole { fill: #14171a; stroke: none; }
+.circ-screw { fill: var(--page, var(--bg)); stroke: none; }
+.circ-print { fill: none; stroke: #f4f6f4; stroke-width: 0.15; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.circ-placed { cursor: move; }
+.circ-marking { fill: #b9bdc4; stroke: none; font-weight: 500; letter-spacing: 0; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.circ-round { fill: none; stroke: #fff; stroke-width: 0.18; pointer-events: none; }
+.circ-round[data-wrong] { stroke: #ff6a5c; }
+.circ-string { fill: none; stroke: #ffe08a; stroke-width: 0.14; stroke-dasharray: 0.5 0.35; pointer-events: none; }
+.circ-string[data-wrong] { stroke: #ff8a7c; stroke-width: 0.2; }
+.circ-size { position: absolute; margin: 0; color: var(--muted); font-size: var(--fs-sm); transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.circ-ready li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.circ-ready svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--danger, #d93025); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.circ-ready li[data-ok] svg { stroke: color-mix(in srgb, var(--app-circuits) 80%, var(--ink)); }
+.circ-sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* On white wherever it is shown, as the other starts are. */
+.circ-picture { width: 100%; height: 100%; min-height: 0; --ink: #1d1d1f; --muted: #6b6b70; --circ-fill: #fff; }
+.circ-picture :is(.circ-line, .circ-body, .circ-wire) { stroke-width: 0.16; }
+.wall-cover.circ-cover { display: grid; box-sizing: border-box; padding: 10px; background: #fff; }
+.circ-words { display: grid; gap: 6px; }
+.circ-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+.circ-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }

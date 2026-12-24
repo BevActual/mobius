@@ -101,7 +101,7 @@ export function useSpaces(w: WithHandedWork) {
   const pagesMoved = useRef<Partial<Record<string, PageMoved[]>>>({});
   const [movedCount, setMovedCount] = useState(0);
   useEffect(() => {
-    const app: Record<string, string> = { notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
+    const app: Record<string, string> = { notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
     const heard = (e: Event) => {
       const { kind, from, to } = (e as CustomEvent<PagesMoved>).detail;
       const id = app[kind];

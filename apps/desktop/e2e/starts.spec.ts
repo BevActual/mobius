@@ -150,6 +150,14 @@ test('an app whose work was put there some other way opens on the newest, not on
   await shot('named-tabs');
 });
 
+test('Circuits with nothing in it starts a light with a button', async () => {
+  await start('Circuits');
+  await expect(starts().getByRole('button')).toHaveText([/Blinker$/, /Light with a button$/, /Night light$/, /Amplifier$/]);
+  await starts().getByRole('button', { name: 'Light with a button' }).click();
+  await expect.poll(() => fs.existsSync(workspace('circuits')) && fs.readdirSync(workspace('circuits'), { recursive: true }).join()).toContain('Light with a button.json');
+  await expect(starts()).toBeHidden();
+});
+
 test('Rooms with nothing in it starts a furnished flat', async () => {
   await start('Rooms');
   await expect(starts().getByRole('button')).toHaveText([/House above the bay$/, /Studio apartment$/, /One-bedroom apartment$/, /Garden office$/]);

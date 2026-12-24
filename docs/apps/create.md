@@ -1227,6 +1227,41 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
   materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).
 
+## Circuits
+
+Circuits drawn from parts and wires, checked while you draw, tried out before anything is soldered, and laid out on a
+board you can have made.
+
+- **Start** from a blinker, a light with a button, a night light or an amplifier, or with an empty page.
+- **Parts:** **Add** has every kind: resistors, capacitors, lights, switches and sensors, transistors, a 555 timer, an op
+  amp, a regulator and logic gates; for anything else a chip or a connector with pins you name. Click where it goes. **R** turns it, **M**
+  mirrors it, Shift+click puts down more of the same.
+- **Wires:** drag from a pin to a pin, or press **W** and click. End on another wire and the two are joined, with a dot. Wires find their own way round
+  the parts; drag a piece of one to move it. Put a part down on a wire and it goes into the wire.
+- **Values** as you would write them: `4k7`, `10u`, `2.2 nF`. Up and Down go through the values parts are sold in.
+- **Checks**, under the parts at the left, says what is not right yet: a pin on nothing, no ground, a supply shorted.
+  Press one to see where.
+- **Try it** (**2**) runs the circuit. Lights glow, and a press on a wire shows its voltage and puts it on the graph. Press buttons and
+  switches on the page, make it darker for a light sensor, slide a resistor's value, and see what changes. Fast
+  circuits are slowed down so you can follow them; the bar's **Speed** changes that. **Space** pauses.
+- **Board** (**3**) puts the parts on a circuit board at their real sizes and lays the copper between them. Drag a part
+  and its copper follows; **R** turns it, **B** shows the other side. At the right are the board's size, screw holes,
+  words to print on it, and whether parts lie flat or have legs to solder by hand.
+- **Save for a board maker**, in Board, once everything there is ticked: one zip with the files board makers ask for
+  (Gerber and drill files, a parts list, where each part goes). Parts with one name can have their legs in another
+  order, so check their data sheets before you order.
+- **Share:** a picture (PNG or SVG), or a parts list in Sheets.
+- **Circuits with Mobius…** (under the circuit's name): say what it should do or ask how it works. Mobius draws it, checks
+  it and runs it before it says it is done; you keep or discard what it changed.
+- **Keys:** 1, 2 and 3 switch between Circuit, Try it and Board, F fits it in the window, Shift+drag chooses several, Ctrl+D makes
+  them again, the arrows move them.
+
+What it shows is worked out from simple models of usual parts. A built circuit differs a little, and Circuits is not for mains voltage.
+
+**Kept in:** `workspace/circuits/`, each circuit a JSON file (see the agent guide,
+[docs/agent/circuits.md](../agent/circuits.md)). How it works and what comes next is in
+[docs/design/circuits.md](../design/circuits.md).
+
 ## Rooms
 
 Homes drawn as a plan: walls, doors and windows, and the rooms they close round, with their areas; the same home in

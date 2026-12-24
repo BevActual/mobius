@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
 
 /** The seven groups apps are listed in, in this order, and Mobius itself: what everyone uses first, then by the kind of work. Which apps suit a line of work, from any group, is in fields.ts. */
 export type AppGroup = 'Assistant' | 'Communication' | 'Essentials' | 'Business' | 'Engineering and architecture' | 'Software and data' | 'Design and art' | 'Film and music';
@@ -32,6 +32,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'board', name: 'Whiteboard', available: true, group: 'Business', also: 'Board Boards Stickies Sticky notes Diagram Mind map' },
   { id: 'money', name: 'Money', available: true, group: 'Business', also: 'Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts' },
   { id: 'cad', name: 'CAD', available: true, group: 'Engineering and architecture', also: 'Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh' },
+  { id: 'circuits', name: 'Circuits', available: true, group: 'Engineering and architecture', also: 'Electronics Schematic Circuit diagram Simulator Resistor LED Arduino KiCad Fritzing Tinkercad SPICE LTspice Falstad EveryCircuit Multisim Eagle' },
   { id: 'rooms', name: 'Rooms', available: true, group: 'Engineering and architecture', also: 'Home House Flat Apartment Floor plan Plan Interior Rooms Walls Doors Windows Architecture SketchUp Planner 5D Sweet Home 3D' },
   { id: 'code', name: 'Code', available: true, group: 'Software and data' },
   { id: 'notebook', name: 'Notebook', available: true, group: 'Software and data', modeOf: 'code', also: 'Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab' },
@@ -109,7 +110,7 @@ export function noteOpened(opened: AppId): void {
 /** What the ask box in the title row offers to talk about, for the app that is open. */
 const ASK_ABOUT: Partial<Record<AppId, string>> = {
   browser: 'this page', notes: 'this note', tasks: 'your tasks', mail: 'your mail', calendar: 'your calendar', docs: 'this document',
-  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', type: 'this typeface', contacts: 'your contacts', media: 'your library',
+  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', circuits: 'this circuit', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', type: 'this typeface', contacts: 'your contacts', media: 'your library',
   database: 'this database', design: 'this design', photo: 'this picture', video: 'this video', studio: 'this song', terminal: 'this terminal',
   files: 'your files', wiki: 'what Mobius knows', views: 'this view',
 };

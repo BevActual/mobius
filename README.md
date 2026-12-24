@@ -190,6 +190,7 @@ These have no picture here yet.
 | [**Motion**](docs/apps/create.md#motion) | Titles and short animations on a keyframe timeline |
 | [**CAD**](docs/apps/create.md#cad) | 3D parts for printing and making |
 | [**3D**](docs/apps/create.md#3d) | 3D scenes with materials, lights and cameras |
+| [**Circuits**](docs/apps/create.md#circuits) | Circuits drawn, checked and tried out |
 | [**Rooms**](docs/apps/create.md#rooms) | A home drawn as a plan and seen in 3D |
 | [**Type**](docs/apps/create.md#type) | Draw a typeface and export a font that installs |
 

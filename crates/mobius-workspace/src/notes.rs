@@ -465,6 +465,11 @@ pub fn notebook_starter(title: &str) -> String {
     )
 }
 
+/// What a new circuit holds: nothing yet. See `docs/agent/circuits.md` for the format.
+pub fn circuit_starter(_title: &str) -> String {
+    "{\n  \"version\": 1,\n  \"parts\": [],\n  \"joints\": [],\n  \"wires\": []\n}\n".to_owned()
+}
+
 /// What a new home holds (as `starterHome` in apps/desktop/src/rooms-format.ts): one room of 6 by 4 metres with a door
 /// and a window. See `docs/agent/rooms.md` for the format.
 pub fn rooms_starter(_title: &str) -> String {
