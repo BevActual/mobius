@@ -162,6 +162,6 @@ export function useShots(project: string | null, onArrived: (take: ShotTake, pla
   }, [api, project, load]);
   /** What a clip in the film was made from, when Mobius made it. */
   const madeFrom = useCallback((clip: string) => takes.find((t) => t.clip === clip), [takes]);
-  return { form, setForm, takes: takes.filter((t) => !t.kept), madeFrom, models, model, chosen, choose, asking, problem, setProblem, make, keep, forget };
+  return { form, setForm, takes: takes.filter((t) => !t.kept), madeFrom, loadModels, models, model, chosen, choose, asking, problem, setProblem, make, keep, forget };
 }
 export type ShotsState = ReturnType<typeof useShots>;

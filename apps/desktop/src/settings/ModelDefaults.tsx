@@ -3,6 +3,8 @@ import type { DeviceSoundStatus, ImageModelChoice, VideoModelChoice, ModelCatalo
 import { asCatalog } from '../composer/model-catalog';
 import { Row } from './primitives';
 import { megabytes } from './voice-status';
+import { HereInSettings } from '../OnThisComputer';
+import { HERE } from '../photo-make';
 import { Button, Select, TextField } from '../ui';
 
 /** The value a pop-up keeps for one model: where it comes from, and its name. */
@@ -155,7 +157,7 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
     setUsed(got?.chosen ?? '');
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
-  const description = 'Makes pictures for Photo, Design and Slides when you ask. Each picture may cost money on that service.'
+  const description = `Makes pictures for Photo, Design and Slides when you ask. ${chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.' : 'Each picture may cost money on that service.'}`
     // With no gateway that makes pictures, what to add says so under the row's help, where every row's help is.
     + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter or xAI in AI services first.' : '');
   if (choices === null) return <Row path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
@@ -174,6 +176,7 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
     <Row path={path} title="Pictures" description={description} highlight={highlight}>
       <Select label="Image model" hideLabel value={value} onChange={(v) => void choose(v)}
         choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g })))]} />
+      <HereInSettings which="pictures" onReady={() => void load()} onRemoved={() => void load()} />
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </Row>
   );
@@ -269,7 +272,7 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
   // Asked again when it changes elsewhere too (Make a shot in Video chooses here as well).
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
   const none = got?.choices.length === 0;
-  const description = `Makes shots for Video when you ask. Each second costs money on that service.${none ? ' Add a key for OpenRouter, Google Gemini or xAI in AI services first.' : ''}`;
+  const description = `Makes shots for Video when you ask. ${got?.chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.' : 'Each second costs money on that service.'}${none ? ' Add a key for OpenRouter, Google Gemini or xAI in AI services first.' : ''}`;
   const choose = async (key: string) => {
     const at = key.indexOf('|');
     const result = await window.mobius.providers?.useVideo?.(key.slice(0, at), key.slice(at + 1));
@@ -281,6 +284,7 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
       {got === null ? <span className="srow-text" role="status">Loading models…</span> : none ? <span className="srow-text">None yet</span> : (
         <Select label="Video model" hideLabel value={got.chosen} onChange={(v) => void choose(v)} choices={got.choices.map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: c.gatewayName }))} />
       )}
+      <HereInSettings which="clips" onReady={() => void load()} onRemoved={() => void load()} />
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </Row>
   );

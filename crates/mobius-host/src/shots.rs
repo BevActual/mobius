@@ -73,6 +73,9 @@ pub const MODELS: &[ShotModel] = &[
     model("xai", "grok-imagine-video-1.5", "Grok Imagine 1.5", LONG, ALL, 0.14, 0.14, true),
 ];
 
+/// The one that runs on this computer, for nothing and without sound (on_card.rs). Offered once it is set up.
+pub const HERE: ShotModel = model(crate::on_card::HERE, crate::on_card::SHOT_MODEL, "FastWan 2.2", &[3, 5], ALL, 0.0, 0.0, false);
+
 /// A model that makes a new look over a film it is given, and what it takes.
 pub struct Follower {
     pub gateway: &'static str,
@@ -152,13 +155,13 @@ impl Film {
 }
 
 pub fn find(gateway: &str, id: &str) -> Option<&'static ShotModel> {
-    MODELS.iter().find(|m| m.gateway == gateway && m.id == id)
+    MODELS.iter().chain([&HERE]).find(|m| m.gateway == gateway && m.id == id)
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({
         "name": TOOL,
-        "description": "Make a new shot for a Video project from a description, with the video model chosen in Settings, AI model, Video. It costs money on the person's account, by the second. It takes a minute or more: this answers as soon as the shot is being made, and the finished clip arrives in the project's footage (see video.clips), where a cut can use it.",
+        "description": "Make a new shot for a Video project from a description, with the video model chosen in Settings, AI model, Video. It costs money on the person's account, by the second, unless the model chosen runs on this computer (free, 3 or 5 seconds, no sound). It takes a minute or more: this answers as soon as the shot is being made, and the finished clip arrives in the project's footage (see video.clips), where a cut can use it.",
         "capability": "video.generate",
         "input_schema": { "type": "object", "properties": {
             "project": { "type": "string", "description": "The Video project." },
@@ -259,6 +262,9 @@ fn submit(to: &Service, ask: &Ask) -> Result<String, String> {
     let words = if ask.words.trim().is_empty() { "The picture comes to life with small, natural movement." } else { ask.words.trim() };
     if to.gateway == "gemini" {
         return submit_gemini(to, ask, words);
+    }
+    if to.gateway == crate::on_card::HERE {
+        return crate::on_card::shot(&to.address, words, ask.seconds, &ask.shape, ask.first.as_deref());
     }
     let mut body = json!({ "model": to.model, "prompt": words, "duration": ask.seconds, "resolution": "720p", "aspect_ratio": ask.shape, "generate_audio": ask.sound });
     let path = if to.gateway == "xai" {
@@ -366,6 +372,13 @@ pub(crate) fn get(to: &Service, url: &str, whole: Duration) -> Result<ureq::http
 
 /// `Err` is a moment's trouble (no network, a busy service): worth asking again.
 fn look(to: &Service, job: &str) -> Result<Now, String> {
+    if to.gateway == crate::on_card::HERE {
+        return crate::on_card::look(&to.address, job).map(|now| match now {
+            crate::on_card::Now::Making => Now::Making,
+            crate::on_card::Now::Made(data) => Now::Made { film: format!("data:video/webm;base64,{data}"), cost: Some(0.0) },
+            crate::on_card::Now::Failed(why) => Now::Failed(why),
+        });
+    }
     let (status, body) = get(to, &at(to, &format!("/{}/{job}", if to.gateway == "gemini" { "interactions" } else { "videos" })), Duration::from_secs(if to.gateway == "gemini" { 600 } else { 60 })).and_then(|r| answer(to, r))?;
     if status == 429 || status >= 500 {
         return Err(problem(to, status, &body));
@@ -397,7 +410,7 @@ fn gemini_film(body: &Value) -> String {
 
 /// Fetches the film. It may be passed on to where it is stored: over https, or at the service's own address.
 fn fetch(to: &Service, film: &str) -> Result<Vec<u8>, String> {
-    if let Some(data) = film.strip_prefix("data:video/mp4;base64,") {
+    if let Some(data) = film.strip_prefix("data:video/mp4;base64,").or_else(|| film.strip_prefix("data:video/webm;base64,")) {
         return mobius_workspace::photos::base64_decode(data).map_err(|_| "The shot could not be read.".to_owned());
     }
     let own = at(to, "/");
@@ -543,10 +556,24 @@ fn wait(to: &Service, job: &str, every: Duration) -> Result<(Vec<u8>, Option<f64
                 Ok(bytes) => return Ok((bytes, cost)),
                 Err(why) => trouble = why,
             },
+            // On this computer nothing carries on once its program has stopped.
+            Err(why) if to.gateway == crate::on_card::HERE && !trouble.is_empty() => return Err(why),
             Err(why) => trouble = why,
         }
     }
     Err(if trouble.is_empty() { format!("{} was still not done after 45 minutes.", name(to)) } else { trouble })
+}
+
+/// A take that was being made on this computer when Mobius closed: nothing is making it any more. Says whether it was one.
+pub fn lost(video: &Video, project: &str, take: &Value) -> bool {
+    let (Some(id), Ok(folder)) = (take["id"].as_str(), video.project(project)) else { return false };
+    if take["service"] != crate::on_card::HERE || take["state"] != "making" || held(&FOLLOWED).contains(&(folder, id.to_owned())) {
+        return false;
+    }
+    let started = take["at"].as_u64().unwrap_or(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    // One asked for a moment ago is about to be followed.
+    now.saturating_sub(started) > 5_000 && set(video, project, id, &json!({ "state": "failed", "message": "Mobius was closed while this computer was making it. Make it again." })).is_ok()
 }
 
 /// The person has kept a take in the film: what it was made from stays known, and it is no longer one to choose from.

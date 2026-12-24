@@ -1,5 +1,5 @@
 import { call, on, refused } from './calls';
-import type { ModelsBridge, ModelsEvent } from '@mobius/shared';
+import type { DeviceSoundStatus, ModelsBridge, ModelsEvent } from '@mobius/shared';
 
 export function modelsCalls(): ModelsBridge {
   return {
@@ -40,6 +40,11 @@ export function modelsCalls(): ModelsBridge {
       videoModels: () => call('providers', 'videoModels', [], () => ({ choices: [], chosen: '' })),
       useVideo: (id, model) => call('providers', 'useVideo', [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       useImages: (id, model) => call('providers', 'useImages', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      deviceStatus: (which) => call('providers', 'deviceStatus', [which], () => ({ ok: false as const, message: 'This needs the Mobius desktop app.' })),
+      deviceSetup: (which) => call('providers', 'deviceSetup', [which], () => ({ ok: false as const, message: 'This needs the Mobius desktop app.' })),
+      deviceCancel: (which) => call('providers', 'deviceCancel', [which], () => ({ ok: false as const, message: 'This needs the Mobius desktop app.' })),
+      deviceRemove: (which) => call('providers', 'deviceRemove', [which], () => ({ ok: false as const, message: 'This needs the Mobius desktop app.' })),
+      onDevice: (which, listener) => on<DeviceSoundStatus>(which === 'pictures' ? 'mobius:picture-device' : 'mobius:clip-device', listener),
       hearingModels: () => call('providers', 'hearingModels', [], () => ({ choices: [], chosen: '' })),
       useHearing: (id, model, url) => call('providers', 'useHearing', [id, ...(model === undefined ? [] : [model]), ...(url === undefined ? [] : [url])], () => ({ ok: false as const, error: 'Providers are not available.' })),
       tryHearing: () => call('providers', 'tryHearing', [], () => ({ ok: false as const, error: 'Providers are not available.' })),

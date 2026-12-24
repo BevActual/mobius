@@ -178,8 +178,22 @@ impl Bridge {
         })
     }
 
+    /// What makes pictures (or shots) on this computer, started: its address. The other rests meanwhile when it is not at
+    /// work, so one model has the graphics card.
+    fn on_card(&self, shots: bool, model: &str) -> Result<crate::images::Service, String> {
+        let (device, other) = if shots { (&self.device_clips, &self.device_pictures) } else { (&self.device_pictures, &self.device_clips) };
+        if device.makes() {
+            other.rest();
+        }
+        let address = device.url().ok_or(if shots { "Making shots on this computer is not set up. Set it up in Video, under Make a shot." } else { "Making pictures on this computer is not set up. Set it up in Photo, under Make pictures." })??;
+        Ok(crate::images::Service { gateway: crate::on_card::HERE.to_owned(), address, key: None, model: model.to_owned() })
+    }
+
     /// Where shots are made: `gateway`'s address and key, for `model`.
     pub(super) fn shot_service(&self, gateway: &str, model: &str) -> Result<crate::images::Service, String> {
+        if gateway == crate::on_card::HERE {
+            return self.on_card(true, model);
+        }
         let provider = crate::providers::find(gateway).ok_or("The video model's gateway is not known.")?;
         let key = self.providers.key(gateway);
         if provider.needs_key && key.is_none() {
@@ -252,6 +266,13 @@ impl Bridge {
 
     fn follow_again(&self, takes: &[Value], home: impl Fn() -> Result<ShotHome, String>) {
         for take in takes.iter().filter(|t| t["state"] == "making") {
+            // What this computer was making stopped with Mobius: there is nothing to ask after.
+            if take["service"] == crate::on_card::HERE {
+                if let Ok(home) = home() {
+                    crate::shots::lost(&home.films, &home.project, take);
+                }
+                continue;
+            }
             if let (Ok(home), Ok(to)) = (home(), self.shot_service(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or(""))) {
                 self.follow_shot(home, take.clone(), to, "person");
             }
@@ -261,7 +282,10 @@ impl Bridge {
     fn follow_shot(&self, home: ShotHome, take: Value, to: crate::images::Service, by: &'static str) {
         let every = std::time::Duration::from_millis(if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) { 100 } else { 10_000 });
         let emit = self.emit.clone();
+        let every = if to.gateway == crate::on_card::HERE { every.min(std::time::Duration::from_secs(2)) } else { every };
+        let held = (to.gateway == crate::on_card::HERE).then(|| self.device_clips.hold());
         std::thread::spawn(move || {
+            let _held = held;
             crate::shots::follow(&home.films, &home.project, &take, &to, every, &|| {
                 if let Some(path) = &home.scene {
                     emit("mobius:scene-shots", json!({ "path": path }));
@@ -322,6 +346,9 @@ impl Bridge {
     pub(super) fn image_model(&self) -> Result<crate::images::Service, String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
         let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
+        if id == crate::on_card::HERE {
+            return self.on_card(false, model);
+        }
         let provider = crate::providers::find(id).ok_or("The image model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {
@@ -335,6 +362,7 @@ impl Bridge {
     /// it. Answers with where it is and what it cost.
     pub(super) fn make_picture(&self, prompt: &str, name: Option<&str>, shape: &str, album: &str, references: &[String], by: &str) -> Result<(String, Option<f64>), String> {
         let to = self.image_model()?;
+        let _held = (to.gateway == crate::on_card::HERE).then(|| self.device_pictures.hold());
         let picture = crate::images::generate(&to, prompt, shape, references)?;
         let album = mobius_workspace::notes::file_name_for(album);
         {
@@ -364,7 +392,7 @@ impl Bridge {
             references.push(read["dataUrl"].as_str().unwrap_or("").to_owned());
         }
         let (path, cost) = self.make_picture(prompt, text("name"), text("shape").unwrap_or("square"), text("album").unwrap_or("Made by Mobius"), &references, "assistant")?;
-        let cost = cost.map(|c| format!(" It cost ${c:.3}.")).unwrap_or_default();
+        let cost = cost.map(|c| if c > 0.0 { format!(" It cost ${c:.3}.") } else { " It was made on this computer, for nothing.".into() }).unwrap_or_default();
         Ok(format!("Made the picture and kept it in Photo as photos/{path}.{cost}"))
     }
 
@@ -641,10 +669,11 @@ impl Bridge {
             }
             // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
             "imageModels" => {
-                let choices: Vec<Value> = crate::images::MODELS
-                    .iter()
-                    .filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| (m, g)))
-                    .map(|(m, g)| json!({ "gateway": m.gateway, "gatewayName": g.name, "model": m.id, "label": m.label, "about": m.about, "references": m.references }))
+                let here = self.device_pictures.makes().then_some((&crate::images::HERE, crate::on_card::HERE_NAME));
+                let choices: Vec<Value> = here
+                    .into_iter()
+                    .chain(crate::images::MODELS.iter().filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| (m, g.name))))
+                    .map(|(m, name)| json!({ "gateway": m.gateway, "gatewayName": name, "model": m.id, "label": m.label, "about": m.about, "references": m.references }))
                     .collect();
                 // One chosen before its service closed it reads as the model that is used in its place.
                 let chosen = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
@@ -653,10 +682,11 @@ impl Bridge {
             }
             // Settings, AI model, Video, and Make a shot: the models that make shots on gateways with a key.
             "videoModels" => {
-                let choices: Vec<Value> = crate::shots::MODELS
-                    .iter()
-                    .filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| (m, g)))
-                    .map(|(m, g)| json!({ "gateway": m.gateway, "gatewayName": g.name, "model": m.id, "label": m.label, "seconds": m.seconds, "shapes": m.shapes, "silent": m.silent, "sound": m.sound, "ends": m.ends }))
+                let here = self.device_clips.makes().then_some((&crate::shots::HERE, crate::on_card::HERE_NAME));
+                let choices: Vec<Value> = here
+                    .into_iter()
+                    .chain(crate::shots::MODELS.iter().filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| (m, g.name))))
+                    .map(|(m, name)| json!({ "gateway": m.gateway, "gatewayName": name, "model": m.id, "label": m.label, "seconds": m.seconds, "shapes": m.shapes, "silent": m.silent, "sound": m.sound, "ends": m.ends }))
                     .collect();
                 let chosen = lock(&self.preferences).get()["videoModel"].as_str().unwrap_or("").to_owned();
                 let key = |c: &Value| format!("{}|{}", c["gateway"].as_str().unwrap_or(""), c["model"].as_str().unwrap_or(""));
@@ -669,9 +699,15 @@ impl Bridge {
             }
             "useVideo" => {
                 let (Some(id), Some(model)) = (text(0), text(1).map(str::trim)) else { return failed("Choose a model.") };
-                let Some(provider) = crate::providers::find(id).filter(|_| crate::shots::find(id, model).is_some()) else { return failed("That model does not make shots here.") };
-                if provider.needs_key && p.key(id).is_none() {
-                    return failed(format!("Add a key for {} first.", provider.name));
+                if id == crate::on_card::HERE {
+                    if !self.device_clips.makes() {
+                        return failed("Set it up on this computer first.");
+                    }
+                } else {
+                    let Some(provider) = crate::providers::find(id).filter(|_| crate::shots::find(id, model).is_some()) else { return failed("That model does not make shots here.") };
+                    if provider.needs_key && p.key(id).is_none() {
+                        return failed(format!("Add a key for {} first.", provider.name));
+                    }
                 }
                 if !lock(&self.preferences).set(&json!({ "videoModel": format!("{id}|{model}") })) {
                     return failed("That model cannot be used.");
@@ -682,6 +718,12 @@ impl Bridge {
             "useImages" => {
                 let choice = match (text(0), text(1).map(str::trim)) {
                     (Some("none"), _) => String::new(),
+                    (Some(crate::on_card::HERE), _) => {
+                        if !self.device_pictures.makes() {
+                            return failed("Set it up on this computer first.");
+                        }
+                        format!("{}|{}", crate::on_card::HERE, crate::on_card::PICTURE_MODEL)
+                    }
                     (Some(id), Some(model)) if !model.is_empty() => {
                         let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
                         if provider.needs_key && p.key(id).is_none() {

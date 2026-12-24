@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import type { ImageModelChoice, NotesFailure, PhotoContent, PhotoInfo } from '@mobius/shared';
 import { PHOTO_ACCEPT, photoFile, photoName } from './photo-view';
-import { COUNTS, readPicture, shrunk, MADE_ALBUM, modelKey, money, SHAPES, spent, STYLES, type Reference, type Take } from './photo-make';
+import { COUNTS, HERE, readPicture, shrunk, MADE_ALBUM, modelKey, money, SHAPES, spentWords, STYLES, type Reference, type Take } from './photo-make';
 import { PhotoMakeBar, PhotoOver } from './PhotoBar';
+import { SetUpHere } from './OnThisComputer';
 import type { PhotosState } from './usePhotos';
 import { Button, PanelTab, Popover, PopoverTitle, Select, useShowPanelTab } from './ui';
 import './photo-make.css';
@@ -27,7 +28,7 @@ export function PhotoMakePage({ photos, onServices }: { photos: PhotosState; /**
   const tooMany = m.model?.references !== undefined && m.from.length > m.model.references;
   const ready = !!m.model && !!m.words.trim() && !tooMany;
   const price = (n: number) => (m.model?.about ? ` · about ${money(m.model.about * n)}` : '');
-  const cost = spent(m.takes);
+  const cost = spentWords(m.takes);
   const give = async (files: readonly File[]) => {
     const good: Omit<Reference, 'id'>[] = [];
     for (const f of files.filter(photoFile)) await readPicture(f).then(shrunk).then((dataUrl) => good.push({ dataUrl, name: f.name }), (e: Error) => m.setProblem(e.message));
@@ -38,7 +39,7 @@ export function PhotoMakePage({ photos, onServices }: { photos: PhotosState; /**
   return (
     <section className="photo-page photo-making" aria-label="Make pictures" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <PhotoMakeBar onBack={() => m.setOpen(false)} />
-      {m.takes.length > 0 && <PhotoOver><span className="photo-meta" role="status">{m.busy ? 'Making…' : `Kept in ${MADE_ALBUM}`}{cost ? ` · ${cost.all ? 'cost' : 'at least'} ${money(cost.usd)}` : ''}</span></PhotoOver>}
+      {m.takes.length > 0 && <PhotoOver><span className="photo-meta" role="status">{m.busy ? 'Making…' : `Kept in ${MADE_ALBUM}`}{cost && ` · ${cost}`}</span></PhotoOver>}
       {m.takes.length === 0 ? (
         <div className="photo-make-start">
           <h2>Make pictures from words</h2>
@@ -128,6 +129,7 @@ function MadeWith({ photos, onFiles, onServices }: { photos: PhotosState; onFile
           {(m.models ?? []).filter((c) => c.gatewayName === name).map((c) => <ModelRow key={modelKey(c)} model={c} on={!!m.model && modelKey(m.model) === modelKey(c)} choose={() => void m.choose(c)} />)}
         </div>
       ))}
+      <SetUpHere which="pictures" onReady={() => void m.here()} />
       <div className="photo-make-from" role="group" aria-label="Always the same person or thing">
         <h3>Always the same person or thing</h3>
         <ul>
@@ -142,7 +144,7 @@ function MadeWith({ photos, onFiles, onServices }: { photos: PhotosState; onFile
             </Popover>
           </li>
         </ul>
-        <p>Add a picture or a few, and each new one keeps to them. They are sent to the service with your words.</p>
+        <p>Add a picture or a few, and each new one keeps to them.{m.model?.gateway === HERE ? '' : ' They are sent to the service with your words.'}</p>
         <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; onFiles(files); }} />
       </div>
     </aside>
@@ -152,7 +154,7 @@ function MadeWith({ photos, onFiles, onServices }: { photos: PhotosState; onFile
 function ModelRow({ model: c, on, choose }: { model: ImageModelChoice; on: boolean; choose: () => void }) {
   return (
     <button type="button" role="radio" aria-checked={on} className="photo-make-model" onClick={choose}>
-      <span>{c.label}</span>{c.about !== undefined && <span className="photo-make-each">about {money(c.about)}</span>}
+      <span>{c.label}</span>{c.about !== undefined && <span className="photo-make-each">{c.about ? `about ${money(c.about)}` : 'free'}</span>}
     </button>
   );
 }

@@ -322,6 +322,9 @@ Your pictures, with edits you can always take back.
   costs; under **Always the same person or thing**, add a picture or a few to have new ones keep to them. **Make
   pictures like this…**, in a photo's menu, starts from that photo. Your words and the pictures you add go to the service you
   chose, on your own account.
+- **Make them on this computer**, under **Made with**, is free and sends nothing anywhere. It needs a graphics card with 8 GB or
+  more and one download of about 7 GB (Windows). **Set up** starts it; after that **FLUX.2 klein** is one of the models. Settings, AI
+  model, Pictures sets it up too, and takes it off again.
 - Every picture Mobius makes is kept in the album **Made by Mobius**, with its words, its model and what it cost. **Info**,
   under the open picture, shows them.
 
@@ -737,7 +740,9 @@ Cut footage into a short film.
   on if Mobius is closed. The first to arrive is tried in the film, dashed; choose another take to see that in its
   place, then **Keep in the film** or **Discard**. A shot Mobius made says so in the Shot panel, with its words and cost.
   It uses a service you have connected in Settings, AI services (OpenRouter, Google Gemini or xAI), and the words and
-  pictures you give it are sent there. A shot finished in 3D is made there instead: its Shot panel has **Open the
+  pictures you give it are sent there. **Make them on this computer** is free and sends nothing: shots of 3 or 5 seconds
+  without sound, with a graphics card with 12 GB or more and one download of about 10 GB (Windows). Those need Mobius
+  open while they are made. A shot finished in 3D is made there instead: its Shot panel has **Open the
   scene**, and **Use the newest** once the scene has a newer take.
 
 ![Make a shot in Video](../readme/apps/video-make.png)

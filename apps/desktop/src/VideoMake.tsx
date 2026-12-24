@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isNotesFailure, type PhotoInfo, type ShotTake } from '@mobius/shared';
 import { shotStart, clipTimeAt, isCard, type Cut, type Shot } from './cut-format';
 import { FromLibrary } from './PhotoMake';
-import { MADE_ALBUM, money, readPicture, shrunk } from './photo-make';
+import { SetUpHere } from './OnThisComputer';
+import { HERE, MADE_ALBUM, money, readPicture, shrunk } from './photo-make';
 import { draftOf, joined, MAX_AT_ONCE, nearestSeconds, pictureAt, SHAPE_WORDS, shotShape, shotsCost, type ShotFrom, type ShotsState } from './video-shots';
 import type { VideoState } from './useVideo';
 import { Button, Popover, PopoverTitle, Select, Switch } from './ui';
@@ -51,13 +52,14 @@ export function MakeShot({ showing, video, shots: s, cut, index, t, aspect, fram
       }
       setReading(false);
       const after = kept.shots[at]?.id ?? kept.shots.at(-1)?.id ?? null;
-      await s.make({ words: form.words.trim(), seconds, shape, sound: form.sound, ...(first ? { first } : {}), ...(last ? { last } : {}) }, form.count, { after, like: form.from === 'join' });
+      await s.make({ words: form.words.trim(), seconds, shape, sound: form.sound && model!.gateway !== HERE, ...(first ? { first } : {}), ...(last ? { last } : {}) }, form.count, { after, like: form.from === 'join' });
     } catch (e) { setReading(false); s.setProblem((e as Error).message); }
   };
   if (s.models?.length === 0) return (
     <section className="video-inspector" aria-label="Make a shot">
       <p className="video-note">Nothing connected here makes video yet. OpenRouter, Google Gemini and xAI do.</p>
       {onServices && <Button onClick={onServices}>Connect a service…</Button>}
+      <SetUpHere which="clips" onReady={() => void s.loadModels()} />
     </section>
   );
   const trying = draftOf(cut), tried = trying && s.takes.find((x) => x.clip === trying.clip);
@@ -81,14 +83,15 @@ export function MakeShot({ showing, video, shots: s, cut, index, t, aspect, fram
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void make(); } }} />
         {model && <>
           <div className="video-make-row"><span>Length</span><Select hideLabel label="Length" value={String(seconds)} choices={model.seconds.map((n) => ({ value: String(n), label: `${n} seconds` }))} onChange={(v) => setForm({ seconds: Number(v) })} /></div>
-          <Switch className="video-make-row" label="With its own sound" checked={form.sound} onChange={(sound) => setForm({ sound })} />
+          {model.gateway !== HERE && <Switch className="video-make-row" label="With its own sound" checked={form.sound} onChange={(sound) => setForm({ sound })} />}
           <div className="video-make-row"><span>How many</span><Select hideLabel label="How many" value={String(form.count)} choices={Array.from({ length: MAX_AT_ONCE }, (_, i) => ({ value: String(i + 1), label: shots(i + 1) }))} onChange={(v) => setForm({ count: Number(v) })} /></div>
           <div className="video-make-row"><span>Made with</span><Select hideLabel label="Made with" value={s.chosen} choices={(s.models ?? []).map((m) => ({ value: `${m.gateway}|${m.model}`, label: m.label, group: m.gatewayName }))} onChange={(v) => void s.choose(v)} /></div>
-          <p className="video-note">{`Through your ${model.gatewayName}, about ${money(form.sound ? model.sound : model.silent)} a second.${form.from === 'words' ? '' : ' The pictures are sent there too.'}`}</p>
+          <p className="video-note">{model.gateway === HERE ? 'Free, and nothing is sent anywhere. These shots have no sound.' : `Through your ${model.gatewayName}, about ${money(form.sound ? model.sound : model.silent)} a second.${form.from === 'words' ? '' : ' The pictures are sent there too.'}`}</p>
         </>}
         {(s.problem || why) && <p className="video-make-why" role="alert">{s.problem || why}</p>}
-        <Button type="submit" kind="primary" disabled={!ready}>{s.asking || reading ? 'Asking…' : `Make ${shots(form.count)}${model ? ` · about ${money(shotsCost(model, seconds, form.sound, form.count))}` : ''}`}</Button>
+        <Button type="submit" kind="primary" disabled={!ready}>{s.asking || reading ? 'Asking…' : `Make ${shots(form.count)}${model && model.gateway !== HERE ? ` · about ${money(shotsCost(model, seconds, form.sound, form.count))}` : ''}`}</Button>
       </form>
+      <SetUpHere which="clips" onReady={() => void s.loadModels()} />
       {s.takes.length > 0 && (
         <section className="video-group" aria-label="Takes">
           <h3>Takes</h3>
@@ -109,7 +112,7 @@ export function MakeShot({ showing, video, shots: s, cut, index, t, aspect, fram
               <Button onClick={() => onDiscard(tried)}>Discard</Button>
               <Button kind="primary" onClick={() => onKeep(tried)}>Keep in the film</Button>
             </div>
-            <p className="video-note">{`${typeof tried.cost === 'number' ? `Cost ${money(tried.cost)}` : `Cost about ${money(tried.about)}`}, with ${tried.label}. It is with your footage.`}</p>
+            <p className="video-note">{`${tried.cost === 0 ? 'Free' : typeof tried.cost === 'number' ? `Cost ${money(tried.cost)}` : `Cost about ${money(tried.about)}`}, with ${tried.label}. It is with your footage.`}</p>
           </> : s.takes.some((x) => x.state === 'made') && <p className="video-note">Choose one to try it in the film.</p>}
         </section>
       )}

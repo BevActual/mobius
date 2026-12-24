@@ -910,3 +910,51 @@ async function makeShots(join: boolean): Promise<void> {
 }
 test('Make a shot: two from words, tried in the film after the chosen shot, one kept and one discarded', () => makeShots(false));
 test('Make a shot: two that join two shots start and end on their pictures', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, () => makeShots(true));
+test('Make a shot on this computer: from words, for nothing and without sound; one it could not make says why', async () => {
+  // A stand-in for the program that makes them: the second one runs out of memory.
+  const asked: { prompt: string; video_frames: number; width: number }[] = [], looks = new Map<string, number>();
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.method === 'POST') { asked.push(JSON.parse(Buffer.concat(parts).toString('utf8'))); return json(202, { id: `job-${asked.length}`, status: 'queued' }); }
+      const job = /job-\d+/.exec(req.url ?? '')?.[0] ?? '';
+      looks.set(job, (looks.get(job) ?? 0) + 1);
+      if (looks.get(job)! < 2) return json(200, { status: 'generating' });
+      return json(200, job === 'job-2' ? { status: 'failed', error: { code: 'x', message: 'ggml: failed to allocate buffer' } } : { status: 'completed', result: { b64_json: BARS.toString('base64'), mime_type: 'video/webm' } });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  try {
+    fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+    const shot = async (name: string) => {
+      if (!process.env.MOBIUS_SCREENS) return;
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await shell().emulateMedia({ colorScheme });
+        await shell().waitForTimeout(400);
+        await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `${name}-${colorScheme}.png`) });
+      }
+      await shell().emulateMedia({ colorScheme: 'light' });
+    };
+    await start([], {}, undefined, { MOBIUS_CLIP_URL: `http://127.0.0.1:${(maker.address() as AddressInfo).port}` });
+    await timeline().getByRole('option').first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: 'Make a shot after this…' }).click();
+    const panel = shell().getByRole('region', { name: 'Make a shot' });
+    await expect(panel.getByRole('combobox', { name: 'Made with' })).toHaveText(/FastWan 2\.2/);
+    await expect(panel).toContainText('Free, and nothing is sent anywhere. These shots have no sound.');
+    await expect(panel.getByRole('switch', { name: 'With its own sound' })).toHaveCount(0);
+    await panel.getByRole('textbox', { name: 'What happens in the shot' }).fill('Fog rolls over the harbor');
+    const make = panel.getByRole('button', { name: /^Make/ });
+    await expect(make).toHaveText('Make 2 shots');
+    await make.click();
+    const takes = panel.getByRole('region', { name: 'Takes' });
+    await expect(takes.getByRole('button', { name: /^Try / })).toHaveCount(1);
+    await expect(takes.getByRole('alert')).toContainText('the graphics card ran out of memory');
+    await expect(takes).toContainText('Free, with FastWan 2.2.');
+    expect(asked[0]).toMatchObject({ prompt: 'Fog rolls over the harbor', video_frames: 81, width: 832 });
+    await shot('video-here');
+    await takes.getByRole('button', { name: 'Keep in the film' }).click();
+    await expect.poll(() => (saved().shots as { clip: string }[]).map((s) => s.clip)[1]).toMatch(/\.webm$/);
+  } finally { maker.close(); }
+});
