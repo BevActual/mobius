@@ -45,8 +45,15 @@ function textHunks(a: string, b: string, pattern: RegExp): Hunk[] {
 export const lineHunks = (a: string, b: string): Hunk[] => textHunks(a, b, /[^\n]*\n|[^\n]+$/g);
 /** The same, word by word inside the lines that differ. */
 function wordHunks(a: string, b: string): Hunk[] {
-  return lineHunks(a, b).flatMap((h) => textHunks(a.slice(h.aFrom, h.aTo), b.slice(h.bFrom, h.bTo), /[\p{L}\p{N}_'’]+|\s|[^\p{L}\p{N}_'’\s]/gu)
+  const words = lineHunks(a, b).flatMap((h) => textHunks(a.slice(h.aFrom, h.aTo), b.slice(h.bFrom, h.bTo), /[\p{L}\p{N}_'’]+|\s|[^\p{L}\p{N}_'’\s]/gu)
     .map((w) => ({ aFrom: w.aFrom + h.aFrom, aTo: w.aTo + h.aFrom, bFrom: w.bFrom + h.bFrom, bTo: w.bTo + h.bFrom })));
+  // Words replaced on both sides of a space are one change: that the new words have a space too means nothing.
+  const out: Hunk[] = [];
+  for (const h of words) {
+    const last = out[out.length - 1];
+    if (last && last.aTo > last.aFrom && h.aTo > h.aFrom && /^\s*$/.test(a.slice(last.aTo, h.aFrom))) { last.aTo = h.aTo; last.bTo = h.bTo; } else out.push({ ...h });
+  }
+  return out;
 }
 
 const wordEnd = /[\p{L}\p{N}]$/u, wordStart = /^[\p{L}\p{N}]/u;

@@ -10,6 +10,9 @@ export function keepIdsApart(on: boolean): void {
   apart = on;
 }
 
+/** Whether this workspace syncs with other computers now. */
+export const syncing = (): boolean => apart;
+
 /** Keeps ids apart while sync with a Mobius server is on, from the window's start. */
 export function followSync(): void {
   const sync = window.mobius?.serverSync;

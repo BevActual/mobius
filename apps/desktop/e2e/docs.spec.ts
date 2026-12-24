@@ -1331,7 +1331,7 @@ test('a document changed somewhere else while you type asks below the bar, and t
   await expect(ask).toHaveCount(0);
   await expect(page()).toContainText('From another program.');
   expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Retreat\n\nFrom another program.\n');
-  expect((await kept()).some((v) => /^# Offsite (mine ){2}brief!+|^# Offsite mine brief.*mine/.test(v))).toBe(true);
+  expect((await kept()).some((v) => /^# Offsite mine briefmine !!/.test(v))).toBe(true);
 });
 
 test('closing the tab of a document that still asks which text to keep keeps what you typed beside it', async () => {

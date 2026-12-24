@@ -1813,8 +1813,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         const t = s.tracks.find((x) => x.id === track.id);
         if (!t) return;
         const taken = new Set(t.clips.map((c) => c.id));
-        const from = t.clips.length + 1;
-        const nextId = () => { const id = apartId('c', from, taken); taken.add(id); return id; };
+        const count = t.clips.length + 1;
+        const nextId = () => { const id = apartId('c', count, taken); taken.add(id); return id; };
         const clip = { id: nextId(), start: from, length, name: t.name.slice(0, 60), notes: got.notes };
         t.clips = [...recordOver(t.clips, from, from + length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
         const end = Math.ceil((from + length) / per - 1e-9);
@@ -1930,8 +1930,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const t = s.tracks.find((x) => x.id === take.track);
       if (!t) return;
       const taken = new Set(t.clips.map((c) => c.id));
-      const from = t.clips.length + 1;
-      const nextId = () => { const id = apartId('c', from, taken); taken.add(id); return id; };
+      const count = t.clips.length + 1;
+      const nextId = () => { const id = apartId('c', count, taken); taken.add(id); return id; };
       const whole = takeClip(take, s.tempo, '');
       // What Main or another track played was made at the song's tempo, so it is warped to it from the start (as a
       // Session take is): it keeps to the beats when the tempo changes.
@@ -3380,8 +3380,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const t = s.tracks.find((x) => x.id === trackId);
       if (!t) return;
       const taken = new Set(t.clips.map((c) => c.id));
-      const from = t.clips.length + 1;
-      const nextId = () => { const id = apartId('c', from, taken); taken.add(id); return id; };
+      const count = t.clips.length + 1;
+      const nextId = () => { const id = apartId('c', count, taken); taken.add(id); return id; };
       const clip = takeClip({ track: trackId, file, start: at, offset: 0, seconds, lost: false }, s.tempo, nextId());
       t.clips = [...recordOver(t.clips, clip.start, clip.start + clip.length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
       const end = Math.ceil((clip.start + clip.length) / barBeats(song) - 1e-9);

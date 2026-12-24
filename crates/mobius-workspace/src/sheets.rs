@@ -959,6 +959,7 @@ impl Sheets {
     /// As [`Sheets::set_cells`], but with `part` only what the change reached, when the workbook was as it was left:
     /// `{ workbook, sheet, version, rows, cols, values: [[row, column, shown], ...] }`.
     pub fn change_cells(&self, workbook: &str, sheet: &str, changes: &[(usize, usize, String)], expect: Option<&str>, part: bool) -> Res<Changed> {
+        let _turn = crate::saving::turn();
         let (mut held, known) = self.opened(workbook)?;
         let Some(at) = held.files.iter().position(|f| f.0 == sheet) else { return Err("that sheet is not there".into()) };
         if expect.is_some_and(|e| e != held.files[at].2) {

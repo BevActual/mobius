@@ -16,6 +16,8 @@ describe('mergeText', () => {
     expect(mergeText('on Monday at 9', 'on Friday at 9', 'on Friday at 10')).toBe('on Friday at 10');
     expect(mergeText('on Monday', 'on Friday', 'on Tuesday')).toBeNull();
     expect(mergeText('one two three', 'one three', 'one TWO three')).toBeNull();
+    // A space in what replaced the words is not the space there was.
+    expect(mergeText('# Trip plan\n', '# Trip mine plan!\n', '# Journey\nfrom the agent\n')).toBeNull();
   });
   it('always holds every word either person added, whatever they did (or asks)', () => {
     let seed = 7;

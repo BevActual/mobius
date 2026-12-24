@@ -26,6 +26,11 @@ use crate::secrets::Secrets;
 type Res<T> = Result<T, String>;
 
 const SECRET: &str = "server-sync:key";
+/// The turn saves in the workspace take, for a round to take too.
+fn turn() -> Box<dyn std::any::Any> {
+    Box::new(mobius_workspace::saving::turn())
+}
+
 /// The team this computer is signed in to, its device token among it (docs/design/mobius-accounts.md).
 const TEAM_SECRET: &str = "server-sync:team";
 
@@ -845,7 +850,7 @@ impl ServerSync {
             self.lock().checkpointed = Some(std::time::Instant::now());
             Ok(())
         };
-        let opts = RoundOptions { held, invite, before_here: Some(&checkpoint), settle_ms: SETTLE_MS };
+        let opts = RoundOptions { held, invite, before_here: Some(&checkpoint), settle_ms: SETTLE_MS, turn: Some(&turn) };
         self.host.before_round(&root);
         let report = device.round(&remote, &opts);
         self.host.after_round(&root);
@@ -882,7 +887,7 @@ impl ServerSync {
             space.remote().and_then(|remote| {
                 let scope = Scope { folder: Some(space.folder.clone()), read_only: !space.role.writes() };
                 let mut d = Device::open_space(&root, self.space_dir(id), space.space_key()?, scope)?;
-                d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint), settle_ms: SETTLE_MS })
+                d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint), settle_ms: SETTLE_MS, turn: Some(&turn) })
             })
         };
         for (id, space) in spaces.clone() {
@@ -1137,11 +1142,11 @@ impl ServerSync {
             let scope = || Scope { folder: Some(old.folder.clone()), read_only: false };
             // This computer first takes everything the old space has, and sends what it has.
             let mut was = Device::open_space(&root, self.space_dir(id), old.space_key()?, scope())?;
-            was.round(&old.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0 })?;
+            was.round(&old.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0, turn: Some(&turn) })?;
             let own = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
             let (new_id, new) = share::new_key(&own, &old)?;
             let mut now = Device::open_space(&root, self.space_dir(&new_id), new.space_key()?, scope())?;
-            now.round(&new.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0 })?;
+            now.round(&new.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0, turn: Some(&turn) })?;
             d.set_space(id, None)?;
             d.set_space(&new_id, Some(&new))?;
             old.remote()?.set_moved(&share::moved_note(&old, &new)?)?;

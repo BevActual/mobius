@@ -16,7 +16,9 @@ run by us, and no Mobius account. Setting one up takes some experience with serv
 4. On the other computer, choose **Set up…** and **Add this computer**, then type the same address and the code.
 
 Your files are sealed on your computer before they leave it, so the server can't read them or their names. When two
-computers change the same text at once, both changes are kept. When they change the same picture or video, both copies
+computers change the same page, sheet or board at once, both changes are kept, and what the other person types shows up
+in the page you have open about a second after it is saved. Mobius asks which version to keep only when you both changed
+the very same words of a page. When two people type in the same cell or move the same shape, one of the two stays. When they change the same picture or video, both copies
 are kept side by side. Code projects are left out, because git keeps those in step.
 
 ## Share a folder

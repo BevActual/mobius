@@ -363,7 +363,7 @@ test('if the agent changes the page while the person is typing, in the same word
   fs.writeFileSync(file('Work', 'Plan.md'), '# Trip plan\n');
   fs.writeFileSync(file('Work', 'Other.md'), '# Other\n');
   await start();
-  await side().getByRole('button', { name: 'Plan', exact: true }).click();
+  await side().getByRole('button', { name: 'Trip plan', exact: true }).click();
   await expect(text().locator('h1')).toHaveText('Trip plan');
   // The window has not saved yet when the change lands: simulate by holding the save back.
   await shell().evaluate(() => {

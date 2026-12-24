@@ -2,7 +2,7 @@
 //!
 //! A file is kept by what it is ([`Content`]): text as one Yrs `Text`, its new text applied as edits by line and then
 //! by character inside each changed run of lines, so edits made elsewhere in the same file on another device merge
-//! instead of being overwritten; JSON as maps (see `json.rs`); anything else as its bytes, the last change winning.
+//! instead of being overwritten; JSON as maps (see `json.rs`); a sheet by its cells (see `table.rs`); anything else as its bytes, the last change winning.
 
 use std::collections::BTreeMap;
 
@@ -12,6 +12,7 @@ use yrs::updates::decoder::Decode;
 use yrs::{Any, Doc, GetString, Map, MapRef, OffsetKind, Options, Out, ReadTxn, StateVector, Text, TextRef, Transact, TransactionMut, Update};
 
 use crate::Res;
+use crate::table::{self, Table};
 
 fn new_doc() -> Doc {
     Doc::with_options(Options { offset_kind: OffsetKind::Bytes, ..Options::default() })
@@ -31,11 +32,13 @@ fn full(doc: &Doc) -> Vec<u8> {
 pub enum Content {
     Text,
     Json,
+    /// A sheet (CSV), cell by cell (`table.rs`).
+    Table,
     Whole,
 }
 
 /// Extensions kept as text.
-const TEXT: &[&str] = &["md", "markdown", "txt", "csv", "tsv", "ics", "vcf", "html", "htm", "css", "svg", "xml", "yaml", "yml", "toml"];
+const TEXT: &[&str] = &["md", "markdown", "txt", "tsv", "ics", "vcf", "html", "htm", "css", "svg", "xml", "yaml", "yml", "toml"];
 
 impl Content {
     pub fn of(path: &str) -> Content {
@@ -43,6 +46,8 @@ impl Content {
         let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
         if ext == "json" {
             Content::Json
+        } else if ext == "csv" {
+            Content::Table
         } else if TEXT.contains(&ext.as_str()) {
             Content::Text
         } else {
@@ -57,6 +62,7 @@ pub struct TextDoc {
     text: TextRef,
     json: MapRef,
     whole: MapRef,
+    table: Table,
 }
 
 impl Default for TextDoc {
@@ -71,7 +77,8 @@ impl TextDoc {
         let text = doc.get_or_insert_text("body");
         let json = doc.get_or_insert_map("json");
         let whole = doc.get_or_insert_map("whole");
-        TextDoc { doc, text, json, whole }
+        let table = Table::of(&doc);
+        TextDoc { doc, text, json, whole, table }
     }
 
     /// A document from its saved state.
@@ -109,6 +116,11 @@ impl TextDoc {
                     None => Vec::new(),
                 }
             }
+            Content::Table => {
+                let txn = self.doc.transact();
+                // One not changed since sheets were kept as text, or a very big one, is text still.
+                if self.table.on(&txn) { table::write(&self.table.read(&txn)).into_bytes() } else { self.text.get_string(&txn).into_bytes() }
+            }
             Content::Whole => match self.whole.get(&self.doc.transact(), "bytes") {
                 Some(Out::Any(Any::Buffer(b))) => b.to_vec(),
                 _ => Vec::new(),
@@ -129,12 +141,13 @@ impl TextDoc {
         let txn = self.doc.transact();
         match kind {
             Content::Text => self.text.len(&txn) > 0,
+            Content::Table => self.table.on(&txn) || self.text.len(&txn) > 0,
             Content::Json => self.json.get(&txn, "v").is_some(),
             Content::Whole => self.whole.get(&txn, "bytes").is_some(),
         }
     }
 
-    /// Whether `bytes` say the same as the document: for JSON, the same values however they are laid out.
+    /// Whether `bytes` say the same as the document: for JSON and a sheet, the same values however they are laid out.
     pub fn same(&self, kind: Content, bytes: &[u8]) -> bool {
         match kind {
             Content::Json => match serde_json::from_slice::<serde_json::Value>(bytes) {
@@ -144,6 +157,10 @@ impl TextDoc {
                 }
                 Err(_) => false,
             },
+            Content::Table => {
+                let now = self.content(kind);
+                now == bytes || std::str::from_utf8(bytes).is_ok_and(|b| table::parse(b) == table::parse(&String::from_utf8_lossy(&now)))
+            }
             _ => self.content(kind) == bytes,
         }
     }
@@ -163,6 +180,30 @@ impl TextDoc {
                 }
                 let mut txn = self.doc.transact_mut();
                 crate::json::merge(&self.json, &mut txn, "v", &v);
+                Ok(Some(txn.encode_update_v1()))
+            }
+            Content::Table => {
+                let text = std::str::from_utf8(bytes).map_err(|_| "not UTF-8 text".to_string())?;
+                let rows = table::parse(text);
+                if self.has(kind) && self.same(kind, bytes) {
+                    return Ok(None);
+                }
+                let was = self.text();
+                let mut txn = self.doc.transact_mut();
+                if table::small_enough(&rows) {
+                    // Kept as text until now: first the cells it had, which every device makes the same, then the change.
+                    if !self.table.used(&txn) && !was.is_empty() {
+                        let before = table::parse(&was);
+                        if table::small_enough(&before) {
+                            txn.apply_update(table::from_text(&was, &before)?).map_err(|e| e.to_string())?;
+                        }
+                    }
+                    self.table.set_on(&mut txn, true);
+                    self.table.set(&mut txn, &rows);
+                } else {
+                    apply_edits(&self.text, &mut txn, &was, text);
+                    self.table.set_on(&mut txn, false);
+                }
                 Ok(Some(txn.encode_update_v1()))
             }
             Content::Whole => {

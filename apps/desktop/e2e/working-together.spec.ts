@@ -56,9 +56,9 @@ async function copy(name: string, files: Record<string, string> = {}): Promise<{
 async function two(files: Record<string, string>) {
   const address = await startServer();
   const [ann, ben] = [await copy('ann', files), await copy('ben')];
-  const key = await ann.page.evaluate(async (at) => { const r = await window.mobius.serverSync!.setUp(at); return 'recoveryKey' in r ? r.recoveryKey : null; }, address);
+  const key = await ann.page.evaluate(async (at) => { const r = await window.mobius.serverSync!.setUp(at, null, null); return 'recoveryKey' in r ? r.recoveryKey : null; }, address);
   expect(key).toBeTruthy();
-  const joined = await ben.page.evaluate(async ([at, k]) => window.mobius.serverSync!.setUp(at!, '', k!), [address, key!]);
+  const joined = await ben.page.evaluate(async ([at, k]) => window.mobius.serverSync!.setUp(at!, null, k!), [address, key!]);
   expect(joined).toMatchObject({ ok: true });
   for (const p of Object.keys(files)) await expect.poll(() => ben.read(p)).not.toBe('');
   return { ann, ben };

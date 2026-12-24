@@ -7,11 +7,14 @@ import { saveBeforeQuit, saveTypedOnHandBack } from './saveBeforeQuit';
 import { LiveText, cameFromElsewhere, parsesAsJson } from './live-text';
 import { mergeFile } from './text-merge';
 import { pointerFree } from './pointer-free';
+import { syncing } from './apart-id';
 import { flushSync } from 'react-dom';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
 import { workWindow } from './work-window';
 
 const SAVE_DELAY_MS = 500;
+/** While syncing, someone who keeps typing still saves this often, so the others see it come in. */
+const TYPING_SAVE_MS = 2000;
 /** Said when another page is asked for while the open one waits on Keep mine or Use that version. */
 export const CHOOSE_FIRST = 'Choose Keep mine or Use that version first.';
 
@@ -151,7 +154,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     });
     return true;
   }, [kind, setPage, setText, setStatus]);
-  const saveNow = useCallback(async (force = false, tries = 3): Promise<boolean> => {
+  const saveNow = useCallback(async (force = false, tries = 10): Promise<boolean> => {
     window.clearTimeout(timer.current);
     const { page: p, text: sent } = live.current;
     if (!api || !p) return true;
@@ -160,14 +163,15 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     if (lockNow.current?.path === p.path && lockNow.current.state === 'locked') { setStatus('saved'); return true; }
     const words = await written(p.path, sent);
     let result = await api.save(p.path, words, force ? null : p.base);
-    if (isNotesFailure(result) && result.conflict) {
+    // Changed since it was read, and it can change again between any two of these steps: each time from its newest text.
+    for (; tries > 0 && isNotesFailure(result) && result.conflict; tries--) {
       const there = await api.read(p.path);
-      if (!isNotesFailure(there) && inFile.current?.path === p.path && inFile.current.words === there.content) result = await api.save(p.path, words, there.modified);
-      else if (!isNotesFailure(there) && tries > 0) {
-        await pointerFree();
-        if (live.current.page?.path !== p.path) return true;
-        if (mergeIn(p.path, there)) return live.current.status === 'saved' || saveNow(false, tries - 1);
-      }
+      if (isNotesFailure(there)) break;
+      if (inFile.current?.path === p.path && inFile.current.words === there.content) { result = await api.save(p.path, words, there.modified); continue; }
+      await pointerFree();
+      if (live.current.page?.path !== p.path) return true;
+      if (!mergeIn(p.path, there)) break;
+      return live.current.status === 'saved' || saveNow(false, tries - 1);
     }
     if (isNotesFailure(result)) {
       setStatus(result.conflict ? 'conflict' : 'error');
@@ -329,14 +333,18 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   const following = useRef<string | null>(null);
   const followed = () => following.current !== null && following.current === live.current.page?.path;
 
+  /** When what is not saved yet began to be typed. */
+  const typingSince = useRef(0);
   const edit = useCallback((next: string) => {
     setText(next);
     // Another window saves this page: what is typed here reaches it through the live copy.
     if (followed()) return;
     if (live.current.status === 'conflict') return; // nothing is saved until the person chooses
+    if (live.current.status !== 'unsaved') typingSince.current = Date.now();
     setStatus('unsaved');
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
+    const due = syncing() ? Math.max(0, typingSince.current + TYPING_SAVE_MS - Date.now()) : SAVE_DELAY_MS;
+    timer.current = window.setTimeout(() => void save(), Math.min(SAVE_DELAY_MS, due));
   }, [save]);
 
   /** Whether another window owns the open page `path` (it saves it), or this one does (`null`). Taking it over

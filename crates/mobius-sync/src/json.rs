@@ -229,7 +229,7 @@ pub fn merge(map: &MapRef, txn: &mut TransactionMut, key: &str, new: &Value) {
 }
 
 /// Edits a list's order (its items' keys) into `ids`: only the ones that moved, came or went are touched.
-fn set_order(order: &ArrayRef, txn: &mut TransactionMut, ids: &[String]) {
+pub(crate) fn set_order(order: &ArrayRef, txn: &mut TransactionMut, ids: &[String]) {
     let old: Vec<String> = order.iter(txn).map(|o| if let Out::Any(Any::String(s)) = o { s.to_string() } else { String::new() }).collect();
     if old == ids {
         return;

@@ -303,6 +303,7 @@ impl Video {
 
     /// Writes the cut; `base` is the `modified` read (null when there was none), refused if it changed since.
     pub fn save_cut(&self, project: &str, text: &str, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         if text.len() > MAX_CUT {
             return Err("that cut is too long".into());
         }

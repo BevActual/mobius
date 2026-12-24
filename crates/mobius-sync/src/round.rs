@@ -83,6 +83,10 @@ struct State {
     /// there is. A file held back stays here until it is written. None (from before this was kept) means any may be.
     #[serde(default)]
     unwritten: Option<BTreeSet<String>>,
+    /// Documents that changes from elsewhere reached and whose files here don't have them yet: each as its file still
+    /// has it (its state, base64). An edit made in such a file was made on that, not on what the document says now.
+    #[serde(default)]
+    as_filed: BTreeMap<String, String>,
 }
 
 /// When a document edited here last had a version kept, and whether it changed since.
@@ -133,6 +137,9 @@ pub struct RoundOptions<'a> {
     /// A big file changed less than this ago (ms) may still be being written, as a recording is: it waits, and
     /// [`Report::waiting`] says so.
     pub settle_ms: u64,
+    /// Held while a file is put in place, moved or deleted here: the turn the workspace's own saves take
+    /// (`mobius_workspace::saving`), so neither lands between the other's look at the file and its write.
+    pub turn: Option<&'a dyn Fn() -> Box<dyn std::any::Any>>,
 }
 
 /// Which part of the workspace a device's round covers.
@@ -257,15 +264,11 @@ fn numbered(path: &str, n: usize) -> String {
     format!("{dir}{stem} ({n}){ext}")
 }
 
-fn write_atomic(p: &Path, bytes: &[u8]) -> Res<()> {
-    if let Some(dir) = p.parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
-    }
+/// Where a file is written before it takes its place.
+fn beside(p: &Path) -> PathBuf {
     let mut tmp = p.as_os_str().to_owned();
     tmp.push(TMP);
-    let tmp = PathBuf::from(tmp);
-    fs::write(&tmp, bytes).map_err(|e| format!("could not write {}: {e}", p.display()))?;
-    fs::rename(&tmp, p).map_err(|e| format!("could not write {}: {e}", p.display()))
+    PathBuf::from(tmp)
 }
 
 impl Device {
@@ -451,6 +454,30 @@ impl Device {
         }
     }
 
+    /// Before a change from elsewhere goes into a document: how the document's file here has it, until it is written.
+    fn keep_as_filed(&mut self, id: &str) -> Res<()> {
+        if self.state.files.contains_key(id) && !self.state.as_filed.contains_key(id)
+            && let Some(d) = self.docs.get(id)?
+        {
+            self.state.as_filed.insert(id.to_string(), B64.encode(d.state()));
+        }
+        Ok(())
+    }
+
+    /// Puts what a file says now into its document, as an edit of what the file said before: whatever reached the
+    /// document since stays in it. The update, or None when nothing changed.
+    fn edited(&mut self, id: &str, kind: Content, bytes: &[u8]) -> Res<Option<Vec<u8>>> {
+        let doc = self.doc(id)?;
+        let Some(was) = self.state.as_filed.get(id) else { return doc.set_content(kind, bytes) };
+        let was = TextDoc::load(&B64.decode(was).map_err(|e| e.to_string())?)?;
+        let update = was.set_content(kind, bytes)?;
+        if let Some(u) = &update {
+            doc.apply(u)?;
+            self.state.as_filed.insert(id.to_string(), B64.encode(was.state()));
+        }
+        Ok(update)
+    }
+
     /// Every synced file in the workspace: path → (size, modified).
     fn local_files(&self) -> BTreeMap<String, (u64, u64)> {
         fn walk(d: &Device, dir: &Path, rel: &str, out: &mut BTreeMap<String, (u64, u64)>) {
@@ -524,6 +551,7 @@ impl Device {
                 if c.doc == index_id {
                     self.index.apply(&plain)?;
                 } else {
+                    self.keep_as_filed(&c.doc)?;
                     self.doc(&c.doc)?.apply(&plain)?;
                     self.touched(&c.doc);
                 }
@@ -623,7 +651,7 @@ impl Device {
                         self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
                         continue;
                     }
-                    if let Some(u) = self.doc(&id)?.set_content(kind, &bytes)? {
+                    if let Some(u) = self.edited(&id, kind, &bytes)? {
                         self.touched(&id);
                         self.queue(&id, u);
                         edited.insert(id.clone());
@@ -637,7 +665,7 @@ impl Device {
                     // A document another device made, at a path where this device already had a file before they
                     // first met. The same text: they're one. Different: this device's text becomes a document of its own.
                     let there = self.docs.get(&id)?;
-                    let arrived = there.as_ref().is_some_and(|d| d.has(kind) || (kind == Content::Text && d.same(kind, &bytes)));
+                    let arrived = there.as_ref().is_some_and(|d| d.has(kind) || (matches!(kind, Content::Text | Content::Table) && d.same(kind, &bytes)));
                     if arrived && there.is_some_and(|d| d.same(kind, &bytes)) {
                         self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
                     } else if !arrived {
@@ -673,7 +701,7 @@ impl Device {
                             renamed_to.insert(path.clone(), id.clone());
                             report.renamed += 1;
                             // Moved to a name of another kind (Plan.md to Plan.txt is the same; .json to .txt isn't).
-                            if let Some(u) = self.doc(&id)?.set_content(kind, &bytes)? {
+                            if let Some(u) = self.edited(&id, kind, &bytes)? {
                                 self.touched(&id);
                                 self.queue(&id, u);
                             }
@@ -747,6 +775,10 @@ impl Device {
                 }
                 Some(_) => {
                     before(&mut checkpointed, true)?;
+                    let _turn = opts.turn.map(|t| t());
+                    if stat(&p) != Some((k.size, k.modified_ms)) {
+                        continue; // Saved this moment: the next round reads it, and the edit wins.
+                    }
                     fs::remove_file(&p).map_err(|e| format!("could not delete {}: {e}", k.path))?;
                     self.state.files.remove(id);
                     report.deleted += 1;
@@ -778,6 +810,11 @@ impl Device {
                 }
                 Some(_) => {
                     before(&mut checkpointed, false)?;
+                    let _turn = opts.turn.map(|t| t());
+                    if stat(&from) != Some((k.size, k.modified_ms)) {
+                        stay.insert(id.clone());
+                        continue;
+                    }
                     fs::remove_file(&from).map_err(|e| format!("could not move {}: {e}", k.path))?;
                     self.state.files.remove(id);
                     report.renamed += 1;
@@ -808,7 +845,7 @@ impl Device {
             let kind = Content::of(path);
             let Some(d) = self.docs.get(id)? else { continue };
             // JSON and other files have no empty form: one whose content hasn't arrived isn't written yet.
-            if kind != Content::Text && !d.has(kind) {
+            if !matches!(kind, Content::Text | Content::Table) && !d.has(kind) {
                 continue;
             }
             let bytes = d.content(kind);
@@ -849,7 +886,7 @@ impl Device {
             }
             let mut hash = hash;
             let mut same = old.as_ref().is_some_and(|k| k.path == *path && k.hash == hash) && now == seen;
-            if !same && kind == Content::Json && now.is_some() && now == seen
+            if !same && matches!(kind, Content::Json | Content::Table) && now.is_some() && now == seen
                 && let Ok(disk) = fs::read(&target)
                 && d.same(kind, &disk)
             {
@@ -859,33 +896,41 @@ impl Device {
             }
             if !same {
                 before(&mut checkpointed, kind == Content::Whole && now.is_some())?;
+                let tmp = beside(&target);
+                if let Some(dir) = target.parent() {
+                    fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
+                }
+                let cant = |e: std::io::Error| format!("could not write {path}: {e}");
                 match Descriptor::read(&bytes) {
                     Some(pieces) => {
-                        let mut tmp = target.as_os_str().to_owned();
-                        tmp.push(TMP);
-                        let tmp = PathBuf::from(tmp);
-                        if let Some(dir) = target.parent() {
-                            fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
-                        }
-                        let mut f = fs::File::create(&tmp).map_err(|e| format!("could not write {path}: {e}"))?;
+                        let mut f = fs::File::create(&tmp).map_err(cant)?;
                         if let Err(e) = chunk::fetch(&pieces, &self.key, remote, &mut f) {
                             drop(f);
                             let _ = fs::remove_file(&tmp);
                             return Err(e);
                         }
-                        drop(f);
-                        fs::rename(&tmp, &target).map_err(|e| format!("could not write {path}: {e}"))?;
                     }
-                    None => write_atomic(&target, &bytes)?,
+                    None => fs::write(&tmp, &bytes).map_err(cant)?,
                 }
+                // The checkpoint and the writing took a moment: saved here meanwhile, the next round merges that first.
+                let _turn = opts.turn.map(|t| t());
+                if stat(&target) != now {
+                    let _ = fs::remove_file(&tmp);
+                    continue;
+                }
+                // Looked at before it takes its place: a save right after it is then seen as one.
+                now = stat(&tmp);
+                fs::rename(&tmp, &target).map_err(cant)?;
                 report.written += 1;
                 report.changed.push(path.clone());
             }
-            if let Some((size, modified)) = stat(&target) {
+            if let Some((size, modified)) = now {
                 self.state.files.insert(id.clone(), Known { path: path.clone(), hash, size, modified_ms: modified });
                 unwritten.remove(id);
             }
         }
+        let files = &self.state.files;
+        self.state.as_filed.retain(|id, _| unwritten.contains(id) && files.contains_key(id));
         self.state.unwritten = Some(unwritten);
         for (copy, _) in kept {
             let kind = Content::of(&copy);

@@ -233,6 +233,58 @@ fn held_files_wait_and_a_checkpoint_comes_before_the_first_write() {
 }
 
 #[test]
+fn a_save_made_while_a_change_is_being_written_here_is_merged_not_written_over() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Plan.md", "First part.\n\nLast part.\n");
+    a.put("docs/Old.md", "old\n");
+    a.sync(&s);
+    b.sync(&s);
+    a.put("docs/Plan.md", "First part. ann\n\nLast part.\n");
+    fs::remove_file(a.ws.path().join("docs/Old.md")).unwrap();
+    a.sync(&s);
+    // The checkpoint takes a moment, and Ben's typing is saved in it.
+    let root = b.ws.path().to_path_buf();
+    let cp = |_: bool| {
+        std::fs::write(root.join("docs/Plan.md"), "First part.\n\nLast part. ben\n").unwrap();
+        std::fs::write(root.join("docs/Old.md"), "old, still wanted\n").unwrap();
+        Ok(())
+    };
+    b.dev.round(&s, &RoundOptions { before_here: Some(&cp), ..RoundOptions::default() }).unwrap();
+    assert_eq!(b.get("docs/Plan.md").unwrap(), "First part.\n\nLast part. ben\n");
+    b.sync(&s);
+    a.sync(&s);
+    b.sync(&s);
+    for d in [&a, &b] {
+        assert_eq!(d.get("docs/Plan.md").unwrap(), "First part. ann\n\nLast part. ben\n");
+        assert_eq!(d.get("docs/Old.md").unwrap(), "old, still wanted\n");
+    }
+}
+
+#[test]
+fn a_file_held_back_while_changes_arrive_keeps_both_once_it_goes() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Plan.md", "one\n\ntwo\n\nthree\n");
+    a.sync(&s);
+    b.sync(&s);
+    let held = || RoundOptions { held: HashSet::from(["docs/Plan.md".to_string()]), ..RoundOptions::default() };
+    b.put("docs/Plan.md", "one, from the agent\n\ntwo\n\nthree\n");
+    for words in ["three, Ann", "three, Ann again"] {
+        a.put("docs/Plan.md", &format!("one\n\ntwo\n\n{words}\n"));
+        a.sync(&s);
+        b.dev.round(&s, &held()).unwrap();
+        b.reopen();
+    }
+    b.sync(&s);
+    a.sync(&s);
+    for d in [&a, &b] {
+        assert_eq!(d.get("docs/Plan.md").unwrap(), "one, from the agent\n\ntwo\n\nthree, Ann again\n");
+    }
+    assert!(b.dev.state.as_filed.is_empty());
+}
+
+#[test]
 fn state_survives_a_restart_and_unsent_changes_go_next_time() {
     struct Down;
     impl Remote for Down {
