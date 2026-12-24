@@ -254,7 +254,7 @@ function cardOf(track: Track, { songPath, onTrack, proposed }: { songPath: strin
     const { base, axis, set, waits } = make('string', strung, STRING_RANGE, STRING_DEFAULTS), bow = strung.exciter === 'bow';
     return {
       ...base,
-      kinds: <Select label="Exciter" hideLabel value={strung.exciter} choices={EXCITER_CHOICES} onChange={(e) => set({ exciter: e, ...(e === 'bow' && strung.grip === 0 ? { grip: BOW_GRIP } : {}) }, 'exciter')} />,
+      kinds: <Select label="Played by" hideLabel value={strung.exciter} choices={EXCITER_CHOICES} onChange={(e) => set({ exciter: e, ...(e === 'bow' && strung.grip === 0 ? { grip: BOW_GRIP } : {}) }, 'exciter')} />,
       face: stringFace({ how: strung.exciter, position: axis('position'), tone: strung.tone, damping: strung.damping, pair: strung.pair, body: { name: strung.body, amount: strung.bodyAmount, size: strung.bodySize }, proposed: waits('position') }),
       rings: [
         { k: 'position', name: bow ? 'Bowed at' : 'Struck at', format: pct, help: 'Where along the string, from the bridge to its middle: near the bridge is thin and bright.' },

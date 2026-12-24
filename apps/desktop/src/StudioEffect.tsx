@@ -125,10 +125,6 @@ const DELAY_TIMES = [{ value: '0.25', label: '1/16' }, { value: '0.5', label: '1
 /** A track that can key a compressor: any other track, by id and name. */
 export type SideSource = { id: string; name: string };
 const NO_SIDECHAIN = ' none';
-/**
- * The compressor's Sidechain section (Live 12 manual, 29.9.1): Audio From picks the track whose level triggers it, Gain
- * raises or lowers that level, and Dry/Wet blends the keyed compression with its own.
- */
 /** The track Pump ducks to, Beat Shaper starts with, or Talk Box says the words of: heard before its volume and effects, so it can be turned all the way down. */
 function FollowTrack({ effect, label, none, sources, onChange }: { effect: Extract<Effect, { kind: 'pump' | 'beatshaper' | 'talkbox' }>; label: string; none: string; sources: readonly SideSource[]; onChange: (fn: (e: Effect) => void, tag?: string) => void }) {
   const track = effect.sidechain?.track;
@@ -142,6 +138,10 @@ const PUMP_RATES = [{ value: '2', label: '1/8' }, { value: '4', label: '1/4' }, 
 const MOUTH_TIMES = [{ value: '0.5', label: '1/32' }, { value: '1', label: '1/16' }, { value: '2', label: '1/8' }, { value: '3', label: '3/16' }, { value: '4', label: '1/4' }, { value: '8', label: '1/2' }, { value: '16', label: '1 Bar' }];
 const VOWEL_CHOICES = [{ value: 'ah', label: 'Ah' }, { value: 'eh', label: 'Eh' }, { value: 'ee', label: 'Ee' }, { value: 'oh', label: 'Oh' }, { value: 'oo', label: 'Oo' }] as const;
 const MOUTH_CHOICES = [{ value: 'note', label: 'Each note' }, { value: 'beat', label: 'The beat' }, { value: 'hand', label: 'By hand' }] as const;
+/**
+ * The compressor's Sidechain section (Live 12 manual, 29.9.1): Audio From picks the track whose level triggers it, Gain
+ * raises or lowers that level, and Mix blends the keyed compression with its own.
+ */
 export function SidechainSection({ effect, name, sources, onChange }: { effect: Extract<Effect, { kind: 'compressor' | 'gate' | 'device' }>; name: string; sources: readonly SideSource[]; onChange: (fn: (e: Effect) => void, tag?: string) => void }) {
   const side = effect.sidechain;
   const put = (fn: (s: Sidechain) => void, tag: string) => onChange((e) => { const x = e as { sidechain?: Sidechain }; if (x.sidechain) fn(x.sidechain); }, tag);
@@ -161,7 +161,7 @@ export function SidechainSection({ effect, name, sources, onChange }: { effect: 
       {side?.track !== undefined && <ParamGrid label={`${name} sidechain settings`} columns={2}>
         <Knob label="Gain" value={side.gain ?? 0} min={SIDECHAIN_GAIN.lo} max={SIDECHAIN_GAIN.hi} step={0.5} origin={0} reset={0} format={(v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)} dB`}
           onChange={(v) => put((s) => { const g = Math.round(v * 10) / 10; if (g === 0) delete s.gain; else s.gain = g; }, 'fx:side-gain')} />
-        <Knob label="Dry/Wet" value={side.mix ?? 1} min={0} max={1} step={0.01} reset={1} format={(v) => `${Math.round(v * 100)}%`}
+        <Knob label="Mix" value={side.mix ?? 1} min={0} max={1} step={0.01} reset={1} format={(v) => `${Math.round(v * 100)}%`}
           onChange={(v) => put((s) => { const m = Math.round(v * 100) / 100; if (m === 1) delete s.mix; else s.mix = m; }, 'fx:side-mix')} />
       </ParamGrid>}
       {side?.track !== undefined && <Switch label="Before its volume" detail="Hears the other track before its volume and effects, so it can be turned down and still be followed" checked={!!side.pre} onChange={(on) => put((s) => { if (on) s.pre = true; else delete s.pre; }, 'fx:side-pre')} />}

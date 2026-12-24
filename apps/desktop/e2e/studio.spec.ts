@@ -80,10 +80,19 @@ async function openNotes(name: string): Promise<void> {
 /** Opens a track's devices in the bottom area, with a double-click on its header. */
 async function openDevice(name: string): Promise<Locator> {
   await tracks().getByRole('listitem', { name }).locator('.studio-track-no').dblclick();
-  const device = shell().getByRole('region', { name: 'Sound' });
+  const device = shell().getByRole('region', { name: 'Sound', exact: true });
   await expect(device).toBeVisible();
   await openCards(device);
   return device;
+}
+
+/** Adds an effect after the others, and shows all it has. */
+async function addEffect(device: Locator, name: string | RegExp): Promise<void> {
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  const item = shell().getByRole('menuitem', { name, exact: true });
+  await item.click();
+  await expect(item).toHaveCount(0);
+  await openCards(device);
 }
 
 /** Shows everything each card has: its arrow opens what lies under its big controls. */
@@ -129,7 +138,7 @@ test('a song is tracks of notes: added by clicking, with tracks to add, mute and
   // The chosen track's devices set how it sounds, kept in the song. Shift+Tab switches the bottom area to them.
   await tracks().getByRole('listitem', { name: 'Keys' }).click({ position: { x: 6, y: 6 } });
   await shell().keyboard.press('Shift+Tab');
-  const cutoff = shell().getByRole('region', { name: 'Sound' }).getByRole('slider', { name: 'Cutoff and resonance' });
+  const cutoff = shell().getByRole('region', { name: 'Sound', exact: true }).getByRole('slider', { name: 'Cutoff and resonance' });
   await cutoff.focus();
   await shell().keyboard.press('ArrowLeft');
   await expect.poll(() => (saved().tracks[0] as { sound?: { cutoff: number } }).sound?.cutoff).toBeLessThan(5000);
@@ -224,11 +233,11 @@ test('a sound from Mobius opens the track’s devices and says what moved, kept 
   const change = shell().getByRole('group', { name: 'A change Mobius made' });
   await expect(change).toContainText('Mobius changed Keys: drive 0% → 15%, cutoff 5.0 kHz → 1.2 kHz');
   // The track's devices open, so the knobs Mobius moved are in view; its notes are not marked as changed.
-  await expect(shell().getByRole('region', { name: 'Sound' })).toBeVisible();
-  await expect(shell().getByRole('slider', { name: 'Cutoff and resonance' })).toHaveAttribute('aria-valuetext', /Cutoff 1\.2 kHz/);
+  await expect(shell().getByRole('region', { name: 'Sound', exact: true })).toBeVisible();
+  await expect(shell().getByRole('slider', { name: 'Cutoff and resonance' })).toHaveAttribute('aria-valuetext', /^1\.2 kHz/);
   // The moved knob is marked as Mobius's until it is kept or put back; one Mobius didn't touch is not.
-  const devices = shell().getByRole('region', { name: 'Sound' });
-  await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Drive' }) })).toHaveCount(1);
+  const devices = shell().getByRole('region', { name: 'Sound', exact: true });
+  await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Warmth' }) })).toHaveCount(1);
   await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Shape' }) })).toHaveCount(0);
   await change.getByRole('button', { name: 'Discard' }).click();
   await expect(devices.locator('[data-proposed]')).toHaveCount(0);
@@ -283,9 +292,9 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
   // Only the pad's sound changed, so its clip is not dashed.
   await expect(tracks().getByRole('listitem', { name: 'Pad' }).getByRole('button', { name: 'Pad, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true');
   // The pad's devices open with the moved knobs marked, and the song never stopped.
-  const devices = shell().getByRole('region', { name: 'Sound' });
-  await expect(devices.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveAttribute('aria-valuetext', /Cutoff 1\.9 kHz/);
-  await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Drive' }) })).toHaveCount(1);
+  const devices = shell().getByRole('region', { name: 'Sound', exact: true });
+  await expect(devices.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveAttribute('aria-valuetext', /^1\.9 kHz/);
+  await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Warmth' }) })).toHaveCount(1);
   await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
   expect(saved().tracks.map((t) => t.id)).toEqual(['t1', 't2', 't3']);
   // Try another puts it back and asks again; the new line comes in, still playing.
@@ -311,7 +320,7 @@ test('a track is panned and a drum kit is tuned in its devices, kept in the song
   // A drums track has a kit instead of an oscillator: tuning it moves every drum together.
   await tracks().getByRole('listitem', { name: 'Drums' }).click();
   await expect(device.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveCount(0);
-  const tune = device.getByRole('region', { name: 'Kit' }).getByRole('slider', { name: 'Tune' });
+  const tune = device.getByRole('listitem', { name: 'Drums' }).or(device.locator('.studio-instrument')).getByRole('slider', { name: 'Pitch', exact: true }).first();
   await tune.focus();
   await shell().keyboard.press('ArrowRight');
   await expect.poll(() => (saved().tracks[1] as { kit?: { tune: number } }).kit?.tune).toBe(1);
@@ -341,9 +350,9 @@ test('effects are added to a track, switched off and moved, kept in the song', a
   expect((saved().tracks[0] as { muted?: boolean }).muted).toBeUndefined();
   // A device folds to its head, and opens again.
   await instrument.getByRole('button', { name: /^Fold / }).click();
-  await expect(device.getByRole('region', { name: 'Oscillator' })).toHaveCount(0);
+  await expect(device.getByRole('region', { name: 'How each note swells' })).toHaveCount(0);
   await instrument.getByRole('button', { name: /^Show / }).click();
-  await expect(device.getByRole('region', { name: 'Oscillator' })).toBeVisible();
+  await expect(device.getByRole('region', { name: 'How each note swells' })).toBeVisible();
 });
 
 test('MIDI effects go before the instrument: Chord and Scale added, set, dragged from the Browser and removed, kept in the song (Live 12, 30)', async () => {
@@ -468,19 +477,21 @@ test('rings show what moves a setting, and the info corner says what the setting
   await start();
   const device = await openDevice('Keys');
   const info = device.locator('.studio-dev-info');
+  await shell().mouse.move(0, 0);
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(info).toContainText('Point at a setting');
   const echo = device.getByRole('listitem', { name: 'Delay' });
   const knob = (where: Locator, name: string) => where.locator('.ui-knob').filter({ has: where.page().getByRole('slider', { name, exact: true }) });
   // Automation, a modulator and a macro each ring the knob they move; the track's automated Volume gets a dot.
   await expect(knob(echo, 'Mix')).toHaveAttribute('data-moved', 'automation');
-  await expect(knob(echo, 'Feedback')).toHaveAttribute('data-moved', 'modulator');
+  await expect(knob(echo, 'Repeats')).toHaveAttribute('data-moved', 'modulator');
   await expect(knob(device.getByRole('region', { name: 'Track' }), 'Pan')).not.toHaveAttribute('data-moved');
   await expect(device.getByRole('region', { name: 'Track' }).locator('.ui-param[data-moved="automation"]')).toHaveCount(1);
   await expect(device.locator('.studio-stack-chain .ui-knob[data-moved="macro"]')).toHaveCount(1);
   await expect(echo.getByRole('slider', { name: 'Mix', exact: true })).toHaveAccessibleDescription(/Automated.*How loud the echoes are/);
   // Pointing at a knob names it, says what it does and what moves it; pointing at a title says what the device does.
-  await echo.getByRole('slider', { name: 'Feedback', exact: true }).hover();
-  await expect(info).toContainText('Feedback');
+  await echo.getByRole('slider', { name: 'Repeats', exact: true }).last().hover();
+  await expect(info).toContainText('Repeats');
   await expect(info).toContainText('more repeats');
   await expect(info).toContainText('Modulated');
   await echo.locator('.ui-device-title').hover();
@@ -560,7 +571,7 @@ test('a modulator reaches the instrument’s own filter, and its Filter shows wh
   await shell().getByRole('option', { name: 'Filter cutoff', exact: true }).click();
   // The same share of the cutoff's range (80 Hz to 12 kHz) in hertz.
   await expect.poll(mod).toMatchObject({ target: 'synth:cutoff', amount: 2980 });
-  await expect(device.getByRole('region', { name: 'Filter' }).getByRole('img', { name: 'A modulator moves it' })).toBeVisible();
+  await expect(device.locator('.studio-instrument .ui-knob[data-moved="modulator"]').filter({ has: shell().getByRole('slider', { name: 'Brightness' }) })).toHaveCount(1);
 });
 
 test('a Shaper draws its own line, and a Gate\'s sidechain EQ is kept in the song', async () => {
@@ -575,8 +586,7 @@ test('a Shaper draws its own line, and a Gate\'s sidechain EQ is kept in the son
   const box = (await plot.boundingBox())!;
   await plot.click({ position: { x: box.width * 0.75, y: box.height * 0.5 } });
   await expect.poll(() => shaper()?.points?.length).toBe(3);
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Gate', exact: true }).click();
+  await addEffect(device, 'Gate');
   const side = device.getByRole('region', { name: 'Gate sidechain' });
   await side.getByRole('switch', { name: 'Sidechain EQ' }).click();
   const gate = () => ((saved().tracks[0] as { fx?: { sidechain?: unknown }[] }).fx ?? [])[0]?.sidechain;
@@ -588,15 +598,13 @@ test('a Shaper draws its own line, and a Gate\'s sidechain EQ is kept in the son
 test('the newer effects: a Saturator\'s Drive and an Auto Filter\'s type, kept in the song', async () => {
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Saturator', exact: true }).click();
+  await addEffect(device, 'Saturator');
   const fx = () => (saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx ?? [];
   await expect.poll(() => fx()[0]).toMatchObject({ kind: 'saturator', drive: 6, mix: 1 });
-  await device.getByRole('group', { name: 'Saturator settings' }).getByRole('slider', { name: 'Drive' }).focus();
+  await device.getByRole('listitem', { name: 'Saturator' }).locator('.studio-card-rings').getByRole('slider', { name: 'Drive' }).focus();
   await shell().keyboard.press('ArrowUp');
   await expect.poll(() => fx()[0]?.drive as number).toBeGreaterThan(6);
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Auto Filter', exact: true }).click();
+  await addEffect(device, 'Auto Filter');
   await device.getByRole('combobox', { name: 'Filter' }).click();
   await shell().getByRole('option', { name: 'High-pass', exact: true }).click();
   await expect.poll(() => fx()[1]).toMatchObject({ kind: 'autofilter', filter: 'highpass', shape: 'sine' });
@@ -605,16 +613,19 @@ test('the newer effects: a Saturator\'s Drive and an Auto Filter\'s type, kept i
 test('Beat Repeat: its Interval and Grid as note values, its mix mode and Chance, kept in the song', async () => {
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Beat Repeat', exact: true }).click();
+  await addEffect(device, 'Beat Repeat');
   const fx = () => ((saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx ?? [])[0];
   await expect.poll(fx).toMatchObject({ kind: 'beatrepeat', interval: 16, grid: 2, gate: 8, chance: 1, mix: 'mix' });
   await device.getByRole('combobox', { name: 'Interval' }).click();
   await shell().getByRole('option', { name: '1/4', exact: true }).click();
-  await device.getByRole('combobox', { name: 'Grid' }).click();
-  await shell().getByRole('option', { name: '1/16', exact: true }).click();
+  // A ring turns through the note values.
+  await device.getByRole('slider', { name: 'Slice' }).focus();
+  await shell().keyboard.press('Home');
+  await expect.poll(() => fx()?.grid as number).toBeLessThan(1);
+  while (fx()?.grid !== 1) { const was = fx()?.grid; await shell().keyboard.press('ArrowUp'); await expect.poll(() => fx()?.grid).not.toBe(was); }
+  await expect(device.getByRole('slider', { name: 'Slice' })).toHaveAttribute('aria-valuetext', '1/16');
   await device.getByRole('radiogroup', { name: 'Mix mode' }).getByRole('radio', { name: 'Insert' }).click();
-  await device.getByRole('group', { name: 'Beat Repeat settings' }).getByRole('slider', { name: 'Chance' }).focus();
+  await device.getByRole('listitem', { name: 'Beat Repeat' }).getByRole('slider', { name: 'Chance' }).focus();
   await shell().keyboard.press('ArrowDown');
   await expect.poll(() => fx()?.chance as number).toBeLessThan(1);
   expect(fx()).toMatchObject({ interval: 4, grid: 1, mix: 'insert' });
@@ -623,11 +634,10 @@ test('Beat Repeat: its Interval and Grid as note values, its mix mode and Chance
 test('Drum Buss: its drive type, Comp and Force To Note, Boom and Transients, kept in the song (Live 12, 29.12)', async () => {
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Drum Buss', exact: true }).click();
+  await addEffect(device, 'Drum Buss');
   const fx = () => ((saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx ?? [])[0];
   await expect.poll(fx).toMatchObject({ kind: 'drumbuss', type: 'soft', comp: false, force: false, drive: 0.2, boom: 0, freq: 55, damp: 20000, mix: 1 });
-  const knobs = device.getByRole('group', { name: 'Drum Buss settings' });
+  const knobs = device.getByRole('listitem', { name: 'Drum Buss' });
   await expect(knobs.getByRole('slider', { name: 'Damp' })).toHaveAttribute('aria-valuetext', 'Off');
   await device.getByRole('combobox', { name: 'Drive type' }).click();
   await shell().getByRole('option', { name: 'Hard', exact: true }).click();
@@ -635,29 +645,29 @@ test('Drum Buss: its drive type, Comp and Force To Note, Boom and Transients, ke
   await device.getByRole('switch', { name: 'Force To Note' }).click();
   await knobs.getByRole('slider', { name: 'Boom' }).focus();
   await shell().keyboard.press('ArrowUp');
-  await knobs.getByRole('slider', { name: 'Transients' }).focus();
+  await knobs.locator('.studio-card-rings').getByRole('slider', { name: 'Transients' }).focus();
   await shell().keyboard.press('ArrowDown');
-  await expect(knobs.getByRole('slider', { name: 'Transients' })).toHaveAttribute('aria-valuetext', '−1%');
+  await expect(knobs.locator('.studio-card-rings').getByRole('slider', { name: 'Transients' })).toHaveAttribute('aria-valuetext', '−1%');
   await expect.poll(fx).toMatchObject({ type: 'hard', comp: true, force: true, boom: 0.01, transients: -0.01 });
 });
 
 test('Echo: Ping Pong, a dotted time, Sync and Link, the filter and Ducking, kept in the song (Live 12, 29.14)', async () => {
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Echo', exact: true }).click();
+  await addEffect(device, 'Echo');
   const fx = () => ((saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx ?? [])[0];
   await expect.poll(fx).toMatchObject({ kind: 'echo', mode: 'stereo', sync: true, link: true, left: 4, feedback: 0.5, filter: true, duck: false, mix: 0.5 });
-  const knobs = device.getByRole('group', { name: 'Echo settings' });
+  const knobs = device.getByRole('listitem', { name: 'Echo' });
   // Synced and linked: the ms times and the right side's time are idle.
   await expect(knobs.getByRole('slider', { name: 'Left ms' })).toHaveAttribute('aria-disabled', 'true');
   await expect(device.getByRole('combobox', { name: 'Right' })).toBeDisabled();
   await device.getByRole('combobox', { name: 'Channels' }).click();
   await shell().getByRole('option', { name: 'Ping Pong', exact: true }).click();
-  await device.getByRole('combobox', { name: 'Left' }).click();
-  await shell().getByRole('option', { name: '1/8 D', exact: true }).click();
+  const time = knobs.getByRole('slider', { name: 'Time', exact: true });
+  await time.focus();
+  while ((await time.getAttribute('aria-valuetext')) !== '1/8 D') { const was = await time.getAttribute('aria-valuetext'); await shell().keyboard.press('ArrowDown'); await expect(time).not.toHaveAttribute('aria-valuetext', was!); }
   await device.getByRole('switch', { name: 'Ducking' }).click();
-  await knobs.getByRole('slider', { name: 'Feedback' }).focus();
+  await knobs.locator('.studio-card-rings').getByRole('slider', { name: 'Repeats' }).focus();
   await shell().keyboard.press('ArrowUp');
   await expect.poll(fx).toMatchObject({ mode: 'pingpong', left: 3, duck: true, feedback: 0.51 });
   // Sync off: the time is in milliseconds.
@@ -669,11 +679,10 @@ test('Echo: Ping Pong, a dotted time, Sync and Link, the filter and Ducking, kep
 test('Chorus-Ensemble: Vibrato mode, the high-pass and inverted feedback, kept in the song', async () => {
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Chorus-Ensemble', exact: true }).click();
+  await addEffect(device, 'Chorus-Ensemble');
   const fx = () => ((saved().tracks[0] as { fx?: Record<string, unknown>[] }).fx ?? [])[0];
   await expect.poll(fx).toMatchObject({ kind: 'chorus', mode: 'chorus', feedback: 0, invert: false, highpass: 0 });
-  const knobs = device.getByRole('group', { name: 'Chorus-Ensemble settings' });
+  const knobs = device.getByRole('listitem', { name: 'Chorus-Ensemble' });
   await knobs.getByRole('slider', { name: 'Feedback' }).focus();
   await shell().keyboard.press('ArrowUp');
   await device.getByRole('switch', { name: 'Invert feedback' }).click();
@@ -683,7 +692,7 @@ test('Chorus-Ensemble: Vibrato mode, the high-pass and inverted feedback, kept i
   // A fresh Chorus switched to Vibrato takes Vibrato's quicker wobble, and its Feedback and Dry/Wet rest.
   await device.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Vibrato' }).click();
   await expect.poll(fx).toMatchObject({ mode: 'vibrato', delay: 0.005, rate: 5, depth: 0.002 });
-  await expect(knobs.getByRole('slider', { name: 'Dry/Wet' })).toBeDisabled();
+  await expect(knobs.getByRole('slider', { name: 'Mix' })).toBeDisabled();
 });
 
 test('an instrument stack: chains with their own instruments and key zones, kept in the song', async () => {
@@ -707,8 +716,7 @@ test('a compressor keyed by another track: Audio from, Gain and Dry/Wet, kept in
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Compressor', exact: true }).click();
+  await addEffect(device, 'Compressor');
   const side = device.getByRole('region', { name: 'Compressor sidechain' });
   await side.getByRole('combobox', { name: 'Audio from' }).click();
   await shell().getByRole('option', { name: 'Bass', exact: true }).click();
@@ -716,7 +724,7 @@ test('a compressor keyed by another track: Audio from, Gain and Dry/Wet, kept in
   await expect.poll(keyed).toEqual({ track: 't2' });
   await side.getByRole('slider', { name: 'Gain' }).focus();
   await shell().keyboard.press('ArrowUp');
-  await side.getByRole('slider', { name: 'Dry/Wet' }).focus();
+  await side.getByRole('slider', { name: 'Mix' }).focus();
   await shell().keyboard.press('ArrowLeft');
   await expect.poll(() => keyed()?.gain).toBeGreaterThan(0);
   await expect.poll(() => keyed()?.mix).toBeLessThan(1);
@@ -730,8 +738,7 @@ test('a stack runs chains of effects side by side, with a macro mapped to a sett
   fs.writeFileSync(file(), JSON.stringify(SONG));
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: /^Stack/ }).click();
+  await addEffect(device, /^Stack/);
   const fx = () => (saved().tracks[0] as { fx?: { kind: string; chains: { fx: { id: string; kind: string }[] }[]; macros: { value: number; maps: { target: string }[] }[] }[] }).fx?.[0];
   await expect.poll(() => fx()?.kind).toBe('stack');
   const chain = device.getByRole('listitem', { name: 'Chain 1' });
@@ -908,8 +915,7 @@ test('devices cut, copy, paste and duplicate from a chosen title, and paste onto
   await title('Reverb').focus();
   await shell().keyboard.press('Control+c');
   device = await openDevice('Bass');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Paste Reverb' }).click();
+  await addEffect(device, 'Paste Reverb');
   await expect.poll(() => (saved().tracks[1] as { fx?: { kind: string; size?: number }[] }).fx).toMatchObject([{ kind: 'reverb', size: 6 }]);
 });
 
@@ -932,8 +938,7 @@ test('meters between devices show the level out of the instrument and each effec
 test('the Workbench opens an effect up as its parts and cables, with the level on each cable while the song plays', async () => {
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Delay', exact: true }).click();
+  await addEffect(device, 'Delay');
   await device.getByRole('button', { name: 'Open Delay in Workbench' }).click();
   // A built-in effect is shown as the device it is made of: its parts as boxes, the echo's repeats cabled back into it.
   const bench = shell().getByRole('region', { name: 'Workbench: Delay' });
@@ -951,15 +956,14 @@ test('the Workbench opens an effect up as its parts and cables, with the level o
   await expect(levelled).toHaveCount(0);
   // Back (or Escape) returns to the track's devices, the song as it was.
   await bench.getByRole('button', { name: 'Back to devices' }).click();
-  await expect(shell().getByRole('region', { name: 'Sound' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Sound', exact: true })).toBeVisible();
   await expect.poll(() => (saved().tracks[0] as { fx?: { kind: string }[] }).fx?.map((e) => e.kind)).toEqual(['delay']);
 });
 
 test('the Workbench edits a copy of a built-in effect: a part added, renamed, its setting shown on the track, then taken out', async () => {
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Delay', exact: true }).click();
+  await addEffect(device, 'Delay');
   await device.getByRole('button', { name: 'Open Delay in Workbench' }).click();
   const bench = shell().getByRole('region', { name: 'Workbench: Delay' });
   // A built-in effect is only looked at until it is swapped for a copy of the song's own.
@@ -1622,16 +1626,16 @@ test('a String track is a modeled string: plucked, struck or bowed, with its dec
   await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'String' }).click();
   await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['String', 'string']]);
   const device = await openDevice('String');
-  const string = device.getByRole('region', { name: 'String' });
+  const string = device.locator('.studio-instrument');
   // No oscillators or filter: the string's own settings (Live 12's Tension).
   await expect(device.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveCount(0);
-  await expect(string.getByRole('slider', { name: 'Decay' })).toHaveAttribute('aria-valuetext', '3.0 s');
-  await string.getByRole('combobox', { name: 'Exciter' }).click();
-  await shell().getByRole('option', { name: 'Bow' }).click();
+  await expect(string.getByRole('slider', { name: 'Ring', exact: true })).toHaveAttribute('aria-valuetext', '3.0 s');
+  await string.getByRole('combobox', { name: 'Played by' }).click();
+  await shell().getByRole('option', { name: 'Bowed' }).click();
   await expect(string).toContainText('sounds for as long as the note is held');
   await string.getByRole('slider', { name: 'Damping' }).focus();
   await shell().keyboard.press('ArrowUp');
-  await expect.poll(() => (saved().tracks[1] as { string?: unknown }).string).toEqual({ exciter: 'bow', decay: 3, damping: 0.41, position: 0.2, tone: 0.6 });
+  await expect.poll(() => (saved().tracks[1] as { string?: unknown }).string).toMatchObject({ exciter: 'bow', grip: 0.85, decay: 3, damping: 0.41, position: 0.2, tone: 0.6 });
   // Another instrument chosen for the track leaves no string settings behind.
   await device.getByRole('button', { name: 'Swap instrument' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Bass', exact: true }).click();
@@ -1644,16 +1648,16 @@ test('a Mallet track is a struck resonator: what is struck, its decay, material,
   await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'Mallet' }).click();
   await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['Mallet', 'mallet']]);
   const device = await openDevice('Mallet');
-  const mallet = device.getByRole('region', { name: 'Mallet' });
+  const mallet = device.locator('.studio-instrument');
   // No oscillators or filter: the resonator's own settings (Live 12's Collision).
   await expect(device.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveCount(0);
-  await expect(mallet.getByRole('slider', { name: 'Decay' })).toHaveAttribute('aria-valuetext', '1.2 s');
+  await expect(mallet.getByRole('slider', { name: 'Ring', exact: true })).toHaveAttribute('aria-valuetext', '1.2 s');
   await mallet.getByRole('combobox', { name: 'Resonator' }).click();
   await shell().getByRole('option', { name: 'Bell' }).click();
   await expect(mallet).toContainText('a hum an octave below');
   await mallet.getByRole('slider', { name: 'Hardness' }).focus();
   await shell().keyboard.press('ArrowUp');
-  await expect.poll(() => (saved().tracks[1] as { mallet?: unknown }).mallet).toEqual({ resonator: 'bell', decay: 1.2, material: 0.6, hardness: 0.51, position: 0.2 });
+  await expect.poll(() => (saved().tracks[1] as { mallet?: unknown }).mallet).toMatchObject({ resonator: 'bell', decay: 1.2, material: 0.6, hardness: 0.51, position: 0.2 });
   // Another instrument chosen for the track leaves no mallet settings behind.
   await device.getByRole('button', { name: 'Swap instrument' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Pad', exact: true }).click();
@@ -1715,7 +1719,7 @@ test('an Electric track is a modeled electric piano: tine or reed, its decay, ha
   await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'Electric' }).click();
   await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['Electric', 'electric']]);
   const device = await openDevice('Electric');
-  const piano = device.getByRole('region', { name: 'Electric' });
+  const piano = device.locator('.studio-instrument');
   // No oscillators or filter: the piano's own settings (Live 12's Electric).
   await expect(device.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveCount(0);
   await expect(piano.getByRole('slider', { name: 'Decay' })).toHaveAttribute('aria-valuetext', '4.0 s');
@@ -1739,23 +1743,23 @@ test('a Wavetable track is a wavetable synth: two oscillators on their tables, t
   const device = await openDevice('Wavetable');
   // Its own panel, not the synths' (Live 12's Wavetable).
   await expect(device.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveCount(0);
-  const osc1 = device.getByRole('region', { name: 'Oscillator 1' });
-  await expect(osc1.getByRole('slider', { name: 'Position' })).toHaveAttribute('aria-valuetext', '50%');
+  const osc1 = device.getByRole('region', { name: 'First wave' }), front = device.locator('.studio-instrument .studio-card-rings');
+  await expect(front.getByRole('slider', { name: 'Position' })).toHaveAttribute('aria-valuetext', '50%');
   await osc1.getByRole('combobox', { name: 'Table' }).click();
   await shell().getByRole('option', { name: 'Wave Fold' }).click();
-  await osc1.getByRole('slider', { name: 'Position' }).focus();
+  await front.getByRole('slider', { name: 'Position' }).focus();
   await shell().keyboard.press('ArrowUp');
   const wave = () => (saved().tracks[1] as { wavetable?: Record<string, unknown> }).wavetable;
   await expect.poll(() => wave() && { table1: wave()!.table1, position1: wave()!.position1 }).toEqual({ table1: 'fold', position1: 0.51 });
-  const unison = device.getByRole('region', { name: 'Sub and Unison' });
-  await unison.getByRole('slider', { name: 'Unison' }).focus();
+  const under = device.getByRole('region', { name: 'Under and around it' });
+  await front.getByRole('slider', { name: 'Voices' }).focus();
   await shell().keyboard.press('ArrowUp');
-  await expect(unison.getByRole('slider', { name: 'Unison' })).toHaveAttribute('aria-valuetext', '2 voices');
+  await expect(front.getByRole('slider', { name: 'Voices' })).toHaveAttribute('aria-valuetext', '2');
   await expect.poll(() => wave()?.unison).toBe(2);
-  await unison.getByRole('combobox', { name: 'Sub octave' }).click();
+  await under.getByRole('combobox', { name: 'Sub octave' }).click();
   await shell().getByRole('option', { name: '-2 oct' }).click();
   await expect.poll(() => wave()?.subOctave).toBe(-2);
-  await expect(device.getByRole('region', { name: 'Modulation' }).getByRole('slider', { name: 'LFO Rate' })).toHaveAttribute('aria-valuetext', '0.50 Hz');
+  await expect(device.getByRole('region', { name: 'What moves by itself' }).getByRole('slider', { name: 'Sway rate' })).toHaveAttribute('aria-valuetext', '0.50 Hz');
   // Another instrument chosen for the track leaves no wavetable settings behind.
   await device.getByRole('button', { name: 'Swap instrument' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Lead', exact: true }).click();
@@ -1769,15 +1773,15 @@ test('an Analog track is a warm synth: brightness, resonance, drive and drift fi
   await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['Analog', 'analog']]);
   const device = await openDevice('Analog');
   const analog = () => (saved().tracks[1] as { analog?: Record<string, unknown> }).analog;
-  const character = device.getByRole('region', { name: 'Character' });
+  const character = device.locator('.studio-instrument .studio-card-rings');
   await expect(character.getByRole('slider')).toHaveCount(4);
-  await character.getByRole('slider', { name: 'Drift' }).focus();
+  await character.getByRole('slider', { name: 'Movement' }).focus();
   await shell().keyboard.press('ArrowUp');
   await expect.poll(() => analog()?.drift).toBe(0.36);
   // A pulse has a width; a saw has none to turn.
-  const made = device.getByRole('region', { name: 'Oscillators' });
+  const made = device.getByRole('region', { name: 'Two waves' });
   await expect(made.getByRole('slider', { name: 'Pulse width' })).toHaveAttribute('aria-disabled', 'true');
-  await made.getByRole('combobox', { name: 'First wave' }).click();
+  await device.getByRole('combobox', { name: 'First wave' }).click();
   await shell().getByRole('option', { name: 'Pulse' }).click();
   await expect(made.getByRole('slider', { name: 'Pulse width' })).not.toHaveAttribute('aria-disabled', 'true');
   await device.getByRole('switch', { name: 'One note at a time' }).click();
@@ -1786,7 +1790,6 @@ test('an Analog track is a warm synth: brightness, resonance, drive and drift fi
   await device.getByRole('button', { name: /^Analog presets/ }).click();
   await shell().getByRole('dialog', { name: 'Analog presets' }).getByRole('button', { name: 'Squelch' }).click();
   await expect.poll(() => analog()).toMatchObject({ resonance: 0.85, mono: true, wave1: 'saw' });
-  if (process.env.ANALOG_SHOT) { await shell().keyboard.press('Escape'); await resizeWindow(mobius!.app, 1700, 950); await shell().screenshot({ path: process.env.ANALOG_SHOT }); }
 });
 
 test('an FM track is four operators wired by an algorithm, each with its ratio, level and envelope, kept in the song', async () => {
@@ -1837,9 +1840,9 @@ test('a Wavetable takes a sample as its own table: an oscillator reads it at onc
   await expect.poll(() => track().userTable).toEqual({ file: 'Samples/vox.wav' });
   await expect.poll(() => track().wavetable?.table1).toBe('user');
   await expect(slot).toContainText('vox');
-  await expect(device.getByRole('region', { name: 'Oscillator 1' }).getByRole('combobox', { name: 'Table' })).toHaveText(/Your sample/);
+  await expect(device.getByRole('region', { name: 'First wave' }).getByRole('combobox', { name: 'Table' })).toHaveText(/Your sample/);
   // Oscillator 2 can read it too.
-  await device.getByRole('region', { name: 'Oscillator 2' }).getByRole('combobox', { name: 'Table' }).click();
+  await device.getByRole('region', { name: 'Second wave' }).getByRole('combobox', { name: 'Table' }).click();
   await shell().getByRole('option', { name: 'Your sample' }).click();
   await expect.poll(() => track().wavetable?.table2).toBe('user');
   await slot.getByRole('button', { name: 'Remove' }).click();
@@ -2205,8 +2208,7 @@ test('Devices and the Mixer are panels of their own; Browser items and devices d
   fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, BASS] }));
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: 'Delay', exact: true }).click();
+  await addEffect(device, 'Delay');
   // The Mixer opens beside the Devices, not as a tab behind them (18.1).
   await shell().getByRole('button', { name: 'Mixer', exact: true }).click();
   await expect(shell().getByRole('region', { name: 'Mixer' })).toBeVisible();
@@ -2245,7 +2247,7 @@ test('Devices and the Mixer are panels of their own; Browser items and devices d
   await shell().keyboard.press('Control+Alt+3');
   await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes' })).toHaveAttribute('aria-checked', 'true');
   await shell().keyboard.press('Control+Alt+4');
-  await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Sound' })).toHaveAttribute('aria-checked', 'true');
+  await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Sound', exact: true })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a return track gets a Send knob on every track, and Main has its own fader (Live\'s Mixer)', async () => {
@@ -4068,8 +4070,7 @@ test('a plug-in on this computer goes in a chain as a device with its parameters
   moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: /^Mobius Test Gain/ }).click();
+  await addEffect(device, /^Mobius Test Gain/);
   const block = device.locator('.studio-fx-plugin');
   await expect(block).toBeVisible();
   await expect(block.getByText('Mobius', { exact: true })).toBeVisible();
@@ -4111,8 +4112,7 @@ test('a plug-in’s own window opens from its device, and a knob turned in it mo
   moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
   await start();
   const device = await openDevice('Keys');
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: /^Mobius Test Gain/ }).click();
+  await addEffect(device, /^Mobius Test Gain/);
   const block = device.locator('.studio-fx-plugin');
   type Saved = { kind: string; params: Record<string, number> };
   const fx = () => (saved().tracks[0] as unknown as { fx?: Saved[] }).fx?.find((e) => e.kind === 'plugin');
@@ -4261,7 +4261,7 @@ test('a recorded instrument is chosen by what it is, saved in the song, and its 
   await start();
   await addTrack('Recorded');
   await expect(tracks().getByRole('listitem', { name: 'Strings' })).toBeVisible();
-  const device = (await openDevice('Strings')).getByRole('region', { name: 'Recorded' });
+  const device = (await openDevice('Strings')).locator('.studio-instrument');
   await expect(device.getByText('Cellos below, violins above')).toBeVisible();
   await device.getByRole('combobox', { name: 'Instrument' }).click();
   await shell().getByRole('option', { name: 'Horns' }).click();
@@ -4291,18 +4291,17 @@ test('Pump breathes with the beat or a drums track’s kicks, and Talk Box says 
     await device.getByRole('combobox', { name: box, exact: true }).click();
     await shell().getByRole('option', { name: option, exact: true }).click();
   };
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: /^Pump/ }).click();
+  await addEffect(device, /^Pump/);
   await expect.poll(() => fx(0)).toMatchObject({ kind: 'pump', amount: 0.7, length: 0.6, rate: 4 });
-  await pick('Every', '1/8');
+  await device.getByRole('slider', { name: 'Every', exact: true }).focus();
+  await shell().keyboard.press('ArrowDown');
   await pick('Ducks to', 'Drums');
-  await expect(device.getByRole('combobox', { name: 'Swells back within', exact: true })).toBeVisible();
+  await expect(device.getByRole('slider', { name: 'Swells within', exact: true })).toBeVisible();
   await expect.poll(() => fx(0)).toMatchObject({ rate: 2, sidechain: { track: (saved().tracks[1] as unknown as { id: string }).id } });
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: /^Talk Box/ }).click();
+  await addEffect(device, /^Talk Box/);
   await expect.poll(() => fx(1)).toMatchObject({ kind: 'talkbox', from: 'oh', to: 'ah', moves: 'note' });
   await device.getByRole('radiogroup', { name: 'To', exact: true }).getByRole('radio', { name: 'Ee' }).click();
-  const mouth = device.getByRole('group', { name: 'Talk Box settings' }).getByRole('slider', { name: 'Mouth' });
+  const mouth = device.getByRole('listitem', { name: 'Talk Box' }).getByRole('slider', { name: 'Mouth' });
   await expect(mouth).toHaveAttribute('aria-disabled', 'true');
   await pick('Moves with', 'By hand');
   await expect(mouth).not.toHaveAttribute('aria-disabled', 'true');
@@ -4318,8 +4317,7 @@ test('Beat Shaper draws how a track moves with the beat: a curve for each thing,
   const device = await openDevice('Keys');
   type Shaper = { kind: string; rate: number; band: string; curves: Record<string, { beat: number; value: number }[]> };
   const shaper = () => (saved().tracks[0] as { fx?: Shaper[] }).fx?.[0];
-  await device.getByRole('button', { name: 'Add effect' }).click();
-  await shell().getByRole('menuitem', { name: /^Beat Shaper/ }).click();
+  await addEffect(device, /^Beat Shaper/);
   await expect.poll(() => shaper()).toMatchObject({ kind: 'beatshaper', rate: 4, band: 'all', curves: { volume: [{ beat: 0, value: 0 }, { beat: 0.6, value: 1 }] } });
   // Time starts as a line from corner to corner; a ready curve makes it stutter, and only what is drawn is kept.
   const moves = device.getByRole('radiogroup', { name: 'Moves', exact: true });
@@ -4331,7 +4329,7 @@ test('Beat Shaper draws how a track moves with the beat: a curve for each thing,
   await expect.poll(() => shaper()?.curves.time?.length).toBe(8);
   // Drawing writes steps.
   await moves.getByRole('radio', { name: 'Filter' }).click();
-  const resonance = device.getByRole('group', { name: 'Beat Shaper settings' }).getByRole('slider', { name: 'Resonance' });
+  const resonance = device.getByRole('listitem', { name: 'Beat Shaper' }).getByRole('slider', { name: 'Resonance' });
   await expect(resonance).toHaveAttribute('aria-disabled', 'true');
   await device.getByRole('button', { name: 'Draw steps', exact: true }).click();
   const plot = device.getByRole('group', { name: 'Filter curve automation' }).locator('.ui-lane-plot');
