@@ -257,9 +257,12 @@ export function FloatWindow() {
     setProblem(got.flatMap((t) => ('problem' in t ? [t.problem] : []))[0] ?? (files.length > MAX_CONTEXT_ITEMS ? `At most ${MAX_CONTEXT_ITEMS} things go with one message.` : null));
     if (shows === 'field') { setThings((was) => [...was, ...fine].slice(-MAX_CONTEXT_ITEMS)); frame.current?.querySelector('input')?.focus(); return; }
     const pictures = fine.flatMap((t) => (t.kind === 'picture' ? [t.picture] : []));
-    if (pictures.length > 0) setIncoming({ token: Date.now(), pictures });
-    // One at a time: each is taken in as it arrives.
-    for (const t of fine) if (t.kind === 'words') { setIncoming({ token: Date.now(), item: t.item }); await new Promise((next) => window.setTimeout(next, 0)); }
+    // One at a time, each with a number of its own: the message box takes a number once.
+    const given = [...(pictures.length > 0 ? [{ pictures }] : []), ...fine.flatMap((t) => (t.kind === 'words' ? [{ item: t.item }] : []))];
+    for (const one of given) {
+      setIncoming((was) => ({ token: Math.max(Date.now(), (was?.token ?? 0) + 1), ...one }));
+      await new Promise((next) => window.setTimeout(next, 0));
+    }
   };
   const chip = (key: string, name: string, note: string, remove: () => void, picture?: string) => (
     <li key={key} className="chip float-chip">

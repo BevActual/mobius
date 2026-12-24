@@ -221,19 +221,19 @@ mod on_windows {
         if !matches!(in_hand(window), Some((_, true))) {
             return Err(NO_BOX.into());
         }
-        if typed { crate::computer_act::write(text) } else { paste(text) }
+        if typed { crate::computer_act::write(window, text) } else { paste(window, text) }
     }
 
     /// Pastes the words and gives the clipboard back what it held (words or a picture; anything else can't be read back,
     /// so the clipboard is then left holding these words).
-    fn paste(text: &str) -> Result<(), String> {
+    fn paste(window: u64, text: &str) -> Result<(), String> {
         use arboard::SetExtWindows;
         const TAKEN: &str = "Another program is using the clipboard. Try again.";
         let mut clipboard = arboard::Clipboard::new().map_err(|_| TAKEN.to_owned())?;
         let words = clipboard.get_text().ok();
         let picture = if words.is_none() { clipboard.get_image().ok() } else { None };
         clipboard.set().exclude_from_history().exclude_from_cloud().exclude_from_monitoring().text(text.to_owned()).map_err(|_| TAKEN.to_owned())?;
-        let done = crate::computer_act::paste();
+        let done = crate::computer_act::paste(window);
         // The program reads the clipboard when it gets to the key, a moment later.
         std::thread::sleep(Duration::from_millis(400));
         if let Some(words) = words {
