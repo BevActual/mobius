@@ -7,7 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { StudioStart } from './StudioStart';
 import { LineShapes, lineTint } from './StudioLines';
-import { Sections, useSongShape } from './StudioSections';
+import { Sections, useLoudness } from './StudioSections';
+import { CompareCard } from './StudioCompare';
+import { asHeardNow, listenFrom, mainStretches, songChanges, trackChange } from './studio-compare';
+import { heights, loudest } from './studio-sections';
 import { addSection, copySection, deleteSection, moveSection, sectionName, sectionsOf } from './studio-sections';
 import { takeWay, type Way } from './studio-start';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
@@ -84,7 +87,7 @@ import { dayLabel, timeLabel, weekdayLabel } from './dates';
 import { useFileReview } from './useFileReview';
 import { useTurnFileChanged } from './liveMarks';
 import type { NotesState } from './useNotes';
-import { ChangeBar, WhyThis } from './ReviewBar';
+import { ChangeBar } from './ReviewBar';
 import { onCommand } from './commands';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import './studio.css';
@@ -1466,10 +1469,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const was = parseSong(before);
     return 'song' in was ? was.song : null;
   }, [before]);
+  /** Listening to the song as it was before Mobius's change, or as it is. */
+  const [comparing, setComparing] = useState<'before' | 'after'>('after');
+  const earlier = useMemo(() => (song && wasSong ? asHeardNow(wasSong, song) : null), [song, wasSong]);
+  /** The song that plays: the one on the page, or the one before Mobius's change while Before is chosen. */
+  const sounding = comparing === 'before' && earlier && !working ? earlier : song;
+  const past = sounding !== song;
+  useEffect(() => { if (!wasSong || working) setComparing('after'); }, [wasSong, working]);
   const changed = useMemo(() => (!song || before === undefined ? new Set<string>() : changedTracks(wasSong, song)), [song, before, wasSong]);
   // A change Mobius made only to how a track sounds opens that track's devices, so the moved knobs are in view.
   const soundOnly = useMemo(() => {
-    if (!song || !wasSong) return null;
+    // With other tracks changed too, the song itself shows what moved where; Edit opens the devices.
+    if (!song || !wasSong || changed.size !== 1) return null;
     return [...changed].find((id) => {
       const was = wasSong.tracks.find((t) => t.id === id), now = song.tracks.find((t) => t.id === id);
       return was && now && !notesDiffer(was, now) && soundChanges(was, now).length > 0;
@@ -1495,6 +1506,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!song) return;
     const next = structuredClone(song);
     fn(next);
+    // A change is made to the song as it is, so that is what is heard again.
+    setComparing('after');
     // While the song records, what a hand does to a knob or a fader is written into that setting's line.
     const now = knobNow.current();
     if (now !== null) for (const t of next.tracks) {
@@ -1616,7 +1629,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setPlaying(false);
   }, []);
   /** Starts the Session view's clock, with any clips to launch on its first beat. */
-  const startSession = useCallback((launches: SessionQueued = {}, from: Song | null = song) => {
+  const startSession = useCallback((launches: SessionQueued = {}, from: Song | null = sounding) => {
     if (!from) return;
     player.current?.stop(); player.current = null;
     session.current?.stop();
@@ -1626,18 +1639,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setWholeKept(false);
     setBeat(0);
     setPlaying(true);
-  }, [song, click]);
+  }, [sounding, click]);
   /** What the playing song was started with that it cannot change while playing: a change to one of them restarts it. */
   const heard = useRef('');
   const playedAs = (s: Song, cycle: Cycle | null) => JSON.stringify([s.tempo, s.bars, cycle, click]);
   const startAt = useCallback((from: number) => {
-    if (!song) return;
+    if (!sounding) return;
     player.current?.stop();
-    heard.current = playedAs(song, cycleFor(song));
-    player.current = play(song, from >= song.bars * barBeats(song) ? 0 : from, cycleFor(song), click);
+    heard.current = playedAs(sounding, cycleFor(sounding));
+    player.current = play(sounding, from >= sounding.bars * barBeats(sounding) ? 0 : from, cycleFor(sounding), click);
     following.current = true;
     setPlaying(true);
-  }, [song, cycleFor, click]);
+  }, [sounding, cycleFor, click]);
   const start = useCallback(() => (view === 'session' ? startSession() : startAt(Math.floor(beat))), [view, startSession, startAt, beat]);
   // Where Arrange's playhead was last: a Session jam recorded into Arrange lands from its bar, as in Live.
   const arrangeBeat = useRef(0);
@@ -1822,8 +1835,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   };
   const seek = useCallback((to: number) => {
     setBeat(to);
-    if (playing && song) { player.current?.stop(); heard.current = playedAs(song, cycleFor(song)); player.current = play(song, to, cycleFor(song), click); }
-  }, [playing, song, cycleFor, click]);
+    if (playing && sounding) { player.current?.stop(); heard.current = playedAs(sounding, cycleFor(sounding)); player.current = play(sounding, to, cycleFor(sounding), click); }
+  }, [playing, sounding, cycleFor, click]);
   // While playing, the playhead follows; a change to the notes is heard from the next time round.
   useEffect(() => {
     if (!playing) return;
@@ -1939,7 +1952,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (take.lost) setExported({ text: 'The disk fell behind while recording, so the take has gaps.', kind: 'note' });
   }), []);
   // Waits for the engine to open, so a song read before it is ready still reaches it.
-  useEffect(() => { if (!song) return; const now = forEngine(song, hearing), path = songs.page?.path ?? null; void engineReady().then(() => loadSong(now, path)); }, [songs.text, hearing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!sounding) return; const now = forEngine(sounding, hearing), path = songs.page?.path ?? null; void engineReady().then(() => loadSong(now, path)); }, [songs.text, hearing, past]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { stop(); setBeat(0); setSelected(null); setShownWith([]); setPicked(new Set()); setRows(new Set()); setRange(null); setClipAt(null); setMade(null); }, [songs.page?.path, stop]);
   // Each view plays its own way, so switching stops what is playing.
   useEffect(() => { stop(); setBeat(0); setClipAt(null); setPicked(new Set()); }, [view, stop]);
@@ -1947,16 +1960,16 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // What is heard follows what is shown. A change to the notes, sounds or effects goes into what is playing, so a part
   // Mobius adds (or Try another) comes in on time; a change of tempo, length, loop or click restarts from where it is.
   useEffect(() => {
-    if (session.current && song) { session.current.update(song); return; }
-    if (!playing || !song) return;
-    const cycle = cycleFor(song);
-    const how = playedAs(song, cycle);
-    if (how === heard.current && player.current?.update) { player.current.update(song); return; }
+    if (session.current && sounding) { session.current.update(sounding); return; }
+    if (!playing || !sounding) return;
+    const cycle = cycleFor(sounding);
+    const how = playedAs(sounding, cycle);
+    if (how === heard.current && player.current?.update) { player.current.update(sounding); return; }
     heard.current = how;
     const b = player.current?.beat() ?? 0;
     player.current?.stop();
-    player.current = play(song, b, cycle, click);
-  }, [songs.text, cycleFor, click]); // eslint-disable-line react-hooks/exhaustive-deps
+    player.current = play(sounding, b, cycle, click);
+  }, [songs.text, cycleFor, click, past]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A song just opened has the keyboard, so Space plays it, unless something is being written or Mobius is at work.
   // (A moment later: the launcher gives the keyboard back to where it was as it closes.)
@@ -2071,7 +2084,19 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const openPath = song ? songs.page?.path : undefined;
   useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
   useEffect(() => { hum.current(); });
-  const songShape = useSongShape(openPath, song, playing || view === 'session');
+  // Sections are drawn with how loud the song is through them, and with a change to look over, how loud it was.
+  const loudNow = useLoudness(openPath, song, playing || view === 'session');
+  const loudWas = useLoudness(openPath && earlier ? `${openPath}#before` : undefined, earlier, playing || view === 'session' || !loudNow, openPath);
+  const loudTop = Math.max(loudNow ? loudest(loudNow) : -60, earlier && loudWas ? loudest(loudWas) : -60);
+  const songShape = useMemo(() => loudNow && heights(loudNow, loudTop), [loudNow, loudTop]);
+  const wasShape = useMemo(() => loudWas && heights(loudWas, loudTop), [loudWas, loudTop]);
+  /** What Mobius changed track by track, in place: marked in Arrange until it is kept or discarded. */
+  const marks = useMemo(() => {
+    if (!song || !wasSong || !changed.size || working) return [];
+    const bar = barBeats(song);
+    return song.tracks.filter((t) => changed.has(t.id)).map((t) => trackChange(wasSong.tracks.find((w) => w.id === t.id), t, bar, song.bars * bar));
+  }, [song, wasSong, changed, working]);
+  const markedStretches = useMemo(() => mainStretches(marks, song ? song.bars * barBeats(song) : 0), [marks, song]);
   // A short while for the last song to open before the page says none is open.
   const [settled, setSettled] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 1500); return () => window.clearTimeout(id); }, []);
@@ -2669,7 +2694,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const parts: string[] = [];
     const clips = clipsOf(trackNotes(t), song.bars, perBar);
     if (notesDiffer(was, t) && clips.length > 0) {
-      const from = clips[0]!.from + 1, to = clips[clips.length - 1]!.to;
+      const at = was && marks.find((m) => m.id === id)?.stretches;
+      const from = at?.length ? Math.floor(at[0]!.from / perBar) + 1 : clips[0]!.from + 1, to = at?.length ? Math.ceil(at[at.length - 1]!.to / perBar) : clips[clips.length - 1]!.to;
       parts.push(`${t.name}, ${from === to ? `bar ${from}` : `bars ${from} to ${to}`}`);
     }
     const moved = soundChanges(was, t);
@@ -2868,12 +2894,21 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The picked notes' chance (Live 12's note Chance), their average as the slider shows it.
   const chance = pickedNotes.length ? pickedNotes.reduce((a, n) => a + (n.chance ?? 1), 0) / pickedNotes.length : null;
 
-  // What Mobius changed: one floating bar under the tracks (the panel look), the clips themselves dashed. Why opens
-  // what was asked under it.
-  const proposal = changed.size > 0 && !working ? (
-    <ChangeBar floating who={`Mobius ${before === null ? 'made' : 'changed'} ${names.join('; ')}`}
-      why={<>{review && <WhyThis conversation={review.conversation} file={file ?? undefined} />} <span>Notes, never audio: each is yours to edit.</span></>}
-      onKeep={keep} onDiscard={discard} />
+  // What Mobius changed: a card over the song's corner to hear it before and after, the changed stretches lit in place.
+  const alsoChanged = wasSong ? songChanges(wasSong, song) : [];
+  const hearFrom = listenFrom(song, marks);
+  const editChange = () => {
+    const first = marks[0], t = first && song.tracks.find((k) => k.id === first.id);
+    if (!t) return;
+    const at = first.stretches[0]?.from ?? 0, clip = t.clips.find((c) => c.start <= at + 1e-6 && c.start + c.length > at + 1e-6) ?? t.clips[0];
+    setComparing('after');
+    if (!notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t) || t.kind === 'audio' || !clip) { setSelected(t.id); setEditing(true); setDetail('device'); } else openNotes(t.id, at, clip.id);
+  };
+  const proposal = (changed.size > 0 || alsoChanged.length > 0) && !working ? (
+    <CompareCard conversation={review?.conversation ?? null} file={file} what={[...names, ...alsoChanged].join('; ')} made={before === null}
+      playing={playing} from={view === 'session' ? 'In Session, as it plays' : hearFrom.words} heard={comparing} onHeard={setComparing}
+      onPlay={() => { if (playing) stop(); else if (view === 'session') startSession(); else startAt(hearFrom.beat); }}
+      onEdit={marks.length ? editChange : undefined} onKeep={keep} onDiscard={discard} />
   ) : null;
   // What Make put in the arrangement (studio-make.ts): dashed with Keep and Discard, as Mobius's changes are, until one
   // is chosen. Discard puts the tracks back as they were before the first of them.
@@ -3995,7 +4030,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onStopAll={stopAll} onSceneMenu={sceneMenu} onIdea={putIdea} onTrackMenu={trackMenu} onOpenSound={openDevice} onTrack={(id, fn, tag) => setTrack(id, fn, tag ? `${tag}:${id}` : '')} level={(id) => (playing ? session.current?.meter?.(id) : stoppedMeter(id)) ?? null} songPath={openPath} busy={playing} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
               onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
               armed={track && (recordsNotes(track) || (recordsAudio(track) && armedAudio.includes(track.id))) ? track.id : null} armedInputs={armedAudio} onArm={(id, several) => { toggleArm(id, several); setClipAt(null); }} take={sessionTake} onRecord={recordSlot} dropDevice={deviceDrop} />
-            {floatBar && <div className="studio-float">{floatBar}</div>}
+            {floatBar && <div className="studio-float" data-card={!!proposal || undefined}>{floatBar}</div>}
           </>) : <>
           <div className="studio-ruler-row">
             <div className="studio-ruler-head" />
@@ -4046,12 +4081,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             </div>
             {song.tracks.length > 0 && <>
               <div className="studio-ruler-head" />
-              <Sections song={song} perBar={perBar} bw={bw} shape={songShape} at={sectionAt} naming={naming} onNaming={setNaming} onJump={goToSection} onRename={nameSection}
+              <Sections song={song} perBar={perBar} bw={bw} shape={songShape} was={wasShape} changed={markedStretches} at={sectionAt} naming={naming} onNaming={setNaming} onJump={goToSection} onRename={nameSection}
                 onMove={(i, before) => change((s) => { moveSection(s, i, before); })} onEdge={(i, to) => change((s) => { moveLocator(s, sections[i]!.from, to); })} onMenu={sectionMenu} onAdd={addSectionMenu} onKey={sectionKey} />
               <span className="studio-playhead studio-playhead-top" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
             </>}
           </div>
-          <div className="studio-tracks" role="list" aria-label="Tracks" data-lines={showAuto || undefined} style={{ ['--rows' as string]: Math.max(1, groupRows(song).filter((r) => !r.hidden).length), ['--grid' as string]: `${ticks * perBar * bw}px` }}>
+          <div className="studio-tracks" role="list" aria-label="Tracks" data-comparing={marks.length > 0 || undefined} data-lines={showAuto || undefined} style={{ ['--rows' as string]: Math.max(1, groupRows(song).filter((r) => !r.hidden).length), ['--grid' as string]: `${ticks * perBar * bw}px` }}>
             {/* The song's tempo along it (Live 12's tempo automation, on the Main track): shown with the other lines. */}
             {showAuto && (
               <div role="listitem" aria-label="Main" className="studio-track studio-tempo-track">
@@ -4064,8 +4099,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   onChange={(next) => change((s) => { setTempoLine(s, fromLane(next, tempoLine(s), TEMPO_LANE).map((p) => ({ ...p, value: Math.round(p.value * 10) / 10 })), MAIN_VOLUME); }, 'tempo-line')} />
               </div>
             )}
-            {groupRows(song).map((row) => row.hidden ? null : row.kind === 'group' ? groupRow(row.group, row.depth) : (() => { const t = row.track; const n = song.tracks.indexOf(t); return (
-              <div key={t.id} role="listitem" aria-label={t.name} tabIndex={-1} className="studio-track" style={{ '--tc': `var(--c-${t.color})`, '--depth': row.depth } as CSSProperties} aria-current={track?.id === t.id || undefined} data-lines={(showAuto && track?.id === t.id) || undefined} data-picked={(chosenRows.size > 1 && chosenRows.has(t.id)) || undefined} data-instrument={t.instrument} data-muted={!isHeard(song, t) || undefined} onClick={(e) => { setSelected(t.id); chooseRow(t.id, e); }}>
+            {groupRows(song).map((row) => row.hidden ? null : row.kind === 'group' ? groupRow(row.group, row.depth) : (() => { const t = row.track; const n = song.tracks.indexOf(t); const mark = marks.find((m) => m.id === t.id); return (
+              <div key={t.id} role="listitem" aria-label={t.name} tabIndex={-1} className="studio-track" data-changed={!!mark || undefined} style={{ '--tc': `var(--c-${t.color})`, '--depth': row.depth } as CSSProperties} aria-current={track?.id === t.id || undefined} data-lines={(showAuto && track?.id === t.id) || undefined} data-picked={(chosenRows.size > 1 && chosenRows.has(t.id)) || undefined} data-instrument={t.instrument} data-muted={!isHeard(song, t) || undefined} onClick={(e) => { setSelected(t.id); chooseRow(t.id, e); }}>
                 <div className="studio-track-head" {...deviceDrop(t.id)} onContextMenu={(e) => { e.preventDefault(); setSelected(t.id); trackMenu(t, e.clientX, e.clientY); }} onDoubleClick={(e) => { if ((e.target as HTMLElement).tagName !== 'INPUT') openDevice(t.id); }}>
                   <span className="studio-track-no" aria-hidden="true" title={`Track ${n + 1}: ${playedBy(t)}`}><Mark kind={markOf(t)} /></span>
                   <div className="studio-track-words">
@@ -4132,6 +4167,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     void placeSample(t.id, file, at);
                   }}>
                   <Clips track={t} proposed={(changed.has(t.id) && notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t)) || !!made?.tracks.includes(t.id)} bw={bw} perBar={perBar} songPath={songs.page?.path ?? ''} tempo={song.tempo} onOpen={(from, id) => openNotes(t.id, from, id)} actions={clipActions(t.id)} />
+                  {mark?.stretches.map((s, k) => <span key={s.from} className="studio-changed" data-side={k === 0 && s.from * bw > mark.words.length * 7.5 + 40 ? 'before' : 'in'} style={{ left: s.from * bw, width: (s.to - s.from) * bw }}>{k === 0 && <span className="studio-changed-words">{mark.words}</span>}</span>)}
                   {showAuto && (track?.id === t.id || Object.values(t.auto ?? {}).some((l) => l.length)) && (() => {
                     const mine = track?.id === t.id, active = lineOf(t);
                     // The one being drawn goes over the others, with the points to take hold of.
@@ -4198,7 +4234,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="studio-playhead" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
           </div>
           {/* Under the tracks, outside them so the playhead never crosses it, centred on what is in view. */}
-          {floatBar && <div className="studio-float" style={{ width: laneW + HEAD_W }}>{floatBar}</div>}
+          {floatBar && <div className="studio-float" data-card={!!proposal || undefined} style={{ width: laneW + HEAD_W }}>{floatBar}</div>}
           </>}
         </div>
         {view === 'session' && !detailPanel && song.tracks.length > 0 && <PerformStrip song={song} jam={whole.current} beat={wholeEnd ?? beat} recording={jamming} playing={playing} kept={wholeKept}

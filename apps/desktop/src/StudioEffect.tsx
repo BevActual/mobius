@@ -302,6 +302,9 @@ export function EffectCard({ effect, sources, moved, proposed, onChange }: { eff
     case 'limiter':
       more('How it holds', undefined, <div className="studio-fx-switches">{flag('truePeak', 'True peak', 'Holds the wave between samples too, and eases into each peak')}{flag('softClip', 'Soft clip', 'Rounds the sharpest peaks off, so a beat gets louder before it gets flat')}</div>);
       break;
+    case 'saturator':
+      more('How loud it comes out', undefined, <div className="studio-fx-switches">{flag('keepLevel', 'Keep the level', 'However hard it is driven, it comes out as loud as it went in')}</div>);
+      break;
     case 'autofilter':
       kinds = word('filter', true);
       more('The filter and its sweep', <>{word('circuit')}{word('shape')}</>);

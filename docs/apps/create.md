@@ -466,16 +466,24 @@ A studio for writing, recording and mixing songs.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
-- **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is a grid
-  of clips, a column per track and a row per scene. Click an empty slot to make a clip there; its notes open in the
-  bottom area, where Clip length sets how long it goes round (1 to 16 bars). Press a clip's triangle to launch it: it
-  starts on the next bar and loops until the track is stopped or another of its clips is launched. A scene's triangle
-  launches its whole row, and a scene's name is yours to type. The squares under the grid stop a track, or every clip.
-  Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D and Delete work on the chosen clip).
+- **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is for
+  trying parts against each other and playing them: tracks are rows, the song's parts (scenes) run across, and a clip is
+  a circle of its own notes with a hand that goes round as it plays. Press a clip's circle to start it on the next bar;
+  it goes round until its track is stopped or another of its clips starts. Press its name to open its notes, where Clip
+  length sets how long it goes round (1 to 16 bars). A scene's block at the top starts every clip under it and shows how
+  loud that part is; double-click it to name it. Rest on an empty place for **Record**, and **Idea**: a loop that fits
+  there, in the song's key and over that scene's chords (Try another idea here, in a clip's menu, writes another).
+  Click the place itself for an empty clip. Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D
+  and Delete work on the chosen clip).
+- **Play the whole song.** Under the clips, hold a pad and the whole song does it until you let go: Close the filter,
+  Stutter, Echo out, Drop out, Slow to a stop, Lift off. **Move** does two things at once under one finger: darker to
+  brighter across, more room up. What you play is drawn beside them. Press Record first and it is written into Arrange
+  as you play; without it, **Put it in Arrange** keeps it afterwards. In Arrange the pads you held are blocks under the
+  tracks, and Delete takes one out.
   Clips are saved in the song as each track's `slots`, and scene names as `scenes`.
 - **Tracks** are rows: a small picture of what plays each one in the track's color, its name and instrument on the left,
   the notes as solid clips in the track's color along the bars. The rows share the height there is, so a song of a few
-  tracks fills the page and a long list stays small. In Session each clip shows its notes under its name. The whole song fits across the window; Ctrl and the
+  tracks fills the page and a long list stays small. The whole song fits across the window; Ctrl and the
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.

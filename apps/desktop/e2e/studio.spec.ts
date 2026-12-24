@@ -210,7 +210,18 @@ test('a part from Mobius is a new track of notes, dashed until kept or discarded
   await expect(log.locator('.msg.assistant')).toContainText('bass line');
   // What Mobius proposes is kept or discarded in the bar above the tracks.
   const change = shell().getByRole('group', { name: 'A change Mobius made' });
+  await expect(change).toContainText('Added a bass line on the roots');
   await expect(change).toContainText('Mobius changed Bass');
+  // In Arrange the new part is lit with a few words, and the song as it was can be heard at the same moment.
+  await expect(tracks().getByRole('listitem', { name: 'Bass' })).toContainText('New part');
+  await change.getByRole('radio', { name: 'Before' }).click();
+  await expect(change.getByRole('radio', { name: 'Before' })).toBeChecked();
+  await change.getByRole('button', { name: 'Listen to the change' }).click();
+  await expect(change.getByRole('button', { name: 'Stop listening' })).toBeVisible();
+  await change.getByRole('radio', { name: 'After' }).click();
+  await expect(change.getByRole('button', { name: 'Stop listening' })).toBeVisible();
+  expect(saved().tracks.map((t) => t.id)).toEqual(['t1', 't2']);
+  await change.getByRole('button', { name: 'Stop listening' }).click();
   // The new part's clip is dashed; the Keys clip is not.
   await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4, proposed by Mobius' })).toHaveAttribute('data-proposed', 'true');
   await expect(tracks().getByRole('listitem', { name: 'Keys' }).getByRole('button', { name: 'Keys, bar 1' })).not.toHaveAttribute('data-proposed', 'true');
@@ -291,7 +302,8 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
   await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4, proposed by Mobius' })).toHaveAttribute('data-proposed', 'true');
   // Only the pad's sound changed, so its clip is not dashed.
   await expect(tracks().getByRole('listitem', { name: 'Pad' }).getByRole('button', { name: 'Pad, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true');
-  // The pad's devices open with the moved knobs marked, and the song never stopped.
+  // Edit opens the pad's devices with the moved knobs marked, and the song never stopped.
+  await change.getByRole('button', { name: 'Edit' }).click();
   const devices = shell().getByRole('region', { name: 'Sound', exact: true });
   await expect(devices.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveAttribute('aria-valuetext', /^1\.9 kHz/);
   await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Warmth' }) })).toHaveCount(1);

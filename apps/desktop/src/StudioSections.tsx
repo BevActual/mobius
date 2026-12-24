@@ -9,14 +9,21 @@ import { heights, sectionLength, sectionName, sectionsOf } from './studio-sectio
  * that is in it; its left edge moves where it starts.
  */
 
-const heard = new Map<string, readonly number[]>();
+type Heard = readonly (number | null)[];
+const heard = new Map<string, Heard>();
 /** How long the song is left alone before it is listened to again. */
 const QUIET = 2500;
 
 /** How loud the song is at each beat, 0 to 1 (studio-sections.ts `heights`): listened to in the background once it has
  *  not changed for a moment and is not playing. The last that was heard stays until then. */
 export function useSongShape(path: string | undefined, song: Song | null, busy: boolean, file = path): readonly number[] | null {
-  const [shape, setShape] = useState<{ path: string; at: readonly number[] } | null>(null);
+  const loudness = useLoudness(path, song, busy, file);
+  return useMemo(() => loudness && heights(loudness), [loudness]);
+}
+
+/** The same in LUFS, to draw two versions of a song against each other. */
+export function useLoudness(path: string | undefined, song: Song | null, busy: boolean, file = path): Heard | null {
+  const [shape, setShape] = useState<{ path: string; at: Heard } | null>(null);
   const last = useRef<Song | null>(null);
   useEffect(() => {
     const listen = window.mobius.music?.shape;
@@ -26,7 +33,7 @@ export function useSongShape(path: string | undefined, song: Song | null, busy: 
       void listen(file, song).then((got) => {
         if (gone || !got.ok || !got.loudness) return;
         last.current = song;
-        const at = heights(got.loudness);
+        const at = got.loudness;
         heard.set(path, at);
         setShape({ path, at });
       }, () => { /* Drawn without it. */ });
@@ -37,16 +44,19 @@ export function useSongShape(path: string | undefined, song: Song | null, busy: 
 }
 
 /** The part of `shape` from one beat to another as a filled line, 100 by 100. */
-export function Loudness({ shape, from, to }: { shape: readonly number[]; from: number; to: number }) {
+export function Loudness({ shape, from, to, before }: { shape: readonly number[]; from: number; to: number; /** Drawn dashed, as how it was before a change. */ before?: boolean }) {
   const at = (beat: number) => { const i = Math.floor(beat), a = shape[i] ?? 0, b = shape[i + 1] ?? a; return a + (b - a) * (beat - i); };
   const n = Math.max(2, Math.min(96, Math.round(to - from)));
   const points = Array.from({ length: n + 1 }, (_, i) => `${((i / n) * 100).toFixed(2)} ${(100 - 96 * at(Math.min(shape.length - 0.5, from + ((to - from) * i) / n))).toFixed(1)}`);
-  return <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path className="studio-section-fill" d={`M0 100L${points.join('L')}L100 100Z`} /><path className="studio-section-line" d={`M${points.join('L')}`} /></svg>;
+  return <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-before={before || undefined}>{!before && <path className="studio-section-fill" d={`M0 100L${points.join('L')}L100 100Z`} />}<path className="studio-section-line" d={`M${points.join('L')}`} /></svg>;
 }
 
-export const Sections = memo(function Sections({ song, perBar, bw, shape, at, naming, onNaming, onJump, onRename, onMove, onEdge, onMenu, onAdd, onKey }: {
+export const Sections = memo(function Sections({ song, perBar, bw, shape, was, changed, at, naming, onNaming, onJump, onRename, onMove, onEdge, onMenu, onAdd, onKey }: {
   song: Song; perBar: number; bw: number;
   shape: readonly number[] | null;
+  /** Mobius's change under review: how loud the song was before it, and the stretches it changed. */
+  was?: readonly number[] | null | undefined;
+  changed?: readonly { from: number; to: number }[] | undefined;
   /** The section the playhead is in. */
   at: number;
   naming: number | null;
@@ -106,10 +116,11 @@ export const Sections = memo(function Sections({ song, perBar, bw, shape, at, na
         const name = sectionName(list, i), long = sectionLength(s, perBar), mine = moving?.i === i;
         const from = mine && moving.edge !== null ? moving.edge : s.from, to = moving?.i === i + 1 && moving.edge !== null ? moving.edge : s.to;
         const width = (to - from) * bw - 3;
+        const touched = !!changed?.some((c) => c.from < s.to - 1e-6 && c.to > s.from + 1e-6);
         return (
           <div key={`${i}:${s.from}`} className="studio-section" role="button" tabIndex={0} aria-label={`${name}, ${long}`} aria-current={i === at || undefined}
             title={`${name}, ${long}. Press to go there, drag to move it with all that is in it, double-click to name it`}
-            data-moving={(mine && moving.edge === null) || undefined}
+            data-moving={(mine && moving.edge === null) || undefined} data-changed={touched || undefined}
             style={{ left: from * bw + 1.5, width, translate: mine && moving.edge === null ? `${moving.by}px` : undefined }}
             onPointerDown={(e) => { if (naming !== i) down(e, i, false); }} onPointerMove={over} onPointerUp={up} onPointerCancel={() => { drag.current = null; setMoving(null); }}
             onDoubleClick={() => onNaming(i)}
@@ -124,6 +135,7 @@ export const Sections = memo(function Sections({ song, perBar, bw, shape, at, na
               e.preventDefault(); e.stopPropagation();
             }}>
             {shape && <Loudness shape={shape} from={s.from} to={s.to} />}
+            {touched && was && <Loudness shape={was} from={s.from} to={s.to} before />}
             {i > 0 && <span className="studio-section-edge" onPointerDown={(e) => down(e, i, true)} title="Drag to change where it starts" />}
             {naming === i
               ? <input className="studio-section-naming" aria-label="Section name" defaultValue={s.name} maxLength={40} autoFocus onFocus={(e) => e.currentTarget.select()}

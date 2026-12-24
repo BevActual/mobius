@@ -453,7 +453,7 @@ export type Effect = AbState & (
   | { id: string; kind: 'reverb'; on: boolean; size: number; damp: number; mix: number }
   | { id: string; kind: 'gate'; on: boolean; threshold: number; return: number; attack: number; hold: number; release: number; floor: number; sidechain?: Sidechain }
   | { id: string; kind: 'limiter'; on: boolean; gain: number; ceiling: number; release: number; truePeak: boolean; softClip: boolean }
-  | { id: string; kind: 'saturator'; on: boolean; drive: number; shape: number; output: number; mix: number }
+  | { id: string; kind: 'saturator'; on: boolean; drive: number; shape: number; output: number; mix: number; keepLevel: boolean }
   | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; circuit: FilterCircuit; shape: LfoShape; cutoff: number; resonance: number; drive: number; rate: number; depth: number }
   | { id: string; kind: 'chorus'; on: boolean; mode: ChorusMode; delay: number; rate: number; depth: number; feedback: number; invert: boolean; highpass: number; mix: number }
   | { id: string; kind: 'phaser'; on: boolean; center: number; rate: number; depth: number; mix: number }
@@ -628,8 +628,10 @@ export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: 
   chorus: { mode: { choices: CHORUS_MODES, start: 'chorus' } },
 };
 /** Effects with settings that are on or off, and where they start. */
-export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, limiter: { truePeak: false, softClip: false }, drumbuss: { comp: false, force: false },
+export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, limiter: { truePeak: false, softClip: false }, drumbuss: { comp: false, force: false }, saturator: { keepLevel: false },
   echo: { link: true, sync: true, distort: false, invert: false, filter: true, modSync: false, x4: false, gate: false, duck: false, repitch: false } };
+/** Those a new one has on that an older song's, which does not say, does not: such a song plays as it was made. */
+const FLAGS_NEW: Partial<Record<EffectKind, Record<string, boolean>>> = { saturator: { keepLevel: true } };
 /** Effects with drawn curves, and what a new one starts with: Beat Shaper swells back from each beat. */
 export const EFFECT_CURVES: Partial<Record<EffectKind, ShaperCurves>> = { beatshaper: { volume: [{ beat: 0, value: 0, curve: 0.3 }, { beat: 0.6, value: 1 }] } };
 /** The effects another track can key (Live 12, 29.9.1). */
@@ -678,6 +680,18 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
   pump: { amount: { lo: 0, hi: 1, start: 0.7 }, length: { lo: 0.05, hi: 1, start: 0.6 }, rate: { lo: 1, hi: 32, start: 4 } },
   talkbox: { time: { lo: 0.25, hi: 64, start: 2 }, mouth: { lo: 0, hi: 1, start: 0 }, tone: { lo: -12, hi: 12, start: 0 }, sharp: { lo: 0, hi: 1, start: 0.5 }, drive: { lo: 0, hi: 1, start: 0.3 }, mix: { lo: 0, hi: 1, start: 1 } },
 };
+/** About what Saturator's Keep the level turns the driven sound by, for the Workbench, which has no part that follows
+ *  the level: from a sine 9 dB under full, as the engine shapes it (voice.rs `shape`). */
+function keptLevel(driveDb: number, shape: number): number {
+  const k = 1 + Math.round(shape * 20) * 1.5, gain = 10 ** (driveDb / 20);
+  let was = 0, is = 0;
+  for (let i = 0; i < 64; i++) {
+    const x = 0.355 * Math.sin((i / 64) * 2 * Math.PI), y = Math.tanh(k * Math.max(-1, Math.min(1, x * gain))) / Math.tanh(k);
+    was += x * x; is += y * y;
+  }
+  return Math.sqrt(was / is);
+}
+
 /**
  * Each built-in effect as the device it is: the same parts and cables a song's own device would use, so the four
  * effects and every device are played by one piece of code. Heard exactly as before the effects were devices.
@@ -698,7 +712,7 @@ export function builtinDevice(e: BuiltinEffect): Device | null {
       return { name: 'Reverb', parts: [p('in', 'input'), p('room', 'reverb', { size: e.size, damp: e.damp }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'room'], ['room', 'mix.wet'], ['mix', 'out']], controls: [] };
     case 'saturator':
-      return { name: 'Saturator', parts: [p('in', 'input'), p('drive', 'gain', { gain: 10 ** (e.drive / 20) }), p('shape', 'drive', { amount: e.shape }), p('output', 'gain', { gain: 10 ** (e.output / 20) }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
+      return { name: 'Saturator', parts: [p('in', 'input'), p('drive', 'gain', { gain: 10 ** (e.drive / 20) }), p('shape', 'drive', { amount: e.shape }), p('output', 'gain', { gain: 10 ** (e.output / 20) * (e.keepLevel ? keptLevel(e.drive, e.shape) : 1) }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'drive'], ['drive', 'shape'], ['shape', 'output'], ['output', 'mix.wet'], ['mix', 'out']], controls: [] };
     case 'autofilter':
       // The warm circuit is not a part the Workbench draws.
@@ -721,7 +735,7 @@ export const partStarts = (kind: DevicePart['kind']): Record<string, string | nu
 
 /** A new effect of a kind, with its starting settings. */
 export function newEffect(kind: EffectKind, id: string): Effect {
-  return { id, kind, on: true, ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, r.start])), ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.start])), ...EFFECT_FLAGS[kind], ...(EFFECT_CURVES[kind] ? { curves: readCurves(EFFECT_CURVES[kind]) } : {}) } as Effect;
+  return { id, kind, on: true, ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, r.start])), ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.start])), ...EFFECT_FLAGS[kind], ...FLAGS_NEW[kind], ...(EFFECT_CURVES[kind] ? { curves: readCurves(EFFECT_CURVES[kind]) } : {}) } as Effect;
 }
 /** An effect id not yet on the track. */
 export function freshEffectId(track: { fx?: readonly Effect[] }): string {

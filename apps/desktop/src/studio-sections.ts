@@ -111,12 +111,16 @@ export function addSection(song: Song, bars = NEW_BARS): boolean {
   return true;
 }
 
+/** The loudest beat of a song, in LUFS. */
+export const loudest = (loudness: readonly (number | null)[]): number => Math.max(-60, ...loudness.map((l) => l ?? -90));
+
 /**
  * How high the song's loudness stands at each beat, 0 to 1, for drawing: 1 the loudest beat, 0 what is 16 dB under it or
- * silent. Each is evened out with the beats beside it, so it reads as the song's shape and not each kick.
+ * silent. Each is evened out with the beats beside it, so it reads as the song's shape and not each kick. `top`: the
+ * loudest beat to measure from, where two versions of a song are drawn against each other.
  */
-export function heights(loudness: readonly (number | null)[]): number[] {
-  const top = Math.max(-60, ...loudness.map((l) => l ?? -90)), DEEP = 16;
+export function heights(loudness: readonly (number | null)[], top = loudest(loudness)): number[] {
+  const DEEP = 16;
   const each = loudness.map((l) => (l === null ? 0 : Math.max(0, Math.min(1, 1 + (l - top) / DEEP))));
   const SHARE = [1, 2, 3, 2, 1];
   return each.map((_, i) => {

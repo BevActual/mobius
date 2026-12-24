@@ -562,6 +562,27 @@ impl Limiter {
     }
 }
 
+/// How loud two sounds are over the last third of a second, and the one brought to the other's level.
+#[derive(Default)]
+struct Match {
+    ours: f64,
+    like: f64,
+    gain: f64,
+}
+
+impl Match {
+    fn next(&mut self, x: (f32, f32), like: (f32, f32), ease: f64) -> (f32, f32) {
+        let power = |(l, r): (f32, f32)| f64::from(l).powi(2) + f64::from(r).powi(2);
+        self.ours += (power(x) - self.ours) * ease;
+        self.like += (power(like) - self.like) * ease;
+        // Too quiet to tell (under -90 dB), it stays as it was.
+        if self.ours > 1e-9 && self.like > 1e-9 {
+            self.gain = (self.like / self.ours).sqrt().clamp(0.001, 100.0);
+        }
+        ((f64::from(x.0) * self.gain) as f32, (f64::from(x.1) * self.gain) as f32)
+    }
+}
+
 enum Kind {
     Input,
     Output,
@@ -577,6 +598,8 @@ enum Kind {
     Reverb(Box<[Convolver; 2]>),
     Pan { stereo_in: bool },
     Mix { amount: f64 },
+    /// What comes in, as loud as what comes in beside it: how hard a sound is driven changes its color, not its level.
+    Match(Match),
     /// Beat Repeat (Live 12 manual, 29.5); its chance, decay and volume rest in `rest`.
     Repeat(Box<Repeat>),
     /// Auto Pan-Tremolo (29.3); its amount, rate and shape rest in `rest`.
@@ -1059,6 +1082,7 @@ impl Device {
                     Kind::Pan { stereo_in: false }
                 }
                 "mix" => Kind::Mix { amount: num(p, "amount", 0.25) },
+                "match" => Kind::Match(Match { gain: 1.0, ..Match::default() }),
                 "repeat" => {
                     rest = [num(p, "chance", 1.0).clamp(0.0, 1.0), num(p, "decay", 0.0).clamp(0.0, 1.0), num(p, "volume", 1.0).clamp(0.0, 4.0)];
                     let mix = match p.get("mix").and_then(Value::as_str) {
@@ -1126,6 +1150,8 @@ impl Device {
                 (Kind::Mix { .. }, Some("dry")) => End::Port(0),
                 (Kind::Mix { .. }, Some("wet")) => End::Port(1),
                 (Kind::Mix { .. }, _) => continue,
+                (Kind::Match(_), Some("like")) => End::Port(1),
+                (Kind::Match(_), Some(_)) => continue,
                 (_, None) => End::Port(0),
                 (Kind::Gain, Some("gain")) | (Kind::Delay { .. }, Some("time")) | (Kind::Pan { .. }, Some("pan")) | (Kind::Filter { .. } | Kind::Ladder(_), Some("cutoff")) => End::Param(0),
                 (Kind::Filter { .. } | Kind::Ladder(_), Some("resonance")) => End::Param(1),
@@ -1512,6 +1538,14 @@ impl Device {
                     out[1][i] = b;
                 }
             }
+            Kind::Match(level) => {
+                let ease = 1.0 - (-1.0 / (0.3 * rate)).exp();
+                for i in 0..n {
+                    let (a, b) = level.next((ins[0][0][i], ins[0][1][i]), (ins[1][0][i], ins[1][1][i]), ease);
+                    out[0][i] = a;
+                    out[1][i] = b;
+                }
+            }
             Kind::Mix { amount } => {
                 // A crossfade: all dry at 0, all wet at 1 (as Live's Dry/Wet).
                 let (dry, wet) = ((1.0 - *amount) as f32, *amount as f32);
@@ -1590,6 +1624,18 @@ fn builtin(e: &Value) -> Option<Value> {
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "gain"], ["gain", "limit"], ["limit", "out"]],
+        ),
+        "saturator" if e.get("keepLevel").and_then(Value::as_bool) == Some(true) => (
+            vec![
+                part("in", "input", serde_json::json!({})),
+                part("drive", "gain", serde_json::json!({ "gain": 10f64.powf(n("drive", 6.0) / 20.0) })),
+                part("shape", "drive", serde_json::json!({ "amount": n("shape", 0.0) })),
+                part("level", "match", serde_json::json!({})),
+                part("output", "gain", serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) })),
+                part("mix", "mix", serde_json::json!({ "amount": n("mix", 1.0) })),
+                part("out", "output", serde_json::json!({})),
+            ],
+            vec![["in", "mix.dry"], ["in", "drive"], ["drive", "shape"], ["shape", "level"], ["in", "level.like"], ["level", "output"], ["output", "mix.wet"], ["mix", "out"]],
         ),
         "saturator" => (
             vec![
@@ -2810,6 +2856,12 @@ mod tests {
             let (wet, _) = run(json!([{ "id": "x", "kind": kind }]), &input);
             assert!(wet.iter().zip(&input).any(|(a, b)| (a - b).abs() > 1e-3), "{kind}");
             assert!(peak(&wet) < 2.0, "{kind}");
+        }
+        // Keeping its level, however hard it is driven the sound is as loud as it came in (0.3 s to settle).
+        for drive in [0, 12, 30] {
+            let (kept, _) = run(json!([{ "id": "x", "kind": "saturator", "drive": drive, "shape": 0.6, "mix": 1, "keepLevel": true }]), &input);
+            let body = |x: &[f32]| (x[x.len() / 2..].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / (x.len() / 2) as f64).sqrt();
+            assert!((20.0 * (body(&kept) / body(&input)).log10()).abs() < 0.5, "{drive}: {} {}", body(&kept), body(&input));
         }
         // The saturator rounds a loud sine off: its peaks come down relative to its body.
         let (sat, _) = run(json!([{ "id": "x", "kind": "saturator", "drive": 12, "output": -12, "mix": 1 }]), &input);

@@ -48,10 +48,10 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
     fx('Brick Wall', { gain: 10, ceiling: -0.1, release: 0.01 }),
   ],
   saturator: [
-    fx('Tape Warmth', { drive: 4, shape: 0.2, output: -2, mix: 1 }),
-    fx('Crunch', { drive: 14, shape: 0.6, output: -8, mix: 1 }),
-    fx('Parallel Grit', { drive: 20, shape: 0.8, output: -10, mix: 0.35 }),
-    fx('Fuzz', { drive: 30, shape: 1, output: -14, mix: 1 }),
+    fx('Tape Warmth', { drive: 4, shape: 0.2, output: 0, mix: 1 }),
+    fx('Crunch', { drive: 14, shape: 0.6, output: 0, mix: 1 }),
+    fx('Parallel Grit', { drive: 20, shape: 0.8, output: 0, mix: 0.35 }),
+    fx('Fuzz', { drive: 30, shape: 1, output: 0, mix: 1 }),
   ],
   drumbuss: [
     fx('Glue Kit', { drive: 0.25, type: 'soft', comp: true, transients: 0.2, mix: 1 }),
