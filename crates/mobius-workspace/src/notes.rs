@@ -149,7 +149,7 @@ fn deck_unnamed(stem: &str) -> bool {
 
 /// A deck's title: its file's name, or what its first slide says while nobody has named it (`deckTitle` in
 /// `apps/desktop/src/notes-state.ts` says the same of the open one).
-fn deck_title(content: &str, stem: &str) -> String {
+pub(crate) fn deck_title(content: &str, stem: &str) -> String {
     let heading = |l: &str| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     let found = deck_unnamed(stem).then(|| content.lines().map(str::trim_end).skip_while(|l| l.is_empty() || *l == "---").take_while(|l| *l != "---").find_map(heading)).flatten();
     found.unwrap_or_else(|| stem.to_owned()).chars().take(200).collect()
@@ -631,6 +631,17 @@ impl Notes {
     pub fn in_folder(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
         let workspace = workspace.into();
         Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false, typed_versions: false, exports_in: None }
+    }
+
+    /// An app's own store by its folder, for the apps whose files can also be tried another way (ways.rs).
+    pub fn of_app(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
+        let notes = Notes::in_folder(workspace, checkpoint_store, folder);
+        match folder {
+            "slides" => notes.decks().with_files(),
+            "designs" => notes.of_files("json", design_starter).with_files().with_versions(),
+            "boards" => notes.of_files("json", board_starter).with_files(),
+            _ => notes,
+        }
     }
 
     /// Saves keep no versions of their own: the store's history comes from the workspace checkpoints alone.

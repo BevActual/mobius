@@ -121,6 +121,16 @@ export function useTasks() {
   const refresh = useCallback(() => read(false), [read]);
   refreshRef.current = refresh;
 
+  // Another way of the space shown, or the real one again (useWays.ts): Tasks is told to read again, and what could be
+  // undone or was chosen was in the lists it came from.
+  const wayShown = useRef<string | null>(null);
+  useEffect(() => window.mobius.ways?.onChanged((change) => {
+    if (change.showing === wayShown.current) return;
+    wayShown.current = change.showing;
+    setDeleted(null);
+    setFinished(null);
+    setChosenState([]);
+  }), []);
   useEffect(() => {
     // A remembered list that is gone (deleted, renamed) opens Today instead.
     void refresh().then((got) => setViewState((v) => (v.kind === 'list' && !(v.name in got) ? TODAY : v)));

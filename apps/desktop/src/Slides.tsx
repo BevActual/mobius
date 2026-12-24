@@ -19,7 +19,7 @@ import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
-import type { NotesState } from './useNotes';
+import { pageKey, type NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
@@ -137,13 +137,13 @@ function SlideGlow({ slide }: { slide: Slide }) {
 }
 
 /** A deck's first slide as its cover, read once it is on the page. */
-export function DeckCover({ path, modified }: { path: string; modified: number }) {
+export function DeckCover({ path, modified, way }: { path: string; modified: number; /** Of the other way being tried (`NotePage.way`). */ way?: string | undefined }) {
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void window.mobius.slides?.read(path).then((got) => { if (live && 'content' in got) setText(got.content); }).catch(() => undefined);
     return () => { live = false; };
-  }, [path, modified]);
+  }, [path, modified, way]);
   const first = text === null ? undefined : parseDeck(text)[0];
   if (text === null || !first) return <span className="wall-cover" />;
   return <span className="wall-cover"><DeckPath.Provider value={path}><ThemeVars.Provider value={themeVars(parseTheme(text))}><SlideFace slide={first} /></ThemeVars.Provider></DeckPath.Provider></span>;
@@ -839,6 +839,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const one = useOneBar();
   const inspector = useInspector();
   const path = deck.page?.path ?? null;
+  /** The deck as undo knows it: tried another way (useWays.ts), it is another deck with steps of its own.
+   *  The slide's fields are made anew with it too, or the browser's own undo in one brings back the words of the last. */
+  const key = pageKey(deck.page);
   const slides = useMemo(() => parseDeck(deck.text), [deck.text]);
   const deckTheme = useMemo(() => parseTheme(deck.text), [deck.text]);
   const vars = useMemo(() => themeVars(deckTheme), [deckTheme]);
@@ -853,9 +856,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const saved = slides[Math.min(at, slides.length - 1)]!;
   // The slide being typed in, as typed: an empty new bullet line stays until the person leaves the slide.
   // It belongs to one slide of one deck: once another slide is shown, it no longer stands in for that one.
-  const [drafted, setDrafted] = useState<{ path: string | null; at: number; slide: Slide } | null>(null);
-  const draft = drafted && drafted.path === path && drafted.at === at ? drafted.slide : null;
-  const setDraft = (slide: Slide | null) => setDrafted(slide ? { path, at, slide } : null);
+  const [drafted, setDrafted] = useState<{ key: string | null; at: number; slide: Slide } | null>(null);
+  const draft = drafted && drafted.key === key && drafted.at === at ? drafted.slide : null;
+  const setDraft = (slide: Slide | null) => setDrafted(slide ? { key, at, slide } : null);
   const current = draft ?? saved;
   const navRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -877,7 +880,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         {showingDecks ? <div onClick={(e) => { if ((e.target as Element).closest('[aria-current]')) setDecksAt(null); }}>{p.render()}</div> : navView.current}
       </div>) })), ...NOTES_PANEL]
     : [...listPanels.map((p) => ({ ...p, shown: false, reveal: showDecks })), ...NOTES_PANEL]), [one, showingDecks, path, listPanels, NOTES_PANEL, showDecks]);
-  useEffect(() => { setDraft(null); }, [at, path]);
+  useEffect(() => { setDraft(null); }, [at, key]);
   useEffect(() => setAt(0), [path]);
   // Opened from Ctrl+K on words inside the deck: show the slide that has them, once the deck has been read.
   const [askedFor, setAskedFor] = useState(0);
@@ -886,27 +889,27 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
 
   // Undo and redo for the whole deck; a run of typing in one field undoes together. Kept by deck while Mobius is open,
   // so a deck's work tab brings its history back (unless the deck changed meanwhile).
-  const steps = () => DECK_STEPS.get(path ?? '', () => ({ undo: [], redo: [], tag: '', when: 0 }));
-  const deckNow = useRef<{ path: string; text: string } | null>(null);
+  const steps = () => DECK_STEPS.get(key ?? '', () => ({ undo: [], redo: [], tag: '', when: 0 }));
+  const deckNow = useRef<{ key: string; text: string } | null>(null);
   useEffect(() => {
-    if (!path) return undefined;
-    DECK_STEPS.arrived(path, deck.text);
-    return () => { const was = deckNow.current; if (was?.path === path) DECK_STEPS.left(path, was.text); };
-  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!key) return undefined;
+    DECK_STEPS.arrived(key, deck.text);
+    return () => { const was = deckNow.current; if (was?.key === key) DECK_STEPS.left(key, was.text); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!path) return;
+    if (!key) return;
     // Changed in another window (live-text.ts): the steps take that change in too, so undo here takes back only what
     // was done here.
     const was = deckNow.current;
-    if (was?.path === path && was.text !== deck.text && cameFrom(deck.text) === was.text) {
+    if (was?.key === key && was.text !== deck.text && cameFrom(deck.text) === was.text) {
       const s = steps();
       const undo = carriedAll(s.undo, was.text, deck.text);
       const redo = undo && carriedAll(s.redo, was.text, deck.text);
       s.undo = redo ? undo! : [];
       s.redo = redo ?? [];
     }
-    deckNow.current = { path, text: deck.text };
-  }, [path, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
+    deckNow.current = { key, text: deck.text };
+  }, [key, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (next: Slide[], tag = '', theme: DeckTheme = deckTheme) => {
     const text = writeDeck(next, theme);
     if (text === deck.text) return;
@@ -1253,7 +1256,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return (
       <PanelLayout app="slides" panels={deck.page ? slidesPanels.filter((p) => !NOTES_PANEL.includes(p)) : listPanels}>
         <section className="slides-page empty" data-wall={made || undefined} aria-label="Deck">
-          {made ? <WorkWall notes={deck} app="slides" item="deck" items="decks" onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} cover={(d) => <DeckCover path={d.path} modified={d.modified} />} />
+          {made ? <WorkWall notes={deck} app="slides" item="deck" items="decks" onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} cover={(d) => <DeckCover path={d.path} modified={d.modified} way={d.way} />} />
             : <EmptyState app="slides" label="No deck open" title="No decks yet" line="Start a new one." action={{ label: 'New deck', run: startNew }} starts={starts} />}
         </section>
       </PanelLayout>
@@ -1270,7 +1273,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     { action: 'delete', label: 'Delete slide', keys: 'Delete', danger: true, disabled: slides.length <= 1, run: () => remove(i), separated: true },
   ];
   // The presenter notes sit in the bottom detail area under the slide, as in Keynote; the panel draws what is here.
-  notesView.current = <textarea className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What to say on this slide" onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
+  notesView.current = <textarea key={`notes ${key}`} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What to say on this slide" onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
 
   // The picked box's tools in the one-row bar (SlidesBar.tsx).
   const pickedTools: BoxTools | null = one && pickedBox !== null && current.boxes[pickedBox] ? (() => {
@@ -1586,15 +1589,15 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
               <SlideGlow slide={current} />
               <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
-                <input className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
-                <textarea ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
+                <input key={`kicker ${key}`} className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
+                <textarea key={`title ${key}`} ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}
                 <div className="slide-bullets-field" data-empty={current.bullets.length === 0 || undefined}>
                   <ul className="slide-bullets" aria-hidden="true">{current.bullets.map((b, i) => <li key={i}><span>{b || '\u200b'}</span></li>)}</ul>
-                  <textarea className="slide-bullets-edit" aria-label="Bullets, one a line" placeholder="Bullets, one a line" rows={1} value={current.bullets.join('\n')} onChange={(e) => change({ bullets: e.target.value === '' ? [] : e.target.value.split('\n') }, 'bullets')}
+                  <textarea key={`bullets ${key}`} className="slide-bullets-edit" aria-label="Bullets, one a line" placeholder="Bullets, one a line" rows={1} value={current.bullets.join('\n')} onChange={(e) => change({ bullets: e.target.value === '' ? [] : e.target.value.split('\n') }, 'bullets')}
                     onKeyDown={(e) => markKeys(e, (v) => change({ bullets: v === '' ? [] : v.split('\n') }, 'bullets'))} />
                 </div>
-                <textarea className="slide-text-edit" aria-label="Body text" placeholder="Body text" rows={Math.max(1, current.text.split('\n').length)} value={current.text} onChange={(e) => change({ text: e.target.value }, 'text')}
+                <textarea key={`text ${key}`} className="slide-text-edit" aria-label="Body text" placeholder="Body text" rows={Math.max(1, current.text.split('\n').length)} value={current.text} onChange={(e) => change({ text: e.target.value }, 'text')}
                   onKeyDown={(e) => markKeys(e, (v) => change({ text: v }, 'text'))} />
               </SlideFace>
             </div>

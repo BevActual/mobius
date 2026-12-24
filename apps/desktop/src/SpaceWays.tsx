@@ -6,7 +6,9 @@ import { Button, Dialog, Segmented } from './ui';
 import { shortWay, wayBack, type WaysHere } from './useWays';
 import './ways.css';
 
-const appOf = (path: string) => path.slice(0, path.indexOf('/')) as AppId;
+/** The app a thing is of, by the folder it is in. */
+const APP_OF: Record<string, AppId> = { designs: 'design', boards: 'board' };
+const appOf = (path: string) => { const folder = path.slice(0, path.indexOf('/')); return APP_OF[folder] ?? folder as AppId; };
 const Glyph = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" aria-hidden="true" className="desk-glyph" data-app={app}>{APP_ICONS[app]}</svg>;
 const places = (n: number) => (n > 1 ? `, ${n - 1} more` : '');
 const NOTHING = 'That could not be read.';

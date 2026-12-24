@@ -3169,7 +3169,7 @@ fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
     assert!(real("docs/Work/Plan.md").contains("14 January") && real("sheets/Budget/Sheet 1.csv").contains("1200"));
     // Another chat still has the real ones, and nothing else can be changed from this one.
     assert!(tool("c2", "files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("14 January"));
-    for (name, args) in [("tasks.add", json!({ "list": "Inbox", "title": "x" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
+    for (name, args) in [("calendar.add", json!({ "title": "x", "start": "2026-03-11T09:00", "end": "2026-03-11T10:00" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
         assert!(tool("c1", name, args).unwrap_err().contains("In March"), "{name}");
     }
     let compared = tool("c1", "ways.compare", json!({ "facts": [{ "name": "Cost", "planned": "€1,200", "this": "€900" }] })).unwrap();
@@ -3206,4 +3206,86 @@ fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
 
     call(&b, "projects", "remove", json!([space]));
     assert_eq!(call(&b, "ways", "of", json!([space]))["ways"], json!([]));
+}
+
+/// The same for what a space holds of Slides, Design, Whiteboard and Tasks.
+#[test]
+fn a_spaces_deck_design_board_and_tasks_are_tried_another_way_too() {
+    let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let put = |path: &str, text: &str| {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    };
+    let files = [
+        ("slides/Work/Pitch.md", "## Open in January\n\n- Four people\n"),
+        ("designs/Work/App.json", r##"{"version":1,"styles":[],"frames":[{"id":"f1","name":"Home","x":0,"y":0,"w":390,"h":844,"fill":"#ffffff","children":[{"id":"n1","type":"text","name":"Title","x":20,"y":20,"w":300,"h":40,"text":"Open in January","size":20}]}]}"##),
+        ("boards/Work/Ideas.json", r#"{"version":1,"items":[{"id":"s1","type":"sticky","x":0,"y":0,"w":160,"h":160,"color":"yellow","text":"Open in January"}]}"#),
+        ("tasks/Build.md", "# Build\n\n- [ ] Order the packs (due 2026-01-14)\n"),
+        ("tasks/Home.md", "# Home\n\n- [ ] Tea\n"),
+    ];
+    for (path, text) in files {
+        put(path, text);
+    }
+    let real = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
+    let space = call(&b, "projects", "create", json!(["Boat house"]))["id"].as_str().unwrap().to_owned();
+    for (app, held) in [("slides", "Work/Pitch.md"), ("design", "Work/App.json"), ("board", "Work/Ideas.json")] {
+        call(&b, "projects", "addItem", json!([space, app, json!({ "app": app, "path": held }).to_string(), held]));
+    }
+    call(&b, "projects", "setDetails", json!([space, { "list": "Build" }]));
+    call(&b, "projects", "addThread", json!([space, "c1"]));
+    let tool = |name: &str, args: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": "c1", "tool": name, "arguments": args })).map(|v| v.as_str().unwrap().to_owned());
+
+    let started = tool("ways.start", json!({ "name": "In March" })).unwrap();
+    for held in ["slides/Work/Pitch.md", "designs/Work/App.json", "boards/Work/Ideas.json", "tasks/Build.md"] {
+        assert!(started.contains(held), "{held}: {started}");
+    }
+    tool("files.edit", json!({ "path": "slides/Work/Pitch.md", "old": "January", "new": "March" })).unwrap();
+    tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "January", "new": "March" })).unwrap();
+    tool("design.edit", json!({ "design": "Work/App", "update": [{ "id": "n1", "set": { "text": "Open in March" } }] })).unwrap();
+    tool("tasks.update", json!({ "list": "Build", "task": "Order the packs", "due": "2026-03-11" })).unwrap();
+    // A list the space does not hold is copied when it is first changed; one that is not there stays an error.
+    tool("tasks.add", json!({ "list": "Home", "tasks": [{ "text": "Coffee" }, { "text": "Milk" }] })).unwrap();
+    assert!(tool("tasks.update", json!({ "list": "Nowhere", "task": "Tea", "done": true })).is_err());
+    assert!(tool("design.edit", json!({ "design": "Work/None", "remove": ["n1"] })).unwrap_err().contains("no design"));
+    for (path, text) in files {
+        assert_eq!(real(path), text, "nothing real changes");
+    }
+    let all = tool("tasks.list", json!({})).unwrap();
+    assert!(all.contains("2026-03-11") && !all.contains("2026-01-14") && all.contains("Milk"), "{all}");
+    assert!(tool("tasks.list", json!({ "list": "Build" })).unwrap().contains("2026-03-11"));
+
+    let way = call(&b, "ways", "of", json!([space]))["ways"][0]["id"].as_str().unwrap().to_owned();
+    let due = || call(&b, "tasks", "read", json!(["Build"]))["tasks"][0]["due"].clone();
+    assert_eq!(due(), "2026-01-14");
+    events.lock().unwrap().clear();
+    call(&b, "ways", "show", json!([way]));
+    assert!(events.lock().unwrap().iter().any(|(n, _)| n == "mobius:tasks-changed"), "what shows tasks reads them again");
+    assert_eq!(due(), "2026-03-11");
+    let lists = call(&b, "tasks", "lists", json!([]));
+    assert_eq!(lists.as_array().unwrap().iter().find(|l| l["name"] == "Home").unwrap()["open"], 3);
+    for (app, path) in [("slides", "Work/Pitch.md"), ("designs", "Work/App.json"), ("boards", "Work/Ideas.json")] {
+        let read = call(&b, app, "read", json!([path]));
+        assert!(read["content"].as_str().unwrap().contains("Open in March") && read["way"]["name"] == "In March", "{app}: {read}");
+    }
+    assert!(call(&b, "slides", "list", json!([])).to_string().contains("Pitch"));
+    for (method, args) in [("renameList", json!(["Build", "Barn"])), ("deleteList", json!(["Build"])), ("move", json!(["Build", 2, "Order the packs", "Inbox"]))] {
+        assert!(call(&b, "tasks", method, args)["message"].as_str().unwrap().contains("Switch to As planned"), "{method}");
+    }
+    assert!(call(&b, "designs", "saveSite", json!(["Work/App.json", "app", {}]))["message"].as_str().unwrap().contains("Switch to As planned"));
+    // Ticked off by the person, this way.
+    assert!(call(&b, "tasks", "update", json!(["Build", 2, "Order the packs", { "done": true }]))["tasks"].is_array());
+    assert_eq!(real("tasks/Build.md"), files[3].1);
+
+    let rows = call(&b, "ways", "compare", json!([way]))["rows"].clone();
+    let said = |path: &str| rows.as_array().unwrap().iter().find(|r| r["path"] == path).map(|r| (r["planned"].clone(), r["this"].clone())).unwrap();
+    assert_eq!(said("tasks/Build.md"), (json!("Order the packs, due January 14"), json!("Order the packs, due March 11, done")));
+    assert_eq!(said("designs/Work/App.json"), (json!("Open in January"), json!("Open in March")));
+    assert_eq!(said("tasks/Home.md"), (json!(""), json!("Coffee")));
+    let kept = call(&b, "ways", "keep", json!([way, []]));
+    assert_eq!(kept["written"].as_array().unwrap().len(), 5, "{kept}");
+    for path in ["slides/Work/Pitch.md", "designs/Work/App.json", "boards/Work/Ideas.json"] {
+        assert!(real(path).contains("Open in March"), "{path}");
+    }
+    assert!(real("tasks/Build.md").contains("- [x] Order the packs (due 2026-03-11)"), "{}", real("tasks/Build.md"));
 }

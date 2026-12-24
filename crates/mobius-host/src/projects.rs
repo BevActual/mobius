@@ -685,9 +685,9 @@ fn thing_line(i: &Item) -> String {
     let r: Value = serde_json::from_str(&i.reference).unwrap_or(Value::Null);
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty() && !s.contains("..")).map(str::to_owned);
     // The workspace folder each app keeps its files in. A design is a .json file under designs/.
-    let folder = match i.app.as_str() { "docs" => Some("docs"), "notes" => Some("notes"), "slides" => Some("slides"), "design" => Some("designs"), _ => None };
+    let folder = match i.app.as_str() { "docs" => Some("docs"), "notes" => Some("notes"), "slides" => Some("slides"), "design" => Some("designs"), "board" => Some("boards"), _ => None };
     let at = match (folder, text("path"), text("workbook"), text("list"), text("url")) {
-        (Some("designs"), Some(path), _, _, _) => format!(" (file designs/{}.json)", path.trim_end_matches(".json")),
+        (Some(f @ ("designs" | "boards")), Some(path), _, _, _) => format!(" (file {f}/{}.json)", path.trim_end_matches(".json")),
         (Some(f), Some(path), _, _, _) => format!(" (file {f}/{path})"),
         (_, _, Some(book), _, _) if i.app == "sheets" => format!(" (workbook \"{book}\")"),
         (_, _, _, Some(list), _) if i.app == "tasks" => format!(" (Tasks list \"{list}\")"),

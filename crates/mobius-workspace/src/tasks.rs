@@ -565,6 +565,11 @@ impl Tasks {
             .unwrap_or_default()
     }
 
+    /// Whether a list is one of an account's, kept on its server.
+    pub fn is_mirrored(&self, list: &str) -> bool {
+        self.mirror(list).is_some()
+    }
+
     fn kept_elsewhere(&self, list: &str) -> Res<()> {
         match self.mirror(list) {
             Some(m) => Err(format!("{list} is kept on {}: change the list itself there", m.account)),
