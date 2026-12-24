@@ -376,7 +376,8 @@ files.
   what each name in the notebook holds now, with its type, size (rows × columns, items) and
   value, as after each run.
 - **Python or JavaScript**: **Write in Python** or **Write in JavaScript**, under the notebook's name, chooses what the notebook's code cells are in. Code runs in
-  your own Python or Node.js (Mobius installs nothing), in the notebook's folder, so it can read files kept beside
+  your own Python or Node.js (Mobius installs nothing; when it isn't on this computer, the cell says so and has a button
+  to where it comes from), in the notebook's folder, so it can read files kept beside
   it. Cells share their variables until **Restart** (under its name); **Run all** runs every cell from the top; **Stop**, in its place, ends a cell
   that runs too long.
 - **Numbers as sliders**: a cell that only sets numbers (`rate = 4  # percent a year, 0 to 12`) shows a slider for each,

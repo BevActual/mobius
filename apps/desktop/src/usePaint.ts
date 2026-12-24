@@ -17,7 +17,7 @@ import { alphaBounds } from './paint-select';
 import { createSoundPlayer } from './paint-sound-player';
 import { tellPaint } from './paint-link';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
-import { changeGroup, moveGroup as moveGroupIn, moveInStack, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
+import { changeGroup, moveGroup as moveGroupIn, moveInStack, placeGroup, placeLayer, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
 
 /** A canvas `w` × `h` with `spec`'s words drawn on it. */
 export function textCanvas(spec: TextSpec, w: number, h: number): HTMLCanvasElement {
@@ -842,6 +842,12 @@ export function usePaint(active = true) {
     if (next.every((l, i) => l === layers[i])) return;
     changeLayers('Move layer', next);
   }, [layers, changeLayers]);
+  /** A layer, or a whole group, dragged in the list to above or below a row. */
+  const placeInStack = useCallback((what: { layer: string } | { group: string }, target: { layer: string } | { group: string }, place: 'above' | 'below') => {
+    const next = 'layer' in what ? placeLayer(layers, what.layer, target, place) : placeGroup(layers, what.group, target, place);
+    if (next.every((l, i) => l.id === layers[i]!.id && l.group?.id === layers[i]!.group?.id)) return;
+    changeLayers('layer' in what ? 'Move layer' : 'Move group', next);
+  }, [layers, changeLayers]);
   // Layer groups (paint-groups.ts) and the reference layer, each change a step to undo.
   const groupLayer = useCallback((id: string) => {
     const l = layers.find((x) => x.id === id);
@@ -1229,7 +1235,7 @@ export function usePaint(active = true) {
     openPicture, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
     between: betweenNow, startBetween, setBetween, bendBetween, keepBetween, discardBetween,
     poseLayer, isDrawn, drawPose, setSaid, followVoice, makeOwn, mouthsPanel, showMouths,
-    addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,
+    addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, placeInStack, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
 }

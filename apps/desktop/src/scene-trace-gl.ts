@@ -367,7 +367,7 @@ export class SceneTracer {
       gl.linkProgram(p);
       this.want.push([shaders, p]);
     }
-    this.skyData(new Float32Array(SKY[0] * SKY[1] * 4), 0, [0, 0, 0]);
+    this.skyData(new Float32Array(4), 0, [0, 0, 0]);
   }
 
   /** Whether the programs are made; asking does not wait for them. */
@@ -419,7 +419,12 @@ export class SceneTracer {
   setLights(lights: Float32Array, count: number) { this.table('lights', lights); this.counts = { ...this.counts, lights: count }; this.restart(); }
   /** The light all round. `kind`: 0 one color, 1 a studio (seen only in what shows it, before a plain `backdrop`), 2 a day. `mist`: how much of what is seen it hides, for each metre. */
   setSky(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3, mist = 0) { this.skyData(picture, kind, backdrop); this.sky.mist = mist; this.restart(); }
-  private skyData(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3) { this.table('sky', picture, SKY[0]); this.table('skyPick', pickTable(picture), SKY[0]); this.sky = { kind, backdrop, mist: 0 }; }
+  private skyData(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3) {
+    // Places are only picked in a sky that has brighter ones; a plain one is a single color.
+    this.table('sky', picture, kind ? SKY[0] : 1);
+    if (kind) this.table('skyPick', pickTable(picture), SKY[0]); else if (!this.data.has('skyPick')) this.table('skyPick', new Float32Array(4), 1);
+    this.sky = { kind, backdrop, mist: 0 };
+  }
 
   /** The pictures materials show, in the order of their numbers; each is fitted into the same square. */
   setPictures(images: readonly (CanvasImageSource | null)[]) {
@@ -572,6 +577,28 @@ export class SceneTracer {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }
+let warmed = false;
+/**
+ * Prepares the Rendered look's programs beside the window before they are asked for: the first time on a computer that
+ * takes some seconds, and after it they are kept (by the browser, on disk). Once a run, and only where it can be done
+ * without holding the window up.
+ */
+export function warmTracer(): void {
+  if (warmed) return;
+  warmed = true;
+  const gl = document.createElement('canvas').getContext('webgl2'), beside = !!gl?.getExtension('KHR_parallel_shader_compile');
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  if (!beside) return;
+  let tracer: SceneTracer;
+  try { tracer = new SceneTracer(document.createElement('canvas')); } catch { return; }
+  const look = () => {
+    let done = true;
+    try { done = tracer.lost || tracer.ready; } catch { /* Said when the look is chosen. */ }
+    if (done) tracer.dispose(); else window.setTimeout(look, 250);
+  };
+  window.setTimeout(look, 250);
+}
+
 /** What the card is given at a time should take it about this long, in ms. */
 const BUDGET = 24;
 

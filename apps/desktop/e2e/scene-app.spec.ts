@@ -915,7 +915,8 @@ test('a shape just added takes the keys at once, is cut out of another, and can 
   await tool('Join and cut').click();
   await shell().getByRole('menuitem', { name: /^Join shapes/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'open or flat' })).toBeVisible();
-  expect(object('Plane')?.kind).toBe('plane');
+  // Kept in the file a moment after it was added.
+  await expect.poll(() => object('Plane')?.kind).toBe('plane');
 });
 
 test('things grouped are chosen, moved and copied as one, and let go again', async () => {

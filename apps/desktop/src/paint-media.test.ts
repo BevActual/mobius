@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canvasTile, layOver, MediaStroke, paperTile, seeded, TILE, type MediaSettings } from './paint-media';
+import { canvasTile, even, layOver, MediaStroke, paperTile, seeded, TILE, type MediaSettings } from './paint-media';
 
 const W = 220, H = 80, BLUE = [30, 80, 170] as const;
 const OIL: MediaSettings = { medium: 'oil', flow: 0.8, bristles: 0.6, mix: 0.4, body: 0.6, paper: 0.3 };
@@ -74,5 +74,14 @@ describe('paint, paper and canvas', () => {
     layOver(layer, 2, { window: { x: 0, y: 0, w: 2, h: 1 }, out: new Uint8ClampedArray([0, 0, 200, 128, 0, 0, 200, 128]) });
     expect([...layer.subarray(0, 4)]).toEqual([0, 0, 200, 128]);
     expect(layer[4]).toBeCloseTo(100, -1); expect(layer[6]).toBeCloseTo(100, -1); expect(layer[7]).toBe(255);
+  });
+});
+
+describe('spreading evenly', () => {
+  it('puts numbers in order as sorting them does, negative and equal ones too', () => {
+    const random = seeded(4), v = Float32Array.from({ length: 3000 }, (_, i) => (i % 7 === 0 ? 0 : i % 11 === 0 ? -0.25 : (random() - 0.5) * 10 ** Math.floor(random() * 6 - 3)));
+    const order = [...v.keys()].sort((a, b) => v[a]! - v[b]!), want = new Float32Array(v.length);
+    order.forEach((at, i) => { want[at] = i / (v.length - 1); });
+    expect(even(v)).toEqual(want);
   });
 });

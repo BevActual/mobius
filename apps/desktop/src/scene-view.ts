@@ -266,6 +266,22 @@ export class SceneRenderer {
     this.setReach(20);
   }
 
+  /** Where a program keeps a setting or a corner's number: asked of it once, not for every object of every picture. */
+  private places = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private slots = new Map<WebGLProgram, Map<string, number>>();
+  private place(program: WebGLProgram, name: string): WebGLUniformLocation | null {
+    let known = this.places.get(program);
+    if (!known) this.places.set(program, known = new Map());
+    if (!known.has(name)) known.set(name, this.gl.getUniformLocation(program, name));
+    return known.get(name)!;
+  }
+  private slot(program: WebGLProgram, name: string): number {
+    let known = this.slots.get(program);
+    if (!known) this.slots.set(program, known = new Map());
+    if (!known.has(name)) known.set(name, this.gl.getAttribLocation(program, name));
+    return known.get(name)!;
+  }
+
   private upload(key: string, g: Geometry): Upload {
     const gl = this.gl;
     const had = this.geo.get(key);
@@ -315,10 +331,10 @@ export class SceneRenderer {
     const got = this.lines.get(name);
     if (!got?.n) return;
     gl.useProgram(this.line);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.line, 'vp'), false, vp);
-    gl.uniform4fv(gl.getUniformLocation(this.line, 'c'), rgba);
+    gl.uniformMatrix4fv(this.place(this.line, 'vp'), false, vp);
+    gl.uniform4fv(this.place(this.line, 'c'), rgba);
     gl.bindBuffer(gl.ARRAY_BUFFER, got.b);
-    const p = gl.getAttribLocation(this.line, 'p');
+    const p = this.slot(this.line, 'p');
     gl.enableVertexAttribArray(p);
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, 12, 0);
     gl.drawArrays(gl.LINES, 0, got.n);
@@ -331,11 +347,11 @@ export class SceneRenderer {
     this.putLines(name, data);
     const got = this.lines.get(name)!;
     gl.useProgram(this.over);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.over, 'vp'), false, vp);
-    gl.uniform4fv(gl.getUniformLocation(this.over, 'c'), rgba);
-    gl.uniform1f(gl.getUniformLocation(this.over, 'size'), size);
+    gl.uniformMatrix4fv(this.place(this.over, 'vp'), false, vp);
+    gl.uniform4fv(this.place(this.over, 'c'), rgba);
+    gl.uniform1f(this.place(this.over, 'size'), size);
     gl.bindBuffer(gl.ARRAY_BUFFER, got.b);
-    const p = gl.getAttribLocation(this.over, 'p');
+    const p = this.slot(this.over, 'p');
     gl.enableVertexAttribArray(p);
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, 12, 0);
     gl.drawArrays(mode, 0, got.n);
@@ -346,7 +362,7 @@ export class SceneRenderer {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
-    const p = gl.getAttribLocation(prog, 'p'), n = gl.getAttribLocation(prog, 'n'), uv = stride > 24 ? gl.getAttribLocation(prog, 'uv') : -1;
+    const p = this.slot(prog, 'p'), n = this.slot(prog, 'n'), uv = stride > 24 ? this.slot(prog, 'uv') : -1;
     gl.enableVertexAttribArray(p); gl.enableVertexAttribArray(n);
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, stride, 0);
     gl.vertexAttribPointer(n, 3, gl.FLOAT, false, stride, 12);
@@ -418,7 +434,7 @@ export class SceneRenderer {
     });
 
     gl.useProgram(this.shade);
-    const u = (n: string) => gl.getUniformLocation(this.shade, n);
+    const u = (n: string) => this.place(this.shade, n);
     gl.uniformMatrix4fv(u('vp'), false, vp);
     gl.uniform3fv(u('eye'), eye);
     gl.uniform1f(u('solid'), lit ? 0 : 1);
@@ -501,7 +517,7 @@ export class SceneRenderer {
         gl.enable(gl.STENCIL_TEST);
         gl.disable(gl.DEPTH_TEST);
         gl.useProgram(this.edge);
-        const e = (n: string) => gl.getUniformLocation(this.edge, n);
+        const e = (n: string) => this.place(this.edge, n);
         gl.uniformMatrix4fv(e('vp'), false, vp);
         for (const pass of ['mark', 'edge'] as const) {
           gl.colorMask(pass === 'edge', pass === 'edge', pass === 'edge', pass === 'edge');
@@ -539,15 +555,19 @@ export class SceneRenderer {
   }
 }
 
+/** How long a mesh nobody asks for is kept, in ms, in case it comes back. */
+const KEEP_MESH = 20_000;
 /** Geometry made once per shape and kept: objects of one kind share it. Meshes that are gone are let go after a while. */
-export function geometryCache(make: (o: SceneObject) => Geometry | null): (o: SceneObject) => Geometry | null {
-  const kept = new Map<string, Geometry | null>();
+export function geometryCache(make: (o: SceneObject) => Geometry | null, clock: () => number = () => performance.now()): (o: SceneObject) => Geometry | null {
+  const kept = new Map<string, { g: Geometry | null; asked: number }>();
+  let swept = clock();
   return (o) => {
-    const key = geometryKey(o);
-    if (!kept.has(key)) {
-      if (kept.size > 64) for (const k of kept.keys()) if (k.startsWith('mesh:') || k.includes('|')) { kept.delete(k); break; }
-      kept.set(key, make(o));
-    }
-    return kept.get(key)!;
+    const key = geometryKey(o), now = clock(), had = kept.get(key);
+    if (had) { had.asked = now; return had.g; }
+    // By when it was last asked for, never by how many there are: a home has hundreds of meshes, all drawn every time.
+    if (now - swept > KEEP_MESH / 4) { swept = now; for (const [k, v] of kept) if (now - v.asked > KEEP_MESH && (k.startsWith('mesh:') || k.includes('|'))) kept.delete(k); }
+    const g = make(o);
+    kept.set(key, { g, asked: now });
+    return g;
   };
 }

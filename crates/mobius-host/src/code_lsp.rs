@@ -95,10 +95,15 @@ pub fn language_of(path: &str) -> Option<(&'static Language, &'static str)> {
 
 /// Where a program is: the project's own `node_modules/.bin` first (a project can bring its server), then the path.
 pub(crate) fn find_program(dir: &Path, program: &str) -> Option<PathBuf> {
+    find_programs(dir, program).into_iter().next()
+}
+
+/// Every program of this name, the first to be used first.
+pub(crate) fn find_programs(dir: &Path, program: &str) -> Vec<PathBuf> {
     let names: Vec<String> = if cfg!(windows) { [".exe", ".cmd", ".bat"].iter().map(|e| format!("{program}{e}")).collect() } else { vec![program.to_owned()] };
     let local = dir.join("node_modules").join(".bin");
     let path = std::env::var_os("PATH").unwrap_or_default();
-    std::iter::once(local).chain(std::env::split_paths(&path)).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
+    std::iter::once(local).chain(std::env::split_paths(&path)).flat_map(|d| names.iter().map(move |n| d.join(n)).collect::<Vec<_>>()).filter(|p| p.is_file()).collect()
 }
 
 fn file_uri(path: &Path) -> String {

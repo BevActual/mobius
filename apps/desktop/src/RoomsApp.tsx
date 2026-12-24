@@ -4,7 +4,7 @@
  * glTF, or opened in 3D to stage and render. The file is rooms-format.ts; what is worked out from it, rooms-plan.ts.
  */
 import { APP_SETTING_EVENT } from './settings/app-settings';
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
@@ -25,6 +25,8 @@ import { geometryOf, writeScene, type SceneDoc, type Vec3 } from './scene-format
 import { toGlb } from './scene-gltf';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_KINDS, againstWall, onPiece, planParts, toneColour, turned, type FurnitureKind, type Piece } from './rooms-furniture';
 import { SceneRendered } from './SceneRendered';
+import { warmTracer } from './scene-trace-gl';
+import { useDraw } from './useDraw';
 import { PictureMaker, renderShape } from './scene-render';
 import { surfacePicture } from './rooms-surfaces';
 import { FIRST_LIGHT, LAST_LIGHT, atHour, daylight, hourWords } from './rooms-day';
@@ -778,6 +780,27 @@ function surfaceBytes(ref: string): Uint8Array | null {
   return url ? Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : null;
 }
 
+/** An hour that glides to where it is set, so the sun moves across the home and doesn't jump a quarter of an hour. */
+function useGliding(to: number): number {
+  const [now, setNow] = useState(to), at = useRef(to);
+  useEffect(() => {
+    const land = () => { at.current = to; setNow(to); };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { land(); return undefined; }
+    let last = performance.now(), frame = 0;
+    const step = (t: number) => {
+      const gap = to - at.current;
+      if (Math.abs(gap) < 0.01) { if (gap) land(); return; }
+      at.current += gap * (1 - Math.exp(-Math.max(1, t - last) / 80));
+      last = t;
+      setNow(at.current);
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [to]);
+  return now;
+}
+
 /** The home in 3D: drag to turn round it, Shift or right-drag to move, wheel to come closer; the hour sets its light. */
 function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFail }: {
   home: Home; doc: SceneDoc | null; geometry: ReturnType<typeof geometryCache>; look: Look3D; onLook: (to: Partial<Look3D>) => void;
@@ -811,10 +834,13 @@ function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFai
     dark.addEventListener('change', read);
     return () => { watch.disconnect(); dark.removeEventListener('change', read); };
   }, []);
-  const doc = useMemo(() => atHour(toScene(home, { cut: cut ?? undefined, ground }), look.hour), [home, cutKey, ground, look.hour]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The home is built once for all hours: only its light changes with them.
+  const built = useMemo(() => toScene(home, { cut: cut ?? undefined, ground }), [home, cutKey, ground]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hour = useGliding(look.hour);
+  const doc = useMemo(() => atHour(built, hour), [built, hour]);
   seen.current = { doc, cam, rendered: look.rendered };
   const [pictured, setPictured] = useState(false);
-  const camera = useMemo(() => ({ lens: 35, exposure: exposureAt(look.hour) }), [look.hour]);
+  const camera = useMemo(() => ({ lens: 35, exposure: exposureAt(hour) }), [hour]);
   const drag = useRef<{ x: number; y: number; cam: Camera; pan: boolean } | null>(null);
   useEffect(() => {
     const el = canvas.current;
@@ -826,14 +852,22 @@ function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFai
     setCam({ ...c, dist: c.dist * 0.94 });
     return () => { view.current?.dispose(); view.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Behind the Rendered picture nobody sees this view, so it is left as it is: the graphics card is that one's. */
+  const behind = look.rendered && pictured;
   const draw = useCallback(() => {
     const el = canvas.current, v = view.current;
-    if (!el || !v) return;
+    if (!el || !v || behind) return;
     const w = el.clientWidth, h = el.clientHeight;
     if (el.width !== Math.round(w * devicePixelRatio)) { el.width = Math.round(w * devicePixelRatio); el.height = Math.round(h * devicePixelRatio); }
     v.draw(doc, geometry, cam, FOV);
-  }, [doc, geometry, cam]);
-  useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
+  }, [doc, geometry, cam, behind]);
+  useDraw(draw);
+  // In sight again, it shows the home as it is now from its first frame.
+  const drawNow = useRef(draw);
+  drawNow.current = draw;
+  useLayoutEffect(() => { if (!behind) drawNow.current(); }, [behind]);
+  // Rendered is prepared once the scene has been open for a moment, so it is there when it is chosen.
+  useEffect(() => { const t = window.setTimeout(warmTracer, 1500); return () => window.clearTimeout(t); }, []);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;
@@ -845,8 +879,8 @@ function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFai
   }, [draw]);
   return (
     <div className="rooms-stage rooms-3d">
-      {look.rendered && !failed && <SceneRendered doc={doc} cam={cam} fov={FOV} camera={camera} pictures={surfacePicture} picturesIn={0} busy={false} paused={paused} onPicture={setPictured} onFail={onFail} />}
-      <canvas ref={canvas} className="rooms-canvas" role="application" aria-label="3D view" data-behind={(look.rendered && pictured) || undefined} onContextMenu={(e) => e.preventDefault()}
+      {look.rendered && !failed && <SceneRendered doc={doc} cam={cam} fov={FOV} camera={camera} pictures={surfacePicture} picturesIn={0} busy={false} paused={paused} keep onPicture={setPictured} onFail={onFail} />}
+      <canvas ref={canvas} className="rooms-canvas" role="application" aria-label="3D view" data-behind={behind || undefined} onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, cam, pan: e.button !== 0 || e.shiftKey }; }}
         onPointerMove={(e) => {
           const d = drag.current;

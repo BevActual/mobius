@@ -6,7 +6,8 @@ import { FOV, eyeOf, rayAt, type Camera } from './cad-view';
 import { fineGeometryOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { activeModifiers, shapeOf } from './scene-modifiers';
 import { mistOf } from './scene-places';
-import { focusOf, skyPicture, sunOf, traceLights, traceMaterials, traceScene, type Traced } from './scene-trace';
+import { focusOf, partsOf, skyPicture, sunOf, traceFinish, traceLights, traceScene, type Shapes, type Traced } from './scene-trace';
+import type { TraceAnswer, TraceAsk } from './scene-trace.worker';
 import { SceneTracer } from './scene-trace-gl';
 import { cameraFrame, geometryKey, hex, linear, throughCamera } from './scene-view';
 
@@ -14,37 +15,94 @@ import { cameraFrame, geometryKey, hex, linear, throughCamera } from './scene-vi
 export const renderShape = (o: SceneObject): Geometry | null => (activeModifiers(o).length ? shapeOf(o) : fineGeometryOf(o));
 
 const solid = (o: SceneObject) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera';
-/** What the shapes and the light they give off depend on: while this is the same, only colors and finishes can differ. */
+/** What the shapes depend on: while this is the same, only colors, finishes and what glows can differ. */
 export const shapesKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter(solid).map((o) => {
-  const m = o.material;
-  return [o.id, geometryKey(o), o.at, o.turn, o.scale, m?.texture, (m?.glass ?? 0) > 0.5, m?.emit ? [m.emit, m.colour] : 0];
+  return [o.id, geometryKey(o), o.at, o.turn, o.scale, (o.material?.glass ?? 0) > 0.5];
 }));
 const stuffKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter(solid).map((o) => o.material));
 const lightsKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter((o) => o.kind === 'light' && !o.hidden).map((o) => [o.at, o.turn, o.scale, o.light]));
 
 export type Pictures = (ref: string) => TexImageSource | null;
 
+/** Shapes prepared beside the window, one scene at a time. */
+class Beside {
+  private worker = new Worker(new URL('./scene-trace.worker.ts', import.meta.url), { type: 'module' });
+  /** The shapes the worker has. */
+  private sent = new Set<string>();
+  constructor(private answer: (a: TraceAnswer) => void) {
+    this.worker.onmessage = (e: MessageEvent<TraceAnswer>) => this.answer(e.data);
+    this.worker.onerror = (e) => { e.preventDefault(); this.answer({ problem: e.message }); };
+  }
+  ask(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null) {
+    const { parts, shapes } = partsOf(doc, geometry);
+    this.worker.postMessage({ parts, shapes: [...shapes].filter(([k]) => !this.sent.has(k)) } satisfies TraceAsk);
+    this.sent = new Set(shapes.keys());
+  }
+  stop() { this.worker.terminate(); }
+}
+
 export class SceneRender {
   readonly tracer: SceneTracer;
   private keys = { shapes: '', stuff: '', lights: '', sky: '', pictures: '', eye: '' };
   private traced: Traced | null = null;
-  constructor(canvas: HTMLCanvasElement) { this.tracer = new SceneTracer(canvas); }
+  private helper: Beside | null = null;
+  /** The scene the helper is preparing, and what came of it. */
+  private asked: { doc: SceneDoc; shapes: string } | null = null;
+  private came: Shapes | null = null;
+  /** `beside`: shapes are prepared beside the window, and `put` says whether they are in yet. */
+  constructor(canvas: HTMLCanvasElement, beside = false) {
+    this.tracer = new SceneTracer(canvas);
+    if (!beside) return;
+    try {
+      this.helper = new Beside((a) => {
+        if ('traced' in a) { this.came = a.traced; return; }
+        // Without a helper the window does it itself.
+        this.helper?.stop(); this.helper = null; this.asked = null;
+      });
+    } catch { this.helper = null; }
+  }
   get ready() { return this.tracer.ready; }
+  /** Whether `put` has something to go on with: shapes that came in, or a helper that failed. */
+  get news() { return this.came !== null || (this.waiting && !this.asked); }
+  private waiting = false;
+  /** Whether there are shapes to draw, be they the last scene's. */
+  get has() { return this.traced !== null; }
 
-  /** The scene to show; only what differs from the last one is prepared again. */
-  put(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null, pictures: Pictures) {
+  private take(shapes: Shapes, doc: SceneDoc, key: string) {
+    this.traced = { ...shapes, ...traceFinish(doc, shapes) };
+    this.tracer.setShapes(this.traced);
+    this.keys = { ...this.keys, shapes: key, stuff: stuffKey(doc), eye: '' };
+  }
+
+  /**
+   * The scene to show; only what differs from the last one is prepared again. False while its shapes are still being
+   * prepared: the last scene's are drawn until then, in the new one's light.
+   */
+  put(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null, pictures: Pictures): boolean {
+    const shapes = shapesKey(doc);
+    if (this.came && this.asked) {
+      const { came, asked } = this;
+      this.came = null; this.asked = null;
+      // Back as it was meanwhile: what came is not needed.
+      if (shapes !== this.keys.shapes) this.take(came, asked.doc, asked.shapes);
+    }
     const T = this.tracer, k = this.keys;
-    const shapes = shapesKey(doc), stuff = stuffKey(doc), lights = lightsKey(doc);
-    if (shapes !== k.shapes || !this.traced) { this.traced = traceScene(doc, geometry); T.setShapes(this.traced); this.keys = { ...k, shapes, stuff, eye: '' }; }
-    else if (stuff !== k.stuff) { this.traced = { ...this.traced, ...traceMaterials(doc) }; T.setStuff(this.traced); this.keys.stuff = stuff; }
+    const stuff = stuffKey(doc), lights = lightsKey(doc);
+    const settled = shapes === k.shapes && this.traced !== null;
+    this.waiting = false;
+    if (!settled && this.helper) { this.waiting = true; if (!this.asked) { this.helper.ask(doc, geometry); this.asked = { doc, shapes }; } }
+    else if (!settled) this.take(traceScene(doc, geometry), doc, shapes);
+    else if (stuff !== k.stuff) { this.traced = { ...this.traced!, ...traceFinish(doc, this.traced!) }; T.setStuff(this.traced); this.keys.stuff = stuff; }
     if (lights !== k.lights) { const l = traceLights(doc); T.setLights(l.lights, l.count); this.keys.lights = lights; }
     const kind = doc.world.sky ?? 'plain', sun = sunOf(doc), w = doc.world, sky = JSON.stringify([w, kind === 'day' ? sun : 0]);
     if (sky !== k.sky) {
       T.setSky(skyPicture(kind, w.colour, w.strength, sun), ({ plain: 0, studio: 1, day: 2 } as const)[kind], linear(hex(w.colour)).map((v) => v * w.strength) as Vec3, mistOf(w));
       this.keys.sky = sky;
     }
+    if (!this.traced) return false;
     const images = this.traced.pictures.map(pictures), have = this.traced.pictures.map((ref, i) => `${ref}${images[i] ? 1 : 0}`).join('\n');
     if (have !== k.pictures) { T.setPictures(images as (CanvasImageSource | null)[]); this.keys.pictures = have; }
+    return !this.waiting;
   }
 
   /** Where it is seen from: a view `w` × `h`, with the lens and exposure of the camera looked through, if any. */
@@ -60,7 +118,7 @@ export class SceneRender {
     this.keys.eye = key;
     this.tracer.restart();
   }
-  dispose() { this.tracer.dispose(); }
+  dispose() { this.helper?.stop(); this.helper = null; this.tracer.dispose(); }
 }
 
 const stopped = () => new DOMException('Stopped', 'AbortError');

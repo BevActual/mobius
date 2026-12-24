@@ -3,9 +3,9 @@
  * panel lists them; the page is the picture, with the tools in the window's toolbar and the Layers panel at the right.
  */
 import { createPortal } from 'react-dom';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { ContextMenu } from './ContextMenu';
+import { ContextMenu, contextEntries, type ContextMenuItem } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
 import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
@@ -29,6 +29,7 @@ import { HOLD_MS, HOLD_SLOP, dragShape, quickShape, shapePath, type QuickShape }
 import { SYMMETRIES, SYMMETRY_WORDS, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
 import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective } from './paint-perspective';
 import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
+import { readyMedium } from './paint-media';
 import { PAINTING_STYLES, startPainting, type PaintingStyle } from './paint-by-hand';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
@@ -496,6 +497,13 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
   const layer = paint.layers.find((l) => l.id === paint.current) ?? null;
   const size = tool === 'eraser' ? brush.eraserSize : brush.size;
   const pixelBrush = !!brush.pixel;
+  // The paper or canvas a real-paint brush reads is made once Paint has been open a moment, before the first stroke.
+  const medium = brush.media?.medium ?? null;
+  useEffect(() => {
+    if (!medium) return undefined;
+    const t = window.setTimeout(() => readyMedium(medium), 60);
+    return () => window.clearTimeout(t);
+  }, [medium]);
   // Selections: the shape the Select tool draws, the wand's tolerance, the selection and the one before it.
   const [shape, setShape] = useState<SelectShape>('rect');
   const [tolerance, setTolerance] = useState(32);
@@ -1948,44 +1956,95 @@ function tinted(c: HTMLCanvasElement, side: -1 | 1, stamp: number): HTMLCanvasEl
   return out;
 }
 
+/** A row of the layer list: a layer, or a group's own. */
+type StackRow = { layer: string } | { group: string };
 /** The layers, top first: the one painted on is marked; each can be hidden, renamed, moved and blended. */
 function LayersPanel({ paint }: { paint: PaintState }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const layer = paint.layers.find((l) => l.id === paint.current) ?? null;
+  /** The row being dragged, and where it would land. */
+  const [moving, setMoving] = useState<{ what: StackRow; target?: StackRow; place?: 'above' | 'below' } | null>(null);
   if (!paint.open) return <p className="paint-layers-empty">Open a picture to see its layers.</p>;
-  const at = layer ? paint.layers.indexOf(layer) : -1;
-  // A group picked in the list (its row, not a layer): the arrows move it whole and its settings show below.
+  const full = !roomIn(paint.layers);
+  // A group picked in the list (its row, not a layer): its actions are for the whole group and its settings show below.
   const group = picked ? paint.layers.find((l) => l.group?.id === picked)?.group ?? null : null;
-  const span = group ? groupSpan(paint.layers, group.id) : null;
   const pickLayer = (id: string) => { setPicked(null); paint.setCurrent(id); paint.setEditMask(false); };
+  /** What can be done to a layer, or to a group (`group:` and its id). */
+  const entriesOf = (id: string): ContextMenuItem[] => {
+    if (id.startsWith('group:')) {
+      const gid = id.slice(6), g = paint.layers.find((l) => l.group?.id === gid)?.group, span = groupSpan(paint.layers, gid);
+      return g && span ? [
+        { action: 'rename', label: 'Rename', run: () => setRenaming(id) },
+        { label: g.visible ? 'Hide group' : 'Show group', run: () => paint.setGroup(gid, { visible: !g.visible }) },
+        { label: g.closed ? 'Unfold' : 'Fold', run: () => paint.setGroup(gid, { closed: !g.closed }) },
+        { label: 'Move up', separated: true, disabled: span[0] <= 0, run: () => paint.moveGroup(gid, -1) },
+        { label: 'Move down', disabled: span[1] >= paint.layers.length - 1, run: () => paint.moveGroup(gid, 1) },
+        { label: 'Ungroup', separated: true, run: () => { paint.ungroup(gid); setPicked(null); } },
+      ] : [];
+    }
+    const l = paint.layers.find((x) => x.id === id);
+    if (!l) return [];
+    const at = paint.layers.indexOf(l), last = paint.layers.length - 1;
+    // At its group's edge a step takes the layer out of the group.
+    const out = (by: -1 | 1) => (l.group && paint.layers[at + by]?.group?.id !== l.group.id ? `, out of ${l.group.name}` : '');
+    return [
+      { action: 'rename', label: 'Rename', run: () => setRenaming(id) },
+      { action: 'duplicate', label: 'Duplicate', keys: paint.selection ? undefined : 'Ctrl+J', disabled: full, run: () => paint.duplicateLayer(id) },
+      { label: `Move up${out(-1)}`, separated: true, disabled: at <= 0 && !l.group, run: () => paint.moveLayer(id, -1) },
+      { label: `Move down${out(1)}`, disabled: at >= last && !l.group, run: () => paint.moveLayer(id, 1) },
+      l.group ? { label: `Ungroup ${l.group.name}`, run: () => paint.ungroup(l.group!.id) } : { label: 'Put in a new group', keys: 'Ctrl+G', run: () => paint.groupLayer(id) },
+      ...(l.mask ? [
+        { label: l.maskOff ? 'Turn mask on' : 'Turn mask off', separated: true, run: () => paint.setLayer(id, { maskOff: !l.maskOff }) },
+        { label: 'Apply mask', run: () => paint.deleteMask(id, true) },
+        { label: 'Delete mask', run: () => paint.deleteMask(id, false) },
+      ] : [
+        { label: 'Add mask', separated: true, run: () => paint.addMask(id) },
+        ...(paint.selection ? [{ label: 'Mask from selection', run: () => paint.addMask(id, paint.selection!.mask) }] : []),
+      ]),
+      { label: l.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: at >= last, run: () => paint.setLayer(id, { clip: !l.clip }) },
+      ...(l.text ? [{ label: 'Turn into pixels', separated: true, run: () => paint.rasterize(id) }] : []),
+      ...(l.adjust ? [{ label: 'Reset adjustment', separated: true, disabled: isPlainAdjust(l.adjust), run: () => paint.setLayer(id, { adjust: plainAdjust() }) }] : []),
+      { label: l.reference ? 'Stop using as reference' : 'Use as reference layer', separated: true, run: () => paint.setReference(id) },
+      { label: l.locked ? 'Unlock' : 'Lock', run: () => paint.setLayer(id, { locked: !l.locked }) },
+      { action: 'delete', label: 'Delete', danger: true, separated: true, disabled: last <= 0, run: () => paint.deleteLayer(id) },
+    ];
+  };
+  const same = (a: StackRow | undefined, b: StackRow) => !!a && ('layer' in a ? 'layer' in b && a.layer === b.layer : 'group' in b && a.group === b.group);
+  /** Dragging a row to another place in the stack. */
+  const drags = (row: StackRow, name: string, still: boolean) => ({
+    draggable: !still,
+    'data-drop': moving && same(moving.target, row) ? moving.place : undefined,
+    onDragStart: (e: DragEvent) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', name); setMoving({ what: row }); },
+    onDragEnd: () => setMoving(null),
+    onDragOver: (e: DragEvent) => {
+      if (!moving) return;
+      e.preventDefault(); e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect(), place = e.clientY < r.top + r.height / 2 ? 'above' as const : 'below' as const;
+      if (!same(moving.target, row) || moving.place !== place) setMoving({ what: moving.what, target: row, place });
+    },
+    onDrop: (e: DragEvent) => {
+      if (!moving) return;
+      e.preventDefault(); e.stopPropagation();
+      if (moving.target && moving.place) paint.placeInStack(moving.what, moving.target, moving.place);
+      setMoving(null);
+    },
+  });
   return (
     <div className="paint-layers">
+      {/* What is made here in words; what is done to a layer is in one menu, the same as a right-click on its row. */}
       <div className="paint-layer-tools" role="toolbar" aria-label="Layer tools">
-        <button type="button" className="strip-btn" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={!roomIn(paint.layers)} onClick={paint.addLayer}><Icon d={PLUS} /></button>
-        <button type="button" className="strip-btn" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={!roomIn(paint.layers)} onClick={() => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); }}><Icon d={ADJUST} /></button>
-        <button type="button" className="strip-btn" aria-label="Duplicate layer" title="Duplicate layer" disabled={!layer || !roomIn(paint.layers)} onClick={() => layer && paint.duplicateLayer(layer.id)}><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>
-        <button type="button" className="strip-btn" aria-label="Group layer" title="Put the layer in a new group (Ctrl+G)" disabled={!layer || !!layer.group || !!group} onClick={() => layer && paint.groupLayer(layer.id)}><Icon d={FOLDER} /></button>
-        {group && span ? (
-          <>
-            <button type="button" className="strip-btn" aria-label="Move group up" title="Move group up" disabled={span[0] <= 0} onClick={() => paint.moveGroup(group.id, -1)}><Icon d="M10 15V5M6 9l4-4 4 4" /></button>
-            <button type="button" className="strip-btn" aria-label="Move group down" title="Move group down" disabled={span[1] >= paint.layers.length - 1} onClick={() => paint.moveGroup(group.id, 1)}><Icon d="M10 5v10M6 11l4 4 4-4" /></button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="strip-btn" aria-label="Move layer up" title={layer?.group && paint.layers[at - 1]?.group?.id !== layer.group.id ? 'Move layer up, out of its group' : 'Move layer up'} disabled={!layer || (at <= 0 && !layer.group)} onClick={() => layer && paint.moveLayer(layer.id, -1)}><Icon d="M10 15V5M6 9l4-4 4 4" /></button>
-            <button type="button" className="strip-btn" aria-label="Move layer down" title={layer?.group && paint.layers[at + 1]?.group?.id !== layer.group.id ? 'Move layer down, out of its group' : 'Move layer down'} disabled={!layer || (at >= paint.layers.length - 1 && !layer.group)} onClick={() => layer && paint.moveLayer(layer.id, 1)}><Icon d="M10 5v10M6 11l4 4 4-4" /></button>
-          </>
-        )}
-        <button type="button" className="strip-btn" aria-label="Add mask" title={paint.selection ? 'Add a mask from the selection' : 'Add a mask'} disabled={!layer || !!layer.mask} onClick={() => layer && paint.addMask(layer.id, paint.selection?.mask)}><Icon d="M3.5 4.5h13v11h-13zM10 7.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z" /></button>
-        <button type="button" className="strip-btn" aria-label="Delete layer" title="Delete layer" disabled={!layer || paint.layers.length <= 1} onClick={() => layer && paint.deleteLayer(layer.id)}><Icon d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 10h6.4L14 6" /></button>
+        <button type="button" className="strip-btn paint-layer-new" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={full} onClick={paint.addLayer}><Icon d={PLUS} />Layer</button>
+        <button type="button" className="strip-btn paint-layer-new" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={full} onClick={() => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); }}><Icon d={PLUS} />Adjustment</button>
+        <Menu label={group ? 'Group actions' : 'Layer actions'} align="end" entries={contextEntries(entriesOf(group ? `group:${group.id}` : layer?.id ?? ''))}
+          trigger={<button type="button" className="strip-btn paint-layer-more" aria-label={group ? 'Group actions' : 'Layer actions'} title={group ? `More for ${group.name}` : layer ? `More for ${layer.name}` : 'Choose a layer first'} disabled={!group && !layer}><Icon d="M5 10h.01M10 10h.01M15 10h.01" /></button>} />
       </div>
       <ul className="paint-layer-list" role="listbox" aria-label="Layers">
         {paint.layers.map((l, i) => {
           const g = l.group;
           const head = g && paint.layers[i - 1]?.group?.id !== g.id ? (
-            <li key={`group-${g.id}`} role="option" aria-selected={picked === g.id} aria-label={`Group ${g.name}`} className="paint-group" data-hidden={!g.visible || undefined}
+            <li key={`group-${g.id}`} role="option" aria-selected={picked === g.id} aria-label={`Group ${g.name}`} className="paint-group" data-hidden={!g.visible || undefined} {...drags({ group: g.id }, g.name, renaming === `group:${g.id}`)}
               onClick={() => setPicked(g.id)} onDoubleClick={() => setRenaming(`group:${g.id}`)}
               onContextMenu={(e) => { e.preventDefault(); setPicked(g.id); setMenu({ id: `group:${g.id}`, x: e.clientX, y: e.clientY }); }}>
               <button type="button" className="paint-group-fold" aria-label={g.closed ? `Unfold ${g.name}` : `Fold ${g.name}`} aria-expanded={!g.closed} onClick={(e) => { e.stopPropagation(); paint.setGroup(g.id, { closed: !g.closed }); }}>
@@ -2003,6 +2062,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
           if (g?.closed) return head;
           return [head, (
           <li key={l.id} role="option" aria-selected={!picked && l.id === paint.current} className="paint-layer" data-hidden={!l.visible || undefined} data-in-group={g ? true : undefined} data-group-hidden={g && !g.visible ? true : undefined} data-clip={l.clip || undefined} data-proposed={l.proposed ? true : undefined} title={l.proposed ? 'Added by Mobius: keep or discard it below the picture' : undefined}
+            {...drags({ layer: l.id }, l.name, renaming === l.id)}
             onClick={() => pickLayer(l.id)} onDoubleClick={() => setRenaming(l.id)}
             onContextMenu={(e) => { e.preventDefault(); pickLayer(l.id); setMenu({ id: l.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" className="paint-eye" aria-label={l.visible ? `Hide ${l.name}` : `Show ${l.name}`} aria-pressed={!l.visible} title={l.visible ? 'Hide' : 'Show'}
@@ -2079,41 +2139,7 @@ function LayersPanel({ paint }: { paint: PaintState }) {
         </div>
       )}
       {menu && createPortal(
-        <ContextMenu x={menu.x} y={menu.y} label={menu.id.startsWith('group:') ? 'Group' : 'Layer'} onClose={() => setMenu(null)} items={menu.id.startsWith('group:') ? (() => {
-          const gid = menu.id.slice(6);
-          const g = paint.layers.find((l) => l.group?.id === gid)?.group;
-          return g ? [
-            { action: 'rename', label: 'Rename', run: () => setRenaming(menu.id) },
-            { label: g.visible ? 'Hide group' : 'Show group', run: () => paint.setGroup(gid, { visible: !g.visible }) },
-            { label: g.closed ? 'Unfold' : 'Fold', run: () => paint.setGroup(gid, { closed: !g.closed }) },
-            { label: 'Ungroup', separated: true, run: () => { paint.ungroup(gid); setPicked(null); } },
-          ] : [];
-        })() : [
-          { action: 'rename', label: 'Rename', keys: 'F2', run: () => setRenaming(menu.id) },
-          { action: 'duplicate', label: 'Duplicate', run: () => paint.duplicateLayer(menu.id) },
-          ...(() => {
-            const l = paint.layers.find((x) => x.id === menu.id);
-            if (!l) return [];
-            const below = paint.layers.indexOf(l) < paint.layers.length - 1;
-            const text = l.text ? [{ label: 'Turn into pixels', separated: true, run: () => paint.rasterize(l.id) }] : [];
-            const adjust = l.adjust ? [{ label: 'Reset adjustment', separated: true, disabled: isPlainAdjust(l.adjust), run: () => paint.setLayer(l.id, { adjust: plainAdjust() }) }] : [];
-            const clip = [{ label: l.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', separated: true, disabled: !below, run: () => paint.setLayer(l.id, { clip: !l.clip }) }];
-            const grouping = [
-              l.group ? { label: `Ungroup ${l.group.name}`, run: () => paint.ungroup(l.group!.id) } : { label: 'Put in a new group', keys: 'Ctrl+G', run: () => paint.groupLayer(l.id) },
-              { label: l.reference ? 'Stop using as reference' : 'Use as reference layer', run: () => paint.setReference(l.id) },
-            ];
-            return [...text, ...adjust, ...clip, ...grouping, ...(l.mask ? [
-              { label: l.maskOff ? 'Turn mask on' : 'Turn mask off', separated: true, run: () => paint.setLayer(l.id, { maskOff: !l.maskOff }) },
-              { label: 'Apply mask', run: () => paint.deleteMask(l.id, true) },
-              { label: 'Delete mask', run: () => paint.deleteMask(l.id, false) },
-            ] : [
-              { label: 'Add mask', separated: true, run: () => paint.addMask(l.id) },
-              ...(paint.selection ? [{ label: 'Mask from selection', run: () => paint.addMask(l.id, paint.selection!.mask) }] : []),
-            ])];
-          })(),
-          { label: paint.layers.find((l) => l.id === menu.id)?.locked ? 'Unlock' : 'Lock', separated: true, run: () => { const l = paint.layers.find((x) => x.id === menu.id); if (l) paint.setLayer(l.id, { locked: !l.locked }); } },
-          { action: 'delete', label: 'Delete', danger: true, separated: true, disabled: paint.layers.length <= 1, run: () => paint.deleteLayer(menu.id) },
-        ]} />,
+        <ContextMenu x={menu.x} y={menu.y} label={menu.id.startsWith('group:') ? 'Group' : 'Layer'} onClose={() => setMenu(null)} items={entriesOf(menu.id)} />,
         document.body,
       )}
     </div>
