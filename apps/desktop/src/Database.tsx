@@ -6,7 +6,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
-import { pastedCells, databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { pastedCells, databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './db-look';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -966,82 +966,103 @@ function BoardView({ db }: { db: DatabasesState }) {
   );
 }
 
-/** A table's columns: name, type, whether each needs a value, its default, and the key; and the statement that made it. */
+const KIND_ICONS: Record<ColumnKind, string> = {
+  Text: 'M5 5.5h10M10 5.5v9.5',
+  Number: 'M8 4.5 6.5 15.5M13.5 4.5 12 15.5M4.5 8h11.5M4 12h11.5',
+  Date: 'M4.5 5.5h11v10h-11zM4.5 8.5h11M7.5 4v2.5M12.5 4v2.5',
+  'Yes or no': 'm5 10.5 3.5 3.5L15 6.5',
+  Choice: 'M10 5.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M8.5 10l1.2 1.2 2-2.4',
+  Link: 'M8.5 11.5a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M11.5 8.5a2.5 2.5 0 0 0-3.5 0L5.5 11a2.5 2.5 0 0 0 3.5 3.5l1-1',
+};
+
+/** A table's columns in plain words: what each holds, whether it must be filled in, and what a new row starts with. */
 function StructureView({ db }: { db: DatabasesState }) {
   const [cols, setCols] = useState<DbResult | null>(null);
-  const [made, setMade] = useState('');
-  const [copied, copy] = useCopied();
+  const [editable, setEditable] = useState(false);
+  // The first rows, which tell a column of dates or of a few repeated words from plain text, as the table itself does.
+  const [first, setFirst] = useState<DbResult | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dropping, setDropping] = useState<string | null>(null);
   const info = db.list.find((d) => d.name === db.open)?.tables.find((t) => t.name === db.table);
-  // A view's columns come from its SELECT, so only a table's can be changed here.
-  const editable = /^\s*create\s+table/i.test(made);
   useEffect(() => {
     const api = window.mobius.databases;
     if (!api || !db.open || !db.table) return undefined;
     let live = true;
-    void Promise.all([api.query(db.open, structureQuery(db.table)), api.query(db.open, createdQuery(db.table))]).then(([c, m]) => {
+    void Promise.all([api.query(db.open, structureQuery(db.table)), api.query(db.open, createdQuery(db.table)), api.query(db.open, `SELECT * FROM ${quoteIdent(db.table)} LIMIT ${PAGE_ROWS}`)]).then(([c, m, f]) => {
       if (!live) return;
       setCols(c);
-      setMade(m.ok && typeof m.rows[0]?.[0] === 'string' ? m.rows[0][0] : '');
+      setFirst(f);
+      // A view's columns come from its SELECT, so only a table's can be changed here.
+      setEditable(m.ok && typeof m.rows[0]?.[0] === 'string' && /^\s*create\s+table/i.test(m.rows[0][0]));
     });
     return () => { live = false; };
   }, [db.open, db.table, info?.columns.map((c) => `${c.name}:${c.type}`).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const looks = first?.ok && info ? looksOf(first.columns, info.columns, first.rows) : [];
+  const look = (name: string) => looks[first?.ok ? first.columns.indexOf(name) : -1]?.look;
   return (
     <div className="db-structure">
       {!cols && <Loading />}
       {cols && !cols.ok && <p className="db-error" role="alert">{cols.message}</p>}
       {cols?.ok && (
-        <table className="db-columns" aria-label="Columns">
-          <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Default</th><th scope="col">Key</th>{editable && <th scope="col"><span className="sr-only">Actions</span></th>}</tr></thead>
-          <tbody>
-            {cols.rows.map(([name, type, notnull, dflt, pk]) => {
-              const n = String(name);
-              return (
-                <tr key={n}>
-                  <td className="db-col-name">
-                    {renaming === n ? (
-                      <form className="db-col-form" onSubmit={(e) => { e.preventDefault(); const to = String(new FormData(e.currentTarget).get('name') ?? ''); void db.renameColumn(n, to).then((ok) => { if (ok) setRenaming(null); }); }}>
-                        <input autoFocus name="name" aria-label={`New name for ${n}`} defaultValue={n} maxLength={60} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => { if (e.key === 'Escape') setRenaming(null); }} />
-                        <button type="submit" className="btn primary">Rename</button>
-                      </form>
-                    ) : n}
-                  </td>
-                  <td><span className="db-type">{String(type || 'Any')}</span></td>
-                  <td>{notnull ? 'Yes' : ''}</td>
-                  <td className="db-mono">{dflt === null ? '' : String(dflt)}</td>
-                  <td>{Number(pk) > 0 ? 'Primary' : ''}</td>
-                  {editable && (
-                    <td className="db-col-actions">
-                      <button type="button" className="strip-btn" aria-label={`Rename ${n}`} title="Rename column" onClick={() => setRenaming(n)}>
-                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16h3l8.5-8.5-3-3L4 13v3zM11 6l3 3" /></svg>
-                      </button>
-                      <button type="button" className="strip-btn" aria-label={`Delete ${n}`} title="Delete column" disabled={cols.rows.length <= 1} onClick={() => setDropping(n)}>
-                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M8 6V4.5h4V6M6.5 6l.7 9.5h5.6l.7-9.5" /></svg>
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <ul className="db-columns" aria-label="Columns">
+          {cols.rows.map(([name, type, notnull, dflt, pk]) => {
+            const n = String(name);
+            const key = Number(pk) > 0;
+            const said = columnKind(info?.columns.find((c) => c.name === n) ?? { type: String(type ?? '') });
+            const kind = said !== 'Text' ? said : look(n) === 'date' ? 'Date' : look(n) === 'state' ? 'Choice' : 'Text';
+            const more = [key ? 'Tells each row apart' : '', notnull && !key ? 'Always filled in' : '', dflt === null ? '' : `Starts as ${String(dflt).replace(/^'(.*)'$/s, '$1')}`].filter(Boolean).join(' · ');
+            return (
+              <li key={n}>
+                <svg className="db-col-kind" viewBox="0 0 20 20" aria-hidden="true"><path d={KIND_ICONS[kind]} /></svg>
+                {renaming === n ? (
+                  <form className="db-col-form" onSubmit={(e) => { e.preventDefault(); const to = String(new FormData(e.currentTarget).get('name') ?? ''); void db.renameColumn(n, to).then((ok) => { if (ok) setRenaming(null); }); }}>
+                    <input autoFocus name="name" aria-label={`New name for ${n}`} defaultValue={n} maxLength={60} onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => { if (e.key === 'Escape') setRenaming(null); }} />
+                    <button type="submit" className="btn primary">Rename</button>
+                  </form>
+                ) : <span className="db-col-name">{n}{more && <small>{more}</small>}</span>}
+                <span className="db-type">{kind}</span>
+                {editable && (
+                  <span className="db-col-actions">
+                    <button type="button" className="strip-btn" aria-label={`Rename ${n}`} title="Rename column" onClick={() => setRenaming(n)}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16h3l8.5-8.5-3-3L4 13v3zM11 6l3 3" /></svg>
+                    </button>
+                    <button type="button" className="strip-btn" aria-label={`Delete ${n}`} title="Delete column" disabled={cols.rows.length <= 1} onClick={() => setDropping(n)}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M8 6V4.5h4V6M6.5 6l.7 9.5h5.6l.7-9.5" /></svg>
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
       {dropping && (
         <Confirm label={`Delete the column “${dropping}”?`} line={`Its values in all ${Math.max(0, info?.rows ?? 0).toLocaleString()} rows go too. This can’t be undone.`}
           onCancel={() => setDropping(null)} onConfirm={() => { const c = dropping; setDropping(null); void db.dropColumn(c); }} />
       )}
       {cols?.ok && editable && <AddColumn db={db} />}
-      {made && (
-        <section className="db-made" aria-label="How the table was made">
-          <div className="db-made-head">
-            <h3>Made with</h3>
-            <button type="button" className="btn" onClick={() => copy(made)}>{copied ? 'Copied' : 'Copy'}</button>
-          </div>
-          <pre className="db-mono">{made}</pre>
-        </section>
-      )}
     </div>
+  );
+}
+
+/** The statement that made the open table, for someone who writes SQL: folded away until asked for. */
+function MadeWith({ db }: { db: DatabasesState }) {
+  const [made, setMade] = useState('');
+  const [copied, copy] = useCopied();
+  useEffect(() => {
+    setMade('');
+    if (!db.open || !db.table) return undefined;
+    let live = true;
+    void window.mobius.databases?.query(db.open, createdQuery(db.table)).then((m) => { if (live && m.ok && typeof m.rows[0]?.[0] === 'string') setMade(m.rows[0][0]); });
+    return () => { live = false; };
+  }, [db.open, db.table]);
+  if (!made) return null;
+  return (
+    <details className="db-made">
+      <summary>How {db.table} was made</summary>
+      <pre className="db-mono">{made}</pre>
+      <button type="button" className="btn" onClick={() => copy(made)}>{copied ? 'Copied' : 'Copy'}</button>
+    </details>
   );
 }
 
@@ -1077,7 +1098,7 @@ function SqlView({ db, placeholder }: { db: DatabasesState; placeholder: string 
         </div>
       </form>
       <div className="db-result" aria-label="Result">
-        {!r && <p className="db-status db-hint">Write a statement and press Run. Mobius can write one for you: ask it in words.</p>}
+        {!r && <MadeWith db={db} />}
         {r && !r.ok && <p className="db-error" role="alert">{r.message}</p>}
         {r?.ok && r.columns.length === 0 && <p className="db-status" role="status">Done. {r.changed === 1 ? '1 row changed' : `${r.changed} rows changed`}, in {r.ms} ms.</p>}
         {r?.ok && r.columns.length > 0 && (
@@ -1291,10 +1312,10 @@ function FormView({ db }: { db: DatabasesState }) {
   };
   return (
     <form className="db-form" aria-label={`New row in ${db.table}`} onSubmit={(e) => void submit(e)}>
-      <h2 className="db-form-title">New row in {db.table}</h2>
+      
       {fields.map((f) => (
         <label key={f.name} className="db-form-field">
-          <span>{f.name}{f.type ? <span className="db-form-type">{f.type.toLowerCase()}</span> : null}</span>
+          <span>{f.name}</span>
           {f.choices?.length ? (
             <select aria-label={f.name} value={values[f.name] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}>
               <option value="">None</option>
@@ -1321,9 +1342,11 @@ function FormView({ db }: { db: DatabasesState }) {
   );
 }
 
-const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'gallery', name: 'Gallery' }, { id: 'calendar', name: 'Calendar' }, { id: 'form', name: 'Form' }, { id: 'structure', name: 'Structure' }, { id: 'sql', name: 'SQL' }];
+/** The ways a table shows, switched between all day. */
+const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'gallery', name: 'Gallery' }, { id: 'calendar', name: 'Calendar' }];
+/** Pages of a table opened now and then, from its name: each takes the place of the views until Done. */
+const PAGES: { id: DbView; name: string; row: string }[] = [{ id: 'structure', name: 'Columns', row: 'Columns…' }, { id: 'form', name: 'New row', row: 'Fill in a new row…' }, { id: 'sql', name: 'SQL', row: 'Work in SQL…' }];
 
-/** The open table's controls in the toolbar's middle: the view's own tools, then Data, Structure and SQL, last so they stay put. */
 /** The views saved for the open table: open one, save what is on screen under a name, or remove one. A list's are its team's. */
 function SavedViews({ db }: { db: DatabasesState }) {
   const [open, setOpen] = useState(false);
@@ -1349,7 +1372,7 @@ function SavedViews({ db }: { db: DatabasesState }) {
         {mine.map((v) => (
           <li key={v.id}>
             <button type="button" className="db-saved-open" aria-current={current?.id === v.id ? 'true' : undefined} onClick={() => { db.openView(v.id); setOpen(false); }}>
-              <span className="db-name">{v.name}</span><span className="db-count">{VIEWS.find((x) => x.id === v.show)?.name}</span>
+              <span className="db-name">{v.name}</span><span className="db-count">{[...VIEWS, ...PAGES].find((x) => x.id === v.show)?.name}</span>
             </button>
             <button type="button" className="strip-btn" aria-label={`Remove the view ${v.name}`} title="Remove" onClick={() => void db.removeView(v.id)}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
@@ -1366,8 +1389,11 @@ function SavedViews({ db }: { db: DatabasesState }) {
 }
 
 const NO_ADD: readonly MenuEntry[] = [];
-function DbTools({ db, children, add = NO_ADD }: { db: DatabasesState; children?: ReactNode; /** What Add makes here, first: a row, a column. */ add?: readonly MenuEntry[] }) {
+/** The open table's controls: how it shows, and that view's own tools. On one of its pages, the page's name and the way back. */
+function DbTools({ db, children, add = NO_ADD, from = 'data' }: { db: DatabasesState; children?: ReactNode; /** The way of showing the table that Done goes back to. */ from?: DbView; /** What Add makes here, first: a row, a column. */ add?: readonly MenuEntry[] }) {
   const one = useOneBar();
+  const page = PAGES.find((p) => p.id === db.view);
+  const back = page && <button type="button" className="btn db-page-done" onClick={() => db.show(from)}>Done</button>;
   const rows = db.view === 'data' || db.view === 'board' || db.view === 'gallery' || db.view === 'calendar';
   // The one-row bar has Add and Share; how the table shows, and what of it, stands over the table.
   if (one) {
@@ -1375,10 +1401,12 @@ function DbTools({ db, children, add = NO_ADD }: { db: DatabasesState; children?
     const share: MenuEntry[] = [{ label: 'Export as Excel', run: send('xlsx') }, { label: 'Export as CSV', run: send('csv') }];
     return <>
       {db.table && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export this table', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}
-      <OneBarTools app="database" add={[...add, { label: 'Table…', separated: add.length > 0, run: () => sendCommand('new-table') }, { label: 'Import a CSV file…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }]} tools={[{ label: 'View', entries: VIEWS.map((v) => ({ label: `${v.name} view`, checked: db.view === v.id, run: () => db.show(v.id) })) }]} />
+      <OneBarTools app="database" add={[...add, { label: 'Table…', separated: add.length > 0, run: () => sendCommand('new-table') }, { label: 'Import a CSV file…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }]} 
+        name={db.table ? PAGES.map((p) => ({ label: p.row, run: () => db.show(p.id) })) : undefined}
+        tools={[{ label: 'View', entries: VIEWS.map((v) => ({ label: `${v.name} view`, checked: db.view === v.id, run: () => db.show(v.id) })) }]} />
       <div className="db-over" role="group" aria-label="How the table shows">
-        <ViewSwitch label="View" views={VIEWS} value={db.view} onChange={db.show} />
-        <span className="db-over-own">{children}{db.table && rows && db.canSaveViews && <SavedViews db={db} />}</span>
+        {page ? <h2 className="db-page-name">{page.name}</h2> : <ViewSwitch label="View" views={VIEWS} value={db.view} onChange={db.show} />}
+        <span className="db-over-own">{back}{children}{db.table && rows && db.canSaveViews && <SavedViews db={db} />}</span>
       </div>
     </>;
   }
@@ -1387,7 +1415,7 @@ function DbTools({ db, children, add = NO_ADD }: { db: DatabasesState; children?
       {children}
       {db.table && rows && db.canSaveViews && <SavedViews db={db} />}
       {children && <span className="db-tools-sep" aria-hidden="true" />}
-      <ViewSwitch label="View" views={VIEWS} value={db.view} onChange={db.show} />
+      <ViewSwitch label="View" views={[...VIEWS, ...PAGES]} value={db.view} onChange={db.show} />
     </ToolbarControls>
   );
 }
@@ -1406,6 +1434,9 @@ export function databaseSub(db: DatabasesState): string | undefined {
 export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list, db.setMessage);
   const [record, setRecord] = useState<RecordRow | null>(null);
+  // The way the table last showed, which a page opened from its name goes back to.
+  const daily = useRef<DbView>('data');
+  if (VIEWS.some((v) => v.id === db.view)) daily.current = db.view;
   if (!db.open) {
     return (
       <PanelLayout app="database" panels={listPanels}>
@@ -1439,7 +1470,7 @@ export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesSta
         </div>
       )}
       {/* The table's name and its line are the toolbar's title (databasePlace); its views and tools sit in the toolbar's middle. */}
-      {table && view !== 'data' && view !== 'board' && view !== 'gallery' && view !== 'calendar' && <DbTools db={db} />}
+      {table && view !== 'data' && view !== 'board' && view !== 'gallery' && view !== 'calendar' && <DbTools db={db} from={daily.current} />}
       {db.message && <p className="db-message" role="alert">{db.message}</p>}
       {db.notice && !db.message && <p className="db-notice" role="status">{db.notice}</p>}
       {view === 'data' && <DataView db={db} onRecord={setRecord} />}

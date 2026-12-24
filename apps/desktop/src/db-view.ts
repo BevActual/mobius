@@ -251,6 +251,15 @@ export const COLUMN_TYPES: readonly { type: string; name: string }[] = [
   { type: 'REAL', name: 'Number' },
   { type: 'DATE', name: 'Date' },
 ];
+export type ColumnKind = 'Text' | 'Number' | 'Date' | 'Yes or no' | 'Choice' | 'Link';
+/** What a column holds, in a word for people: its pick list or link first, else what its SQL type means. */
+export function columnKind(c: { type: string; choices?: readonly unknown[]; link?: string }): ColumnKind {
+  if (c.link) return 'Link';
+  if (c.choices?.length) return 'Choice';
+  if (/bool/i.test(c.type)) return 'Yes or no';
+  if (/date|time/i.test(c.type)) return 'Date';
+  return /int|real|floa|doub|num|dec/i.test(c.type) ? 'Number' : 'Text';
+}
 /** A column or table name as typed: no quotes or control characters, at most 60 letters. */
 export const cleanName = (typed: string): string => [...typed.trim()].filter((c) => c !== '"' && !/\p{Cc}/u.test(c)).join('').slice(0, 60).trim();
 export const addColumnSql = (table: string, column: string, type: string): string => `ALTER TABLE ${quoteIdent(table)} ADD COLUMN ${quoteIdent(column)} ${COLUMN_TYPES.some((t) => t.type === type) ? type : 'TEXT'}`;
