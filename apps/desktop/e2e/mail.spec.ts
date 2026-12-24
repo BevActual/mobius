@@ -842,12 +842,14 @@ test('Ctrl+P prints the open message on its own, with who it is from and no way 
   await expect.poll(prints).toBe(1);
 });
 
-test('Email from Share: a document goes as Word, a workbook as Excel and a deck as PowerPoint on a new message, and nothing is sent until Send', async () => {
+test('Email from Share: a document goes as Word, a workbook as Excel, a deck as PowerPoint and a photo as JPEG on a new message, and nothing is sent until Send', async () => {
   const workspace = path.join(userData, 'workspace');
   const write = (file: string, text: string) => { fs.mkdirSync(path.dirname(path.join(workspace, file)), { recursive: true }); fs.writeFileSync(path.join(workspace, file), text); };
   write('docs/Work/Autumn plan.md', '# Autumn plan\n\nWe go on the 13th.\n');
   write('sheets/Offsite budget/Budget.csv', 'Item,Cost\nHotel,4480\n');
   write('slides/Decks/Kickoff.md', '# Kickoff\n\nThree days in Lisbon\n');
+  fs.mkdirSync(path.join(workspace, 'photos', 'Lisbon'), { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, '../../../docs/readme/apps/photo.png'), path.join(workspace, 'photos', 'Lisbon', 'coastline.png'));
   await start();
   const shots = process.env.MOBIUS_SCREENS;
   const go = async (app: string) => {
@@ -895,6 +897,17 @@ test('Email from Share: a document goes as Word, a workbook as Excel and a deck 
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Email as PowerPoint' }).click();
   await expect(attached).toContainText('Kickoff.pptx');
+  expect(left()).toEqual([]);
+  expect(servers.sent).toHaveLength(1);
+  await letter.getByRole('button', { name: 'Delete draft' }).click();
+
+  // A photo goes as Photo exports it, from its own menu.
+  await go('Photo');
+  await shell().getByRole('img', { name: 'The photo with edits' }).click({ button: 'right' });
+  if (shots) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(shots, 'photo-menu.png') }); }
+  await shell().getByRole('menuitem', { name: 'Email…' }).click();
+  await expect(attached).toContainText('coastline.jpg');
+  await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('coastline');
   expect(left()).toEqual([]);
   expect(servers.sent).toHaveLength(1);
 });

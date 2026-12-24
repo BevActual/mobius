@@ -372,6 +372,30 @@ impl Bridge {
                 (Some(f), Some(data)) => p.export(f, data, text(2)),
                 _ => Err("a photo and a picture are needed".to_owned()),
             },
+            // The folder on this computer exports can go to. It is only ever the person's own pick, kept here, so nothing
+            // the window sends can name another (the end-to-end tests name theirs instead).
+            "exportFolder" => Ok(json!({ "folder": self.photo_folder() })),
+            "chooseExportFolder" => {
+                let named = std::env::var_os("MOBIUS_TEST_PHOTO_FOLDER").filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).map(PathBuf::from);
+                match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
+                    Some(folder) => std::fs::write(self.photo_folder_file(), json!({ "folder": folder }).to_string()).map_err(|e| e.to_string()).map(|()| json!({ "folder": folder })),
+                    None => Ok(json!({ "folder": null })),
+                }
+            }
+            "exportToFolder" => match (text(0), text(1), self.photo_folder()) {
+                (Some(_), Some(_), Some(folder)) if !folder.is_dir() => Err(format!("The folder {} is not there any more. Choose another in Export.", folder.display())),
+                (Some(f), Some(data), Some(folder)) => p.export_to(f, data, text(2), &folder).map(|name| json!({ "file": name })),
+                (Some(_), Some(_), None) => Err("Choose a folder in Export first.".to_owned()),
+                _ => Err("a photo and a picture are needed".to_owned()),
+            },
+            // A photo made to go on an email: Mail takes it from Exports (`attachMade`), which leaves nothing behind.
+            "exportToSend" => match (text(0), text(1)) {
+                (Some(f), Some(data)) => {
+                    let dir = self.data_dir.join("workspace").join("Exports");
+                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|()| p.export_to(f, data, text(2), &dir)).map(|name| json!({ "file": format!("Exports/{name}") }))
+                }
+                _ => Err("a photo and a picture are needed".to_owned()),
+            },
             // Photo app: managing the library (Photo thread).
             "rename" => match (text(0), text(1)) {
                 (Some(f), Some(name)) => p.rename(f, name),
@@ -403,6 +427,18 @@ impl Bridge {
             }
             Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
         }
+    }
+}
+
+impl Bridge {
+    fn photo_folder_file(&self) -> PathBuf {
+        self.data_dir.join("photo-export.json")
+    }
+
+    /// The folder on this computer the person last chose for exported photos.
+    fn photo_folder(&self) -> Option<PathBuf> {
+        let kept: Value = serde_json::from_slice(&std::fs::read(self.photo_folder_file()).ok()?).ok()?;
+        kept["folder"].as_str().map(PathBuf::from)
     }
 }
 
