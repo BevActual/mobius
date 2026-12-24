@@ -8,7 +8,7 @@
  * a figure built with its arms out, down or half way, tall or short.
  */
 import { MAX_FRAME, type Animation } from './scene-anim';
-import { freshName, matrixOf, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { comesLater, freshName, matrixOf, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { modifiedMesh } from './scene-modifiers';
 import { heightAt } from './scene-places';
 import { densify } from './scene-sculpt';
@@ -405,13 +405,13 @@ const far = (p: Vec3, a: Vec3, b: Vec3) => { const d = sub(b, a), t = Math.min(1
 const THICK = BONES.map((b) => (/^(elbow|wrist|hand|ankle|toe)/.test(b.to) ? 0.4 : /^knee/.test(b.to) ? 0.6 : 1));
 const nextTo = (a: number, b: number) => a === b || BONES[a]!.from === BONES[b]!.to || BONES[a]!.to === BONES[b]!.from || BONES[a]!.from === BONES[b]!.from;
 const skins = new WeakMap<Joints, Map<string, { of: SceneObject; made: number; skin: Skin }>>();
-const sameShape = (a: SceneObject, b: SceneObject) => a.kind === b.kind && a.mesh === b.mesh && JSON.stringify([a.at, a.turn, a.scale, a.modifiers]) === JSON.stringify([b.at, b.turn, b.scale, b.modifiers]);
+const sameShape = (a: SceneObject, b: SceneObject) => a.kind === b.kind && a.mesh === b.mesh && JSON.stringify([a.at, a.turn, a.scale, a.modifiers, a.letters]) === JSON.stringify([b.at, b.turn, b.scale, b.modifiers, b.letters]);
 
 function skinOf(joints: Joints, o: SceneObject): Skin {
   let of = skins.get(joints);
   if (!of) skins.set(joints, of = new Map());
   // A join or a cut is worked out in its own time: its shape is asked for again once it is in.
-  const had = of.get(o.id), made = o.modifiers?.some((m) => m.type === 'combine') ? solidsVersion() : 0;
+  const had = of.get(o.id), made = comesLater(o) ? solidsVersion() : 0;
   if (had && had.made === made && (had.of === o || sameShape(had.of, o))) return had.skin;
   const skin = fit(joints, o);
   of.set(o.id, { of: o, made, skin });

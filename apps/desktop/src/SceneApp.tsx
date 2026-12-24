@@ -7,17 +7,18 @@ import { EXAMPLE_LABEL, exampleStart, opensAsExample } from './examples';
 import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Select, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { SCENE_ICONS, SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
 import { SceneRendered } from './SceneRendered';
 import { PictureMaker, renderShape } from './scene-render';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
-  DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, SOLID_NAMES, freshGroup, freshId, freshName, groupChosen, groupsOf, hitObject, withGroups, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
-  lightSize, type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type SkyKind, type SolidOp, type Vec3,
+  DEFAULT_MATERIAL, KIND_NAMES, LETTER_STYLES, MAX_LETTERS, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, SOLID_NAMES, freshGroup, freshId, freshName, groupChosen, groupsOf, hitObject, withGroups, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
+  lightSize, type Letters, type LetterStyle, type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type SkyKind, type SolidOp, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
+import { letterProblem } from './scene-letters';
 import { onSolids, partOf, partOut, solidProblem, solidsReady, solidsVersion } from './scene-solids';
 import { MAX_SEGMENTS, bevel } from './scene-bevel';
 import { base64Of, filmSeconds, recordScene } from './scene-film';
@@ -72,12 +73,13 @@ const KIND_ICON: Record<ObjectKind, ReactNode> = {
   cone: <><path d="M10 3 4.5 14.5M10 3l5.5 11.5" /><ellipse cx="10" cy="14.5" rx="5.5" ry="2" /></>,
   torus: <><ellipse cx="10" cy="10" rx="7" ry="4" /><ellipse cx="10" cy="10" rx="2.8" ry="1.3" /></>,
   plane: <path d="M2.5 13 8 7h9.5L12 13z" />,
+  text: <path d="M4.500 16 10 4l5.500 12M6.500 12h7" />,
   mesh: <><path d="M4 14 8 4l8 5-4 8z" /><path d="M8 4l4 13M4 14l12-5" /></>,
   light: <><circle cx="10" cy="8" r="4" /><path d="M8 14.5h4M8.5 17h3" /></>,
   camera: <><rect x="2.5" y="6" width="10" height="8" rx="1.5" /><path d="m12.5 9 5-2.5v7l-5-2.5" /></>,
 };
 const PERSON_ICON = <Icon><circle cx="10" cy="4.5" r="2" /><path d="M10 7v5M5.5 8.500 10 8l4.500.5M10 12l-3 5M10 12l3 5" /></Icon>;
-const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane'];
+const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane', 'text'];
 const ADD_LIGHTS: { type: LightKind; label: string }[] = [{ type: 'point', label: 'Point light' }, { type: 'sun', label: 'Sun' }, { type: 'spot', label: 'Spot light' }, { type: 'area', label: 'Soft box' }];
 const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = [
   { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' }, { id: 'camera', label: 'Camera', key: '0' },
@@ -1792,6 +1794,7 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
         </div>
       )}
+      {!group && o.letters && <LettersGroup key={o.id} o={o} letters={o.letters} editOne={editOne} />}
       {o.light && (
         <div className="scene-group" role="group" aria-label="Light">
           <strong>Light</strong>
@@ -1849,6 +1852,29 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
       <div className="scene-row">
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
+    </div>
+  );
+}
+
+/** The words of a letters object, their font, and how tall, deep and round they are. */
+function LettersGroup({ o, letters, editOne }: { o: SceneObject; letters: Letters; editOne: (fn: (o: SceneObject) => void, drag?: string) => void }) {
+  const change = (fn: (l: Letters) => void, drag?: string) => editOne((x) => { if (x.letters) fn(x.letters); }, drag);
+  const [text, setText] = useState(letters.text);
+  const seen = useRef(letters.text);
+  // Undo, or Mobius changing the file, shows here too.
+  useEffect(() => { if (letters.text !== seen.current) { seen.current = letters.text; setText(letters.text); } }, [letters.text]);
+  const problem = letterProblem(letters);
+  const cm = (v: number) => (v < 1 ? `${Math.round(v * 1000) / 10} cm` : `${Math.round(v * 100) / 100} m`);
+  return (
+    <div className="scene-group" role="group" aria-label="Letters">
+      <strong>Letters</strong>
+      <textarea className="scene-letters" aria-label={`What ${o.name} says`} rows={Math.min(4, text.split('\n').length)} maxLength={MAX_LETTERS} value={text}
+        onChange={(e) => { const said = e.target.value; setText(said); if (said.trim()) { seen.current = said; change((l) => { l.text = said; }, 'words'); } }} />
+      <Select label="Font" value={letters.style} choices={LETTER_STYLES} onChange={(v) => change((l) => { l.style = v as LetterStyle; })} />
+      <Slider label="Height" value={letters.height} min={0.02} max={20} step={0.01} scale="log" reset={1} format={cm} onChange={(v) => change((l) => { l.height = v; }, 'letter height')} />
+      <Slider label="Depth" value={letters.depth} min={0.002} max={5} step={0.001} scale="log" reset={0.25} format={cm} onChange={(v) => change((l) => { l.depth = v; }, 'letter depth')} />
+      <Slider label="Rounded edges" value={letters.round ?? 0} min={0} max={0.1} step={0.001} reset={0.02} format={(v) => (v ? cm(v) : 'Off')} onChange={(v) => change((l) => { if (v) l.round = v; else delete l.round; }, 'letter edges')} />
+      {problem && <p className="scene-problem-line" role="alert">{problem}</p>}
     </div>
   );
 }
