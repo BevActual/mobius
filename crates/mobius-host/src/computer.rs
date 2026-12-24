@@ -135,13 +135,16 @@ pub struct Mark {
 
 /// A picture of a window as the screen shows it: where its top left corner is on the screen, its size in pixels, and
 /// its pixels as red, green, blue, alpha, row by row from the top.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Shot {
     pub left: i32,
     pub top: i32,
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// How large the program draws itself, as a share of its size on the screen. Not 1 for a program that doesn't know
+    /// this screen's scale: Windows enlarges it on the screen, but its picture can come out at its own size.
+    pub own_scale: f32,
 }
 
 /// Where a picture of a window was taken on the screen, its size there, and how much smaller it was sent.
@@ -1472,9 +1475,19 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
     }
     // A password can be on the screen in plain letters ("Show password"), so its field is painted over before anything
     // else is made from the picture.
+    let small = picture::drawn_small(&shot);
     let mut covered = false;
     for field in fields.iter().filter(|c| secret(c)) {
+        // Where it is on the screen, and where it is at the program's own size, whenever that differs: a bit too much
+        // covered is better than a password missed.
         covered |= picture::cover(&mut shot, field.bounds);
+        if (shot.own_scale - 1.0).abs() > f32::EPSILON {
+            let own = picture::at_own_size(&shot, field.bounds);
+            covered |= picture::cover(&mut shot, own);
+        }
+    }
+    if small {
+        picture::enlarge(&mut shot);
     }
     let inside = |c: &Control| {
         let (x, y, w, h) = c.bounds;
@@ -1709,6 +1722,44 @@ mod picture {
         left < right && top < bottom
     }
 
+    /// A place on the screen, where the program's own size puts it in the picture.
+    pub fn at_own_size(shot: &Shot, (x, y, w, h): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+        let own = |v: i32| (v as f32 * shot.own_scale).floor() as i32;
+        (shot.left + own(x - shot.left), shot.top + own(y - shot.top), own(w) + 2, own(h) + 2)
+    }
+
+    /// How much of the shot, from its top left corner, a program drawing at its own size fills.
+    fn own_size(shot: &Shot) -> (usize, usize) {
+        let own = |v: u32| ((v as f32 * shot.own_scale).ceil() as usize + 1).min(v as usize);
+        (own(shot.width), own(shot.height))
+    }
+
+    /// Whether the window was surely drawn at its own, smaller size: nothing at all is drawn past that.
+    pub fn drawn_small(shot: &Shot) -> bool {
+        let (width, (w, h)) = (shot.width as usize, own_size(shot));
+        shot.own_scale > 0.0
+            && shot.own_scale < 1.0
+            && shot.rgba.chunks_exact(width * 4).enumerate().all(|(y, row)| row[if y < h { w * 4 } else { 0 }..].chunks_exact(4).all(|p| p[..3] == [0, 0, 0]))
+            && shot.rgba.chunks_exact(4).any(|p| p[..3] != [0, 0, 0])
+    }
+
+    /// A window drawn small, enlarged to its size on the screen as Windows does, so every place in it is where the
+    /// screen has it: the marks, and a spot clicked on the picture.
+    pub fn enlarge(shot: &mut Shot) {
+        let (width, height) = (shot.width as usize, shot.height as usize);
+        let mut out = vec![0u8; shot.rgba.len()];
+        for y in 0..height {
+            let from = (((y as f32 + 0.5) * shot.own_scale) as usize).min(height - 1) * width;
+            for x in 0..width {
+                let i = (from + (((x as f32 + 0.5) * shot.own_scale) as usize).min(width - 1)) * 4;
+                let o = (y * width + x) * 4;
+                out[o..o + 4].copy_from_slice(&shot.rgba[i..i + 4]);
+            }
+        }
+        shot.rgba = out;
+        shot.own_scale = 1.0;
+    }
+
     /// The shot scaled so its longest side is at most `edge` (averaging the pixels each new one covers).
     pub fn scaled(shot: &Shot, edge: u32) -> (u32, u32, Vec<u8>) {
         let longest = shot.width.max(shot.height);
@@ -1862,7 +1913,7 @@ mod tests {
         }
         fn capture(&self, _window: u64) -> Result<Shot, String> {
             let shade = if self.paints && *self.acted.lock().unwrap() { 10 } else { 240 };
-            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![shade; 200 * 120 * 4] })
+            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![shade; 200 * 120 * 4], own_scale: 1.0 })
         }
         fn saw(&self, window: u64, seen: Seen) {
             self.looks.lock().unwrap().insert(window, seen);
@@ -2572,11 +2623,40 @@ mod tests {
         let said = run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 150, "y": 100, "on": "screen" })).unwrap();
         assert!(said.contains(PICTURE_CHANGED), "{said}");
         assert_eq!(left(&seen_in(&said), (10, 50, 100, 24), 10), 0, "after a step");
-        let mut shot = Shot { left: -500, top: 30, width: 4000, height: 1000, rgba: vec![240; 4000 * 1000 * 4] };
+        let mut shot = Shot { left: -500, top: 30, width: 4000, height: 1000, rgba: vec![240; 4000 * 1000 * 4], own_scale: 1.0 };
         assert!(picture::cover(&mut shot, (-400, 130, 801, 31)));
         assert!(!picture::cover(&mut shot, (5000, 130, 80, 30)) && !picture::cover(&mut shot, (0, 0, 0, 0)));
         let (w, _, pixels) = picture::scaled(&shot, 1000);
         assert_eq!(left(&(w as usize, pixels), (25, 25, 201, 8), 240), 0, "scaled");
+    }
+
+    #[test]
+    fn a_program_that_does_not_know_the_screens_scale_is_shown_at_its_size_with_its_passwords_covered() {
+        const FIELD: [u8; 4] = [255, 0, 255, 255];
+        // A window 200 by 120 on the screen, with a password field at 80,40 that is 60 by 20.
+        let field = Control { role: "edit".into(), password: true, bounds: (80, 40, 60, 20), enabled: true, ..Control::default() };
+        for own_scale in [1.0, 0.8, 2.0 / 3.0, 96.0 / 168.0, 0.5] {
+            // The picture as such a program draws it: at its own size in the top left corner, and black past that.
+            let mut shot = Shot { left: 300, top: 200, width: 200, height: 120, rgba: vec![0; 200 * 120 * 4], own_scale };
+            for (i, pixel) in shot.rgba.chunks_exact_mut(4).enumerate() {
+                let (x, y) = ((i % 200) as f32 / own_scale, (i / 200) as f32 / own_scale);
+                if x < 200.0 && y < 120.0 {
+                    pixel.copy_from_slice(if (80.0..140.0).contains(&x) && (40.0..60.0).contains(&y) { &FIELD } else { &[240; 4] });
+                }
+            }
+            let (x, y, w, h) = field.bounds;
+            let on_screen = (300 + x, 200 + y, w, h);
+            assert_eq!(picture::drawn_small(&shot), own_scale < 1.0, "{own_scale}");
+            // Before it is enlarged, both places are enough on their own.
+            let place = if own_scale < 1.0 { picture::at_own_size(&shot, on_screen) } else { on_screen };
+            assert!(picture::cover(&mut shot, place));
+            assert!(!shot.rgba.chunks_exact(4).any(|p| p == FIELD), "covered at {own_scale}");
+            if own_scale < 1.0 {
+                picture::enlarge(&mut shot);
+            }
+            let at = |x: usize, y: usize| shot.rgba[(y * 200 + x) * 4];
+            assert_eq!((at(110, 50), at(20, 50), at(110, 100), at(197, 117)), (70, 240, 240, 240), "where the screen has it, at {own_scale}");
+        }
     }
 
     #[test]
@@ -2595,7 +2675,7 @@ mod tests {
 
     #[test]
     fn a_big_window_is_scaled_down_and_marks_draw_inside_the_picture() {
-        let shot = Shot { left: 0, top: 0, width: 4000, height: 1000, rgba: vec![0; 4000 * 1000 * 4] };
+        let shot = Shot { left: 0, top: 0, width: 4000, height: 1000, rgba: vec![0; 4000 * 1000 * 4], own_scale: 1.0 };
         let (w, h, mut pixels) = picture::scaled(&shot, 1000);
         assert_eq!((w, h), (1000, 250));
         picture::mark(&mut pixels, w, h, (-20, -20, 2000, 2000), 123);

@@ -176,6 +176,20 @@ pub(crate) mod win {
             .collect())
     }
 
+    /// How large a program draws its window, as a share of its size on the screen: less than 1 for one that doesn't know
+    /// this screen's scale, which Windows then enlarges.
+    fn own_scale(handle: HWND) -> f32 {
+        use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+        use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+        let (mut across, mut down) = (0u32, 0u32);
+        // SAFETY: plain queries on a window handle.
+        unsafe {
+            let own = GetDpiForWindow(handle);
+            let known = GetDpiForMonitor(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &mut across, &mut down).is_ok();
+            if known && own != 0 && across != 0 { own as f32 / across as f32 } else { 1.0 }
+        }
+    }
+
     /// A picture of the window: drawn by the window itself (so one behind others comes out whole), or copied from
     /// the screen where it cannot draw itself.
     pub fn capture(window: u64) -> Result<Shot, String> {
@@ -237,7 +251,7 @@ pub(crate) mod win {
             if rgba.is_empty() {
                 return Err("Windows could not draw a picture of that window.".into());
             }
-            Ok(Shot { left: rect.left, top: rect.top, width: width as u32, height: height as u32, rgba })
+            Ok(Shot { left: rect.left, top: rect.top, width: width as u32, height: height as u32, rgba, own_scale: own_scale(handle) })
         }
     }
 
@@ -415,10 +429,7 @@ pub(crate) mod win {
     /// Every field a password could be typed in, in the window and what it has open. Windows itself looks for them in
     /// the whole tree, so neither the outline's limit nor its depth leaves one out.
     pub fn fields(window: u64) -> Result<Vec<Control>, String> {
-        use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
         use windows::Win32::System::Variant::VARIANT;
-        use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
-        use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
         let handle = hwnd(window);
         let failed = |_| "Windows could not read that window.".to_owned();
         let automation = automation()?;
@@ -469,19 +480,6 @@ pub(crate) mod win {
                     }
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
-            }
-            // A program that doesn't know this screen's scale draws its picture at its own, smaller or larger, so its
-            // fields are covered there as well.
-            let (mut across, mut down) = (0u32, 0u32);
-            let own = GetDpiForWindow(handle);
-            let mut rect = RECT::default();
-            if GetDpiForMonitor(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &mut across, &mut down).is_ok() && own != 0 && across != 0 && own != across && GetWindowRect(handle, &mut rect).is_ok() {
-                let scaled = |v: i32| (i64::from(v) * i64::from(own) / i64::from(across)) as i32;
-                let again: Vec<Control> = out.iter().map(|c: &Control| {
-                    let (x, y, w, h) = c.bounds;
-                    Control { bounds: (rect.left + scaled(x - rect.left), rect.top + scaled(y - rect.top), scaled(w) + 1, scaled(h) + 1), ..c.clone() }
-                }).collect();
-                out.extend(again);
             }
         }
         Ok(out)
