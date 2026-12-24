@@ -2,8 +2,9 @@
 
 The launcher is one box for finding, opening, doing and asking anything in Mobius.
 
-Press **Ctrl+K** in Mobius, or **Ctrl+Space** from any program. From another program it opens in its own small window;
-press Esc and you are back where you were.
+Press **Ctrl+K** in Mobius, or **Ctrl+Space** from any program. From another program it is
+one field at the top of the screen that grows into the answer (the floating Mobius); press Esc and you are back where you
+were.
 
 ## What you can type
 
@@ -15,8 +16,8 @@ press Esc and you are back where you were.
   order, in **Settings › Keyboard and shortcuts › Launcher › Fallbacks**.
 
 Ctrl+K opens just the field, with **All apps**, **Home** and **Activity** beside it. Press the down arrow for the rest: your
-next event, tasks due today, unread mail, what waits for you, and your pinned apps. The open app's icon at the top left, and
-Ctrl+Space, open it with all of that showing. Model use can be added in **Settings › Keyboard and shortcuts › Launcher ›
+next event, tasks due today, unread mail, what waits for you, and your pinned apps. The open app's icon at the top left
+opens it with all of that showing. Model use can be added in **Settings › Keyboard and shortcuts › Launcher ›
 Widgets**.
 
 ## Keys

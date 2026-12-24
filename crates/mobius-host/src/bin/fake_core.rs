@@ -89,9 +89,10 @@ fn main() {
                 send(&mut out, &json!({ "jsonrpc": "2.0", "method": "models.job", "params": note }));
             }
             "models.hardware" => send(&mut out, &reply(json!({ "vram_total": 1, "vram_free": 1, "ram_total": 1, "ram_free": 1 }))),
-            "models.status" => send(&mut out, &reply(json!({ "binary": "llama", "runtime": { "state": "ready", "model_id": "m", "model": "x", "base_url": "http://127.0.0.1:1/v1", "log": [] } }))),
+            "models.status" => send(&mut out, &reply(json!({ "binary": "llama", "runtime": { "state": "ready", "model_id": "m", "model": "x", "base_url": "http://127.0.0.1:1/v1", "log": [], "idle_ms": 5000, "needed": 7 } }))),
+            "models.rest" => send(&mut out, &reply(json!({ "resting": true }))),
             "models.start" => send(&mut out, &reply(json!({ "base_url": "http://127.0.0.1:1/v1", "model": "x" }))),
-            "models.stop" | "models.cancel" => send(&mut out, &reply(json!({}))),
+            "models.stop" | "models.cancel" | "models.wake" | "models.room_made" => send(&mut out, &reply(json!({}))),
             "test.notify" => {
                 send(&mut out, &json!({ "jsonrpc": "2.0", "method": "test.event", "params": { "n": 1 } }));
                 send(&mut out, &reply(json!({ "echo": method })));

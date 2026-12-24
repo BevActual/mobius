@@ -37,7 +37,7 @@ export function useMenus(w: WithAsking) {
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
     slides, exportDeck, video, recorder, paint, songs, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, files,
     chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
-    openRight, setFocusToken, setIncoming, settings, setChatOpen, homeTab, startTaskNow, widgetsForWindow,
+    openRight, setFocusToken, setIncoming, settings, setChatOpen, setTalkToken, homeTab, startTaskNow, widgetsForWindow,
   } = w;
   const menuContext: MenuContext = {
     app,
@@ -376,7 +376,7 @@ export function useMenus(w: WithAsking) {
   const foundForWindow = useRef(new Map<string, () => void>());
   launchNow.current = launch;
   // Chosen in the launcher's own window: Mobius has come forward, and opens it here.
-  useEffect(() => window.mobius.launcherWindow?.onLaunch((value) => {
+  useEffect(() => window.mobius.float?.onLaunch((value) => {
     const chosen = parseLaunchChoice(value);
     const l = launchNow.current;
     if (!chosen) return;
@@ -386,6 +386,7 @@ export function useMenus(w: WithAsking) {
     else if (chosen.kind === 'tab') l.activateTab(chosen.id);
     else if (chosen.kind === 'new-tab') { if (loadBar().work) homeTab.current(); else l.newTab(); }
     else if (chosen.kind === 'mobius') l.openMobius();
+    else if (chosen.kind === 'live') { setChatOpen(true); setTalkToken((n) => n + 1); }
     else if (chosen.kind === 'ask-about') l.askAbout({ ...(findApp(chosen.app) ? { app: chosen.app as AppId } : {}), label: chosen.label, ...(chosen.detail ? { detail: chosen.detail } : {}) });
     else if (chosen.kind === 'ask') { if (chosen.text.trim() && l.ask) l.ask(chosen.text); else l.openMobius(); }
     else if (chosen.kind === 'task') startTaskNow.current(chosen.text);
@@ -393,7 +394,7 @@ export function useMenus(w: WithAsking) {
     else if (chosen.kind === 'command') l.commands.find((c) => c.id === chosen.id)?.run();
   }), []);
   // The launcher's own window asks what is found for its words; it gets them as plain rows, and opens one by its id.
-  useEffect(() => window.mobius.launcherWindow?.onFind?.(async (query) => {
+  useEffect(() => window.mobius.float?.onFind(async (query) => {
     const l = launchNow.current;
     const items = query.trim() ? await l.find(query.trim()) : [];
     // With nothing typed, the widgets too, from what the apps hold now; each opened by its id like a found item.

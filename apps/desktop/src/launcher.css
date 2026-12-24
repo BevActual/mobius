@@ -69,8 +69,6 @@ html .launcher-backdrop { background: rgba(20, 24, 40, 0.06); }
 .launcher .launcher-option { border-radius: 10px; }
 .launcher .launcher-option[aria-selected="true"] { background: var(--fill); }
 .launcher[data-inline] { height: calc(var(--sp-8) * 17.5); }
-/* The launcher's own window is all launcher: it fills it, and the window has the edge and the shadow. */
-.launcher-window .launcher[data-inline] { width: 100vw; height: 100vh; border: 0; border-radius: 0; box-shadow: none; }
 .launcher .launcher-list { flex: 1; min-height: 0; }
 /* Rows follow the density, as every list does. */
 .launcher .launcher-option { min-height: var(--row-h); padding-top: 0; padding-bottom: 0; }

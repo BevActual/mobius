@@ -124,7 +124,7 @@ pieces included:
   also has **Move to left, right or bottom**.
 - **Pop out:** **Pop out** floats a panel over the page, in the same window, so it keeps everything it was showing.
   It is moved by its header, sized from its corner, and docked again from its menu or by dragging it to a dock. A
-  separate window of its own (as Little Mobius is) needs the app's state shared across windows, so it comes after the
+  separate window of its own (as the floating Mobius is) needs the app's state shared across windows, so it comes after the
   pieces.
 - **Resize** stays as it is, with a visible grip on hover.
 - **Remembered** per app, where each panel is, with Reset layout to undo.

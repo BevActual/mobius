@@ -16,7 +16,7 @@ export const shortTime = (t: number): string => String(Math.round(t * 100) / 100
 
 const HUES = 6;
 /** The color a layer keeps: by its id, so that moving it up or down does not change it. */
-export const hueOf = (l: Layer): number => { const n = /^l(\d+)$/.exec(l.id); return (n ? Number(n[1]) - 1 : [...l.id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 997, 7)) % HUES; };
+export const hueOf = (l: Layer): number => { const n = /^l(\d+)/.exec(l.id); return (n ? Number(n[1]) - 1 : [...l.id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 997, 7)) % HUES; };
 
 /** What a layer is, as a small picture 20 across. */
 export function KindMark({ kind }: { kind: LayerKind }): ReactNode {

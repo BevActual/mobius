@@ -1,5 +1,6 @@
 import type { LiveApi, LiveSteps } from './live-document';
 import { ALIVE_MS } from './live-document';
+import { lineHunks } from './text-merge';
 
 /**
  * The live copy of an open file that is not a ProseMirror document (docs/design/live-documents.md): a deck, a board, a
@@ -120,45 +121,15 @@ function merged(base: unknown, ours: unknown, theirs: unknown): unknown {
   return theirs;
 }
 
-/** Where `b` differs from `a`, line by line: each hunk is `a`'s characters aFrom..aTo standing for `b`'s bFrom..bTo. */
-function lineHunks(a: string, b: string): Array<{ aFrom: number; aTo: number; bFrom: number; bTo: number }> {
-  const lines = (t: string) => t.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-  const [x, y] = [lines(a), lines(b)];
-  let start = 0;
-  while (start < x.length && start < y.length && x[start] === y[start]) start++;
-  let end = 0;
-  while (end < x.length - start && end < y.length - start && x[x.length - 1 - end] === y[y.length - 1 - end]) end++;
-  const xs = x.slice(start, x.length - end);
-  const ys = y.slice(start, y.length - end);
-  // Matching lines in the middle (longest common run of lines), when small enough to work out; otherwise one hunk.
-  const pairs: Array<[number, number]> = [];
-  if (xs.length && ys.length && xs.length * ys.length <= 1_000_000) {
-    const n = xs.length; const m = ys.length;
-    const table = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) table[i]![j] = xs[i] === ys[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
-    for (let i = 0, j = 0; i < n && j < m;) {
-      if (xs[i] === ys[j]) { pairs.push([i, j]); i++; j++; } else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++; else j++;
-    }
-  }
-  const offsets = (list: string[]) => { const o = [0]; for (const l of list) o.push(o[o.length - 1]! + l.length); return o; };
-  const [ox, oy] = [offsets(x), offsets(y)];
-  const hunks: Array<{ aFrom: number; aTo: number; bFrom: number; bTo: number }> = [];
-  let [i, j] = [start, start];
-  for (const [pi, pj] of [...pairs.map(([p, q]) => [p + start, q + start] as [number, number]), [x.length - end, y.length - end] as [number, number]]) {
-    if (pi > i || pj > j) hunks.push({ aFrom: ox[i]!, aTo: ox[pi]!, bFrom: oy[j]!, bTo: oy[pj]! });
-    [i, j] = [pi + 1, pj + 1];
-  }
-  return hunks;
-}
-
-// Texts shown because of a change from another window, by what they became: an undo history seeing its text change
+// Texts shown because of a change from another window or computer, by what they became: an undo history seeing its text change
 // this way carries its steps (`carried`) instead of dropping them.
 const FROM_ELSEWHERE = new Map<string, string>();
 /** The text `now` was before another window changed it, if that is how it came. */
 export function cameFrom(now: string): string | undefined {
   return FROM_ELSEWHERE.get(now);
 }
-function cameFromElsewhere(before: string, after: string): void {
+/** Says that `after` is `before` with a change from elsewhere in it. */
+export function cameFromElsewhere(before: string, after: string): void {
   FROM_ELSEWHERE.delete(after);
   FROM_ELSEWHERE.set(after, before);
   while (FROM_ELSEWHERE.size > 8) FROM_ELSEWHERE.delete(FROM_ELSEWHERE.keys().next().value!);

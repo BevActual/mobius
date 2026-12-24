@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "name": "Lantern Island",
+ "play": "explorer",
+ "start": [-0.6,-0.6,0.05],
+ "facing": 40,
+ "moves": {
+  "speed": 4.2,
+  "jump": 1.2
+ },
+ "camera": {
+  "back": 7,
+  "down": 20,
+  "wide": 46
+ },
+ "music": "evening",
+ "sky": {
+  "top": "#3d5cae",
+  "middle": "#a98fd0",
+  "horizon": "#ffc08e",
+  "below": "#5f58a6",
+  "strength": 0.8,
+  "clear": 210,
+  "sun": {
+   "from": 215,
+   "height": 19,
+   "colour": "#ffc58f",
+   "strength": 1
+  }
+ }
+}

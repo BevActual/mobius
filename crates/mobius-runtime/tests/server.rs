@@ -212,3 +212,11 @@ fn a_leftover_server_from_a_previous_run_is_stopped_but_nothing_else_is() {
     forget_pid(&file);
     assert!(!file.exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_was_told_to_stop_is_told_again_until_it_has_gone() {
+    let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+    assert!(mobius_runtime::server::end(&mut child));
+    assert!(mobius_runtime::server::end(&mut child), "gone is gone, however often it is asked");
+}

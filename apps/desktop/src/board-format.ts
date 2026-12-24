@@ -15,6 +15,8 @@
  * plain default, so a hand-written file still opens. A sticky or shape may carry `"votes": 3`, the dots it got in a
  * vote (FigJam's and Miro's dot voting), so whoever reads the file sees the result.
  */
+import { apartId } from './apart-id';
+
 export const BOARD_COLORS = {
   yellow: { fill: '#fff3a3', edge: '#e0c53b' },
   orange: { fill: '#ffd8a8', edge: '#e8963c' },
@@ -219,9 +221,7 @@ export function removedItems(before: Board | null, after: Board): string[] {
 export function freshItemId(board: Board, type: BoardItem['type']): string {
   const prefix = { sticky: 's', shape: 'b', text: 't', arrow: 'a', ink: 'i', section: 'f', image: 'p' }[type];
   const used = new Set(board.items.map((x) => x.id));
-  let n = board.items.filter((x) => x.type === type).length + 1;
-  while (used.has(`${prefix}${n}`)) n++;
-  return `${prefix}${n}`;
+  return apartId(prefix, board.items.filter((x) => x.type === type).length + 1, used);
 }
 
 /** A pen line with the points closer than `min` to the last one kept left out, so a stroke stays small in the file. */

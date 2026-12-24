@@ -44,6 +44,10 @@ pub const MAX_CONTROLS: usize = 400;
 /// The longest name or value of a control given to the model.
 const MAX_TEXT: usize = 200;
 
+/// What a check box holds.
+pub const TICKED: &str = "ticked";
+pub const NOT_TICKED: &str = "not ticked";
+
 /// A window on the screen, as the window system lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window {
@@ -64,7 +68,7 @@ pub struct Control {
     /// What kind of control it is, in plain words: "button", "edit", "list item".
     pub role: String,
     pub name: String,
-    /// What it holds, for a field, a box or a slider. Never filled for a password field.
+    /// What it holds, for a field, a box or a slider; `TICKED` or `NOT_TICKED` for a check box. Never filled for a password field.
     pub value: Option<String>,
     /// Where it is on the screen: left, top, width, height in pixels.
     pub bounds: (i32, i32, i32, i32),
@@ -96,7 +100,8 @@ pub enum Action {
     /// Type text, into the control named (filling it) or where the keyboard is.
     Type { target: Option<Target>, text: String },
     /// Press keys together, modifiers first: ["ctrl", "s"].
-    Keys { keys: Vec<String> },
+    /// `asked` once the person said yes to these very keys.
+    Keys { keys: Vec<String>, asked: bool },
     /// Scroll the wheel over a control or point, by lines: positive is down or right.
     Scroll { target: Target, lines: i32, sideways: bool },
 }
@@ -176,6 +181,12 @@ pub trait Computer: Send + Sync {
     fn find(&self, _window: u64, _target: &Target) -> Result<Control, String> {
         Err(NO_ACTING.into())
     }
+    /// The control text for a target goes into: the target itself, or the field it is the label of. The label's words are
+    /// often what is asked for ("Shed notes"), and typing at them went to whatever box had the keyboard.
+    fn find_field(&self, window: u64, target: &Target) -> Result<Control, String> {
+        let control = self.find(window, target)?;
+        if only_words(&control) { Err(not_a_field(&control)) } else { Ok(control) }
+    }
     /// Do one thing in the window, bringing it to the front first.
     fn act(&self, _window: u64, _action: &Action) -> Result<(), String> {
         Err(NO_ACTING.into())
@@ -242,6 +253,11 @@ pub trait Computer: Send + Sync {
     /// field (Edge, on the PC), so a shell that can ask Windows for the focused element says so here.
     fn focused(&self, window: u64) -> Option<Control> {
         self.read(window, MAX_CONTROLS).ok()?.into_iter().find(|c| c.focused)
+    }
+    /// The control keys go to now, while the window is in front. A combo box that only offers its choices, and can't be
+    /// typed in, is a `CHOICES` here.
+    fn keyboard(&self, window: u64) -> Option<Control> {
+        self.focused(window)
     }
     /// The control with this exact name, found even where it is scrolled out of view, scrolled into view and read
     /// again (UI Automation's ScrollItem pattern). `None` when the shell can't, or there isn't exactly one: a reflex
@@ -340,6 +356,63 @@ pub fn parse_keys(keys: &str) -> Result<Vec<String>, String> {
 fn risky_keys(keys: &[String]) -> bool {
     let has = |k: &str| keys.iter().any(|x| x == k);
     (has("ctrl") && has("enter")) || (has("alt") && has("s")) || has("delete") || (has("alt") && has("f4")) || (has("ctrl") && has("d") && has("shift"))
+}
+
+/// The kind of a combo box that can't be typed in (`Computer::keyboard`).
+pub const CHOICES: &str = "drop-down list";
+
+/// The kind of a web page when none of its fields has the keyboard (`Computer::keyboard`).
+pub const PAGE: &str = "page";
+
+/// Whether a control only shows something, so that nothing can be typed in it.
+pub fn only_words(control: &Control) -> bool {
+    matches!(control.role.as_str(), "text" | "image" | "tooltip" | "separator" | "title bar" | "status bar" | "progress bar")
+}
+
+/// Why nothing is typed in a control that only shows something.
+pub fn not_a_field(control: &Control) -> String {
+    format!("Nothing was typed: {} is not a field, and no field says it is its label. Read the window for the field's own name, or click in the field and type with no \"control\".", described(control))
+}
+
+/// What a field held before typing, when it no longer does, so it can be said and put back.
+fn replaced(before: Option<&str>, now: Option<&str>) -> String {
+    const MOST: usize = 1000;
+    let (Some(before), Some(now)) = (before.map(str::trim), now) else { return String::new() };
+    if before.is_empty() || now.contains(before) {
+        return String::new();
+    }
+    let kept: String = before.chars().take(MOST).collect();
+    let more = if kept.len() < before.len() { "… (its start)" } else { "" };
+    format!(" This replaced what was there: \"{kept}\"{more}. Tell the person if they didn't ask for that.")
+}
+
+/// Whether text may be typed at the control that has the keyboard, asked before a key is sent. Anywhere but in a field
+/// the keys do something: a space presses a button or ticks a box, a letter picks from a list or is a button's
+/// shortcut. Figures and signs alone may go to a button, as on a calculator. What draws itself (a canvas, a game, a
+/// sheet's cells) takes keys as it always did.
+pub fn takes_text(control: &Control, text: &str) -> Result<(), String> {
+    if control.password {
+        return Err("That is a password field. Mobius never types passwords: ask the person to type it themselves.".into());
+    }
+    let presses = match control.role.as_str() {
+        "button" => text.chars().any(|c| c.is_alphabetic() || c.is_whitespace()),
+        CHOICES | "split button" | "check box" | "radio button" | "link" | "menu" | "menu bar" | "menu item" | "tabs" | "tab" | "list" | "list item" | "tree" | "tree item" | "slider" => true,
+        _ => false,
+    };
+    if !presses {
+        return Ok(());
+    }
+    Err(format!("Nothing was typed: the keyboard is on {}, where typing would press or change it. Name the field to fill in \"control\", or click it first.", described(control)))
+}
+
+/// Whether keys may be pressed at the control that has the keyboard without asking: Enter and Space press it, so on one
+/// that sends, pays or deletes they go through the person, as a click there does.
+pub fn takes_keys(control: &Control, keys: &[String]) -> Result<(), String> {
+    let field = matches!(control.role.as_str(), "edit" | "combo box");
+    if field || !is_pressable(&control.role) || !is_risky(&control.name) || !keys.iter().any(|k| k == "enter" || k == "space") {
+        return Ok(());
+    }
+    Err(format!("Nothing was pressed: the keyboard is on {}, which {} would press. Use computer.commit with these keys, so the person is asked first.", described(control), keys.join("+")))
 }
 
 /// The properties of a tool aimed at a control or a point, with its own beside them.
@@ -487,7 +560,7 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
     // Typing goes only into a field, and not a password field (those the person types). After a menu closes the
     // keyboard can sit on the menu bar, where typing opens menus: that is for the model (seen on the PC).
     let in_a_field = || -> Option<()> {
-        let Some(focused) = computer.focused(window.id) else {
+        let Some(focused) = computer.keyboard(window.id) else {
             missed("no control has the keyboard");
             return None;
         };
@@ -506,9 +579,12 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
                 Ok(k) => k,
                 Err(e) => return Some(Err(e)),
             };
+            if let Some(Err(e)) = computer.keyboard(window.id).map(|c| takes_keys(&c, &parsed)) {
+                return Some(Err(e));
+            }
             for _ in 1..n {
                 let acting = std::time::Instant::now();
-                let pressed = computer.act(window.id, &Action::Keys { keys: parsed.clone() });
+                let pressed = computer.act(window.id, &Action::Keys { keys: parsed.clone(), asked: false });
                 spend(|s| s.act_ms += ms_since(acting));
                 if let Err(e) = pressed {
                     return Some(Err(e));
@@ -1210,15 +1286,22 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
         if tool == KEYS && risky_keys(&keys) {
             return Err(format!("{} can send or delete in many programs. Use computer.commit with these keys, so the person is asked first.", keys.join("+")));
         }
+        let asked = tool == COMMIT;
+        if !asked && let Some(on) = computer.keyboard(window.id) {
+            takes_keys(&on, &keys)?;
+        }
         computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) , ..Mark::default() }));
-        let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone() })?;
+        let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone(), asked })?;
         return Ok(format!("Pressed {} {in_app}.{}", keys.join("+"), settle(computer, &window, &before)));
     }
     let control = match &target {
+        Some(t) if tool == TYPE => Some(computer.find_field(window.id, t)?),
         Some(t) => Some(computer.find(window.id, t)?),
         None => None,
     };
-    let what = control.as_ref().map_or_else(|| "where the keyboard is".to_owned(), described);
+    // Typing with no field named goes to whatever has the keyboard, which is said.
+    let keyboard = if tool == TYPE && target.is_none() { computer.keyboard(window.id) } else { None };
+    let what = control.as_ref().or(keyboard.as_ref()).map_or_else(|| "where the keyboard is".to_owned(), described);
     let point = control.as_ref().map(center);
     match tool {
         TYPE => {
@@ -1229,9 +1312,26 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             if text.chars().count() > MAX_TYPED {
                 return Err(format!("That is more than {MAX_TYPED} characters. Type it in parts."));
             }
+            if let Some(on) = &keyboard {
+                takes_text(on, text)?;
+            }
             computer.show(Some(&Mark { point, label: format!("Typing in {what}") , ..Mark::default() }));
-            let before = act_watching(computer, &window, &Action::Type { target, text: text.to_owned() })?;
-            Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
+            let before = act_watching(computer, &window, &Action::Type { target: target.clone(), text: text.to_owned() })?;
+            let settled = settle(computer, &window, &before);
+            let field = control.as_ref().or(keyboard.as_ref());
+            let was = field.and_then(|c| c.value.as_deref()).filter(|v| !v.trim().is_empty());
+            // Looked at again only where there was something to lose.
+            let now = was.and_then(|_| match &target {
+                Some(t) => computer.find_field(window.id, t).ok(),
+                None => computer.keyboard(window.id),
+            });
+            let gone = replaced(was, now.filter(|c| field.is_some_and(|f| f.role == c.role && f.name == c.name)).and_then(|c| c.value).as_deref());
+            let nowhere = if keyboard.as_ref().is_some_and(|c| c.role == PAGE) {
+                " No field on the page had the keyboard, so the text may have gone nowhere: check, and to fill a field name it in \"control\"."
+            } else {
+                ""
+            };
+            Ok(format!("Typed {} characters in {what} {in_app}.{nowhere}{gone}{settled}", text.chars().count()))
         }
         SCROLL => {
             let target = target.ok_or(r#"Nothing in that window scrolls by itself: say what to scroll over, {"control": "its name"}."#)?;
@@ -2384,6 +2484,63 @@ mod tests {
         assert!(done(&f).is_empty());
         let said = run(&f, TYPE, &json!({ "app": "excel", "window": 11, "control": "Amount", "text": "99" })).unwrap();
         assert!(said.starts_with("Typed 2 characters in edit \"Amount\" in excel. Nothing in the window changed"), "{said}");
+    }
+
+    #[test]
+    fn typing_goes_to_a_field_and_says_what_it_replaced() {
+        let typed = |f: &Fake, args: Value| {
+            let mut all = json!({ "app": "excel", "window": 11, "text": "Moss" });
+            all.as_object_mut().unwrap().extend(args.as_object().unwrap().clone());
+            run(f, TYPE, &all)
+        };
+        // A label is no field.
+        let mut f = fake();
+        f.controls[2] = Control { role: "text".into(), name: "Shed notes:".into(), ..f.controls[2].clone() };
+        let refused = typed(&f, json!({ "control": "Shed notes:" })).unwrap_err();
+        assert!(refused.contains("Nothing was typed: text \"Shed notes:\" is not a field"), "{refused}");
+        assert!(done(&f).is_empty());
+        // A page with no field in use takes keys (a word game does), and it is said.
+        f.controls[0] = Control { role: PAGE.into(), name: "Garden".into(), value: None, ..f.controls[0].clone() };
+        assert!(typed(&f, json!({})).unwrap().contains("may have gone nowhere"));
+        assert_eq!(replaced(Some("Old words"), Some("Moss")), " This replaced what was there: \"Old words\". Tell the person if they didn't ask for that.");
+        for (before, now) in [(Some("Old words"), Some("Old words, Moss")), (Some(" "), Some("Moss")), (None, Some("Moss")), (Some("Old words"), None)] {
+            assert_eq!(replaced(before, now), "");
+        }
+        assert!(replaced(Some(&"a".repeat(1200)), Some("")).contains("(its start)"));
+    }
+
+    #[test]
+    fn nothing_is_typed_or_pressed_where_it_would_send() {
+        let on = |role: &str, name: &str| {
+            let mut f = fake();
+            f.controls[0] = Control { role: role.into(), name: name.into(), ..f.controls[0].clone() };
+            f
+        };
+        let typed = |f: &Fake, text: &str| run(f, TYPE, &json!({ "app": "excel", "window": 11, "text": text }));
+        for role in ["button", CHOICES, "check box", "radio button", "link", "menu item", "tab", "list item"] {
+            let f = on(role, "Garden part");
+            let refused = typed(&f, "Moss Grower").unwrap_err();
+            assert!(refused.contains("Nothing was typed") && refused.contains(&format!("{role} \"Garden part\"")), "{refused}");
+            assert!(done(&f).is_empty(), "{role}");
+        }
+        // Fields, documents, sheets and what draws itself take text; a calculator's button takes figures.
+        for role in ["edit", "document", "combo box", "row", "pane", "control", "window"] {
+            let said = typed(&on(role, "Garden part"), "Moss Grower").unwrap();
+            assert!(said.starts_with(&format!("Typed 11 characters in {role} \"Garden part\" in excel.")), "{said}");
+        }
+        assert!(typed(&on("button", "Seven"), "12+3=").is_ok());
+        assert!(typed(&on("button", "Send"), "12 3").is_err());
+        // Enter and Space on a button that sends are asked about, as a click on it is; elsewhere they go.
+        let press = |f: &Fake, tool: &str, keys: &str| run(f, tool, &json!({ "app": "excel", "window": 11, "keys": keys }));
+        for keys in ["enter", "space"] {
+            let f = on("button", "Send");
+            assert!(press(&f, KEYS, keys).unwrap_err().contains("computer.commit"));
+            assert!(done(&f).is_empty());
+            assert!(press(&f, COMMIT, keys).is_ok());
+            assert!(press(&on("button", "Next"), KEYS, keys).is_ok());
+            assert!(press(&on("edit", "Send to"), KEYS, keys).is_ok());
+        }
+        assert!(press(&on("button", "Send"), KEYS, "tab").is_ok());
     }
 
     #[test]

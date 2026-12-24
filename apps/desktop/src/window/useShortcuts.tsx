@@ -58,13 +58,13 @@ export function useShortcuts(w: WithOpening) {
   // our apps"): with the work tabs on, Ctrl+T and New tab open Home, the same as the list's +, in the Browser too. An
   // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
   const anyNewTab = useCallback(() => { if (loadBar().work) homeTab.current(); else newTab(); }, [newTab]);
-  // The same as the toolbar's split and Little Mobius buttons, for their shortcuts.
+  // The same as the toolbar's split and the floating Mobius buttons, for their shortcuts.
   const toggleSplit = useCallback(() => {
     if (narrow) return;
     if (split) closePane(focused === 0 ? 1 : 0); else openSplit();
   }, [narrow, split, focused, closePane, openSplit]);
-  // Little Mobius never sits over the open panel: opening it puts the panel away, and opening the panel closes it.
-  const toggleMini = useCallback(() => { if (miniOpen) void window.mobius.mini.close(); else { setChatOpen(false); void window.mobius.mini.open(); } }, [miniOpen]);
+  // The floating Mobius never sits over the open panel: opening it puts the panel away, and opening the panel closes it.
+  const toggleMini = useCallback(() => { if (miniOpen) void window.mobius.float.close(); else { setChatOpen(false); void window.mobius.float.open(); } }, [miniOpen]);
 
   useEffect(
     () =>

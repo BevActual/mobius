@@ -82,6 +82,7 @@ function GrooveCard({ name, line, tempo, song, part, onOpen, heard, setHeard }: 
 }
 
 const ICONS = {
+  song: 'M3.500 5h9M3.500 9h6M3.500 13h4M12 15.500a2 2 0 1 1-1-1.700V7.500l5.500-1.500v7.500a2 2 0 1 1-1-1.700',
   hum: 'M10 3a2.6 2.6 0 0 0-2.600 2.600v4a2.600 2.600 0 0 0 5.200 0v-4A2.600 2.600 0 0 0 10 3ZM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500',
   keys: 'M3 5h14v10H3ZM7.700 5v6M12.300 5v6M7.700 11v4M12.300 11v4', sound: 'M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16h12', empty: 'M10 4v12M4 10h12',
 };
@@ -117,7 +118,7 @@ export function StudioStart({ songs, folder, own }: { songs: NotesState; folder:
     setWay({ kind: 'sound', file });
     make(file.name.replace(/\.[^.]+$/, '') || 'A sound', s);
   };
-  const begin = (kind: 'hum' | 'keys', name: string) => { const s = blank(); if (s) { setWay({ kind }); make(name, s); } };
+  const begin = (kind: 'song' | 'hum' | 'keys', name: string) => { const s = blank(); if (s) { setWay({ kind }); make(name, s); } };
   const yours = useMemo(() => own.flatMap((t) => { const s = blank(); return s && applyOwnTemplate(s, t) ? [{ name: t.name, song: s }] : []; }), [own]);
   return (
     <div className="studio-first" data-over={over || undefined}
@@ -130,6 +131,7 @@ export function StudioStart({ songs, folder, own }: { songs: NotesState; folder:
         {yours.map((t) => <GrooveCard key={`own:${t.name}`} name={t.name} line="Your own template" tempo={t.song.tempo} song={t.song} heard={heard === `own:${t.name}`} setHeard={hear(`own:${t.name}`)} onOpen={() => make(t.name, t.song)} />)}
       </div>
       <div className="studio-ways" role="group" aria-label="Other ways to begin">
+        <WayIn icon="song" name="A song from words" line="Sung, on tracks of its own" onClick={() => begin('song', 'New song')} />
         <WayIn icon="hum" name="Hum a tune" line="It becomes notes" onClick={() => begin('hum', 'Hummed tune')} />
         <WayIn icon="keys" name="Play it in" line="With your keys or a keyboard" onClick={() => begin('keys', 'Played tune')} />
         <WayIn icon="sound" name="Drop in a sound" line="A loop, a song, a recording" onClick={() => pick.current?.click()} />

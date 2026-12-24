@@ -8,6 +8,7 @@ import { barBeats, type ArrangeClip, type Automation, type Song } from './song-f
 import { recordOver } from './studio-view';
 import { mapLanes } from './studio-takes';
 import { layMoves, movesIn, shiftMoves, type Move } from './studio-perform';
+import { apartId } from './apart-id';
 
 /** The longest a song may be, in bars (the ruler's own limit). */
 const MAX_BARS = 512;
@@ -16,8 +17,8 @@ const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 /** A fresh clip id on a track: `c<n>`, past the ones it has. */
 function namer(clips: readonly ArrangeClip[]): () => string {
   const taken = new Set(clips.map((c) => c.id));
-  let n = clips.length + 1;
-  return () => { while (taken.has(`c${n}`)) n++; taken.add(`c${n}`); return `c${n}`; };
+  const from = clips.length + 1;
+  return () => { const id = apartId('c', from, taken); taken.add(id); return id; };
 }
 
 /** Each automation's points from `at` on, moved by `by` beats; moving earlier, the points it would land on (from `at + by` to `at`) go. */

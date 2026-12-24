@@ -1,0 +1,44 @@
+/* A film Mobius planned (FilmPlan.tsx): its parts and prices in the chat, and dashed over Video's timeline. */
+.film-plan { align-self: stretch; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0; color: var(--ink); font-size: var(--fs-md); }
+.film-plan p { margin: 0; }
+.film-says { line-height: 1.5; }
+.film-rows { list-style: none; margin: 0; padding: 0; border-top: var(--hairline-w) solid var(--line); }
+.film-rows > li { border-bottom: var(--hairline-w) solid var(--line); }
+.film-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.film-row:disabled { cursor: default; }
+.film-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.film-row-words b { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.film-row-words span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.film-price { flex: none; align-self: start; color: var(--body); font-variant-numeric: tabular-nums; }
+.film-rows > li[data-out] .film-row :is(b, .film-picture) { opacity: 0.45; }
+.film-rows > li[data-out] .film-price { color: var(--muted); }
+.film-rows > li[data-row-state="failed"] .film-price { color: var(--danger); }
+.film-picture { flex: none; display: grid; place-items: center; width: 80px; aspect-ratio: 16 / 11; overflow: hidden; border-radius: var(--radius-control); background: var(--sel); color: #fff; }
+.film-picture[data-empty] { outline: 1px dashed var(--mobius); outline-offset: -1px; background: none; }
+.film-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.film-picture b { padding: 0 var(--sp-1); overflow: hidden; max-width: 100%; font-size: 9px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.film-row-more { display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 0 var(--sp-3); }
+.film-part { display: flex; flex-direction: column; gap: var(--sp-2); }
+.film-part > p { color: var(--body); font-size: var(--fs-sm); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.film-part[data-out] > p { opacity: 0.5; }
+.film-part > .film-wrong { color: var(--danger); }
+.film-part-do { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.film-ways { display: flex; flex-direction: column; border-radius: var(--radius-control); background: var(--field); }
+.film-way { display: flex; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h); padding: 0 var(--sp-3); align-items: center; border: 0; border-radius: var(--radius-control); background: none; color: var(--body); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.film-way[aria-checked="true"] { background: var(--sel); color: var(--ink); font-weight: var(--fw-semibold); }
+.film-total { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.film-total b { font-weight: var(--fw-semibold); }
+.film-note { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.film-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+
+.film-strip { display: flex; flex-direction: column; gap: 3px; margin-bottom: var(--sp-2); }
+.film-lane { position: relative; list-style: none; height: 22px; margin: 0; padding: 0; }
+.film-lane[data-shots] { height: 40px; }
+.film-lane > li { position: absolute; top: 0; height: 100%; display: flex; align-items: end; padding: 2px var(--sp-2); overflow: hidden; border: 1px dashed var(--mobius); border-radius: var(--radius-control); color: var(--ink); font-size: var(--fs-xs); }
+.film-lane > li > img { position: absolute; top: 0; width: 71px; height: 100%; object-fit: cover; opacity: 0.75; }
+.film-lane > li:has(> img) { color: #fff; text-shadow: 0 0 3px #000; }
+.film-lane > li > span { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.film-lane > li[data-kind="footage"] { border-style: solid; border-color: var(--line); background: var(--sel); }
+/* A card standing for a part being made. */
+.video-shot[data-making]::after, .app[data-one] .video-shot[data-making]::after { outline: 2px dashed var(--mobius); outline-offset: -2px; box-shadow: none; background: none; }
+.video-shot[data-making] .video-shot-film { background: transparent !important; }
