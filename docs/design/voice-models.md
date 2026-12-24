@@ -249,6 +249,12 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
     from is drawn again. Parakeet wrote down 32 lines in two voices (Studio and Walter) the same either way but for
     three words, two of them right only in the new one, and CAM++ hears the same speaker (0.99).
   - What is left of a word's time is the language model, and the decoder's first part, which still reads all five seconds.
+- **Only the sentence with a slip is read again** (0.8.3, written 2026-12-24). A line of several sentences used to be
+  read again whole when Mobius heard one slip in it. Now that sentence alone is read again and put in its place between
+  its own silences, then the line is heard once more; when it can't be cut there, the whole line is read again as before.
+  48 lines of about 200 characters each way, three voices, four cloud cores: lines with a slip take 1.43 times their
+  length instead of 1.77, the worst 18.7 s instead of 25.6 s, all lines 9.8 s instead of 10.7 s. Whisper heard about as
+  many wrong words either way. Lines of one sentence, and lines without a slip, take what they did.
 - **Handing over a line's sound as it is made: looked at, not built.** The decoder is most of the time (two cloud threads:
   1.1 s for a word, 1.8 s for a 2.6 s line, 3.3 s for a 6.6 s one), and the voice's own five seconds are about 1 s of each
   run. Every piece would pay that again, so sound would start sooner but the computer would work more, and the pieces
@@ -258,7 +264,8 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
 ## Next
 
 - Tags in what Mobius says aloud (Talk and Live).
-- The decoder's first part doing the voice's five seconds once too: about 0.15 s of every line on two cloud threads.
+- The decoder's first part can't do the voice's five seconds once (tried 2026-12-24): its attention looks both ways, so
+  what it makes of them changes with the words that follow. It takes 0.11 s of a short line on two cloud threads.
 - onnxruntime 1.32 loads large graphs properly; take it when sherpa-onnx does.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here

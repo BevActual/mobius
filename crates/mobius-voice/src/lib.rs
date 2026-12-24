@@ -387,8 +387,8 @@ pub struct Listener {
     speakers: Option<(SpeakerFiles, OfflineSpeakerDiarization, SpeakerEmbeddingExtractor)>,
     voices: Voices,
     cores: usize,
-    /// The last line's takes, and the slips heard in the one kept.
-    takes: (usize, usize),
+    /// The last line's takes, the slips heard in the one kept, and the sentences read again alone.
+    takes: (usize, usize, usize),
 }
 
 impl Listener {
@@ -672,25 +672,33 @@ impl Listener {
     pub fn speak(&mut self, text: &str, voice: Voice<'_>, sid: i32, how: &Delivery, out: &str) -> Result<f32, String> {
         let text: String = text.chars().take(MAX_SPEAK_CHARS).collect();
         let speed = how.speed.filter(|s| s.is_finite()).unwrap_or(1.0).clamp(0.5, 2.0);
-        if let Voice::Nano(_, speaker) = voice {
+        if let Voice::Nano(..) = voice {
             let said = numbers::in_words(text.trim());
             if !said.chars().any(char::is_alphanumeric) {
                 return Err("There is nothing to read.".to_owned());
             }
             let seed = how.seed.unwrap_or(NANO_SEED);
             let mut best: Option<(usize, Vec<f32>)> = None;
-            self.takes = (0, 0);
+            self.takes = (0, 0, 0);
             for take in 0..if how.check.is_some() { check::TAKES } else { 1 } {
-                self.mouth(voice)?;
-                let Some(Mouth::Nano(nano)) = self.mouth.as_mut() else { return Err("The voice could not be loaded.".to_owned()) };
-                let samples = nano.read(&said, speaker, seed.wrapping_add(7919 * take as u64), speed, &how.tune)?;
+                let mut samples = self.nano_take(voice, &said, seed.wrapping_add(7919 * take as u64), speed, &how.tune)?;
                 self.takes.0 = take + 1;
                 // A take that can't be listened to is kept as it is.
-                let slips = how.check.as_ref().and_then(|ear| self.heard(ear, &samples)).map_or(0, |heard| check::slips(&text, &heard));
+                let (mut slips, mut done) = (0, false);
+                if let Some(ear) = &how.check
+                    && let Some(heard) = self.heard(ear, &samples)
+                {
+                    slips = check::slips(&said, &heard);
+                    if slips > 0
+                        && let Some((left, mended)) = self.mended(voice, &said, &samples, &heard, seed, speed, how)
+                    {
+                        (slips, samples, done) = (left, mended, true);
+                    }
+                }
                 if best.as_ref().is_none_or(|(fewest, _)| slips < *fewest) {
                     best = Some((slips, samples));
                 }
-                if slips == 0 {
+                if slips == 0 || done {
                     break;
                 }
             }
@@ -739,6 +747,61 @@ impl Listener {
         }
         #[allow(clippy::cast_precision_loss)]
         Ok(audio.samples().len() as f32 / audio.sample_rate().max(1) as f32)
+    }
+
+    /// One take of a line in Nano's voice.
+    fn nano_take(&mut self, voice: Voice<'_>, said: &str, seed: u64, speed: f32, tune: &voicebox::Tune) -> Result<Vec<f32>, String> {
+        let Voice::Nano(_, speaker) = voice else { return Err("The voice could not be loaded.".to_owned()) };
+        self.mouth(voice)?;
+        let Some(Mouth::Nano(nano)) = self.mouth.as_mut() else { return Err("The voice could not be loaded.".to_owned()) };
+        nano.read(said, speaker, seed, speed, tune)
+    }
+
+    /// A take of several sentences with only those that slipped read again, each in its place, and the slips heard in
+    /// it then; the take as it was when no sentence came out better. None when it can't be done this way (one sentence,
+    /// all of them slipped, no silence between two, a cut in the wrong place), so the whole line is read again.
+    #[allow(clippy::too_many_arguments)]
+    fn mended(&mut self, voice: Voice<'_>, said: &str, samples: &[f32], heard: &str, seed: u64, speed: f32, how: &Delivery) -> Option<(usize, Vec<f32>)> {
+        let ear = how.check.as_ref()?;
+        let sentences = check::sentences(said);
+        let wrong = check::slips_in(&sentences, heard);
+        if sentences.len() < 2 || wrong.iter().all(|n| *n > 0) {
+            return None;
+        }
+        let mut from = 0;
+        let mut out = Vec::new();
+        let mut better = false;
+        let ends = check::ends(samples, &sentences, nano::SAMPLE_RATE)?;
+        for (n, (sentence, to)) in sentences.iter().zip(ends.into_iter().chain([samples.len()])).enumerate() {
+            let old = &samples[from..to];
+            from = to;
+            let mut best = (wrong[n], None);
+            for take in 1..check::TAKES {
+                if best.0 == 0 {
+                    break;
+                }
+                let new = self.nano_take(voice, sentence, seed.wrapping_add(7919 * take as u64 + 104_729 * (n as u64 + 1)), speed, &how.tune).ok()?;
+                self.takes.2 += 1;
+                let slips = check::slips(sentence, &self.heard(ear, &new)?);
+                if slips < best.0 {
+                    best = (slips, Some(new));
+                }
+            }
+            match best.1 {
+                Some(new) => {
+                    better = true;
+                    out.extend(check::in_place(old, &new));
+                }
+                None => out.extend(old),
+            }
+        }
+        let before = wrong.iter().sum();
+        if !better {
+            return Some((before, out));
+        }
+        // Heard whole once more: a cut in the wrong place loses a word or says one twice.
+        let slips = check::slips(said, &self.heard(ear, &out)?);
+        (slips < before).then_some((slips, out))
     }
 
     /// `speak`, then the seconds, the takes and the slips heard in the one kept, as the reply gives them.
@@ -795,7 +858,7 @@ impl Listener {
                 };
                 match self.speak(&text, chosen, voice, &Delivery { speed, seed, tune: tune.unwrap_or_default(), steps, language, check }, &out) {
                     Ok(seconds) => {
-                        json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0, "takes": self.takes.0, "slips": self.takes.1 })
+                        json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0, "takes": self.takes.0, "slips": self.takes.1, "again": self.takes.2 })
                     }
                     Err(message) => failed(&request.id, &message),
                 }
