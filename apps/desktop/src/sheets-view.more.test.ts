@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { regionAround, sparkShape, sparklineOf, closeFormula, fillSeries, hasFooter, jump, quickTarget, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, typingFunction, wantsRef } from './sheets-view';
+import { regionAround, sparkShape, sparklineOf, closeFormula, fillSeries, hasFooter, jump, quickTarget, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, toTableHtml, typingFunction, wantsRef } from './sheets-view';
 
 describe('formulas moved and read', () => {
   it('moves relative references and keeps $ ones, other sheets and quoted text', () => {
@@ -19,6 +19,8 @@ describe('formulas moved and read', () => {
     expect(typingFunction('=SU', 3)).toEqual({ start: 1, word: 'SU' });
     expect(typingFunction('=A1+ro', 6)).toEqual({ start: 4, word: 'ro' });
     expect(typingFunction('Sum', 3)).toBeNull();
+    expect(typingFunction('=T.TE', 5)).toEqual({ start: 1, word: 'T.TE' });
+    expect(typingFunction('=1+T.DIST.2', 11)).toEqual({ start: 3, word: 'T.DIST.2' });
     expect(wantsRef('=SUM(', 5)).toBe(true);
     expect(wantsRef('=A1', 3)).toBe(false);
   });
@@ -109,4 +111,9 @@ describe('the region around a cell', () => {
     expect(regionAround(v, 4, 0)).toEqual({ r0: 4, c0: 0, r1: 4, c1: 0 });
     expect(regionAround(v, 3, 3)).toBeNull();
   });
+});
+
+it('copies a table with its headings, its bold total and its figures on the right', () => {
+  expect(toTableHtml([[{ text: 'Item', head: true, look: { b: true } }, { text: 'Cost', head: true, right: true }], [{ text: 'Tea & <cake>', look: { i: true } }, { text: '4', look: { b: true, align: 'center' }, right: true }]]))
+    .toBe('<table><tr><th>Item</th><th style="text-align: right">Cost</th></tr><tr><td><em>Tea &amp; &lt;cake></em></td><td style="text-align: center"><strong>4</strong></td></tr></table>');
 });

@@ -16,6 +16,8 @@ export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'bl
 export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
 export interface SheetData { /** When it was read from the other way being tried, not the real one (ipc/ways.ts). */ way?: WayHere; workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
+/** References broken by taking out a row or column, only for handing back to the core. */
+export type SheetLost = Record<string, unknown>;
 /** What setting cells came to, for a window that has the rest: the sheet's size after it, and each cell worked out again as shown, `[row, column, shown]`. */
 export interface SheetReached { workbook: string; sheet: string; version: string; rows: number; cols: number; values: [number, number, string][] }
 /** A named cell or range of a workbook: "Rate" is B2 of "Budget". Formulas use it as `=Rate*12`. */
@@ -70,15 +72,16 @@ export interface SheetsBridge {
     /** Refused with `conflict` when the sheet changed since `version`. With `part`, the answer may be only what the change reached. */
     set(workbook: string, sheet: string, cells: CellChange[], version: string | null, part?: false): Promise<SheetData | NotesFailure>;
     set(workbook: string, sheet: string, cells: CellChange[], version: string | null, part: true): Promise<SheetData | SheetReached | NotesFailure>;
-    shift(workbook: string, sheet: string, what: 'row' | 'column', at: number, insert: boolean): Promise<SheetData | NotesFailure>;
+    /** Puts a row or column in or takes one out; formulas, names, rules and charts of the workbook go on pointing at the same cells. What taking one out broke is told as `lost`: hand it back when putting it in again (Undo). */
+    shift(workbook: string, sheet: string, what: 'row' | 'column', at: number, insert: boolean, lost?: SheetLost): Promise<(SheetData & { lost?: SheetLost }) | NotesFailure>;
     createWorkbook(name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
     /** Refused when another workbook has that name. `sheet` is its first sheet. */
     renameWorkbook?(workbook: string, name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
-    /** What the cells that differ come to while a filter hides `hidden` (rows, first and last of each run): SUBTOTAL and what looks at one. Writes nothing. */
-    filtered?(workbook: string, sheet: string, hidden: readonly (readonly [number, number])[]): Promise<{ version: string; values: [number, number, string][] } | NotesFailure>;
+    /** What the cells that differ come to while a filter hides `hidden` (rows, first and last of each run), and the workbook's other sheets have `others` (by sheet, each filtered column with the values it hides): SUBTOTAL and what looks at one. Writes nothing. */
+    filtered?(workbook: string, sheet: string, hidden: readonly (readonly [number, number])[], others: Record<string, Record<number, string[]>>): Promise<{ version: string; values: [number, number, string][] } | NotesFailure>;
     /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
     goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */

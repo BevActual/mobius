@@ -511,6 +511,131 @@ test('SUBTOTAL counts only the rows a filter leaves in view, and so do what look
   await expect(cell('C5')).toHaveText('24');
 });
 
+test('a sheet that counts a filtered one counts the rows in view, and follows the filter when a column or the sheet’s name changes', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Sales.csv'), 'Region,Sold\nNorth,10\nSouth,4\nNorth,6\nTotal,"=SUBTOTAL(9,B2:B4)"\n');
+  fs.writeFileSync(path.join(book, 'Report.csv'), '=Sales!B5,"=SUBTOTAL(9,Sales!B2:B4)",=SUM(Sales!B2:B4)\n');
+  fs.writeFileSync(path.join(book, '.order'), '["Sales","Report"]');
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Sheets' });
+  await tabs.getByRole('tab', { name: 'Report' }).click();
+  await expect(cell('B1')).toHaveText('20');
+  await tabs.getByRole('tab', { name: 'Sales' }).click();
+  await cell('A1').click();
+  await shell().keyboard.press('Control+Shift+L');
+  await grid().getByRole('button', { name: 'Filter Region' }).click();
+  const pop = shell().getByRole('dialog', { name: 'Filter Region' });
+  await pop.getByRole('checkbox', { name: 'North' }).uncheck();
+  await pop.getByRole('button', { name: 'OK' }).click();
+  await expect(cell('B5')).toHaveText('4');
+  await tabs.getByRole('tab', { name: 'Report' }).click();
+  await expect(cell('A1')).toHaveText('4');
+  await expect(cell('B1')).toHaveText('4');
+  await expect(cell('C1')).toHaveText('20');
+  // A column put in before the filtered one takes the filter along, and so does a new name for the sheet.
+  await tabs.getByRole('tab', { name: 'Sales' }).click();
+  await cell('A1').click();
+  await runTool(shell(), 'Column before');
+  await expect(cell('C5')).toHaveText('4');
+  await expect(cell('B2')).toHaveCount(0);
+  await tabs.getByRole('tab', { name: 'Sales' }).dblclick();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.type('Sold');
+  await shell().keyboard.press('Enter');
+  await expect(tabs.getByRole('tab', { name: 'Sold' })).toBeVisible();
+  await expect(cell('B2')).toHaveCount(0);
+  await tabs.getByRole('tab', { name: 'Report' }).click();
+  await expect(cell('B1')).toHaveText('4');
+  // Only this window sees it: the files hold no filter, and with it cleared every row counts again.
+  expect(fs.readdirSync(book).filter((f) => f.endsWith('.json')).map((f) => fs.readFileSync(path.join(book, f), 'utf8')).join('')).not.toContain('North');
+  await tabs.getByRole('tab', { name: 'Sold' }).click();
+  await shell().getByRole('button', { name: 'Clear filters' }).click();
+  await tabs.getByRole('tab', { name: 'Report' }).click();
+  await expect(cell('B1')).toHaveText('20');
+});
+
+test('the Invoice start can be sent as it is, and its table copied into a document keeps its headings, bold and figures on the right', async () => {
+  fs.rmSync(path.join(userData, 'workspace', 'sheets'), { recursive: true });
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const go = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().keyboard.press('Enter');
+  };
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `sheets-invoice-${name}.png`) }); } };
+  await go('Sheets');
+  await expect(shell().getByRole('button', { name: /Invoice/ })).toBeVisible();
+  await shot('starts');
+  await shell().getByRole('button', { name: /Invoice/ }).click();
+  await expect(cell('D1')).toHaveText('INV-001');
+  await expect(cell('D2')).toHaveText(/ 20\d\d$/);
+  const days = [await cell('D2').innerText(), await cell('D3').innerText()].map((d) => Date.parse(`${d} UTC`) / 86_400_000);
+  expect(days[1]! - days[0]!).toBe(30);
+  await expect(cell('D10')).toHaveText('10%');
+  await expect(cell('D12')).toHaveText('220');
+  await shot('made');
+  await cell('A5').click();
+  await cell('D12').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Control+c');
+  await go('Docs');
+  await shell().getByRole('button', { name: /^New document/ }).first().click();
+  const page = shell().locator('.ProseMirror').first();
+  await page.click();
+  await shell().keyboard.press('Control+v');
+  await expect(page.locator('th')).toHaveText(['Item', 'Quantity', 'Price', 'Amount']);
+  await expect(page.locator('tr').last().locator('strong')).toHaveText(['To pay', '220']);
+  await expect(page.locator('td', { hasText: '10%' })).toHaveCSS('text-align', 'right');
+  await shot('in-docs');
+});
+
+test('each typed cell is one step to undo, and Escape leaves the cell as it was', async () => {
+  await start();
+  await cell('H1').click();
+  for (const word of ['one', 'two', 'three']) { await shell().keyboard.type(word); await shell().keyboard.press('Enter'); }
+  await expect(cell('H3')).toHaveText('three');
+  await shell().keyboard.type('never');
+  await shell().keyboard.press('Escape');
+  await expect(cell('H4')).toHaveText('');
+  for (const [n, name] of [[3, 'H3'], [2, 'H2'], [1, 'H1']] as const) {
+    await shell().keyboard.press('Control+z');
+    await expect(cell(name)).toHaveText('');
+    if (n > 1) await expect(cell(`H${n - 1}`)).not.toHaveText('');
+  }
+});
+
+test('formulas on every sheet follow a row taken out, Undo brings what it broke back, and a sheet’s new name goes into them', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Costs.csv'), 'Item,Cost\nHotel,10\nLunch,4\nTaxi,6\nTotal,=SUM(B2:B4)\n');
+  fs.writeFileSync(path.join(book, 'Report.csv'), '=Costs!B5,=Costs!B4*2\n');
+  fs.writeFileSync(path.join(book, '.order'), '["Costs","Report"]');
+  await start();
+  const report = () => fs.readFileSync(path.join(book, 'Report.csv'), 'utf8').trim();
+  const tabs = shell().getByRole('tablist', { name: 'Sheets' });
+  await tabs.getByRole('tab', { name: 'Costs' }).click();
+  await cell('B4').click();
+  await runTool(shell(), 'Delete row');
+  await expect(cell('B4')).toHaveText('14');
+  await expect.poll(report).toBe('=Costs!B4,=#REF!*2');
+  await shell().keyboard.press('Control+z');
+  await expect(cell('B5')).toHaveText('20');
+  await expect.poll(report).toBe('=Costs!B5,=Costs!B4*2');
+  await shell().keyboard.press('Control+y');
+  await expect(cell('B4')).toHaveText('14');
+  await shell().keyboard.press('Control+z');
+  await expect(cell('B5')).toHaveText('20');
+  await expect.poll(report).toBe('=Costs!B5,=Costs!B4*2');
+  await tabs.getByRole('tab', { name: 'Costs' }).dblclick();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.type('Trip costs');
+  await shell().keyboard.press('Enter');
+  await expect.poll(report).toBe("='Trip costs'!B5,='Trip costs'!B4*2");
+  await tabs.getByRole('tab', { name: 'Report' }).click();
+  await expect(cell('A1')).toHaveText('20');
+  await expect(cell('B1')).toHaveText('12');
+});
+
 test('filter on the header row, freeze the first column, and find and replace, as Excel', async () => {
   await start();
   await cell('A1').click();
@@ -873,6 +998,48 @@ test('Insert › PivotTable sums a table by two of its columns on a new sheet, a
   await sheetsTabs.getByRole('tab', { name: 'Pivot' }).click();
   await expect(cell('B5')).toHaveText('20');
   await expect(cell('D7')).toHaveText('33');
+});
+
+test('Compare groups says on a new sheet whether averages really differ, and follows changes to the data', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const scores: Record<string, number[]> = { Old: [24, 19, 31, 28, 22, 27], New: [30, 35, 29, 38, 33, 41, 36] };
+  fs.writeFileSync(path.join(book, 'Trial.csv'), `Plan,Score\n${Object.entries(scores).flatMap(([plan, all]) => all.map((n) => `${plan},${n}\n`)).join('')}`);
+  fs.writeFileSync(path.join(book, '.order'), '["Budget","People","Trial"]');
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Sheets' });
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `sheets-compare-${name}.png`) }); } };
+  await tabs.getByRole('tab', { name: 'Trial' }).click();
+  await cell('B3').click();
+  await runTool(shell(), 'Compare groups…');
+  const dialog = shell().getByRole('dialog', { name: 'Compare groups' });
+  await expect(dialog.getByRole('textbox', { name: 'Table' })).toHaveValue('A1:B14');
+  await expect(dialog.getByRole('radio', { name: 'A column names them' })).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.getByRole('combobox', { name: 'Groups' })).toContainText('Plan');
+  await expect(dialog.getByRole('combobox', { name: 'Numbers' })).toContainText('Score');
+  await shot('dialog');
+  await dialog.getByRole('button', { name: 'Compare' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tabs.getByRole('tab', { name: 'Comparison' })).toHaveAttribute('aria-selected', 'true');
+  await expect(cell('A1:F1')).toHaveText('Score by Plan, compared');
+  await expect(shell().getByRole('toolbar', { name: 'Chosen cells' })).toHaveCount(0);
+  await expect(cell('A2:F2')).toHaveText('Old is lower than New, and that is unlikely to be chance.');
+  await expect(cell('A3:F3')).toHaveText('With no real difference, a gap this big would turn up 0.3% of the time.');
+  const row = async (r: number) => Promise.all(['A', 'B', 'C', 'D', 'E', 'F'].map((c) => cell(`${c}${r}`).innerText()));
+  expect(await row(6)).toEqual(['New', '34.57', '7', '4.28', '30.62', '38.53']);
+  expect(await row(7)).toEqual(['Old', '25.17', '6', '4.36', '20.6', '29.74']);
+  expect(await row(10)).toEqual(['Old less New', '-9.4', '', '', '-14.72', '-4.09']);
+  await expect(cell('B11')).toHaveText('0.0026');
+  await shot('answer');
+
+  // One plan's scores come down to the other's: the answer follows.
+  await tabs.getByRole('tab', { name: 'Trial' }).click();
+  for (const [i, n] of [22, 27, 24, 29, 25, 30, 26].entries()) {
+    await cell(`B${8 + i}`).click();
+    await shell().keyboard.type(String(n));
+    await shell().keyboard.press('Enter');
+  }
+  await tabs.getByRole('tab', { name: 'Comparison' }).click();
+  await expect(cell('A2:F2')).toHaveText('No clear difference between New and Old.');
 });
 
 test('Style: bold, a fill, a text color and alignment on the chosen cells, kept beside the workbook; Ctrl+B toggles, Undo takes a style back, and styles move with an added row', async () => {
