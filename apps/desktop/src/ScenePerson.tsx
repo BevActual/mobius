@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { SceneObject } from './scene-format';
 import { AS_MADE, FACE, MOODS, WORN, dressed, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
 import { Segmented, Select, Slider } from './ui';
@@ -10,8 +10,8 @@ const named = (kind: Parameters<typeof wornOf>[0]) => wornOf(kind).map((value) =
 const part = (v: number) => `${Math.round(v * 100)}%`;
 
 /** A whole person in the Inspector: its build, its face, and what it wears. */
-export function PersonInspector({ name, person: p, things, onPerson, onColour }: {
-  name: string; person: Person; /** Its parts as they are now, for their colors. */ things: readonly SceneObject[];
+export function PersonInspector({ name, title, person: p, things, onPerson, onColour }: {
+  name: string; /** Its name, to change in place. */ title: ReactNode; person: Person; /** Its parts as they are now, for their colors. */ things: readonly SceneObject[];
   onPerson: (p: Person, drag?: string) => void; onColour: (part: string, colour: string) => void;
 }) {
   const [tab, setTab] = useState<'body' | 'face' | 'wears'>('body');
@@ -33,7 +33,7 @@ export function PersonInspector({ name, person: p, things, onPerson, onColour }:
   const outfit = p.wear.some((w) => WORN[w.what]!.kind === 'outfit');
   return (
     <div className="scene-inspector" aria-label={name}>
-      <div className="scene-title"><strong className="scene-name">{name}</strong><span className="muted">Person</span></div>
+      <div className="scene-title">{title}<span className="muted">Person</span></div>
       <Segmented<'body' | 'face' | 'wears'> label="Body, face or clothes" wide value={tab} onChange={setTab} choices={[{ value: 'body', label: 'Body' }, { value: 'face', label: 'Face' }, { value: 'wears', label: 'Clothes' }]} />
       {tab === 'body' ? (
         <div className="scene-group" role="group" aria-label="Body">
@@ -41,7 +41,7 @@ export function PersonInspector({ name, person: p, things, onPerson, onColour }:
           <Slider label="Height" value={p.height} min={1.4} max={2.1} step={0.01} format={(v) => `${v.toFixed(2)} m`} onChange={(height) => set({ height }, 'height')} />
           <Slider label="Weight" value={p.weight} min={0} max={1} step={0.01} reset={0.5} format={part} onChange={(weight) => set({ weight }, 'weight')} />
           <Slider label="Muscle" value={p.muscle} min={0} max={1} step={0.01} reset={0.5} format={part} onChange={(muscle) => set({ muscle }, 'muscle')} />
-          <Slider label="Woman to man" value={p.sex} min={0} max={1} step={0.01} format={part} onChange={(sex) => set({ sex }, 'sex')} />
+          <Slider label="Sex" value={p.sex} min={0} max={1} step={0.01} format={(v) => (v <= 0.2 ? 'Woman' : v >= 0.8 ? 'Man' : 'Between')} onChange={(sex) => set({ sex }, 'sex')} />
           <Select label="Skin" value={p.tone} choices={TONES} onChange={(v) => set({ tone: v as Tone })} />
         </div>
       ) : tab === 'face' ? <>

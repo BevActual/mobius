@@ -17,22 +17,22 @@
  "sweater": {
   "kind": "top",
   "name": "Sweater",
-  "colour": "#b53e3e"
+  "colour": "#c54444"
  },
  "trousers": {
   "kind": "bottom",
   "name": "Trousers",
-  "colour": "#515355"
+  "colour": "#656669"
  },
  "cargo": {
   "kind": "bottom",
   "name": "Cargo trousers",
-  "colour": "#2a2922"
+  "colour": "#36362c"
  },
  "skirt": {
   "kind": "bottom",
   "name": "Long skirt",
-  "colour": "#6f7575"
+  "colour": "#adb6b6"
  },
  "jacket": {
   "kind": "outfit",
@@ -61,12 +61,12 @@
  "loafers": {
   "kind": "shoes",
   "name": "Loafers",
-  "colour": "#a56d58"
+  "colour": "#f7a586"
  },
  "dress-shoes": {
   "kind": "shoes",
   "name": "Dress shoes",
-  "colour": "#1a181b"
+  "colour": "#373338"
  },
  "trainers": {
   "kind": "shoes",
@@ -75,17 +75,17 @@
  "ankle-boots": {
   "kind": "shoes",
   "name": "Ankle boots",
-  "colour": "#7d593d"
+  "colour": "#e0a473"
  },
  "flats": {
   "kind": "shoes",
   "name": "Flats",
-  "colour": "#7e604f"
+  "colour": "#daa98c"
  },
  "fedora": {
   "kind": "hat",
   "name": "Fedora",
-  "colour": "#958e8d"
+  "colour": "#beb5b3"
  },
  "short": {
   "kind": "hair",

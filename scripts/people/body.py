@@ -1,6 +1,6 @@
 """Makes apps/desktop/src/assets/people/ from MakeHuman's own files, all released as CC0.
 
-    python3 scripts/people/body.py <mpfb2>/src/mpfb/data <packs>
+    python3 scripts/people/body.py <mpfb2>/src/mpfb/data <packs> [only these things worn]
 
 `mpfb2` is https://github.com/makehumancommunity/mpfb2: the body, its shapes, its bones and what each holds. `packs` is
 a folder with the CC0 packs from https://static.makehumancommunity.org/assets/assetpacks.html unpacked in it. A thing
@@ -157,8 +157,8 @@ def picture(src, name, size, grey=False, clear=False, over=None, plain=False):
         near = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True); a = a[near[0], near[1]]
         if plain:
             # Cloth of one color takes any other: the picture keeps the weave, and the color it was is given beside it.
-            c = lin(a / 255.); mean = c[on].mean(0); light = c @ [.2126, .7152, .0722]; k = np.clip(light / light[on].mean() * .62, 0, 1)
-            PLAIN[name] = '#%02x%02x%02x' % tuple(int(round(v)) for v in srgb(np.clip(mean / .62, 0, 1)) * 255); a = np.repeat((srgb(k) * 255)[..., None], 3, -1).astype('uint8')
+            c = lin(a / 255.); mean = c[on].mean(0); light = c @ [.2126, .7152, .0722]; light = light / light[on].mean(); bright = min(.62, .95 / np.percentile(light[on], 99)); k = np.clip(light * bright, 0, 1)
+            PLAIN[name] = '#%02x%02x%02x' % tuple(int(round(v)) for v in srgb(np.clip(mean / bright, 0, 1)) * 255); a = np.repeat((srgb(k) * 255)[..., None], 3, -1).astype('uint8')
         im = Image.fromarray(a)
     if grey:
         # Hair takes any color: its picture keeps only how light each strand is.
@@ -187,7 +187,9 @@ def covered(V, tris, far=.045):
     return [int(i) for i in np.nonzero(under)[0] if int(i) not in edge]
 SKIN_UV = (t, np.asarray(tri))
 total, wear = 0, {}
+if sys.argv[3:]: wear = json.loads((OUT / 'worn.json').read_text())
 for name, (path, kind, called) in WORN.items():
+    if sys.argv[3:] and name not in sys.argv[3:]: continue
     folder = PACKS / path; clo = next(folder.glob('*.mhclo')); text = clo.read_text(errors='ignore'); top_ = text[:text.index('\nverts ')]
     if not re.search(r'released as CC0|licen[sc]e:?\s+CC-?0|- CC0', top_) or 'AGPL' in top_ and 'released as CC0' not in top_: raise SystemExit(f'{clo} does not say CC0')
     V, T, fs = shape_of(next(folder.glob('*.obj')))
@@ -223,7 +225,7 @@ for name, (path, kind, called) in WORN.items():
     if kind == 'eyes': pics = [picture(PACKS / SYS / f'eyes/materials/{c}_eye.png', f'eyes-{c}', 512, clear=True) for c in ('blue', 'brown', 'green', 'grey')]
     else: pics = [picture(src, name, 1024 if kind != 'brows' else 512, kind in ('hair', 'brows', 'lashes'), kind in ('hair', 'brows', 'lashes'), (t, np.asarray(tri)), name in ONE_COLOUR)]
     total += size + sum(pics); wear[name] = {'kind': kind, 'name': called, **({'colour': PLAIN[name]} if name in PLAIN else {})}; print(name, len(V), size, pics, len(hide))
-for name, path in SKINS.items():
+for name, path in ({} if sys.argv[3:] else SKINS).items():
     src = [x for x in (PACKS / path).glob('*.png')][0]; total += picture(src, f'skin-{name}', 1024, over=SKIN_UV)
 (OUT / 'worn.json').write_text(json.dumps(wear, indent=1) + '\n')
 print('things and pictures', total)

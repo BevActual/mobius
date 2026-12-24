@@ -26,6 +26,14 @@ describe('characters', () => {
       if (move === 'jump' || move === 'run') expect(low).toBeGreaterThan(-1e-6); else expect(Math.abs(low)).toBeLessThan(1e-6);
     }
   });
+  it('stands and talks on straight legs, its feet under it', () => {
+    for (const move of ['stand', 'talk'] as const) {
+      const d = doing(move), j = characterAt(d, one(d), 30, ANIM).joints, legs = j.hips[2] - (j.ankleL[2] + j.ankleR[2]) / 2;
+      expect(Math.abs(j.ankleL[0] - j.ankleR[0]), move).toBeLessThan(legs * 0.5);
+      expect(Math.abs(j.ankleL[1] - j.ankleR[1]), move).toBeLessThan(legs * 0.15);
+      expect(Math.min(j.kneeL[2], j.kneeR[2]) - j.ankleL[2], move).toBeGreaterThan(legs * 0.4);
+    }
+  });
   it('walks without its standing foot sliding', () => {
     const d = doing('walk'), c = one(d);
     // Over a cycle, the ankle nearer the floor stays where it was put down from one frame to the next.

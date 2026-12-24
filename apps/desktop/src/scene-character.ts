@@ -360,6 +360,29 @@ function limbsOf(b: Body, turns: readonly M3[]): Record<Limb, Vec3> {
   return Object.fromEntries(LIMBS.map((l) => { const i = LIMB_BONE[l], v = unit(onto(turns[i]!, sub(b.joints[BONES[i]!.to], b.joints[BONES[i]!.from]))); return [l, [dot(v, b.forward), dot(v, b.left), v[2]]]; })) as Record<Limb, Vec3>;
 }
 const clipLong = (lib: MoveLibrary, name: string) => (lib.clips.get(name)!.frames - 1) / lib.fps;
+/** How someone stands who waits or talks: more on one leg, the other eased out, toes a little apart. Facing -y, left +x. */
+const EASED: Record<'L' | 'R', { thigh: Vec3; shin: Vec3; out: number }> = {
+  L: { thigh: [0.03, -0.01, -1], shin: [0.015, 0.03, -1], out: 0.12 },
+  R: { thigh: [-0.09, -0.13, -1], shin: [-0.05, 0.1, -1], out: -0.32 },
+};
+/**
+ * The animator's figure stands as in a fighting game, legs apart and fists half made. Here only its trunk and arms are
+ * kept, breathing as they do: it stands on straight legs, its hands hang open, and its hips are nearly square.
+ */
+function settled(lib: MoveLibrary, turns: Float32Array, idle: boolean): Float32Array {
+  const out = turns.slice(), at = (name: string) => lib.bones.indexOf(name) * 4, give = (name: string, m: M3) => out.set(quatOf(m), at(name)), square = new Float32Array([0, 0, 0, 1]);
+  const ease = (name: string, to: Float32Array, t: number) => out.set(mixTurns(out.slice(at(name), at(name) + 4), to, t), at(name));
+  for (const [name, t] of [['hips', 0.8], ['spine.001', 0.6], ['spine.002', 0.4], ['spine.003', 0.4], ['neck', 0.6], ['head', idle ? 0.8 : 0.4]] as const) ease(name, square, t);
+  for (const s of ['L', 'R'] as const) {
+    const e = EASED[s], yaw = about([0, 0, 1], e.out), way = (from: string, to: string, v: Vec3) => mul(between(unit(sub(lib.rest[`${to}.${s}`]!, lib.rest[`${from}.${s}`]!)), unit(v)), yaw);
+    give(`thigh.${s}`, way('thigh', 'shin', e.thigh));
+    give(`shin.${s}`, way('shin', 'foot', e.shin));
+    give(`foot.${s}`, yaw);
+    give(`toe.${s}`, yaw);
+    if (idle) for (const name of lib.bones) if (name.endsWith(`.${s}`) && /^(f_|thumb)/.test(name)) ease(name, out.slice(at(`hand.${s}`), at(`hand.${s}`) + 4), /^thumb/.test(name) ? 0.3 : 0.55);
+  }
+  return out;
+}
 /** An animator's move on this body `t` seconds in, or null when there is none (yet). */
 function played(b: Body, move: MoveName, t: number): Pose | null {
   const info = infoOf(move), lib = info.clip ? moveLibrary() : null;
@@ -369,7 +392,8 @@ function played(b: Body, move: MoveName, t: number): Pose | null {
   if (move === 'jump') { const all = info.clip.reduce((n, c) => n + clipLong(lib, c), 0); at = ((t % all) + all) % all; }
   while (k + 1 < info.clip.length && at >= clipLong(lib, info.clip[k]!)) at -= clipLong(lib, info.clip[k++]!);
   const name = info.clip[k]!, still = clipAt(lib, lib.clips.get(name)!, at, name.endsWith('_Loop'));
-  return { hips: [0, 0, 0], spine: [0, 0, 0], head: [0, 0, 0], lift: still.low, sway: still.hips[0], ahead: -still.hips[1], full: still.turns, limbs: limbsOf(b, turnsIn(b, lib, still.turns)) };
+  const stands = move === 'stand' || move === 'talk', full = stands ? settled(lib, still.turns, move === 'stand') : still.turns;
+  return { hips: [0, 0, 0], spine: [0, 0, 0], head: [0, 0, 0], lift: stands ? 0 : still.low, sway: stands ? 0 : still.hips[0], ahead: stands ? 0 : -still.hips[1], full, limbs: limbsOf(b, turnsIn(b, lib, full)) };
 }
 const easy = (b: Body, t: number): Pose => played(b, 'stand', t) ?? stand(b, t);
 const doing = (b: Body, move: MoveName, t: number): Pose => played(b, move, t) ?? (DOES[move] ?? stand)(b, t);
@@ -664,7 +688,7 @@ function put(o: SceneObject, skin: Skin, bones: readonly Placed[]): SceneObject 
     }
     out[i] = x; out[i + 1] = y; out[i + 2] = z;
   }
-  const { modifiers: _made, person: _person, ...rest } = o;
+  const { modifiers: _made, ...rest } = o;
   return { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: { ...skin.mesh!, positions: out } };
 }
 
