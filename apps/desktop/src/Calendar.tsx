@@ -299,6 +299,8 @@ function EventSearch({ calendar, query }: { calendar: CalendarState; query: stri
 type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay: boolean }) & {
   /** Whom a new event starts with invited ("Mei Tanaka <mei@...>"). */
   invite?: string;
+  /** What was already said in the quick event: the form's title reads the time and place out of it, as it does typed there. */
+  said?: { title: string; into: string };
   /** Where it was opened from: the editor opens beside it, as Calendar's popover does. Without it, a sheet in the middle. */
   at?: DOMRect;
   /** Moved to the inspector's Event panel, for a longer edit: there it has room, and Save and Cancel. */
@@ -992,7 +994,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
   // An all-day event's end is shown as its last day, the way people say it.
   const endText = original ? draftEnd(original) : ('end' in editing && editing.end ? editing.end : initialAllDay ? startText.slice(0, 10) : isoTime(new Date(localDate(startText).getTime() + eventLengthMs())));
-  const [title, setTitle] = useState(original?.title ?? '');
+  const [title, setTitle] = useState(original?.title ?? editing.said?.title ?? '');
   const [allDay, setAllDay] = useState(initialAllDay);
   const [startDay, setStartDay] = useState(startText.slice(0, 10));
   const [startTime, setStartTime] = useState(initialAllDay ? '09:00' : startText.slice(11, 16));
@@ -1042,7 +1044,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const initialCall = meetingKey(original?.meeting);
   const [teamCall, setTeamCall] = useState(initialCall);
   const writable = calendar.calendars.filter((c) => !calendar.readOnly(c));
-  const [into, setInto] = useState(original?.calendar ?? writable.find((c) => !calendar.hidden.has(c)) ?? 'Calendar');
+  const [into, setInto] = useState(original?.calendar ?? editing.said?.into ?? writable.find((c) => !calendar.hidden.has(c)) ?? 'Calendar');
   const locked = original?.readOnly === true;
   useLayoutEffect(() => {
     if (!original) onPlaced?.(allDay ? null : { start: `${startDay}T${startTime}`, end: `${endDay}T${endTime}` });
@@ -1501,7 +1503,7 @@ function whenSaid(p: { start: string; end: string; allDay: boolean }): string {
  * Quick event: an event said in words ("Lunch fri 1pm"), typed in a field that opens under the toolbar, from Q or
  * Calendar › Quick event. A press elsewhere closes it.
  */
-function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetails }: { calendar: CalendarState; into: string; choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void; /** On the one-row bar, a pop-up that grows out of New event: the whole form instead. */ onDetails?: () => void }) {
+function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetails }: { calendar: CalendarState; into: string; choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void; /** On the one-row bar, a pop-up that grows out of New event: the whole form instead. */ onDetails?: (said: { title: string; into: string }) => void }) {
   const self = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = self.current;
@@ -1520,7 +1522,7 @@ function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetails }: { 
   return <div ref={self} className={onDetails ? 'cal-quick-at ui-popover glass' : 'cal-quick-at'}><QuickAdd calendar={calendar} into={into} choices={choices} onAdded={onAdded} onClose={onClose} {...(onDetails ? { onDetails } : {})} /></div>;
 }
 
-function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails }: { onDetails?: () => void; calendar: CalendarState; into: string; /** The calendars it can go into, for the calendar pill's menu. */ choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void }) {
+function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails }: { onDetails?: (said: { title: string; into: string }) => void; calendar: CalendarState; into: string; /** The calendars it can go into, for the calendar pill's menu. */ choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void }) {
   const [text, setText] = useState('');
   const [into, setInto] = useState(first);
   const [busy, setBusy] = useState(false);
@@ -1549,7 +1551,7 @@ function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails 
       )}
       {onDetails && (
         <div className="cal-quick-foot">
-          <button type="button" className="btn" onClick={onDetails}>Details…</button>
+          <button type="button" className="btn" onClick={() => onDetails({ title: text.trim(), into })}>Details…</button>
           <button type="submit" className="btn primary" disabled={!parsed || busy}>Add</button>
         </div>
       )}
@@ -1801,7 +1803,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     </div>
   );
   const views = <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />;
-  const quickEntry = quick && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} {...(one ? { onDetails: () => { setQuick(false); create(); } } : {})} />;
+  const quickEntry = quick && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} {...(one ? { onDetails: (said: { title: string; into: string }) => { setQuick(false); setEditing({ start: newStart(calendar.anchor), allDay: false, said }); } } : {})} />;
   return (
     <section className="calendar-page" aria-label="Calendar" ref={page}>
       {one ? (
