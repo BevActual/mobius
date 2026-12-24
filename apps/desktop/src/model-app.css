@@ -292,3 +292,4 @@
 /* Two strips under the view are more than it is wide: one over the other. */
 .cad-foot:has(> .cad-mill-strip) { flex-direction: column-reverse; }
 .cad-body .cad-stage.cad-stage:has(.cad-mill-strip) .cad-status.cad-status { bottom: 108px; }
+.cad-drawing-said:empty { display: none; }

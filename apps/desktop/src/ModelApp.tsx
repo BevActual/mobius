@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { canvasPicture, copyPicture } from './copy-picture';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
@@ -780,16 +781,24 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     const solids = shapes.length - holes;
     setNote(`Brought in ${solids} ${solids === 1 ? 'outline' : 'outlines'}${holes ? ` and ${holes} ${holes === 1 ? 'hole' : 'holes'}` : ''} from ${file.name} (${drawing.unit}), 10 mm thick.${left ? ` Left out: ${left}.` : ''}`);
   };
+  /** Takes the part alone, without the floor, `wide` pixels along the view's longer side. */
+  const pictured = <T,>(wide: number, el: HTMLCanvasElement, take: () => T): T => {
+    const grow = wide / Math.max(el.clientWidth, el.clientHeight, 1);
+    view.current?.draw(cam, [Math.round(el.clientWidth * grow), Math.round(el.clientHeight * grow)]);
+    const got = take();
+    view.current?.draw(cam);
+    return got;
+  };
+  const copyView = () => {
+    const el = canvas.current;
+    if (el) void copyPicture(pictured(1920, el, () => canvasPicture(el))).then((ok) => setNote(ok ? 'Picture copied, ready to paste on a slide or in a doc.' : 'The picture could not be copied. Save a picture instead.'));
+  };
   /** The view as it is now, saved as a PNG with the part's files: for Docs, Slides or a message. */
   const savePicture = async () => {
     const api = window.mobius.cad;
     const el = canvas.current;
     if (!api?.attach || !path || !el || !cad.page) return;
-    // The part alone, large enough for a page or a slide.
-    const grow = 3840 / Math.max(el.clientWidth, el.clientHeight, 1);
-    view.current?.draw(cam, [Math.round(el.clientWidth * grow), Math.round(el.clientHeight * grow)]);
-    const url = el.toDataURL('image/png');
-    view.current?.draw(cam);
+    const url = pictured(3840, el, () => el.toDataURL('image/png'));
     const got = await api.attach(path, `${cad.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
   };
@@ -876,7 +885,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const draw = () => { setOnFace((x) => !x); setMeasuring(false); };
   const bring = () => picker.current?.click();
   const exports: MenuEntry[] = [
-    { label: 'STL', detail: 'For a 3D printer', run: () => void exportAs('stl') }, { label: '3MF', detail: 'For a 3D printer, with its units', run: () => void exportAs('3mf') },
+    { label: 'Copy as a picture', detail: 'For a slide, a doc or a message', run: copyView },
+    { label: 'STL', detail: 'For a 3D printer', separated: true, run: () => void exportAs('stl') }, { label: '3MF', detail: 'For a 3D printer, with its units', run: () => void exportAs('3mf') },
     { label: 'STEP', detail: 'For other CAD apps', run: () => void exportAs('step') }, { label: 'OBJ', detail: 'For other 3D apps', run: () => void exportAs('obj') },
   ];
   const addEntries: MenuEntry[] = [
@@ -1050,7 +1060,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       {checking && <PrintDialog onOpenChange={setChecking} part={part} path={path} mesh={mesh} />}
       {listing && <PartsDialog onOpenChange={setListing} part={part} path={path} title={cad.page.title} onSheet={onSheet} onChoose={(id) => { setListing(false); setSelected(null); setComp(id); }} onCopied={() => setNote('Copied the parts list.')} />}
       {drawing && <DrawingDialog open onOpenChange={setDrawing} text={writePart({ ...part, stress: undefined, drawing: undefined, mill: undefined })} tolerances={part.drawing}
-        onTolerances={({ sizes, general, surface }) => change((p) => { p.drawing = { ...(sizes && Object.keys(sizes).length ? { sizes } : {}), ...(general ? { general } : {}), ...(surface ? { surface } : {}) }; if (!Object.keys(p.drawing).length) delete p.drawing; })} path={path} title={cad.page?.title ?? ''} onSaved={setNote} />}
+        onTolerances={({ sizes, general, surface }) => change((p) => { p.drawing = { ...(sizes && Object.keys(sizes).length ? { sizes } : {}), ...(general ? { general } : {}), ...(surface ? { surface } : {}) }; if (!Object.keys(p.drawing).length) delete p.drawing; })} path={path} title={cad.page?.title ?? ''} />}
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, mesh)); }} />}
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
