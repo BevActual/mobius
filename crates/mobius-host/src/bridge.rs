@@ -163,12 +163,37 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Waits (a minute at most) until no checkpoint before a turn is still being taken.
 fn wait_for_marks(marking: &(Mutex<u32>, std::sync::Condvar)) {
+    wait_for_marks_at_most(marking, std::time::Duration::from_secs(60));
+}
+
+fn wait_for_marks_at_most(marking: &(Mutex<u32>, std::sync::Condvar), most: std::time::Duration) {
     let (count, done) = marking;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let deadline = std::time::Instant::now() + most;
     let mut n = lock(count);
     while *n > 0 {
         let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) else { break };
         n = done.wait_timeout(n, left).map(|(g, _)| g).unwrap_or_else(|e| e.into_inner().0);
+    }
+}
+
+/// Whether a call from the window changes a file the person keeps, as a save or a rename in an app does. Looking,
+/// exporting and what is kept outside the workspace do not.
+fn edits_files(namespace: &str, method: &str) -> bool {
+    const APPS: [&str; 34] = [
+        "boards", "cad", "calendar", "cards", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "pdf", "photos", "projects",
+        "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "slides", "songs", "tasks", "type", "video", "views", "wiki",
+    ];
+    const EDITS: [&str; 25] = [
+        "add", "attach", "clear", "compress", "copy", "create", "delete", "duplicate", "edit", "empty", "extract", "fill", "import", "keep", "move", "new", "putBack", "recover", "remove", "rename", "replace",
+        "restore", "save", "set", "trash",
+    ];
+    // A verb is the whole name or its first word: "set" and "setViews", not "settle".
+    let starts = |verb: &&str| method.strip_prefix(*verb).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_uppercase()));
+    match (namespace, method) {
+        // The Trash's list only looks; a query may change rows, and says so only in its words.
+        ("files", "trashList") => false,
+        ("databases", "query") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
+        _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
 }
 
@@ -649,6 +674,9 @@ pub struct Bridge {
     /// Turns whose end checkpoint is still being taken. What a turn changed is read once it is saved: from the two
     /// saved states, a quick comparison, rather than a second look at the whole folder racing the first for git.
     ending: Arc<(Mutex<u32>, std::sync::Condvar)>,
+    /// End checkpoints not yet taken. What the person changes in an app waits for them (`edits_files`), or a change made
+    /// in the moment after a turn would be counted as the turn's, and its Discard would lose it.
+    end_marks: Arc<(Mutex<u32>, std::sync::Condvar)>,
     /// Every turn's checkpoints, not only the last, so older turns can be looked at and put back too.
     turn_history: Arc<crate::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone: its conversation, the checkpoint before it, and the turns it took out.
@@ -1047,6 +1075,7 @@ impl Bridge {
                 queue
             },
             ending: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
+            end_marks: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             mcp: {
                 let mcp = Arc::new(crate::mcp::McpState::default());
                 mcp.use_secrets(secrets.clone());
@@ -1211,6 +1240,13 @@ impl Bridge {
 
     pub fn call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {
         let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
+        // A turn that just ended is saved first, so this change is the person's and not the turn's. A second or so at
+        // most, on Windows; past five the change goes on, as a save must never hang.
+        if edits_files(namespace, method) {
+            let waited = std::time::Instant::now();
+            wait_for_marks_at_most(&self.end_marks, std::time::Duration::from_secs(5));
+            slow("changes", "a change waiting for the turn's end to be saved", waited);
+        }
         match (namespace, method) {
             ("core", "getStatus") => Ok(json!(self.core.status().word())),
             ("window", "quickEntryActive") => Ok(json!(lock(&self.quick).as_ref().is_some_and(QuickEntry::active))),
@@ -2579,6 +2615,18 @@ mod tool_schema_tests {
     }
 }
 
+#[cfg(test)]
+mod edits_files_tests {
+    #[test]
+    fn a_change_to_a_file_is_told_from_a_look_at_one() {
+        for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
+            assert!(super::edits_files(app, method), "{app}.{method}");
+        }
+        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
+            assert!(!super::edits_files(app, method), "{app}.{method}");
+        }
+    }
+}
 #[cfg(test)]
 mod checkpoint_tests {
     #[test]
