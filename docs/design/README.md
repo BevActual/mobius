@@ -71,6 +71,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Voice, audio and capabilities](voice-and-capabilities.md) | Voice features on your own computer | Partly; for the models, Voice models is newer |
 | [Hearing sound](audio-understanding.md) | Mobius analysing music and voices | Partly |
 | [Making sounds and loops](sample-generation.md) | Samples from a local model | Partly |
+| [Making pictures and shots](pictures-on-this-computer.md) | Pictures and short shots from local models | Built; its program is not published yet |
 | [Plug-ins in Music](plugins.md) | Hosting instruments and effects you own | Partly |
 
 ## Apps

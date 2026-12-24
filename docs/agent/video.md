@@ -56,7 +56,7 @@ Shots play in order, each the part of its clip from `in` to `out` seconds (withi
 A film's length is the sum of each shot's `(out - in) / speed`.
 
 ## Making a shot
-`video.make_shot` makes new footage from a description with the person's video model. It costs money by the second, so say about how much first when making several. It answers at once; the clip joins the project a minute or more later, and `video/<project>/made.json` (read only) says how each is doing: `state` `making`, `made` (with its `clip`) or `failed` (with a `message`). Put a clip in the cut only once it is made.
+`video.make_shot` makes new footage from a description with the person's video model. It costs money by the second, unless that model runs on this computer, so say about how much first when making several. It answers at once; the clip joins the project a minute or more later, and `video/<project>/made.json` (read only) says how each is doing: `state` `making`, `made` (with its `clip`) or `failed` (with a `message`). Put a clip in the cut only once it is made.
 
 ## Hearing a clip
 `audio.analyze` on a clip (`video/<project>/<clip>`) hears its sound: how loud it is (LUFS, for matching clips), clipping, noise, music's tempo and beats (cut on them), and for speech the pauses (good cut points), pace, and who spoke when (Speaker 1, 2... with turn times, for cutting an interview by speaker). `audio.picture` shows the sound with marked times.

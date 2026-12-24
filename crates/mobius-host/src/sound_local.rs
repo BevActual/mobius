@@ -41,6 +41,11 @@
 //! `mobius-listen` (Mobius's own program around HOT-Step CPP's GGML port, MIT) built for Vulkan, and MOSS-Music
 //! (OpenMOSS, Apache-2.0) as GGUFs, about 6.9 GB. No server: each question loads the model, asks and lets the graphics
 //! card go again. Its events are `mobius:listening-device`.
+//!
+//! Pictures and shots (docs/design/pictures-on-this-computer.md) are the eighth and ninth, in a folder of their own:
+//! `sd-server` from stable-diffusion.cpp (MIT) built for Vulkan, with FLUX.2 klein 4B (Black Forest Labs, Apache-2.0) for
+//! pictures, about 7.1 GB, and FastWan 2.2 5B (FastVideo, Apache-2.0) for shots, about 10.5 GB. What is asked of them is
+//! in on_card.rs. Their events are `mobius:picture-device` and `mobius:clip-device`.
 
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
@@ -163,6 +168,29 @@ const LISTEN_WITHIN: Duration = Duration::from_secs(20 * 60);
 /// The most words (tokens) in one answer.
 const LISTEN_WORDS: u32 = 700;
 
+/// The program that makes pictures and shots: its own zip from the Pictures workflow (`.github/workflows/pictures.yml`),
+/// signed. None until that build is published, and with it None nothing offers it.
+const PICTURE_VERSION: &str = "0.1.0";
+const PICTURE_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/pictures-0.1.0/";
+const PICTURE_PROGRAM: Option<(&str, u64, &str)> = None;
+/// FLUX.2 klein 4B at Q8_0, from revision a09d5bb51ac4000ccd9643d10e9db3ed14200508, with the text encoder it reads with
+/// (Qwen3 4B, Apache-2.0) and its VAE, each pinned to its commit. Sizes and SHA-256s as Hugging Face gives them.
+const PICTURE_REPO: &str = "unsloth/FLUX.2-klein-4B-GGUF";
+const PICTURE_MODEL: (&str, u64, &str) = ("flux-2-klein-4b-Q8_0.gguf", 4_300_644_928, "24a812e8f9b640e21c784164ea48571d8017ca22873696f4badeeabb006d509c");
+const PICTURE_FILES: [(&str, &str, u64, &str); 2] = [
+    ("reader.gguf", "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf", 2_497_281_312, "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a"),
+    ("vae.safetensors", "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors", 336_211_292, "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"),
+];
+pub const PICTURE_NEEDS: &str = "a graphics card with 8 GB or more";
+/// FastWan 2.2 5B at Q8_0, from revision 3e8fe5537b1200654868aa24ea8d0f4012fb3a1e, with UMT5 XXL and Wan 2.2's VAE.
+const CLIP_REPO: &str = "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF";
+const CLIP_MODEL: (&str, u64, &str) = ("FastWan2.2-TI2V-5B-q8_0.gguf", 5_412_844_128, "b62f50ff87c4dfa2910c6883d45015e05b709366581698b302e259e7f25c9208");
+const CLIP_FILES: [(&str, &str, u64, &str); 2] = [
+    ("reader.gguf", "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q4_K_M.gguf", 3_655_145_312, "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"),
+    ("vae.safetensors", "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors", 1_409_400_960, "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"),
+];
+pub const CLIP_NEEDS: &str = "a graphics card with 12 GB or more, and 16 GB of memory";
+
 /// Which of the add-on's parts a [`DeviceSound`] sets up and runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -180,6 +208,10 @@ pub enum Kind {
     Studio,
     /// MOSS-Music through `mobius-listen`: a recording heard, and a question about it answered. Not a server.
     Listen,
+    /// FLUX.2 klein through `sd-server`: pictures.
+    Picture,
+    /// FastWan through the same `sd-server`: a few seconds of film.
+    Clip,
 }
 
 impl Kind {
@@ -191,6 +223,7 @@ impl Kind {
             Kind::Stems => format!("demucs/mobius-demucs{}", std::env::consts::EXE_SUFFIX),
             Kind::Voice | Kind::Sing => format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX),
             Kind::Listen => format!("listen/mobius-listen{}", std::env::consts::EXE_SUFFIX),
+            Kind::Picture | Kind::Clip => format!("sd/sd-server{}", std::env::consts::EXE_SUFFIX),
         }
     }
 
@@ -203,6 +236,8 @@ impl Kind {
             Kind::Sing => "mobius:sing-device",
             Kind::Studio => "mobius:voice-device",
             Kind::Listen => "mobius:listening-device",
+            Kind::Picture => "mobius:picture-device",
+            Kind::Clip => "mobius:clip-device",
         }
     }
 
@@ -214,6 +249,8 @@ impl Kind {
             Kind::Voice | Kind::Sing => "a graphics card with 4 GB or more (the processor works too, slowly)",
             Kind::Studio => STUDIO_NEEDS,
             Kind::Listen => LISTEN_NEEDS,
+            Kind::Picture => PICTURE_NEEDS,
+            Kind::Clip => CLIP_NEEDS,
         }
     }
 
@@ -227,6 +264,8 @@ impl Kind {
             Kind::Sing => "singing",
             Kind::Studio => "studio voice",
             Kind::Listen => "listening",
+            Kind::Picture => "picture",
+            Kind::Clip => "shot",
         }
     }
 }
@@ -375,6 +414,22 @@ impl Sources {
         }
     }
 
+    /// The pinned files for pictures, or for shots: one program, and each its own model with what it reads words with.
+    #[must_use]
+    pub fn pinned_pictures(kind: Kind) -> Sources {
+        let (repo, model, files) = if kind == Kind::Clip { (CLIP_REPO, CLIP_MODEL, CLIP_FILES) } else { (PICTURE_REPO, PICTURE_MODEL, PICTURE_FILES) };
+        Sources {
+            kind,
+            backend: Backend::Vulkan,
+            program: PICTURE_PROGRAM.filter(|_| cfg!(windows)).map(|(name, size, sha)| Asset { name: name.to_owned(), url: format!("{PICTURE_RELEASE}{name}"), size, sha256: sha.to_owned() }),
+            runtime: None,
+            hub: "https://huggingface.co".into(),
+            repo: repo.into(),
+            models: vec![RepoFile { path: model.0.to_owned(), size: model.1, sha256: Some(model.2.to_owned()) }],
+            extras: files.iter().map(|(name, url, size, sha)| Asset { name: (*name).to_owned(), url: (*url).to_owned(), size: *size, sha256: (*sha).to_owned() }).collect(),
+        }
+    }
+
     fn bytes(&self) -> u64 {
         self.program.iter().chain(self.runtime.iter()).chain(self.extras.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
     }
@@ -409,6 +464,23 @@ pub struct DeviceSound {
     model_progress: Progress,
     emit: crate::bridge::Emit,
     server: Arc<Mutex<Option<Server>>>,
+    /// How many pieces of work the server is kept running for.
+    holds: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// See [`DeviceSound::hold`].
+pub struct Held {
+    holds: Arc<std::sync::atomic::AtomicUsize>,
+    server: Arc<Mutex<Option<Server>>>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Some(s) = lock(&self.server).as_mut() {
+            s.used = Instant::now();
+        }
+        self.holds.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl DeviceSound {
@@ -441,6 +513,47 @@ impl DeviceSound {
     /// Listening to recordings on this computer, kept in `dir` (Mobius's data folder `/listening`).
     pub fn listening(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_listen())
+    }
+
+    /// Making pictures on this computer, kept in `dir` (Mobius's data folder `/pictures`).
+    pub fn pictures(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_pictures(Kind::Picture))
+    }
+
+    /// Making shots on this computer, kept in the same `dir`: the program is shared.
+    pub fn clips(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_pictures(Kind::Clip))
+    }
+
+    /// The server a test names for pictures (`MOBIUS_PICTURE_URL`) or shots (`MOBIUS_CLIP_URL`): with it, the part
+    /// counts as set up.
+    fn stand_in_url(&self) -> Option<String> {
+        let name = match self.sources.kind {
+            Kind::Picture => "MOBIUS_PICTURE_URL",
+            Kind::Clip => "MOBIUS_CLIP_URL",
+            _ => return None,
+        };
+        std::env::var(name).ok().filter(|u| !u.is_empty())
+    }
+
+    /// Whether what it makes can be asked for now.
+    #[must_use]
+    pub fn makes(&self) -> bool {
+        self.stand_in_url().is_some() || self.ready()
+    }
+
+    /// Keeps the server running for as long as what is returned is held: work may take longer than it rests after.
+    #[must_use]
+    pub fn hold(&self) -> Held {
+        self.holds.fetch_add(1, Ordering::SeqCst);
+        Held { holds: Arc::clone(&self.holds), server: Arc::clone(&self.server) }
+    }
+
+    /// Stops the server unless it is at work, so another model can have the graphics card.
+    pub fn rest(&self) {
+        if self.holds.load(Ordering::SeqCst) == 0 {
+            self.stop();
+        }
     }
 
     /// Whether the server is running now (loaded, so asking it costs no wait). Never waits: while the server is being
@@ -485,6 +598,7 @@ impl DeviceSound {
             model_progress: Progress::default(),
             emit,
             server: Arc::new(Mutex::new(None)),
+            holds: Arc::default(),
         }
     }
 
@@ -500,6 +614,7 @@ impl DeviceSound {
             Kind::Voice | Kind::Sing => self.dir.join(format!("{VOICE_VERSION}-voice")),
             Kind::Studio => self.dir.join(format!("{STUDIO_VERSION}-{}", self.sources.backend.id())),
             Kind::Listen => self.dir.join(format!("{LISTEN_VERSION}-listen")),
+            Kind::Picture | Kind::Clip => self.dir.join(format!("{PICTURE_VERSION}-pictures")),
             _ => self.dir.join(format!("{VERSION}-{}", self.sources.backend.id())),
         }
     }
@@ -556,7 +671,7 @@ impl DeviceSound {
     pub fn status(&self) -> Value {
         let state = lock(&self.state).clone();
         let state = match state {
-            State::Ready | State::Absent if self.ready() || self.stand_ins().is_some() => State::Ready,
+            State::Ready | State::Absent if self.ready() || self.stand_ins().is_some() || self.stand_in_url().is_some() => State::Ready,
             State::Ready => State::Absent,
             other => other,
         };
@@ -588,7 +703,7 @@ impl DeviceSound {
     /// again while on its way, it does nothing; after a failure it tries again, carrying on where the model stopped.
     pub fn setup(self: &Arc<Self>) -> Value {
         if !self.available() {
-            return failed("Making sounds on this computer isn't available for this computer yet.");
+            return failed(if matches!(self.sources.kind, Kind::Picture | Kind::Clip) { "Making pictures and shots isn't available for this computer yet." } else { "Making sounds on this computer isn't available for this computer yet." });
         }
         if self.ready() {
             self.set(State::Ready);
@@ -605,7 +720,7 @@ impl DeviceSound {
         let spawned = std::thread::Builder::new().name("mobius-sound-setup".into()).spawn(move || {
             let state = match me.fetch_all() {
                 Ok(()) => State::Ready,
-                Err((message, offline)) => State::Failed { message, offline },
+                Err((message, offline)) => State::Failed { message: if matches!(me.sources.kind, Kind::Picture | Kind::Clip) { message.replace("sound add-on", "picture add-on") } else { message }, offline },
             };
             me.set(state);
             me.busy.store(false, Ordering::Release);
@@ -724,6 +839,11 @@ impl DeviceSound {
         } else if let Err(e) = gone(&self.repo_dir()) {
             return e;
         }
+        if matches!(self.sources.kind, Kind::Picture | Kind::Clip) {
+            if let Err(e) = gone(&self.dir.join(self.sources.kind.what())) {
+                return e;
+            }
+        }
         let others = std::fs::read_dir(self.models_dir()).map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("models--"))).unwrap_or(false);
         if !others {
             if let Err(e) = gone(&self.dir) {
@@ -744,6 +864,9 @@ impl DeviceSound {
 
     /// The running server's address, starting it first when it isn't running. None when the add-on isn't set up.
     pub fn url(&self) -> Option<Result<String, String>> {
+        if let Some(url) = self.stand_in_url() {
+            return Some(Ok(url));
+        }
         if !self.ready() {
             return None;
         }
@@ -772,6 +895,13 @@ impl DeviceSound {
         let mut command = Command::new(self.server_path());
         match self.sources.kind {
             Kind::Stems | Kind::Voice | Kind::Sing | Kind::Listen => {}
+            Kind::Picture | Kind::Clip => {
+                let clip = self.sources.kind == Kind::Clip;
+                command.arg("--diffusion-model").arg(self.model_path(&self.sources.models[0]));
+                command.arg(if clip { "--t5xxl" } else { "--llm" }).arg(self.extra_path("reader.gguf")).arg("--vae").arg(self.extra_path("vae.safetensors"));
+                // Each part of the model is on the card only while it works, so cards with less memory manage.
+                command.arg("--offload-to-cpu").args(["--flash-attn", "off,diffusion=on"]).arg("--no-media-view");
+            }
             Kind::Studio => {
                 command.arg("--model").arg(self.extra_path(STUDIO_MODEL.0)).args(["--no-webui", "--n-ctx", "512", "--n-batch", "64"]).arg("--voice-dir").arg(self.dir.join(Kind::Studio.what()));
             }
@@ -790,7 +920,8 @@ impl DeviceSound {
             }
         }
         command
-            .args(["--host", "127.0.0.1", "--port", &port.to_string()])
+            .args(if matches!(self.sources.kind, Kind::Picture | Kind::Clip) { ["--listen-ip", "127.0.0.1", "--listen-port"] } else { ["--host", "127.0.0.1", "--port"] })
+            .arg(port.to_string())
             .current_dir(self.server_path().parent().unwrap_or(&self.dir))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -812,6 +943,7 @@ impl DeviceSound {
             let up = match self.sources.kind {
                 Kind::Sound | Kind::Studio => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
                 Kind::Loop | Kind::Stems | Kind::Voice | Kind::Sing | Kind::Listen => http.get(&format!("{url}/")).call().is_ok(),
+                Kind::Picture | Kind::Clip => http.get(&format!("{url}/sdcpp/v1/capabilities")).call().is_ok_and(|r| r.status().as_u16() == 200),
             };
             if up {
                 break;
@@ -824,6 +956,7 @@ impl DeviceSound {
             std::thread::sleep(Duration::from_millis(250));
         }
         let server = Arc::downgrade(&self.server);
+        let holds = Arc::clone(&self.holds);
         let idle = if self.sources.kind == Kind::Studio { STUDIO_IDLE } else { IDLE };
         let _ = std::thread::Builder::new().name("mobius-sound-idle".into()).spawn(move || {
             loop {
@@ -831,7 +964,7 @@ impl DeviceSound {
                 let Some(server) = server.upgrade() else { return };
                 let mut slot = lock(&server);
                 match slot.as_mut() {
-                    Some(s) if s.used.elapsed() >= idle => {
+                    Some(s) if s.used.elapsed() >= idle && holds.load(Ordering::SeqCst) == 0 => {
                         let _ = s.child.kill();
                         let _ = s.child.wait();
                         *slot = None;
@@ -1267,6 +1400,22 @@ mod tests {
         let studio = DeviceSound::serving(dir.path().to_path_buf(), quiet(), s);
         assert_eq!(studio.status()["model"], "studio");
         assert!(!studio.ready() && !studio.running());
+    }
+
+    #[test]
+    fn pictures_and_shots_share_a_program_and_are_offered_only_once_it_is_published() {
+        for kind in [Kind::Picture, Kind::Clip] {
+            let s = Sources::pinned_pictures(kind);
+            assert_eq!(s.complete(), PICTURE_PROGRAM.is_some() && cfg!(windows));
+            assert!(s.extras.iter().all(|a| a.url.contains("/resolve/") && !a.url.contains("/main/") && a.sha256.len() == 64), "each pinned to a commit");
+            assert_eq!(s.extras.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["reader.gguf", "vae.safetensors"]);
+        }
+        let gb = |k| Sources::pinned_pictures(k).bytes() as f64 / 1e9;
+        assert!((gb(Kind::Picture) - 7.1).abs() < 0.1 && (gb(Kind::Clip) - 10.5).abs() < 0.1);
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (DeviceSound::pictures(dir.path().into(), quiet()), DeviceSound::clips(dir.path().into(), quiet()));
+        assert_eq!(a.server_path(), b.server_path());
+        assert_ne!(a.extra_path("vae.safetensors"), b.extra_path("vae.safetensors"));
     }
 
     #[test]

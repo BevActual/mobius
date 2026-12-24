@@ -766,6 +766,9 @@ pub struct Bridge {
     device_studio: Arc<crate::sound_local::DeviceSound>,
     /// The listening model on this computer (Settings, AI model, Hearing).
     device_listener: Arc<crate::sound_local::DeviceSound>,
+    /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
+    device_pictures: Arc<crate::sound_local::DeviceSound>,
+    device_clips: Arc<crate::sound_local::DeviceSound>,
     /// While the Studio voice loads in the background.
     studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
@@ -1140,6 +1143,8 @@ impl Bridge {
             device_sing: Arc::new(crate::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
             device_studio: Arc::new(crate::sound_local::DeviceSound::studio(data_dir.join("studio-voice"), emit.clone())),
             device_listener: Arc::new(crate::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
+            device_pictures: Arc::new(crate::sound_local::DeviceSound::pictures(data_dir.join("pictures"), emit.clone())),
+            device_clips: Arc::new(crate::sound_local::DeviceSound::clips(data_dir.join("pictures"), emit.clone())),
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
@@ -2030,6 +2035,16 @@ impl Bridge {
             ("drives", _) => Ok(self.drives_call(method, args)),
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
             ("accounts", _) => Ok(self.accounts_call(method, args)),
+            // Pictures and shots on this computer: `pictures` or `clips` first.
+            ("providers", "deviceStatus" | "deviceSetup" | "deviceCancel" | "deviceRemove") => {
+                let device = if arg(0) == "clips" { &self.device_clips } else { &self.device_pictures };
+                Ok(match method {
+                    "deviceStatus" => device.status(),
+                    "deviceSetup" => device.setup(),
+                    "deviceCancel" => device.cancel(),
+                    _ => device.remove(),
+                })
+            }
             ("providers", _) => Ok(self.providers_call(method, args)),
             // A reminder the person set (a task's time, an event's alert): told by the system while Mobius is in the
             // background; the window shows its own pill while it has the focus.
@@ -2423,6 +2438,8 @@ impl Bridge {
         self.device_voice.stop();
         self.device_sound.stop();
         self.device_loop.stop();
+        self.device_pictures.stop();
+        self.device_clips.stop();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();
