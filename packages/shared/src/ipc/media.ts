@@ -1,7 +1,7 @@
 /** Pictures, film, sound and drawing. */
 import type { MobiusBridge } from '../ipc';
 import type { NoteAttachment, NotesFailure } from './notes';
-import type { DeviceSoundStatus } from './voice';
+import type { DeviceSoundStatus, SpeakTune } from './voice';
 
 /** What a plug-in's own window tells the device (docs/design/plugins.md, step 4). */
 export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: number } | { fx: string; event: 'dirty' | 'closed' };
@@ -417,8 +417,9 @@ export interface MediaBridge {
     singCancel?(): Promise<{ ok: boolean; message?: string }>;
     singRemove?(): Promise<{ ok: boolean; message?: string }>;
     onSing?(listener: (status: DeviceSoundStatus) => void): () => void;
-    /** Sing: `notes` (seconds from the clip's start) sung to `lyrics`, kept in Samples/Processed/Sing/<name>.wav. */
-    sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
+    /** Sing: `notes` (seconds from the clip's start) sung to `lyrics`, kept in Samples/Processed/Sing/<name>.wav, by
+     * `singer` (a voice as `speakVoice` names it, with its voice box) or the example singer. `octaves` is how far the part was moved to where that singer sings easily. */
+    sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number; singer?: { voice: string; tune?: SpeakTune } }): Promise<{ ok: true; file: string; octaves?: number } | { ok: false; message: string }>;
     onSingProgress?(listener: (progress: { done: number }) => void): () => void;
     /** Listens to the song and says what to turn each track's fader by so it is as loud as `parts` asks (LU against each other). */
     balance?(path: string, song: unknown, parts: Record<string, number>): Promise<{ ok: true; tracks: { id: string; by: number; before: number; after: number }[] } | { ok: false; message: string }>;
