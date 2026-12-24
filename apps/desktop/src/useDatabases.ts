@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult, type DbSavedView, type DbWork } from '@mobius/shared';
+import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbLinkBack, type DbResult, type DbSavedView, type DbWork } from '@mobius/shared';
 import type { DatabaseStart } from './starts';
 import { ownColumns } from './db-works';
 import { choicesFrom, insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, pageQuery, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse, type Source } from './db-view';
@@ -28,7 +28,7 @@ export function useDatabases(active = true) {
   /** Whether the Data view's rows can be changed: a table with rowids (not a view, nor WITHOUT ROWID). */
   const [editable, setEditable] = useState(false);
   /** The last change made in the Data view, and the statement that takes it back. */
-  const [undo, setUndo] = useState<{ label: string; sql: string | string[]; db: string; table: string } | null>(null);
+  const [undo, setUndo] = useState<{ label: string; sql: string | string[]; db: string; table: string; /** A link made or taken away, to put back in place of a statement. */ link?: { column: string; back: DbLinkBack } } | null>(null);
   /** The open table's conditions, summaries and board grouping, kept per table on this device; and the summaries' values. */
   const [prefs, setPrefs] = useState<TablePrefs>({ where: [], summary: {}, group: null });
   const [summaryRow, setSummaryRow] = useState<DbCell[] | null>(null);
@@ -308,13 +308,18 @@ export function useDatabases(active = true) {
     return true;
   }, [putChoices, refresh]);
   /** Makes a column of the open table point at another table's rows, or a plain column again with null. */
-  const setLink = useCallback(async (column: string, to: string | null) => {
+  const setLink = useCallback(async (column: string, to: string | null, add = false) => {
     const name = live.current.open, t = live.current.table;
-    if (!name || !t || !(await putLink(name, t, column, to ?? ''))) return false;
-    live.current.list = await refresh();
-    await look();
+    if (!api?.linkNames || !api.unlinkNames || !name || !t) return false;
+    const done = to ? await api.linkNames(name, t, column, to, add, true) : await api.unlinkNames(name, t, column);
+    if (isNotesFailure(done)) { setMessage(done.message); return false; }
+    setMessage('');
+    const back: DbLinkBack = 'to' in done ? { was: done.was, to: done.to } : { was: done.was ?? [], to: null, from: to!, added: done.added ?? [] };
+    setUndo({ label: to ? `Linked ${column} to ${to}` : `Unlinked ${column}`, sql: [], db: name, table: t, link: { column, back } });
+    const known = await refresh();
+    await look(name, t, undefined, known);
     return true;
-  }, [putLink, refresh, look]);
+  }, [api, refresh, look]);
   /** A choice renamed: in every row that holds it too, then in the list. */
   const renameChoice = useCallback(async (column: string, from: string, to: string, choices: DbChoice[]) => {
     const name = live.current.open, t = live.current.table;
@@ -479,11 +484,15 @@ export function useDatabases(active = true) {
   const undoLast = useCallback(async () => {
     if (!undo) return;
     setUndo(null);
+    if (undo.link) {
+      const done = await api?.linkBack?.(undo.db, undo.table, undo.link.column, undo.link.back);
+      if (done && isNotesFailure(done)) setMessage(done.message);
+    }
     // A paste is undone in more than one statement: each in turn, stopping at one refused.
     for (const sql of typeof undo.sql === 'string' ? [undo.sql] : undo.sql) if (!(await change(undo.db, sql))) break;
     const known = await refresh();
     if (live.current.open === undo.db && live.current.table === undo.table) await look(undo.db, undo.table, undefined, known);
-  }, [undo, change, refresh, look]);
+  }, [api, undo, change, refresh, look]);
 
   /** Every row of a table as CSV, read a thousand at a time (the most one query gives). */
   const tableCsv = useCallback(async (name: string, t: string): Promise<string | null> => {
@@ -541,7 +550,7 @@ export function useDatabases(active = true) {
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, pasteCells, undoLast,
-    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), setWork, canWork: Boolean(api?.setWork), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
+    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.linkNames), setWork, canWork: Boolean(api?.setWork), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
     run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, startDatabase, importFile, refresh,
   };
 }

@@ -73,6 +73,11 @@ fn new_id() -> String {
     format!("r{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>())
 }
 
+/// Whether a text is a row's id, as `new_id` writes one.
+fn is_id(t: &str) -> bool {
+    t.len() == 19 && t.starts_with('r') && t[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn cell_out(v: ValueRef<'_>) -> Value {
     use base64::Engine as _;
     match v {
@@ -393,8 +398,14 @@ fn snapshot(conn: &Connection, base: &Value, rowids: &mut Rowids) -> Result<Valu
             for (i, (column, _)) in columns.iter().enumerate() {
                 let mut v = row.get_ref(i + 1).map_or(Value::Null, cell_out);
                 // A link is written as the other row's id: its rowid is only this device's number for it.
-                if let (Some(to), Some(n)) = (links.get(&(table.clone(), column.clone())), v.as_i64()) {
-                    v = by_number.get(to.as_str()).and_then(|m| m.get(&n)).map_or(Value::Null, |id| json!(id));
+                // A column of words holds that number as words; words that are no row's number stay as they are.
+                if let Some(to) = links.get(&(table.clone(), column.clone())) {
+                    let row = |n: i64| by_number.get(to.as_str()).and_then(|m| m.get(&n)).map(|id| json!(id));
+                    if let Some(n) = v.as_i64() {
+                        v = row(n).unwrap_or(Value::Null);
+                    } else if let Some(id) = v.as_str().and_then(|t| t.trim().parse().ok()).and_then(row) {
+                        v = id;
+                    }
                 }
                 if !v.is_null() {
                     cells.insert(column.clone(), v);
@@ -511,7 +522,8 @@ fn fill(conn: &mut Connection, doc: &Value, rowids: &mut Rowids) -> Result<(), S
             for (column, _) in &columns {
                 let v = row.get("cells").and_then(|c| c.get(*column)).unwrap_or(&Value::Null);
                 values.push(match (links.get(&(name.to_owned(), (*column).to_owned())), v.as_str()) {
-                    (Some(to), Some(other)) => rowids.get(to).and_then(|m| m.get(other)).map_or(Sql::Null, |n| Sql::Integer(*n)),
+                    // A row that has gone is nothing; words that never named a row (a name still to be linked) stay.
+                    (Some(to), Some(other)) => rowids.get(to).and_then(|m| m.get(other)).map_or_else(|| if is_id(other) { Sql::Null } else { cell_in(v) }, |n| Sql::Integer(*n)),
                     _ => cell_in(v),
                 });
             }

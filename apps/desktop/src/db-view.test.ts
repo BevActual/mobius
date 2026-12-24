@@ -41,6 +41,8 @@ describe('database view', () => {
     expect(databaseOfFile('Trips.sqlite')).toBe('Trips');
     expect(databaseOfFile('.lists/Trips.sqlite')).toBeNull();
     expect(databaseOfFile('Trips.choices.json')).toBeNull();
+    // What Mobius changes beside the rows, its links and worked-out columns, is the database's change too.
+    expect(['Trips.works.json', 'Team/Leads.links.json'].map(databaseOfFile)).toEqual(['Trips', 'Team/Leads']);
     expect([databaseLabel('Trips'), databaseLabel('Team/Leads'), databaseLabel('Leads/Leads')]).toEqual(['Trips', 'Team / Leads', 'Leads']);
     expect(isReading('-- hotels\nSELECT 1')).toBe(true);
     expect(isReading('with x as (select 1) select * from x')).toBe(true);

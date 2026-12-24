@@ -71,6 +71,7 @@ show.doc
 show.point
 db.list
 db.query
+db.column
 db.execute
 sheets.analyze
 sheets.chart

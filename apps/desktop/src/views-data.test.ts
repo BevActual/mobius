@@ -101,6 +101,16 @@ describe('tiles', () => {
     expect(t.rows.map((r) => [r.text, r.detail])).toEqual([['Casa Amora', '9'], ['LX Hotel', (1200).toLocaleString()]]);
     expect(t.more).toBe(10);
     expect(t.target).toEqual({ kind: 'table', database: 'Trips', table: 'hotels' });
+    // A column picked for it stands beside each row instead, and one added up stands on top.
+    const worked = { ...tile, column: 'Spent', total: 'Spent' };
+    const all = { ok: true as const, columns: ['Name', 'Contact', 'Spent'], rows: [['Veltro', 'dana', 33], ['Ardent', 'sam', 1207.5]], changed: 0, truncated: false, ms: 1 };
+    const w = tileContent(worked, { ...src, tables: { [tileQueryKey(worked)]: { rows: all, count, total: 1240.504 } } }, now);
+    const two = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    expect(w.count).toEqual({ value: 1240.5, label: 'Spent', text: two(1240.5) });
+    expect(w.rows.map((r) => r.detail)).toEqual([two(33), two(1207.5)]);
+    expect(tileQueryKey(worked)).not.toBe(tileQueryKey(tile));
+    const kept = parseView('{"tiles":[{"id":"x","kind":"database","database":"Trips","table":"hotels","column":"Spent","total":"Spent"}]}');
+    expect('view' in kept && kept.view.tiles[0]).toMatchObject({ column: 'Spent', total: 'Spent' });
     // While it is read, nothing; a query that fails says why; a tile with no table asks for one.
     expect(tileContent(tile, src, now).rows).toEqual([]);
     expect(tileContent(tile, { ...src, tables: { [tileQueryKey(tile)]: { rows: { ok: false, message: 'no such table' }, count } } }, now).empty).toContain('no such table');

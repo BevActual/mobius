@@ -25,6 +25,9 @@ export interface Tile {
   database?: string;
   table?: string;
   sql?: string;
+  /** A table's tile: the column beside each row's name, and one of numbers added up on top in place of how many rows. */
+  column?: string;
+  total?: string;
 }
 
 export interface View { version: 1; tiles: Tile[] }
@@ -82,7 +85,7 @@ function readTile(raw: unknown, index: number): Tile | null {
   }
   if (tile.kind === 'notes' && typeof o.notebook === 'string' && o.notebook.trim()) tile.notebook = o.notebook.slice(0, 120);
   if (tile.kind === 'database') {
-    for (const key of ['database', 'table'] as const) { const v = o[key]; if (typeof v === 'string' && v.trim()) tile[key] = v.slice(0, 120); }
+    for (const key of ['database', 'table', 'column', 'total'] as const) { const v = o[key]; if (typeof v === 'string' && v.trim()) tile[key] = v.slice(0, 120); }
     if (typeof o.sql === 'string' && o.sql.trim()) tile.sql = o.sql.slice(0, 2000);
   }
   return tile;
@@ -147,7 +150,7 @@ export function changeTile(view: View, id: string, patch: Partial<Omit<Tile, 'id
     tiles: view.tiles.map((t) => {
       if (t.id !== id) return t;
       const next: Tile = { ...t, ...patch };
-      for (const key of ['title', 'show', 'notebook', 'database', 'table', 'sql'] as const) if (next[key] === undefined || next[key] === '') delete next[key];
+      for (const key of ['title', 'show', 'notebook', 'database', 'table', 'sql', 'column', 'total'] as const) if (next[key] === undefined || next[key] === '') delete next[key];
       return next;
     }),
   };

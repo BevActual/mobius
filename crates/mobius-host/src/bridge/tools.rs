@@ -104,7 +104,7 @@ impl Bridge {
         }
         if crate::database::is_db_tool(tool) {
             let result = self.databases.run(tool, &args);
-            if result.is_ok() && tool == "db.execute" {
+            if result.is_ok() && matches!(tool, "db.execute" | "db.column") {
                 (self.emit)("mobius:databases-changed", json!({ "name": args.get("database"), "by": "assistant" }));
             }
             return result.map(Value::String);
