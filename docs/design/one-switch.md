@@ -37,13 +37,15 @@ The first computer is announced under its public key while the switch is on. The
 - **No relay.** Nothing goes through the internet. Reaching home from elsewhere could be added with the relay phones use;
   Andrew was offered it and chose without.
 - **No recovery key.** The sealed copy is on the person's own computer. If every computer is lost, so is the copy.
-- **No new key when a computer is removed.** It still knows the vault key, but the line no longer answers it, and nothing
-  sealed with that key is kept anywhere else.
+- **No new key when a computer is removed.** It still holds the vault key and the files it already has. What it loses is
+  the way to reach the others: the line no longer answers it, and nothing sealed with that key is kept anywhere else.
 - **No sharing with other people.** They couldn't reach this server. Files leaves out **Share…**, and Settings says to
   turn the switch off before a server or a team is set up.
 
 ## Limits
 
 - The first computer must have Mobius open. Changes made elsewhere wait, and Settings counts them.
+- Turning the switch off at the first computer deletes the sealed copy. Changes still waiting on another computer stay
+  only there, and Settings says so before it is turned off.
 - A network that keeps its devices apart (some guest and office Wi-Fi) hides the computers from each other.
 - To replace the first computer: turn the switch off there, turn it on at another, and join again with new codes.

@@ -193,7 +193,7 @@ export function YourComputers({ highlight }: { highlight: string | null }) {
       <Row {...row('in-step')} title="Keep my computers in step" description={FIRST}>
         {asking ? (
           <div className="inline-form">
-            <span className="srow-text">Every computer keeps its files.</span>
+            <span className="srow-text">Every computer keeps its files. Changes still waiting on another computer stay only there.</span>
             <button type="button" className="btn danger" onClick={() => { setAsking(false); void act(api.turnOff()); }}>Turn off</button>
             <button type="button" className="btn" autoFocus onClick={() => setAsking(false)}>Cancel</button>
           </div>
