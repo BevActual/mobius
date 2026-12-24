@@ -6,6 +6,9 @@ import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './note-sources';
 import { ClaimSources } from './RichText';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
+import { MadeTasksToast } from './MadeTasksToast';
+import { isoDay, planDay } from './tasks-view';
+import { taskId } from './goes-with';
 import { hereOf } from './surface';
 import { ChatPanel } from './ChatPanel';
 import { HomeBar } from './HomeBar';
@@ -133,6 +136,12 @@ export function App() {
     systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk,
     workingTitles, setQuitAsk, spaceSheet, makeSpace, ways,
   } = w;
+  // Set aside time, from a task's menu: a new event with the task in it, on the day it is planned for if that is to come.
+  tasks.setAside.current = (list, task) => {
+    const day = planDay(task);
+    openApp('calendar');
+    setMeetWith((m) => ({ who: '', title: task.text, ...(day && day >= isoDay(new Date()) ? { day } : {}), with: [{ kind: 'task', id: taskId(list, task.text), title: task.text }], n: m.n + 1 }));
+  };
   // The agent's panel: beside the page, or in the sidebar.
   const chatPanel = (pinned: React.ReactNode) => (
           <ChatPanel
@@ -458,6 +467,7 @@ export function App() {
               : [pane];
           })}
           {toast && <div className="toast" role="status">{toast}</div>}
+          <MadeTasksToast />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}

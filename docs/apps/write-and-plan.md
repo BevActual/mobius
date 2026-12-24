@@ -144,6 +144,10 @@ unless it is overdue.
   Ctrl+↑ and Ctrl+↓ move it within its list.
 - **Tasks that wait for others**: in Details, **Waits for** picks the tasks in the same list that must be done first. The
   row says what it waits for, Anytime leaves it out until it can start, and ticking off the last one tells you it can.
+- **Several lines at once**: paste them into the add row and each becomes a task, with its day read and list marks left
+  out. **Undo** takes them all back.
+- **Where a task came from**: one made from a note, an email or a web page shows it in Details; click it to go back there.
+- **Set aside time…** (right-click a task) opens a new event in Calendar for it, ready to add.
 - **Completing a task** fills its check and leaves the row for a moment, so a second click takes it back. Completed
   tasks fold away under the list; **Clear N completed** in the fold's ⋯ menu (or the window's ⋯ menu) removes them. A list with nothing in it shows one plain line under the add row.
 - **Deleting** a task or a list shows **Undo** at the bottom of the page (Ctrl+Z works too).
