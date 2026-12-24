@@ -16,7 +16,7 @@ use serde_json::json;
 use tokio::net::TcpListener;
 
 use crate::Res;
-use crate::wire::{self, ALPN, ENDED, LOOKING, REFUSED};
+use crate::wire::{self, ALPN, ENDED, LEFT, LOOKING, REFUSED};
 
 /// How long looking for a computer with a code may take, and connecting to one already known.
 const LOOK: Duration = Duration::from_secs(8);
@@ -172,7 +172,18 @@ impl Line {
     }
 
     pub fn standing(&self) -> Standing {
-        *self.shared.standing.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shared.standing()
+    }
+
+    /// Leaves for good: if the hub can hear it, this computer goes from its list.
+    pub fn leave(&self) {
+        if let Some(rt) = &self.rt {
+            rt.block_on(async {
+                if let Some(c) = &self.shared.line.lock().await.0 {
+                    c.close(LEFT.into(), b"left");
+                }
+            });
+        }
     }
 
     /// Where the hub was last found, to try first next time.
@@ -191,6 +202,10 @@ impl Drop for Line {
 }
 
 impl Shared {
+    fn standing(&self) -> Standing {
+        *self.standing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn stand(&self, s: Standing) {
         *self.standing.lock().unwrap_or_else(PoisonError::into_inner) = s;
     }
@@ -200,6 +215,10 @@ impl Shared {
         let mut line = self.line.lock().await;
         if let Some(c) = line.0.as_ref().filter(|c| c.close_reason().is_none()) {
             return Some(c.clone());
+        }
+        // It said this computer is out: only joining again, with a new key, changes that.
+        if matches!(self.standing(), Standing::Removed | Standing::Ended) {
+            return None;
         }
         if line.1.is_some_and(|t| t.elapsed() < REST) {
             return None;

@@ -159,12 +159,8 @@ impl Bridge {
     /// key), the recovery key, Pause, Sync now and turning it off; and shared folders (share, invite, join from a
     /// link, who's in it, remove, leave or stop sharing; a shared file's versions and a shared folder's activity).
     pub(super) fn server_sync_call(&self, method: &str, args: &[Value]) -> Value {
-        // What this computer is called in a person's list of signed-in devices.
-        fn device_name() -> String {
-            let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
-            let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
-            if name.is_empty() { "This computer".into() } else { name }
-        }
+        // What this computer is called in a person's lists of computers.
+        let device_name = crate::browser_sync::device_name;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let s = &self.server_sync;
         let result = match method {
@@ -181,6 +177,13 @@ impl Bridge {
                 Some(address) => s.set_up(address, text(1), text(2)),
                 None => Err("Type the server's address.".to_owned()),
             },
+            // One switch (docs/design/one-switch.md).
+            "keepInStep" => s.keep_in_step(&device_name()),
+            "findComputer" => s.find_computer(text(0).unwrap_or("")),
+            "joinComputer" => s.join_computer(text(0).unwrap_or(""), &device_name()),
+            "computerCode" => s.computer_code(),
+            "cancelComputerCode" => s.cancel_computer_code(),
+            "removeComputer" => s.remove_computer(text(0).unwrap_or("")),
             "recoveryKey" => s.recovery_key(),
             "pairCode" => s.pair_code(),
             "pause" => s.pause(args.first().and_then(Value::as_bool).unwrap_or(true)),

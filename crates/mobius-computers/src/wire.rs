@@ -22,6 +22,8 @@ const SERVICE: &str = "mobius";
 /// Close codes: this computer isn't let in (or was taken off the list), and the switch was turned off.
 pub const REFUSED: u32 = 1;
 pub const ENDED: u32 = 2;
+/// The close code a computer sends when it leaves for good, so it goes from the hub's list.
+pub const LEFT: u32 = 3;
 /// The longest name announced, in bytes: what is announced must stay under 245 characters.
 const NAME_BYTES: usize = 60;
 /// The longest thing said while joining.

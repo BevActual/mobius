@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD as B64;
-use iroh::endpoint::Connection;
+use iroh::endpoint::{Connection, ConnectionError};
 use iroh::{Endpoint, EndpointId};
 use iroh_mdns_address_lookup::MdnsAddressLookup;
 use mobius_sync::pair::PairCode;
@@ -19,7 +19,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 
 use crate::known::{CODE_MINUTES, Computer, Known, now_ms};
-use crate::wire::{self, ENDED, NOTHING, QUIET, REFUSED};
+use crate::wire::{self, ENDED, LEFT, NOTHING, QUIET, REFUSED};
 use crate::Res;
 
 /// Calls open at once from computers not let in yet, and how long each has.
@@ -204,4 +204,7 @@ async fn serve(call: Connection, shared: Arc<Shared>, who: String) {
     }
     shared.calls().remove(&n);
     shared.known.seen(&who, false);
+    if matches!(call.close_reason(), Some(ConnectionError::ApplicationClosed(c)) if c.error_code == LEFT.into()) {
+        let _ = shared.known.remove(&who);
+    }
 }

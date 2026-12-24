@@ -82,6 +82,7 @@ fn read_team_link(link: &str) -> Res<(String, String, Option<String>)> {
     Ok((server.to_string(), team.to_string(), code))
 }
 /// How often a round runs while Mobius is open. The end-to-end tests (MOBIUS_TEST) take two seconds.
+mod home;
 mod jobs;
 mod runner_chat;
 
@@ -220,6 +221,16 @@ struct Config {
     /// When sync was turned on (ms): the agent's changes from turns before it are never held.
     since: u64,
     paused: bool,
+    /// Set when the computers are kept in step by one switch, with no server set up by hand: `address` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home: Option<home::Home>,
+}
+
+impl Config {
+    /// No rounds run: paused, or this computer was taken off the other one's list.
+    fn stopped(&self) -> bool {
+        self.paused || self.home.as_ref().is_some_and(|h| h.over.is_some())
+    }
 }
 
 #[derive(Default)]
@@ -257,6 +268,8 @@ struct Inner {
     runner: Option<String>,
     /// When busy times were last written for the team (ms).
     busy_kept: u64,
+    /// Files changed here that wait for the other computer to be back.
+    unsent: usize,
 }
 
 pub struct ServerSync {
@@ -268,6 +281,8 @@ pub struct ServerSync {
     wake: Condvar,
     /// Held while a round runs or the list of shared folders changes, so the two never touch the state at once.
     rounds: Mutex<()>,
+    /// One switch: this computer's end of the line to the others, opened when first needed.
+    link: Mutex<Option<home::Link>>,
     /// This run of Mobius, in the presences it sends, so it knows its own when they come back.
     session: String,
 }
@@ -277,9 +292,10 @@ impl ServerSync {
         let file = data_dir.join("server-sync.json");
         let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Config>(&t).ok());
         let inner = Inner { state: if config.as_ref().is_some_and(|c| c.paused) { "paused".into() } else { "upToDate".into() }, config, ..Inner::default() };
-        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), session: mobius_sync::key::new_doc_id().unwrap_or_default() });
+        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), link: Mutex::new(None), session: mobius_sync::key::new_doc_id().unwrap_or_default() });
         if s.lock().config.is_some() {
             s.start();
+            s.open_home();
         }
         s
     }
@@ -307,6 +323,8 @@ impl ServerSync {
 
     /// The status for Settings: whether sync is on, the server, and how it is going.
     pub fn status(&self) -> Value {
+        // Read before the state is held: the line may be opening.
+        let home = self.home_status();
         let i = self.lock();
         match &i.config {
             None => json!({ "on": false, "folders": &FOLDERS[..] }),
@@ -319,6 +337,7 @@ impl ServerSync {
                 "lastSync": i.last_sync,
                 "retryIn": (i.state == "offline").then(|| i.next.saturating_sub(now_ms()) / 1000),
                 "folders": &FOLDERS[..],
+                "home": home,
             }),
         }
     }
@@ -358,7 +377,7 @@ impl ServerSync {
         let key = key.clone();
         let _ = std::fs::remove_dir_all(&self.state_dir);
         std::fs::create_dir_all(&self.state_dir).map_err(|e| format!("could not make the sync folder: {e}"))?;
-        let config = Config { address: address.clone(), since: now_ms(), paused: false };
+        let config = Config { address: address.clone(), since: now_ms(), paused: false, home: None };
         let first = self.run_round(&key, &config, invite);
         if let Err(e) = first {
             let _ = std::fs::remove_dir_all(&self.state_dir);
@@ -385,6 +404,7 @@ impl ServerSync {
 
     /// The recovery key, to write down or add another computer with.
     pub fn recovery_key(&self) -> Res<Value> {
+        self.not_home("There is no recovery key: your files are on your own computers.")?;
         if self.lock().config.is_none() {
             return Err("Sync is off.".into());
         }
@@ -393,6 +413,7 @@ impl ServerSync {
 
     /// A pairing code for adding another computer: its sealed vault key waits on the server for ten minutes, once.
     pub fn pair_code(&self) -> Res<Value> {
+        self.not_home("Show a code under Your computers instead.")?;
         let Some(config) = self.lock().config.clone() else {
             return Err("Sync is off.".into());
         };
@@ -436,6 +457,7 @@ impl ServerSync {
     /// Turns sync off on this computer: forgets the server, the key and the round's state. The files stay, here and
     /// on the other computers; the vault stays on the server.
     pub fn turn_off(&self) -> Res<Value> {
+        let home = self.not_home("").is_err();
         {
             let mut i = self.lock();
             i.config = None;
@@ -446,7 +468,11 @@ impl ServerSync {
         self.save(None)?;
         self.secrets.delete(SECRET);
         self.secrets.delete(TEAM_SECRET);
+        self.close_home();
+        // A round under way ends first (its line just closed), so it doesn't write its state again after it is gone.
+        let round = home.then(|| self.rounds.lock().unwrap_or_else(PoisonError::into_inner));
         let _ = std::fs::remove_dir_all(&self.state_dir);
+        drop(round);
         self.wake.notify_all();
         self.tell();
         Ok(self.status())
@@ -489,6 +515,7 @@ impl ServerSync {
 
     /// The vault key a new account's bundle carries: this computer's own when sync is on (and on that server), else a new one.
     fn key_for_team(&self, server: &str) -> Res<VaultKey> {
+        self.not_home("This computer is kept in step with your others. Turn that off first to use a team's server.")?;
         match self.lock().config.clone() {
             Some(c) if c.address.trim_end_matches('/') != server.trim_end_matches('/') => Err("Sync is on with another server. Turn it off first to use this team's server.".into()),
             Some(_) => self.key(),
@@ -837,7 +864,7 @@ impl ServerSync {
     fn run_round(&self, key: &VaultKey, config: &Config, invite: Option<&str>) -> Res<mobius_sync::round::Report> {
         let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
         let root = self.host.root()?;
-        let remote = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
+        let remote = HttpRemote::new(&self.base(config)?, &key.vault_id(), &key.token())?;
         let mut device = Device::open(&root, &self.state_dir, key.clone())?;
         // A runner's changes go out at once: they are kept or discarded per job, from the person's other computers.
         let runner = self.lock().runner.is_some();
@@ -965,6 +992,7 @@ impl ServerSync {
 
     /// Shares a workspace folder: makes its space on this person's server and lists it in their vault.
     pub fn share_folder(&self, folder: &str) -> Res<Value> {
+        self.not_home("Sharing with other people needs a Mobius server they can reach too. Your own computers are kept in step without one.")?;
         let folder = folder.trim().trim_matches('/').to_string();
         let name = folder.rsplit('/').next().unwrap_or(&folder).to_string();
         let id = self.own(|config, key, d| {
@@ -1181,6 +1209,7 @@ impl ServerSync {
         let me = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("mobius-server-listen".into()).spawn(move || {
             let mut wait = Duration::from_secs(1);
+            let mut away = false;
             loop {
                 let Some(s) = me.upgrade() else { return };
                 let (config, current) = {
@@ -1188,20 +1217,24 @@ impl ServerSync {
                     (i.config.clone(), i.generation == generation)
                 };
                 let Some(config) = config.filter(|_| current) else { return };
-                if config.paused {
+                if config.stopped() {
                     drop(s);
                     std::thread::sleep(Duration::from_secs(5));
                     continue;
                 }
-                let remote = s.key().and_then(|k| HttpRemote::new(&config.address, &k.vault_id(), &k.token()));
+                let remote = s.key().and_then(|k| HttpRemote::new(&s.base(&config)?, &k.vault_id(), &k.token()));
                 drop(s);
                 let w = me.clone();
                 let heard = remote.and_then(|r| {
-                    r.listen(|_| {
+                    r.listen_all(|heard| {
                         let Some(s) = w.upgrade() else { return false };
                         let mut i = s.lock();
                         if i.config.is_none() || i.generation != generation {
                             return false;
+                        }
+                        // The server is back after a while away: what waited goes now, not at the next timed try.
+                        if heard == Heard::Open && !away {
+                            return true;
                         }
                         i.now = true;
                         drop(i);
@@ -1209,7 +1242,12 @@ impl ServerSync {
                         true
                     })
                 });
-                wait = if heard.is_ok() { Duration::from_secs(1) } else { (wait * 2).min(Duration::from_secs(60)) };
+                away = heard.is_err();
+                if let Some(s) = me.upgrade() {
+                    s.note_home();
+                }
+                let longest = Duration::from_secs(if config.home.is_some() { 20 } else { 60 });
+                wait = if heard.is_ok() { Duration::from_secs(1) } else { (wait * 2).min(longest) };
                 std::thread::sleep(wait);
             }
         });
@@ -1284,6 +1322,7 @@ impl ServerSync {
                                 return false;
                             }
                             match heard {
+                                Heard::Open => {}
                                 Heard::Seq(_) => {
                                     s.lock().now = true;
                                     s.wake.notify_all();
@@ -1334,6 +1373,7 @@ impl ServerSync {
                 let at_once = paths.iter().any(|p| inside(p, &top).is_some_and(|f| (Content::of(&f) != Content::Whole && !p.is_dir()) || !p.exists()));
                 if at_once {
                     s.saved();
+                    s.recount();
                 } else if paths.iter().any(|p| inside(p, &top).is_some()) {
                     s.lock().soon = Some(now_ms() + SETTLE_MS);
                     s.wake.notify_all();
@@ -1368,12 +1408,12 @@ impl ServerSync {
                         continue;
                     }
                     i.soon = None;
-                    if i.config.as_ref().is_some_and(|c| c.paused) {
+                    if i.config.as_ref().is_some_and(Config::stopped) {
                         // Nothing goes until it is resumed, which starts a round itself.
                         i.now = false;
                     }
                     match &i.config {
-                        Some(c) if !c.paused && !i.busy && (i.now || now_ms() >= i.next) => Some(c.clone()),
+                        Some(c) if !c.stopped() && !i.busy && (i.now || now_ms() >= i.next) => Some(c.clone()),
                         Some(_) => None,
                         None => {
                             drop(i);
@@ -1393,9 +1433,12 @@ impl ServerSync {
                 last = std::time::Instant::now();
                 let result = s.key().and_then(|k| s.run_round(&k, &config, None));
                 s.listen_spaces();
+                let unsent = if result.is_err() { s.count_unsent() } else { 0 };
+                s.note_home();
                 {
                     let mut i = s.lock();
                     i.busy = false;
+                    i.unsent = unsent;
                     match &result {
                         Ok(r) => {
                             if r.waiting {
@@ -1631,6 +1674,68 @@ mod tests {
         assert_eq!(b.status()["on"], false);
         assert!(!db.path().join("server-sync").exists());
         assert!(wb.path().join("notes/Shopping.md").exists(), "files stay");
+    }
+
+    /// The switch, with no server, address or invite: a code brings the other computer in, an edit crosses each way,
+    /// what is written while the first computer is away waits, and one taken off the list is out.
+    #[test]
+    fn one_switch_and_a_code_keep_two_computers_in_step() {
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::create_dir_all(wa.path().join("notes")).unwrap();
+        std::fs::create_dir_all(wb.path().join("notes")).unwrap();
+        std::fs::write(wa.path().join("notes/Shopping.md"), "milk\n").unwrap();
+        std::fs::write(wb.path().join("notes/Mine.md"), "only here\n").unwrap();
+        let read = |w: &tempfile::TempDir, p: &str| std::fs::read_to_string(w.path().join(p)).unwrap_or_default();
+        let mem = Arc::new(Mem::default());
+        let open_a = || ServerSync::open(da.path(), mem.clone(), Arc::new(H(wa.path().into())));
+        let a = open_a();
+        assert_eq!(a.keep_in_step("Studio PC").unwrap()["home"]["first"], true);
+        assert!(a.keep_in_step("Studio PC").is_err(), "it is on already");
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(H(wb.path().into())));
+        assert_eq!(b.find_computer(&code).unwrap()["name"], "Studio PC");
+        assert!(b.join_computer("AAAA-BBBB-CCCC-DDDD", "Laptop").unwrap_err().contains("No computer"));
+        assert_eq!(b.status()["on"], false);
+        assert_eq!(b.join_computer(&code, "Laptop").unwrap()["home"]["name"], "Studio PC");
+        wait_for("the note to reach the laptop", || read(&wb, "notes/Shopping.md") == "milk\n");
+        wait_for("the laptop's own note to reach the first", || read(&wa, "notes/Mine.md") == "only here\n");
+        wait_for("the list to show it", || a.status()["home"]["computers"][0]["here"] == true);
+        assert_eq!(a.status()["home"]["computers"][0]["name"], "Laptop");
+        assert!(a.share_folder("docs/Trip").unwrap_err().contains("Mobius server"));
+
+        // The first computer goes: an edit waits, and is counted. It comes back: the edit goes by itself.
+        drop(a);
+        wait_for("the laptop to notice", || b.sync_now().is_ok() && b.status()["state"] == "offline");
+        std::fs::write(wb.path().join("notes/Shopping.md"), "milk\neggs\n").unwrap();
+        wait_for("the edit to be counted", || b.status()["home"]["waiting"] == 1);
+        let a = open_a();
+        wait_for("the edit to go", || read(&wa, "notes/Shopping.md") == "milk\neggs\n");
+
+        let id = a.status()["home"]["computers"][0]["id"].as_str().unwrap().to_string();
+        assert_eq!(a.remove_computer(&id).unwrap()["home"]["computers"], json!([]));
+        wait_for("the laptop to be told", || b.status()["home"]["over"] == "removed");
+        std::fs::write(wa.path().join("notes/After.md"), "not for the laptop").unwrap();
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(read(&wb, "notes/After.md"), "");
+        b.turn_off().unwrap();
+
+        // Back with a new code, and told when the switch is turned off.
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+        b.join_computer(&code, "Laptop").unwrap();
+        wait_for("what it missed to come", || read(&wb, "notes/After.md") == "not for the laptop");
+        a.turn_off().unwrap();
+        assert!(!da.path().join("server-sync-home").exists() && !da.path().join("server-sync").exists(), "the sealed copy goes");
+        assert_eq!(read(&wa, "notes/Shopping.md"), "milk\neggs\n", "the files stay");
+        wait_for("the laptop to be told", || b.status()["home"]["over"] == "ended");
+        // And one that leaves by itself goes from the list.
+        b.turn_off().unwrap();
+        a.keep_in_step("Studio PC").unwrap();
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+        b.join_computer(&code, "Laptop").unwrap();
+        wait_for("the laptop to be here", || a.status()["home"]["computers"][0]["here"] == true);
+        b.turn_off().unwrap();
+        wait_for("it to go from the list", || a.status()["home"]["computers"] == json!([]));
     }
 
     /// Nobody asks for a round here and the timed ones are a minute apart: only the save itself can send it.
