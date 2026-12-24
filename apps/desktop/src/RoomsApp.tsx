@@ -15,10 +15,16 @@ import { HOME_STARTS } from './home-starts';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, ValueRow, type MenuEntry } from './ui';
-import { DOOR, FLOORS, FLOOR_DEFAULT, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Vec2, type Wall } from './rooms-format';
+import { DOOR, FLOORS, FLOOR_DEFAULT, ROOF, ROOF_COLOURS, STAIR, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Roof, type RoofKind, type Stair, type StairShape, type Vec2, type Wall } from './rooms-format';
 import {
-  EPS, FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, totalsOf, toScene, wallOutline, wallsInTheWay, type Room,
+  FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, lengthMark, lengthWords, openingMarks, pathOf, planSvg, spanOf, summaryOf, totalsOf, wallOutline,
 } from './rooms-plan';
+import { EPS, frameOf, inside, nearOnSegment, roomsOf, type Room } from './rooms-walls';
+import { toScene, wallsInTheWay } from './rooms-scene';
+import { besideWalls, layStairs, levelAbove, onStairs, stairMarks, stairsOn } from './rooms-stairs';
+import { eavesOn } from './rooms-roofs';
+import { openingsWorkbook } from './rooms-lists';
+import type { SheetStart } from './starts';
 import { FOV, VIEWS, framing, type Camera } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
 import { geometryOf, writeScene, type SceneDoc, type Vec3 } from './scene-format';
@@ -43,12 +49,13 @@ export function RoomsSidebar(props: { rooms: NotesState; pin: ReactNode; changed
   return <NotesSidebar notes={rooms} words={ROOMS_WORDS} {...rest} />;
 }
 
-type Tool = 'select' | 'wall' | 'door' | 'window' | 'furniture';
+type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture';
 const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactNode }[] = [
-  { id: 'select', label: 'Select', key: 'V', title: 'Choose and move walls, doors, windows and room names (V)', icon: <path d="M5 3l10 6-4.5 1.2L13 16l-2 1-2.4-5.7L5 14z" /> },
+  { id: 'select', label: 'Select', key: 'V', title: 'Choose and move walls, doors, windows, stairs and room names (V)', icon: <path d="M5 3l10 6-4.5 1.2L13 16l-2 1-2.4-5.7L5 14z" /> },
   { id: 'wall', label: 'Wall', key: 'W', title: 'Draw walls: click each corner, Esc or double-click to stop (W)', icon: <><path d="M3 15V5h14" /><path d="M3 15h4M3 11h4M3 7h4M7 5v4M11 5v4M15 5v4" opacity="0.5" /></> },
   { id: 'door', label: 'Door', key: 'D', title: 'Put a door in a wall: click the wall (D)', icon: <><path d="M3 16h14" /><path d="M6 16V6M6 6a10 10 0 0 1 10 10" strokeDasharray="2 1.5" /></> },
   { id: 'window', label: 'Window', key: 'N', title: 'Put a window in a wall: click the wall (N)', icon: <><rect x="3" y="8" width="14" height="4" /><path d="M3 10h14" /></> },
+  { id: 'stairs', label: 'Stairs', key: 'S', title: 'Put stairs to the level above: click where they go (S)', icon: <path d="M3 16h3.500v-3H10v-3h3.500V7H17V4" /> },
 ];
 const ROOMS_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'make', label: 'Make', key: 'K' }] as const;
 function RoomsTabs() { useToolbarTabs(ROOMS_TABS); return null; }
@@ -60,13 +67,14 @@ const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20"
 
 /** The plan on screen: `k` pixels a metre, the page's origin at (x, y) pixels. */
 interface PlanView { x: number; y: number; k: number }
-type Chosen = { kind: 'wall' | 'opening' | 'piece'; id: string } | { kind: 'room'; at: Vec2 } | null;
+type Chosen = { kind: 'wall' | 'opening' | 'piece' | 'stairs'; id: string } | { kind: 'room'; at: Vec2 } | null;
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; view: PlanView; moved: boolean }
   | { kind: 'wall'; id: string; start: Vec2; moved: boolean }
   | { kind: 'end'; id: string; end: 'a' | 'b'; moved: boolean }
   | { kind: 'opening'; id: string; moved: boolean }
   | { kind: 'label'; id: string; start: Vec2; at0: Vec2; moved: boolean }
+  | { kind: 'stairs'; id: string; start: Vec2; at0: Vec2; moved: boolean }
   | { kind: 'piece'; id: string; start: Vec2; at0: Vec2; turn0: number; moved: boolean };
 
 const GRID = 0.05;
@@ -105,17 +113,17 @@ export function roomsPrompt(words: string, home: Home, level: Level | undefined)
     `Change this home: "${words.trim()}".`,
     `It has ${summaryOf(home)}${rooms.length ? `: ${rooms.join(', ')}` : ''}.`,
     level ? `The level shown is ${level.name} (id ${level.id}).` : '',
-    'Read skills.read app:rooms for the file format, then change the walls, openings and room names in the file. Meters, x east, y north; walls meet where their ends touch. Keep the ids of things you leave alone.',
+    'Read skills.read app:rooms for the file format, then change the walls, openings, room names, stairs and roof in the file. Meters, x east, y north; walls meet where their ends touch. Keep the ids of things you leave alone.',
   ].filter(Boolean).join(' ');
 }
 export const ROOMS_IDEAS = [
   'A two-bedroom apartment of about 70 m² with an open kitchen and living room',
   'Split the living room with a wall and a door to make a study',
   'Add a window to every outside wall that has none',
-  'A first floor above the ground floor with three bedrooms and a bathroom',
+  'A first floor above the ground floor with three bedrooms and a bathroom, stairs up to it and a gable roof',
 ];
 
-export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesState; onAsk?: (prompt: string) => void; onOpenScene?: (path: string, title: string) => void }) {
+export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms: NotesState; onAsk?: (prompt: string) => void; onOpenScene?: (path: string, title: string) => void; /** Makes a workbook in Sheets and opens it. */ onSheet?: (start: SheetStart) => void }) {
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => (notes.page ? parseHome(notes.text) : null), [notes.page, notes.text]);
   const home = parsed && 'home' in parsed ? parsed.home : null;
@@ -125,6 +133,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const [tool, setTool] = useState<Tool>('select');
   /** The furniture the Furniture tool puts down. */
   const [placing, setPlacing] = useState<FurnitureKind>('sofa');
+  /** How the Stairs tool turns them. */
+  const [stairTurn, setStairTurn] = useState(0);
   const [show, setShow] = useState<'plan' | '3d'>('plan');
   const [chosen, setChosen] = useState<Chosen>(null);
   const [view, setView] = useState<PlanView | null>(null);
@@ -179,6 +189,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const shown = draft ?? home;
   const lv = level?.id ?? 'l1';
   const roomList = useMemo(() => (shown ? roomsOf(shown, lv) : []), [shown, lv]);
+  const stairsHere = useMemo(() => (shown ? stairsOn(shown, lv) : []), [shown, lv]);
+  const eaves = useMemo(() => (shown ? eavesOn(shown, lv) : []), [shown, lv]);
   const below = useMemo(() => {
     if (!shown || !level) return null;
     const under = [...shown.levels].filter((l) => l.z < level.z).sort((a, b) => b.z - a.z)[0];
@@ -275,6 +287,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     const wall = free || kind === 'rug' ? null : againstWall({ at: p, d: t.d }, wallsHere);
     return wall ? { ...piece, at: [r3(wall.at[0]), r3(wall.at[1])], turn: wall.turn } : piece;
   };
+  /** Stairs put down at `p`: on the grid, a side against a wall near it (Alt: just where it is). */
+  const stairsAt = (p: Vec2, free: boolean): Stair => {
+    const s: Stair = { id: 'new', level: lv, shape: 'straight', at: free ? p : [snapGrid(p[0]), snapGrid(p[1])], turn: stairTurn, ...STAIR };
+    return free || !shown ? s : { ...s, at: besideWalls(s, levelAbove(shown, lv).height, wallsHere) };
+  };
   const piecesHere = shown?.furniture.filter((f) => f.level === lv) ?? [];
   const hitAt = (p: Vec2): Chosen => {
     const tol = 5 / v.k;
@@ -282,6 +299,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     // Furniture first, the one drawn last (on top) before the rest; rugs last of all.
     const piece = [...piecesHere].reverse().sort((a, b) => Number(a.kind === 'rug') - Number(b.kind === 'rug')).find((x) => onPiece(x, p));
     if (piece) return { kind: 'piece', id: piece.id };
+    const stairs = stairsHere.find((s) => s.up && onStairs(s.lies, p));
+    if (stairs) return { kind: 'stairs', id: stairs.stair.id };
     for (const o of shown.openings) {
       const w = wallsHere.find((x) => x.id === o.wall);
       if (!w) continue;
@@ -298,6 +317,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const chosenWall = chosen?.kind === 'wall' ? shown?.walls.find((w) => w.id === chosen.id) ?? null : null;
   const chosenOpening = chosen?.kind === 'opening' ? shown?.openings.find((o) => o.id === chosen.id) ?? null : null;
   const chosenPiece = chosen?.kind === 'piece' ? shown?.furniture.find((f) => f.id === chosen.id) ?? null : null;
+
+  const chosenStairs = chosen?.kind === 'stairs' ? shown?.stairs.find((s) => s.id === chosen.id) ?? null : null;
 
   /** The wall being drawn ends at `p`: it is added, and the next one starts there (unless the run closed). */
   const placeWall = (p: Vec2) => {
@@ -336,6 +357,13 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       setChosen({ kind: 'opening', id });
       return;
     }
+    if (tool === 'stairs') {
+      const id = freshId(shown, 's'), s = stairsAt(p, e.altKey);
+      change((h) => { h.stairs.push({ ...s, at: [r3(s.at[0]), r3(s.at[1])], id }); });
+      setChosen({ kind: 'stairs', id });
+      setTool('select'); setHover(null);
+      return;
+    }
     if (tool === 'furniture') {
       const piece = pieceAt(placing, p, e.altKey);
       const id = freshId(shown, 'f');
@@ -364,6 +392,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     const hit = hitAt(p);
     setChosen(hit);
     if (hit?.kind === 'wall') setGesture({ kind: 'wall', id: hit.id, start: p, moved: false });
+    else if (hit?.kind === 'stairs') setGesture({ kind: 'stairs', id: hit.id, start: p, at0: shown.stairs.find((s) => s.id === hit.id)!.at, moved: false });
     else if (hit?.kind === 'opening') setGesture({ kind: 'opening', id: hit.id, moved: false });
     else if (!hit) setGesture({ kind: 'pan', sx: e.clientX, sy: e.clientY, view: v, moved: false });
   };
@@ -373,7 +402,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     if (!gesture) {
       if (tool === 'wall') setHover(snap(p, chain?.from ?? null, e.altKey));
       else if (tool === 'door' || tool === 'window') setHover({ p, snapped: 'free' });
-      else if (tool === 'furniture') setHover({ p, snapped: e.altKey ? 'free' : 'grid' });
+      else if (tool === 'furniture' || tool === 'stairs') setHover({ p, snapped: e.altKey ? 'free' : 'grid' });
       else if (hover) setHover(null);
       return;
     }
@@ -412,6 +441,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     } else if (g.kind === 'label') {
       const l = next.rooms.find((x) => x.id === g.id)!;
       l.at = [g.at0[0] + p[0] - g.start[0], g.at0[1] + p[1] - g.start[1]];
+    } else if (g.kind === 'stairs') {
+      const s = next.stairs.find((x) => x.id === g.id)!, to: Vec2 = [g.at0[0] + p[0] - g.start[0], g.at0[1] + p[1] - g.start[1]];
+      s.at = e.altKey ? to : [snapGrid(to[0]), snapGrid(to[1])];
+      if (!e.altKey) s.at = besideWalls(s, levelAbove(next, s.level).height, wallsHere);
+      s.at = [r3(s.at[0]), r3(s.at[1])];
     } else if (g.kind === 'piece') {
       const f = next.furniture.find((x) => x.id === g.id)!;
       const to: Vec2 = [g.at0[0] + p[0] - g.start[0], g.at0[1] + p[1] - g.start[1]];
@@ -454,11 +488,13 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const remove = () => {
     if (chosen?.kind === 'wall') change((h) => { h.walls = h.walls.filter((w) => w.id !== chosen.id); h.openings = h.openings.filter((o) => o.wall !== chosen.id); });
     else if (chosen?.kind === 'opening') change((h) => { h.openings = h.openings.filter((o) => o.id !== chosen.id); });
+    else if (chosen?.kind === 'stairs') change((h) => { h.stairs = h.stairs.filter((s) => s.id !== chosen.id); });
     else if (chosen?.kind === 'piece') change((h) => { h.furniture = h.furniture.filter((f) => f.id !== chosen.id); });
     else if (chosenRoom?.label) { const id = chosenRoom.label.id; change((h) => { h.rooms = h.rooms.filter((r) => r.id !== id); }); }
     setChosen(null);
   };
   const editWall = (id: string, fn: (w: Wall, h: Home) => void, live?: boolean) => change((h) => { const w = h.walls.find((x) => x.id === id); if (w) { fn(w, h); keepOpenings(h, id); } }, live);
+  const editStairs = (id: string, fn: (s: Stair) => void, live?: boolean) => change((h) => { const s = h.stairs.find((x) => x.id === id); if (s) fn(s); }, live);
   const editPiece = (id: string, fn: (f: Piece) => void, live?: boolean) => change((h) => { const f = h.furniture.find((x) => x.id === id); if (f) fn(f); }, live);
   const editOpening = (id: string, fn: (o: Opening) => void, live?: boolean) => change((h) => { const o = h.openings.find((x) => x.id === id); if (o) fn(o); keepOpenings(h, o?.wall ?? ''); }, live);
   /** The chosen room's name and floor, making its label if it has none. */
@@ -557,7 +593,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     onOpenScene?.(made.path, made.path.split('/').pop()?.replace(/\.json$/i, '') ?? title);
   };
 
-  // Keys: V W D N pick the tool, Esc stops a run of walls (then lets go of what is chosen), Delete removes,
+  // Keys: V W D N S pick the tool, Esc stops a run of walls (then lets go of what is chosen), Delete removes,
   // F fits the plan, typed numbers then Enter set the next wall's length, Ctrl+Z and Ctrl+Y undo and redo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -583,6 +619,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       if (e.key === 'Escape') { e.preventDefault(); if (chain) { setChain(null); setTyped(''); } else if (tool !== 'select') setTool('select'); else setChosen(null); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { if (chosen) { e.preventDefault(); remove(); } return; }
       if (k === 'r' && chosenPiece) { e.preventDefault(); editPiece(chosenPiece.id, (f) => { f.turn = turned(f.turn, e.shiftKey ? -15 : 90); }); return; }
+      if (k === 'r' && (chosenStairs || (tool === 'stairs' && show === 'plan'))) {
+        e.preventDefault();
+        if (tool === 'stairs') setStairTurn((t) => turned(t, 90)); else if (chosenStairs) editStairs(chosenStairs.id, (s) => { s.turn = turned(s.turn, e.shiftKey ? -15 : 90); });
+        return;
+      }
       if (k === 'u' && show === 'plan') { e.preventDefault(); setTool('furniture'); setChain(null); setTyped(''); return; }
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t && show === 'plan') { e.preventDefault(); setTool(t.id); setChain(null); setTyped(''); setHover(null); return; }
@@ -602,11 +643,13 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   }
   if (!home || !shown || !level) return <section className="rooms-view" aria-label="Rooms"><p className="rooms-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This home could not be read.'}</p></section>;
 
+  const doorsList = () => onSheet?.(openingsWorkbook(title, home));
   const saves: MenuEntry[] = [
     { label: 'Save the plan (SVG)', run: savePlan },
     { label: 'Save a picture', run: savePicture },
     { label: 'Export for other 3D apps (glTF)', run: saveGltf },
     { label: 'Open in 3D', disabled: !window.mobius.scene, run: () => void openInScene() },
+    ...(onSheet ? [{ label: 'Doors and windows in Sheets', disabled: !home.openings.length, run: doorsList }] : []),
   ];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
@@ -620,6 +663,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     if (show !== 'plan' || gesture || !hover) return null;
     if (tool === 'wall' && chain) return { kind: 'wall' as const, a: chain.from, b: hover.p };
     if (tool === 'door' || tool === 'window') { const w = wallNear(hover.p); const o = w && openingAt(w, hover.p, tool); return o && w ? { kind: 'opening' as const, w, o } : null; }
+    if (tool === 'stairs') return { kind: 'stairs' as const, marks: stairMarks(layStairs(stairsAt(hover.p, hover.snapped === 'free'), levelAbove(shown, lv).height)) };
     if (tool === 'furniture') return { kind: 'piece' as const, piece: pieceAt(placing, hover.p, hover.snapped === 'free') };
     return null;
   })();
@@ -628,6 +672,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const pickTool = (id: Tool) => { setTool(id); setChain(null); setTyped(''); setHover(null); };
   const chooseShow = (s: 'plan' | '3d') => { setShow(s); setChain(null); setHover(null); };
   const furniture: MenuEntry[] = FURNITURE_GROUPS.flatMap((g, gi) => FURNITURE_KINDS.filter((kd) => FURNITURE[kd].group === g).map((kd, i) => ({ label: FURNITURE[kd].name, detail: i === 0 ? g : undefined, separated: i === 0 && gi > 0, run: () => { setPlacing(kd); pickTool('furniture'); } })));
+  /** Which level the plan is of, or in 3D, the highest one seen inside. */
+  const levelTool = () => ({ label: 'Level', name: `Level: ${level.name}`, title: show === 'plan' ? `The level on the plan: ${level.name}` : `The highest level seen: ${level.name}`, icon: <Icon>{LEVELS}</Icon>, menu: levelRows });
   const levelRows: MenuEntry[] = [...levels.map((l) => ({ label: l.name, checked: l.id === level.id, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }];
   return (
     <section ref={root} className="rooms-view" aria-label={`Home: ${notes.page.title}`} tabIndex={-1}>
@@ -639,11 +685,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
               ...TOOLS.map((t) => ({ label: t.label, title: t.title, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => pickTool(t.id) })),
               { label: 'Furniture', title: 'Put furniture in a room: choose a piece, then click where it goes (U)', icon: <Icon>{SOFA}</Icon>, pressed: tool === 'furniture', menu: furniture },
             ],
-            [{ label: 'Level', name: `Level: ${level.name}`, title: `The level on the plan: ${level.name}`, icon: <Icon>{LEVELS}</Icon>, menu: levelRows }],
+            [levelTool()],
           ] : [[
             { label: 'Rendered', title: 'Rendered: light followed ray by ray, with soft shadows and reflections', icon: <Icon>{RENDERED}</Icon>, pressed: look3d.rendered, run: () => setLook3d({ rendered: !look3d.rendered }) },
             { label: 'See inside', title: 'See inside: walls in the way are cut down', icon: <Icon>{INSIDE}</Icon>, pressed: look3d.inside, run: () => setLook3d({ inside: !look3d.inside }) },
-          ]]} />
+          ], ...(look3d.inside && levels.length > 1 ? [[levelTool()]] : [])]} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: save the plan, a picture or the home in 3D', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
       </>}
       {!one && <>
@@ -688,6 +734,14 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
                 {roomList.map((r, i) => (
                   <path key={`floor-${i}`} d={pathOf(r.floor)} className="rooms-floor" fill={r.label?.floor ?? FLOOR_DEFAULT} data-chosen={chosenRoom === r || undefined} />
                 ))}
+                {stairsHere.map(({ stair, lies, up, marks }) => (
+                  <g key={`stairs-${stair.id}`} className="rooms-stairs" data-up={up || undefined} data-chosen={(up && chosenStairs?.id === stair.id) || undefined}>
+                    <title>{up ? 'Stairs up' : 'Stairs from below'}</title>
+                    {(up ? [lies.outline] : lies.holes).map((o, i) => <path key={i} d={pathOf(o)} className="rooms-stairs-floor" />)}
+                    {marks.lines.map((l, i) => <path key={`l${i}`} d={pathOf(l, false)} className="rooms-stairs-line" vectorEffect="non-scaling-stroke" />)}
+                    <path d={pathOf(marks.arrow, false)} className="rooms-stairs-way" vectorEffect="non-scaling-stroke" />
+                  </g>
+                ))}
                 {wallsHere.map((w) => <path key={w.id} d={pathOf(wallOutline(shown, w))} fill={ink} className="rooms-wall" data-chosen={chosenWall?.id === w.id || undefined} />)}
                 {shown.openings.map((o) => {
                   const w = wallsHere.find((x) => x.id === o.wall);
@@ -707,6 +761,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
                     {planParts(f).map((part, i) => <path key={i} d={pathOf(part.outline)} fill={part.tone === 'glass' ? 'none' : toneColour(f, part.tone)} className="rooms-piece-part" vectorEffect="non-scaling-stroke" />)}
                   </g>
                 ))}
+                {eaves.map((e, i) => <path key={`eaves-${i}`} d={pathOf(e)} className="rooms-eaves" vectorEffect="non-scaling-stroke" />)}
+                {ghost?.kind === 'stairs' && <g className="rooms-stairs" data-chosen>{[...ghost.marks.lines, ghost.marks.arrow].map((l, i) => <path key={i} d={pathOf(l, false)} className="rooms-stairs-line" vectorEffect="non-scaling-stroke" />)}</g>}
                 {ghost?.kind === 'piece' && <g className="rooms-ghost-piece">{planParts(ghost.piece).map((part, i) => <path key={i} d={pathOf(part.outline)} className="rooms-ghost" vectorEffect="non-scaling-stroke" />)}</g>}
                 {ghost?.kind === 'wall' && <path d={pathOf(wallOutline({ ...shown, walls: [] }, { id: 'ghost', level: lv, a: ghost.a, b: ghost.b, thickness: lastThickness.current }))} className="rooms-ghost" />}
                 {ghost?.kind === 'opening' && <path d={pathOf(openingMarks(ghost.w, ghost.o).gap)} className="rooms-ghost" />}
@@ -738,11 +794,12 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
               {home.levels.length > 1 && <span>{level.name}</span>}
               {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
               {(tool === 'door' || tool === 'window') && <span className="rooms-tip" role="status">Click a wall to put a {tool} in it</span>}
+              {tool === 'stairs' && <span className="rooms-tip" role="status">Click where the stairs go; R turns them (Alt: just where you click)</span>}
               {tool === 'furniture' && <span className="rooms-tip" role="status">Click where the {FURNITURE[placing].name.toLowerCase()} goes: near a wall it stands back against it (Alt: just where you click)</span>}
             </div>
           </div>
         ) : (
-          <Rooms3D home={home} doc={sceneDoc} geometry={geometry} look={look3d} onLook={setLook3d} seen={seen} paused={taking} onFail={(why) => { setLook3d({ rendered: false }); setNote(why); }} />
+          <Rooms3D home={home} upTo={look3d.inside ? level.id : undefined} doc={sceneDoc} geometry={geometry} look={look3d} onLook={setLook3d} seen={seen} paused={taking} onFail={(why) => { setLook3d({ rendered: false }); setNote(why); }} />
         )}
       </div>
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
@@ -750,9 +807,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
         {chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
           : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn, live) => editWall(chosenWall.id, fn, live)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
           : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn, live) => editOpening(chosenOpening.id, fn, live)} onDelete={remove} />
+          : chosenStairs ? <StairsInspector s={chosenStairs} home={shown} onEdit={(fn, live) => editStairs(chosenStairs.id, fn, live)} onAddLevel={addLevel} onDelete={remove} />
           : chosenRoom ? <RoomInspector room={chosenRoom} onEdit={editRoom} onDelete={chosenRoom.label ? remove : undefined} />
           : <HomeInspector home={shown} level={level} rooms={roomList} onRoom={(at) => setChosen({ kind: 'room', at })} onLevel={(fn, live) => change((h) => { const l = h.levels.find((x) => x.id === level.id); if (l) fn(l); }, live)} onAddLevel={addLevel}
-              onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); h.furniture = h.furniture.filter((f) => f.level !== level.id); }); setLevelId(null); } : undefined}
+              onRoof={(fn, live) => { change((h) => { h.roof = fn(h.roof); if (!h.roof) delete h.roof; }, live); if (show === '3d' && look3d.inside && !live) setLook3d({ inside: false }); }}
+              onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); h.furniture = h.furniture.filter((f) => f.level !== level.id); h.stairs = h.stairs.filter((s) => s.level !== level.id); }); setLevelId(null); } : undefined}
               />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(roomsPrompt(words, home, level)); }} />}
@@ -802,8 +861,8 @@ function useGliding(to: number): number {
 }
 
 /** The home in 3D: drag to turn round it, Shift or right-drag to move, wheel to come closer; the hour sets its light. */
-function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFail }: {
-  home: Home; doc: SceneDoc | null; geometry: ReturnType<typeof geometryCache>; look: Look3D; onLook: (to: Partial<Look3D>) => void;
+function Rooms3D({ home, upTo, doc: plain, geometry, look, onLook, seen, paused, onFail }: {
+  home: Home; /** The highest level seen. */ upTo?: string; doc: SceneDoc | null; geometry: ReturnType<typeof geometryCache>; look: Look3D; onLook: (to: Partial<Look3D>) => void;
   seen: { current: Seen | null }; paused: boolean; onFail: (why: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -820,7 +879,7 @@ function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFai
   const [cam, setCam] = useState<Camera>(() => framing(box.min, box.max, LOOK, 1.5, 4));
   // Which walls are in the way goes by the side it is seen from, in steps, so the home is not built again at every turn.
   const side = Math.round((cam.yaw * 180) / Math.PI / 15) * 15;
-  const cut = useMemo(() => (look.inside ? wallsInTheWay(home, side) : null), [home, side, look.inside]);
+  const cut = useMemo(() => (look.inside ? wallsInTheWay(home, side, upTo) : null), [home, side, look.inside, upTo]);
   const cutKey = cut ? JSON.stringify([...cut]) : '';
   const [ground, setGround] = useState('#e9e4da');
   useEffect(() => {
@@ -835,7 +894,7 @@ function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFai
     return () => { watch.disconnect(); dark.removeEventListener('change', read); };
   }, []);
   // The home is built once for all hours: only its light changes with them.
-  const built = useMemo(() => toScene(home, { cut: cut ?? undefined, ground }), [home, cutKey, ground]); // eslint-disable-line react-hooks/exhaustive-deps
+  const built = useMemo(() => toScene(home, { cut: cut ?? undefined, ground, upTo }), [home, cutKey, ground, upTo]); // eslint-disable-line react-hooks/exhaustive-deps
   const hour = useGliding(look.hour);
   const doc = useMemo(() => atHour(built, hour), [built, hour]);
   seen.current = { doc, cam, rendered: look.rendered };
@@ -992,8 +1051,54 @@ function RoomInspector({ room, onEdit, onDelete }: { room: Room; onEdit: (fn: (l
   );
 }
 
-function HomeInspector({ home, level, rooms, onRoom, onLevel, onAddLevel, onDeleteLevel }: {
-  home: Home; level: Level; rooms: readonly Room[]; onRoom: (at: Vec2) => void; onLevel: (fn: (l: Level) => void, live?: boolean) => void; onAddLevel: () => void; onDeleteLevel?: () => void;
+const ROOFS: { value: RoofKind; label: string }[] = [{ value: 'gable', label: 'Gable' }, { value: 'hip', label: 'Hip' }, { value: 'shed', label: 'Shed' }, { value: 'flat', label: 'Flat' }];
+function RoofRows({ roof, onRoof }: { roof: Roof | undefined; onRoof: (fn: (r: Roof | undefined) => Roof | undefined, live?: boolean) => void }) {
+  const edit = (to: Partial<Roof>, live?: boolean) => onRoof((r) => ({ ...(r ?? ROOF), ...to }), live);
+  return (
+    <div className="rooms-group rooms-roof" role="group" aria-label="Roof">
+      <strong>Roof</strong>
+      {!roof ? <div className="rooms-row"><Button onClick={() => edit({})}>Add a roof</Button></div> : <>
+        <Segmented label="Kind of roof" value={roof.kind} choices={ROOFS} onChange={(kind) => edit({ kind })} />
+        {roof.kind !== 'flat' && <ValueRow label="Pitch" value={Math.round(roof.pitch)} unit="°" step={1} min={5} max={60} onChange={(pitch, live) => edit({ pitch }, live)} />}
+        <Num label="Overhang" value={roof.overhang} step={0.05} min={0} max={1.5} onChange={(overhang, live) => edit({ overhang }, live)} />
+        <div className="rooms-swatches">
+          {ROOF_COLOURS.map((c) => <button key={c.name} type="button" className="rooms-swatch" style={{ background: c.colour }} aria-label={c.name} title={c.name} aria-pressed={roof.colour === c.colour} onClick={() => edit({ colour: c.colour })} />)}
+          <input type="color" aria-label="Roof color" value={roof.colour} onChange={(e) => edit({ colour: e.target.value })} />
+        </div>
+        <div className="rooms-row">
+          {roof.kind === 'shed' && <Button title="Changes the side it falls to" onClick={() => onRoof((r) => { const { turn, ...rest } = r ?? ROOF, next = (((turn ?? 0) + 1) % 4) as 0 | 1 | 2 | 3; return next ? { ...rest, turn: next } : rest; })}>Turn the slope</Button>}
+          <Button danger onClick={() => onRoof(() => undefined)}>Remove the roof</Button>
+        </div>
+      </>}
+    </div>
+  );
+}
+
+const SHAPES: { value: StairShape; label: string }[] = [{ value: 'straight', label: 'Straight' }, { value: 'l', label: 'L' }, { value: 'u', label: 'U' }, { value: 'spiral', label: 'Spiral' }];
+function StairsInspector({ s, home, onEdit, onAddLevel, onDelete }: { s: Stair; home: Home; onEdit: (fn: (s: Stair) => void, live?: boolean) => void; onAddLevel: () => void; onDelete: () => void }) {
+  const { above, height } = levelAbove(home, s.level), lies = layStairs(s, height);
+  return (
+    <div className="rooms-inspector" aria-label="These stairs">
+      <strong>Stairs</strong>
+      <Segmented label="Shape" value={s.shape} choices={SHAPES} onChange={(shape) => onEdit((x) => { x.shape = shape; if (shape === 'straight') delete x.mirror; })} />
+      <Num label="Width" value={s.width} min={0.4} max={5} onChange={(v, live) => onEdit((x) => { x.width = v; }, live)} />
+      <Num label="Step depth" value={s.step} step={0.01} min={0.1} max={1} onChange={(v, live) => onEdit((x) => { x.step = v; }, live)} />
+      <Num label="Turn" value={s.turn} step={15} min={-360} max={720} unit="°" onChange={(v, live) => onEdit((x) => { x.turn = turned(v, 0); }, live)} />
+      <div className="rooms-row">
+        <Button title="Turn a quarter (R)" onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button>
+        {s.shape !== 'straight' && <Button title="Changes which way they turn going up" onClick={() => onEdit((x) => { if (x.mirror) delete x.mirror; else x.mirror = true; })}>Mirror</Button>}
+      </div>
+      <dl className="rooms-facts">
+        <div><dt>Up to</dt><dd>{above?.name ?? 'No level above yet'}</dd></div>
+        <div><dt>Steps</dt><dd>{lies.steps}, each {roomsUnits() === 'imperial' ? `${Math.round((lies.rise / FOOT) * 120) / 10}″` : `${Math.round(lies.rise * 1000) / 10} cm`} high</dd></div>
+      </dl>
+      <div className="rooms-row">{!above && <Button onClick={onAddLevel}>Add a level</Button>}<Button danger onClick={onDelete}>Delete stairs</Button></div>
+    </div>
+  );
+}
+
+function HomeInspector({ home, level, rooms, onRoom, onLevel, onRoof, onAddLevel, onDeleteLevel }: {
+  home: Home; level: Level; rooms: readonly Room[]; onRoom: (at: Vec2) => void; onLevel: (fn: (l: Level) => void, live?: boolean) => void; onRoof: (fn: (r: Roof | undefined) => Roof | undefined, live?: boolean) => void; onAddLevel: () => void; onDeleteLevel?: () => void;
 }) {
   const [name, setName] = useState(level.name);
   useEffect(() => { setName(level.name); }, [level.id, level.name]);
@@ -1018,6 +1123,7 @@ function HomeInspector({ home, level, rooms, onRoom, onLevel, onAddLevel, onDele
         <Num label="Wall height" value={level.height} min={0.5} max={50} onChange={(v, live) => onLevel((l) => { l.height = v; }, live)} />
       </div>
       <div className="rooms-row"><Button onClick={onAddLevel}>Add a level</Button>{onDeleteLevel && <Button danger onClick={onDeleteLevel}>Delete this level</Button>}</div>
+      {home.walls.length > 0 && <RoofRows roof={home.roof} onRoof={onRoof} />}
     </div>
   );
 }
