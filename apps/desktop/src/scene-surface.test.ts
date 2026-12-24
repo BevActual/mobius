@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MATERIAL, apply, matrixOf, parseScene, starterScene, writeScene, type SceneObject, type Vec3 } from './scene-format';
-import { SURFACE, SURFACES, SURFACE_GLSL, readSurface, surfaceNumber, surfacePlace, withSurface } from './scene-surface';
+import { SURFACE, SURFACES, readSurface, surfaceGlsl, surfaceNumber, surfacePlace, withSurface } from './scene-surface';
 import { MAT, traceMaterials } from './scene-trace';
 
 const box = (material: SceneObject['material']): SceneObject => ({ id: 'b', name: 'Box', kind: 'cube', at: [3, -2, 1], turn: [20, 35, -70], scale: [1, 2, 0.5], ...(material ? { material } : {}) });
@@ -38,5 +38,6 @@ describe('surfaces', () => {
     expect(materials[MAT * 4 + 15]).toBe(surfaceNumber(doc.objects[1]!.material!));
     expect(materials[MAT * 4 + 10]).toBeCloseTo(0.3);
   });
-  it('are each drawn', () => { SURFACES.forEach((_, i) => expect(SURFACE_GLSL).toContain(`kind == ${i + 1})`)); });
+  it('are each drawn', () => { SURFACES.forEach((_, i) => expect(surfaceGlsl([i + 1])).toMatch(new RegExp(`#define S_${i + 1}\\n[^]*#ifdef S_${i + 1}\\n  if \\(kind == ${i + 1}\\)`))); });
+  it('leave a shader without them alone', () => expect(surfaceGlsl([0])).not.toContain('#define'));
 });

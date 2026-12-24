@@ -1929,8 +1929,8 @@ function ObjectInspector({ o, count, size, sidesOf, isCamera, animate, edit, edi
             if (!x.material) return;
             x.material = withSurface(x.material, kind, sidesOf(x));
           })} />
-          {mat.surface && <SurfaceLines surface={mat.surface} onSurface={(to, drag) => edit((x) => { if (x.material?.surface) x.material.surface = { ...x.material.surface, ...to }; }, drag)} />}
           <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>
+          {mat.surface && <SurfaceLines surface={mat.surface} onSurface={(to, drag) => edit((x) => { if (x.material?.surface) x.material.surface = { ...x.material.surface, ...to }; }, drag)} />}
           <div className="scene-line"><span>Picture</span>
             {mat.texture ? <span className="scene-picture">
               <span className="scene-picture-name" title={nameOfRef(mat.texture)}>{nameOfRef(mat.texture)}</span>

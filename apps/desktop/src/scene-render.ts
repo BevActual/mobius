@@ -74,8 +74,8 @@ export class PictureMaker {
   constructor(private size: [number, number], private samples: number, private geometry: (o: SceneObject) => Geometry | null, private pictures: Pictures) {}
   async take(doc: SceneDoc, camera: SceneObject | null, view: { cam: Camera; fov: number }, signal: AbortSignal, progress: (u: number) => void = () => undefined, lens: SceneObject['camera'] | null = null): Promise<HTMLCanvasElement> {
     const [w, h] = this.size, r = this.render, n = this.samples;
-    while (!r.ready) { if (signal.aborted) throw stopped(); await breath(); }
     r.put(doc, this.geometry, this.pictures);
+    while (!r.ready) { if (signal.aborted) throw stopped(); await breath(); }
     r.from(camera ? throughCamera(camera) : view.cam, camera ? cameraFrame(camera.camera?.lens ?? 50, w, h).fov : view.fov, w, h, camera?.camera ?? lens);
     r.tracer.restart();
     for (;;) {

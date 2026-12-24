@@ -1,6 +1,7 @@
 /**
  * 3D's Bevel (Blender's Ctrl+B, and its Bevel modifier): chosen edges cut off by a strip of `segments` faces, flat
- * with one and rounder with more. Where beveled edges meet, the corner gets a small face of its own; where a beveled
+ * with one and rounder with more. Where beveled edges meet, the corner gets a small face of its own,
+ * or, between three rounded ones, a piece of a ball; where a beveled
  * edge ends, its strip slides its ends along the edges beside it.
  *
  * The bevel is worked out once at no width: every new corner starts where the old one was and goes a fixed way for each

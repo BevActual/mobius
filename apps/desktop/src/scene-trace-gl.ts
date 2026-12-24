@@ -7,7 +7,7 @@
  * tiles wait until the card is done with the last ones and are sized to take a few milliseconds.
  */
 import type { Vec3 } from './scene-format';
-import { SURFACE_GLSL } from './scene-surface';
+import { surfaceGlsl } from './scene-surface';
 import { DEPTH, MAT, ROW, SKY, type Traced } from './scene-trace';
 
 /** Where the picture is taken from: the eye, the view's axes, half its height as a slope, and the lens. */
@@ -16,7 +16,7 @@ export interface Eye { eye: Vec3; right: Vec3; up: Vec3; look: Vec3; slope: numb
 const VS = `#version 300 es
 void main() { vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0); }`;
 
-const TRACE_FS = `#version 300 es
+const TRACE_FS = (kinds: Iterable<number>) => `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
 uniform sampler2D boxes, places, shading, mats, lights, glows, sky, skyPick, was0, was1, was2;
 uniform sampler2DArray pictures;
@@ -105,7 +105,7 @@ float skyChance(vec3 d) { if (skyKind == 0) return 0.0; vec2 q = skyAt(d) * vec2
 
 // A surface: a clear coat over metal or a plain body, or glass.
 struct Stuff { vec3 base; float metal, a, glass, coat; vec3 emit; float body, shine; };
-${SURFACE_GLSL}
+${surfaceGlsl(kinds)}
 vec3 f0Of(Stuff m) { return mix(vec3(0.04), m.base, m.metal); }
 float D(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float L1(float nx, float a) { float a2 = a * a, c2 = nx * nx; return 0.5 * (sqrt(1.0 + a2 * (1.0 - c2) / max(c2, 1e-8)) - 1.0); }
@@ -382,6 +382,7 @@ void main() {
 }`;
 
 type Uniforms = (name: string) => WebGLUniformLocation | null;
+interface Making { p: WebGLProgram; shaders: WebGLShader[] }
 interface Program { p: WebGLProgram; u: Uniforms }
 interface Buffer { fb: WebGLFramebuffer; tex: WebGLTexture[] }
 /** The pictures light is gathered in: two turns about (one read while the other is written), and two to smooth in. */
@@ -389,8 +390,11 @@ interface Film { w: number; h: number; a: Buffer; b: Buffer; s: Buffer; t: Buffe
 
 export class SceneTracer {
   private gl: WebGL2RenderingContext;
-  private want: [WebGLShader[], WebGLProgram][] = [];
-  private programs: Record<'trace' | 'ready' | 'smooth' | 'show', Program> | null = null;
+  /** Being prepared: the parts every picture needs, and what follows light. */
+  private parts: Record<'ready' | 'smooth' | 'show', Making> | null = null;
+  private trace: Making | null = null;
+  private kinds: ReadonlySet<number> = new Set();
+  private programs: (Record<'ready' | 'smooth' | 'show', Program> & { trace: Program | null }) | null = null;
   private none: WebGLVertexArrayObject;
   private data = new Map<string, WebGLTexture>();
   private pictures: WebGLTexture | null = null;
@@ -415,28 +419,43 @@ export class SceneTracer {
     gl.getExtension('OES_texture_float_linear');
     gl.getExtension('KHR_parallel_shader_compile');
     this.none = gl.createVertexArray()!;
-    for (const fs of [TRACE_FS, READY_FS, SMOOTH_FS, SHOW_FS]) {
-      const p = gl.createProgram()!, shaders = ([[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]] as const).map(([type, src]) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
-      gl.linkProgram(p);
-      this.want.push([shaders, p]);
-    }
+    this.parts = { ready: this.make(READY_FS), smooth: this.make(SMOOTH_FS), show: this.make(SHOW_FS) };
     this.skyData(new Float32Array(SKY[0] * SKY[1] * 4), 0, [0, 0, 0]);
   }
 
-  /** Whether the programs are made; asking does not wait for them. */
+  private make(fs: string): Making {
+    const gl = this.gl, p = gl.createProgram()!;
+    const shaders = ([[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]] as const).map(([type, src]) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
+    gl.linkProgram(p);
+    return { p, shaders };
+  }
+  private made({ p, shaders }: Making): Program {
+    const gl = this.gl, known = new Map<string, WebGLUniformLocation | null>();
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`The Rendered look could not be prepared: ${(shaders.map((s) => gl.getShaderInfoLog(s)).filter(Boolean).join(' ') || gl.getProgramInfoLog(p) || '').slice(0, 400)}`);
+    shaders.forEach((s) => gl.deleteShader(s));
+    return { p, u: (name) => { if (!known.has(name)) known.set(name, gl.getUniformLocation(p, name)); return known.get(name)!; } };
+  }
+
+  /** Whether the programs for what the scene is made of (`setStuff`) are there; asking does not wait for them. */
   get ready(): boolean {
-    if (this.programs) return true;
-    const gl = this.gl, ext = gl.getExtension('KHR_parallel_shader_compile');
-    if (ext && !this.want.every(([, p]) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR))) return false;
-    const [trace, ready, smooth, show] = this.want.map(([shaders, p]) => {
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`The Rendered look could not be prepared: ${(shaders.map((s) => gl.getShaderInfoLog(s)).filter(Boolean).join(' ') || gl.getProgramInfoLog(p) || '').slice(0, 400)}`);
-      shaders.forEach((s) => gl.deleteShader(s));
-      const known = new Map<string, WebGLUniformLocation | null>();
-      return { p, u: (name: string) => { if (!known.has(name)) known.set(name, gl.getUniformLocation(p, name)); return known.get(name)!; } };
-    });
-    this.programs = { trace: trace!, ready: ready!, smooth: smooth!, show: show! };
-    this.want = [];
+    if (this.programs?.trace) return true;
+    const gl = this.gl, ext = gl.getExtension('KHR_parallel_shader_compile'), { trace } = this;
+    if (!trace) return false;
+    const want = this.parts ? [trace, ...Object.values(this.parts)] : [trace];
+    if (ext && !want.every(({ p }) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR))) return false;
+    const { parts } = this;
+    this.programs = { ...(parts ? { ready: this.made(parts.ready), smooth: this.made(parts.smooth), show: this.made(parts.show) } : this.programs!), trace: this.made(trace) };
+    this.parts = null; this.trace = null;
     return true;
+  }
+  /** What follows light knows only the surfaces the scene has: another one, and it is prepared again with it. */
+  private knows(kinds: Iterable<number>) {
+    const more = new Set([...this.kinds, ...kinds]);
+    if (more.size === this.kinds.size && (this.trace || this.programs?.trace)) return;
+    if (this.trace) { this.gl.deleteProgram(this.trace.p); this.trace.shaders.forEach((s) => this.gl.deleteShader(s)); }
+    if (this.programs?.trace) { this.gl.deleteProgram(this.programs.trace.p); this.programs.trace = null; }
+    this.kinds = more;
+    this.trace = this.make(TRACE_FS([...more].sort((a, b) => a - b)));
   }
 
   private table(name: string, data: Float32Array, w = ROW) {
@@ -465,6 +484,9 @@ export class SceneTracer {
   }
   /** What the shapes are made of, and which of them glow. */
   setStuff(t: Pick<Traced, 'materials' | 'glowing' | 'glow'>) {
+    const kinds = new Set<number>();
+    for (let i = 15; i < t.materials.length; i += MAT * 4) if (t.materials[i]) kinds.add(t.materials[i]!);
+    this.knows(kinds);
     this.table('mats', t.materials); this.table('glows', t.glowing);
     this.counts = { ...this.counts, glows: t.glowing.length / 4, glow: t.glow };
     this.restart();
@@ -557,7 +579,7 @@ export class SceneTracer {
   step(name: string, w: number, h: number, most: number): number {
     const f = this.film(name, w, h);
     if (!this.ready || f.turns >= most || !this.done()) return f.turns;
-    const gl = this.gl, p = this.programs!.trace, e = this.eye, c = this.counts;
+    const gl = this.gl, p = this.programs!.trace!, e = this.eye, c = this.counts;
     if (!this.pictures) this.setPictures([]);
     const d = (k: string) => this.data.get(k) ?? null;
     if (!d('lights')) this.setLights(new Float32Array(16), 0);
@@ -619,9 +641,9 @@ export class SceneTracer {
     for (const f of this.films.values()) this.drop(f);
     for (const t of this.data.values()) gl.deleteTexture(t);
     if (this.pictures) gl.deleteTexture(this.pictures);
-    for (const p of this.programs ? Object.values(this.programs).map((x) => x.p) : this.want.map(([, p]) => p)) gl.deleteProgram(p);
+    for (const x of [...Object.values(this.programs ?? {}), ...Object.values(this.parts ?? {}), this.trace]) if (x) gl.deleteProgram(x.p);
     gl.deleteVertexArray(this.none);
-    this.films.clear(); this.data.clear(); this.programs = null; this.want = [];
+    this.films.clear(); this.data.clear(); this.programs = null; this.parts = null; this.trace = null;
     // A window has room for a few drawing contexts only: this one is given back at once.
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }

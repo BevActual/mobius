@@ -7,7 +7,7 @@
 import { personKey } from './scene-people';
 import { mistOf } from './scene-places';
 import { solidsVersion } from './scene-solids';
-import { SURFACE_GLSL, surfaceNumber, surfacePlace } from './scene-surface';
+import { surfaceGlsl, surfaceNumber, surfacePlace } from './scene-surface';
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
 import { DEFAULT_MATERIAL, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
@@ -43,7 +43,7 @@ export function throughCamera(o: SceneObject, dist = 10): Camera {
 const OBJECT_VS = `attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv;
 void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; wn = nm * n; vuv = uv; gl_Position = vp * w; }`;
 
-const OBJECT_FS = `#extension GL_OES_standard_derivatives : enable
+const OBJECT_FS = (kind: number) => `#extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 wp; varying vec3 wn; varying vec2 vuv;
 uniform sampler2D tex; uniform float textured; uniform float cut;
@@ -55,7 +55,7 @@ const float PI = 3.14159265;
 vec3 tone(vec3 c) { c = c / (1.0 + c); return pow(c, vec3(1.0 / 2.2)); }
 float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float smith(float nv, float nl, float a) { float k = (a + 1.0) * (a + 1.0) / 8.0; return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k)); }
-${SURFACE_GLSL}
+${kind ? surfaceGlsl([kind]) : ''}
 void main() {
   // A picture's colors are sRGB: made linear, then tinted by the material's color.
   vec4 shown = texture2D(tex, vuv);
@@ -67,12 +67,23 @@ void main() {
   float lean = dot(n, v);
   if (lean < -0.2) n = -n; else if (lean < 0.02) n = normalize(n - v * (lean - 0.02));
   float rough_ = rough, metal_ = metal;
-  if (skind > 0) {
+#ifdef SURFACED
+  {
     vec3 q = vec3(dot(srow[0].xyz, wp) + srow[0].w, dot(srow[1].xyz, wp) + srow[1].w, dot(srow[2].xyz, wp) + srow[2].w) / sbig.x, face = normalize(cross(dFdx(wp), dFdy(wp))), up_ = vec3(0.0);
     vec3 g = vec3(dot(srow[0].xyz, face), dot(srow[1].xyz, face), dot(srow[2].xyz, face)), ln = vec3(dot(srow[0].xyz, n), dot(srow[1].xyz, n), dot(srow[2].xyz, n));
-    s_round = sbig.z; float reach = length(fwidth(q)) * 0.6; surface(skind, q, g, other, base, rough_, metal_, up_.x);
+    s_round = sbig.z; float reach = length(fwidth(q)) * 0.6; vec3 plain = base; surface(skind, q, g, other, base, rough_, metal_, up_.x);
+    // Far off, one pixel sees much of it: four places in the pixel are taken together, so it does not shimmer.
+    if (reach > 0.06) {
+      vec3 dx = dFdx(q) * 0.3, dy = dFdy(q) * 0.3, more; float r_, m_, h_;
+      for (int i = 0; i < 4; i++) {
+        vec3 by = i == 0 ? dx + dy * 0.4 : i == 1 ? -dx - dy * 0.4 : i == 2 ? dy - dx * 0.4 : dx * 0.4 - dy;
+        more = plain; r_ = rough; m_ = metal; surface(skind, q + by, g, other, more, r_, m_, h_); base += more;
+      }
+      base /= 5.0;
+    }
     ln = s_felt(skind, q, g, ln, sbig.y * (1.0 - smoothstep(0.1, 0.6, reach)), reach); n = normalize(srow[0].xyz * ln.x + srow[1].xyz * ln.y + srow[2].xyz * ln.z);
   }
+#endif
   if (solid > 0.5) {
     float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.75))), 0.0);
     float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.25))), 0.0);
@@ -250,9 +261,13 @@ function plainKey(o: SceneObject): string {
 }
 const meshSums = new WeakMap<object, string>();
 
+interface Shade { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null; ready: boolean }
 export class SceneRenderer {
   private gl: WebGLRenderingContext;
-  private shade: WebGLProgram;
+  /** What shapes are drawn with, by their surface's number (0: a plain one): each is prepared when a scene first has it. */
+  private shades = new Map<number, Shade>();
+  private waiting = 0;
+  private last: (() => void) | null = null;
   private edge: WebGLProgram;
   private line: WebGLProgram;
   private over: WebGLProgram;
@@ -279,11 +294,27 @@ export class SceneRenderer {
     this.gl = gl;
     gl.getExtension('OES_element_index_uint');
     gl.getExtension('OES_standard_derivatives');
-    this.shade = program(gl, OBJECT_VS, OBJECT_FS);
+    gl.getExtension('KHR_parallel_shader_compile');
+    this.shadeOf(0, true);
     this.edge = program(gl, EDGE_VS, FLAT_FS);
     this.line = program(gl, LINE_VS, FLAT_FS);
     this.over = program(gl, OVER_VS, FLAT_FS);
     this.setReach(20);
+  }
+
+  /** What draws this surface. Until it is ready a shape is plain, and all is drawn again then; `wait` (for a picture) waits for it. */
+  private shadeOf(kind: number, wait: boolean): Shade {
+    const gl = this.gl, ext = gl.getExtension('KHR_parallel_shader_compile');
+    let s = this.shades.get(kind);
+    if (!s) {
+      const p = program(gl, OBJECT_VS, OBJECT_FS(kind)), known = new Map<string, WebGLUniformLocation | null>();
+      s = { p, ready: false, u: (name) => { if (!known.has(name)) known.set(name, gl.getUniformLocation(p, name)); return known.get(name)!; } };
+      this.shades.set(kind, s);
+    }
+    s.ready ||= wait || !ext || gl.isContextLost() || !!gl.getProgramParameter(s.p, ext.COMPLETION_STATUS_KHR);
+    if (s.ready) return s;
+    this.waiting ||= window.setTimeout(() => { this.waiting = 0; this.last?.(); }, 60);
+    return this.shades.get(0)!;
   }
 
   private upload(key: string, g: Geometry): Upload {
@@ -407,6 +438,7 @@ export class SceneRenderer {
    */
   draw(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null, cam: Camera, fov = FOV, size?: [number, number]) {
     const gl = this.gl;
+    this.last = size ? null : () => this.draw(doc, geometry, cam, fov);
     const dpr = size ? 1 : window.devicePixelRatio || 1;
     const w = size ? size[0] : Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = size ? size[1] : Math.max(1, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
@@ -437,17 +469,22 @@ export class SceneRenderer {
       ldir.set([...lookOf(o), Math.cos((SPOT_HALF * Math.PI) / 180)], i * 4);
     });
 
-    gl.useProgram(this.shade);
-    const u = (n: string) => gl.getUniformLocation(this.shade, n);
-    gl.uniformMatrix4fv(u('vp'), false, vp);
-    gl.uniform3fv(u('eye'), eye);
-    gl.uniform1f(u('solid'), lit ? 0 : 1);
-    gl.uniform3fv(u('sky'), world);
-    gl.uniform1f(u('mist'), mistOf(doc.world));
-    gl.uniform1i(u('count'), lights.length);
-    gl.uniform4fv(u('lpos'), lpos);
-    gl.uniform3fv(u('lcol'), lcol);
-    gl.uniform4fv(u('ldir'), ldir);
+    const begun = new Set<Shade>();
+    const begin = (s: Shade) => {
+      gl.useProgram(s.p);
+      if (begun.has(s)) return;
+      begun.add(s);
+      const { u } = s;
+      gl.uniformMatrix4fv(u('vp'), false, vp);
+      gl.uniform3fv(u('eye'), eye);
+      gl.uniform1f(u('solid'), lit ? 0 : 1);
+      gl.uniform3fv(u('sky'), world);
+      gl.uniform1f(u('mist'), mistOf(doc.world));
+      gl.uniform1i(u('count'), lights.length);
+      gl.uniform4fv(u('lpos'), lpos);
+      gl.uniform3fv(u('lcol'), lcol);
+      gl.uniform4fv(u('ldir'), ldir);
+    };
     const solids = doc.objects.filter((o) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera');
     const chosen = new Set(this.clean ? [] : this.chosen);
     let span = 0;
@@ -462,7 +499,8 @@ export class SceneRenderer {
       const model = matrixOf(o);
       span = Math.max(span, Math.abs(o.at[0]) + Math.max(...o.scale.map(Math.abs)), Math.abs(o.at[1]) + Math.max(...o.scale.map(Math.abs)));
       const mat = o.material ?? DEFAULT_MATERIAL;
-      gl.useProgram(this.shade);
+      const s = this.shadeOf(surfaceNumber(mat), !!size), { u } = s;
+      begin(s);
       gl.uniformMatrix4fv(u('model'), false, model);
       gl.uniformMatrix3fv(u('nm'), false, normalMatrix(model));
       gl.uniform3fv(u('tint'), linear(hex(mat.colour)));
@@ -479,7 +517,7 @@ export class SceneRenderer {
       gl.uniform1i(u('skind'), surfaceNumber(mat));
       if (mat.surface) { const place = surfacePlace(o); gl.uniform3fv(u('other'), linear(hex(mat.surface.colour))); gl.uniform3fv(u('sbig'), place.slice(0, 3)); gl.uniform4fv(u('srow'), place.slice(4)); }
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
-      const off = this.bindMesh(this.shade, up.vbo, up.ebo, 32);
+      const off = this.bindMesh(s.p, up.vbo, up.ebo, 32);
       gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0);
       off();
     }
@@ -559,7 +597,10 @@ export class SceneRenderer {
     this.geo.clear(); this.lines.clear();
     for (const t of this.textures.values()) gl.deleteTexture(t.tex);
     this.textures.clear();
-    gl.deleteProgram(this.shade); gl.deleteProgram(this.edge); gl.deleteProgram(this.line); gl.deleteProgram(this.over);
+    window.clearTimeout(this.waiting); this.last = null;
+    for (const s of this.shades.values()) gl.deleteProgram(s.p);
+    this.shades.clear();
+    gl.deleteProgram(this.edge); gl.deleteProgram(this.line); gl.deleteProgram(this.over);
   }
 }
 

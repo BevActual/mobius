@@ -4,7 +4,7 @@
  * ups and downs are drawn there, as Blender's Bake does.
  */
 import type { Geometry, SceneDoc, SceneObject, Vec3 } from './scene-format';
-import { SURFACE_GLSL, surfaceNumber, surfacePlace, type SurfaceKind } from './scene-surface';
+import { surfaceGlsl, surfaceNumber, surfacePlace, type SurfaceKind } from './scene-surface';
 import { hex, linear } from './scene-view';
 
 export interface Baked { geometry: Geometry; /** JPEGs of its color, and of its roughness and metal as glTF packs them (green, blue); a PNG of its normals. */ colour: Uint8Array; finish: Uint8Array; normal: Uint8Array | null }
@@ -76,10 +76,10 @@ export function unfolded(g: Geometry, scale: Vec3, perMetre: number): { geometry
 const VS = `#version 300 es
 in vec3 p; in vec3 n; in vec2 uv; uniform vec3 big; out vec3 wp; out vec3 wn;
 void main() { wp = p * big; wn = n / big; gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0); }`;
-const FS = `#version 300 es
+const FS = (kinds: Iterable<number>) => `#version 300 es
 precision highp float; precision highp int;
 in vec3 wp; in vec3 wn; uniform int kind, what; uniform vec3 tint, other, sbig; uniform vec2 finish; uniform mat3 turned; out vec4 o;
-${SURFACE_GLSL}
+${surfaceGlsl(kinds)}
 void main() {
   vec3 q = turned * wp / sbig.x, n = normalize(turned * wn), g = normalize(turned * cross(dFdx(wp), dFdy(wp))), base = tint; float rough = finish.x, metal = finish.y, up;
   if (dot(g, n) < 0.0) g = -g;
@@ -118,7 +118,7 @@ export async function bakeSurfaces(doc: SceneDoc, geometry: (o: SceneObject) => 
   const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
   if (!gl) return out;
   const p = gl.createProgram()!;
-  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
+  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS(new Set(objects.map((o) => surfaceNumber(o.material!))))]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); }
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`The surfaces could not be drawn: ${(gl.getProgramInfoLog(p) ?? '').slice(0, 300)}`);
   gl.useProgram(p);

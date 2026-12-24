@@ -733,8 +733,8 @@ test('Edit mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, a
   await card.getByRole('button', { name: 'Apply' }).click();
   await expect.poll(() => mesh().kind).toBe('mesh');
   expect(mesh().modifiers).toBeUndefined();
-  // 6 sides, 12 rounded edges of 3 faces, 8 rounded corners.
-  expect(new Set(mesh().mesh!.faces).size).toBe(6 + 36 + 8);
+  // 6 sides, 12 rounded edges of 3 faces, 8 rounded corners: each a piece of a ball, a ring of 9 round 9 that meet.
+  expect(new Set(mesh().mesh!.faces).size).toBe(6 + 36 + 8 * 18);
 });
 
 test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
@@ -995,7 +995,7 @@ const people = () => (saved() as unknown as { characters?: Person[] }).character
 test('a surface: wood, brick and the rest over a shape, with their own color, size and depth', async () => {
   await start();
   const cube = () => (saved().objects.find((o) => o.name === 'Cube') as unknown as { material: { colour: string; rough: number; soft?: number; surface?: { kind: string; colour: string; size: number; depth: number } } }).material;
-  await view().getByText('Cube', { exact: true }).first().click();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   const material = inspector().getByRole('group', { name: 'Material' });
   await material.getByRole('button', { name: 'Brick', exact: true }).click();
   await expect.poll(() => cube().surface?.kind).toBe('brick');

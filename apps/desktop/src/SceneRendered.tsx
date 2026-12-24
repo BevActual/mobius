@@ -50,9 +50,10 @@ export function SceneRendered({ doc, cam, fov, camera, pictures, picturesIn, bus
       try {
         if (T.lost) throw new Error('The graphics card stopped the Rendered look. Choose it again to go on.');
         if (n.busy) { say(false); return; }
-        if (n.paused || !render.ready) return;
+        if (n.paused) return;
         // The shapes are prepared once the last change is a moment old, not for every step of a slider.
         if (!since.current.put) { if (t - since.current.doc < 60 && there) return; render.put(n.doc, geometry, n.pictures); since.current.put = true; shown = 0; since.current.doc = performance.now(); }
+        if (!render.ready) return;
         const w0 = Math.max(1, el.clientWidth), h0 = Math.max(1, el.clientHeight), dpr = window.devicePixelRatio || 1, k = Math.min(dpr, Math.sqrt(MOST / (w0 * h0)));
         const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k)), key = JSON.stringify([n.cam, n.fov, n.camera, w, h]);
         render.from(n.cam, n.fov, w, h, n.camera);
