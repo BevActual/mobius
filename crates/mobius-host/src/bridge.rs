@@ -769,6 +769,7 @@ pub struct Bridge {
     /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
     device_pictures: Arc<crate::sound_local::DeviceSound>,
     device_clips: Arc<crate::sound_local::DeviceSound>,
+    device_models: Arc<crate::sound_local::DeviceSound>,
     /// While the Studio voice loads in the background.
     studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
@@ -1145,6 +1146,7 @@ impl Bridge {
             device_listener: Arc::new(crate::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
             device_pictures: Arc::new(crate::sound_local::DeviceSound::pictures(data_dir.join("pictures"), emit.clone())),
             device_clips: Arc::new(crate::sound_local::DeviceSound::clips(data_dir.join("pictures"), emit.clone())),
+            device_models: Arc::new(crate::sound_local::DeviceSound::models(data_dir.join("models-made"), emit.clone())),
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
@@ -1713,7 +1715,7 @@ impl Bridge {
                 }
                 Ok(Value::Null)
             }
-            ("scene", "finish" | "takes" | "forgetTake" | "takeTo") => Ok(self.scene_shots(method, args)),
+            ("scene", "finish" | "takes" | "forgetTake" | "takeTo" | "makeModel" | "modelFile") => Ok(self.scene_shots(method, args)),
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
             // A circuit from the window's text (it may not be saved yet): what is joined to what and what is wrong, how
             // fast it goes round, and what it does over the next stretch of time.
@@ -2040,9 +2042,13 @@ impl Bridge {
             ("drives", _) => Ok(self.drives_call(method, args)),
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
             ("accounts", _) => Ok(self.accounts_call(method, args)),
-            // Pictures and shots on this computer: `pictures` or `clips` first.
+            // Pictures, shots and 3D models on this computer: `pictures`, `clips` or `models` first.
             ("providers", "deviceStatus" | "deviceSetup" | "deviceCancel" | "deviceRemove") => {
-                let device = if arg(0) == "clips" { &self.device_clips } else { &self.device_pictures };
+                let device = match arg(0).as_str() {
+                    Some("clips") => &self.device_clips,
+                    Some("models") => &self.device_models,
+                    _ => &self.device_pictures,
+                };
                 Ok(match method {
                     "deviceStatus" => device.status(),
                     "deviceSetup" => device.setup(),
@@ -2445,6 +2451,7 @@ impl Bridge {
         self.device_loop.stop();
         self.device_pictures.stop();
         self.device_clips.stop();
+        self.device_models.stop();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();

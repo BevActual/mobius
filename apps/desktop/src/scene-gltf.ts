@@ -314,7 +314,7 @@ interface GltfJson {
   nodes?: { name?: string; children?: number[]; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; mesh?: number; skin?: number; camera?: number; extensions?: { KHR_lights_punctual?: { light?: number } } }[];
   skins?: { joints?: number[]; inverseBindMatrices?: number }[];
   meshes?: { name?: string; primitives?: { attributes?: Record<string, number>; indices?: number; material?: number; mode?: number }[] }[];
-  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
+  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number }; metallicRoughnessTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }[];
   textures?: { source?: number }[];
   images?: { name?: string; mimeType?: string; bufferView?: number; uri?: string }[];
@@ -470,27 +470,27 @@ function nearTurn(t: Vec3, before: Vec3 | null): Vec3 {
 export interface GltfPicture extends PictureBytes { name: string }
 export const GLTF_PICTURE = 'gltf-picture:';
 
-export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[]; animation: Animation | null; characters: Character[] } {
+export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[]; animation: Animation | null; characters: Character[]; /** Objects whose roughness (green) and metal (blue) are a picture in the file, which an object here has one of each for. */ finishes: { id: string; picture: PictureBytes }[] } {
   const { json, buffers } = readGltfFile(bytes);
-  const pictures: GltfPicture[] = [];
+  const pictures: GltfPicture[] = [], finishes: { id: string; picture: PictureBytes }[] = [];
   const pictureOf = new Map<number, number | null>();
+  const bytesOf = (source: number): PictureBytes | null => {
+    const img = json.images?.[source];
+    try {
+      if (img?.bufferView !== undefined) {
+        const v = json.bufferViews![img.bufferView]!, b = buffers[v.buffer]!;
+        return { mime: img.mimeType ?? '', bytes: b.slice(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength) };
+      }
+      const m = img?.uri && /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(img.uri);
+      return m ? { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) } : null;
+    } catch { return null; }
+  };
   /** The picture a material's base colour texture shows, as a `gltf-picture:` name, or undefined. */
   const pictureFor = (textureIndex: number | undefined): string | undefined => {
     const source = textureIndex === undefined ? undefined : json.textures?.[textureIndex]?.source;
     if (source === undefined) return undefined;
     if (!pictureOf.has(source)) {
-      const img = json.images?.[source];
-      let got: GltfPicture | null = null;
-      try {
-        if (img?.bufferView !== undefined) {
-          const v = json.bufferViews![img.bufferView]!;
-          const b = buffers[v.buffer]!;
-          got = { name: '', mime: img.mimeType ?? '', bytes: b.slice(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength) };
-        } else if (img?.uri) {
-          const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(img.uri);
-          if (m) got = { name: '', mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) };
-        }
-      } catch { got = null; }
+      const img = json.images?.[source], got = bytesOf(source);
       if (got && (got.mime === 'image/png' || got.mime === 'image/jpeg')) {
         const ext = got.mime === 'image/png' ? 'png' : 'jpg';
         const base = (img?.name || `Picture ${pictures.length + 1}`).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\.(png|jpe?g)$/i, '').trim().slice(0, 60) || 'Picture';
@@ -626,6 +626,8 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
         const pose = meshKeys?.[0];
         add({ kind: 'mesh', at: pose?.at ?? mid, turn: pose?.turn ?? [0, 0, 0], scale: pose?.scale ?? [1, 1, 1], ...(meshKeys && meshKeys.length > 1 ? { keys: meshKeys } : {}), material, smooth: true, mesh: { positions, indices: indices.map((i) => Math.min(Math.max(0, i), raw.length / 3 - 1)), ...(uvs ? { uvs } : {}) } }, label);
         if (bent) skinned.set(made.at(-1)!.id, n.skin!);
+        const finish = pbr?.metallicRoughnessTexture?.index, from = finish === undefined ? undefined : json.textures?.[finish]?.source, bytesIn = from === undefined ? null : bytesOf(from);
+        if (bytesIn) finishes.push({ id: made.at(-1)!.id, picture: bytesIn });
       });
     }
     const lightIndex = n.extensions?.KHR_lights_punctual?.light;
@@ -667,5 +669,5 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
     for (const o of made) if (joints && o.group === group) delete o.keys;
   }
   const moving = made.some((o) => o.keys?.length);
-  return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null, characters };
+  return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null, characters, finishes };
 }

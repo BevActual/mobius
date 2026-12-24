@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isNotesFailure, type PhotoInfo, type ShotTake } from '@mobius/shared';
+import { isShot } from './scene-finish';
 import { shotStart, clipTimeAt, isCard, type Cut, type Shot } from './cut-format';
 import { FromLibrary } from './PhotoMake';
 import { SetUpHere } from './OnThisComputer';
@@ -160,7 +161,7 @@ export function FromScene({ take, onOpen, onUse }: { take: ShotTake; onOpen: ((p
   useEffect(() => {
     if (!scene) return undefined;
     let live = true;
-    const look = () => void window.mobius.scene?.takes?.(scene).then((got) => { if (live && got.ok) setNewest(got.takes.find((t) => t.state === 'made' && t.at > take.at && t.from?.camera === take.from?.camera) ?? null); }).catch(() => undefined);
+    const look = () => void window.mobius.scene?.takes?.(scene).then((got) => { if (live && got.ok) setNewest(got.takes.filter(isShot).find((t) => t.state === 'made' && t.at > take.at && t.from?.camera === take.from?.camera) ?? null); }).catch(() => undefined);
     look();
     const off = window.mobius.scene?.onShots?.((c) => { if (c.path === scene) look(); });
     return () => { live = false; off?.(); };

@@ -1,7 +1,7 @@
 import { isNotesFailure, type FilmPart, type FilmPlan, type NotesFailure, type ShotTake } from '@mobius/shared';
 import { mediaUrl, parseCut, writeCut, type Cut, type Shape } from './cut-format';
 import { beforeOf, followerFor, isShown, kept, lengthOf, planCut, putMusic, putShot, putSound, quoteOf, songMaker, willMake, withPart, withoutCards, type FilmMeans } from './film-plan';
-import { followerKey, SENT } from './scene-finish';
+import { followerKey, isShot, SENT } from './scene-finish';
 import { lengthAt, nearestSeconds, pictureAt, shotShape } from './video-shots';
 
 /**
@@ -298,7 +298,7 @@ async function makeReal(run: Run, p: FilmPart, means: FilmMeans, signal: AbortSi
     id = got.take.id;
     await keep(run, withPart(run.plan, p.id, { take: id }));
   }
-  const take = await waitFor(id, async () => (await need(api?.takes?.(path), 'The shots could not be read.')).takes, (again) => api?.onShots?.((c) => { if (c.path === path) again(); }), signal);
+  const take = await waitFor(id, async () => (await need(api?.takes?.(path), 'The shots could not be read.')).takes.filter(isShot), (again) => api?.onShots?.((c) => { if (c.path === path) again(); }), signal);
   const brought = await need(api?.takeTo?.(path, take.id, run.project), 'Video could not keep the shot.');
   if (!brought.take.clip) throw new Error('Video could not keep the shot.');
   return { clip: brought.take.clip, cost: take.cost ?? take.about };

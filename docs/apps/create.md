@@ -1369,6 +1369,12 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **The ground** (meadow, rock, sand, snow), **the light** (morning, noon, evening, night: the sun and the sky together) and
   **mist** are there too, and with nothing chosen. They show in Lit and Rendered. A character walks up and down the ground
   things grow on. Things that fall land on that ground, but go through what grows on it.
+- **Model from a picture** (in **Add**) turns a photo, a drawing or up to four sides of one thing into a shape with its
+  colors. **Anything to change?** changes the picture first; **From words** makes one first, with what makes pictures in
+  Photo. Choose how much **Detail**, whether it comes **ready to move, with bones** (for anything on two legs), and
+  **few, clean faces** for a game. What comes back stands in the scene inside a dashed line until you **Keep in the
+  scene** or **Discard** it, and you can make more to choose from. Kept, it is an object like any other. It runs on your own
+  graphics card, for free, after one download, and your pictures never leave the computer.
 - **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
   scene's files; **Send to Video** adds it to the end of a Video project's cut.

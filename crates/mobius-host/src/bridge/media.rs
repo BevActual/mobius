@@ -162,6 +162,8 @@ impl Bridge {
                 let film = crate::shots::Film { words: field("words"), film: field("film"), seconds: ask["seconds"].as_f64().unwrap_or(0.0), pictures: ask["pictures"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect() };
                 self.finish_shot(path, model, &film, &json!({ "scene": path, "camera": field("camera") })).map(|take| json!({ "ok": true, "take": take }))
             }
+            ("makeModel", Some(path), _) => crate::model_make::Ask::read(args.get(1).unwrap_or(&Value::Null)).and_then(|ask| self.make_model(path, &ask)).map(|take| json!({ "ok": true, "take": take })),
+            ("modelFile", Some(path), Some(file)) => self.model_file(path, file),
             ("takes", Some(path), _) => self.scene_takes(path),
             ("forgetTake", Some(path), Some(id)) => self.forget_scene_take(path, id),
             ("takeTo", Some(path), Some(id)) => text(2).ok_or_else(|| "which project?".to_owned()).and_then(|project| self.scene_take_to(path, id, project)),

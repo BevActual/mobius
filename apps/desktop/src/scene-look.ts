@@ -20,7 +20,8 @@ const solid = (o: SceneObject) => !o.hidden && o.kind !== 'camera' && o.kind !==
 async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTMLImageElement>> {
   const out = new Map<string, HTMLImageElement>();
   for (const ref of new Set(doc.objects.flatMap((o) => (solid(o) && o.material?.texture ? [o.material.texture] : [])))) {
-    const got = await window.mobius.scene?.asset?.(path, ref).catch(() => null);
+    // One not kept with the scene yet has its picture with it.
+    const got = ref.startsWith('data:') ? { dataUrl: ref } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
     if (!got || isNotesFailure(got)) continue;
     const img = await new Promise<HTMLImageElement | null>((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = got.dataUrl; });
     if (img) out.set(ref, img);

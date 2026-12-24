@@ -8,8 +8,8 @@ import type { DeviceSoundStatus } from './voice';
 /** A file added beside a page; `ref` is the link to it from the page, `image` whether it shows in the page. */
 /** An image model Settings can offer: on a gateway with a key. */
 export interface ImageModelChoice { gateway: string; gatewayName: string; model: string; label: string; /** About what one picture costs, in US dollars. */ about?: number; /** How many pictures it can work from. */ references?: number }
-/** What can be made on this computer: pictures, or short shots without sound. */
-export type DeviceMaker = 'pictures' | 'clips';
+/** What can be made on this computer: pictures, short shots without sound, or 3D models from pictures. */
+export type DeviceMaker = 'pictures' | 'clips' | 'models';
 /** A model that makes shots: the lengths (seconds) and shapes it takes, about what a second costs in US dollars without sound and with it, and whether a shot can end on a picture. */
 export interface VideoModelChoice { gateway: string; gatewayName: string; model: string; label: string; seconds: number[]; shapes: string[]; silent: number; sound: number; ends: boolean }
 

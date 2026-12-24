@@ -141,6 +141,8 @@ export function mediaCalls(): MediaBridge {
     },
     scene: {
       finish: (path, model, ask) => call('scene', 'finish', [path, model, ask], () => ({ ok: false as const, message: '3D is not available.' })),
+      makeModel: (path, ask) => call('scene', 'makeModel', [path, ask], () => ({ ok: false as const, message: '3D is not available.' })),
+      modelFile: (path, clip) => call('scene', 'modelFile', [path, clip], () => ({ ok: false as const, message: '3D is not available.' })),
       takes: (path) => call('scene', 'takes', [path], () => ({ ok: false as const, message: '3D is not available.' })),
       forgetTake: (path, id) => call('scene', 'forgetTake', [path, id], () => ({ ok: false as const, message: '3D is not available.' })),
       takeTo: (path, id, project) => call('scene', 'takeTo', [path, id, project], () => ({ ok: false as const, message: '3D is not available.' })),

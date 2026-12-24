@@ -103,6 +103,7 @@ pub mod graph_calendar;
 pub mod identities;
 pub mod s3;
 pub mod dropbox;
+pub mod model_make;
 pub mod on_card;
 pub mod onedrive;
 pub mod drive_sync;

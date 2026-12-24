@@ -35,6 +35,8 @@ import {
 import { turnAbout } from './scene-turn';
 import { BRUSHES, MAX_SCULPT_CORNERS, SCULPT_DETAIL, dab, densify, grab, neighboursOf, within, type Brush } from './scene-sculpt';
 import { GLTF_PICTURE, fromGltf, toGlb, type PictureBytes } from './scene-gltf';
+import { MakeModel, ModelTrial } from './SceneModel';
+import { finishOf, intoScene, useModels } from './scene-model';
 import { BonesLayer, CharacterInspector, MoveClips, movePrompt } from './SceneCharacter';
 import { characterAt, cornersOf, freshCharacter, guessFor, joinedTo, poseOf, putOn, wayIn, withMove, withPose, type Character, type MoveName, type Pose as BodyPose } from './scene-character';
 import { newFigure } from './scene-figure';
@@ -298,6 +300,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const [filming, setFilming] = useState<{ done: number; stop: AbortController; project: string | null } | null>(null);
   const [toVideo, setToVideo] = useState<'film' | 'take' | null>(null);
   const finish = useFinish(path);
+  /** Models made from pictures. The one being looked at stands in the scene, at `trialAt`, until it is kept. */
+  const models = useModels(path), trial = models.trial;
+  const [trialAt, setTrialAt] = useState<Vec3 | null>(null);
   const showTab = useShowPanelTab();
   /** Chosen objects, the active one last (as Blender's). */
   const [chosen, setChosen] = useState<string[]>([]);
@@ -358,7 +363,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     if (had instanceof HTMLImageElement) return had;
     if (!had && path && window.mobius.scene?.asset) {
       pictures.current.set(ref, 'loading');
-      void window.mobius.scene.asset(path, ref).then((got) => {
+      // A model not kept yet has its picture with it.
+      void (ref.startsWith('data:') ? Promise.resolve({ dataUrl: ref }) : window.mobius.scene.asset(path, ref)).then((got) => {
         if (isNotesFailure(got)) { pictures.current.set(ref, 'failed'); return; }
         const img = new Image();
         img.onload = () => { pictures.current.set(ref, img); setPicturesIn((n) => n + 1); };
@@ -427,13 +433,15 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const viewFov = camFrame ? camFrame.fov : FOV;
 
   // What is drawn: the scene as saved, or as G, R or S leaves it for now.
+  const trialObjects = useMemo(() => (doc && trial && trialAt ? intoScene(trial.model, trial.name, trialAt, false, doc.objects).objects : null), [trial, trialAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trying3d = trialObjects && !editing && !sculpting && !filming && !taking ? trialObjects : null;
   const shown = useMemo(() => {
     if (doc && stroke) return { ...doc, objects: doc.objects.map((o) => (o.id === stroke.id && o.mesh ? { ...o, mesh: { ...o.mesh, positions: stroke.positions } } : o)) };
-    if (!doc || !modal) return doc;
+    if (!doc || !modal) return doc && trying3d ? { ...doc, objects: [...doc.objects, ...trying3d] } : doc;
     const { w, h } = size();
     const moved = new Map(applyModal(modal, w, h, viewFov).map((o) => [o.id, o]));
     return { ...doc, objects: doc.objects.map((o) => moved.get(o.id) ?? o) };
-  }, [doc, modal, stroke]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc, modal, stroke, trying3d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Edit mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
   const baseObj = (editing && doc?.objects.find((o) => o.id === editing && !o.hidden)) || null;
@@ -1098,18 +1106,57 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const personNamed = (name: string | null | undefined) => (name ? live?.characters?.find((c) => c.name === name) ?? null : null);
   const changePerson = (name: string, fn: (c: Character) => void, drag?: string) => change((d) => { const c = d.characters?.find((x) => x.name === name); if (c) fn(c); }, drag && `${drag} ${name}`);
   /** A ready-made character standing in the middle of the view, chosen. */
+  /** In the middle of the view, or as near beside it as there is room to stand for something this much to each side of its middle. */
+  const roomFor = (across: number, deep: number): Vec3 => {
+    const x = round(viewCam.target[0], 0.01), y = round(viewCam.target[1], 0.01), boxes = (doc?.objects ?? []).filter((o) => shaped(o) && !o.hidden).map((o) => boxOf([o])!).filter((b) => b.max[2] > 0.1 && b.min[2] < 1.6);
+    const free = (at: number) => boxes.every((b) => at + across < b.min[0] || at - across > b.max[0] || y + deep < b.min[1] || y - deep > b.max[1]);
+    return [Array.from({ length: 40 }, (_, i) => round(x + Math.ceil(i / 2) * (i % 2 ? 0.4 : -0.4), 0.01)).find(free) ?? x, y, 0];
+  };
   const addFigure = () => {
     if (!saved) return;
-    // In the middle of the view, or as near beside it as there is room to stand.
-    const x = round(viewCam.target[0], 0.01), y = round(viewCam.target[1], 0.01), boxes = (doc?.objects ?? []).filter((o) => shaped(o) && !o.hidden).map((o) => boxOf([o])!).filter((b) => b.max[2] > 0.1 && b.min[2] < 1.6);
-    const free = (at: number) => boxes.every((b) => at + 0.6 < b.min[0] || at - 0.6 > b.max[0] || y + 0.3 < b.min[1] || y - 0.3 > b.max[1]);
-    const beside = Array.from({ length: 40 }, (_, i) => round(x + Math.ceil(i / 2) * (i % 2 ? 0.4 : -0.4), 0.01)).find(free) ?? x;
-    const made = newFigure(saved.objects, [beside, y, 0]);
+    const made = newFigure(saved.objects, roomFor(0.6, 0.3));
     change((d) => { d.objects.push(...made.objects); d.characters = [...(d.characters ?? []), made.character]; });
     setChosen(made.objects.map((o) => o.id));
     setBones(true);
     keysToView();
   };
+  // ---- Make a model: from a picture, on this computer. ----
+  // A made model stands where there is room, in the look that shows its colors, with the view on it.
+  const trialId = trial?.take.id ?? null;
+  useEffect(() => {
+    if (!trial) { setTrialAt(null); return; }
+    const [w, d, h] = trial.model.size, at = roomFor(w / 2 + 0.1, d / 2 + 0.1), s = size();
+    setTrialAt(at);
+    setPlaying(false);
+    setThrough(null);
+    following.current = false;
+    showLight();
+    setCam(framing([at[0] - w * 0.9, at[1] - d * 0.9, 0], [at[0] + w * 0.9, at[1] + d * 0.9, h * 1.15], { yaw: viewCam.yaw, pitch: viewCam.pitch }, s.w / s.h, 0.5));
+  }, [trialId, path]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The made model kept: an object like any other, its picture with the scene's files. */
+  const keepModel = async () => {
+    if (!trial || !trialAt || !path) return;
+    const of = trial, refs = new Map<string, string>();
+    for (const url of new Set(of.model.objects.flatMap((o) => (o.material?.texture ? [o.material.texture] : [])))) {
+      const m = /^data:([^;,]*);base64,(.*)$/.exec(url), got = m && (await window.mobius.scene?.attach?.(path, `${of.name.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.${m[1] === 'image/jpeg' ? 'jpg' : 'png'}`, m[2]!).catch(() => null));
+      if (!got || isNotesFailure(got)) { models.setProblem(got?.message ?? 'Its picture could not be kept with the scene.'); return; }
+      refs.set(url, got.ref);
+    }
+    let ids: string[] = [];
+    change((d) => {
+      const { objects, character } = intoScene(of.model, of.name, trialAt, of.take.bones, d.objects, refs);
+      ids = objects.map((o) => o.id);
+      d.objects.push(...objects);
+      if (character) d.characters = [...(d.characters ?? []), character];
+    });
+    setChosen(ids);
+    if (of.take.bones) { setBones(true); setPart('animate'); }
+    setNote(of.take.bones ? `${of.name} is in the scene, with bones. Choose a move, or drag a hand.` : `${of.name} is in the scene.`);
+    await models.forget(of.take.id);
+    showTab('inspector');
+    keysToView();
+  };
+  const openModel = () => { setPlaying(false); showTab('model'); };
   // ---- Places: what grows over the ground. ----
   /** The sun, the sky and mist only show in the Lit and Rendered looks. */
   const showLight = () => { if (look === 'solid') setLook('lit'); };
@@ -1491,7 +1538,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     if (!doc) return;
     if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
     try {
-      const { objects, skipped, pictures: inside, animation, characters } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
+      const { objects, skipped, pictures: inside, animation, characters, finishes } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
+      // How rough and how much of a metal each is, where the file has that as a picture.
+      for (const f of finishes) { const o = objects.find((x) => x.id === f.id), read = o?.mesh?.uvs && (await finishOf(f.picture).catch(() => null)); if (o?.material && o.mesh?.uvs && read) Object.assign(o.material, read(o.mesh.uvs)); }
       if (!objects.length) { setNote(skipped.length ? `Nothing could come in: ${skipped.join(', ')}.` : 'That file has nothing in it to bring in.'); return; }
       // Its pictures kept with the scene's files, and the materials pointed at them.
       const refs: (string | null)[] = [];
@@ -1552,6 +1601,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     { label: 'Camera', icon: <Icon>{KIND_ICON.camera}</Icon>, run: () => addObject('camera') },
     { label: 'Character', detail: 'An explorer with bones, ready to move', icon: PERSON_ICON, separated: true, run: addFigure },
     { label: 'Forest on a hill', detail: 'Pines, grass, flowers and a path, in evening light', icon: SCENE_ICONS.tree, run: addForest },
+    { label: 'Model from a picture…', detail: 'A photo, a drawing or words made into a shape', icon: SCENE_ICONS.model, run: openModel },
   ];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
@@ -1720,6 +1770,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           })}</svg>}
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
+          {trying3d && !modal && <ModelTrial box={(() => { const b = boxOf(trying3d)!, at = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => toScreen([i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]], viewCam, w, h, viewFov)); const xs = at.map((p) => p[0]), ys = at.map((p) => p[1]), x = Math.min(...xs) - 12, y = Math.min(...ys) - 12; return at.every((p) => p.every(Number.isFinite)) ? { x, y, w: Math.max(...xs) + 12 - x, h: Math.max(...ys) + 12 - y } : null; })()}
+            from={models.form.from === 'picture' ? models.form.pictures[0]?.dataUrl ?? null : null} />}
           {camFrame && finish.shown && path && camObject?.id === camera?.id && <FinishCompare path={path} take={finish.shown} frame={camFrame.frame} at={(frameNo - anim.start) / anim.fps} playing={playing} />}
           <div className="scene-status" aria-live="polite">
             {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
@@ -1767,6 +1819,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
                 drawing={!!pushing} onDraw={() => { setPlaying(false); setFrameNo(anim.start); setPushing((p) => (p ? null : active.id)); }} onPlay={playAgain} onKeep={() => void keepFalls()} sideways={[round(-Math.sin(viewCam.yaw), 0.001), round(Math.cos(viewCam.yaw), 0.001), 0]} /> : null}
               frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} focus={focusTarget} />
           : <WorldInspector doc={doc} light={light} onWorld={(world) => change((d) => { d.world = world; })} />}
+      </PanelTab>
+      <PanelTab id="model" name="Make a model">
+        {path && <MakeModel path={path} models={models} onKeep={() => void keepModel()} onServices={onServices} />}
       </PanelTab>
       <PanelTab id="finish" name="Finish">
         {path && <FinishShot path={path} finish={finish} seconds={filmSeconds(anim)} camera={camera?.name ?? null} look={look === 'rendered' ? 'rendered' : 'lit'} busy={!!filming || !!taking} onServices={onServices}
