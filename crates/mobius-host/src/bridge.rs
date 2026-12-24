@@ -894,7 +894,8 @@ impl Bridge {
         // keeps every app it had.
         // The end-to-end tests start fresh every time and use every app, unless one asks for a new install's.
         let testing = std::env::var_os("MOBIUS_TEST").is_some() && std::env::var_os("MOBIUS_TEST_NEW_INSTALL").is_none();
-        let fresh = !testing && !data_dir.join("preferences.json").exists() && !data_dir.join("workspace").exists();
+        let nothing_chosen = !data_dir.join("preferences.json").exists();
+        let fresh = !testing && nothing_chosen && !data_dir.join("workspace").exists();
         let chatgpt = Arc::new(Mutex::new(Arc::new(crate::chatgpt::ChatGpt::new(crate::chatgpt::ISSUER, crate::chatgpt::API, secrets.clone()))));
         let calendar_accounts = Arc::new(crate::calendar_accounts::Accounts::new(&data_dir, secrets.clone()));
         let agent = AgentService::new(core.clone(), data_dir.join("agent-settings.json"), secrets.clone());
@@ -1215,6 +1216,12 @@ impl Bridge {
         // computer), and until then with the chat model's server, as before. One already in use keeps what it had.
         if fresh {
             lock(&bridge.preferences).set(&first_preferences(crate::voice_local::available()));
+        } else if !testing {
+            let address = bridge.agent.settings()["baseUrl"].as_str().unwrap_or("").to_owned();
+            let mut preferences = lock(&bridge.preferences);
+            if let Some(better) = listening_that_works(&preferences.get(), nothing_chosen, &address, crate::voice_local::available()) {
+                preferences.set(&better);
+            }
         }
         let _ = bridge.restore_quick();
         // A Mobius update can bring a newer voice program: it is fetched now, so voice keeps working as it was.
@@ -2613,6 +2620,16 @@ pub fn first_preferences(on_device: bool) -> Value {
         start["speakWith"] = json!("device");
     }
     start
+}
+
+/// Listening for someone who never chose who listens, whose computer can do it while their chat model's server can't
+/// (or none is set up): on this computer, as a new install starts, with the chat's server still next in case one that
+/// can is added. A server that may listen is kept, and so is anything but the old starting choice. Nothing is
+/// downloaded: listening here still waits for its Set up.
+#[must_use]
+pub fn listening_that_works(preferences: &Value, nothing_chosen: bool, chat_address: &str, on_device: bool) -> Option<Value> {
+    let as_it_was = preferences["listenWith"] == "chat" && preferences["listenFallback"] == "off";
+    (on_device && as_it_was && (nothing_chosen || !crate::voice::chat_may_listen(chat_address))).then(|| json!({ "listenWith": "device", "listenFallback": "chat" }))
 }
 
 /// Writes `body` to `Exports/<name>.<ext>` in the workspace, numbering the name when one is already there; returns

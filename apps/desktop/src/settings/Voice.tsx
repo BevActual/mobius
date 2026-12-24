@@ -540,7 +540,8 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
       </>
     );
   }
-  const cannot = preferences.listenWith === 'chat' ? chatCannotListen(settings?.baseUrl ?? '') : null;
+  const chatCannot = chatCannotListen(settings?.baseUrl ?? '');
+  const cannot = preferences.listenWith === 'chat' ? chatCannot : null;
   const local = preferences.listenWith === 'local' || preferences.listenFallback === 'local';
   const device = preferences.listenWith === 'device' || preferences.listenFallback === 'device';
   const served = [preferences.listenWith, preferences.listenFallback].some((w) => w === 'chat' || w === 'local');
@@ -589,6 +590,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
         )}
         <Row path={path('listen-fallback')} title="If that cannot listen" description="What to try next." highlight={highlight === 'listen-fallback'}>
         <PopUp label="If that cannot listen" value={preferences.listenFallback} options={LISTEN} onChange={(listenFallback) => set({ listenFallback })} />
+        {preferences.listenFallback === 'chat' && preferences.listenWith !== 'chat' && chatCannot && <p className="srow-note" role="note">{chatCannot} This does nothing until one that can is set up.</p>}
       </Row>
         <Row path={path('listen-test')} title="Try listening" description="Ask the chosen server whether it answers." highlight={highlight === 'listen-test'}>
         <TestButton job="listen" label="Try listening" />
