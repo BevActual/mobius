@@ -49,12 +49,12 @@ const COPY_VS = `attribute vec4 cturn; attribute vec4 cat;
 vec3 turned(vec3 v) { return v + 2.0 * cross(cturn.xyz, cross(cturn.xyz, v) + cturn.w * v); }
 vec3 stood(vec3 v) { return turned(v) * cat.w + cat.xyz; }`;
 const OBJECT_VS = `${COPY_VS}
-attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
-void main() { vec4 w = model * vec4(stood(p), 1.0); wp = w.xyz; light = min(1.0, length(n)); wn = nm * turned(n); vuv = uv; gl_Position = vp * w; }`;
+attribute vec3 p; attribute vec3 n; attribute vec2 uv; attribute vec3 rest; uniform float bent; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wq; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
+void main() { vec4 w = model * vec4(stood(p), 1.0); wp = w.xyz; wq = bent > 0.5 ? (model * vec4(rest, 1.0)).xyz : wp; light = min(1.0, length(n)); wn = nm * turned(n); vuv = uv; gl_Position = vp * w; }`;
 
 const OBJECT_FS = (kind: number) => `#extension GL_OES_standard_derivatives : enable
 precision highp float;
-varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
+varying vec3 wq; uniform float bent; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
 uniform sampler2D tex; uniform float textured; uniform float cut;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
 uniform vec3 sky; uniform int count; uniform float mist; uniform float soft; uniform sampler2D air; uniform float day;
@@ -78,8 +78,14 @@ void main() {
   float rough_ = rough, metal_ = metal;
 #ifdef SURFACED
   {
-    vec3 q = vec3(dot(srow[0].xyz, wp) + srow[0].w, dot(srow[1].xyz, wp) + srow[1].w, dot(srow[2].xyz, wp) + srow[2].w) / sbig.x, face = normalize(cross(dFdx(wp), dFdy(wp))), up_ = vec3(0.0);
-    vec3 g = vec3(dot(srow[0].xyz, face), dot(srow[1].xyz, face), dot(srow[2].xyz, face)), ln = vec3(dot(srow[0].xyz, n), dot(srow[1].xyz, n), dot(srow[2].xyz, n));
+    vec3 r0 = srow[0].xyz, r1 = srow[1].xyz, r2 = srow[2].xyz, face = normalize(cross(dFdx(wp), dFdy(wp))), up_ = vec3(0.0);
+    vec3 q = vec3(dot(r0, wq) + srow[0].w, dot(r1, wq) + srow[1].w, dot(r2, wq) + srow[2].w) / sbig.x;
+    // Bent or hung: the pattern lies as it did before, turned along with this bit of the surface.
+    if (bent > 0.5) {
+      vec3 t = normalize(dFdx(wp)), b = cross(face, t), nq = normalize(cross(dFdx(wq), dFdy(wq))), tq = normalize(dFdx(wq)), bq = cross(nq, tq);
+      r0 = t * dot(tq, r0) + b * dot(bq, r0) + face * dot(nq, r0); r1 = t * dot(tq, r1) + b * dot(bq, r1) + face * dot(nq, r1); r2 = t * dot(tq, r2) + b * dot(bq, r2) + face * dot(nq, r2);
+    }
+    vec3 g = vec3(dot(r0, face), dot(r1, face), dot(r2, face)), ln = vec3(dot(r0, n), dot(r1, n), dot(r2, n));
     s_round = sbig.z; float reach = length(fwidth(q)) * 0.6; vec3 plain = base; surface(skind, q, g, other, base, rough_, metal_, up_.x);
     // Far off, one pixel sees much of it: four places in the pixel are taken together, so it does not shimmer.
     if (reach > 0.06) {
@@ -90,7 +96,7 @@ void main() {
       }
       base /= 5.0;
     }
-    ln = s_felt(skind, q, g, ln, sbig.y * (1.0 - smoothstep(0.1, 0.6, reach)), reach); n = normalize(srow[0].xyz * ln.x + srow[1].xyz * ln.y + srow[2].xyz * ln.z);
+    ln = s_felt(skind, q, g, ln, sbig.y * (1.0 - smoothstep(0.1, 0.6, reach)), reach); n = normalize(r0 * ln.x + r1 * ln.y + r2 * ln.z);
   }
 #endif
   if (solid > 0.5) {
@@ -255,7 +261,7 @@ export function gizmoLines(o: SceneObject): number[] {
 }
 
 const lookingAlong = (cam: Camera): Vec3 => rayAt(cam, 1, 0, 0, FOV).d;
-interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; /** Made when it is first chosen. */ edge: WebGLBuffer | null; count: number; /** How far it goes from its own middle, worked out for what stands in many places. */ reach?: number }
+interface Upload { vbo: WebGLBuffer; /** Where its corners were before it was bent, for its pattern. */ rest?: WebGLBuffer; ebo: WebGLBuffer; /** Made when it is first chosen. */ edge: WebGLBuffer | null; count: number; /** How far it goes from its own middle, worked out for what stands in many places. */ reach?: number }
 /** The copies of one shape, or of a tree's trunk and crown, that are in view, as they were last sent to the card. */
 interface Crowd { b: WebGLBuffer; counts: number[]; key: string }
 /**
@@ -270,6 +276,7 @@ export function geometryKey(o: SceneObject): string {
 }
 function plainKey(o: SceneObject): string {
   if (o.kind === 'mesh' && o.mesh) {
+    if (o.mesh.key) return `hair:${o.id}:${o.mesh.key}`;
     let sum = meshSums.get(o.mesh);
     if (sum === undefined) {
       // FNV-1a over every number, worked out once for each mesh read.
@@ -377,6 +384,7 @@ export class SceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, inter, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.indices, gl.STATIC_DRAW);
     const up: Upload = { vbo, ebo, edge: null, count: g.indices.length };
+    if (g.rest) { up.rest = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, up.rest); gl.bufferData(gl.ARRAY_BUFFER, g.rest, gl.STATIC_DRAW); }
     this.geo.set(key, up);
     return up;
   }
@@ -446,7 +454,7 @@ export class SceneRenderer {
     gl.disableVertexAttribArray(p);
   }
   /** `stride` 32 for the shading buffer (place, normal, uv), 24 for the edge one (place, normal). */
-  private bindMesh(prog: WebGLProgram, buffer: WebGLBuffer, ebo: WebGLBuffer, stride = 24): () => void {
+  private bindMesh(prog: WebGLProgram, buffer: WebGLBuffer, ebo: WebGLBuffer, stride = 24, was?: WebGLBuffer): () => void {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
@@ -455,8 +463,10 @@ export class SceneRenderer {
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, stride, 0);
     gl.vertexAttribPointer(n, 3, gl.FLOAT, false, stride, 12);
     if (uv >= 0) { gl.enableVertexAttribArray(uv); gl.vertexAttribPointer(uv, 2, gl.FLOAT, false, stride, 24); }
+    const rest = was ? this.slot(prog, 'rest') : -1;
+    if (rest >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, was!); gl.enableVertexAttribArray(rest); gl.vertexAttribPointer(rest, 3, gl.FLOAT, false, 12, 0); }
     gl.vertexAttrib4f(this.slot(prog, 'cturn'), 0, 0, 0, 1); gl.vertexAttrib4f(this.slot(prog, 'cat'), 0, 0, 0, 1);
-    return () => { gl.disableVertexAttribArray(p); gl.disableVertexAttribArray(n); if (uv >= 0) gl.disableVertexAttribArray(uv); };
+    return () => { gl.disableVertexAttribArray(p); gl.disableVertexAttribArray(n); if (uv >= 0) gl.disableVertexAttribArray(uv); if (rest >= 0) gl.disableVertexAttribArray(rest); };
   }
   /**
    * The copies of what stands in many places that are in view, sent to the card when the view or the place has changed.
@@ -475,7 +485,7 @@ export class SceneRenderer {
   private drawMesh(prog: WebGLProgram, crowd: Crowd | null, upload: (step: number) => Upload, edge: ((step: number, up: Upload) => WebGLBuffer) | null) {
     const gl = this.gl, { many } = this, turn = this.slot(prog, 'cturn'), at = this.slot(prog, 'cat');
     const draw = (step: number, count: number, from: number) => {
-      const up = upload(step), off = edge ? this.bindMesh(prog, edge(step, up), up.ebo) : this.bindMesh(prog, up.vbo, up.ebo, 32);
+      const up = upload(step), off = edge ? this.bindMesh(prog, edge(step, up), up.ebo) : this.bindMesh(prog, up.vbo, up.ebo, 32, up.rest);
       if (!crowd || !many) { gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0); off(); return; }
       gl.bindBuffer(gl.ARRAY_BUFFER, crowd.b);
       for (const [slot, by] of [[turn, 0], [at, 16]] as const) { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, 32, from * 32 + by); many.vertexAttribDivisorANGLE(slot, 1); }
@@ -615,6 +625,7 @@ export class SceneRenderer {
       gl.uniform1f(u('soft'), mat.soft ?? 0);
       gl.uniform1i(u('skind'), surfaceNumber(mat));
       if (mat.surface) { const place = surfacePlace(o); gl.uniform3fv(u('other'), linear(hex(mat.surface.colour))); gl.uniform3fv(u('sbig'), place.slice(0, 3)); gl.uniform4fv(u('srow'), place.slice(4)); }
+      gl.uniform1f(u('bent'), g.rest && !o.copies ? 1 : 0);
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
       this.drawMesh(s.p, crowdFor(o), near(o, g, geometryKey(o)), null);
     }

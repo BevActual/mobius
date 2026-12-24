@@ -107,6 +107,13 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   enough to fold by itself. A `line` with form `pipe` hangs as a rope, `edge` being one end and `corners` both. With `keys`,
   what holds it follows them. Start a tablecloth level, a few centimetres over the table, larger than it. Cloth pushes
   nothing. A sheet lies still after about two seconds, so give the scene that long, and look at a late frame.
+- **Hair and fur**: `"hair": {"many": 9000, "long": 0.05, "thick": 0.0012, "curl": 0.1, "tuft": 0.5, "hang": 0.45, "vary": 0.4,
+  "flat": 0.35, "colour": "#a8713f"}` on a shape grows it all over: a cat, a rug, a brush, a doll. `long` and `thick` are in
+  metres; the rest go from 0 to 1: `curl`, `tuft` (how far strands lean together), `hang` (how much its weight bends it),
+  `vary` (uneven), `flat` (0 stands on end, 1 lies along the shape). `"comb": [0, 1, 0]` is the way it lies, seen from the
+  shape: a cat's fur lies towards its tail. `"top": true` grows it on the upper side only: grass on a mound, a moss cap.
+  `many` is at most 40000 for one shape; fur on a small animal looks full from about 12000. It swings by itself as its shape
+  moves. The skin shows between, so give the shape a colour near its hair's.
 - **Whole places** (a forest hill, a bay, a snowy valley): never write ground or trees. Give the rules, and Mobius makes the
   land, the still water, the paths and what grows, the same every time: `"places": [{"name": "Lake", "at": [0, 0, 0],
   "chance": 7, "wide": 160, "look": "meadow", "land": {"form": "valley", "high": 18, "rough": 0.35, "worn": 0.4},
@@ -142,7 +149,9 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   Use one for any human; write no objects for it and no `joints`. It stands at `at`, facing -y (`turn` is as an object's). `sex` is 0 (a woman)
   to 1 (a man), `age` 18 to 90, `height` metres, `weight` and `muscle` 0 to 1 (0.5 usual), `tone` `light`, `tan` or `dark`, `eyes`
   `brown`, `blue`, `green` or `grey`, `mood` `smile`, `serious`, `sad`, `surprised` or `asleep` (leave it out for at ease).
-  - `hair.style`: `short`, `cropped`, `swept`, `pixie`, `afro`, `bob`, `long`, `ponytail`, `braid`; leave `hair` out for none.
+  - `hair.style`: `short`, `cropped`, `swept`, `pixie`, `afro`, `bob`, `long`, `ponytail`, `braid`; leave `hair` out for none. `strands` is hair
+    grown strand by strand, for a close look or hair that should swing: `"hair": {"style": "strands", "colour": "#4a3020",
+    "strands": {"long": 0.24, "curl": 0.15}}`, with the same numbers as hair on a shape. It draws slower: one or two people.
   - `wear`: a top (`tee`, `tee-fitted`, `polo`, `sweater`) and a bottom (`trousers`, `cargo`, `skirt`), or an outfit (`jacket`, `shirt`,
     `denim`, `overalls`, `suit`, `blouse`); with shoes (`loafers`, `dress-shoes`, `trainers`, `ankle-boots`, `flats`) and a hat (`fedora`).
     An outfit's `colour` tints it, any other thing takes the colour as it is. `looks` holds finishes the person chose: keep it.

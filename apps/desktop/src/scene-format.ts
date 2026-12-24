@@ -13,6 +13,7 @@ import { readWeather, setHour, type Falls } from './scene-weather';
 import { partsOfWorld, readWorlds, writeWorld, type PlacePart, type World } from './scene-worlds';
 import { readSurface, type Surface } from './scene-surface';
 import { letterShapes, lineShapes } from './scene-letter-shapes';
+import { readHair, type Hair } from './scene-hair';
 import { readAnimation, readFall, readHang, readKeys, type Animation, type Fall, type Hang, type Key, type Run } from './scene-anim';
 
 export type Vec3 = [number, number, number];
@@ -129,7 +130,7 @@ export interface SceneObject {
   /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops; `shutter` how much of the time between two frames it is open (0 to 1), which blurs what moves in rendered pictures and films. */
   camera?: { lens: number; fstop?: number; focus?: number; exposure?: number; shutter?: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
-  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[] };
+  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[]; /** Where each corner was before it was bent or hung, from the object's own middle, so that a surface's pattern goes along. Never in the file. */ rest?: ArrayLike<number>; /** Its normals, and a name that says it all, when it was worked out elsewhere (scene-hair.ts). Never in the file. */ normals?: Float32Array; key?: string };
   /** One part of a person (scene-people.ts): the skin, the hair, a shirt. The file has the person on its character instead. */
   person?: { who: Person; part: string };
   /** Where its shape stands, many times over (scene-copies.ts): each copy goes by its own place first, then by the object's. Never in the file. */
@@ -148,6 +149,10 @@ export interface SceneObject {
   falls?: Fall;
   /** It hangs and folds like cloth, or swings like a rope, from how it stands at the first frame (scene-cloth.ts). */
   hangs?: Hang;
+  /** Hair or fur that grows on it (scene-hair.ts). */
+  hair?: Hair;
+  /** It is the hair of this object, there only while the scene is drawn. */
+  hairOf?: string;
 }
 
 export interface SceneDoc {
@@ -209,7 +214,7 @@ export function readModifier(v: unknown, scale: Vec3 = [1, 1, 1], deep = 0): Mod
     case 'combine': {
       if (deep >= MAX_DEEP || !Array.isArray(r.with)) return null;
       const parts = r.with.slice(0, MAX_PARTS).map((p) => readObject(p, new Set(), deep + 1)).filter((p): p is SceneObject => p !== null && p.kind !== 'light' && p.kind !== 'camera')
-        .map(({ id: _id, group: _group, keys: _keys, hidden: _hidden, falls: _falls, hangs: _hangs, ...part }): SolidPart => part);
+        .map(({ id: _id, group: _group, keys: _keys, hidden: _hidden, falls: _falls, hangs: _hangs, hair: _hair, ...part }): SolidPart => part);
       const from = vec(r.from, scale).map((v) => Math.max(1e-6, Math.abs(v))) as Vec3;
       return parts.length ? { type: 'combine', op: r.op === 'join' || r.op === 'overlap' ? r.op : 'cut', with: parts, from, ...off } : null;
     }
@@ -323,6 +328,8 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
   const keys = readKeys(r.keys, out);
   if (keys) out.keys = keys;
   const hangs = kind !== 'light' && kind !== 'camera' && !deep ? readHang(r.hangs) : undefined, falls = kind !== 'light' && kind !== 'camera' && !deep && !hangs ? readFall(r.falls) : undefined;
+  const hair = kind !== 'light' && kind !== 'camera' && !deep ? readHair(r.hair) : undefined;
+  if (hair) out.hair = hair;
   if (hangs) out.hangs = hangs;
   if (falls) out.falls = falls;
   if (r.hidden === true) out.hidden = true;
@@ -395,6 +402,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.group) out.group = o.group;
     if (o.modifiers?.length) out.modifiers = o.modifiers.map(modifier);
     if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
+    if (o.hair) out.hair = { ...o.hair };
     if (o.hangs) out.hangs = { ...o.hangs, ...(o.hangs.wind ? { wind: o.hangs.wind.map(round) } : {}) };
     if (o.falls) out.falls = { ...o.falls, ...(o.falls.push ? { push: o.falls.push.map(round) } : {}) };
     if (o.mesh) out.mesh = mesh(o.mesh);
@@ -431,7 +439,7 @@ export function starterScene(): SceneDoc {
 // ---- Geometry: each shape in its own space, before its place, turn and scale. ----
 
 /** `uvs` place a picture: u across, v down (as glTF's), 0 to 1. */
-export interface Geometry { positions: Float32Array; normals: Float32Array; indices: Uint32Array; uvs?: Float32Array }
+export interface Geometry { positions: Float32Array; normals: Float32Array; indices: Uint32Array; uvs?: Float32Array; /** Where each corner was before it was bent: a surface's pattern goes by that. */ rest?: Float32Array }
 
 /** How many flat pieces go round a shape: enough for the view; the Rendered look asks for more, so round edges are round. */
 let SEGMENTS = 32;
@@ -493,6 +501,8 @@ export function flatten(g: Geometry): Geometry {
   const positions = new Float32Array(g.indices.length * 3), normals = new Float32Array(g.indices.length * 3);
   const uvs = g.uvs ? new Float32Array(g.indices.length * 2) : undefined;
   if (uvs) for (let k = 0; k < g.indices.length; k++) { const i = g.indices[k]!; uvs[k * 2] = g.uvs![i * 2]!; uvs[k * 2 + 1] = g.uvs![i * 2 + 1]!; }
+  const rest = g.rest ? new Float32Array(g.indices.length * 3) : undefined;
+  if (rest) for (let k = 0; k < g.indices.length; k++) rest.set(g.rest!.subarray(g.indices[k]! * 3, g.indices[k]! * 3 + 3), k * 3);
   for (let t = 0; t < g.indices.length; t += 3) {
     const [a, b, c] = [g.indices[t]!, g.indices[t + 1]!, g.indices[t + 2]!].map((i) => [g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!] as Vec3) as [Vec3, Vec3, Vec3];
     const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -500,7 +510,7 @@ export function flatten(g: Geometry): Geometry {
     const l = Math.hypot(...n) || 1;
     [a, b, c].forEach((p, k) => { positions.set(p, (t + k) * 3); normals.set([n[0] / l, n[1] / l, n[2] / l], (t + k) * 3); });
   }
-  return { positions, normals, indices: Uint32Array.from({ length: g.indices.length }, (_, i) => i), ...(uvs ? { uvs } : {}) };
+  return { positions, normals, indices: Uint32Array.from({ length: g.indices.length }, (_, i) => i), ...(uvs ? { uvs } : {}), ...(rest ? { rest } : {}) };
 }
 
 /**
@@ -586,7 +596,7 @@ export function geometryOf(o: SceneObject): Geometry | null {
     case 'mesh': {
       if (!o.mesh) return null;
       const positions = new Float32Array(o.mesh.positions);
-      g = { positions, normals: smoothNormals(positions, o.mesh.indices, o.mesh.round), indices: new Uint32Array(o.mesh.indices), ...(o.mesh.uvs?.length === (positions.length / 3) * 2 ? { uvs: new Float32Array(o.mesh.uvs) } : {}) };
+      g = { positions, normals: o.mesh.normals ?? smoothNormals(positions, o.mesh.indices, o.mesh.round), indices: new Uint32Array(o.mesh.indices), ...(o.mesh.uvs?.length === (positions.length / 3) * 2 ? { uvs: new Float32Array(o.mesh.uvs) } : {}), ...(o.mesh.rest?.length === positions.length ? { rest: o.mesh.rest instanceof Float32Array ? o.mesh.rest : Float32Array.from(o.mesh.rest) } : {}) };
       break;
     }
     default: return null;
@@ -713,7 +723,8 @@ export function hitObject(o: SceneObject, g: Geometry | null, ray: { o: Vec3; d:
 export function pickObject(objects: readonly SceneObject[], geometry: (o: SceneObject) => Geometry | null, ray: { o: Vec3; d: Vec3 }): SceneObject | null {
   let best: { o: SceneObject; t: number } | null = null;
   for (const o of objects) {
-    if (o.hidden) continue;
+    // Hair is chosen by what it grows on.
+    if (o.hidden || o.hairOf) continue;
     const t = hitObject(o, geometry(o), ray);
     if (t !== null && (!best || t < best.t)) best = { o, t };
   }

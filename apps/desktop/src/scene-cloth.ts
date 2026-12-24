@@ -143,7 +143,7 @@ export function clothAsk(o: SceneObject, anim: Animation): ClothAsk {
 /** What the shell worked out, as the scene keeps it. */
 export function clothRun(o: SceneObject, path: number[], _anim: Animation): Hung {
   const s = sheetOf(o);
-  return { path: Float32Array.from(path), corners: s.positions.length / 3, indices: s.indices, ...(s.uvs ? { uvs: s.uvs } : {}), ...(s.thick ? { thick: s.thick } : {}), closed: s.closed };
+  return { path: Float32Array.from(path), corners: s.positions.length / 3, indices: s.indices, ...(s.uvs ? { uvs: s.uvs } : {}), ...(s.thick ? { thick: s.thick } : {}), closed: s.closed, ...(s.indices.length ? { rest: Float32Array.from(s.positions) } : {}) };
 }
 /** The objects as they hang at `frame`, kept: shapes of their own from then on, that no longer move. */
 export function keptHanging(doc: SceneDoc, run: Run | undefined, frame: number, only?: ReadonlySet<string>): SceneDoc {
@@ -152,7 +152,7 @@ export function keptHanging(doc: SceneDoc, run: Run | undefined, frame: number, 
     const hung = o.hangs && (!only || only.has(o.id)) ? hungAt(o, run, frame, true) : null;
     if (!hung) return o;
     const { keys: _keys, ...rest } = withoutFall(hung);
-    if (rest.mesh) rest.mesh = { ...rest.mesh, positions: rest.mesh.positions.map(five) };
+    if (rest.mesh) { const { rest: _was, ...mesh } = rest.mesh; rest.mesh = { ...mesh, positions: mesh.positions.map(five) }; }
     if (rest.line) rest.line = { ...rest.line, points: rest.line.points.map((p) => ({ ...p, at: p.at.map(five) as Vec3 })) };
     return rest as SceneObject;
   }) };

@@ -1424,6 +1424,43 @@ test('cloth and rope: a tablecloth over a table, held and blown, its shape kept,
   await expect.poll(() => hangs('Rope')).toBeUndefined();
 });
 
+test('hair and fur: fur on a ball, longer and combed down, taken off, and a person with hair grown strand by strand', async () => {
+  const doc = saved() as unknown as { objects: Record<string, unknown>[] };
+  doc.objects = [...doc.objects.filter((o) => o.kind === 'light' || o.kind === 'camera'), { id: 'pet', name: 'Pet', kind: 'sphere', at: [-1, 0, 0.5], turn: [0, 0, 0], scale: [0.5, 0.5, 0.5], material: { colour: '#7a4f30', metal: 0, rough: 0.8 } }];
+  fs.writeFileSync(file(), JSON.stringify({ ...doc, characters: [{ name: 'Ada', at: [0.6, 0, 0], person: { sex: 0, age: 30, height: 1.7, hair: { style: 'bob', colour: '#6b3f22' }, wear: ['tee', 'trousers'] } }] }));
+  await start();
+  const hair = () => (object('Pet') as unknown as { hair?: Record<string, unknown> }).hair;
+  await outliner().getByRole('button', { name: 'Pet, sphere' }).click();
+  const group = inspector().getByRole('group', { name: 'Hair and fur' });
+  await expect(group.getByRole('slider')).toHaveCount(0);
+  await group.getByRole('button', { name: 'Fur' }).click();
+  await expect.poll(() => hair()?.many).toBeGreaterThan(1000);
+  const was = hair()!;
+  await group.getByRole('slider', { name: 'Length' }).focus();
+  await shell().keyboard.press('PageUp');
+  await expect.poll(() => hair()!.long as number).toBeGreaterThan(was.long as number);
+  await group.getByRole('switch', { name: 'Only on top' }).click();
+  await expect.poll(() => hair()!.top).toBe(true);
+  // It is one thing in the list, not one for each shade of its hair.
+  await expect(outliner().getByRole('button', { name: /^Pet/ })).toHaveCount(1);
+  await shot('48-fur.png');
+  await group.getByRole('button', { name: 'Take it off' }).click();
+  await expect.poll(hair).toBeUndefined();
+
+  await outliner().getByRole('button', { name: /^Ada/ }).first().click();
+  await inspector().getByRole('radio', { name: 'Face' }).click();
+  await inspector().getByRole('combobox', { name: 'Hair' }).click();
+  await shell().getByRole('option', { name: 'Strand by strand' }).click();
+  const ada = () => (saved() as unknown as { characters: { person: { hair: { style: string; colour: string; strands?: Record<string, number> } } }[] }).characters[0]!.person.hair;
+  await expect.poll(() => ada().style).toBe('strands');
+  expect(ada().colour).toBe('#6b3f22');
+  const long = ada().strands!.long!;
+  await expect(shell().getByRole('option')).toHaveCount(0);
+  await inspector().getByRole('slider', { name: 'Length', exact: true }).click({ position: { x: 115, y: 8 } });
+  await expect.poll(() => ada().strands!.long).toBeGreaterThan(long);
+  await shot('49-strands.png');
+});
+
 test('things that grow: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
   fs.copyFileSync(path.join(import.meta.dirname, 'scene-forest.json'), file());
   await start();

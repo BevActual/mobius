@@ -1419,6 +1419,11 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   someone's shoulders. **Wind** blows from where you look, across the view; a closed shape can be **Blown up**. It lies over what
   is there, and over what falls and walks, but pushes nothing itself. **Keep this shape** stops it as it hangs at the frame
   you are at, to go on building with. A file for other 3D apps has it as it hangs at that frame, not moving.
+- **Hair and fur**: choose a shape and pick **Fur**, **Long hair**, **Curls** or **Bristles** at the right in **Build**. Then set
+  its color, **Length**, how many **Strands**, how **Thick** they are, **Curl**, **Tufts** (how far they lean together), how far it
+  **Hangs**, whether it **Lies flat** and how **Uneven** it is; **Only on top** leaves the sides and underside bare. It
+  swings as its shape moves. A person's **Hair** has **Strand by strand** too, parted and combed, with the same settings.
+  Strands take longer to draw than the other styles. A file for other 3D apps has them as they are at that frame.
 - **Grow** (in **Build**) puts many of one thing over the ground: pines, grass, flowers, rocks, or **What is chosen**. It
   grows on the shape you chose, or the widest one there is. At the right: what it grows on, what it **keeps off** and by how
   much (a path), how many, how far **apart**, how much their size varies, how far they lean, and fewer on steep ground.

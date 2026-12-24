@@ -205,6 +205,10 @@ input.scene-name:hover { background: var(--soft); }
 .scene-made [data-made="wood"] i { background: radial-gradient(circle at 34% 28%, #e0ab78, #b0743f 50%, #7f4f27); }
 .scene-made [data-made="rubber"] i { background: radial-gradient(circle at 34% 28%, #ef7a6b, #cf3b32 50%, #96241d); }
 .scene-made [data-made="stone"] i { background: radial-gradient(circle at 34% 28%, #c9c6bd, #97948b 50%, #67645d); }
+.scene-made [data-made="hair-fur"] i { background: repeating-conic-gradient(from 8deg at 50% 40%, #b98352 0 5deg, #8f5d34 7deg 11deg, #a87243 14deg); }
+.scene-made [data-made="hair-long"] i { background: repeating-linear-gradient(96deg, #5b3823 0 2px, #7d5135 3px 4px, #432716 6px); }
+.scene-made [data-made="hair-curls"] i { background: radial-gradient(circle at 30% 30%, transparent 3px, #b78a4e 4px 5px, transparent 6px) 0 0 / 11px 11px, #dcb87f; }
+.scene-made [data-made="hair-bristles"] i { background: repeating-conic-gradient(from 0deg, #f1ede2 0 6deg, #b5af9f 9deg 12deg); }
 .scene-made[data-five] { grid-template-columns: repeat(5, 1fr); }
 .scene-made [data-made="cloth-silk"] i { background: linear-gradient(150deg, #fdf3f6 8%, #d99fb4 34%, #f6d9e2 52%, #b8748c 88%); }
 .scene-made [data-made="cloth-cotton"] i { background: radial-gradient(circle at 34% 28%, #ffffff, #e4e2dc 55%, #b4b0a6); }
@@ -238,6 +242,7 @@ input.scene-name:hover { background: var(--soft); }
 .scene-plant polygon[data-way="-1"] { stroke-dasharray: 6 5; }
 .scene-plant circle { fill: #fff; pointer-events: none; }
 .scene-plant text { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.scene-inspector [aria-label="Features"] .ui-slider { grid-template-columns: 92px minmax(0, 1fr) 44px; }
 .scene-inspector .scene-grow .ui-slider, .scene-inspector .scene-light .ui-slider { grid-template-columns: 74px minmax(0, 1fr) minmax(44px, max-content); }
 .scene-light .ui-segment { min-width: 0; padding-inline: 4px; }
 .scene-grow .ui-button { flex: 1; }

@@ -544,7 +544,7 @@ export function skeleton(c: Pick<Character, 'joints' | 'float'>, pose: Pose, way
 }
 
 // ---- Its shapes on its bones ----
-interface Skin { /** A person's own bones, as built, in the world: `bones` are among these. */ own?: readonly Bone[]; /** Rigid on one bone. */ bone?: number; /** Or bent: its corners as built, in the world, and for each up to four bones and how much each holds it. */ mesh?: NonNullable<SceneObject['mesh']>; bones?: Uint8Array; holds?: Float32Array }
+interface Skin { /** A person's own bones, as built, in the world: `bones` are among these. */ own?: readonly Bone[]; /** Rigid on one bone. */ bone?: number; /** Or bent: its corners as built, in the world, and for each up to four bones and how much each holds it. */ mesh?: NonNullable<SceneObject['mesh']>; bones?: Uint8Array; holds?: Float32Array; /** Its corners as built, from its own middle: what its surface's pattern goes by. */ rest?: Float32Array }
 const far = (p: Vec3, a: Vec3, b: Vec3) => { const d = sub(b, a), t = Math.min(1, Math.max(0, dot(sub(p, a), d) / (dot(d, d) || 1))); return len(sub(p, add(a, times(d, t)))); };
 /** How thick the body is round a bone, next to its trunk: what is as near to an arm as to the trunk is the trunk's. */
 const THICK = BONES.map((b) => (/^(elbow|wrist|hand|ankle|toe)/.test(b.to) ? 0.4 : /^knee/.test(b.to) ? 0.6 : 1));
@@ -669,6 +669,12 @@ export function rigOf(joints: Joints, o: SceneObject): { bone: number } | { buil
 }
 const mid = (a: Vec3, b: Vec3): Vec3 => times(add(a, b), 0.5);
 
+/** Corners in the world as the object they are part of has them, unscaled. */
+function restOf(o: SceneObject, P: readonly number[]): Float32Array {
+  const m = turnMatrix(o.turn), out = new Float32Array(P.length);
+  for (let i = 0; i < P.length; i += 3) { const x = P[i]! - o.at[0], y = P[i + 1]! - o.at[1], z = P[i + 2]! - o.at[2]; for (let k = 0; k < 3; k++) out[i + k] = m[k]! * x + m[3 + k]! * y + m[6 + k]! * z; }
+  return out;
+}
 /** One of its things where the bones have it. */
 function put(o: SceneObject, skin: Skin, bones: readonly Placed[]): SceneObject {
   if (skin.bone !== undefined) {
@@ -689,7 +695,7 @@ function put(o: SceneObject, skin: Skin, bones: readonly Placed[]): SceneObject 
     out[i] = x; out[i + 1] = y; out[i + 2] = z;
   }
   const { modifiers: _made, ...rest } = o;
-  return { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: { ...skin.mesh!, positions: out } };
+  return { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: { ...skin.mesh!, positions: out, ...(o.material?.surface ? { rest: (skin.rest ??= restOf(o, P)) } : {}) } };
 }
 
 /** The character's bones at a frame of the scene. */

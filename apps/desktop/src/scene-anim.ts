@@ -7,6 +7,7 @@
 import { posedCharacters, type Pose as BodyPose } from './scene-character';
 import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { grownScene } from './scene-places';
+import { hasHair, withHair, type Moves } from './scene-hair';
 import { madeWorlds } from './scene-worlds';
 
 export interface Key { frame: number; at: Vec3; turn: Vec3; scale: Vec3; ease?: 'linear' }
@@ -26,7 +27,7 @@ export type ClothMade = 'silk' | 'cotton' | 'wool' | 'leather' | 'rubber';
 export type Held = 'corners' | 'edge' | 'touching';
 export interface Hang { made: ClothMade; held?: Held; wind?: Vec3; puff?: number }
 /** How a cloth hangs: its corners at every frame, in metres where they are in the scene, and its triangles (none: a rope, thick as `thick` says at each). */
-export interface Hung { path: Float32Array; corners: number; indices: number[]; uvs?: number[]; thick?: number[]; closed?: boolean }
+export interface Hung { path: Float32Array; corners: number; indices: number[]; uvs?: number[]; thick?: number[]; closed?: boolean; /** Its corners as it was made. */ rest?: Float32Array }
 /** Where what falls is, from frame `start` on (scene-falls.ts works it out): for each object six numbers a frame, its place and its turn. */
 export interface Run { start: number; paths: ReadonlyMap<string, Float64Array>; cloths?: ReadonlyMap<string, Hung> }
 
@@ -98,7 +99,7 @@ export function hungAt<T extends SceneObject>(o: T, run: Run | undefined, frame:
   const at = o.at, positions = new Array<number>(n);
   for (let k = 0; k < n; k++) positions[k] = h.path[a + k]! + (h.path[b + k]! - h.path[a + k]!) * t - at[k % 3]!;
   const { modifiers: _modifiers, line: _line, letters: _letters, mesh: _mesh, ...rest } = o, still = { turn: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3 };
-  if (h.indices.length) return { ...rest, ...still, kind: 'mesh', smooth: true, mesh: { positions, indices: h.indices, ...(h.uvs ? { uvs: h.uvs } : {}) } } as unknown as T;
+  if (h.indices.length) return { ...rest, ...still, kind: 'mesh', smooth: true, mesh: { positions, indices: h.indices, ...(h.uvs ? { uvs: h.uvs } : {}), ...(h.rest ? { rest: h.rest } : {}) } } as unknown as T;
   const points = h.thick!.map((wide, k) => ({ at: [positions[k * 3]!, positions[k * 3 + 1]!, positions[k * 3 + 2]!] as Vec3, ...(wide === 1 ? {} : { wide }) }));
   return { ...rest, ...still, line: { ...o.line!, points, form: 'pipe' } } as T;
 }
@@ -143,15 +144,33 @@ export function posed<T extends SceneObject>(o: T, frame: number): T {
  * standing as they were made (while their shapes are changed), and what falls where it starts; `held` shows one in a
  * pose being tried. What grows over the ground (scene-places.ts) is there in all its copies, unless `built`. What falls is where its run has it, when that is worked out, and else where it starts.
  */
-export function posedScene(at: SceneDoc, frame: number, built = false, held: { name: string; pose: BodyPose } | null = null, falling = true): SceneDoc {
+export function posedScene(at: SceneDoc, frame: number, built = false, held: { name: string; pose: BodyPose } | null = null, falling = true, bare = false): SceneDoc {
   // Rain and snow go by the film's own clock.
   const doc = at.world.falls ? { ...at, world: { ...at.world, second: frame / (at.animation ?? DEFAULT_ANIMATION).fps } } : at;
   // A character's things go with its bones, not by keys of their own.
   const bones = new Set((doc.characters ?? []).map((c) => c.name)), alone = (o: SceneObject) => !(o.group && bones.has(o.group));
   const keyed = doc.objects.some((o) => (o.keys?.length || o.falls || o.hangs) && alone(o))
-    ? { ...doc, objects: doc.objects.map((o) => (!alone(o) ? o : o.hangs ? (built || !falling ? posed(o, frame) : hungAt(o, doc.run, frame) ?? posed(o, doc.animation?.start ?? DEFAULT_ANIMATION.start)) : o.falls ? (built || !falling ? o : fallenAt(o, doc.run, frame) ?? o) : posed(o, frame))) } : doc;
-  if (built) return madeWorlds(keyed);
-  return grownScene(bones.size ? posedCharacters(keyed, frame, doc.animation ?? DEFAULT_ANIMATION, held) : keyed);
+    ? { ...doc, objects: doc.objects.map((o) => (!alone(o) ? o : o.hangs ? (built || !(falling || bare) ? posed(o, frame) : hungAt(o, doc.run, frame) ?? posed(o, doc.animation?.start ?? DEFAULT_ANIMATION.start)) : o.falls ? (built || !(falling || bare) ? o : fallenAt(o, doc.run, frame) ?? o) : posed(o, frame))) } : doc;
+  if (built) return withHair(madeWorlds(keyed), frame, null);
+  const now = bones.size ? posedCharacters(keyed, frame, doc.animation ?? DEFAULT_ANIMATION, held) : keyed;
+  if (!falling || !hasHair(now)) return grownScene(now);
+  // `bare` is the same without its hair, which asks for the frames before this one.
+  const { fps, start } = doc.animation ?? DEFAULT_ANIMATION;
+  return grownScene(withHair(now, frame, { fps, start, at: (f) => posedScene(at, f, false, null, false, true), moves: (o) => movesOf(doc, o.id, bones, !!held) }));
+}
+
+const runNumbers = new WeakMap<Run, number>();
+let runs = 0;
+/** What the way an object moves goes by, said in full, for what follows it from frame to frame (its hair); null when it stands still. */
+function movesOf(doc: SceneDoc, id: string, bones: ReadonlySet<string>, held: boolean): Moves | null {
+  const o = doc.objects.find((x) => x.id === id), run = doc.run, time = JSON.stringify(doc.animation ?? null);
+  if (!o) return null;
+  if (o.group && bones.has(o.group)) {
+    const c = doc.characters!.find((x) => x.name === o.group)!;
+    return { key: `${id} ${time} ${JSON.stringify([c, c.watch && doc.objects.find((x) => x.id === doc.camera)])} ${JSON.stringify([o.at, o.turn, o.scale, o.person?.who])}`, swings: !held && !!(c.moves.length || c.poses.length || c.watch) };
+  }
+  if (run && (o.hangs ? run.cloths?.has(id) : o.falls && run.paths.has(id))) { let n = runNumbers.get(run); if (!n) runNumbers.set(run, (n = ++runs)); return { key: `${id} ${time} run ${n}`, swings: true }; }
+  return !o.falls && !o.hangs && (o.keys?.length ?? 0) > 1 ? { key: `${id} ${time} ${JSON.stringify([o.keys, o.kind, o.modifiers, o.mesh?.positions.length])}`, swings: true } : null;
 }
 
 /** The keys with one at `frame` holding `pose` (replacing one there, keeping its ease). */

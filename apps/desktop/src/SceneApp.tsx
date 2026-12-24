@@ -51,6 +51,7 @@ import { MODIFIER_TYPES, ReshapeLines, modifierEntries } from './SceneReshape';
 import { SurfaceBalls, SurfaceLines } from './SceneSurface';
 import { withSurface } from './scene-surface';
 import { FallInspector, FallPaths } from './SceneFalls';
+import { HairGroup } from './SceneHair';
 import { GROWN, GROUNDS, grownScene, groundFor, newGrown, patterns, placePrompt, type Dab, type GroundLook, type Grown, type Place } from './scene-places';
 import { hourOf, setHour, setWeather } from './scene-weather';
 import { LightAndWeather, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
@@ -375,7 +376,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const built = !!editing || !!sculpting;
   const live = useMemo(() => (falling && trying && (trying.path || trying.moves) ? { ...falling, characters: falling.characters?.map((c) => (c.name === trying.name ? { ...c, ...(trying.path ? { path: trying.path } : {}), ...(trying.moves ? { moves: trying.moves } : {}) } : c)) } : falling), [falling, trying]);
   const solids = useSyncExternalStore(onSolids, solidsVersion), worldsIn = live?.worlds?.length ? solids : 0;
-  const doc = useMemo(() => (live ? posedScene(live, frameNo, built, trying?.pose ? { name: trying.name, pose: trying.pose } : null) : null), [live, frameNo, built, trying, worldsIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawn = useMemo(() => (live ? posedScene(live, frameNo, built, trying?.pose ? { name: trying.name, pose: trying.pose } : null) : null), [live, frameNo, built, trying, worldsIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The scene to work in: hair is drawn beside its shapes, and is no thing of its own. */
+  const doc = useMemo(() => (drawn?.objects.some((o) => o.hairOf) ? { ...drawn, objects: drawn.objects.filter((o) => !o.hairOf) } : drawn), [drawn]);
   /** Something as the file keeps it: a character's shapes where they were built, not where its bones have them now, and what falls where it starts. */
   const asBuilt = useCallback((o: SceneObject): SceneObject => (saved && (o.falls || o.hangs || o.place || (o.group && (saved.characters?.some((c) => c.name === o.group) || saved.places?.some((p) => p.name === o.group)))) ? saved.objects.find((x) => x.id === o.id) ?? o : o), [saved]);
   const ring = useRef<HTMLDivElement>(null);
@@ -469,7 +472,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   // What is drawn: the scene as saved, or as G, R or S leaves it for now.
   const trialObjects = useMemo(() => (doc && trial && trialAt ? intoScene(trial.model, trial.name, trialAt, false, doc.objects).objects : null), [trial, trialAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const trying3d = trialObjects && !editing && !sculpting && !filming && !taking ? trialObjects : null;
-  const shown = useMemo(() => {
+  const bareShown = useMemo(() => {
     // What is masked shows darker while it is sculpted, and only then.
     if (doc && sculpting) return { ...doc, objects: doc.objects.map((o) => { const mesh = o.id === stroke?.id ? stroke.mesh : o.mesh; return o.id === sculpting && mesh ? { ...o, mesh: mesh.masked?.some(Boolean) ? { ...mesh, dark: mesh.masked } : mesh } : o; }) };
     if (!doc || !modal) return doc && trying3d ? { ...doc, objects: [...doc.objects, ...trying3d] } : doc;
@@ -479,6 +482,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   }, [doc, modal, stroke, sculpting, trying3d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Edit mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
+  const shown = useMemo(() => {
+    const hair = drawn === doc ? [] : drawn!.objects.filter((o) => o.hairOf);
+    if (!hair.length || !bareShown || !doc) return bareShown;
+    // Hair goes along with a shape as it is moved and turned; it is combed afresh when that is let go.
+    const was = new Map(doc.objects.map((o) => [o.id, o])), now = new Map(bareShown.objects.map((o) => [o.id, o]));
+    return { ...bareShown, objects: [...bareShown.objects, ...hair.map((h) => { const a = was.get(h.hairOf!), b = now.get(h.hairOf!); return a && b && a !== b && h.at.every((v, i) => v === a.at[i]) ? { ...h, at: b.at, turn: b.turn } : h; })] };
+  }, [bareShown, drawn, doc]);
   const baseObj = (editing && doc?.objects.find((o) => o.id === editing && !o.hidden)) || null;
   const baseEditable = useMemo(() => (baseObj ? toEditable(baseObj) : null), [baseObj]);
   const shownObj = (editing && shown?.objects.find((o) => o.id === editing)) || null;
@@ -1609,7 +1619,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     const c = doc.objects.find((o) => o.id === camId);
     await solidsReady(doc);
     v.look = 'lit'; v.clean = true;
-    v.draw(doc, geometry, c ? throughCamera(c) : viewCam, c ? cameraFrame(c.camera?.lens ?? 50, ...PICTURE).fov : FOV, PICTURE);
+    v.draw(drawn!, geometry, c ? throughCamera(c) : viewCam, c ? cameraFrame(c.camera?.lens ?? 50, ...PICTURE).fov : FOV, PICTURE);
     const url = canvas.current!.toDataURL('image/png');
     v.clean = false;
     drawNow.current();
@@ -1640,7 +1650,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
         setNote(`Saved ${title} cut out.png and ${title} depth.png with this scene’s files.`);
         return;
       }
-      const made = await maker.take(doc, c, { cam: viewCam, fov: FOV }, stop.signal, said, null, moment);
+      const made = await maker.take(drawn!, c, { cam: viewCam, fov: FOV }, stop.signal, said, null, moment);
       const url = made.toDataURL('image/png');
       const got = await api.keep(path, `${title}.png`, url.slice(url.indexOf(',') + 1));
       setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
@@ -2194,6 +2204,7 @@ function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
         </div>
       )}
+      {!group && o.material && !o.person && !animate && <HairGroup hair={o.hair} size={Math.max(...sidesOf(o))} edit={(fn, drag) => edit((x) => { const hair = fn(x.hair); if (hair) x.hair = hair; else delete x.hair; }, drag)} />}
       {!group && o.letters && <LettersGroup key={o.id} o={o} letters={o.letters} editOne={editOne} />}
       {o.light && (
         <div className="scene-group" role="group" aria-label="Light">

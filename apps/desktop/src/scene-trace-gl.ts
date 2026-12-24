@@ -242,8 +242,13 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
     if (alone && step_ == 0 && at(mats, mi + 4).w > 0.5) { face = vec4(0.0); break; }
     vec4 m3 = at(mats, mi + 3);
     if (m3.w > 0.5) {
-      vec4 k = at(mats, mi + 4), r0 = at(mats, mi + 5), r1 = at(mats, mi + 6), r2 = at(mats, mi + 7); mat3 R = transpose(mat3(r0.xyz, r1.xyz, r2.xyz));
-      vec3 q = vec3(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w) / k.x, g = R * ng; float rough_ = m1.x, up_;
+      vec4 k = at(mats, mi + 4), r0 = at(mats, mi + 5), r1 = at(mats, mi + 6), r2 = at(mats, mi + 7); mat3 rows = mat3(r0.xyz, r1.xyz, r2.xyz); vec3 before = p;
+      // Bent or hung: the pattern lies as it did before, turned along with this triangle.
+      if (vs.w > 0.5) {
+        int b0 = int(vs.w); vec3 a = at(shading, b0).xyz, f1 = at(shading, b0 + 1).xyz - a, f2 = at(shading, b0 + 2).xyz - a; before = a + f1 * uv.x + f2 * uv.y;
+        vec3 t = normalize(e1), up = normalize(cross(e1, e2)), tq = normalize(f1), oq = normalize(cross(f1, f2)); rows = mat3(t, cross(up, t), up) * transpose(mat3(tq, cross(oq, tq), oq)) * rows;
+      }
+      mat3 R = transpose(rows); vec3 q = vec3(dot(r0.xyz, before) + r0.w, dot(r1.xyz, before) + r1.w, dot(r2.xyz, before) + r2.w) / k.x, g = R * ng; float rough_ = m1.x, up_;
       s_round = k.z; int kind = int(m3.w + 0.5); surface(kind, q, g, m3.rgb, m.base, rough_, m.metal, up_); m.a = max(rough_ * rough_, 0.0016);
       // What is smaller than a pixel is not felt; seen off something else, only what is large.
       float reach = (step_ == 0 ? far * slope * 2.0 / size.y : far * 0.01) / k.x;

@@ -21,8 +21,10 @@ export interface Triangles {
   count: number;
   /** Three texels a triangle: a corner and its material's number, one edge (and 1 where it is glass, 2 where its picture has holes), the other edge. */
   places: Float32Array;
-  /** Four texels a triangle: three normals each with its u, then the three v's. */
+  /** Four texels a triangle: three normals each with its u, then the three v's; after them all, where bent ones were (withRests). */
   shading: Float32Array;
+  /** Three texels for each bent triangle: where its corners were before (gather, withRests). Its shading's last number says which are its. */
+  rests?: readonly number[];
 }
 /** The shapes a ray meets, whatever they are made of. */
 export interface Shapes extends Triangles {
@@ -90,10 +92,10 @@ export function partsOf(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | 
 function gather(list: readonly Part[], shapes: ShapeMap): Triangles {
   const parts = list.map((p) => ({ ...p, g: shapes.get(p.shape)! }));
   const count = parts.reduce((n, p) => n + Math.floor(p.g.indices.length / 3), 0);
-  const places = new Float32Array(count * 12), shading = new Float32Array(count * 16);
+  const places = new Float32Array(count * 12), shading = new Float32Array(count * 16), rests: number[] = [];
   let t = 0;
   for (const { at: M, material, clear, g } of parts) {
-    const P = g.positions, N = g.normals, I = g.indices, UV = withUvs(g).uvs!;
+    const P = g.positions, N = g.normals, I = g.indices, UV = withUvs(g).uvs!, R = g.rest;
     // Normals go by the inverse transpose; its sign flips with a mirrored scale, which the shader does not mind.
     const c = [
       M[5]! * M[10]! - M[6]! * M[9]!, M[6]! * M[8]! - M[4]! * M[10]!, M[4]! * M[9]! - M[5]! * M[8]!,
@@ -108,6 +110,8 @@ function gather(list: readonly Part[], shapes: ShapeMap): Triangles {
         places[p + k] = v; places[p + 4 + k] = at(b, k) - v; places[p + 8 + k] = at(d, k) - v;
       }
       places[p + 3] = material; places[p + 7] = clear;
+      // Bent or hung: where its corners were, after all the triangles (traceShapes), for its pattern.
+      if (R) { for (const i of [a, b, d]) for (let k = 0; k < 4; k++) rests.push(k === 3 ? 0 : M[k]! * R[i * 3]! + M[4 + k]! * R[i * 3 + 1]! + M[8 + k]! * R[i * 3 + 2]! + M[12 + k]!); shading[s + 15] = rests.length / 12; }
       [a, b, d].forEach((i, j) => {
         const x = N[i * 3]!, y = N[i * 3 + 1]!, z = N[i * 3 + 2]!;
         const nx = c[0]! * x + c[3]! * y + c[6]! * z, ny = c[1]! * x + c[4]! * y + c[7]! * z, nz = c[2]! * x + c[5]! * y + c[8]! * z;
@@ -117,7 +121,7 @@ function gather(list: readonly Part[], shapes: ShapeMap): Triangles {
       });
     }
   }
-  return { count, places, shading };
+  return { count, places, shading, rests };
 }
 
 /**
@@ -195,7 +199,15 @@ function treeOf(raw: Triangles): Triangles & { boxes: Float32Array } {
   const { boxes, order } = buildBoxes(raw.places, raw.count);
   const places = new Float32Array(raw.places.length), shading = new Float32Array(raw.shading.length);
   order.forEach((from, to) => { places.set(raw.places.subarray(from * 12, from * 12 + 12), to * 12); shading.set(raw.shading.subarray(from * 16, from * 16 + 16), to * 16); });
-  return { count: raw.count, places, shading, boxes };
+  return { count: raw.count, places, shading, boxes, rests: raw.rests };
+}
+/** The shading with where bent triangles were after it, and each of those told which texel its own three start at. What stands in many places is never bent. */
+function withRests(shading: Float32Array, once: number, rests: readonly number[] = []): Float32Array {
+  if (!rests.length) return shading;
+  const from = shading.length / 4, out = new Float32Array(shading.length + rests.length);
+  out.set(shading); out.set(rests, shading.length);
+  for (let t = 0; t < once; t++) { const i = t * 16 + 15, k = out[i]!; if (k) out[i] = from + (k - 1) * 3; }
+  return out;
 }
 /**
  * The parts' triangles with their tree of boxes: the long part of the work, a third of a second for a furnished home.
@@ -208,7 +220,7 @@ export function traceShapes(parts: readonly Part[], shapes: ShapeMap, crowds: Cr
     const own = parts.filter((p) => p.copies === key), at = own[0]!.at, still = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     return { copies: crowds.get(key)!, at, tree: treeOf(gather(own.map((p) => ({ ...p, at: still })), shapes)) };
   });
-  if (!kinds.length) return { count: once.count, once: once.count, places: once.places, shading: once.shading, boxes: B, copies: new Float32Array(0), min: [B[0]!, B[1]!, B[2]!], max: [B[4]!, B[5]!, B[6]!] };
+  if (!kinds.length) return { count: once.count, once: once.count, places: once.places, shading: withRests(once.shading, once.count, once.rests), boxes: B, copies: new Float32Array(0), min: [B[0]!, B[1]!, B[2]!], max: [B[4]!, B[5]!, B[6]!] };
   const many = kinds.reduce((n, k) => n + k.copies.count, 0), copies = new Float32Array(many * 8), items = many + (once.count ? 1 : 0);
   const lo = new Float32Array(items * 3), hi = new Float32Array(items * 3), kindOf = new Uint32Array(many);
   let i = 0;
@@ -236,7 +248,7 @@ export function traceShapes(parts: readonly Part[], shapes: ShapeMap, crowds: Cr
     boxes.set(t.boxes, from); places.set(t.places, firstTriangle[n]! * 12); shading.set(t.shading, firstTriangle[n]! * 16);
     for (let b = from; b < from + t.boxes.length; b += 8) boxes[b + 3]! += boxes[b + 7] ? firstTriangle[n]! : firstBox[n]!;
   });
-  return { count, once: once.count, places, shading, boxes, copies, min: [boxes[0]!, boxes[1]!, boxes[2]!], max: [boxes[4]!, boxes[5]!, boxes[6]!] };
+  return { count, once: once.count, places, shading: withRests(shading, once.count, once.rests), boxes, copies, min: [boxes[0]!, boxes[1]!, boxes[2]!], max: [boxes[4]!, boxes[5]!, boxes[6]!] };
 }
 
 /** What `shapes`, traced from this scene, are made of; quick, so a lamp can be turned up without tracing them again. */

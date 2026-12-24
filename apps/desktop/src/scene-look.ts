@@ -16,7 +16,7 @@ import { SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scen
 /** The camera a scene's pictures are taken through. */
 export const sceneCamera = (doc: SceneDoc): SceneObject | null => doc.objects.find((o) => o.id === doc.camera && o.kind === 'camera') ?? doc.objects.find((o) => o.kind === 'camera') ?? null;
 
-const solid = (o: SceneObject) => !o.hidden && o.kind !== 'camera' && o.kind !== 'light';
+const solid = (o: SceneObject) => !o.hidden && !o.hairOf && o.kind !== 'camera' && o.kind !== 'light';
 
 async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTMLImageElement>> {
   const out = new Map<string, HTMLImageElement>();

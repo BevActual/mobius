@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { SceneObject } from './scene-format';
-import { AS_MADE, FACE, MOODS, WORN, dressed, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
+import { HairLines } from './SceneHair';
+import { AS_MADE, FACE, MOODS, NEW_STRANDS, STRANDS, WORN, dressed, grown, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
 import { Segmented, Select, Slider } from './ui';
 
 const NONE = 'none';
@@ -50,9 +51,10 @@ export function PersonInspector({ name, title, person: p, things, onPerson, onCo
             onChange={(v) => { const { mood: _mood, ...rest } = p; onPerson(v === NONE ? rest : { ...rest, mood: v as Mood }); }} />
           <Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />
           <div className="scene-worn">
-            <Select label="Hair" value={p.hair?.style ?? NONE} choices={[{ value: NONE, label: 'None' }, ...named('hair')]} onChange={(v) => { const { hair, ...rest } = p; onPerson(v === NONE ? rest : { ...rest, hair: { style: v, colour: hair?.colour ?? '#4a3527' } }); }} />
-            {p.hair && colour(p.hair.style, 'hair')}
+            <Select label="Hair" value={p.hair?.style ?? NONE} choices={[{ value: NONE, label: 'None' }, ...named('hair'), { value: STRANDS, label: 'Strand by strand' }]} onChange={(v) => { const { hair, ...rest } = p; onPerson(v === NONE ? rest : { ...rest, hair: { style: v, colour: hair?.colour ?? '#4a3527', ...(v === STRANDS ? { strands: NEW_STRANDS } : {}) } }); }} />
+            {p.hair && (grown(p) ? <input type="color" aria-label="Color of the hair" title="Color" value={p.hair.colour} onChange={(e) => set({ hair: { ...p.hair!, colour: e.target.value } }, 'hair colour')} /> : colour(p.hair.style, 'hair'))}
           </div>
+          {p.hair && grown(p) && <HairLines hair={p.hair.strands ?? NEW_STRANDS} most={1.2} change={(to, drag) => set({ hair: { ...p.hair!, strands: { ...NEW_STRANDS, ...p.hair!.strands, ...to } } }, drag)} />}
         </div>
         <div className="scene-group" role="group" aria-label="Features">
           {(Object.keys(FACE) as (keyof typeof FACE)[]).map((k) => <Slider key={k} label={FACE[k]} value={p.face?.[k] ?? 0} min={-1} max={1} step={0.02} origin={0} reset={0} format={part}
