@@ -108,6 +108,7 @@ export function solidProblem(o: SceneObject): string | null {
 
 /** Waits until every join and cut in the scene is worked out, for a picture, a film or a file of it. */
 export async function solidsReady(doc: SceneDoc): Promise<void> {
+  if (doc.characters?.length) await (await import('./scene-moves')).movesReady().catch(() => undefined);
   const solid = doc.objects.filter(comesLater);
   // One inside another is asked for once the inner one is there, so this goes round.
   for (let round = 0; round < 50; round++) {

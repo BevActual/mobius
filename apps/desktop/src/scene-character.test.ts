@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { posedScene } from './scene-anim';
 import { BONE_PAIRS, JOINTS, MOVES, bodyOf, characterAt, dragPose, guessJoints, mirrored, moveAt, poseOf, posedCharacters, putOn, reach, skeleton, wayOf, withMove, withPose, type Character, type MoveName } from './scene-character';
 import { newFigure } from './scene-figure';
+import { readMoves, setMoves } from './scene-moves';
 import { parseScene, writeScene, type SceneDoc, type Vec3 } from './scene-format';
 
 const ANIM = { fps: 24, start: 1, end: 240 };
@@ -127,5 +129,52 @@ describe('characters', () => {
   it('puts moves one after another', () => {
     const a = withMove(one(scene()), 'walk', ANIM), b = withMove(a.character, 'wave', ANIM);
     expect(b.character.moves).toEqual([{ move: 'walk', start: 1, end: 73 }, { move: 'wave', start: 73, end: 121 }]);
+  });
+});
+
+describe("characters with an animator's moves", () => {
+  beforeAll(() => { const f = readFileSync(new URL('./assets/people/moves.bin', import.meta.url)); setMoves(readMoves(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer)); });
+  afterAll(() => setMoves(null));
+  it('keeps every bone as long as it was built, and its feet out of the floor', () => {
+    for (const move of MOVES) for (let f = 1; f < 120; f += 7) {
+      const d = doing(move), c = one(d), now = characterAt(d, c, f, ANIM).joints;
+      for (const [a, b] of BONE_PAIRS) expect(far(now[a], now[b])).toBeCloseTo(far(c.joints[a], c.joints[b]), 5);
+      const low = Math.min(...(['ankleL', 'ankleR', 'toeL', 'toeR'] as const).map((k) => now[k][2] - c.joints[k][2]));
+      expect(low, move).toBeGreaterThan(-0.05);
+    }
+  });
+  it('plays them: a walk swings its arms, a sit bends its knees, a fall lies down', () => {
+    const at = (move: MoveName, f: number) => { const d = doing(move); return characterAt(d, one(d), f, ANIM).joints; };
+    const swing = Array.from({ length: 32 }, (_, f) => at('walk', f + 20)).map((j) => j.wristL[1] - j.shoulderL[1]);
+    expect(Math.max(...swing) - Math.min(...swing)).toBeGreaterThan(0.1);
+    const sat = at('sit', 90), up = at('stand', 90), lies = at('fall', 100);
+    expect(sat.hips[2]).toBeLessThan(up.hips[2] * 0.85);
+    expect(sat.kneeL[1]).toBeLessThan(sat.hipL[1] - 0.1);
+    expect(lies.head[2]).toBeLessThan(0.6);
+  });
+  it('walks without its standing foot sliding', () => {
+    for (const move of ['walk', 'run', 'sprint'] as const) {
+      const d = doing(move), c = one(d); let slid = 0, frames = 0;
+      for (let f = 20; f < 90; f++) {
+        const a = characterAt(d, c, f, ANIM).joints, b = characterAt(d, c, f + 1, ANIM).joints;
+        for (const k of ['toeL', 'toeR'] as const) if (a[k][2] - c.joints[k][2] < 0.01 && b[k][2] - c.joints[k][2] < 0.01) { slid += Math.abs(a[k][1] - b[k][1]); frames++; }
+      }
+      expect(frames).toBeGreaterThan(5);
+      expect(slid / frames, move).toBeLessThan(0.03);
+    }
+  });
+  it('goes from one to the next, and to a wave made by hand, without a jump', () => {
+    const c = one(scene({ moves: [{ move: 'walk', start: 1, end: 49 }, { move: 'wave', start: 49, end: 97 }, { move: 'sit', start: 97, end: 140 }] }));
+    let last = skeleton(c, poseOf(c, 2, 24), wayOf(c, 2, 24)).joints;
+    for (let f = 2.5; f < 140; f += 0.5) {
+      const now = skeleton(c, poseOf(c, f, 24), wayOf(c, f, 24)).joints;
+      for (const k of JOINTS) expect(far(now[k], last[k]), `${k} at ${f}`).toBeLessThan(0.2);
+      last = now;
+    }
+  });
+  it('holds a hand where it is dragged in the middle of one', () => {
+    const c = one(doing('walk')), way = { at: [0, 0, 0] as Vec3, turn: 0 }, pose = poseOf(c, 30, 24), to: Vec3 = [0.4, -0.2, 1.1];
+    expect(far(skeleton(c, dragPose(c, pose, way, 'wristL', to), way).joints.wristL, to)).toBeLessThan(0.02);
+    expect(far(skeleton(c, mirrored(mirrored(pose)), way).joints.wristL, skeleton(c, pose, way).joints.wristL)).toBeLessThan(1e-4);
   });
 });
