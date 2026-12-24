@@ -70,8 +70,7 @@ fn register_session_search(core: &mut Core, path: PathBuf) -> Result<(), mobius_
     core.register_tool(spec, Box::new(move |args| {
         let query = args.get("query").and_then(serde_json::Value::as_str).ok_or("query is required")?;
         let store = SqliteStore::open(&path).map_err(|e| format!("past conversations cannot be read: {e}"))?;
-        let all = store.load_all(500).map_err(|e| format!("past conversations cannot be read: {e}"))?;
-        Ok(mobius_agent::sessions::search(&all, query, None))
+        mobius_agent::sessions::search(&store, query, None).map_err(|e| format!("past conversations cannot be read: {e}"))
     }))
 }
 

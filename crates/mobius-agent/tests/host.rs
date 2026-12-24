@@ -248,15 +248,7 @@ fn a_blank_message_is_not_a_message() {
 }
 
 #[test]
-fn only_so_many_conversations_and_so_long_a_history() {
-    let (mut core, mut host) = setup();
-    for i in 0..64 {
-        let (t, _) = host.send(&core, &format!("c{i}"), "hi").unwrap();
-        host.model_result(&mut core, t, text("ok"));
-    }
-    assert_eq!(host.send(&core, "one-too-many", "hi").err(), Some(HostError::TooManyConversations));
-    assert!(host.send(&core, "c0", "still fine").is_ok(), "existing conversations keep working");
-
+fn only_so_long_a_history() {
     let (mut core, mut host) = setup();
     let mut turns = 0;
     while host.history("long").len() + 2 <= MAX_HISTORY_MESSAGES {
@@ -532,7 +524,7 @@ fn deleting_removes_the_conversation_everywhere_but_not_while_it_is_busy() {
 }
 
 #[test]
-fn a_new_host_loads_only_as_many_conversations_as_may_be_open() {
+fn a_new_host_lists_every_saved_conversation() {
     let store = SharedStore::default();
     {
         let mut raw = store.clone();
@@ -542,8 +534,8 @@ fn a_new_host_loads_only_as_many_conversations_as_may_be_open() {
     }
     let (_, host) = saved_world(store, Arc::new(Mutex::new(0)));
     let list = host.conversations();
-    assert_eq!(list.len(), 64);
-    assert_eq!(list[0].id, "c79", "the newest are the ones kept");
+    assert_eq!(list.len(), 80);
+    assert_eq!((list[0].id.as_str(), list[79].id.as_str()), ("c79", "c0"));
 }
 
 #[test]
@@ -947,4 +939,103 @@ fn stopped_before_the_model_heard_it_what_they_said_stays_in_the_conversation() 
     host.cancel(&mut core, "c1");
     let saved = untimed(&host.history("c1"));
     assert_eq!(saved.last(), Some(&Message::user("actually wait")));
+}
+
+/// `count` conversations, `c0` the oldest, each saying its own number.
+fn many(store: &SharedStore, clock: &Arc<Mutex<u64>>, count: usize) -> (Core, Host) {
+    let (mut core, mut host) = saved_world(store.clone(), clock.clone());
+    for i in 0..count {
+        *clock.lock().unwrap() += 1;
+        say_and_finish(&mut core, &mut host, &format!("c{i}"), &format!("number {i}"));
+    }
+    (core, host)
+}
+
+fn first_words(history: &[Message]) -> &str {
+    let Some(Message::User { text, .. }) = history.first() else { panic!("no first message") };
+    text
+}
+
+#[test]
+fn there_is_no_limit_on_saved_conversations_and_the_oldest_still_opens_and_carries_on() {
+    let (store, clock) = (SharedStore::default(), Arc::new(Mutex::new(0)));
+    let (_, host) = many(&store, &clock, 200);
+    let now = host.conversations();
+    assert_eq!(store.load_all(1_000).unwrap().len(), 200, "none is deleted");
+
+    // The same list after a restart, and the same as while it ran.
+    let (mut core, mut host) = saved_world(store.clone(), clock.clone());
+    assert_eq!(host.conversations(), now);
+    assert_eq!((now.len(), now[199].id.as_str(), now[199].title.as_str(), now[199].messages), (200, "c0", "number 0", 2));
+
+    assert_eq!(first_words(&host.history("c0")), "number 0");
+    *clock.lock().unwrap() += 1;
+    let (turn, outs) = host.send(&core, "c0", "and again").unwrap();
+    assert_eq!(model_call(&outs).unwrap().1.messages.len(), 3, "the model sees what was said before");
+    host.model_result(&mut core, turn, text("ok"));
+    assert_eq!(host.conversations()[0].id, "c0", "used again, it is the newest");
+    let saved = store.load_all(1_000).unwrap();
+    assert_eq!((saved.len(), saved[0].messages.len(), first_words(&saved[0].messages)), (200, 4, "number 0"));
+}
+
+#[test]
+fn an_older_conversation_can_be_rewound_and_deleted_and_keeps_its_summary() {
+    let (store, clock) = (SharedStore::default(), Arc::new(Mutex::new(0)));
+    let (_, _) = many(&store, &clock, 70);
+    let summary = mobius_agent::compaction::Compaction { covers: 1, summary: "s".into(), pruned_before: 0 };
+    store.clone().save_compaction("c1", Some(&summary)).unwrap();
+    let (core, mut host) = saved_world(store.clone(), clock);
+    host.rewind("c0").unwrap();
+    assert!(host.history("c0").is_empty());
+    assert_eq!(host.compaction("c1").map(|c| c.summary), Some("s".into()));
+    host.send(&core, "c1", "more").unwrap();
+    assert_eq!(host.compaction("c1").map(|c| c.summary), Some("s".into()), "still there once it is open");
+    host.delete("c2").unwrap();
+    assert!(host.history("c2").is_empty());
+    assert_eq!(store.load_all(1_000).unwrap().len(), 68, "only the two asked for are gone");
+    assert_eq!(host.conversations().len(), 68);
+}
+
+/// A store whose reads or saves can be made to fail.
+#[derive(Clone, Default)]
+struct Flaky(SharedStore, Arc<Mutex<(bool, bool)>>);
+impl ConversationStore for Flaky {
+    fn load_all(&self, limit: usize) -> Result<Vec<SavedConversation>, StoreError> {
+        self.0.load_all(limit)
+    }
+    fn load(&self, id: &str) -> Result<Option<SavedConversation>, StoreError> {
+        if self.1.lock().unwrap().0 { Err(StoreError::Encode) } else { self.0.load(id) }
+    }
+    fn save(&mut self, id: &str, messages: &[Message], updated_ms: u64) -> Result<(), StoreError> {
+        if self.1.lock().unwrap().1 { Err(StoreError::Encode) } else { self.0.save(id, messages, updated_ms) }
+    }
+    fn delete(&mut self, id: &str) -> Result<(), StoreError> {
+        self.0.delete(id)
+    }
+}
+
+#[test]
+fn one_that_cannot_be_read_is_never_replaced_and_one_that_cannot_be_saved_stays_in_memory() {
+    let (store, clock) = (SharedStore::default(), Arc::new(Mutex::new(0)));
+    let (_, _) = many(&store, &clock, 70);
+    let flaky = Flaky(store.clone(), Arc::default());
+    let mut core = Core::open_in_memory(Box::new(|| 1)).unwrap();
+    let time = clock.clone();
+    let mut host = Host::with_store(agent(), Box::new(flaky.clone()), Box::new(move || *time.lock().unwrap()));
+    host.configure("m", "");
+
+    *flaky.1.lock().unwrap() = (true, false);
+    assert_eq!(host.send(&core, "c0", "hello?").err(), Some(HostError::Unreadable));
+    assert_eq!(first_words(&store.load_all(1_000).unwrap()[69].messages), "number 0", "what was saved is still there");
+    *flaky.1.lock().unwrap() = (false, false);
+    assert!(host.send(&core, "c0", "hello?").is_ok(), "it opens once it can be read");
+
+    *flaky.1.lock().unwrap() = (false, true);
+    say_and_finish(&mut core, &mut host, "only-here", "precious");
+    *flaky.1.lock().unwrap() = (false, false);
+    for i in 0..80 {
+        *clock.lock().unwrap() += 1;
+        say_and_finish(&mut core, &mut host, &format!("later{i}"), "hi");
+    }
+    assert_eq!(first_words(&host.history("only-here")), "precious");
 }
