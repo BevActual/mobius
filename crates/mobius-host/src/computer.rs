@@ -44,6 +44,10 @@ pub const MAX_CONTROLS: usize = 400;
 /// The longest name or value of a control given to the model.
 const MAX_TEXT: usize = 200;
 
+/// What a check box holds.
+pub const TICKED: &str = "ticked";
+pub const NOT_TICKED: &str = "not ticked";
+
 /// A window on the screen, as the window system lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window {
@@ -64,7 +68,7 @@ pub struct Control {
     /// What kind of control it is, in plain words: "button", "edit", "list item".
     pub role: String,
     pub name: String,
-    /// What it holds, for a field, a box or a slider. Never filled for a password field.
+    /// What it holds, for a field, a box or a slider; `TICKED` or `NOT_TICKED` for a check box. Never filled for a password field.
     pub value: Option<String>,
     /// Where it is on the screen: left, top, width, height in pixels.
     pub bounds: (i32, i32, i32, i32),

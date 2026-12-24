@@ -42,6 +42,10 @@ pub trait Loads: Send + Sync {
     fn back(&self) -> bool {
         false
     }
+    /// Whether its memory comes and goes while it works, part by part. What looks free then is spoken for.
+    fn by_turns(&self) -> bool {
+        false
+    }
     /// How long it may stay unused before the manager has it rest. None for one that never does, or sees to it itself.
     fn rests_after(&self) -> Option<Duration> {
         None
@@ -98,11 +102,26 @@ impl ModelMemory {
         lock(&self.models).clone()
     }
 
+    /// What is free for `who`; None when nothing says. While a model that takes its memory by turns is at work, all it
+    /// needs counts as taken, or another would load into a gap and the work would fail.
+    fn free(&self, who: &str) -> Option<u64> {
+        let hardware = Some((self.hardware)()).filter(|h| h.vram_total > 0)?;
+        let others: Vec<(bool, u64)> = self.all().iter().filter(|m| m.name() != who).filter_map(|m| m.held().map(|h| (m.by_turns() && h.idle.is_none(), h.bytes))).collect();
+        let left = hardware.vram_total.saturating_sub(others.iter().map(|(_, bytes)| bytes).sum());
+        Some(if others.iter().any(|(job, _)| *job) { hardware.vram_free.min(left) } else { hardware.vram_free })
+    }
+
+    /// Whether a model that takes its memory by turns is at work and `bytes` for `who` don't fit beside it. Ask after
+    /// making room. Where nothing says what is free, they never do.
+    pub fn job_in_the_way(&self, who: &str, bytes: u64) -> bool {
+        self.all().iter().any(|m| m.name() != who && m.by_turns() && m.held().is_some_and(|h| h.idle.is_none())) && self.free(who).is_none_or(|free| free < bytes)
+    }
+
     /// Rests what is not at work until `bytes` are free for `who`, the longest unused first. `patient` leaves one that
     /// was used a moment ago, for whoever has another way to do its job. Returns what is free then; None when nothing
     /// says. May take a few seconds, and never waits for a model at work.
     pub fn make_room(&self, who: &str, bytes: u64, patient: bool) -> Option<u64> {
-        let look = || Some((self.hardware)()).filter(|h| h.vram_total > 0).map(|h| h.vram_free);
+        let look = || self.free(who);
         let mut free = look();
         let mut others: Vec<(Arc<dyn Loads>, u64, Duration)> = self
             .all()
@@ -242,6 +261,7 @@ mod tests {
         loaded: Mutex<Option<Option<Duration>>>,
         after: Option<Duration>,
         comes_back: bool,
+        by_turns: bool,
     }
 
     impl Model {
@@ -280,19 +300,22 @@ mod tests {
         fn rests_after(&self) -> Option<Duration> {
             self.after
         }
+        fn by_turns(&self) -> bool {
+            self.by_turns
+        }
     }
 
     /// A 12 GB card with the everyday model (7 GB, kept ready, rests after ten minutes), the Studio voice (5 GB) and
     /// songs (6 GB). A gigabyte belongs to the desktop.
-    fn computer(total: u64) -> (Arc<ModelMemory>, Arc<Card>, [Arc<Model>; 3]) {
+    fn computer(total: u64) -> (Arc<ModelMemory>, Arc<Card>, [Arc<Model>; 4]) {
         let card = Arc::new(Card { others: AtomicU64::new(GIB), ..Card::default() });
         let seen = Arc::clone(&card);
         let memory = ModelMemory::new(Box::new(move || {
             let used = seen.ours.load(Ordering::SeqCst) + seen.others.load(Ordering::SeqCst);
             Hardware { gpu_name: None, vram_total: total * GIB, vram_free: (total * GIB).saturating_sub(used), ram_total: 32 * GIB, ram_free: 20 * GIB }
         }));
-        let model = |name, gib: u64, after: Option<u64>| Arc::new(Model { name, bytes: gib * GIB, card: Arc::clone(&card), loaded: Mutex::default(), after: after.map(Duration::from_secs), comes_back: after.is_some() });
-        let all = [model("local", 7, Some(600)), model("studio", 5, None), model("loop", 6, None)];
+        let model = |name, gib: u64, after: Option<u64>| Arc::new(Model { name, bytes: gib * GIB, card: Arc::clone(&card), loaded: Mutex::default(), after: after.map(Duration::from_secs), comes_back: after.is_some(), by_turns: name == "shots" });
+        let all = [model("local", 7, Some(600)), model("studio", 5, None), model("loop", 6, None), model("shots", 10, None)];
         for m in &all {
             memory.look_after(m.clone());
         }
@@ -314,7 +337,7 @@ mod tests {
 
     #[test]
     fn a_job_takes_the_place_of_the_usual_model_which_comes_back_after_it() {
-        let (memory, _, [local, _, songs]) = computer(12);
+        let (memory, _, [local, _, songs, _]) = computer(12);
         local.load(Some(3));
         assert_eq!(memory.make_room("loop", 6 * GIB, false), Some(11 * GIB));
         assert!(!local.loaded());
@@ -331,7 +354,7 @@ mod tests {
 
     #[test]
     fn nothing_is_stopped_when_there_is_room_or_while_it_is_at_work() {
-        let (memory, _, [local, studio, _]) = computer(24);
+        let (memory, _, [local, studio, ..]) = computer(24);
         local.load(Some(300));
         assert_eq!(memory.make_room("loop", 6 * GIB, false), Some(16 * GIB));
         assert!(local.loaded());
@@ -343,7 +366,7 @@ mod tests {
 
     #[test]
     fn the_longest_unused_rests_first_and_no_more_than_needed() {
-        let (memory, _, [local, studio, _]) = computer(16);
+        let (memory, _, [local, studio, ..]) = computer(16);
         local.load(Some(10));
         studio.load(Some(100));
         memory.make_room("loop", 6 * GIB, false);
@@ -395,8 +418,29 @@ mod tests {
     }
 
     #[test]
+    fn a_shot_being_made_keeps_its_memory_even_while_it_looks_free() {
+        for total in [12, 0] {
+            let (memory, card, [local, _, _, shots]) = computer(total);
+            shots.load(None);
+            // Between two parts of its work nearly nothing is on the card.
+            card.ours.store(0, Ordering::SeqCst);
+            assert_eq!(memory.make_room("local", 7 * GIB, false), (total > 0).then_some(2 * GIB));
+            assert!(memory.job_in_the_way("local", 7 * GIB));
+            assert!(shots.loaded());
+            assert!(!memory.job_in_the_way("shots", 10 * GIB), "the next shot waits its turn in the same program");
+            memory.look();
+            assert!(!local.loaded());
+            shots.load(Some(1));
+            assert!(!memory.job_in_the_way("local", 7 * GIB), "it is done");
+        }
+        let (memory, _, [_, _, _, shots]) = computer(24);
+        shots.load(None);
+        assert!(!memory.job_in_the_way("loop", 6 * GIB), "there is room for both");
+    }
+
+    #[test]
     fn on_a_card_that_says_nothing_only_one_model_is_loaded_at_a_time() {
-        let (memory, _, [local, studio, _]) = computer(0);
+        let (memory, _, [local, studio, ..]) = computer(0);
         local.load(Some(60));
         studio.load(None);
         assert_eq!(memory.make_room("loop", 6 * GIB, false), None);

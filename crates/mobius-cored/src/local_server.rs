@@ -37,6 +37,8 @@ struct Active {
     waking: bool,
     /// The smaller model that runs in its place, as this one no longer fits anywhere.
     stand_in: Option<String>,
+    /// It was told to stop and has not gone yet: asked nothing more, and at rest once it has.
+    ending: bool,
     /// Why it could not load the last time it was asked for.
     problem: Option<String>,
 }
@@ -44,6 +46,14 @@ struct Active {
 impl Active {
     fn base_url(&self) -> String {
         format!("http://127.0.0.1:{}/v1", self.spec.port)
+    }
+
+    /// Tells one that would not stop to stop again, without waiting. Whether it is still there.
+    fn still_ending(&mut self) -> bool {
+        if self.ending && self.runtime.as_mut().is_none_or(|r| r.stop_within(Duration::ZERO)) {
+            (self.runtime, self.stand_in, self.ending) = (None, None, false);
+        }
+        self.ending
     }
 }
 
@@ -54,6 +64,8 @@ struct Inner {
     used: Instant,
     /// Counts the application's answers to `models.room_wanted`.
     rooms: u64,
+    /// Its last answer: a picture or a shot is being made, and this model does not fit beside it.
+    job: bool,
 }
 
 pub struct LocalServer {
@@ -68,6 +80,8 @@ pub struct LocalServer {
 enum Run {
     Itself,
     Instead(Box<LocalModel>),
+    /// Itself, off the graphics card.
+    OnProcessor,
 }
 
 /// The largest model smaller than `size` that runs wholly on the graphics card, for when the usual one runs nowhere.
@@ -85,7 +99,7 @@ fn same_address(a: &str, b: &str) -> bool {
 
 impl LocalServer {
     pub fn new(inbox: SyncSender<Inbox>, pid_file: Option<PathBuf>, roots: Vec<PathBuf>) -> Arc<Self> {
-        Arc::new(LocalServer { inner: Mutex::new(Inner { active: None, in_use: 0, used: Instant::now(), rooms: 0 }), room_made: Condvar::new(), inbox, pid_file, roots })
+        Arc::new(LocalServer { inner: Mutex::new(Inner { active: None, in_use: 0, used: Instant::now(), rooms: 0, job: false }), room_made: Condvar::new(), inbox, pid_file, roots })
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -104,7 +118,7 @@ impl LocalServer {
     pub fn start(&self, spec: LaunchSpec, model: &LocalModel) -> Result<(String, String), RuntimeError> {
         self.stop();
         let runtime = self.run(spec.clone())?;
-        let active = Active { spec, model_id: model.id.clone(), name: name_of(&model.file), size: model.size, runtime: Some(runtime), waking: false, stand_in: None, problem: None };
+        let active = Active { spec, model_id: model.id.clone(), name: name_of(&model.file), size: model.size, runtime: Some(runtime), waking: false, stand_in: None, ending: false, problem: None };
         let started = (active.base_url(), active.name.clone());
         let mut inner = self.lock();
         inner.active = Some(active);
@@ -114,10 +128,9 @@ impl LocalServer {
 
     pub fn stop(&self) {
         let taken = self.lock().active.take();
-        if let Some(mut runtime) = taken.and_then(|a| a.runtime) {
-            runtime.stop();
-        }
-        if let Some(file) = &self.pid_file {
+        // One that would not stop is told again as it is dropped, and by the next start, which finds it written down.
+        let gone = taken.and_then(|a| a.runtime).is_none_or(|mut runtime| runtime.stop());
+        if let Some(file) = self.pid_file.as_ref().filter(|_| gone) {
             forget_pid(file);
         }
     }
@@ -147,12 +160,13 @@ impl LocalServer {
         }
         let Some(active) = inner.active.as_mut() else { return false };
         let Some(runtime) = active.runtime.as_mut() else { return true };
-        if runtime.poll() != State::Ready {
+        if !active.ending && runtime.poll() != State::Ready {
             return false;
         }
-        runtime.stop();
-        active.runtime = None;
-        active.stand_in = None;
+        active.ending = true;
+        if !runtime.stop() || active.still_ending() {
+            return false;
+        }
         active.problem = None;
         if let Some(file) = &self.pid_file {
             forget_pid(file);
@@ -168,27 +182,34 @@ impl LocalServer {
     }
 
     /// The application has made what room it could.
-    pub fn room_made(&self) {
-        self.lock().rooms += 1;
+    pub fn room_made(&self, job: bool) {
+        let mut inner = self.lock();
+        inner.rooms += 1;
+        inner.job = job;
+        drop(inner);
         self.room_made.notify_all();
     }
 
-    fn ask_for_room(&self, needed: u64, patient: bool) {
+    /// Whether a picture or a shot is being made that this model would take the memory from.
+    fn ask_for_room(&self, needed: u64, patient: bool) -> bool {
         let before = self.lock().rooms;
         let note = json!({ "jsonrpc": "2.0", "method": "models.room_wanted", "params": { "needed": needed, "patient": patient } });
         if self.inbox.send(Inbox::Notify(note)).is_ok() {
-            drop(self.room_made.wait_timeout_while(self.lock(), ROOM_WITHIN, |inner| inner.rooms == before));
+            let (inner, late) = self.room_made.wait_timeout_while(self.lock(), ROOM_WITHIN, |inner| inner.rooms == before).unwrap_or_else(PoisonError::into_inner);
+            return inner.job && !late.timed_out();
         }
+        false
     }
 
     /// What to run now that a model of this size is asked for: None when it should be left resting. Looks at the
     /// computer, and may wait for the application to make room, so never called with the lock held.
     fn plan(&self, size: u64, patient: bool) -> Option<Run> {
-        let mut hardware = hardware::detect();
-        if !room::as_usual(size, &hardware) {
-            self.ask_for_room(assess(size, &hardware).needed, patient);
-            hardware = hardware::detect();
+        // Asked every time: what looks free may belong to a picture or a shot being made, and only the application knows.
+        let needed = assess(size, &Hardware { gpu_name: None, vram_total: 0, vram_free: 0, ram_total: 0, ram_free: 0 }).needed;
+        if self.ask_for_room(needed, patient) {
+            return (!patient).then_some(Run::OnProcessor);
         }
+        let hardware = hardware::detect();
         if room::as_usual(size, &hardware) {
             return Some(Run::Itself);
         }
@@ -209,7 +230,10 @@ impl LocalServer {
         let away = |why: String| ProviderError::Network(why);
         let resting = {
             let mut inner = self.lock();
-            let Some(active) = inner.active.as_ref().filter(|a| same_address(&a.base_url(), base)) else { return Ok(None) };
+            let Some(active) = inner.active.as_mut().filter(|a| same_address(&a.base_url(), base)) else { return Ok(None) };
+            if active.still_ending() {
+                return Err(away("the model is still being stopped".to_owned()));
+            }
             let resting = active.runtime.is_none().then_some(active.size);
             // Counted from now, so it is not rested between this look and the request.
             inner.in_use += 1;
@@ -224,9 +248,17 @@ impl LocalServer {
             if active.runtime.is_none() {
                 let mut spec = active.spec.clone();
                 let mut stand_in = None;
-                if let Run::Instead(model) = run {
-                    stand_in = Some(name_of(&model.file));
-                    (spec.model, spec.projector) = (model.path, model.projector);
+                match run {
+                    Run::Itself => {}
+                    Run::Instead(model) => {
+                        stand_in = Some(name_of(&model.file));
+                        (spec.model, spec.projector) = (model.path, model.projector);
+                    }
+                    Run::OnProcessor => {
+                        spec.gpu_layers = 0;
+                        // Or its working space would still go on the card.
+                        spec.extra_env.push(("LLAMA_ARG_DEVICE".to_owned(), "none".to_owned()));
+                    }
                 }
                 let runtime = self.run(spec).map_err(|e| away(e.to_string()))?;
                 (active.runtime, active.waking, active.stand_in, active.problem) = (Some(runtime), true, stand_in, None);
@@ -263,6 +295,7 @@ impl LocalServer {
         let mut inner = self.lock();
         let (in_use, used) = (inner.in_use, inner.used);
         let Some(active) = inner.active.as_mut() else { return Value::Null };
+        let ending = active.still_ending();
         let base_url = active.base_url();
         let state = active.runtime.as_mut().map(Runtime::poll);
         if state == Some(State::Ready) {
@@ -276,7 +309,7 @@ impl LocalServer {
             Some(State::Stopped) => ("stopped", None),
             Some(State::Failed(reason)) => ("failed", Some(reason)),
         };
-        let idle = (in_use == 0 && name == "ready").then(|| u64::try_from(used.elapsed().as_millis()).unwrap_or(u64::MAX));
+        let idle = (in_use == 0 && (ending || name == "ready")).then(|| u64::try_from(used.elapsed().as_millis()).unwrap_or(u64::MAX));
         let log = active.runtime.as_ref().map(|r| r.log_tail(LOG_LINES)).unwrap_or_default();
         // What it holds: the working space is the same sum on every computer.
         let needed = assess(active.size, &Hardware { gpu_name: None, vram_total: 0, vram_free: 0, ram_total: 0, ram_free: 0 }).needed;
@@ -345,6 +378,22 @@ mod tests {
         assert_eq!(smaller(9 * GIB, all(), &hardware).unwrap().file, "small.gguf");
         assert_eq!(smaller(4 * GIB, all(), &hardware).unwrap().file, "tiny.gguf");
         assert!(smaller(GIB, all(), &hardware).is_none());
+    }
+
+    #[test]
+    fn beside_a_shot_being_made_it_runs_on_the_processor_or_not_at_all() {
+        let (sender, asked) = std::sync::mpsc::sync_channel(4);
+        let server = LocalServer::new(sender, None, Vec::new());
+        let application = Arc::clone(&server);
+        let answers = std::thread::spawn(move || {
+            for _ in 0..2 {
+                asked.recv().unwrap();
+                application.room_made(true);
+            }
+        });
+        assert!(server.plan(GIB, true).is_none(), "the other model answers");
+        assert!(matches!(server.plan(GIB, false), Some(Run::OnProcessor)));
+        answers.join().unwrap();
     }
 
     #[test]

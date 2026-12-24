@@ -12,6 +12,7 @@ serde_json.workspace = true
 serde.workspace = true
 mobius-store = { path = "../mobius-store" }
 mobius-sync = { path = "../mobius-sync" }
+mobius-phone = { path = "../mobius-phone" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
 mobius-circuit = { path = "../mobius-circuit" }
@@ -50,6 +51,7 @@ getrandom = "0.3"
 sha1 = "0.11"
 ruzstd = "0.8"
 sha2 = "0.11"
+ring = "0.17"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 dirs = "6"
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }

@@ -300,7 +300,7 @@ export const SCENE_PATH = 'Studio/Product shot.json';
 function productShot(): SceneDoc {
   const m = (colour: string, metal = 0, rough = 0.5, emit?: number) => ({ ...DEFAULT_MATERIAL, colour, metal, rough, ...(emit ? { emit } : {}) });
   return {
-    version: 1, world: { colour: '#2b2f36', strength: 0.8 }, camera: 'camera',
+    version: 1, world: { colour: '#2b2f36', strength: 0.8 }, camera: 'camera', animation: { fps: 24, start: 1, end: 96 },
     objects: [
       { id: 'floor', name: 'Floor', kind: 'plane', at: [0, 0, 0], turn: [0, 0, 0], scale: [8, 8, 1], material: m('#d7d2c8', 0, 0.9) },
       { id: 'body', name: 'Speaker', kind: 'cylinder', at: [0, 0, 1], turn: [0, 0, 0], scale: [0.8, 0.8, 1], smooth: true, material: m('#1f2937', 0.1, 0.35) },
@@ -309,7 +309,8 @@ function productShot(): SceneDoc {
       { id: 'ball', name: 'Pebble', kind: 'sphere', at: [1.8, 0.6, 0.35], turn: [0, 0, 0], scale: [0.45, 0.35, 0.35], smooth: true, material: m('#9ca3af', 0, 0.7) },
       { id: 'sun', name: 'Key light', kind: 'light', at: [4, -3, 6], turn: [35, 0, 50], scale: [1, 1, 1], light: { type: 'sun', power: 4, colour: '#fff4e0' } },
       { id: 'fill', name: 'Fill light', kind: 'light', at: [-4, -2, 3], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'point', power: 600, colour: '#cfe3ff' } },
-      { id: 'camera', name: 'Camera', kind: 'camera', at: [6.5, -6.2, 3.6], turn: [72, 0, 46.5], scale: [1, 1, 1], camera: { lens: 70 } },
+      { id: 'camera', name: 'Camera', kind: 'camera', at: [6.5, -6.2, 3.6], turn: [72, 0, 46.5], scale: [1, 1, 1], camera: { lens: 70 },
+        keys: [{ frame: 1, at: [6.5, -6.2, 3.6], turn: [72, 0, 46.5], scale: [1, 1, 1] }, { frame: 96, at: [2.2, -8.2, 2.4], turn: [80, 0, 15], scale: [1, 1, 1] }] },
     ],
   };
 }

@@ -154,8 +154,8 @@ pub struct Models {
     use_for_assistant: UseForAssistant,
     poll: Duration,
     job_timeout: Duration,
-    /// Makes room on the graphics card for a model about to run, given the bytes it needs.
-    room: OnceLock<Box<dyn Fn(u64) + Send + Sync>>,
+    /// Makes room on the graphics card for a model about to run, given the bytes it needs. Whether it may run now.
+    room: OnceLock<Box<dyn Fn(u64) -> bool + Send + Sync>>,
     state: Mutex<State>,
 }
 
@@ -169,7 +169,7 @@ impl Models {
     }
 
     /// Who makes room on the graphics card before a model runs.
-    pub fn set_room(&self, room: Box<dyn Fn(u64) + Send + Sync>) {
+    pub fn set_room(&self, room: Box<dyn Fn(u64) -> bool + Send + Sync>) {
         let _ = self.room.set(room);
     }
 
@@ -348,8 +348,9 @@ impl Models {
         };
         if let Some(room) = self.room.get()
             && let Some(needed) = self.local().as_array().into_iter().flatten().find(|e| e["model"]["id"] == model_id.as_str()).and_then(|e| e["assessment"]["needed"].as_u64())
+            && !room(needed)
         {
-            room(needed);
+            return json!({ "ok": false, "error": "A picture or a shot is being made on this computer, and the graphics card has no room for this model beside it. Try again when it is done." });
         }
         let started = match self.call("models.start", params) {
             Ok(v) => v,

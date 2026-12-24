@@ -392,7 +392,7 @@ fn a_quick_model_that_rests_loads_while_the_chat_model_answers() {
     assert_eq!(answered_by(&d.ask(4, true)), "quick");
     assert_eq!(d.call(5, "models.rest", json!({}))["result"]["resting"], true);
     assert_eq!(answered_by(&d.ask(6, true)), "chat", "the question does not wait");
-    assert_eq!(d.call(7, "models.status", json!({}))["result"]["runtime"]["state"], "waking");
+    d.call(7, "models.room_made", json!({}));
     d.wait_status(8, "ready");
     std::thread::sleep(Duration::from_millis(500)); // it reads the instructions ahead
     assert_eq!(answered_by(&d.ask(9, true)), "quick", "and it is back for the next");

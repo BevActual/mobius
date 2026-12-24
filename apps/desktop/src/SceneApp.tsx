@@ -7,7 +7,7 @@ import { EXAMPLE_LABEL, exampleStart, opensAsExample } from './examples';
 import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Select, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Select, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useShowPanelTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { SCENE_ICONS, SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
 import { SceneRendered } from './SceneRendered';
@@ -44,6 +44,8 @@ import { FallInspector, FallPaths } from './SceneFalls';
 import { GROWN, GROUNDS, grownScene, groundFor, newForest, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
 import { LightAndMist, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
 import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, onFalls, withFalls } from './scene-falls';
+import { FinishCompare, FinishShot } from './SceneFinish';
+import { SENT, useFinish } from './scene-finish';
 import './scene-app.css';
 
 /** A picture's file name, from its place among the scene's files (spaces come as %20 there). */
@@ -257,7 +259,7 @@ const PICTURE_SAMPLES = 512;
 const samples = () => { try { return Math.min(8192, Math.max(1, Number(localStorage.getItem('mobius.scene.samples')) || PICTURE_SAMPLES)); } catch { return PICTURE_SAMPLES; } };
 const NO_LISTS: readonly PanelSpec[] = [];
 
-type SceneProps = { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void };
+type SceneProps = { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void; /** Settings, AI services. */ onServices?: () => void };
 
 export function SceneView(props: SceneProps) {
   const { scene } = props;
@@ -275,7 +277,7 @@ export function SceneView(props: SceneProps) {
   );
 }
 
-function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & { /** Every scene there is, on the wall. */ onAll: () => void }) {
+function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: SceneProps & { /** Every scene there is, on the wall. */ onAll: () => void }) {
   const one = useOneBar();
   const aside = useListAside(listPanels);
   const [part, setPart] = useState<ScenePart>('build');
@@ -296,7 +298,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   const [playing, setPlaying] = useState(false);
   /** A film being recorded (Ctrl+F12): how far it has got, how to stop it, and the Video project it goes to, if any. */
   const [filming, setFilming] = useState<{ done: number; stop: AbortController; project: string | null } | null>(null);
-  const [toVideo, setToVideo] = useState(false);
+  const [toVideo, setToVideo] = useState<'film' | 'take' | null>(null);
+  const finish = useFinish(path);
+  const showTab = useShowPanelTab();
   /** Chosen objects, the active one last (as Blender's). */
   const [chosen, setChosen] = useState<string[]>([]);
   const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
@@ -417,6 +421,11 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   }, [camObject, doc, geometry]);
   const viewCam = camObject ? throughCamera(camObject, reach) : cam;
   const camFrame = camObject ? cameraFrame(camObject.camera?.lens ?? 50, size().w, size().h) : null;
+  /** The camera films are taken through. */
+  const camera = saved?.objects.find((o) => o.id === (saved.camera ?? saved.objects.find((x) => x.kind === 'camera')?.id)) ?? null;
+  // A finished shot is seen through the camera it was filmed by.
+  const shownTake = finish.shown?.id;
+  useEffect(() => { if (shownTake && camera) setThrough(camera.id); }, [shownTake]); // eslint-disable-line react-hooks/exhaustive-deps
   const viewFov = camFrame ? camFrame.fov : FOV;
 
   // What is drawn: the scene as saved, or as G, R or S leaves it for now.
@@ -1429,6 +1438,37 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
       setFilming(null);
     }
   };
+  /** Finish this shot, Make it real: a plain film of the scene goes to the model chosen, and what comes back stays with the scene. */
+  const makeReal = async () => {
+    const model = finish.model, asked = finish.form;
+    const cam = saved?.objects.find((o) => o.id === camera?.id);
+    if (!path || !saved || !model || !cam || filming || taking) return;
+    const stop = new AbortController();
+    setPlaying(false);
+    setFilming({ done: 0, stop, project: null });
+    finish.setProblem('');
+    try {
+      await solidsReady(saved);
+      const film = await recordScene(await fallen(saved), anim, cam, geometry, (done) => setFilming((f) => (f ? { ...f, done } : f)), stop.signal, pictureOf, 'lit', SENT);
+      if (film.ext !== 'mp4') throw new Error('The film has to be an MP4, and this computer could not make one.');
+      await finish.send(path, model, { dataUrl: `data:video/mp4;base64,${await base64Of(film.blob)}`, seconds: filmSeconds(anim), camera: cam.id }, asked);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) finish.setProblem(e instanceof Error ? e.message : 'The film could not be made.');
+    } finally {
+      setFilming(null);
+    }
+  };
+  /** A finished shot added to the end of a Video project's cut. */
+  const sendTake = async (project: string) => {
+    const take = finish.shown, video = window.mobius.video;
+    if (!take || !path || !video) return;
+    const added = await window.mobius.scene?.takeTo?.(path, take.id, project);
+    if (!added || !added.ok || !added.take.clip) { setNote(added && !added.ok ? added.message : 'Video could not keep the shot.'); return; }
+    const cut = await video.readCut(project);
+    const kept = isNotesFailure(cut) ? cut : await video.saveCut(project, cutWithClip(cut.text, added.take.clip, take.seconds), cut.modified);
+    setNote(isNotesFailure(kept) ? kept.message || 'The cut could not be saved.' : `Added to the end of ${project}'s cut in Video, as ${added.take.clip}.`);
+  };
+  const openFinish = () => { setPlaying(false); showTab('finish'); };
   /** The scene as one glTF file (.glb), saved with its files, for Blender, a game engine or the web. */
   const exportGlb = async () => {
     const api = window.mobius.scene;
@@ -1521,7 +1561,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Save a picture through the camera', keys: 'F12', run: () => void savePicture() },
     { label: 'Save a film of the animation', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
-    { label: 'Send a film to Video…', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
+    { label: 'Send a film to Video…', disabled: !!filming || !window.mobius.video, run: () => setToVideo('film') },
     { label: 'Bring in glTF…', run: () => picker.current?.click() },
     { label: 'Export glTF (.glb)', run: () => void exportGlb() },
     { label: editing ? 'Back to objects' : 'Edit corners, edges and faces', keys: 'Tab', disabled: !editing && !canEdit, run: toggleEdit },
@@ -1569,7 +1609,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     { label: 'Rendered picture', detail: 'Soft shadows, reflections and glass, 1920 × 1080', disabled: !!taking, run: () => void saveRendered(1) },
     { label: 'Rendered picture, large', detail: '3840 × 2160', disabled: !!taking, run: () => void saveRendered(2) },
     { label: 'Save a film', detail: `Kept with the scene’s files${look === 'rendered' ? ', in the Rendered look' : ''}`, keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
-    { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
+    { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo('film') },
+    { label: 'Finish this shot…', detail: 'Made real by a video model that follows your camera', run: openFinish },
     { label: 'Export glTF (.glb)', detail: 'For Blender, a game engine or the web', separated: true, run: () => void exportGlb() },
   ];
   const own = new Set(['Save a picture through the camera', 'Save a film of the animation', 'Send a film to Video…', 'Bring in glTF…', 'Export glTF (.glb)', 'Edit corners, edges and faces', 'Back to objects', 'Sculpt with brushes', 'Stop sculpting', 'More detail', 'Extrude faces', 'Inset faces', 'Loop cut', 'Bevel edges', 'Merge at center']);
@@ -1592,7 +1633,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
           bones: person ? { run: () => setBones((b) => !b), on: bones } : { run: makePerson },
           fall: { run: () => setFalls(chosen, !fallingNow), off: !sel.some(shaped) || !!person, on: fallingNow },
           key: { run: () => keyHere(chosen), off: !sel.length }, unkey: { run: () => unkey(chosen), off: !sel.some((o) => o.keys?.some((k) => k.frame === frameNo)) },
-          through: { run: lookThrough, on: !!through }, photo: { run: () => void savePicture() }, film: { run: () => void makeFilm(), off: !!filming }, video: { run: () => setToVideo(true), off: !!filming || !window.mobius.video },
+          through: { run: lookThrough, on: !!through }, photo: { run: () => void savePicture() }, film: { run: () => void makeFilm(), off: !!filming }, video: { run: () => setToVideo('film'), off: !!filming || !window.mobius.video }, finish: { run: openFinish },
         }}
         modifiers={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, disabled: !canModify, run: () => addModifier(t.type) }))}
         solids={solidEntries}
@@ -1654,7 +1695,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
         <button type="button" className="strip-btn bar-text-btn" title="Save a picture through the camera, lit (F12)" onClick={() => void savePicture()}>Picture</button>
         <Menu label="Film" entries={[
           { label: 'Save a film', detail: 'Kept with the scene’s files', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
-          { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
+          { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo('film') },
         ]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Record the animation through the camera, lit" disabled={!!filming}>Film ▾</button>} />
       </ToolbarControls>
       <ToolbarControls label="glTF" tab="render">
@@ -1683,6 +1724,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
           })}</svg>}
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
+          {camFrame && finish.shown && path && camObject?.id === camera?.id && <FinishCompare path={path} take={finish.shown} frame={camFrame.frame} at={(frameNo - anim.start) / anim.fps} playing={playing} />}
           <div className="scene-status" aria-live="polite">
             {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
               : taking ? <span className="scene-modal" aria-label="Taking the picture">Rendering the picture: {Math.floor(taking.done * 100)}% · Esc stops</span>
@@ -1707,7 +1749,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
       </div>
       <input ref={texPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Picture for the material" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
       <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
-      <VideoDialog open={toVideo} onOpenChange={setToVideo} what="scene’s animation" seconds={filmSeconds(anim)} onSend={(project) => { setToVideo(false); void makeFilm(project); }} />
+      <VideoDialog open={toVideo !== null} onOpenChange={(open) => { if (!open) setToVideo(null); }} what="scene’s animation" {...(toVideo === 'take' ? { action: 'Add', description: 'The finished shot is added to the end of the project’s cut, to move where you like.' } : {})} seconds={filmSeconds(anim)}
+        onSend={(project) => { setToVideo(null); void (toVideo === 'take' ? sendTake(project) : makeFilm(project)); }} />
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
       <PanelTab id="inspector" name="Inspector" shown>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
@@ -1728,6 +1771,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
                 drawing={!!pushing} onDraw={() => { setPlaying(false); setFrameNo(anim.start); setPushing((p) => (p ? null : active.id)); }} onPlay={playAgain} onKeep={() => void keepFalls()} sideways={[round(-Math.sin(viewCam.yaw), 0.001), round(Math.cos(viewCam.yaw), 0.001), 0]} /> : null}
               frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} focus={focusTarget} />
           : <WorldInspector doc={doc} light={light} onWorld={(world) => change((d) => { d.world = world; })} />}
+      </PanelTab>
+      <PanelTab id="finish" name="Finish">
+        {path && <FinishShot path={path} finish={finish} seconds={filmSeconds(anim)} camera={camera?.name ?? null} look={look === 'rendered' ? 'rendered' : 'lit'} busy={!!filming || !!taking} onServices={onServices}
+          onMake={() => void makeReal()} onSave={() => void makeFilm()} onSend={() => setToVideo('film')} onSendTake={() => setToVideo('take')} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
     </section>

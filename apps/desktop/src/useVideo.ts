@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PaintInfo, type VideoProject } from '@mobius/shared';
 import { onPaint, paintClip, paintOf, renamedIn } from './paint-link';
 import { mediaUrl, parseCut, writeCut, type Cut } from './cut-format';
+import { setOpenFilm } from './film-maker';
 
 const LAST_KEY = 'mobius.video.last';
 const SAVE_DELAY_MS = 400;
@@ -94,6 +95,14 @@ export function useVideo(active = true) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
   }, [save]);
+
+  // A planned film's parts go in through what is being edited here (film-maker.ts); from another window, the film is
+  // read again as each goes in.
+  useEffect(() => {
+    setOpenFilm(project ? { project, cut: () => live.current.cut, change: (next) => { live.current.cut = next; change(next); } } : null);
+    return () => setOpenFilm(null);
+  }, [project, change]);
+  useEffect(() => (active ? api?.onPlan?.((c) => { const now = live.current; if (c.project === now.project && now.saved) void loadCut(c.project); void refresh(); }) : undefined), [active, api, loadCut, refresh]);
 
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).

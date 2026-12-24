@@ -21,6 +21,10 @@ impl Bridge {
     /// its memory page says.
     pub(super) fn instructions_for(&self, conversation: &str) -> String {
         let usual = self.instructions();
+        let usual = match self.way_note(conversation) {
+            Some(note) => format!("{usual}\n\n{note}"),
+            None => usual,
+        };
         let Some(project) = self.projects.project_of(conversation).and_then(|id| self.projects.list().into_iter().find(|p| p.id == id)) else { return usual };
         let page = format!("Projects/{}.md", crate::projects::folder_of(&project.name));
         let memory: String = self.wiki.read(&page).ok().and_then(|p| p["content"].as_str().map(str::trim).map(crate::projects::fenced)).unwrap_or_default().chars().take(4000).collect();
@@ -291,6 +295,14 @@ impl Bridge {
                     Some(mut r) => {
                         // A project's conversation: its rules count for this turn, in the core.
                         r.project = self.projects.project_of(&r.conversation);
+                        self.turn_way_now(&r.conversation);
+                        let bot = self.bot_for(&r.conversation);
+                        // Antigravity writes files with its own program, which would change the real ones.
+                        if let Some(way) = self.way_of_turn(&r.conversation)
+                            && self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty()))
+                        {
+                            return Ok(failed(&format!("Antigravity can't work in {}. Choose another model, or switch to {} at the left.", way.name, way.other)));
+                        }
                         // Saved before the turn changes anything, so everything it changes can be reviewed and undone at
                         // once. Taken beside the model's first answer rather than before asking it (a checkpoint is a few
                         // runs of git, slow on some computers); the turn's tools wait for it (`host_request`).
@@ -320,7 +332,6 @@ impl Bridge {
                                 Err(error) => eprintln!("[changes] no mark before the turn: {error}"),
                             }
                         });
-                        let bot = self.bot_for(&r.conversation);
                         self.antigravity.set_run_everything(&r.conversation, r.run_everything);
                         if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
                             return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_links()));

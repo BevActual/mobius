@@ -69,6 +69,7 @@ impl Computer for SystemComputer {
 
 pub(crate) mod win {
     use super::{Control, MAX_DEPTH, Shot, Window};
+    use mobius_host::computer::{NOT_TICKED, TICKED};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
@@ -403,6 +404,9 @@ pub(crate) mod win {
             // The value is read live and only for a control that is not a password field.
             let value = if password {
                 None
+            } else if kind == UIA_CheckBoxControlTypeId {
+                let state = element.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId).and_then(|pattern| pattern.CurrentToggleState());
+                state.ok().map(|on| if on == ToggleState_On { TICKED } else if on == ToggleState_Off { NOT_TICKED } else { "partly ticked" }.to_owned())
             } else {
                 element
                     .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)

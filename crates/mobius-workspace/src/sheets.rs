@@ -344,6 +344,8 @@ pub struct Sheets {
     workspace: PathBuf,
     /// The workbooks used last, worked out, the latest at the end.
     kept: Mutex<Vec<Kept>>,
+    /// The workspace whose `Exports` folder copies are saved in, when it is not this one (a way being tried, ways.rs).
+    exports_in: Option<PathBuf>,
 }
 
 /// A workbook worked out from its files, and what those files held then: it is used only while they still hold it, so
@@ -412,7 +414,13 @@ pub fn is_sheet_tool(name: &str) -> bool {
 impl Sheets {
     pub fn new(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>) -> Sheets {
         let workspace = workspace.into();
-        Sheets { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, kept: Mutex::new(Vec::new()) }
+        Sheets { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, kept: Mutex::new(Vec::new()), exports_in: None }
+    }
+
+    /// Copies made from these workbooks go in another workspace's `Exports` folder.
+    pub fn exporting_to(mut self, workspace: &std::path::Path) -> Sheets {
+        self.exports_in = Some(workspace.to_path_buf());
+        self
     }
 
     fn folder(&self, workbook: &str) -> Res<PathBuf> {
@@ -1312,7 +1320,7 @@ impl Sheets {
         let defined: Vec<crate::xlsx::DefinedName> = held.named.iter().filter_map(|n| Some(crate::xlsx::DefinedName { name: n["name"].as_str()?.to_owned(), sheet: n["sheet"].as_str()?.to_owned(), range: n["range"].as_str()?.to_owned() })).collect();
         self.keep(held);
         let bytes = crate::xlsx::named_sheets_to_xlsx(&sheets, workbook, &defined)?;
-        let folder = self.workspace.join(crate::notes::EXPORTS);
+        let folder = self.exports_in.as_ref().unwrap_or(&self.workspace).join(crate::notes::EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let name = crate::notes::write_fresh(&folder, &file_name_for(workbook), "xlsx", &bytes)?;
         Ok(json!({ "workbook": workbook, "saved": format!("{}/{name}", crate::notes::EXPORTS), "name": name }))

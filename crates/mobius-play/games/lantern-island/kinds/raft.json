@@ -1,0 +1,125 @@
+{
+ "version": 1,
+ "name": "Raft",
+ "look": {
+  "objects": [
+   {
+    "kind": "cube",
+    "at": [-0.6,0,-0.06],
+    "scale": [0.185,0.8,0.06],
+    "material": {
+     "colour": "#b98552",
+     "rough": 0.85
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.025,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [-0.2,0,-0.06],
+    "scale": [0.185,0.8,0.06],
+    "material": {
+     "colour": "#b98552",
+     "rough": 0.85
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.025,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0.2,0,-0.06],
+    "scale": [0.185,0.8,0.06],
+    "material": {
+     "colour": "#b98552",
+     "rough": 0.85
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.025,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0.6,0,-0.06],
+    "scale": [0.185,0.8,0.06],
+    "material": {
+     "colour": "#b98552",
+     "rough": 0.85
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.025,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0,-0.5,-0.17],
+    "scale": [0.78,0.07,0.05],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.015,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0,0.5,-0.17],
+    "scale": [0.78,0.07,0.05],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.015,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "sphere",
+    "at": [0,0,-0.34],
+    "scale": [0.22,0.22,0.16],
+    "material": {
+     "colour": "#7fd6d0",
+     "rough": 0.3,
+     "emit": 1.6
+    },
+    "smooth": true
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "solid": [
+   {
+    "kind": "cube",
+    "at": [0,0,-0.1],
+    "scale": [0.8,0.8,0.1]
+   }
+  ]
+ }
+}

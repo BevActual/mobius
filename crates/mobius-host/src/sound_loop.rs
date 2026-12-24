@@ -81,7 +81,7 @@ impl LoopAsk {
     }
 }
 
-fn is_key(k: &str) -> bool {
+pub(crate) fn is_key(k: &str) -> bool {
     let mut parts = k.split(' ');
     let (Some(note), Some(scale), None) = (parts.next(), parts.next(), parts.next()) else { return false };
     let mut c = note.chars();
@@ -95,17 +95,17 @@ pub fn address(preference: &str) -> String {
 }
 
 /// Why a step failed: `setup` when no server answered at all, so the window can offer the address.
-struct Failed {
-    message: String,
-    setup: bool,
+pub(crate) struct Failed {
+    pub(crate) message: String,
+    pub(crate) setup: bool,
 }
 
-fn failed(message: impl Into<String>) -> Failed {
+pub(crate) fn failed(message: impl Into<String>) -> Failed {
     Failed { message: message.into(), setup: false }
 }
 
 /// One ace-server job: submitted, waited for, and its result with its content type.
-fn job(http: &ureq::Agent, url: &str, path: &str, body: &Value) -> Result<(String, Vec<u8>), Failed> {
+pub(crate) fn job(http: &ureq::Agent, url: &str, path: &str, body: &Value) -> Result<(String, Vec<u8>), Failed> {
     job_of(http, url, path, "application/json", body.to_string().into_bytes())
 }
 
@@ -160,7 +160,7 @@ fn said(status: u16, text: &str) -> String {
 
 /// The audio in a synth result: a multipart/mixed answer holds one audio part and one latent part per take; a plain
 /// one is the audio itself.
-fn audio_of(kind: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn audio_of(kind: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     let Some(boundary) = kind.split(';').map(str::trim).find_map(|p| p.strip_prefix("boundary=")).map(|b| b.trim_matches('"')) else {
         return Some(bytes.to_vec());
     };
@@ -204,13 +204,7 @@ pub fn make(url: &str, folder: &Path, ask: &LoopAsk) -> Value {
     if url.is_empty() {
         return json!({ "ok": false, "setup": true, "message": "No loop server is set up yet." });
     }
-    let http: ureq::Agent = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(4)))
-        .timeout_global(Some(Duration::from_secs(60)))
-        .build()
-        .into();
+    let http = agent(Duration::from_secs(60));
     let dir = folder.join("Samples").join("Made");
     let stem = mobius_audio::record::file_stem(&crate::sound_make::stem_of(&ask.prompt), if ask.part { "Part" } else { "Loop" });
     let mut files: Vec<String> = Vec::new();
@@ -313,6 +307,38 @@ fn form(request: &Value, audio: &[u8]) -> (String, Vec<u8>) {
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
+/// The sound with `from` to `ask.to` made again, singing `lyrics` ("[Instrumental]" for no singing), `length` seconds
+/// long, as a WAV.
+pub(crate) fn repaint(url: &str, ask: &ReworkAsk, lyrics: &str, from: f64, sound: &[u8], length: f64) -> Result<Vec<u8>, Failed> {
+    let request = json!({
+        "task_type": "repaint",
+        "caption": ask.prompt,
+        "lyrics": lyrics,
+        "bpm": ask.tempo,
+        "keyscale": ask.key,
+        "timesignature": ask.signature.0.to_string(),
+        "repainting_start": from,
+        "repainting_end": ask.to,
+        "seed": ask.seed,
+        "output_format": "wav16",
+    });
+    let (kind, body) = form(&request, sound);
+    let (kind, bytes) = job_of(&agent(Duration::from_secs(120)), url, "/synth", &kind, body)?;
+    let wav = audio_of(&kind, &bytes).ok_or_else(|| failed("The loop server sent no audio."))?;
+    cut(&wav, length).map_err(|why| failed(format!("The loop server did not send a WAV ({why}).")))
+}
+
+/// What asks the server: each request within `whole`, though a job is waited for by asking after it many times.
+pub(crate) fn agent(whole: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(4)))
+        .timeout_global(Some(whole))
+        .build()
+        .into()
+}
+
 /// Makes the stretch again and saves the whole sound, the rest as it was, beside the other takes in Samples/Made
 /// ("<name> repainted", or "<name> extended" when it runs past the end). Answers `{ ok, file, seconds, extended }`, or
 /// `{ ok: false, message, setup }` as `make` does.
@@ -338,32 +364,8 @@ pub fn rework(url: &str, folder: &Path, ask: &ReworkAsk) -> Value {
     // Past the end, the new music starts where the sound stops, never after a gap.
     let from = ask.from.min(length);
     let extended = ask.to > length + 0.01;
-    let request = json!({
-        "task_type": "repaint",
-        "caption": ask.prompt,
-        "lyrics": "[Instrumental]",
-        "bpm": ask.tempo,
-        "keyscale": ask.key,
-        "timesignature": ask.signature.0.to_string(),
-        "repainting_start": from,
-        "repainting_end": ask.to,
-        "seed": ask.seed,
-        "output_format": "wav16",
-    });
-    let http: ureq::Agent = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(4)))
-        .timeout_global(Some(Duration::from_secs(120)))
-        .build()
-        .into();
-    let (kind, body) = form(&request, &bytes);
-    let made = job_of(&http, url, "/synth", &kind, body).and_then(|(kind, bytes)| {
-        let wav = audio_of(&kind, &bytes).ok_or_else(|| failed("The loop server sent no audio."))?;
-        // The whole sound: as long as it was, or to the new end when carried on.
-        cut(&wav, length.max(ask.to)).map_err(|why| failed(format!("The loop server did not send a WAV ({why}).")))
-    });
-    let wav = match made {
+    // The whole sound: as long as it was, or to the new end when carried on.
+    let wav = match repaint(url, ask, "[Instrumental]", from, &bytes, length.max(ask.to)) {
         Ok(w) => w,
         Err(f) => return json!({ "ok": false, "setup": f.setup, "message": f.message }),
     };

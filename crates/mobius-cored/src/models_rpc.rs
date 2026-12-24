@@ -372,7 +372,7 @@ impl Extension for Models {
                 Ok(json!({}))
             }
             "models.room_made" => {
-                self.local.room_made();
+                self.local.room_made(params.is_some_and(|p| p["job"] == true));
                 Ok(json!({}))
             }
             _ => return None,
