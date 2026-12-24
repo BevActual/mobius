@@ -25,6 +25,9 @@
 //!   {"pitch":-2,"warmth":0.5,"breath":0.2,"expressive":0.6,"blend":{"with":"<voice>","amount":0.3}}` shapes it
 //!   (`voicebox.rs`). One voice is loaded at a time.
 //!
+//! `"actor":{"program":…,"backbone":…,"decoder":…,"steer":…},"speaker":"<.zonosvoice>"` in place of `nano` performs
+//! the line with ZONOS3-Mini (`actor.rs`), at 44.1 kHz, with the same tags, seed, tune and check.
+//!
 //! A failure answers `{"id":…,"ok":false,"error":"…"}` in words a person can read. The models stay loaded between
 //! requests; Mobius stops the program when it has been idle a few minutes.
 
@@ -35,6 +38,7 @@ use sherpa_onnx::{
     SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, VadModelConfig, VoiceActivityDetector, Wave,
 };
 
+pub mod actor;
 pub mod check;
 pub mod design;
 pub mod g2p;
@@ -182,7 +186,10 @@ pub enum Op {
         /// Chatterbox Nano, which speaks in the voice of `speaker` and reads tags such as `[laugh]`.
         #[serde(default)]
         nano: Option<nano::NanoFiles>,
-        /// Nano's voice: a recording, or the `.nanovoice` made from one.
+        /// ZONOS3-Mini, which performs the line in the voice of `speaker`.
+        #[serde(default)]
+        actor: Option<actor::ActorFiles>,
+        /// Nano's voice: a recording, or the `.nanovoice` made from one. ZONOS3-Mini's: a `.zonosvoice`.
         #[serde(default)]
         speaker: Option<String>,
         /// Nano draws its sound: the same seed reads a text the same way.
@@ -352,6 +359,7 @@ enum Mouth {
     Kokoro(KokoroFiles, g2p::Lexicon, OfflineTts),
     Supertonic(SupertonicFiles, OfflineTts),
     Nano(Box<nano::Nano>),
+    Actor(Box<actor::Actor>),
 }
 
 /// How a text is read: speed (0.5-2), Supertonic's steps and language. All optional.
@@ -375,6 +383,15 @@ pub enum Voice<'a> {
     Supertonic(&'a SupertonicFiles),
     /// Nano's files and the voice it speaks in.
     Nano(&'a nano::NanoFiles, &'a str),
+    /// ZONOS3-Mini's files and the voice it performs in.
+    Actor(&'a actor::ActorFiles, &'a str),
+}
+
+impl Voice<'_> {
+    /// Samples a second of the voices that read tags.
+    fn rate(self) -> i32 {
+        if let Voice::Actor(..) = self { actor::SAMPLE_RATE } else { nano::SAMPLE_RATE }
+    }
 }
 
 /// The loaded models, kept between requests and loaded again only when Mobius names other files.
@@ -595,6 +612,7 @@ impl Listener {
             (Some(Mouth::Kokoro(f, ..)), Voice::Kokoro(files)) => f == files,
             (Some(Mouth::Supertonic(f, _)), Voice::Supertonic(files)) => f == files,
             (Some(Mouth::Nano(n)), Voice::Nano(files, _)) => n.files() == files,
+            (Some(Mouth::Actor(a)), Voice::Actor(files, _)) => a.files() == files,
             _ => false,
         };
         if !loaded {
@@ -603,6 +621,7 @@ impl Listener {
                 Voice::Kokoro(f) => vec![&f.model, &f.voices, &f.tokens, &f.lexicon],
                 Voice::Supertonic(f) => vec![&f.duration, &f.text_encoder, &f.estimator, &f.vocoder, &f.config, &f.indexer, &f.voices],
                 Voice::Nano(f, _) => vec![&f.embeddings, &f.language, &f.before, &f.step, &f.after, &f.tokenizer],
+                Voice::Actor(f, _) => vec![&f.program, &f.backbone, &f.decoder, &f.steer],
             };
             if paths.iter().any(|p| !std::path::Path::new(p).is_file()) {
                 return Err("A file of the voice is missing. Set up speaking on this computer again in Settings, Voice.".to_owned());
@@ -632,6 +651,7 @@ impl Listener {
                     Mouth::Supertonic(files.clone(), OfflineTts::create(&config).ok_or(failed)?)
                 }
                 Voice::Nano(files, _) => Mouth::Nano(Box::new(nano::Nano::load(files, nano_threads(self.cores, std::env::var("MOBIUS_VOICE_THREADS").ok().as_deref())).map_err(|_| failed.to_owned())?)),
+                Voice::Actor(files, _) => Mouth::Actor(Box::new(actor::Actor::load(files, nano_threads(self.cores, std::env::var("MOBIUS_VOICE_THREADS").ok().as_deref())).map_err(|_| failed.to_owned())?)),
             });
         }
         self.mouth.as_ref().ok_or_else(|| "The voice could not be loaded.".to_owned())
@@ -655,7 +675,7 @@ impl Listener {
                 Err(message) => return Err(message),
             };
             takes = take + 1;
-            let slips = ear.and_then(|ear| self.heard(ear, &samples)).map_or(0, |heard| check::slips(line, &heard));
+            let slips = ear.and_then(|ear| self.heard(ear, &samples, nano::SAMPLE_RATE)).map_or(0, |heard| check::slips(line, &heard));
             if best.as_ref().is_none_or(|(fewest, _)| slips < *fewest) {
                 best = Some((slips, samples));
             }
@@ -672,7 +692,8 @@ impl Listener {
     pub fn speak(&mut self, text: &str, voice: Voice<'_>, sid: i32, how: &Delivery, out: &str) -> Result<f32, String> {
         let text: String = text.chars().take(MAX_SPEAK_CHARS).collect();
         let speed = how.speed.filter(|s| s.is_finite()).unwrap_or(1.0).clamp(0.5, 2.0);
-        if let Voice::Nano(..) = voice {
+        if let Voice::Nano(..) | Voice::Actor(..) = voice {
+            let rate = voice.rate();
             let said = numbers::in_words(text.trim());
             if !said.chars().any(char::is_alphanumeric) {
                 return Err("There is nothing to read.".to_owned());
@@ -681,12 +702,12 @@ impl Listener {
             let mut best: Option<(usize, Vec<f32>)> = None;
             self.takes = (0, 0, 0);
             for take in 0..if how.check.is_some() { check::TAKES } else { 1 } {
-                let mut samples = self.nano_take(voice, &said, seed.wrapping_add(7919 * take as u64), speed, &how.tune)?;
+                let mut samples = self.take(voice, &said, seed.wrapping_add(7919 * take as u64), speed, &how.tune)?;
                 self.takes.0 = take + 1;
                 // A take that can't be listened to is kept as it is.
                 let (mut slips, mut done) = (0, false);
                 if let Some(ear) = &how.check
-                    && let Some(heard) = self.heard(ear, &samples)
+                    && let Some(heard) = self.heard(ear, &samples, rate)
                 {
                     slips = check::slips(&said, &heard);
                     if slips > 0
@@ -704,11 +725,11 @@ impl Listener {
             }
             let (slips, samples) = best.unwrap_or_default();
             self.takes.1 = slips;
-            if samples.is_empty() || !sherpa_onnx::write(out, &samples, nano::SAMPLE_RATE) {
+            if samples.is_empty() || !sherpa_onnx::write(out, &samples, rate) {
                 return Err("The voice could not write the sound.".to_owned());
             }
             #[allow(clippy::cast_precision_loss)]
-            return Ok(samples.len() as f32 / nano::SAMPLE_RATE as f32);
+            return Ok(samples.len() as f32 / rate as f32);
         }
         let (said, config) = match self.mouth(voice)? {
             Mouth::Kokoro(_, lexicon, tts) => {
@@ -722,7 +743,7 @@ impl Listener {
                 let codepoints = sentences.iter().map(|s| s.chars().map(|c| i32::try_from(u32::from(c)).unwrap_or(0)).collect()).collect();
                 (String::new(), GenerationConfig { sid, speed, phoneme_codepoints: Some(codepoints), ..GenerationConfig::default() })
             }
-            Mouth::Nano(_) => return Err("The voice could not be loaded.".to_owned()),
+            Mouth::Nano(_) | Mouth::Actor(_) => return Err("The voice could not be loaded.".to_owned()),
             Mouth::Supertonic(_, tts) => {
                 let said = numbers::in_words(text.trim());
                 if !said.chars().any(char::is_alphanumeric) {
@@ -739,7 +760,7 @@ impl Listener {
         };
         let tts = match &self.mouth {
             Some(Mouth::Kokoro(.., tts) | Mouth::Supertonic(_, tts)) => tts,
-            Some(Mouth::Nano(_)) | None => return Err("The voice could not be loaded.".to_owned()),
+            Some(Mouth::Nano(_) | Mouth::Actor(_)) | None => return Err("The voice could not be loaded.".to_owned()),
         };
         let audio = tts.generate_with_config(&said, &config, None::<fn(&[f32], f32) -> bool>).ok_or("The voice could not read that.")?;
         if audio.samples().is_empty() || !audio.save(out) {
@@ -749,12 +770,21 @@ impl Listener {
         Ok(audio.samples().len() as f32 / audio.sample_rate().max(1) as f32)
     }
 
-    /// One take of a line in Nano's voice.
-    fn nano_take(&mut self, voice: Voice<'_>, said: &str, seed: u64, speed: f32, tune: &voicebox::Tune) -> Result<Vec<f32>, String> {
-        let Voice::Nano(_, speaker) = voice else { return Err("The voice could not be loaded.".to_owned()) };
+    /// One take of a line in a voice that reads tags.
+    fn take(&mut self, voice: Voice<'_>, said: &str, seed: u64, speed: f32, tune: &voicebox::Tune) -> Result<Vec<f32>, String> {
         self.mouth(voice)?;
-        let Some(Mouth::Nano(nano)) = self.mouth.as_mut() else { return Err("The voice could not be loaded.".to_owned()) };
-        nano.read(said, speaker, seed, speed, tune)
+        match (self.mouth.as_mut(), voice) {
+            (Some(Mouth::Nano(nano)), Voice::Nano(_, speaker)) => nano.read(said, speaker, seed, speed, tune),
+            (Some(Mouth::Actor(actor)), Voice::Actor(_, speaker)) => {
+                let take = actor.read(said, speaker, seed, speed, tune);
+                // Its program may have stopped: the next line starts it again.
+                if take.is_err() {
+                    self.mouth = None;
+                }
+                take
+            }
+            _ => Err("The voice could not be loaded.".to_owned()),
+        }
     }
 
     /// A take of several sentences with only those that slipped read again, each in its place, and the slips heard in
@@ -771,7 +801,7 @@ impl Listener {
         let mut from = 0;
         let mut out = Vec::new();
         let mut better = false;
-        let ends = check::ends(samples, &sentences, nano::SAMPLE_RATE)?;
+        let ends = check::ends(samples, &sentences, voice.rate())?;
         for (n, (sentence, to)) in sentences.iter().zip(ends.into_iter().chain([samples.len()])).enumerate() {
             let old = &samples[from..to];
             from = to;
@@ -780,9 +810,9 @@ impl Listener {
                 if best.0 == 0 {
                     break;
                 }
-                let new = self.nano_take(voice, sentence, seed.wrapping_add(7919 * take as u64 + 104_729 * (n as u64 + 1)), speed, &how.tune).ok()?;
+                let new = self.take(voice, sentence, seed.wrapping_add(7919 * take as u64 + 104_729 * (n as u64 + 1)), speed, &how.tune).ok()?;
                 self.takes.2 += 1;
-                let slips = check::slips(sentence, &self.heard(ear, &new)?);
+                let slips = check::slips(sentence, &self.heard(ear, &new, voice.rate())?);
                 if slips < best.0 {
                     best = (slips, Some(new));
                 }
@@ -800,7 +830,7 @@ impl Listener {
             return Some((before, out));
         }
         // Heard whole once more: a cut in the wrong place loses a word or says one twice.
-        let slips = check::slips(said, &self.heard(ear, &out)?);
+        let slips = check::slips(said, &self.heard(ear, &out, voice.rate())?);
         (slips < before).then_some((slips, out))
     }
 
@@ -810,9 +840,9 @@ impl Listener {
         Ok(format!("{seconds:.2} s of sound, {} takes, {} slips", self.takes.0, self.takes.1))
     }
 
-    /// What the listening model hears in a take of Nano's (24 kHz).
-    fn heard(&mut self, ear: &MoonshineFiles, samples: &[f32]) -> Option<String> {
-        let sound = sherpa_onnx::LinearResampler::create(nano::SAMPLE_RATE, SAMPLE_RATE)?.resample(samples, true);
+    /// What the listening model hears in a take at `rate` samples a second.
+    fn heard(&mut self, ear: &MoonshineFiles, samples: &[f32], rate: i32) -> Option<String> {
+        let sound = sherpa_onnx::LinearResampler::create(rate, SAMPLE_RATE)?.resample(samples, true);
         let recognizer = self.recognizer(&Ear::Moonshine(ear.clone()), "").ok()?;
         let stream = recognizer.create_stream();
         stream.accept_waveform(SAMPLE_RATE, &sound);
@@ -844,15 +874,14 @@ impl Listener {
                 Ok(_) => failed(&request.id, "The voice could not write the sound."),
                 Err(message) => failed(&request.id, &message),
             },
-            Op::Speak { text, kokoro, supertonic, nano, speaker, seed, tune, check, voice, speed, steps, language, out } => {
-                let chosen = match (&nano, &supertonic, &kokoro) {
-                    (Some(files), ..) => match speaker.as_deref() {
-                        Some(speaker) => Voice::Nano(files, speaker),
-                        None => return failed(&request.id, "Mobius did not say whose voice to speak in."),
-                    },
-                    (None, Some(files), _) => Voice::Supertonic(files),
-                    (None, None, Some(files)) => Voice::Kokoro(files),
-                    (None, None, None) => {
+            Op::Speak { text, kokoro, supertonic, nano, actor, speaker, seed, tune, check, voice, speed, steps, language, out } => {
+                let chosen = match (&actor, &nano, &supertonic, &kokoro) {
+                    (Some(_), ..) | (None, Some(_), ..) if speaker.is_none() => return failed(&request.id, "Mobius did not say whose voice to speak in."),
+                    (Some(files), ..) => Voice::Actor(files, speaker.as_deref().unwrap_or_default()),
+                    (None, Some(files), ..) => Voice::Nano(files, speaker.as_deref().unwrap_or_default()),
+                    (None, None, Some(files), _) => Voice::Supertonic(files),
+                    (None, None, None, Some(files)) => Voice::Kokoro(files),
+                    (None, None, None, None) => {
                         return failed(&request.id, "Mobius did not say which voice to speak with.");
                     }
                 };

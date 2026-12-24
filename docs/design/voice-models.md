@@ -272,3 +272,47 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   were names.
 - Streaming listening with Moonshine v2's streaming encoder, so Talk has the words as soon as you stop.
 - GPU (CUDA or DirectML) builds of the voice program for computers with a graphics card.
+
+## A voice that performs: ZONOS3-Mini (a trial, 2026-12-24)
+
+After hearing Nano shout, whisper and rap, Andrew said: "Ours sounded pretty bad for expressive stuff as well in general".
+Effects put on Nano's speech afterwards (a whisper made by swapping the voice's buzz for breath, a raised pitch for a
+shout) did not sound good to Andrew either. Of three models saying the same seven lines, Andrew picked
+ZONOS3-Mini (Zyphra; weights Apache-2.0, code MIT) to build on. **Nothing here is released, and Mobius does not offer
+it yet**: a release and any download need Andrew's yes first.
+
+`crates/mobius-voice/actor` is a small C++ program that keeps the model loaded; `src/actor.rs` starts it, turns a
+line's tags into the model's own controls, and hands back the sound, so listening back and the voice box work as with
+Nano. `"actor"` in a `speak` request uses it.
+
+Measured on 4 cloud cores, no graphics card, the Studio voice, both through `mobius-voice` with 4 threads:
+
+| | Nano (today) | ZONOS3-Mini |
+| --- | --- | --- |
+| "I moved your dentist appointment to Tuesday." | 1.0 s | 1.5 s |
+| 92 characters | 2.0 s | 3.0-3.6 s |
+| 210 characters | 5.9 s | 6.1-7.4 s |
+| Peak memory | 565 MB (Windows) | 947 MB with the packed decoder, 1.42 GB without |
+| Download | 340 MB | 862 MB |
+
+What it does with a delivery, by measurement (pitch in Hz: Nano stays at 218-250 for every one of them):
+
+- Shouting 334, excited 326, angry 329, laughing 341, calm 255, sad 233, one take each. Twice the strength reaches
+  400-500 Hz and sounds less like the voice, so the gentle strengths are used.
+- Likeness to the Studio recording (CAM++) at those strengths is 0.53-0.73, against 0.47-0.77 for Nano.
+- A whisper from the whisper control alone keeps a pitch in 38% of the sound. Given a description of the same voice
+  *whispering* as well, that is 8-11% in two takes, with at most one word of 13 wrong. That second description came
+  from VoxCPM2 (Apache-2.0) whispering in the Studio voice. A man's voice whispered (2%) without one; a British
+  woman's kept 35-39%. CAM++ scores a whisper 0.34, as it does not know a voice without its pitch.
+- One or two words alone run on into words of its own ("Okay, one say see"). `actor.rs` puts a sentence after them and
+  cuts at the pause between: right in 16 tries of 16, about 1.2 s for such a line.
+- It has no sigh, cough, gasp, groan, sniff or cleared throat. Those tags are left out, not read aloud.
+- It has accents (British, Scottish, Irish, Australian, Indian and more), which Nano can't keep. Not tried.
+
+Left to do before it could be offered: build and time it on Windows and a Mac, describe a person's own recording
+(`spk-encoder.gguf`, 45 MB) and each voice Mobius ships, the host's pins and Settings, its notice in THIRD_PARTY_NOTICES.md, and quicker short lines (most
+of the time goes into the decoder).
+
+Also tried: VoxCPM2 (Apache-2.0) performs well but needs 7 to 11 seconds for each second of speech and 11 GB without
+a graphics card. Caramel-2 (MLX) is for Macs and has two fixed voices. AuK-Flash needs Qwen2.5-Omni beside it.
+Ming-3.0-tts-0.5B rambled for 35 seconds a line on a processor here, which may be our setup.

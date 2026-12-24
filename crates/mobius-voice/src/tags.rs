@@ -49,6 +49,17 @@ pub enum Piece {
     Rest(f32),
 }
 
+/// The seconds of silence a pause tag asks for.
+#[must_use]
+pub fn pause(tag: &str) -> Option<f32> {
+    match tag {
+        "pause" => Some(0.5),
+        "short pause" | "beat" => Some(0.25),
+        "long pause" => Some(1.2),
+        _ => None,
+    }
+}
+
 /// The line as pieces: words with Nano's tags (aliases put in its words), silences, and changes of manner.
 #[must_use]
 pub fn plan(text: &str) -> Vec<Piece> {
@@ -69,12 +80,7 @@ pub fn plan(text: &str) -> Vec<Piece> {
         let tag = rest[open + 1..close].trim().to_lowercase();
         let tag = tag.split_whitespace().collect::<Vec<_>>().join(" ");
         rest = &rest[close + 1..];
-        let pause = match tag.as_str() {
-            "pause" => Some(0.5),
-            "short pause" | "beat" => Some(0.25),
-            "long pause" => Some(1.2),
-            _ => None,
-        };
+        let pause = pause(&tag);
         let changed = match tag.as_str() {
             "slow" | "slowly" => Some(Manner { rate: 0.8, ..manner }),
             "fast" | "quickly" => Some(Manner { rate: 1.2, ..manner }),

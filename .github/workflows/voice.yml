@@ -16,6 +16,7 @@ on:
       - scripts/voice-nano-check.mjs
       - scripts/voice-had-check.mjs
       - scripts/voice-nano-parts.py
+      - scripts/voice-zonos-pack.py
       - crates/mobius-host/src/voice_local.rs
       - .github/workflows/voice.yml
 
@@ -49,6 +50,36 @@ env:
   STUDIO_REF: https://github.com/BevActual/mobius/releases/download/studio-voice-0.1.0/ref.wav
 
 jobs:
+  # The program that performs with ZONOS3-Mini (crates/mobius-voice/actor), a trial: built on each system and started,
+  # without its model (0.9 GB), so that it doesn't break unnoticed. Nothing here publishes it.
+  actor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/mobius-voice/actor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          # The model's own patches to ggml only apply to files with their line endings as written.
+          git config --global core.autocrlf false
+          # Not tuned to this machine: the program has to run on other computers.
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF
+          cmake --build build --config Release --target mobius-actor --parallel 4
+      - name: Answer without a model
+        run: |
+          program=$(find build \( -name mobius-actor -o -name mobius-actor.exe \) -type f | head -1)
+          answer=$("$program" || true)
+          echo "$answer"
+          echo "$answer" | grep -q '"ok":false'
+
   test:
     strategy:
       fail-fast: false
