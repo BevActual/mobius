@@ -39,8 +39,9 @@ html .float .chat .composer:focus-within { box-shadow: none; }
 .float-drop span { color: var(--muted); font-size: var(--fs-sm); }
 .float > .float-problem { padding: 0 20px 12px; }
 /* Insert, on the last answer: the one thing to press, as Keep is where Mobius made something. */
-.msg-insert { padding: 5px 14px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--on-ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.msg-insert { flex: none; padding: 5px 14px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--on-ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .msg-insert:disabled { opacity: 0.5; }
 .msg-insert:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.msg-insert-problem { color: var(--danger); font-size: var(--fs-sm); }
+.msg-insert-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-left: 4px; color: var(--muted); font-size: var(--fs-sm); }
+.msg-insert-row [data-problem] { color: var(--danger); }
 .float:has(> .float-drop) > :not(.float-drop) { opacity: 0; }

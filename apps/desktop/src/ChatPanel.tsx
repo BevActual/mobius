@@ -725,14 +725,14 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
 }
 
 /** Puts an answer where the person was typing. It never sends it, and says so. */
-function InsertButton({ onInsert }: { onInsert: () => Promise<string | null> }) {
+function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <>
-      <button type="button" className="msg-insert" disabled={busy} title="Types it into the box you were in. You send it." onClick={() => { setBusy(true); setProblem(null); void onInsert().then(setProblem).finally(() => setBusy(false)); }}>Insert</button>
-      {problem && <span className="msg-insert-problem" role="alert">{problem}</span>}
-    </>
+    <div className="msg-insert-row">
+      <span role={problem ? 'alert' : undefined} data-problem={problem ? true : undefined}>{problem ?? 'Goes in the box you were in. You send it.'}</span>
+      <button type="button" className="msg-insert" disabled={busy} onClick={() => { setBusy(true); setProblem(null); void onInsert().then(setProblem).finally(() => setBusy(false)); }}>Insert</button>
+    </div>
   );
 }
 
@@ -1124,7 +1124,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                           ? <span className="msg-gate" title="Click each one marked Not sure to see why, and say when you have checked it">{left === 1 ? 'Check 1 unsure fact before copying' : `Check ${left} unsure facts before copying`}</span>
                           : <button type="button" className="msg-action" aria-label="Copy reply" onClick={() => void copy(item.id, withoutMarks(item.text))}>{copied === item.id ? 'Copied' : 'Copy'}</button>;
                       })()}
-                      {onInsert && done && index === lastAssistant && <InsertButton onInsert={() => onInsert(item.text)} />}
                       <button type="button" className="msg-action" aria-busy={(speech.state === 'loading' && speech.id === item.id) || undefined} onClick={() => (isSpeaking(speech, item.id) ? stopSpeaking() : void speak(item.id, withoutMarks(item.text)))}>
                         {speech.state === 'loading' && speech.id === item.id ? 'Getting the voice…' : isSpeaking(speech, item.id) ? 'Stop reading' : 'Read aloud'}
                       </button>
@@ -1133,6 +1132,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                       {(() => { const asked = state.items.slice(0, index).findLast((i) => i.kind === 'user'); return asked?.kind === 'user' && asked.model ? <span className="msg-model" title="The model this was sent to">{asked.model}</span> : null; })()}
                     </div>
                   )}
+                  {onInsert && done && index === lastAssistant && item.text !== '' && <InsertRow onInsert={() => onInsert(item.text)} />}
                   {done && index === lastAssistant && (
                     <>
                       <div ref={setResultSlot} className="result-slot" />
