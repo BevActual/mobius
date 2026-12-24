@@ -28,7 +28,7 @@ import { onSheetWritten, type SheetsState } from './useSheets';
 import { arrive } from './arrive';
 import { rowsOf, useRowsToDraw } from './sheets-rows';
 import { COL_W, textWidth, useSheetSums } from './sheets-sums';
-import { ReviewActions, WhyThis } from './ReviewBar';
+import { ChangeBar, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
@@ -276,6 +276,46 @@ function CellSelectionBar({ grid, at, children }: { grid: HTMLDivElement | null;
     <div className="selection-bar sheet-selection" role="toolbar" aria-label="Chosen cells" style={{ position: 'fixed', top: place.top, left: place.left }} onMouseDown={keep}>{children}</div>,
     document.body,
   );
+}
+
+/** What answers Mobius's change, by the cells it changed: under them, else beside them, wherever no filled cell would be
+ *  covered; at the foot of the sheet when neither has room or the cells are scrolled out of sight. */
+function BesideChange({ grid, at, children }: { grid: HTMLDivElement | null; /** The changed cells, so a new change is measured again. */ at: string; children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!grid || !el) return undefined;
+    const measure = () => {
+      const box = grid.getBoundingClientRect();
+      const size = el.getBoundingClientRect();
+      const head = grid.querySelector('thead')?.getBoundingClientRect().bottom ?? box.top;
+      const side = grid.querySelector('tbody th')?.getBoundingClientRect().right ?? box.left;
+      const seen = [...grid.querySelectorAll('td[data-changed]')].map((td) => td.getBoundingClientRect()).filter((r) => r.bottom > head && r.top < box.bottom && r.right > side && r.left < box.right);
+      const clear = (top: number, left: number) => {
+        if (top < head || left < side || top + size.height > box.top + grid.clientHeight || left + size.width > box.left + grid.clientWidth) return false;
+        for (let x = left + 4; x <= left + size.width; x += 32) {
+          for (const y of [top + 2, top + size.height - 2]) {
+            if (document.elementsFromPoint(x, y).find((n) => n.closest('td[data-cell]') && grid.contains(n))?.closest('td')?.textContent?.trim()) return false;
+          }
+        }
+        return true;
+      };
+      const foot = { top: box.top + grid.clientHeight - size.height - 12, left: Math.max(side + 8, box.left + (grid.clientWidth - size.width) / 2) };
+      const under = seen.length ? { top: Math.max(...seen.map((r) => r.bottom)) + 8, left: Math.max(side + 8, Math.min(Math.min(...seen.map((r) => r.left)), box.left + grid.clientWidth - size.width - 8)) } : foot;
+      const beside = seen.length ? { top: Math.max(head, Math.min(...seen.map((r) => r.top)) - 4), left: Math.max(...seen.map((r) => r.right)) + 12 } : foot;
+      const to = [under, beside].find((p) => clear(p.top, p.left)) ?? foot;
+      const from = el.offsetParent?.getBoundingClientRect() ?? box;
+      setPlace({ top: to.top - from.top, left: to.left - from.left });
+    };
+    measure();
+    const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    seen?.observe(grid);
+    seen?.observe(el);
+    grid.addEventListener('scroll', measure, { passive: true });
+    return () => { seen?.disconnect(); grid.removeEventListener('scroll', measure); };
+  }, [grid, at]);
+  return <div ref={bar} className="sheet-change" role="status" style={place ?? { visibility: 'hidden' }}>{children}</div>;
 }
 
 const NO_SHARE: readonly MenuEntry[] = [];
@@ -1446,17 +1486,16 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           <button type="button" className="btn link" onClick={() => { keepFilters({}); grid.current?.focus(); }}>Clear filters</button>
         </p>
       )}
-      {showReview && !working && (
-        <div className="note-review sheet-review" role="status">
-          <span className="review-dot" aria-hidden="true" />
-          <span className="note-review-text">{`Mobius changed ${changed.size === 1 ? 'one cell' : `${changed.size} cells`} here in its last turn, marked below.`}{review && <WhyThis conversation={review.conversation} />}</span>
-          <ReviewActions onKeep={keepAll} onDiscard={discardAll} discardTitle="Put this sheet back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
-        </div>
-      )}
       {sheets.message && <p className="tasks-message" role="alert">{sheets.message}</p>}
       {notice && <p className="sheet-filter-note" role="status">{notice}</p>}
       {/* The grid and its charts: charts under the grid, or beside it when the page is wide. */}
       <div className="sheet-body" ref={setBodyEl} data-charts={(data.charts?.length ?? 0) > 0 ? (chartsBeside ? 'beside' : 'below') : undefined} style={chartsBeside ? { ['--chart-w' as string]: `${chartW}px` } : undefined}>
+      {showReview && !working && (
+        <BesideChange grid={gridEl} at={[...changed].join()}>
+          <ChangeBar floating who={`Mobius changed ${changed.size === 1 ? 'one cell' : `${changed.size} cells`} here`} why={review && <WhyThis conversation={review.conversation} />}
+            onKeep={keepAll} onDiscard={discardAll} discardTitle="Put this sheet back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
+        </BesideChange>
+      )}
       <div
         className="sheet-scroll"
         ref={(el) => { grid.current = el; setGridEl(el); }}

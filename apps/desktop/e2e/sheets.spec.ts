@@ -145,6 +145,12 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
   await expect(cell('E5')).toHaveText('677.5');
   await expect(grid().locator('td[data-changed]')).toHaveCount(5);
   await expect(shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' })).toBeVisible();
+  // The bar is right under the cells it is about, over empty ones, and stays in sight when they are scrolled away.
+  const answer = shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' });
+  await expect.poll(async () => Math.round((await answer.boundingBox())!.y - ((await cell('E5').boundingBox())!.y + (await cell('E5').boundingBox())!.height))).toBeLessThan(12);
+  await grid().evaluate((g) => { (g.closest('.sheet-scroll') ?? g).scrollTop = 1500; });
+  await expect(answer).toBeInViewport({ ratio: 1 });
+  await grid().evaluate((g) => { (g.closest('.sheet-scroll') ?? g).scrollTop = 0; });
   await shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' }).getByRole('button', { name: 'Discard' }).click();
   await expect(cell('E5')).toHaveText('');
   expect(fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
@@ -273,7 +279,7 @@ test('Discard takes out only what Mobius changed, and what was typed since stays
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('button', { name: 'Allow once' }).first().click();
   await expect(log.locator('.msg.assistant')).toHaveText('Done.');
-  const bar = shell().getByRole('status').filter({ hasText: 'here in its last turn' });
+  const bar = shell().getByRole('status').filter({ hasText: /Mobius changed .* here/ });
   await expect(bar).toContainText('Mobius changed 3 cells');
   // Over one of Mobius's cells, beside another in the same row, and on a new row below.
   const type = async (at: string, text: string) => { await cell(at).click(); await shell().keyboard.type(text); await shell().keyboard.press('Enter'); await expect(cell(at)).toHaveText(text); };
