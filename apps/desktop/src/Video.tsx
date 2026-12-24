@@ -5,7 +5,7 @@ import { SideNew } from './SideNew';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { MAX_OVERLAYS, PLACES, addOverlay, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from './cut-format';
+import { MAX_OVERLAYS, PLACES, addOverlay, changeDrawn, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from './cut-format';
 import { MAX_ZOOM, framingAt, pointNear, setFraming, type Framing } from './cut-points';
 import { backgroundCss, FILM_SIZES, MOVES, moveAt, moveToPoints, clipTimeAt, type FilmSize, type Move, CARD_COLOURS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, MAX_DISSOLVE, type Cut, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
 import { useFileReview } from './useFileReview';
@@ -18,12 +18,15 @@ import { audible, useWaves, waveBars, type Wave } from './video-wave';
 import { useCaptionWriter } from './useCaptionWriter';
 import { VideoBar, type VideoPart } from './VideoBar';
 import { Painted, VideoColour } from './VideoColour';
+import { DrawnBox, DrawnDetails, useDrawn, usePaintThumb } from './VideoDrawn';
+import { drawPicture, drawSmall } from './clip-picture';
+import { clipLabel, paintClip, paintOf } from './paint-link';
 import { VideoRange } from './VideoRange';
 import { drawOver } from './video-grade';
 import { BETWEENS, drawBetween } from './video-between';
 import { IN_SECONDS, TINTED, TITLE_COLOURS, TITLE_INS, TITLE_STYLES, drawTitle, titleFonts, TITLE_TINTS, type TitleIn } from './video-title';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
-import { cardSize, drawBars, drawCaption, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
+import { cardSize, drawBars, drawCaption, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64, type Over } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
 import { movedTo, type Piece } from './film-cuts';
 import { closeUp, filmPlaces } from './film-motion';
@@ -46,6 +49,8 @@ const PAUSE = 'M6 4.5h3v11H6zM11 4.5h3v11h-3z';
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 const CLIP_TYPE = 'application/x-mobius-clip';
 const SHOT_TYPE = 'application/x-mobius-shot';
+/** A clip that goes over the shots rather than among them: a drawing from Paint. */
+const OVER_TYPE = 'application/x-mobius-over';
 const FRAME_W = 80;
 const FPS = 30;
 const MOD = () => (window.mobius?.platform === 'darwin' ? '⌘' : 'Ctrl+');
@@ -140,6 +145,19 @@ function useFrames(video: VideoState): (clip: string, t: number) => string | und
   };
 }
 
+/** One of Paint's animations in the list, to put over the shots or drag there. */
+function AnimationRow({ name, seconds, modified, disabled, onPut }: { name: string; seconds: number; modified: number; disabled: boolean; onPut: () => void }) {
+  const thumb = usePaintThumb(name, modified);
+  return (
+    <li className="video-clip" draggable={!disabled} title={disabled ? `${name}\nPut a shot in the film first; drawings go over the shots` : `${name}\nDrag it over the shots, or put it at the playhead`}
+      onDragStart={(e) => { e.dataTransfer.setData(OVER_TYPE, paintClip(name)); e.dataTransfer.effectAllowed = 'copy'; }}>
+      <span className="video-clip-thumb" data-loading={!thumb || undefined} aria-hidden="true">{thumb ? <img src={thumb} alt="" draggable={false} /> : null}</span>
+      <span className="video-clip-text"><span className="video-clip-name">{name}</span><span className="video-clip-len">{timecode(seconds)}</span></span>
+      <button type="button" className="strip-btn" aria-label={`Put ${name} over the shots`} title="Put over the shots at the playhead" disabled={disabled} onClick={onPut}><Icon d={PLUS} /></button>
+    </li>
+  );
+}
+
 /** Video projects, and the open project's footage: clips to add to the cut, or to drag into it. */
 const PART_HINTS: Record<VideoPart, string> = {
   cut: 'Choose a shot in the timeline to trim it, change its speed or move it.', look: 'Choose a shot in the timeline to change its color, let it move or fade it.',
@@ -179,6 +197,8 @@ export function VideoSidebar({ video, pin, changed, animations, onVideo }: { vid
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const shownProjects = q ? video.projects.filter((p) => p.name.toLowerCase().includes(q)) : video.projects;
+  const shownDrawn = q ? video.animations.filter((a) => a.name.toLowerCase().includes(q)) : video.animations;
+  const putOver = (clip: string) => { onVideo?.(); if (video.place.current) video.place.current(clip); else { const got = addOverlay(video.cut, clip, 0, video.lengthOf(clip), 'full', { shadow: true }); if (got) video.change(got.cut); } };
   const shownClips = q ? video.clips.filter((c) => c.name.toLowerCase().includes(q)) : video.clips;
   return (
     <AppSidebar label="Videos" className="video-side">
@@ -229,6 +249,11 @@ export function VideoSidebar({ video, pin, changed, animations, onVideo }: { vid
               </li>
             );
           })}
+        </SidebarSection>
+      )}
+      {video.project && shownDrawn.length > 0 && (
+        <SidebarSection title="Drawn in Paint">
+          {shownDrawn.map((a) => <AnimationRow key={a.name} name={a.name} seconds={a.animation!} modified={a.modified} disabled={!video.cut.shots.length || (video.cut.overlays?.length ?? 0) >= MAX_OVERLAYS} onPut={() => putOver(paintClip(a.name))} />)}
         </SidebarSection>
       )}
       <input ref={files} type="file" hidden multiple accept="video/*,audio/*" onChange={(e) => { const got = [...(e.target.files ?? [])]; e.target.value = ''; if (got.length) void video.addFiles(got); }} />
@@ -292,7 +317,7 @@ function ShotBlock({ shot, index, width, wave, selected, playing, proposed, fram
 }
 
 /** The cut: a viewer that plays its shots in order, the shots as a timeline to trim, split and arrange, and the chosen shot's details. */
-export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { video: VideoState; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpenPaint }: { /** Opens one of Paint's pictures there. */ onOpenPaint?: (name: string) => void; video: VideoState; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const player = useRef<HTMLVideoElement>(null);
   const musicPlayer = useRef<HTMLAudioElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -487,7 +512,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   // film's time; while stopped it shows the frame under the playhead, so scrubbing shows it too.
   const overlayPlayers = useRef(new Map<string, HTMLVideoElement>());
   const [overlaySrc, setOverlaySrc] = useState<Record<string, string>>({});
-  const overlayClips = [...new Set((cut.overlays ?? []).map((v) => v.clip))].join('\n');
+  const overlayClips = [...new Set((cut.overlays ?? []).map((v) => v.clip).filter((c) => !paintOf(c)))].join('\n');
+  const drawnOf = useDrawn(cut.overlays);
   useEffect(() => {
     let live = true;
     void Promise.all(overlayClips.split('\n').filter(Boolean).map(async (c) => [c, await video.playable(c)] as const)).then((got) => { if (live) setOverlaySrc(Object.fromEntries(got)); });
@@ -507,7 +533,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     }
   }, [playing, t, cut.overlays]);
   /** The overlays showing at the playhead with their players, for a still frame. */
-  const overlaysShown = () => (cut.overlays ?? []).flatMap((v) => { const el = overlayPlayers.current.get(v.id); return el && overlayTimeAt(v, t) !== null ? [{ el, overlay: v }] : []; });
+  const overlaysShown = (): Over[] => (cut.overlays ?? []).flatMap((v): Over[] => { const at = overlayTimeAt(v, t), pic = drawnOf(v); if (pic && at !== null) return [{ pic, at, overlay: v }]; const el = overlayPlayers.current.get(v.id); return el && overlayTimeAt(v, t) !== null ? [{ el, overlay: v }] : []; });
   const [musicSrc, setMusicSrc] = useState('');
   useEffect(() => { if (cut.music) void video.playable(cut.music.clip).then(setMusicSrc); else setMusicSrc(''); }, [cut.music?.clip, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const onTime = () => {
@@ -732,13 +758,18 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     if (!d || Math.abs(e.clientX - d.x) < 2) return;
     const dt = (e.clientX - d.x) / pxPerSec;
     const patch = d.edge === 'move' ? { at: d.from.at + dt } : d.edge === 'in' ? { in: d.from.in + dt, at: d.from.at + Math.max(-d.from.in, Math.min(dt, overlayLength(d.from) - 0.1)) } : { out: d.from.out + dt };
-    edit(changeOverlay(d.start, d.id, patch, video.lengthOf(d.from.clip)), d.tag);
+    edit(changeOverlay(d.start, d.id, patch, d.from.loop ? undefined : video.lengthOf(d.from.clip)), d.tag);
   };
   const overlayUp = () => { overlayDrag.current = null; };
+
+  /** A clip put over the shots at `at`, chosen: a drawing falls on them with a shadow. */
+  const putOverlay = (clip: string, at = t) => { const got = addOverlay(cut, clip, at, video.lengthOf(clip), 'full', paintOf(clip) ? { shadow: true } : {}); if (got) { edit(got.cut); setSelected(null); setSoundSel(null); setOverlaySel(got.id); setPart('cut'); } };
+  useEffect(() => { video.playhead.current = t; video.place.current = putOverlay; return () => { video.place.current = null; }; });
 
   // Dragging: shots to rearrange, clips from Footage to add, files from outside to bring in.
   const dragOver = (e: DragEvent) => {
     const types = [...e.dataTransfer.types];
+    if (types.includes(OVER_TYPE)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; return; }
     if (!types.includes(CLIP_TYPE) && !types.includes(SHOT_TYPE)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -748,6 +779,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const dropOnTimeline = (e: DragEvent) => {
     const at = dropIndex(cut, timeAt(e.clientX) * pxPerSec, pxPerSec);
     setDropAt(null);
+    const over = e.dataTransfer.getData(OVER_TYPE);
+    if (over) { e.preventDefault(); e.stopPropagation(); putOverlay(over, timeAt(e.clientX)); return; }
     const clip = e.dataTransfer.getData(CLIP_TYPE);
     const id = e.dataTransfer.getData(SHOT_TYPE);
     if (!clip && !id) return;
@@ -794,10 +827,14 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const selSound = !sel ? (cut.sounds ?? []).find((a) => a.id === soundSel) ?? null : null;
   const selOverlay = !sel && !selSound ? (cut.overlays ?? []).find((v) => v.id === overlaySel) ?? null : null;
   const pictureClips = video.clips.filter((c) => c.kind === 'video');
-  const putOverlay = (clip: string) => { const got = addOverlay(cut, clip, t, video.lengthOf(clip)); if (got) { edit(got.cut); setSelected(null); setSoundSel(null); setOverlaySel(got.id); } };
+  const drawnSel = selOverlay ? paintOf(selOverlay.clip) : null;
   const overlayDetails = selOverlay && (
     <>
-      <header className="video-inspector-head"><h2>Over the shots</h2><span title={selOverlay.clip}>{selOverlay.clip}</span></header>
+      <header className="video-inspector-head"><h2>{drawnSel ?? 'Over the shots'}</h2><span title={selOverlay.clip}>{drawnSel ? 'Drawn in Paint' : selOverlay.clip}</span></header>
+      {drawnSel && <DrawnDetails overlay={selOverlay} pic={drawnOf(selOverlay)} onOpen={onOpenPaint && (() => onOpenPaint(drawnSel))}
+        onChange={(patch, tag) => { const long = video.lengthOf(selOverlay.clip); const next = changeDrawn(cut, selOverlay.id, patch);
+          // Played once it ends with its last drawing, so what looping had added goes.
+          edit(patch.loop === false && long ? changeOverlay(next, selOverlay.id, { out: Math.min(selOverlay.out, Math.max(long, selOverlay.in + 0.1)) }) : next, tag); }} />}
       <section className="video-group" aria-label="Timing">
         <h3>Timing</h3>
         <div className="video-fields">
@@ -805,12 +842,12 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             <input type="number" className="video-text" aria-label="Starts at (seconds)" min={0} step={0.1} value={selOverlay.at} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) edit(changeOverlay(cut, selOverlay.id, { at: v }), 'overlay-at'); }} />
           </label>
           <label className="video-field"><span>Shows for</span>
-            <input type="number" className="video-text" aria-label="Shows for (seconds)" min={0.1} step={0.1} value={Math.round(overlayLength(selOverlay) * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) edit(changeOverlay(cut, selOverlay.id, { out: selOverlay.in + v }, video.lengthOf(selOverlay.clip)), 'overlay-length'); }} />
+            <input type="number" className="video-text" aria-label="Shows for (seconds)" min={0.1} step={0.1} value={Math.round(overlayLength(selOverlay) * 100) / 100} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) edit(changeOverlay(cut, selOverlay.id, { out: selOverlay.in + v }, selOverlay.loop ? undefined : video.lengthOf(selOverlay.clip)), 'overlay-length'); }} />
           </label>
         </div>
         <button type="button" className="btn" title="Start it where the playhead is" onClick={() => edit(changeOverlay(cut, selOverlay.id, { at: t }))}>Start at the playhead</button>
       </section>
-      <section className="video-group" aria-label="Place">
+      {!drawnSel && <><section className="video-group" aria-label="Place">
         <h3>Place</h3>
         <div className="video-looks" role="radiogroup" aria-label="Place">
           {PLACES.map((p) => <button key={p.id} type="button" role="radio" aria-checked={selOverlay.place === p.id} className="video-look" onClick={() => edit(changeOverlay(cut, selOverlay.id, { place: p.id }))}>{p.name}</button>)}
@@ -823,7 +860,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           <VideoRange aria-label="Overlay volume" min={0} max={100} step={5} value={Math.round(selOverlay.volume * 100)} onChange={(e) => edit(changeOverlay(cut, selOverlay.id, { volume: Number(e.target.value) / 100 }), 'overlay-volume')} />
           <output>{selOverlay.volume ? `${Math.round(selOverlay.volume * 100)}%` : 'Silent'}</output>
         </label>
-      </section>
+      </section></>}
       <button type="button" className="video-remove" onClick={() => { edit(removeOverlay(cut, selOverlay.id)); setOverlaySel(null); }}>Remove from over the shots</button>
     </>
   );
@@ -1146,12 +1183,13 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           </section>}
           {inPart('cut') && <section className="video-group" aria-label="Over the shots">
             <h3>Over the shots</h3>
-            {pictureClips.length > 0 ? (
+            {pictureClips.length > 0 || video.animations.length > 0 ? (
               <select className="video-text" aria-label="Put a clip over the shots at the playhead" value="" disabled={(cut.overlays?.length ?? 0) >= MAX_OVERLAYS} onChange={(e) => { if (e.target.value) putOverlay(e.target.value); }}>
                 <option value="">Put a clip over the shots at {timecode(t)}…</option>
                 {pictureClips.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                {video.animations.length > 0 && <optgroup label="Drawn in Paint">{video.animations.map((a) => <option key={a.name} value={paintClip(a.name)}>{a.name}</option>)}</optgroup>}
               </select>
-            ) : <p className="video-note">Add a video to Footage to show it over the shots.</p>}
+            ) : <p className="video-note">Add a video to Footage, or animate a picture in Paint, to show it over the shots.</p>}
             <p className="video-note">{(cut.overlays?.length ?? 0) > 0 ? `${cut.overlays!.length === 1 ? '1 clip' : `${cut.overlays!.length} clips`} in the lane above the shots. Choose one to move, trim or put it in a corner.` : 'For a cutaway, or a picture in a corner. The shots’ own sound plays on.'}</p>
           </section>}
           {inPart('cut') && <section className="video-group" aria-label="Export size">
@@ -1171,6 +1209,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     ? null
     : sel
       ? isCard(sel) ? `Title card · ${timecode(shotLength(sel))}. Drag its end to make it longer or shorter.` : `${sel.clip} · in ${timecode(sel.in)} · out ${timecode(sel.out)} · ${timecode(shotLength(sel))}. Drag an edge to trim, S splits at the playhead.`
+      : drawnSel ? `${drawnSel} · drawn in Paint · ${timecode(overlayLength(selOverlay!))} · from ${timecode(selOverlay!.at)}`
       : `${cut.shots.length} ${cut.shots.length === 1 ? 'shot' : 'shots'} · ${timecode(total)}${video.saved ? '' : ' · Saving…'}`;
   // The timeline (bottom dock, as in every editor): the ruler, the shots as filmstrips, and the playhead.
   const timelinePanel: PanelSpec = { id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 220, render: () => (
@@ -1184,10 +1223,11 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           <div className="video-sounds video-overlays" role="listbox" aria-label="Over the shots" onClick={(e) => { if (e.target === e.currentTarget) setOverlaySel(null); }}>
             {cut.overlays!.map((v) => (
               <div key={v.id} role="option" tabIndex={0} aria-selected={overlaySel === v.id} className="video-sound video-overlay-block" data-past={v.at >= total || undefined}
-                aria-label={`${v.clip} at ${timecode(v.at)}`} title={`${v.clip} · from ${timecode(v.at)} for ${timecode(overlayLength(v))}. Drag to move it, or an end to trim it.`}
+                data-drawn={paintOf(v.clip) ? true : undefined} aria-label={`${clipLabel(v.clip)} at ${timecode(v.at)}`} title={`${clipLabel(v.clip)} · from ${timecode(v.at)} for ${timecode(overlayLength(v))}. Drag to move it, or an end to trim it.`}
                 style={{ left: v.at * pxPerSec, width: Math.max(10, overlayLength(v) * pxPerSec) }}
                 onPointerDown={overlayDown(v, 'move')} onFocus={() => { setSelected(null); setSoundSel(null); setOverlaySel(v.id); setPart('cut'); }}>
-                <span className="video-sound-name">{v.clip}</span>
+                {drawnOf(v) && <Painted className="video-overlay-thumb" paint={(g, w, h) => drawSmall(g, drawnOf(v)!, (v.in + v.out) / 2, w, h)} />}
+                <span className="video-sound-name">{clipLabel(v.clip)}</span>
                 {overlaySel === v.id && <>
                   <span className="video-trim" data-edge="in" title="Drag to trim the start" onPointerDown={overlayDown(v, 'in')} />
                   <span className="video-trim" data-edge="out" title="Drag to trim the end" onPointerDown={overlayDown(v, 'out')} />
@@ -1357,13 +1397,14 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             {shot && !isCard(shot) && (shot.grade?.vignette || shot.grade?.grain) ? <Painted className="video-over" paint={(g, w, h) => drawOver(g, shot.grade, t - shotStart(cut, index), w, h)} /> : null}
             </div>
             {shot && isCard(shot) && <div className="video-card" aria-hidden="true" style={{ background: shot.card }} />}
-            {(cut.overlays ?? []).map((v) => <video key={v.id} ref={(el) => { if (el) overlayPlayers.current.set(v.id, el); else overlayPlayers.current.delete(v.id); }} className="video-overlay" data-place={v.place} data-round={(v.round && v.place !== 'full') || undefined} data-overlay={v.id} hidden={overlayTimeAt(v, t) === null} src={overlaySrc[v.clip] || undefined} preload="auto" playsInline muted={v.volume === 0} aria-hidden="true" />)}
+            {(cut.overlays ?? []).map((v) => paintOf(v.clip) ? (drawnOf(v) && overlayTimeAt(v, t) !== null ? <Painted key={v.id} className="video-over" paint={(g, w, h) => drawPicture(g, { pic: drawnOf(v)!, at: overlayTimeAt(v, t)!, overlay: v }, w, h)} /> : null) : <video key={v.id} ref={(el) => { if (el) overlayPlayers.current.set(v.id, el); else overlayPlayers.current.delete(v.id); }} className="video-overlay" data-place={v.place} data-round={(v.round && v.place !== 'full') || undefined} data-overlay={v.id} hidden={overlayTimeAt(v, t) === null} src={overlaySrc[v.clip] || undefined} preload="auto" playsInline muted={v.volume === 0} aria-hidden="true" />)}
             {shot && fadeAt(shot, t - shotStart(cut, index)) > 0 && <div className="video-fade" aria-hidden="true" style={{ opacity: fadeAt(shot, t - shotStart(cut, index)) }} />}
             {shot && (shot.title || shot.titleUnder) && <>
               <Painted className="video-over" paint={(g, w, h) => drawTitle(g, shot, Math.max(t - shotStart(cut, index), !playing && part === 'titles' ? IN_SECONDS : 0), w, h, 1 - fadeAt(shot, t - shotStart(cut, index)))} />
               <div className="video-title">{shot.title}{shot.titleUnder && <span>{shot.titleUnder}</span>}</div>
             </>}
             <canvas ref={dissolveLayer} className="video-over" data-between aria-hidden="true" style={{ opacity: 0 }} />
+            {drawnSel && !playing && drawnOf(selOverlay!) && overlayTimeAt(selOverlay!, t) !== null && <DrawnBox overlay={selOverlay!} pic={drawnOf(selOverlay!)!} at={overlayTimeAt(selOverlay!, t)!} aspect={shapeRatio(cut.shape) ?? aspect} onChange={(patch, tag) => edit(changeDrawn(cut, selOverlay!.id, patch), tag)} />}
             {cut.bars && <Painted className="video-over" paint={drawBars} />}
             {captionNow && <div className="video-caption" aria-live="off" data-caption={captionNow.id}>{captionNow.text.split('\n').map((l, i) => <span key={i}>{l}</span>)}</div>}
           </div>

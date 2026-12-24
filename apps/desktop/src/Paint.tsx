@@ -34,6 +34,7 @@ import { useFrame, usePlaying } from './paint-playhead';
 import { PaintTimeline } from './PaintTimeline';
 import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
+import { PaintToVideo, type ToVideo } from './PaintToVideo';
 import { blankCanvas, composite, masked, textCanvas, type PaintExportFormat, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
@@ -308,7 +309,7 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
 }
 
 /** The open picture, with the Pictures and Layers panels, and the timeline under it when it is an animation. With none open there are no layers, so no Layers panel. */
-export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPanels: readonly PanelSpec[] }) {
+export function PaintEditor({ paint, toVideo, listPanels }: { paint: PaintState; toVideo?: ToVideo; listPanels: readonly PanelSpec[] }) {
   const animated = !!paint.open?.animation;
   const timeline: PanelSpec = useMemo(() => ({ id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 236, min: { height: 150 }, reveal: paint.revealTimeline, render: () => <PaintTimeline paint={paint} /> }), [paint]);
   const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} /> }), [paint]);
@@ -316,7 +317,7 @@ export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPane
   const aside = useListAside(listPanels);
   // In the new look the list stays: the left panel is there anyway, with the open work.
   const one = useOneBar();
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : []), ...(animated ? [timeline] : [])]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : []), ...(animated ? [timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} /></PanelLayout>;
 }
 
 /** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
@@ -339,7 +340,7 @@ async function openFile(paint: PaintState, file: File): Promise<void> {
   }
 }
 
-function PaintPage({ paint, onPictures }: { paint: PaintState; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
+function PaintPage({ paint, toVideo, onPictures }: { paint: PaintState; toVideo?: ToVideo; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
   const [making, setMaking] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const onOpen = () => picker.current?.click();
@@ -365,7 +366,7 @@ function PaintPage({ paint, onPictures }: { paint: PaintState; /** Shows the lis
       {!paint.open && <AppMenu label="Paint" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
       <input ref={picker} type="file" hidden aria-label="Open PSD or image" accept=".psd,image/png,image/jpeg,image/webp"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(paint, f); }} />
-      {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} onOpen={onOpen} onPictures={onPictures} /> : (
+      {paint.open ? <PaintCanvas paint={paint} toVideo={toVideo} onNew={() => setMaking(true)} onOpen={onOpen} onPictures={onPictures} /> : (
         <EmptyState app="canvas" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? 'Open one from Pictures, or start a new one.' : 'Start a picture to paint on, in layers.'}
           action={{ label: 'New picture', run: () => setMaking(true) }} />
       )}
@@ -420,7 +421,7 @@ function ExportDialog({ paint, onClose }: { paint: PaintState; onClose: () => vo
 }
 
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
-function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; onNew: () => void; onOpen: () => void; onPictures: () => void }) {
+function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: PaintState; toVideo?: ToVideo; onNew: () => void; onOpen: () => void; onPictures: () => void }) {
   const one = useOneBar();
   const [part, setPart] = useState<PaintPart>('draw');
   const holdRef = useRef<(id: Tool) => void>(() => undefined);
@@ -506,6 +507,8 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   const [grabHint, setGrabHint] = useState('');
   const [sizing, setSizing] = useState<'canvas' | 'image' | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const videoRow: MenuEntry[] = toVideo ? [{ label: 'Send to Video…', run: () => setSending(true) }] : [];
   // Text: the style new text takes, the text being typed (a new layer's, or a text layer's), and one being dragged.
   const [textStyle, setTextStyleState] = useState<TextStyle>(readTextStyle);
   const [typing, setTyping] = useState<{ id: string | null; spec: TextSpec } | null>(null);
@@ -1655,7 +1658,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
           add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: paint.layers.length >= MAX_LAYERS, run: () => { paint.addDrawing(); } }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
-            ...(anim ? [{ label: 'Export animation to Photo', separated: true, run: () => void paint.exportAnimation() }] : [])]}
+            ...(anim ? [{ label: 'Export animation to Photo', separated: true, run: () => void paint.exportAnimation() }, ...videoRow] : [])]}
           has={!!sel} clipped={!!layer?.clip} lifting={!!lifting} grid={grid} animated={!!anim} onExport={() => setExporting(true)} view={zoomRows}
           filters={[...FILTERS.map((f) => ({ label: `${f.name}…`, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })), { ...paintingRow, separated: true }]}
           act={{ all: { run: selectCmd.all }, none: { run: selectCmd.none, off: !sel }, again: { run: selectCmd.again, off: !!sel || !lastSel.current }, invert: { run: selectCmd.invert },
@@ -1743,7 +1746,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         { label: 'Image size…', run: () => setSizing('image') },
         { label: 'Pixel grid', checked: grid, separated: true, run: () => setGrid(!grid) },
         { label: 'Animation', checked: !!anim, run: toggleAnimation },
-        ...(anim ? [{ label: 'Export animation to Photo', run: () => void paint.exportAnimation() }] : []),
+        ...(anim ? [{ label: 'Export animation to Photo', run: () => void paint.exportAnimation() }, ...videoRow] : []),
         { label: lifting ? 'Apply transform' : 'Free transform', keys: lifting ? 'Enter' : 'Ctrl+T', separated: true, run: selectCmd.transform },
         { label: 'Flip horizontal', run: selectCmd.flipH },
         { label: 'Flip vertical', run: selectCmd.flipV },
@@ -1836,6 +1839,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         )}
       </div>
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
+      {sending && anim && <PaintToVideo name={open.name} fps={anim.fps} seconds={lengthOf(paint.layers, anim.length) / anim.fps} onSave={paint.save} to={toVideo!} onSay={paint.setMessage} onClose={() => setSending(false)} />}
       {exporting && <ExportDialog paint={paint} onClose={() => setExporting(false)} />}
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>

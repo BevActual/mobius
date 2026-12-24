@@ -1,5 +1,6 @@
 /** The preview's Paint app: one picture of two layers drawn when first asked for, and pictures kept in memory while it is open. */
 import type { PaintDoc, PaintLayerData } from '@mobius/shared';
+import { readAnimation } from '../paint-animation';
 
 const PICTURES = new Map<string, { doc: PaintDoc; modified: number }>();
 const png = (c: HTMLCanvasElement) => c.toDataURL('image/png').replace(/^data:[^,]*,/, '');
@@ -32,8 +33,14 @@ function sample(): void {
 }
 const fresh = (name: string) => { let chosen = name.trim() || 'Untitled picture'; for (let n = 2; PICTURES.has(chosen); n++) chosen = `${name.trim()} ${n}`; return chosen; };
 
+/** How long an animation is, as the app's own list says it. */
+function secondsOf(doc: PaintDoc): { animation?: number } {
+  const how = readAnimation(doc.animation);
+  return how ? { animation: Math.max(1, how.settings.length ?? 0, ...doc.layers.map((l) => (l.cel ? l.cel.at + l.cel.hold - 1 : 0))) / how.settings.fps } : {};
+}
+
 export const PREVIEW_PAINT: Record<string, (...args: never[]) => unknown> = {
-  'paint.list': () => { sample(); return [...PICTURES].sort((a, b) => b[1].modified - a[1].modified).map(([name, p]) => ({ name, modified: p.modified, width: p.doc.width, height: p.doc.height })); },
+  'paint.list': () => { sample(); return [...PICTURES].sort((a, b) => b[1].modified - a[1].modified).map(([name, p]) => ({ name, modified: p.modified, width: p.doc.width, height: p.doc.height, ...secondsOf(p.doc) })); },
   'paint.freshName': ((name: string) => ({ name: fresh(name) })) as never,
   'paint.read': ((name: string) => { sample(); const p = PICTURES.get(name); return p ? { name, width: p.doc.width, height: p.doc.height, modified: p.modified, layers: p.doc.layers, ...(p.doc.source ? { source: p.doc.source } : {}), ...(p.doc.savedTo ? { savedTo: p.doc.savedTo } : {}), ...(p.doc.animation ? { animation: p.doc.animation } : {}) } : { ok: false, message: 'that picture is not there' }; }) as never,
   'paint.thumbnail': ((name: string) => { const p = PICTURES.get(name); return p ? { data: p.doc.thumbnail ?? p.doc.merged ?? p.doc.layers[p.doc.layers.length - 1]!.data } : { ok: false, message: 'that picture is not there' }; }) as never,

@@ -110,10 +110,23 @@ pull request of its own:
 
 1. **The timeline** (done): drawings held for as many frames as they need, rows of them over still layers, onion skin by
    the number before and after, painting on an empty frame.
-2. **Into Video**: an animation as a see-through clip that follows its picture, and as a film.
+2. **Into Video** (done): an animation as a see-through clip that follows its picture, and as a film.
 3. **Sound** under the drawings, with the beats marked.
 4. **In-between drawings** made from the strokes of the two either side, to keep or discard.
 5. **Mouths** picked to follow a voice.
+
+How step 2 is built:
+
+- **The cut names the picture, not a film of it**: a clip over the shots whose `clip` is `@paint/The leap`
+  (paint-link.ts). Nothing is encoded, so it stays see-through, and a drawing changed in Paint changes in the film. A
+  picture renamed in Paint is renamed in every cut. One deleted shows nothing, and the panel says so.
+- **What it looks like at a moment** is behind one interface, `ClipPicture` (clip-picture.ts): `at(t)` gives the picture
+  and where it goes. The viewer, Save still frame and the export draw it with the same `drawPicture`. Paint's side
+  (paint-clip.ts) puts each run of frames that look the same together once, cut down to its painted part. Motion and 3D
+  can be drawn over the shots the same way later.
+- Its place is the overlay's own `scale`, `x` and `y` (shares of the film), with `loop`, `shadow` and `whole`. Without
+  `whole`, only the drawings and what is clipped to them show; still layers are left out.
+- As a film, the whole picture is drawn frame by frame through the recorder Motion uses (`recordDrawn`), on white.
 
 How step 1 is built:
 

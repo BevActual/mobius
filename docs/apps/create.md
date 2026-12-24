@@ -453,6 +453,9 @@ library and for adjusting photos.
     Right-click a still layer's name to make it a drawing.
   - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
     The other exports, and **Save back to Photo**, take the frame you are on.
+  - **Send to Video…**, under the picture's name, puts the drawings over a project's shots, see-through where nothing
+    is painted, or records the whole picture as a film at the end of its cut. Over the shots they stay the ones in Paint:
+    change a drawing, or the picture's name, and the film has it.
   - Each drawing is a layer, so a picture holds up to 100 of them. Pictures animated before the timeline, with a layer
     for each frame, open as a row of drawings.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
@@ -707,6 +710,10 @@ Cut footage into a short film.
   playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
   picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
   it a volume. The export draws it the same way, under the shot's title.
+- **Drawn in Paint**: an [animated picture](#paint) is listed under the footage. Put it over the shots at the playhead
+  with its **+**, or drag it to the timeline. In the viewer, drag it to place it (the arrows nudge it), or a corner to
+  size it. The panel has it play once or **loop**, with or without a shadow, and **Everything** brings its painted
+  background too. **Open in Paint** changes the drawings, here as well. The export draws them at full quality.
 - **Captions**, in **Titles**. **Write captions** listens to the shots and sounds and puts what is
   said at the moment it is said; one Undo takes them all back. The listener chosen in Settings, Voice does it: on this
   computer (free, and nothing is sent), or a service, which the panel names first as it gets the film's sound and may

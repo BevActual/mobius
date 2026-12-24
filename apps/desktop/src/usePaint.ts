@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type NotesFailure, type PaintDoc, type PaintInfo, type PaintLayerData } from '@mobius/shared';
+import { isNotesFailure, type NotesFailure, type PaintContent, type PaintDoc, type PaintInfo, type PaintLayerData } from '@mobius/shared';
 import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
 import type { Selection } from './paint-select';
 import { drawText, readTextSpec, type TextSpec } from './paint-text';
@@ -8,6 +8,7 @@ import { readStyle, styled, type LayerStyle } from './paint-style';
 import { ANIMATION, animatedPng, readAnimation, type Animation } from './paint-animation';
 import { createPlayhead } from './paint-playhead';
 import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, freshRowName, fromFlipbook, layersAt, lengthOf, newRow, roomFor, rowOf, runsOf, type Cel } from './paint-timeline';
+import { tellPaint } from './paint-link';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
 import { changeGroup, moveGroup as moveGroupIn, moveInStack, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
 
@@ -41,9 +42,8 @@ export interface PaintLayer {
   cel?: Cel;
 }
 
-/** The groups read from one file: the same object for each layer of a group, so they stay one. */
-let groupsRead = new Map<string, PaintGroup>();
-function groupFromFile(g: NonNullable<PaintLayerData['group']>): PaintGroup {
+/** The groups read from one file (`groupsRead`): the same object for each layer of a group, so they stay one. */
+function groupFromFile(g: NonNullable<PaintLayerData['group']>, groupsRead: Map<string, PaintGroup>): PaintGroup {
   const had = groupsRead.get(g.id);
   if (had) return had;
   const made: PaintGroup = { id: `${g.id}-${(ids += 1)}`, name: String(g.name || 'Group').slice(0, 120), visible: g.visible !== false, opacity: Math.max(0, Math.min(1, Number.isFinite(g.opacity) ? g.opacity : 1)), ...(g.closed ? { closed: true } : {}) };
@@ -52,7 +52,7 @@ function groupFromFile(g: NonNullable<PaintLayerData['group']>): PaintGroup {
 }
 
 /** A layer as the file holds it, made into one Paint draws. */
-async function layerFrom(l: PaintLayerData, width: number, height: number, kept: WeakMap<HTMLCanvasElement, string>): Promise<PaintLayer> {
+async function layerFrom(l: PaintLayerData, width: number, height: number, kept: WeakMap<HTMLCanvasElement, string>, groups = new Map<string, PaintGroup>()): Promise<PaintLayer> {
   let canvas = blankCanvas(width, height);
   const img = await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
   if (img) canvas.getContext('2d')!.drawImage(img, l.x, l.y);
@@ -67,9 +67,20 @@ async function layerFrom(l: PaintLayerData, width: number, height: number, kept:
   if (text && l.proposed) canvas = textCanvas(text, width, height);
   const adjust = l.adjust ? readAdjust(l.adjust) : null;
   const style = l.style ? readStyle(l.style) : null;
-  const group = l.group ? groupFromFile(l.group) : undefined;
+  const group = l.group ? groupFromFile(l.group, groups) : undefined;
   return { id: newId(), name: l.name, canvas, ...(group ? { group } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: { at: l.cel.at, hold: l.cel.hold } } : {}), ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
 }
+
+/** A picture's layers as Paint draws them, and its animation's settings. `kept` holds the pixels as the file has them. */
+export async function readLayers(got: PaintContent, kept = new WeakMap<HTMLCanvasElement, string>()): Promise<{ layers: PaintLayer[]; animation: Animation | null }> {
+  const groups = new Map<string, PaintGroup>();
+  const layers: PaintLayer[] = [];
+  for (const l of got.layers) layers.push(await layerFrom(l, got.width, got.height, kept, groups));
+  // A flipbook from before the timeline, each layer a frame, comes in as a row of drawings (kept so once it is changed).
+  const anim = readAnimation(got.animation);
+  return { layers: anim?.flipbook ? fromFlipbook(layers, anim.flipbook.background) : layers, animation: anim?.settings ?? null };
+}
+
 export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string; /** Set when the picture is an animation: how it plays (paint-animation.ts). */ animation?: Animation }
 interface Step { label: string; undo: () => void; redo: () => void }
 
@@ -314,6 +325,7 @@ export function usePaint(active = true) {
       return false;
     }
     written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
+    tellPaint({ name: pic.name });
     if (live.current.open?.name === pic.name) {
       setOpen((o) => (o && o.name === pic.name ? { ...o, base: done.modified } : o));
       // The next save checks against what this one wrote, even before the next render.
@@ -354,16 +366,11 @@ export function usePaint(active = true) {
     if (!live.current.saved) await save();
     const got = await api.read(name).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    let ls: PaintLayer[] = [];
-    groupsRead = new Map();
-    for (const l of got.layers) ls.push(await layerFrom(l, got.width, got.height, kept.current));
+    const { layers: ls, animation: anim } = await readLayers(got, kept.current);
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
-    // A flipbook from before the timeline, each layer a frame, comes in as a row of drawings (kept so once it is changed).
-    const anim = readAnimation(got.animation);
-    if (anim?.flipbook) ls = fromFlipbook(ls, anim.flipbook.background);
     // An animation opens on its first frame, with the top drawing there marked.
     const first = anim ? ls.find((l) => covers(l.cel, 1)) : undefined;
-    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(anim ? { animation: anim.settings } : {}) }, ls, (first ?? ls[0]!).id);
+    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(anim ? { animation: anim } : {}) }, ls, (first ?? ls[0]!).id);
     written.current = got.layers.filter((l) => !l.proposed).map((l) => l.name);
     return true;
   }, [api, save, start]);
@@ -451,6 +458,7 @@ export function usePaint(active = true) {
     const done = await api.rename(name, to);
     if (isNotesFailure(done)) { setMessage(done.message); return; }
     if (open?.name === name) setOpen((o) => (o ? { ...o, name: done.name } : o));
+    tellPaint({ name, to: done.name });
     try { if (open?.name === name) window.localStorage.setItem(LAST_KEY, done.name); } catch { /* Not kept. */ }
     await refresh();
   }, [api, open, saved, save, refresh]);

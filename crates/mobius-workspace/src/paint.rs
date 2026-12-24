@@ -133,6 +133,22 @@ fn size_of(stack: &str) -> Option<(u64, u64)> {
     Some((attr(&image, "w")?.parse().ok()?, attr(&image, "h")?.parse().ok()?))
 }
 
+/// How long a stack.xml's animation plays, in seconds; none for a still picture. It is as long as it was set to be, or
+/// as its drawings need; a flipbook from before the timeline has a frame for each layer but its background.
+fn seconds_of(stack: &str) -> Option<f64> {
+    let image = tags(stack, "image").into_iter().next()?;
+    let how: Value = serde_json::from_str(attr(&image, "mobius:animation")?).ok()?;
+    let layers = tags(stack, "layer");
+    let (plain, frames) = if how["hold"].is_null() {
+        (8, (layers.len() as u64).saturating_sub(u64::from(how["background"] != json!(false))))
+    } else {
+        let end = layers.iter().filter_map(|l| cel_of(attr(l, "mobius:cel")?)).map(|(at, hold)| at + hold - 1).max().unwrap_or(0);
+        (12, end.max(how["length"].as_u64().unwrap_or(0).min(MAX_FRAMES)))
+    };
+    let fps = how["fps"].as_u64().unwrap_or(plain).clamp(1, 60);
+    Some((frames.max(1) as f64 / fps as f64 * 1000.0).round() / 1000.0)
+}
+
 fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str, max: u64) -> Res<Vec<u8>> {
     let entry = zip.by_name(name).map_err(|_| format!("this picture has no {name}"))?;
     if entry.size() > max {
@@ -215,8 +231,14 @@ impl Paint {
                     return None;
                 }
                 let modified = modified_ms(&e.path());
-                let size = self.open(&name).ok().and_then(|(_, mut zip)| read_entry(&mut zip, "stack.xml", MAX_STACK).ok()).and_then(|s| size_of(&String::from_utf8_lossy(&s)));
-                Some((modified, json!({ "name": name, "modified": modified, "width": size.map(|s| s.0), "height": size.map(|s| s.1) })))
+                let stack = self.open(&name).ok().and_then(|(_, mut zip)| read_entry(&mut zip, "stack.xml", MAX_STACK).ok());
+                let stack = stack.map(|s| String::from_utf8_lossy(&s).into_owned()).unwrap_or_default();
+                let size = size_of(&stack);
+                let mut info = json!({ "name": name, "modified": modified, "width": size.map(|s| s.0), "height": size.map(|s| s.1) });
+                if let Some(seconds) = seconds_of(&stack) {
+                    info["animation"] = json!(seconds);
+                }
+                Some((modified, info))
             })
             .collect();
         list.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
@@ -631,6 +653,15 @@ mod tests {
         assert_eq!(paint.read("Walk").unwrap()["animation"], r#"{"fps":12,"onion":2,"background":true}"#);
         paint.save("Still", &doc(&[("A", "src-over", true)]), None).unwrap();
         assert!(paint.read("Still").unwrap().get("animation").is_none());
+        // The list says how long each one plays, so Video can offer it.
+        let listed = |name: &str| paint.list().unwrap().as_array().unwrap().iter().find(|p| p["name"] == name).unwrap()["animation"].clone();
+        assert_eq!((listed("Walk"), listed("Still")), (json!(0.083), Value::Null));
+        let mut d = doc(&[("One", "src-over", true), ("Two", "src-over", true), ("Paper", "src-over", true)]);
+        d["animation"] = json!(r#"{"fps":24,"before":2,"after":1,"hold":2,"loop":true,"length":30}"#);
+        d["layers"][0]["cel"] = json!({ "at": 1, "hold": 2 });
+        d["layers"][1]["cel"] = json!({ "at": 25, "hold": 12 });
+        paint.save("Leap", &d, None).unwrap();
+        assert_eq!(listed("Leap"), json!(1.5));
     }
 
     #[test]

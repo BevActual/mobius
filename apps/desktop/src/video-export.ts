@@ -1,5 +1,7 @@
 import { Mp4Recorder, SystemMp4Failed, systemMp4 } from './system-mp4';
 import { dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, backgroundOf, BACKGROUND_CORNER, BACKGROUND_EDGE, roundRect, type BackgroundId, type Cut, type Shot } from './cut-format';
+import { drawPicture, type ClipPicture, type Drawn } from './clip-picture';
+import { paintOf } from './paint-link';
 import { captionAt } from './cut-captions';
 import { barHeight, drawOver } from './video-grade';
 import { drawTitle } from './video-title';
@@ -183,11 +185,13 @@ export function exportName(project: string, format: ExportFormat): string {
   return `${base}.${format.ext}`;
 }
 
+/** A clip over the shots at a moment: a playing one, or one that is drawn. */
+export type Over = { el: HTMLVideoElement; overlay: Overlay } | Drawn;
 /**
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
  * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[], caption?: string | null, background?: BackgroundId): void {
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly Over[], caption?: string | null, background?: BackgroundId): void {
   // A title card is its colour, its words dark or light to suit it.
   g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
@@ -238,7 +242,7 @@ export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | nu
     g.restore();
   }
   // The second picture track, over the shot and under its title: a cutaway over the whole picture, or a corner.
-  for (const o of over ?? []) drawOverlay(g, o.el, o.overlay, w, h);
+  for (const o of over ?? []) { if ('pic' in o) drawPicture(g, o, w, h); else drawOverlay(g, o.el, o.overlay, w, h); }
   const dark = fadeAt(shot, dt);
   if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
   drawTitle(g, shot, dt, w, h, 1 - dark);
@@ -417,11 +421,12 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     }
   };
   // The second picture track: each overlay its own player, kept to the film's clock like the sounds; drawn when showing.
-  const overlays: { el: HTMLVideoElement; overlay: Overlay }[] = [];
-  const syncOverlays = (t: number, on: boolean): { el: HTMLVideoElement; overlay: Overlay }[] => {
-    const showing: { el: HTMLVideoElement; overlay: Overlay }[] = [];
+  const overlays: ({ el: HTMLVideoElement; overlay: Overlay } | { pic: ClipPicture; overlay: Overlay })[] = [];
+  const syncOverlays = (t: number, on: boolean): Over[] => {
+    const showing: Over[] = [];
     for (const o of overlays) {
       const want = on ? overlayTimeAt(o.overlay, t) : null;
+      if ('pic' in o) { if (want !== null) showing.push({ ...o, at: want }); continue; }
       if (want === null) { if (!o.el.paused) o.el.pause(); continue; }
       if (o.el.paused || Math.abs(o.el.currentTime - want) > 0.3) o.el.currentTime = want;
       if (o.el.paused) void o.el.play().catch(() => undefined);
@@ -462,6 +467,14 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     }
     for (const placed of cut.overlays ?? []) {
       if (placed.at >= total) continue;
+      // One drawn in Paint is read as it is now and drawn, see-through and at full quality.
+      const drawn = paintOf(placed.clip);
+      if (drawn) {
+        const pic = await import('./paint-clip').then((m) => m.paintPicture(drawn, placed.whole)).catch(() => null);
+        if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
+        if (pic) overlays.push({ pic, overlay: placed });
+        continue;
+      }
       const el = document.createElement('video');
       el.crossOrigin = 'anonymous';
       el.preload = 'auto';

@@ -39,13 +39,14 @@ const timeline = (): Locator => shell().getByRole('listbox', { name: 'Timeline' 
 /** Goes to one of Video's ways to work on the film: Cut, Look, Titles or Sound. */
 const videoPart = (name: string) => shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click();
 
-async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>): Promise<void> {
+async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>, before?: () => Promise<void>): Promise<void> {
   model = await startModel(replies, options);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   if (clips) await clipsHere(clips);
+  await before?.();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
   await shell().keyboard.press('Enter');
@@ -509,6 +510,153 @@ test('a clip goes over the shots in a lane above them: a cutaway or a corner pic
   await expect(lane).toHaveCount(0);
   await shell().keyboard.press('Control+z');
   await expect.poll(() => file().overlays?.length).toBe(1);
+});
+
+/** A see-through picture 320 × 180 with a red square at its left, then a blue one at its right, over green paper. */
+const drawLeap = () => shell().evaluate(async () => {
+  const at = (color: string, x: number, y: number, w: number, h: number) => {
+    const c = document.createElement('canvas');
+    c.width = 320; c.height = 180;
+    const g = c.getContext('2d')!;
+    g.fillStyle = color; g.fillRect(x, y, w, h);
+    return c.toDataURL('image/png').split(',')[1]!;
+  };
+  const base = { x: 0, y: 0, opacity: 1, visible: true, blend: 'src-over' }, group = { id: 'g1', name: 'Fox', visible: true, opacity: 1 };
+  await (window as unknown as { mobius: { paint: { save: (...a: unknown[]) => Promise<unknown> } } }).mobius.paint.save('The leap', {
+    width: 320, height: 180, animation: JSON.stringify({ fps: 12, before: 0, after: 0, hold: 2, loop: true, length: 12 }),
+    layers: [{ ...base, name: 'Drawing 2', data: at('#0000ff', 240, 60, 60, 60), group, cel: { at: 7, hold: 6 } }, { ...base, name: 'Drawing 1', data: at('#ff0000', 20, 60, 60, 60), group, cel: { at: 1, hold: 6 } }, { ...base, name: 'Paper', data: at('#00ff00', 0, 0, 320, 180) }],
+  }, null);
+});
+
+test('an animation from Paint goes over the shots, see-through and still the one in Paint, in the viewer and in the film', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'terrace.webm', in: 0, out: 2, title: '' }] }));
+  await start([], {}, { 'terrace.webm': BARS, 'sunset.webm': BARS }, drawLeap);
+  const list = shell().getByRole('region', { name: 'Drawn in Paint' });
+  await expect(list.getByRole('listitem')).toContainText('0:01.0');
+  await list.getByRole('button', { name: 'Put The leap over the shots' }).click();
+  type Saved = { overlays?: { clip: string; out: number; shadow?: boolean; loop?: boolean; whole?: boolean; scale?: number; x?: number; y?: number }[] };
+  const file = () => (JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved).overlays?.[0];
+  await expect.poll(file).toMatchObject({ clip: '@paint/The leap', out: 1, shadow: true });
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await expect(panel.getByRole('heading', { name: 'The leap' })).toBeVisible();
+
+  // The box is round the red square: a corner pulled makes it larger, and it is dragged across.
+  const frame = shell().locator('.video-frame'), box = shell().getByRole('group', { name: 'Place of The leap' });
+  const seen = (x: number, y: number) => frame.locator('canvas.video-over').first().evaluate((c: HTMLCanvasElement, [px, py]) => [...c.getContext('2d')!.getImageData(Math.round(c.width * px!), Math.round(c.height * py!), 1, 1).data], [x, y]);
+  await expect.poll(() => seen(50 / 320, 0.5)).toEqual([255, 0, 0, 255]);
+  expect((await seen(0.5, 0.1))[3], 'nothing where nothing is painted').toBe(0);
+  const whole = (await frame.boundingBox())!, was = (await box.boundingBox())!;
+  expect(was.x).toBeCloseTo(whole.x + whole.width * (20 / 320), 0);
+  expect(was.width).toBeCloseTo(whole.width * (60 / 320), 0);
+  const pull = async (from: { x: number; y: number }, dx: number, dy: number) => { await shell().mouse.move(from.x, from.y); await shell().mouse.down(); await shell().mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 3 }); await shell().mouse.move(from.x + dx, from.y + dy); await shell().mouse.up(); };
+  await pull({ x: was.x + was.width, y: was.y + was.height }, was.width / 2, was.height / 2);
+  await expect.poll(() => file()?.scale ?? 1).toBeCloseTo(1.5, 1);
+  const large = (await box.boundingBox())!;
+  expect(large.x).toBeCloseTo(was.x, 0);
+  expect(large.y).toBeCloseTo(was.y, 0);
+  await panel.getByRole('button', { name: 'Back to the middle, full size' }).click();
+  await expect.poll(() => file()?.scale).toBeUndefined();
+  await pull({ x: was.x + was.width / 2, y: was.y + was.height / 2 }, 0, whole.height * 0.25);
+  await expect.poll(() => file()?.y ?? 0).toBeCloseTo(0.25, 2);
+  await box.press('ArrowRight');
+  await expect.poll(() => file()?.x).toBeGreaterThan(0);
+  await panel.getByRole('button', { name: 'Back to the middle, full size' }).click();
+  await panel.getByRole('switch', { name: 'Shadow on the shot' }).click();
+  await expect.poll(file).toEqual({ id: 'v1', clip: '@paint/The leap', at: 0, in: 0, out: 1, place: 'full', volume: 0 });
+  // Everything in it, paper too, covers the shot; its drawings alone do not.
+  await panel.getByRole('radio', { name: 'Everything' }).click();
+  await expect.poll(() => seen(0.5, 0.1)).toEqual([0, 255, 0, 255]);
+  await panel.getByRole('radio', { name: 'Drawings' }).click();
+  await expect.poll(() => seen(0.5, 0.1)).toEqual([0, 0, 0, 0]);
+  // Looped, it can show for as long as the film.
+  await panel.getByRole('radio', { name: 'Loop' }).click();
+  await panel.getByRole('spinbutton', { name: 'Shows for (seconds)' }).fill('2');
+  await expect.poll(file).toMatchObject({ out: 2, loop: true });
+
+  // A line painted on its first drawing in Paint is in the film too.
+  await panel.getByRole('button', { name: 'Open in Paint' }).click();
+  const page = shell().getByRole('img', { name: 'The leap, 320 × 180' });
+  await expect(page).toBeVisible();
+  await expect(shell().getByRole('group', { name: 'Timeline' })).toBeVisible();
+  await shell().waitForTimeout(500);
+  const sheet = (await page.boundingBox())!, y = sheet.y + sheet.height / 2;
+  await shell().mouse.move(sheet.x + sheet.width * 0.4, y);
+  await shell().mouse.down();
+  await shell().mouse.move(sheet.x + sheet.width * 0.6, y, { steps: 12 });
+  await shell().mouse.up();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
+  await shell().keyboard.press('Enter');
+  await expect(timeline()).toBeVisible();
+  await expect.poll(async () => { const [, , , a] = await seen(0.5, 0.5); return a; }, { timeout: 15_000 }).toBeGreaterThan(200);
+
+  // And the film made has it: the shot shows round it, and each drawing in its time, starting again.
+  await shell().evaluate(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
+  });
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.' })).toBeVisible({ timeout: 60_000 });
+  const film = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.webm')).toString('base64');
+  const drawn = await shell().evaluate(async (data) => {
+    const v = document.createElement('video');
+    v.muted = true; v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'video/webm' }));
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, out: number[][] = [];
+    c.width = 320; c.height = 180;
+    for (const t of [0.25, 0.75, 1.25, 1.75]) {
+      await new Promise((ok) => { v.onseeked = ok; v.currentTime = t; });
+      g.drawImage(v, 0, 0, 320, 180);
+      const read = (x: number) => [...g.getImageData(x, 90, 1, 1).data];
+      const left = read(50), right = read(270);
+      out.push([left[0]! > 180 && left[2]! < 80 && left[1]! < 80 ? 1 : 0, right[2]! > 180 && right[0]! < 80 && right[1]! < 80 ? 1 : 0]);
+    }
+    return out;
+  }, film);
+  expect(drawn).toEqual([[1, 0], [0, 1], [1, 0], [0, 1]]);
+});
+
+test('Paint sends an animation to Video, over the shots or as a film, and a picture given a new name stays in the film', async () => {
+  test.setTimeout(120_000);
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [] }));
+  await start([], {}, undefined, drawLeap);
+  await shell().evaluate(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
+  });
+  const paint = async () => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Paint');
+    await shell().keyboard.press('Enter');
+    await expect(shell().getByRole('img', { name: /, 320 × 180$/ })).toBeVisible();
+  };
+  await paint();
+  await runTool(shell(), 'Send to Video…');
+  const dialog = shell().getByRole('dialog', { name: 'Send to Video' });
+  // Nothing to go over yet: it says so, and offers the other way.
+  await dialog.getByRole('button', { name: 'Put over the shots' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('has no shots to go over yet');
+  await dialog.getByRole('radio', { name: 'As a film' }).click();
+  await dialog.getByRole('button', { name: 'Record and add' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: "Added to the end of Offsite recap's cut in Video, as The leap.webm." })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => saved().shots.map((s) => [s.clip, s.in, s.out])).toEqual([['The leap.webm', 0, 1]]);
+  expect(fs.statSync(path.join(project(), 'The leap.webm')).size).toBeGreaterThan(500);
+
+  // Now over that shot: Video shows it there.
+  await runTool(shell(), 'Send to Video…');
+  await dialog.getByRole('button', { name: 'Put over the shots' }).click();
+  await expect(shell().getByRole('listbox', { name: 'Over the shots' }).getByRole('option', { name: 'The leap at 0:00.0' })).toBeVisible();
+  const over = () => (saved() as unknown as { overlays?: { clip: string }[] }).overlays?.map((v) => v.clip);
+  expect(over()).toEqual(['@paint/The leap']);
+
+  await paint();
+  await shell().getByRole('listitem').filter({ hasText: 'The leap' }).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename' }).click();
+  await shell().getByRole('textbox', { name: 'Picture name' }).fill('Night fox');
+  await shell().keyboard.press('Enter');
+  await expect.poll(over).toEqual(['@paint/Night fox']);
 });
 
 /** A mono 16-bit WAV of `seconds`, quiet in its first half and loud in its second. */
