@@ -84,6 +84,15 @@ Longer documents, with an outline and comments.
   they move on. A click on a number goes to its note. In the file they are `[^1]` and
   `[^1]: The note.` (as Obsidian, Pandoc and GitHub write them); in the Word copy they sit at the foot of the page, and
   a Word file's footnotes open as the same.
+- **Cite papers** (Add › Citation…, Ctrl+Alt+R, or type `[@`): a small card at the cursor finds the paper. It looks
+  through the papers you have used before, the pages open in the Browser and the PDFs in Files, or takes a title, a DOI
+  or a link and looks it up at doi.org and Crossref. **Add from a file…** takes a PDF, or a library from Zotero,
+  Mendeley or EndNote (BibTeX, RIS or CSL JSON), and **Type its details…** does it by hand. The first citation brings a
+  **References** list at the end of the document, and from then on the list keeps itself right: only the papers cited
+  are in it, in order, in the style you pick at its corner (APA, MLA, Chicago, Harvard, IEEE, Vancouver, Nature, AMA or
+  ACS). Press a citation to add a page, say only the year, open the paper, correct its details or take it out. In the
+  file a citation is `[@whittingham2004, p. 4275]`, as Pandoc writes it; Word, PDF, web and email copies have the words.
+  Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too.
 - **Page setup** (in the Docs menu and on Layout): Letter or A4, portrait or landscape, narrow, normal or wide
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the

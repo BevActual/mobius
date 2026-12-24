@@ -30,10 +30,58 @@ export interface WikiVersion { checkpoint: string; whenMs: number; content: stri
 /** One of a notebook kernel's variables: its type's name, its size (rows × columns, items) and a short look at it. */
 export interface NotebookVar { name: string; type: string; size: string; value: string }
 
+/** Someone who wrote a paper: `literal` for a group with no first and last name. */
+export interface PaperPerson { family?: string; given?: string; literal?: string }
+/** A paper to cite, in CSL JSON (what Zotero and Pandoc read): the fields the window shows; the rest come along. */
+export interface Paper {
+  /** Its key in a document, `[@whittingham2004]`. A paper found but not added yet may have none. */
+  id?: string;
+  type?: string;
+  title?: string;
+  author?: PaperPerson[];
+  issued?: { 'date-parts'?: number[][] };
+  'container-title'?: string;
+  publisher?: string;
+  volume?: string;
+  issue?: string;
+  page?: string;
+  DOI?: string;
+  URL?: string;
+  /** `file`: its PDF, by its path in the workspace. */
+  custom?: { file?: string };
+  [field: string]: unknown;
+}
+/** Some words of a citation or a reference, in one look. */
+export interface CiteRun { text: string; italic?: boolean; bold?: boolean; underline?: boolean; smallCaps?: boolean; sup?: boolean; sub?: boolean; link?: string }
+/** A document's citations, in its order, and its reference list. `missing`: keys with no paper in the library. */
+export interface ShownCites { cites: { runs: CiteRun[]; missing: string[] }[]; list: { id: string; runs: CiteRun[] }[]; hanging: boolean }
+/** What was found: the one paper, or several it could be. `title` is a PDF's own, when it says one. */
+export type PaperFound = { paper: Paper } | { choices: Paper[]; title?: string };
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface NotesBridge {
   /** The Docs app: documents kept like notes, as Markdown in `docs/<folder>/<doc>.md`. Only the Tauri shell has it. */
   docs?: NonNullable<MobiusBridge['notes']>;
+  /** The papers cited in Docs: one library, `papers/library.json` in CSL JSON. Only the Tauri shell has it. */
+  papers?: {
+    list(): Promise<Paper[] | NotesFailure>;
+    styles(): Promise<{ id: string; name: string }[]>;
+    /** What a document's citations show (each the words between its brackets) and its reference list, in a style. */
+    show(cites: string[], style: string): Promise<ShownCites | NotesFailure>;
+    /** Adds a paper, or gives back the one already there. */
+    add(paper: Paper): Promise<Paper | NotesFailure>;
+    edit(id: string, paper: Paper): Promise<Paper | NotesFailure>;
+    remove(id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Papers from another program's file: BibTeX, RIS or CSL JSON. */
+    import(text: string): Promise<{ added: number; had: number } | NotesFailure>;
+    /** The web pages open now and the newest PDFs in the workspace; with words, those whose name holds them. */
+    near(words: string): Promise<{ pages: { id: string; title: string; url: string }[]; pdfs: string[] }>;
+    /** A paper by its DOI, link or title, from doi.org and Crossref. */
+    lookUp(text: string): Promise<PaperFound | NotesFailure>;
+    fromTab(tab: string): Promise<PaperFound | NotesFailure>;
+    fromPdf(path: string): Promise<PaperFound | NotesFailure>;
+    onChanged(listener: () => void): () => void;
+  };
   /** The Wiki app: pages kept like notes, as Markdown in `wiki/<folder>/<page>.md`, and the changes offered to it. */
   wiki?: Omit<NonNullable<MobiusBridge['notes']>, 'versions'> & {
     versions?(path: string): Promise<WikiVersion[] | NotesFailure>;

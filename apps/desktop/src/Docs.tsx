@@ -71,6 +71,8 @@ import { Highlight } from './note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
+import { CiteBook, docCite } from './doc-cite';
+import { DocCiting } from './DocCite';
 import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
 import { goalShare, MOST_GOAL, setWordGoal, wordGoal } from './doc-goal';
 import { DocCaption } from './doc-caption';
@@ -310,7 +312,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -403,6 +405,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
       { label: 'Insert a section break', run: run((c) => c.setSectionBreak()) },
       { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
+      ...(extras.onCite ? [{ label: 'Insert a citation…', keys: `${mod}Alt+R`, run: extras.onCite }] : []),
       { label: 'Insert a caption', run: run((c) => c.insertCaption()) },
       { label: 'Insert an equation', keys: 'Alt+=', run: run((c) => c.insertMath(false)) },
       { label: 'Insert an equation on its own line', run: run((c) => c.insertMath(true)) },
@@ -441,7 +444,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     // The one-row bar: Add, Style and Review; what is for the whole document is under its name (DocsBar.tsx).
     if (one) {
       const modes: MenuEntry[] = extras.mode && extras.onMode ? DOC_MODES.map((m) => ({ label: m.id === 'editing' ? 'Edit the document' : m.id === 'suggesting' ? 'Suggest changes' : 'Just read', checked: m.id === extras.mode, run: () => extras.onMode!(m.id) })) : [];
-      const addable = new Map([['Insert a picture or file…', 'Picture or file…'], ['Insert a table', 'Table'], ['Insert a divider', 'Line across the page'], ['Insert a code block', 'Code block'], ['Insert a table of contents', 'Table of contents'], ['Insert a page break', 'Page break'], ['Insert a footnote', 'Footnote'], ['Insert an equation', 'Equation'], ['Insert a symbol…', 'Symbol…'], ['Insert today’s date', 'Today’s date']]);
+      const addable = new Map([['Insert a picture or file…', 'Picture or file…'], ['Insert a table', 'Table'], ['Insert a divider', 'Line across the page'], ['Insert a code block', 'Code block'], ['Insert a table of contents', 'Table of contents'], ['Insert a page break', 'Page break'], ['Insert a citation…', 'Citation…'], ['Insert a footnote', 'Footnote'], ['Insert an equation', 'Equation'], ['Insert a symbol…', 'Symbol…'], ['Insert today’s date', 'Today’s date']]);
       const pictures: Record<string, ReactNode> = { 'Picture or file…': BAR_ICONS.picture, Table: BAR_ICONS.table, 'Code block': BAR_ICONS.code };
       const order = [...addable.values()];
       const insert = [
@@ -860,6 +863,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     const end = e.view.coordsAtPos(to);
     setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 380)), below: end.bottom - box.top + 10 });
   };
+  const [book] = useState(() => new CiteBook());
   const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
@@ -902,6 +906,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       ...docMath,
       // Faint words across every page, kept as a line at the end (doc-watermark.ts); in Word, its watermark.
       DocWatermark,
+      // Papers cited, `[@key]`, and the reference list they make (doc-cite.ts).
+      ...docCite(book),
       // Numbered captions, "Figure 1: …" and "Table 1: …" (doc-caption.ts); in Word, its Caption style and SEQ fields.
       DocCaption,
       SuggestAdd,
@@ -1530,6 +1536,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         </Dialog>
       )}
       {inFrame && editor && <DocSymbols open={symbols} onOpenChange={(o) => { setSymbols(o); if (!o) editor.commands.focus(); }} onPick={(char) => editor.chain().focus().insertContent(char).run()} />}
+      {editor && window.mobius.papers && !isWiki && <DocCiting editor={editor} book={book} viewing={mode === 'viewing' || !!history} />}
       {finding && editor && <DocFind editor={editor} replacing={finding.replacing} focusToken={finding.token} onClose={() => setFinding(null)} />}
       {docs.status === 'conflict' && (
         <div className="note-conflict" role="alert">
@@ -1545,6 +1552,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
           ...(inFrame && own ? { mode: history ? 'viewing' : mode, onMode: (m: DocMode) => { setHistory(false); setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           file: wholeDocument,
           onLink: () => setLinking(''),
+          ...(window.mobius.papers && !isWiki ? { onCite: () => { book.onFind(false); } } : {}),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
           ...(own?.versions ? { onHistory: () => setHistory('time') } : {}),
           ...(own ? { onShare: (how: ShareHow) => void share(how), canEmail } : {}),

@@ -7,6 +7,7 @@ import { PREVIEW_PROJECTS } from './preview-projects';
 import { PREVIEW_CALENDAR } from './preview-calendar';
 import { PREVIEW_FORESIGHT } from './preview-foresight';
 import { PREVIEW_DOCS } from './preview-docs';
+import { PREVIEW_PAPERS } from './preview-papers';
 import { PREVIEW_READING } from './preview-reading';
 import { PREVIEW_NIGHT_BEFORE, PREVIEW_SONGS } from './preview-songs';
 import { PREVIEW_KNOWLEDGE } from './preview-knowledge';
@@ -164,6 +165,7 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ...PREVIEW_FILES,
   // Documents are kept in memory for as long as the preview is open.
   ...PREVIEW_DOCS,
+  ...PREVIEW_PAPERS,
   // Reader's articles are kept in memory for as long as the preview is open.
   ...PREVIEW_READING,
   ...PREVIEW_SONGS,
