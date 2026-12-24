@@ -21,7 +21,7 @@ import { useAddressSuggestions, useContactCard, useMeetingsWith } from './Contac
 import { keyOf } from './contacts-logic';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type MailPerson, type LookGoing } from '@mobius/shared';
 import { SecondLookCard, useLookMarks, useSecondLook } from './SecondLook';
-import { addressesIn, lookAt, type Check } from './second-look';
+import { addressesIn, lookAt, namesIn, type Check } from './second-look';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
 import { laterChoices, parseLater } from './mail-later';
 import { localDate } from './calendar-view';
@@ -630,7 +630,7 @@ function SendCountdown({ text, until, onUndo, onDismiss }: { text: string; until
 /** What there is to check in a kept reply whose Send was pressed, for the message to ask as it opens. */
 let askOnOpen: { id: string; checks: Check[] } | null = null;
 /** A message as Second look reads it: the person's own words, not what is quoted under them. */
-const goingOut = (m: MailDraft): LookGoing => ({ text: splitBody(m.body).own, subject: m.subject, to: addressesIn(`${m.to}, ${m.cc}`), bare: (m.files?.length ?? 0) === 0 });
+const goingOut = (m: MailDraft): LookGoing => ({ text: splitBody(m.body).own, subject: m.subject, to: addressesIn(`${m.to}, ${m.cc}`), people: namesIn(`${m.to}, ${m.cc}`), ...(m.replyTo ? { replyTo: m.replyTo } : {}), bare: (m.files?.length ?? 0) === 0 });
 
 /** A reply the person kept (from a suggestion or from Keep all), shown under the message it answers, ready to send. */
 function KeptReply({ mail, draft }: { mail: MailState; draft: MailDraft }) {

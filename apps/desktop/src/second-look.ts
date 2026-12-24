@@ -108,11 +108,26 @@ export function writeClock(was: string, from: string, iso: string): string {
 
 const plain = (text: string) => new Set((text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter((w) => !/^(with|the|and|for|call|meeting|call|day)$/.test(w)));
 
+/** Parts of an address that are no one's name. */
+const SHARED = /^(admin|contact|desk|hello|help|info|mail|noreply|office|orders|reply|sales|service|support|team)$/;
+/** The names of the people in a To or Cc line, from what is written beside an address or the address itself. */
+export const namesIn = (line: string): string[] => [...plain(line.replace(/@[^\s<>,;"]+/g, ' '))].filter((w) => !SHARED.test(w));
+
 /**
- * Times in the message when the person already has something on. The event the message is about is not a clash: one
- * its reader is invited to, or whose name is in the sentence or the subject.
+ * Whether `event` is what the message is about, so that being there is no clash: made from the email it answers, with
+ * someone it goes to, or named in the sentence or the subject.
  */
-export async function busyTimes(going: { text: string; subject: string; to: readonly string[] }, eventsOf: (day: string) => Promise<readonly CalendarEvent[]>, now = new Date()): Promise<Check[]> {
+function isAbout(event: CalendarEvent, going: BusyGoing, line: string): boolean {
+  if (going.replyTo && event.with?.some((w) => w.kind === 'mail' && w.id === going.replyTo)) return true;
+  if ([...(event.attendees ?? []), ...(event.organizer ? [event.organizer] : [])].some((p) => going.to.includes(p.email.toLowerCase()))) return true;
+  const told = plain(`${line} ${going.subject}`), name = [...plain(event.title)];
+  return name.some((w) => going.people?.includes(w)) || (name.length > 0 && name.every((w) => told.has(w)));
+}
+
+interface BusyGoing { text: string; subject: string; to: readonly string[]; people?: readonly string[]; replyTo?: string }
+
+/** Times in the message when the person already has something else on. */
+export async function busyTimes(going: BusyGoing, eventsOf: (day: string) => Promise<readonly CalendarEvent[]>, now = new Date()): Promise<Check[]> {
   const out: Check[] = [];
   for (const said of saidTimes(going.text, now, now).slice(0, 6)) {
     const line = going.text.slice(going.text.lastIndexOf('\n', said.from - 1) + 1).split('\n')[0]!;
@@ -120,11 +135,12 @@ export async function busyTimes(going: { text: string; subject: string; to: read
     if (!words || /^\s*>/.test(line)) continue;
     const at = localDate(said.start), day = isoDay(at), open = at.getHours() * 60 + at.getMinutes();
     const events = await eventsOf(day);
-    const room = roomFor({ from: said.from, to: said.to, day, open, close: 1440, minutes: Math.max(15, Math.round((localDate(said.end).getTime() - at.getTime()) / 60_000)), exact: true }, events, now);
-    const clash = room.clash;
+    const others = events.filter((e) => !isAbout(e, going, line));
+    const asked = { from: said.from, to: said.to, day, open, close: 1440, minutes: Math.max(15, Math.round((localDate(said.end).getTime() - at.getTime()) / 60_000)), exact: true };
+    const clash = roomFor(asked, others, now).clash;
     if (!clash) continue;
-    const told = plain(`${line} ${going.subject}`), name = [...plain(clash.title)];
-    if ((clash.attendees ?? []).some((p) => going.to.includes(p.email.toLowerCase())) || (name.length > 0 && name.every((w) => told.has(w)))) continue;
+    // Free of everything, the meeting it is about too.
+    const room = roomFor(asked, events, now);
     const when = dayWords(day, now), to = room.start ? writeClock(words, said.start, room.start) : null;
     out.push({
       key: `busy:${said.start}`, app: 'calendar', words, text: line,
@@ -145,7 +161,7 @@ export async function lookAt(going: LookGoing, sharing = false): Promise<Check[]
   const calendar = window.mobius.calendar;
   const [found, busy] = await Promise.all([
     window.mobius.follow?.look(going).catch(() => null),
-    sharing || !calendar ? [] : busyTimes({ text: going.text, subject: going.subject, to: going.to ?? [] }, async (day) => { const e = await calendar.events(day, day); return isNotesFailure(e) ? [] : e; }).catch(() => []),
+    sharing || !calendar ? [] : busyTimes({ text: going.text, subject: going.subject, to: going.to ?? [], ...(going.people ? { people: going.people } : {}), ...(going.replyTo ? { replyTo: going.replyTo } : {}) }, async (day) => { const e = await calendar.events(day, day); return isNotesFailure(e) ? [] : e; }).catch(() => []),
   ]);
   const at = (c: Check) => going.text.indexOf(c.text) + c.text.indexOf(c.words);
   return [...(found?.ok ? found.found.map((f) => checkOf(f, sharing)) : []), ...busy].sort((a, b) => at(a) - at(b));

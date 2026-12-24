@@ -48,4 +48,4 @@ export type LookFound = { words: string; line: number; text: string } & (
   | { kind: 'quiet'; from: LookSource }
   | { kind: 'attach'; file: { path: string; title: string } | null });
 /** What is about to go out: a message (`bare` when nothing is attached), or a document by its `path`. */
-export interface LookGoing { text: string; subject: string; to?: string[]; path?: string; bare?: boolean }
+export interface LookGoing { text: string; subject: string; to?: string[]; path?: string; bare?: boolean; /** The names of the people it goes to, in small letters, and the email it answers: a meeting with them, or made from it, is no clash. */ people?: string[]; replyTo?: string }

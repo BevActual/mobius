@@ -16,7 +16,8 @@ This runs on your computer and uses no AI model, so it costs nothing and works w
 - **A number, a day or a price** that differs from what you told this person, or what a newer email, document, note, slide or
   sheet says about the same thing.
 - **A weekday on the wrong date**, such as "Friday, January 14" when the 14th is a Thursday.
-- **A time you're busy**, with the next time you're free that day. In messages only.
+- **A time you're busy**, with the next time you're free that day. In messages only. A meeting with the person you're
+  writing to, or made from the email you're answering, doesn't count.
 - **Something attached** that isn't. Mobius offers the document you most likely mean, as a Word file without its comments.
 - **A name someone asked you to keep out**, when an email to you said so.
 

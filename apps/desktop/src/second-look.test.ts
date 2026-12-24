@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarEvent, LookFound } from '@mobius/shared';
-import { addressesIn, busyTimes, checkOf, lookAt, writeClock } from './second-look';
+import { addressesIn, busyTimes, checkOf, lookAt, namesIn, writeClock } from './second-look';
 
 const NOW = new Date(2027, 0, 6, 9, 0);
 const event = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({ id: 'e1', calendar: 'Work', title: 'Motor call', start: '2027-01-08T10:00', end: '2027-01-08T10:30', allDay: false, location: '', notes: '', repeats: false, ...over });
@@ -34,6 +34,20 @@ describe('a time when something is on', () => {
     expect(await busy('See you at the motor review on Friday at 10:00.', [event({ title: 'Motor review' })])).toEqual([]);
     expect(await busy('Friday at 10:00 works.', [event({ attendees: [{ name: 'Priya', email: 'priya@x.example', status: 'accepted' }] as never })])).toEqual([]);
     expect(await busy('Friday at 11:00 works.', [event()])).toEqual([]);
+  });
+  it('leaves alone the meeting just booked with who it goes to, but not another at that time', async () => {
+    const review = event({ id: 'review', title: 'P2 brake kit review with Priya' });
+    const going = (more: object) => ({ text: 'Friday at 10:00 works. I’ve put it in for half an hour.', subject: 'Re: Brake kit', to: ['priya@x.example'], ...more });
+    const told = (events: CalendarEvent[], more: object) => busyTimes(going(more), async () => events, NOW);
+    expect(await told([review], {})).toHaveLength(1);
+    expect(await told([review], { people: namesIn('priya@x.example') })).toEqual([]);
+    expect(await told([event({ title: 'Review', with: [{ kind: 'mail', id: 'a/inbox/7', title: 'Brake kit' }] })], { replyTo: 'a/inbox/7' })).toEqual([]);
+    const [clash, ...more] = await told([review, event()], { people: ['priya'] });
+    expect(more).toEqual([]);
+    expect(clash!.detail).toContain('Motor call');
+  });
+  it('reads the names of who it goes to', () => {
+    expect(namesIn('Priya Nair <pn@x.example>, sales@y.example, sam.lee@z.example')).toEqual(['priya', 'nair', 'sam', 'lee']);
   });
   it('writes a time as it was written', () => {
     expect(writeClock('10:00', '2027-01-08T10:00', '2027-01-08T11:00')).toBe('11:00');
