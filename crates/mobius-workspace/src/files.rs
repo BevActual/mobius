@@ -654,7 +654,7 @@ impl Workspace {
         if let Some(parent) = to.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        move_soon(&from, &to).map_err(|e| e.to_string())?;
         // Where it came from, beside it, so the Trash can say so and put it back there later.
         let where_ = self.real_root()?.join(TRASH_WHERE);
         if fs::create_dir_all(&where_).is_ok() {
@@ -1696,6 +1696,26 @@ fn loose_find(text: &str, old: &str) -> Vec<(usize, usize)> {
         }
     }
     found
+}
+
+/// Moves a file or folder. Windows refuses while anything in it is open: a sound just listened to, or a new file the
+/// virus scan is reading. That lasts a moment, so it is tried again for up to three seconds.
+fn move_soon(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = if cfg!(windows) { 30 } else { 0 };
+    loop {
+        match fs::rename(from, to) {
+            Err(e) if tries > 0 && from.exists() && (e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33))) => {
+                tries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(e) => {
+                let held = crate::notes::holders_of(from);
+                eprintln!("[mobius] could not move {} ({:?}: {e}); held by {}", from.display(), e.kind(), if held.is_empty() { "no program the system can name".to_owned() } else { held.join(", ") });
+                return Err(e);
+            }
+            Ok(()) => return Ok(()),
+        }
+    }
 }
 
 /// A file, or a folder and everything in it, copied to `to` (which must not exist yet). Links are left out, so a copy

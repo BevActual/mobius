@@ -486,7 +486,7 @@ function FilmPlayer({ rec, cut, zooms, sound }: { rec: Recording; cut: Cut; zoom
     id = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(id);
   }, [playing, cue, draw, setGoing]);
-  useEffect(() => () => { main.current?.pause(); side.current?.pause(); }, []);
+  useEffect(() => { const film = main.current, face = side.current; return () => { letGo(film); letGo(face ?? side.current); }; }, []);
   const bars = 150;
   const track = useRef<HTMLDivElement>(null);
   const scrub = (e: { clientX: number }) => { const b = track.current!.getBoundingClientRect(); setGoing(false); cue(((e.clientX - b.left) / b.width) * total); };
@@ -518,12 +518,21 @@ function FilmPlayer({ rec, cut, zooms, sound }: { rec: Recording; cut: Cut; zoom
   );
 }
 
+/** Stops a player and lets go of its file, which Windows can't move to the Trash while it is open. */
+function letGo(el: HTMLMediaElement | null): void {
+  if (!el) return;
+  el.pause();
+  el.removeAttribute('src');
+  el.load();
+}
+
 function VoicePlayer({ rec, cut }: { rec: Recording; cut: Cut }) {
   const el = useRef<HTMLAudioElement>(null);
   const [src, setSrc] = useState('');
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const total = rec.about.seconds ?? 0;
+  useEffect(() => { const sound = el.current; return () => letGo(sound); }, []);
   useEffect(() => { let live = true; void trackSource(rec.name, 'Voice.webm').then((s) => { if (live) setSrc(s); }); return () => { live = false; }; }, [rec.name]);
   useEffect(() => {
     if (!playing) return undefined;
