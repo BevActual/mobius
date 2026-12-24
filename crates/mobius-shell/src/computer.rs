@@ -285,7 +285,7 @@ pub(crate) mod win {
             }
             let still = INPUT {
                 r#type: INPUT_MOUSE,
-                Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: 0 } },
+                Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: crate::computer_keys::mark(0) } },
             };
             SendInput(&[still], std::mem::size_of::<INPUT>() as i32);
             SetForegroundWindow(handle).as_bool() || GetForegroundWindow() == handle

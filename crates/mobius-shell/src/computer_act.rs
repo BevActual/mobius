@@ -8,6 +8,8 @@
 //! - The frame and pointer are one click-through, topmost window over the whole desktop, on its own thread.
 //! - The person's own hands are heard through low-level mouse and keyboard hooks: Windows marks the input Mobius sends
 //!   as injected, so only theirs counts. The hooks only pass news to a worker thread, so input never waits on Mobius.
+//! - Mobius's own keys carry a mark (computer_keys.rs). The keyboard hook sees each before Windows gives it out, and
+//!   drops it when the window it is for is not in front, so none lands in another program ([`send_keys`]).
 //! - Mobius's own pointer: what UI Automation can do (press, menus, lists, values, scrolling) is done without the
 //!   person's mouse or keyboard, and the overlay draws Mobius's pointer gliding to it. When a step needs the real
 //!   mouse or keyboard (a point, a canvas, keys for a shortcut), Mobius borrows them, unless it is a click or plain
@@ -18,6 +20,7 @@
 use crate::computer::MAX_DEPTH;
 use crate::computer::win::{automation, cache_request, control_of, described, focus, hwnd, with_menus};
 use mobius_host::computer::{Action, Button, CHOICES, Control, Hand, Mark, Person, Target, takes_keys, takes_text};
+use crate::computer_keys::{Burst, mark, ours, typed};
 use mobius_host::watching::by_hand;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -159,7 +162,7 @@ fn send(inputs: &[INPUT]) -> Result<(), String> {
 }
 
 fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> INPUT {
-    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: mark(0) } } }
 }
 
 fn key(vk: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
@@ -295,13 +298,119 @@ fn type_text(text: &str) -> Result<(), String> {
             inputs.extend([key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE), key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]);
         }
     }
+    send_keys(inputs).map_err(|cut| match cut {
+        Cut::Refused(why) => why,
+        Cut::After(presses) => format!(
+            "{}, so Mobius stopped typing after {} of {} characters. Read the field to see what is there before carrying on.",
+            why_cut(),
+            typed(text, presses),
+            text.chars().count()
+        ),
+    })
+}
+
+/// Why keys stopped part way.
+fn why_cut() -> &'static str {
+    if let_go() { "The person started using the mouse or keyboard" } else { "Another window came to the front" }
+}
+
+/// The keys being sent, counted as the hook sees them pass.
+static BURST: Mutex<Burst> = Mutex::new(Burst::new());
+/// Whether the keyboard hook hears Mobius's keys. Without it they are sent a few at a time, the front looked at between.
+static KEYS_HEARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The window Mobius's keys are for, and the one the person had in front.
+static KEYS_FOR: Mutex<Option<(u64, isize)>> = Mutex::new(None);
+/// How long the hook may take to hear the next key before it is taken to be gone.
+const HEARS: Duration = Duration::from_millis(500);
+
+/// How sending keys ended early.
+enum Cut {
+    /// Windows took none, or not all of them.
+    Refused(String),
+    /// Only this many presses reached the window.
+    After(usize),
+}
+
+/// Whether Mobius's keys would land where they are meant to now: in the window, or in what its program opened from it (a
+/// menu, a dialog), and the person hasn't taken their keyboard back.
+fn keys_may_go() -> bool {
+    if let_go() {
+        return false;
+    }
+    let Some((window, theirs)) = *lock(&KEYS_FOR) else { return true };
+    // SAFETY: a plain query.
+    let front = unsafe { GetForegroundWindow() };
+    front == hwnd(window) || (!front.0.is_null() && front.0 as isize != theirs && window_pid(front.0 as usize as u64) == window_pid(window))
+}
+
+/// Sends key presses and waits until the hook has let each pass, so that none is still on its way when the front is
+/// given back. Stops at the first that would land in another window; the hook drops that one and all after it.
+fn send_keys(mut inputs: Vec<INPUT>) -> Result<(), Cut> {
+    use std::sync::atomic::Ordering::SeqCst;
+    let marked = mark(lock(&BURST).begin());
+    for input in &mut inputs {
+        input.Anonymous.ki.dwExtraInfo = marked;
+    }
+    let mut sent = 0;
     for chunk in inputs.chunks(40) {
-        if let_go() {
-            return Err("The person started using the keyboard, so Mobius stopped typing part way. Read the field to see what was typed before carrying on.".into());
+        let passed = |heard: bool| if heard { lock(&BURST).passed } else { sent / 2 };
+        if !keys_may_go() {
+            return Err(Cut::After(passed(KEYS_HEARD.load(SeqCst))));
         }
-        send(chunk)?;
+        if let Err(why) = send(chunk) {
+            // What was pressed before Windows refused the rest is let go of.
+            let ups: Vec<INPUT> = chunk
+                .iter()
+                .filter(|i| {
+                    // SAFETY: every input here is a key.
+                    unsafe { i.Anonymous.ki.dwFlags }.contains(KEYEVENTF_KEYUP)
+                })
+                .copied()
+                .collect();
+            let _ = send(&ups);
+            return Err(Cut::Refused(why));
+        }
+        sent += chunk.len();
+        let (mut seen, mut last) = (0, Instant::now());
+        while KEYS_HEARD.load(SeqCst) {
+            let now = lock(&BURST).seen;
+            if now >= sent {
+                break;
+            }
+            if now > seen {
+                (seen, last) = (now, Instant::now());
+            } else if last.elapsed() >= HEARS {
+                // Windows took the hook out, or another program's hook keeps the keys to itself.
+                KEYS_HEARD.store(false, SeqCst);
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if !KEYS_HEARD.load(SeqCst) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let burst = lock(&BURST);
+        if burst.stopped {
+            return Err(Cut::After(burst.passed));
+        }
     }
     Ok(())
+}
+
+/// Gives the window time to take the keys it was sent, before another comes to the front: a key a program hasn't
+/// fetched yet goes to nothing once its window has lost the keyboard.
+fn taken_in(window: u64) {
+    use windows::Win32::UI::WindowsAndMessaging::{SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL};
+    let presses = lock(&BURST).passed as u64;
+    let until = Instant::now() + Duration::from_millis((150 + 2 * presses).min(1000));
+    while Instant::now() < until {
+        // They are typing already: their window goes back at once.
+        if let_go() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // SAFETY: an empty message; its answer says the window's thread is back from what it was doing.
+    unsafe { SendMessageTimeoutW(hwnd(window), WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None) };
 }
 
 fn virtual_key(name: &str) -> Option<VIRTUAL_KEY> {
@@ -345,7 +454,10 @@ fn press_keys(keys: &[String]) -> Result<(), String> {
     let vks: Vec<VIRTUAL_KEY> = keys.iter().map(|k| virtual_key(k).ok_or_else(|| format!("\"{k}\" is not a key on this keyboard."))).collect::<Result<_, _>>()?;
     let mut inputs: Vec<INPUT> = vks.iter().map(|vk| key(*vk, 0, KEYBD_EVENT_FLAGS(0))).collect();
     inputs.extend(vks.iter().rev().map(|vk| key(*vk, 0, KEYEVENTF_KEYUP)));
-    send(&inputs)
+    send_keys(inputs).map_err(|cut| match cut {
+        Cut::Refused(why) => why,
+        Cut::After(_) => format!("{}, so {} was not pressed.", why_cut(), keys.join("+")),
+    })
 }
 
 pub fn act(window: u64, action: &Action) -> Result<(), String> {
@@ -885,6 +997,7 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, menu_wait: Duration, work: im
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+    *lock(&KEYS_FOR) = Some((window, theirs.0 as isize));
     // Their hands are still (or lent): the window comes forward only now, for the borrowed step.
     to_front(window)?;
     let before = shown_windows(window_pid(window));
@@ -895,6 +1008,9 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, menu_wait: Duration, work: im
     *lock(&BORROW) = Borrowed::Using(needs);
     notify("using", Some(needs), &format!("Using {}", needs.words()));
     let done = work();
+    if needs.keys() && !theirs.0.is_null() && theirs != hwnd(window) {
+        taken_in(window);
+    }
     // Give back: the pointer where it was, and the window they had in front (unless it was the one Mobius works in, or
     // Mobius's own, which stay as they are).
     if needs.mouse() && had_pointer {
@@ -1281,7 +1397,8 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
     if code >= 0 {
         // SAFETY: for WH_MOUSE_LL, lparam points at an MSLLHOOKSTRUCT for the length of the call.
         let event = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-        if event.flags & LLMHF_INJECTED == 0 && !in_own_area(event.pt.x, event.pt.y) {
+        let hand = !ours(event.dwExtraInfo) && by_hand(event.flags & LLMHF_INJECTED != 0);
+        if hand && !in_own_area(event.pt.x, event.pt.y) {
             person_used(true);
             // Moving the mouse is not taking over; clicking in the window Mobius works in is.
             let press = matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN);
@@ -1289,7 +1406,7 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
                 tell(Person::TookOver);
             }
         }
-        if matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN) && by_hand(event.flags & LLMHF_INJECTED != 0) && !in_own_area(event.pt.x, event.pt.y) {
+        if matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN) && hand && !in_own_area(event.pt.x, event.pt.y) {
             shown_click(event.pt, wparam.0 as u32 == WM_RBUTTONDOWN, event.time);
         }
     }
@@ -1298,14 +1415,19 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
 }
 
 unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code >= 0 && (wparam.0 as u32 == WM_KEYDOWN || wparam.0 as u32 == WM_SYSKEYDOWN) {
+    let down = wparam.0 as u32 == WM_KEYDOWN || wparam.0 as u32 == WM_SYSKEYDOWN;
+    if code >= 0 {
         // SAFETY: for WH_KEYBOARD_LL, lparam points at a KBDLLHOOKSTRUCT for the length of the call.
         let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        let injected = event.flags.0 & LLKHF_INJECTED.0 != 0;
-        if by_hand(injected) {
+        if ours(event.dwExtraInfo) {
+            KEYS_HEARD.store(true, std::sync::atomic::Ordering::SeqCst);
+            let may_go = !down || keys_may_go();
+            if !lock(&BURST).key(event.dwExtraInfo, (event.vkCode, event.scanCode), down, may_go) {
+                // Not passed on, so it reaches no window.
+                return LRESULT(1);
+            }
+        } else if down && by_hand(event.flags.0 & LLKHF_INJECTED.0 != 0) {
             shown_key(event.vkCode);
-        }
-        if !injected {
             if event.vkCode == u32::from(VK_ESCAPE.0) {
                 let mut last = LAST_ESCAPE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if last.is_some_and(|at| at.elapsed() <= ESCAPE_TWICE) {
@@ -1464,11 +1586,14 @@ fn hooks() {
     if HOOKED.set(()).is_err() {
         return;
     }
-    let _ = std::thread::Builder::new().name("mobius-computer-hooks".into()).spawn(|| {
+    // The first step waits until they are in, so that its keys are seen too.
+    let (ready, set) = channel::<()>();
+    let _ = std::thread::Builder::new().name("mobius-computer-hooks".into()).spawn(move || {
         // SAFETY: the hooks are set on this thread, whose message loop runs for the life of the process.
         unsafe {
             let mouse: Option<HHOOK> = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0).ok();
             let keys: Option<HHOOK> = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), None, 0).ok();
+            KEYS_HEARD.store(keys.is_some(), std::sync::atomic::Ordering::SeqCst);
             // Object events from every program but Mobius (its own frame and pointer change all the time), heard
             // on this thread's message loop.
             use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_CONTENTSCROLLED, EVENT_OBJECT_CREATE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS};
@@ -1480,6 +1605,7 @@ fn hooks() {
             if mouse.is_none() && keys.is_none() && events.is_invalid() {
                 return;
             }
+            let _ = ready.send(());
             let mut message = MSG::default();
             while GetMessageW(&mut message, None, 0, 0).as_bool() {
                 let _ = TranslateMessage(&message);
@@ -1487,7 +1613,9 @@ fn hooks() {
             }
         }
     });
+    let _ = set.recv_timeout(HEARS);
 }
+
 /// The control that has the keyboard, when it is in the window's program: UI Automation's own answer, not the
 /// focused flag read from the tree, which in Edge marks the page rather than the box being typed in (PC, 20 December).
 pub fn focused(window: u64) -> Option<Control> {

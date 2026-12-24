@@ -19,7 +19,7 @@ const SAID: &str = "Said";
 /// How long after a click the field it went to has the keyboard.
 const SETTLED: Duration = Duration::from_millis(150);
 
-/// Whether a click or a key counts as the person's own while they show a job. One made by a program (`injected`) never
+/// Whether a click or a key counts as the person's own: while they show a job, and while Mobius acts. One made by a program (`injected`) never
 /// does, except in a test that asks for it: nothing but a program can press keys there.
 #[must_use]
 pub fn by_hand(injected: bool) -> bool {
