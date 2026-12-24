@@ -275,8 +275,8 @@
    panel's body runs to its foot so Ask and the spaces sit at the bottom. */
 /* Its close stays, as on every panel, in the space's head just before ⋯. */
 .ui-panel:has(.browser-side) { position: relative; }
-.ui-panel:has(.browser-side) > .ui-panel-head { position: absolute; z-index: 1; top: 0; right: calc(var(--sp-1) + var(--control-h) + 2px); height: var(--panel-head-h, 36px); padding: 0; border: 0; background: none; }
-.ui-panel:has(.browser-side) > .ui-panel-head > .ui-panel-name { display: none; }
+.ui-panel:has(.browser-side:not([data-plain])) > .ui-panel-head { position: absolute; z-index: 1; top: 0; right: calc(var(--sp-1) + var(--control-h) + 2px); height: var(--panel-head-h, 36px); padding: 0; border: 0; background: none; }
+.ui-panel:has(.browser-side:not([data-plain])) > .ui-panel-head > .ui-panel-name { display: none; }
 .ui-panel:has(.browser-side) > .ui-panel-body { display: flex; flex-direction: column; }
 .ui-panel:has(.browser-side) .app-side { flex: 1 1 auto; min-height: 0; }
 .ui-panel:has(.browser-side) .app-side-body, .ui-panel:has(.browser-side) .side { flex: 1 1 auto; min-height: 0; }
@@ -287,6 +287,12 @@
 .browser-chrome .address-star:hover { color: var(--ink); }
 .browser-chrome .address-star[aria-pressed="true"] { background: none; color: var(--ink); }
 .browser-chrome .address-star[aria-pressed="true"] svg { fill: currentColor; }
+/* Under the shared head the rows line up with every other app's: the panel's own inset, sections as they are elsewhere. */
+.browser-side[data-plain] .tab-lists { padding: 0; }
+.browser-side[data-plain] .side-head { height: 28px; margin: var(--sp-2) 0 2px; }
+.browser-side[data-plain] .side-title { font-weight: var(--fw-semibold); }
+.browser-side[data-plain] .side-actions { margin-left: 0; }
+.browser-side[data-plain] .side-head > .side-actions:only-of-type { margin-left: auto; }
 /* Downloads sit at the foot now, so their list opens upward. */
 .browser-side .spaces-bar { position: relative; }
 .browser-side .tabs-foot .dl-pop { top: auto; bottom: calc(100% + var(--sp-1)); }

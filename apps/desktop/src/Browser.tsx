@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { loadBar } from './ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { describeCombo } from '@mobius/shared';
 import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, PageMenu, SitePermissionAsk, TabsElsewhere, AdBlocking } from '@mobius/shared';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -13,7 +14,7 @@ import { SelectionMenu, type ClipPage, type WebSelectionAction } from './Selecti
 import { StartPage } from './StartPage';
 import { addressParts, dropPlan, historyByDay, hostOf, nextTabId, sidebarMatch, stepZoom, suggestionsFor, tileLetter, type Suggestion } from './browser-view';
 import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, siteHue, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
-import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSection, ToolbarControls, type MenuEntry, BAR_ICONS, ONE_BAR, OneBarEnd, OneBarTools, OneTool } from './ui';
+import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, BAR_ICONS, ONE_BAR, OneBarEnd, OneBarTools, OneTool } from './ui';
 import { timeLabel } from './dates';
 import { SurfaceSlot } from './SurfaceSlot';
 import { isShellShortcut } from './early-keys';
@@ -517,13 +518,19 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
       <KeyCaps keys="Ctrl+T" />
     </button>
   );
+  // On the one-row bar the panel has the same head, New and search as every other app's; a window with spaces of its own
+  // in this list keeps their switcher as its head.
+  const plain = one && !beside && !ownSpaces;
+  const options = (
+    <Menu label="Tabs options" align="end" entries={optionEntries} trigger={<IconButton label="Tabs options" icon={<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h.01M8 8h.01M12 8h.01" /></svg>} />} />
+  );
   // Back from History, the keyboard is on the tab showing.
   const closeHistory = () => { setShowHistory(false); afterPaint(() => document.querySelector<HTMLElement>('.tab[aria-current="page"] .tab-main, .tab .tab-main')?.focus()); };
-  if (showHistory) return <AppSidebar label="Tabs"><HistoryList tabs={tabs} onClose={closeHistory} /></AppSidebar>;
+  if (showHistory) return <AppSidebar label="Tabs"><HistoryList tabs={tabs} plain={plain} onClose={closeHistory} /></AppSidebar>;
   return (
     <AppSidebar label={beside ? 'Saved' : 'Tabs'}>
-      <div className="browser-side">
-        <div className="space-head">
+      <div className="browser-side" data-plain={plain || undefined}>
+        {!plain && <div className="space-head">
           {renaming ? (
             <input className="space-rename" aria-label="Space name" defaultValue={space.name} autoFocus onFocus={(e) => e.target.select()}
               onBlur={(e) => renamed(e.target.value)}
@@ -534,17 +541,23 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
           ) : beside || !ownSpaces ? <span className="space-saved">{beside ? 'Saved' : 'Tabs'}</span> : (
             <Menu label="Spaces" entries={spaceEntries} trigger={<button type="button" className="space-name" title="Spaces (Ctrl+Alt+Left, Ctrl+Alt+Right)">{space.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 7 3 3 3-3" /></svg></button>} />
           )}
-          <span className="space-options">
-            <Menu label="Tabs options" align="end" entries={optionEntries} trigger={<IconButton label="Tabs options" icon={<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h.01M8 8h.01M12 8h.01" /></svg>} />} />
-          </span>
-        </div>
-        {one && newTabRow}
-        <label className="space-search">
+          <span className="space-options">{options}</span>
+        </div>}
+        {plain ? (
+          <div className="side-new">
+            <button type="button" className="side-new-row" title="New tab (Ctrl+T)" onClick={onNewTab}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
+              <span>New tab</span>
+              <kbd className="side-keys" aria-hidden="true">{describeCombo('mod+t', window.mobius.platform)}</kbd>
+            </button>
+          </div>
+        ) : one && newTabRow}
+        {plain ? <SidebarSearch label="Search tabs and bookmarks" title="Search tabs and bookmarks (Ctrl+Shift+A)" field={search} value={query} onChange={setQuery} /> : <label className="space-search">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5" /></svg>
           <input ref={search} type="search" aria-label="Search tabs and bookmarks" title="Search tabs and bookmarks (Ctrl+Shift+A)" placeholder="Search tabs" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
           {/* The keys are said in the field's title; the caps are only seen. */}
           {!query && <span aria-hidden="true"><KeyCaps keys="Ctrl+Shift+A" /></span>}
-        </label>
+        </label>}
         {!searching && sp.favourites.length > 0 && (
           <ul className="favourites" role="list" aria-label="Favorites">
             {sp.favourites.map((f) => {
@@ -589,6 +602,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               {!searching && open.some((t) => !t.active && !t.driver) && (
                 <button type="button" className="today-clear" title={sp.clearAfter === null ? 'Close the tabs in Today' : `Close the tabs in Today (they clear by themselves after ${CLEAR_AFTER.find((c) => c.ms === sp.clearAfter)?.label.toLowerCase() ?? 'a while'} unseen)`} onClick={clearToday}>Clear</button>
               )}
+              {plain && !searching && <span className="side-actions">{options}</span>}
             </div>
             <ul className="tabs" role="list" aria-label="Open tabs">
               <AnimatePresence initial={false}>{open.map(row)}</AnimatePresence>
@@ -706,7 +720,7 @@ function visit(url: string, tabs: readonly BrowserTabState[], newTab = false) {
  * then the pages visited under Today, Yesterday and each earlier day. A click goes there in the tab open, a middle-click
  * opens a new tab; right-click to copy the address or remove the page; Clear history asks first.
  */
-function HistoryList({ tabs, onClose }: { tabs: readonly BrowserTabState[]; onClose: () => void }) {
+function HistoryList({ tabs, plain, onClose }: { tabs: readonly BrowserTabState[]; /** Under the panel's own head, as in every app. */ plain: boolean; onClose: () => void }) {
   const history = useHistory(true);
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ entry: HistoryEntry; x: number; y: number } | null>(null);
@@ -719,21 +733,21 @@ function HistoryList({ tabs, onClose }: { tabs: readonly BrowserTabState[]; onCl
   const [others, setOthers] = useState<TabsElsewhere[]>([]);
   useEffect(() => {
     let live = true;
-    void window.mobius.serverSync?.tabsElsewhere?.().then((list) => { if (live) setOthers(list); }, () => undefined);
+    void window.mobius.serverSync?.tabsElsewhere?.().then((list) => { if (live && Array.isArray(list)) setOthers(list); }, () => undefined);
     return () => { live = false; };
   }, []);
   const elsewhere = others.map((d) => ({ ...d, tabs: d.tabs.filter((t) => sidebarMatch(query, t.title, t.url)).slice(0, query ? 25 : 10) })).filter((d) => d.tabs.length > 0);
   return (
-    <div className="browser-side browser-history" onKeyDown={(e) => { if (e.key === 'Escape' && !menu && !clearing) { e.preventDefault(); if (query) setQuery(''); else onClose(); } }}>
-      <div className="space-head">
-        <button type="button" className="space-name history-back" aria-label="History, back to tabs" title="Back to tabs (Escape)" onClick={onClose}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 4-4 4 4 4" /></svg>History
+    <div className="browser-side browser-history" data-plain={plain || undefined} onKeyDown={(e) => { if (e.key === 'Escape' && !menu && !clearing) { e.preventDefault(); if (query) setQuery(''); else onClose(); } }}>
+      <div className={plain ? 'side-new' : 'space-head'}>
+        <button type="button" className={plain ? 'side-new-row' : 'space-name history-back'} aria-label="History, back to tabs" title="Back to tabs (Escape)" onClick={onClose}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 4-4 4 4 4" /></svg><span>History</span>
         </button>
       </div>
-      <label className="space-search">
+      {plain ? <SidebarSearch label="Search history" field={field} value={query} onChange={setQuery} /> : <label className="space-search">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5" /></svg>
         <input ref={field} type="search" aria-label="Search history" placeholder="Search history" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      </label>}
       <div className="tab-lists">
         {!history.enabled && history.entries.length === 0 && <p className="tabs-empty">History is off. Turn it on in Settings › Browser.</p>}
         {closed.length > 0 && (

@@ -495,12 +495,12 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
         else if (!d.body.trim()) close(); else setLeaving(true);
       }}>
       {inline ? <p className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg><span className="mail-reply-name">{heading}</span></p> : <h1 className="mail-subject mail-compose-title">{heading}</h1>}
-      <label className="mail-field"><span>To</span><input ref={to} aria-label="To" list="mail-to-people" autoComplete="off" value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} onBlur={() => void keep(d)} /></label>
-      <label className="mail-field"><span>Cc</span><input aria-label="Cc" list="mail-cc-people" autoComplete="off" value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <label className="mail-field"><span>To</span><input ref={to} data-bare aria-label="To" list="mail-to-people" autoComplete="off" value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <label className="mail-field"><span>Cc</span><input data-bare aria-label="Cc" list="mail-cc-people" autoComplete="off" value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* Names from the address book as an address is typed. */}
       <datalist id="mail-to-people">{toPeople.map((v) => <option key={v} value={v} />)}</datalist>
       <datalist id="mail-cc-people">{ccPeople.map((v) => <option key={v} value={v} />)}</datalist>
-      <label className="mail-field"><span>Subject</span><input aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <label className="mail-field"><span>Subject</span><input data-bare aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
       <MailBody handle={body} onMarks={(m) => setMarks((was) => (Object.keys(m).every((k) => !!was[k as keyof MailMarks] === !!m[k as keyof MailMarks]) ? was : m))} value={parts.own} onChange={writeOwn} onBlur={() => void keep(latest.current)} onSnippets={openSnippets} onSend={() => void send()} />
       {parts.tail && <MailTail tail={parts.tail} />}
