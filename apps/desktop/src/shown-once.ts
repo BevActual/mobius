@@ -35,9 +35,10 @@ export function answersShown(said: string): boolean {
 /** "friday-report" as a person writes it: "Friday report". */
 const titled = (name: string) => { const words = name.replace(/-/g, ' ').trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
 
-async function readShown(conversation: string, was: Shown | null): Promise<Shown | null> {
+export async function readShown(conversation: string, was: Shown | null): Promise<Shown | null> {
   const got = await window.mobius.changes?.lastTurn(conversation).catch(() => null);
-  if (!got || !('files' in got)) return null;
+  // Not answered for now: the card stays until it is.
+  if (!got || !('files' in got)) return was;
   const turn = turnId(conversation, got.checkpoint);
   const files = got.files.filter((f) => /^skills\/[^/]+\//.test(f.replace(/\\/g, '/')) && !(turn && fileKept(turn, f)));
   const name = files.map((f) => f.replace(/\\/g, '/').split('/')[1]!)[0];
