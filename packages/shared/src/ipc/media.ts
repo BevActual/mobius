@@ -384,6 +384,16 @@ export interface MediaBridge {
     makeLoop?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; bars: number; takes: number; seed: number; /** A part for the arrangement: made once through rather than as a loop (up to 64 bars). */ part?: boolean }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
     /** Make, on an audio clip: seconds `from` to `to` of its WAV made again from words (Repaint), or carried on past its end when `to` is past it (Extend), saved whole in Samples/Made. */
     reworkClip?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; file: string; from: number; to: number; seed: number }): Promise<{ ok: true; file: string; seconds: number; extended: boolean } | { ok: false; message: string; setup?: boolean }>;
+    /** Who can make whole songs with singing: this computer (`here`), and connected services with what a song costs in US dollars. */
+    songMakers?(): Promise<{ ok: true; here: boolean; makers: SongMaker[] }>;
+    /** A whole song with singing from words, kept in the song's Samples/Made and split into its voice, drums, bass and the rest where the
+     *  splitter is set up. `with` is `device` or a maker's. Empty `words` are written for it; left out, tempo, key and signature are as it suits. */
+    makeSong?(path: string, ask: { with: string; prompt: string; words?: string; seconds?: number; tempo?: number; key?: string; signature?: readonly [number, number]; seed?: number }): Promise<MadeSong | { ok: false; message: string; setup?: boolean }>;
+    /** One part of a made song sung again with other words, on this computer: all its `words`, and where the part is in seconds. The rest of
+     *  the sound, and of each of its `stems`, stays as it was. */
+    singAgain?(path: string, ask: { file: string; prompt: string; words: string; from: number; to: number; tempo: number; key: string; signature: readonly [number, number]; seed: number; stems: Partial<Record<SongStem, string>> }): Promise<{ ok: true; file: string; from: number; to: number; stems: { stem: SongStem; file: string }[] } | { ok: false; message: string; setup?: boolean }>;
+    /** How far a song being made is. */
+    onSongMaking?(listener: (now: { path: string; step: 'making' | 'splitting' | 'listening' }) => void): () => void;
     /** Making sounds on this computer: whether the sound program and model are here, and their download. */
     soundStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
     /** Downloads the sound program and model, checked against their pinned SHA-256s; progress comes through `onSound`. */
@@ -554,4 +564,31 @@ export interface MediaBridge {
     /** A drawing laid out on its sheet, saved in the part's files folder as `<name> drawing.dxf` or `.svg`. */
     saveDrawing(path: string, kind: 'dxf' | 'svg', content: string): Promise<NoteAttachment | NotesFailure>;
   };
+}
+
+/** A service that makes whole songs, and what one costs in US dollars. */
+export interface SongMaker { with: string; label: string; service: string; song: number }
+export type SongStem = 'vocals' | 'drums' | 'bass' | 'other';
+/** A song Mobius made: its sound, its time, and where each verse and chorus starts, in seconds. */
+export interface MadeSong {
+  ok: true;
+  file: string;
+  name: string;
+  prompt: string;
+  seconds: number;
+  tempo: number;
+  key: string;
+  signature: [number, number];
+  /** Where beat one of its first bar is, in seconds. */
+  downbeat: number;
+  sections: { name: string; words: string; from: number }[];
+  /** Whether every part's place was heard or told; otherwise some are worked out from how long they are. */
+  placed: boolean;
+  stems: { stem: SongStem; file: string }[];
+  /** Whether the splitter is set up. */
+  splits: boolean;
+  /** Who made it, in words, and the `with` it was asked for with. */
+  by: string;
+  with: string;
+  cost: number | null;
 }
