@@ -34,6 +34,26 @@ reviewer can apply to a screenshot.
 One working rule follows: **fix it once, in the shell.** A problem seen in three apps is a missing shared piece, not
 three app fixes. It goes to the Builder.
 
+## Keeping it calm
+
+Mobius keeps gaining apps and features. It must not feel fuller each time (Andrew: "i dont want it to feel cluttered we
+need to maintain refinement as we keep building"). A new thing is held to these before it is built:
+
+- **A new app costs one icon**: in All apps and in the Store. It is not pinned, has no row on Home and no page of its own
+  in Settings' list until someone uses or pins it.
+- **A new feature goes where its kind already is**, and shows up when it is of use. Nothing new is always on screen in
+  Home, the launcher, the left panel or the bar unless something there goes, or Andrew has seen it and said yes.
+- **A list that grows with the apps shows what is different.** Say what holds for every app once, then list only the
+  exceptions. Never one switch, one checkbox or one button for each app on a page.
+- **The row is the button.** The same button is not repeated down a list; a button stands in a row only where it does
+  something other than open it.
+- **Show the first few.** A group shows its first few rows, then "Show 4 more". A heading with nothing under it goes.
+- **A line of explanation has to earn its place.** Leave it out where the name says it already. Otherwise it is one short
+  line that is never cut off with "…"; longer help is behind it, not beside it.
+- **Judge it full.** Look at the screen with every app added, fifteen things open and a busy day, not with three.
+
+Say in the pull request what the change adds to the screen at rest, and what it takes away.
+
 ## Setting up and getting help
 
 Mobius should be usable in the first minute and never need a manual.
@@ -692,6 +712,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 6. Does everything work from the keyboard, and is nothing told by color alone?
 7. Is what Mobius did visible, and can it be put back?
 8. Is any word, line or button there that could go?
+9. Is it as calm as before with every app added and a busy day ([Keeping it calm](#keeping-it-calm))?
 
 Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
 A rule that a test can check should get one.
