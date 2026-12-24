@@ -84,7 +84,7 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
         let info = WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_child(sys::HWND(window as *mut _), &Rect { x: 0, y: 0, width, height });
         // Chromium shows a new page by bringing its window to the front, unless told not to.
         let info = if stays_behind { WindowInfo { ex_style: info.ex_style | windows::Win32::UI::WindowsAndMessaging::WS_EX_NOACTIVATE.0, ..info } } else { info };
-        let mut client = InterfaceClient::new(shared.clone(), label);
+        let mut client = InterfaceClient::new(shared.clone(), label, stays_behind);
         browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(format!("{ORIGIN}/").as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, Some(&mut context));
     };
     let shared = again.clone();
@@ -297,6 +297,7 @@ wrap_client! {
     struct InterfaceClient {
         shared: Arc<Shared>,
         label: String,
+        stays_behind: bool,
     }
     impl Client {
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
@@ -315,7 +316,7 @@ wrap_client! {
             Some(InterfaceLoad::new())
         }
         fn focus_handler(&self) -> Option<FocusHandler> {
-            Some(InterfaceFocus::new(self.label.clone()))
+            Some(InterfaceFocus::new(self.label.clone(), self.stays_behind))
         }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
             Some(InterfaceMenu::new())
@@ -338,14 +339,17 @@ wrap_load_handler! {
     }
 }
 
-// The Live bar and Recorder's bar never take the keyboard from the program the person is in, not even as its page loads.
+// The Live bar and Recorder's bar never take the keyboard from the program the person is in, not even as their page loads.
+// Little Mobius opened beside that program doesn't as its page loads, and does once clicked.
 wrap_focus_handler! {
     struct InterfaceFocus {
         label: String,
+        stays_behind: bool,
     }
     impl FocusHandler {
-        fn on_set_focus(&self, _browser: Option<&mut cef::Browser>, _source: FocusSource) -> i32 {
-            i32::from(self.label == crate::live_float::LABEL || self.label == crate::recorder::LABEL)
+        fn on_set_focus(&self, _browser: Option<&mut cef::Browser>, source: FocusSource) -> i32 {
+            let loading = source == FocusSource::NAVIGATION;
+            i32::from((loading && self.stays_behind) || self.label == crate::live_float::LABEL || self.label == crate::recorder::LABEL)
         }
 
         fn on_got_focus(&self, _browser: Option<&mut cef::Browser>) {
