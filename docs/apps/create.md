@@ -1446,7 +1446,13 @@ with a door and a window.
   puts it just where you click. Drag it to move it, **R** turns it a quarter (Shift+R back 15°), and the Inspector
   sets its size, turn and colour. Furniture shows from above on the plan and in 3D, and goes with the home into the
   plan, the picture, glTF and 3D.
-- **Select** (V): click a wall, door, window or room. Drag a wall to move it (walls that meet it follow), or the round
+- **Stairs** (S): click where they go; near a wall they lie against it, and **R** turns them. The Inspector makes them
+  straight, L, U or spiral, and says how many steps they need to reach the level above. Their hole in the floor above and
+  their rails are made for you, and the level above shows where they arrive.
+- **Roof**: with nothing chosen, **Add a roof** in the Inspector puts one over the whole home, whatever the shape of its
+  walls: gable, hip, one slope (shed) or flat, with its pitch, overhang and color. A lower part beside a taller one gets
+  a roof that leans on it. The plan shows its edge as a dashed line.
+- **Select** (V): click a wall, door, window, stairs or room. Drag a wall to move it (walls that meet it follow), or the round
   ends of a chosen wall to move its corners. The Inspector sets a wall's length, thickness and height, and a door or
   window's width, height, sill and place along its wall. Delete removes what is chosen.
 - **Levels**: the toolbar's level menu shows another floor (the one below is drawn faintly to trace over) or adds one.
@@ -1457,16 +1463,17 @@ with a door and a window.
 - **Time of day** (under the 3D view): drag from 6 AM to 9 PM. The sun rises in the east and sets in the west (north is
   up the plan), and the home's lamps come on in the evening.
 - **See inside** cuts down the walls between you and the rooms, and follows as you turn. Switch it off for the whole
-  house. **Rendered** follows the light ray by ray, so the sun falls in through the windows and lamps glow on the walls;
+  house, with its roof. In a home with several levels, the level menu says which is the highest you see. **Rendered** follows the light ray by ray, so the sun falls in through the windows and lamps glow on the walls;
   it starts grainy and grows cleaner while you look.
 - **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the 3D view as
   it looks now, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
-  the home to furnish, light and render.
+  the home to furnish, light and render. **Doors and windows in Sheets** lists them all, marked D1, W1 and so on, with
+  the rooms they are between, their sizes and areas, and a column for prices.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom apartment with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
-  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (roofs and stairs, IFC) is in
+  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (IFC) is in
   [new-apps.md](../design/new-apps.md).
 
 ## Type
