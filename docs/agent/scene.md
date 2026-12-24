@@ -98,7 +98,20 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `"push": [7, 0, 0]` starts it moving, in metres a second. Do not write keys for it: how it falls is worked out by the
   app. Leave out `falls` on floors, walls and tables. Things that fall must not start inside each other: they would burst
   apart. Rest them exactly on each other, or a millimetre apart, and look at two or three frames with `scene.look`.
-- **Places** (forests, meadows, a floor of leaves, a crowd of anything): never write the copies. Make the pattern once as a
+- **Whole places** (a forest hill, a bay, a snowy valley): never write ground or trees. Give the rules, and Mobius makes the
+  land, the still water, the paths and what grows, the same every time: `"places": [{"name": "Lake", "at": [0, 0, 0],
+  "chance": 7, "wide": 160, "look": "meadow", "land": {"form": "valley", "high": 18, "rough": 0.35, "worn": 0.4},
+  "water": {"level": 2}, "paths": [{"goes": "top", "wide": 1.8}], "grows": ["pines", {"what": "reeds", "thick": 0.7}]}]`.
+  `land` makes it one of these. `form` is hill, hills, valley, bay, island or flat; `high` metres; `rough` and `worn` 0 to 1;
+  `wide` 16 to 400. `look` is meadow, autumn, desert or snow. A path `goes` top, across, along, or through points
+  `[[x, y], …]` from the place's middle. `grows` is pines, trees, bushes, grass, flowers, reeds and rocks, each a name or with
+  `thick` 0 to 1, `apart` metres, `vary`, `clumps` 0 to 1, `lean` and `steep` degrees, `off` metres kept off paths, and
+  `near` path or water `within` metres (`"near": null` for everywhere). Another `chance` is another place by the same rules.
+  Light it with a sun, `world.sky` and `world.mist`. To change a place change its rules, a few numbers at a time. `hand` is
+  what the person moved, cleared and raised: keep it as it is. To stand something of yours on the land, build it with its foot
+  at height 0, and add `{"id": "<one object of it>", "r": <metres round it kept level>, "z": 0}` to `hand.yours`: it is lifted
+  onto the ground, its group with it, and stays on it when the land changes. Characters walk on the land by themselves.
+- **Many of one thing** (a meadow on a shape there is, a floor of leaves, a crowd of anything): never write the copies. Make the pattern once as a
   group, and list it beside `objects`: `"places": [{"name": "Pines", "on": "<ground id>", "off": {"id": "<path id>", "by": 1},
   "many": 130, "apart": 1.8, "vary": 0.35, "lean": 3, "flat": true, "kinds": [["pine1", "trunk1"], ["pine2", "trunk2"]]}]`.
   `name` is the group's name; `on` the id of the ground (a mesh or a plane); `off` what to keep clear and by how many metres;

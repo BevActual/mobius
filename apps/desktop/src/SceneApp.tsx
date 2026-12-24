@@ -1457,13 +1457,19 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     for (const g of copied.keys()) copied.set(g, freshGroup([...saved.objects, ...[...copied.values()].filter(Boolean).map((group) => ({ group }) as SceneObject)], g));
     for (const id of ids) {
       const o = next.objects.find((x) => x.id === id);
-      if (!o) continue;
+      // A place is copied whole, by its rules; one of its trees is not a thing of its own.
+      if (!o || (o.place && !copied.get(o.place.of))) continue;
       const copy = { ...structuredClone(o), id: freshId(next.objects), name: freshName(next.objects, o.name) };
       if (copy.group) copy.group = copied.get(copy.group) || copy.group;
       if (copy.person && copy.group) copy.id = partId(copy.group, copy.person.part);
+      if (copy.place && copy.group) { copy.place = { ...copy.place, of: copy.group }; copy.id = `${copy.group}/${o.id.slice(o.id.indexOf('/') + 1)}`; }
       next.objects.push(copy);
       made.push(copy.id);
     }
+    if (!made.length) return;
+    // What stands on a place stays with the first one.
+    const places = (saved.worlds ?? []).flatMap((w) => (copied.get(w.name) ? [{ ...structuredClone(w), name: copied.get(w.name)!, hand: { ...structuredClone(w.hand), yours: [] } }] : []));
+    if (places.length) next.worlds = [...(next.worlds ?? []), ...places];
     // A copied character has the same bones and moves.
     const twins = (saved.characters ?? []).flatMap((c) => (copied.get(c.name) ? [{ ...structuredClone(c), name: copied.get(c.name)! }] : []));
     if (twins.length) next.characters = [...(next.characters ?? []), ...twins];

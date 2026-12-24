@@ -1390,7 +1390,17 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   much (a path), how many, how far **apart**, how much their size varies, how far they lean, and fewer on steep ground.
   **Paint more** and **Rub out** are brushes on the ground in the view (Esc puts them away). **Scatter again** stands them
   elsewhere; **Stop growing** leaves the one group they came from. Open that group and change a shape in it, and every copy
-  changes. **Forest on a hill** (also in **Add**) is a whole place to start from.
+  changes.
+- **Place** (in **Grow** and **Add**) is a whole place made by rules: land, still water, paths, and pines, trees, bushes,
+  grass, flowers, reeds and rocks. At the right each rule is a line that says what it does: **Land** (one hill, hills, a
+  valley, a bay, an island or level; how high, rough, worn and wide; meadow, autumn, desert or snow), **Water**, each
+  **Path** (**Draw it** on the land yourself), each thing that grows (how thick, how far apart, in clumps, beside paths or
+  water), and **Light**. Open one to change it, and **Add** or take away others. You can also say what it should be in
+  words. **Another like it** keeps the rules and leaves the rest to chance again.
+- **Your own changes stay** when a rule changes, and are listed under **By you**, each with **Take back**. Click a tree or a
+  stone of the chosen place to drag it elsewhere or take it away. **Paint a clearing**, **Paint more** of something, and
+  **Raise** or **Lower** the ground with a brush. **Stand on it** puts something of yours on the land, level under it, and it
+  goes up and down with the ground. If what you moved ends up under water or beside the place, it says so.
 - **The ground** (meadow, rock, sand, snow), **the light** (morning, noon, evening, night: the sun and the sky together) and
   **mist** are there too, and with nothing chosen. They show in Lit and Rendered. A character walks up and down the ground
   things grow on. Things that fall land on that ground, but go through what grows on it.

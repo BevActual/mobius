@@ -1522,6 +1522,16 @@ test('a place made by rule: water, thicker pines, one tree moved, a clearing, a 
   await expect.poll(() => place()!.chance).toBe(chance + 1);
   expect(place()!.hand?.yours).toHaveLength(1);
 
+  // A copy is a place of its own, by the same rules; one step takes it away again.
+  const names = () => ((saved() as unknown as { places?: Rules[] }).places ?? []).map((p) => p.name);
+  await outliner().getByRole('button', { name: /^Forest, place/ }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Shift+D');
+  await shell().keyboard.press('Escape');
+  await expect.poll(names).toEqual(['Forest', 'Forest.001']);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(names).toEqual(['Forest']);
+
   // Deleted, all of it goes and the cube stays.
   await outliner().getByRole('button', { name: /^Forest, place/ }).click();
   await view().locator('.scene-stage').focus();

@@ -445,7 +445,7 @@ export function placePrompt(words: string, doc: SceneDoc, world: World | null = 
   const others = `Its objects: ${doc.objects.filter((o) => !o.group).map((o) => `${o.name} (${KIND_NAMES[o.kind].toLowerCase()}, id ${o.id})`).join(', ') || 'none yet'}.`;
   if (world) return [
     `About the place “${world.name}” in the scene: "${words.trim()}".`, 'It is made by rule: change its entry in "places" in the scene\'s file (skills.read app:scene says how), its land, water, paths, what grows and the look, and the sun and sky for the light. Never write out trees or ground.',
-    'Leave its "hand" as it is: that is what the person changed. Keep "chance" unless they want another one.', others, 'Then look at it with scene.look, through the camera and from around, and fix what does not look right.',
+    'Leave what is in its "hand" as it is: that is what the person changed. Something new that stands on the land goes in its "yours". Keep "chance" unless they want another one.', others, 'Then look at it with scene.look, through the camera and from around, and fix what does not look right.',
   ].join('\n');
   return [
     `Make this place in the scene: "${words.trim()}".`, others,
