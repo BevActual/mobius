@@ -499,6 +499,7 @@ read every answer in one place. Nothing is collected over the internet by itself
   **shuffled** for each person.
 - **Send answers to…** (Share): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
   the answers) or a Database table (made from the answers so far, then a row added for each new one).
+  Rename that workbook or sheet and the form follows it.
 - **Forms with Mobius…** (under the form's name, or Ctrl+K): say what the form is for and Mobius writes the questions,
   makes it a quiz or adds branches; or ask it to sum up the answers. What it changes waits for you to keep.
 

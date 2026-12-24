@@ -73,6 +73,15 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   const [reloads, setReloads] = useState(0);
   /** The last reading again found the words already on the page: nothing changed, so a review stays as it is. */
   const sameAgain = useRef(false);
+  // What Mobius just wrote into the open page, for the moment it comes in: the text before it, or null for a page it
+  // just made. A new object each time.
+  const [news, setNews] = useState<{ path: string; before: string | null } | null>(null);
+  const newsOver = useRef(0);
+  const tell = useCallback((path: string, before: string | null) => {
+    window.clearTimeout(newsOver.current);
+    setNews({ path, before });
+    newsOver.current = window.setTimeout(() => setNews(null), 1200);
+  }, []);
   // A note locked with a password (note-lock.ts): 'locked' until its password is given, then 'open' with the key it is
   // sealed with again on every save. Only Notes locks notes.
   const [lock, setLock] = useState<{ path: string; state: 'locked'; sealed: string } | { path: string; state: 'open'; key: NoteKey } | null>(null);
@@ -543,7 +552,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
         const path = change.path;
         void listed.then((list) => {
           const made = list?.flatMap((nb) => nb.pages).find((pg) => pg.path === path);
-          if (made && !live.current.page) void load(made.path, made.title);
+          if (!made || live.current.page) return;
+          const isNew = !before.some((nb) => nb.pages.some((pg) => pg.path === path));
+          void load(made.path, made.title).then(() => { if (isNew && live.current.page?.path === path) tell(path, null); });
         });
         return;
       }
@@ -565,7 +576,12 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
             if (next) await load(next.path, next.title);
             return;
           }
-          if (action === 'reload') { await load(p.path, p.title, true); setReloads((n) => n + 1); }
+          if (action === 'reload') {
+            const was = live.current.text;
+            await load(p.path, p.title, true);
+            setReloads((n) => n + 1);
+            if (change.by === 'assistant' && live.current.page?.path === p.path) tell(p.path, was);
+          }
         });
       }
       // The person is asked only when the page on disk is not the one their typing sits on. A change can be announced
@@ -585,7 +601,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
         }).catch(() => setStatus('conflict'));
       }
     });
-  }, [active, api, refresh, readTrash, load, remembered, remember, kind]);
+  }, [active, api, refresh, readTrash, load, remembered, remember, kind, tell]);
 
   // A line jotted onto the open page from its piece (NotePiece.tsx): read it again while nothing here is unsaved. With
   // typing still to save, Notes' own save meets the newer page and asks, as for any change made elsewhere.
@@ -625,7 +641,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, refresh, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, sameAgain, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, refresh, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, sameAgain, news, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,
