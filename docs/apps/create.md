@@ -412,12 +412,15 @@ library and for adjusting photos.
   and follow it as it is painted or moved. The shadow's distance, softness and darkness, and the outline's width, can be
   changed; the outline takes the brush's color (**Use brush color** sets it again). They are kept in the `.ora` file
   beside the layer; other apps show the layer without them.
-- **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
+- **Layers**: **+ Layer** and **+ Adjustment**, above the list, add one. Drag a layer, or a whole group, to another place
+  in the list; dropped between a group's layers, it joins the group. Everything else that can be done to a layer (duplicate, move up or down, group,
+  mask, clip, lock, delete) is in the **⋯** menu beside them, the same as a right-click on its row.
+- **Masks**: **Add mask** in a layer's menu gives the layer a mask, made from the selection when there
   is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
   it again. Right-click to turn the mask off, apply it to the pixels, or delete it. Masks are kept in the `.ora` file
   beside their layer; other apps open the layer without it.
-- **Adjustment layers**: **New adjustment layer** in Layers (or in **Adjust**) adds a layer that changes the layers
+- **Adjustment layers**: **+ Adjustment** in Layers (or **Adjustment layer** in **Adjust**) adds a layer that changes the layers
   below it with Photo's sliders (Exposure, Contrast, Highlights, Shadows, Warmth, Tint, Saturation); they show in Layers
   when it is marked. It has no pixels of its own, only a mask (from the selection, when there is one): painting on it
   paints the mask, so the brush takes the change away there and the eraser brings it back. Its opacity sets how strong

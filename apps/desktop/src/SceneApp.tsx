@@ -11,6 +11,8 @@ import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmen
 import { SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
 import { SceneRendered } from './SceneRendered';
+import { warmTracer } from './scene-trace-gl';
+import { useDraw } from './useDraw';
 import { PictureMaker, renderShape } from './scene-render';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
@@ -458,7 +460,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   }, [shown, chosen, look, rendered, viewCam, viewFov, geometry, camObject, editing, overlay, pictureOf, picturesIn, solids]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawNow = useRef(draw);
   drawNow.current = draw;
-  useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
+  useDraw(draw);
+  // Rendered is prepared once the scene has been open for a moment, so it is there when it is chosen.
+  useEffect(() => { const t = window.setTimeout(warmTracer, 1500); return () => window.clearTimeout(t); }, []);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;

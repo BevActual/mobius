@@ -299,7 +299,8 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
 
   // A mask: clearing a selection on it hides the layer there, and turning it off shows it all again.
   const layers = shell().getByRole('listbox', { name: 'Layers' });
-  await shell().getByRole('button', { name: 'Add mask' }).click();
+  await shell().getByRole('button', { name: 'Layer actions' }).click();
+  await shell().getByRole('menuitem', { name: 'Add mask' }).click();
   await expect(layers.getByRole('button', { name: "Paint on Layer 1's mask" })).toHaveAttribute('aria-pressed', 'true');
   await expect(shell().getByText("Painting on Layer 1's mask")).toBeVisible();
   await holdTool('Select');
@@ -1329,7 +1330,14 @@ test('layer groups fold, hide and are kept as OpenRaster groups; the bucket fill
   const group = list.getByRole('option', { name: 'Group Group 1' });
   await expect(group).toBeVisible();
   await row('Layer 1').click();
-  await shell().getByRole('button', { name: 'Move layer up' }).click();
+  await shell().getByRole('button', { name: 'Layer actions' }).click();
+  await shell().getByRole('menuitem', { name: 'Move up' }).click();
+  await expect(row('Layer 1')).toHaveAttribute('data-in-group', 'true');
+  // Dragged out below everything, and back in under Layer 2.
+  await row('Layer 1').dragTo(row('Paper'), { targetPosition: { x: 80, y: 38 } });
+  await expect(list.getByRole('option')).toHaveText([/Group 1/, /Layer 2/, /Paper/, /Layer 1/]);
+  await row('Layer 1').dragTo(row('Layer 2'), { targetPosition: { x: 80, y: 38 } });
+  await expect(list.getByRole('option')).toHaveText([/Group 1/, /Layer 2/, /Layer 1/, /Paper/]);
   await expect(row('Layer 1')).toHaveAttribute('data-in-group', 'true');
   await shot('groups');
   // Kept as an OpenRaster group with both layers in it.

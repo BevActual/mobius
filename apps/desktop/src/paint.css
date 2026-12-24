@@ -42,7 +42,11 @@
 /* Layers. */
 .paint-layers { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .paint-layers-empty { margin: var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
-.paint-layer-tools { display: flex; gap: 2px; padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
+.paint-layer-tools { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-2) 0; }
+.paint-layer-new { display: inline-flex; align-items: center; gap: var(--sp-1); width: auto; padding: 0 var(--sp-2) 0 var(--sp-1); font-size: var(--fs-sm); white-space: nowrap; }
+.paint-layers .paint-layer-new svg { width: 16px; height: 16px; }
+.paint-layer-more { margin-left: auto; }
+.paint-layers .paint-layer-more svg { stroke-width: 2.4; }
 .paint-layer-tools .strip-btn:disabled { opacity: 0.4; }
 .paint-layer-list { list-style: none; margin: 0; padding: var(--sp-1); flex: 1; min-height: 0; overflow: auto; }
 .paint-layer { display: flex; align-items: center; gap: var(--sp-2); min-height: calc(var(--row-h) + 12px); padding: 0 var(--sp-2) 0 var(--sp-1); border-radius: var(--radius-control); cursor: default; user-select: none; }
@@ -55,6 +59,11 @@
   width: 40px; height: 40px; flex: none; object-fit: contain; border-radius: var(--radius-small); box-shadow: 0 0 0 var(--hairline-w) var(--line);
   background: repeating-conic-gradient(#e6e6e6 0 25%, #ffffff 0 50%) 0 0 / 8px 8px;
 }
+/* Where a row that is dragged would land. */
+.paint-layer-list > li { position: relative; }
+.paint-layer-list > li[data-drop='above']::before, .paint-layer-list > li[data-drop='below']::after { content: ''; position: absolute; left: var(--sp-1); right: var(--sp-1); height: 2px; border-radius: 1px; background: var(--ink); pointer-events: none; }
+.paint-layer-list > li[data-drop='above']::before { top: -1px; }
+.paint-layer-list > li[data-drop='below']::after { bottom: -1px; }
 .paint-layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paint-layer-blend, .paint-layer-lock { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 /* Layer groups: a folder row, its layers set in under it. */
