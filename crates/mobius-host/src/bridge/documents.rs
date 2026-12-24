@@ -479,6 +479,11 @@ impl Bridge {
                 (Some(name), Some(data)) => s.import_xlsx(name, data),
                 _ => Err("the file's name and the file are needed".to_owned()),
             },
+            // A CSV or tab-separated file's text as a new workbook (an attachment opened from Mail).
+            "importCsv" => match (text(0), text(1)) {
+                (Some(name), Some(data)) => s.import_csv(name, data),
+                _ => Err("the file's name and the file are needed".to_owned()),
+            },
             "exportXlsx" => text(0).ok_or_else(|| "a workbook is needed".to_owned()).and_then(|w| s.export_xlsx(w)),
             // Notebook's `%%sql sheet:<workbook>`: one read-only statement on the workbook's sheets (sheet_sql.rs).
             "sql" => match (text(0), text(1)) {

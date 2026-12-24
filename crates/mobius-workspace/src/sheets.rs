@@ -262,6 +262,19 @@ fn style_of(look: &crate::xlsx::Look) -> Value {
 
 /// RFC 4180: commas between cells, quotes around cells with commas, quotes or line breaks, doubled quotes inside.
 pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
+    parse_separated(text, ',')
+}
+
+/// What stands between the cells of a list from elsewhere: a comma, a semicolon or a tab, whichever its first line has
+/// most of outside quotes.
+fn separator_of(text: &str) -> char {
+    let mut quoted = false;
+    let line: String = text.lines().next().unwrap_or("").chars().filter(|c| { quoted ^= *c == '"'; !quoted }).collect();
+    let count = |sep: char| line.matches(sep).count();
+    if count('\t') > count(',').max(count(';')) { '\t' } else if count(';') > count(',') { ';' } else { ',' }
+}
+
+fn parse_separated(text: &str, separator: char) -> Vec<Vec<String>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut rows = Vec::new();
     let mut row = Vec::new();
@@ -282,7 +295,7 @@ pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
         }
         match c {
             '"' if cell.is_empty() => quoted = true,
-            ',' => row.push(std::mem::take(&mut cell)),
+            c if c == separator => row.push(std::mem::take(&mut cell)),
             '\r' => {}
             '\n' => {
                 row.push(std::mem::take(&mut cell));
@@ -1059,6 +1072,33 @@ impl Sheets {
         Ok(json!({ "name": name, "sheet": order.first() }))
     }
 
+    /// A CSV or tab-separated file's text as a new workbook of one sheet, both named after it, as Excel opens one.
+    /// Lists from Excel in much of Europe have semicolons between their cells. What is past Sheets' limits is `cut`.
+    pub fn import_csv(&self, name: &str, text: &str) -> Res<Value> {
+        let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
+        let stem = leaf.rsplit_once('.').filter(|(_, ext)| ["csv", "tsv"].iter().any(|e| ext.eq_ignore_ascii_case(e))).map_or(leaf, |(s, _)| s).trim();
+        let stem = if stem.is_empty() { "Workbook" } else { stem };
+        let mut rows = parse_separated(text, separator_of(text));
+        let mut cut = rows.len() > MAX_ROWS;
+        rows.truncate(MAX_ROWS);
+        for row in &mut rows {
+            cut |= row.len() > MAX_COLS;
+            row.truncate(MAX_COLS);
+            for cell in row.iter_mut().filter(|c| c.chars().count() > MAX_CELL) {
+                *cell = cell.chars().take(MAX_CELL).collect();
+                cut = true;
+            }
+        }
+        while write_csv(&rows).len() > MAX_FILE && !rows.is_empty() {
+            rows.truncate(rows.len() * 9 / 10);
+            cut = true;
+        }
+        let made = self.create_workbook(stem)?;
+        let workbook = made["name"].as_str().ok_or("the workbook could not be made")?.to_owned();
+        self.store(&workbook, "Sheet 1", &rows)?;
+        Ok(json!({ "name": workbook, "sheet": "Sheet 1", "sheets": ["Sheet 1"], "cut": cut }))
+    }
+
     /// An Excel file (base64) as a new workbook named after it, each of its sheets a sheet. Sheets past Sheets' own
     /// limits (10,000 rows, 200 columns) keep what fits, and `cut` says so.
     pub fn import_xlsx(&self, name: &str, base64: &str) -> Res<Value> {
@@ -1644,6 +1684,18 @@ mod tests {
             assert!(s.run("sheets.write", &json!({ "workbook": "Plan", "styles": bad.clone() })).is_err(), "{bad}");
         }
         assert!(s.set_sheet_styles("Plan", "Sheet 1", &json!({ "A1": { "pick": (0..60).map(|i| format!("c{i}")).collect::<Vec<_>>() } })).is_err());
+    }
+
+    #[test]
+    fn a_list_from_elsewhere_opens_as_a_workbook_whatever_stands_between_its_cells() {
+        let (_d, s) = store();
+        for (name, text, workbook) in [("list.csv", "\u{feff}Item,Price\r\n\"Bracket, steel\",12\r\n", "list"), ("prix.csv", "Item;Price\n\"Bracket, steel\";12\n", "prix"), ("../tab.tsv", "Item\tPrice\nBracket, steel\t12\n", "tab"), ("list.csv", "Item,Price\n\"Bracket, steel\",12", "list 2")] {
+            let made = s.import_csv(name, text).unwrap();
+            assert_eq!((made["name"].as_str(), made["cut"].as_bool()), (Some(workbook), Some(false)));
+            assert_eq!(s.load(workbook, "Sheet 1").unwrap(), vec![vec!["Item", "Price"], vec!["Bracket, steel", "12"]], "{name}");
+        }
+        let long = "a\n".repeat(MAX_ROWS + 5);
+        assert_eq!(s.import_csv("long.csv", &long).unwrap()["cut"], true);
     }
 
     #[test]

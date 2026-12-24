@@ -45,15 +45,19 @@ const label = async (name: RegExp) => {
   await row.click();
 };
 
+const openApp = async (name: string): Promise<void> => {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
+  await shell().keyboard.press('Enter');
+};
+
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // Wide enough for Mailboxes, which starts hidden in a narrow window.
   await resizeWindow(mobius.app, 1440, 900);
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Mail');
-  await shell().keyboard.press('Enter');
+  await openApp('Mail');
   await expect(page()).toBeVisible();
   await shell().getByRole('button', { name: 'Add a mail account…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Add a mail account' });
@@ -322,7 +326,7 @@ const RUI_AGAIN = [
 test('a conversation is one row, opens on its latest with the earlier one folded above, and Done takes all of it', async () => {
   await servers.close();
   servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw: RUI }, { uid: 9, flags: '', raw: RUI_AGAIN }]);
-  const downloads = path.join(userData, 'downloads');
+  const downloads = path.join(userData, 'Downloads');
   fs.mkdirSync(downloads, { recursive: true });
   await start([], { MOBIUS_DOWNLOADS_DIR: downloads });
   const list = page().getByRole('listbox', { name: 'Messages' });
@@ -338,11 +342,15 @@ test('a conversation is one row, opens on its latest with the earlier one folded
   const earlier = reader.getByRole('list', { name: '1 earlier message in this conversation' });
   await earlier.getByRole('button', { name: /Rui Almeida/ }).click();
   await expect(earlier).toContainText('Could you send the headcount by Wednesday?');
-  // The attachment is a chip with its size; a click saves it to Downloads.
-  const chip = reader.getByRole('list', { name: 'Attachments' }).getByRole('button', { name: 'Save menu.pdf, 19 bytes, to Downloads' });
+  // The attachment is a chip with its size, and its menu saves it to Downloads, as one of the Browser's downloads.
+  const chip = reader.getByRole('list', { name: 'Attachments' }).getByRole('button', { name: 'Look at menu.pdf, 19 bytes' });
   await expect(chip).toContainText('19 bytes');
-  await chip.click();
-  await expect(reader.getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved “menu.pdf” to Downloads');
+  await chip.click({ button: 'right' });
+  await expect(shell().getByRole('menu', { name: 'menu.pdf' }).getByRole('menuitem')).toHaveText(['Look', 'Open in PDF', 'Save to Downloads']);
+  await shell().getByRole('menuitem', { name: 'Save to Downloads' }).click();
+  const said = reader.getByRole('status').filter({ hasText: 'Saved' });
+  await expect(said).toContainText('Saved “menu.pdf” to Downloads');
+  await expect(said.getByRole('button')).toHaveText(['Open', 'Show in folder']);
   expect(fs.readFileSync(path.join(downloads, 'menu.pdf'), 'utf8')).toBe('%PDF-1.4 lunch menu');
   // Done from the row's hover takes the whole conversation out of the inbox, and Undo puts it all back.
   await row.hover();
@@ -351,6 +359,66 @@ test('a conversation is one row, opens on its latest with the earlier one folded
   await shell().keyboard.press('z');
   await expect(list.getByRole('option')).toHaveCount(1);
   await expect(list.getByRole('option').first().locator('.mail-row-count')).toContainText('2 messages');
+});
+
+/** A small green square. */
+const SQUARE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const attachment = (name: string, type: string, base64: string) => ['--b1', `Content-Type: ${type}; name="${name}"`, `Content-Disposition: attachment; filename="${name}"`, 'Content-Transfer-Encoding: base64', '', base64].join('\r\n');
+const PRICES = [
+  'From: Rui Almeida <rui@example.com>', 'To: Ana <ana@example.com>', 'Subject: Prices for the brackets', 'Message-ID: <prices@example.com>', 'Date: Mon, 09 Nov 2026 11:00:00 +0000',
+  'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="b1"', '', '--b1', 'Content-Type: text/plain; charset=utf-8', '', 'The list and a picture.', '',
+  attachment('prices.csv', 'text/csv', Buffer.from('Item;Price\n"Bracket, steel";12\nBolt;2\n').toString('base64')),
+  attachment('bracket.png', 'image/png', SQUARE), attachment('all.zip', 'application/zip', 'UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA=='), '--b1--', '',
+].join('\r\n');
+
+test('attachments are looked at over the message and open in their apps, once', async () => {
+  await servers.close();
+  servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw: PRICES }]);
+  const downloads = path.join(userData, 'Downloads');
+  fs.mkdirSync(downloads, { recursive: true });
+  await start([], { MOBIUS_DOWNLOADS_DIR: downloads });
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
+  const chips = page().locator('.mail-reader').getByRole('list', { name: 'Attachments' });
+  // A list is shown as cells, and the arrow goes on to the picture.
+  await chips.getByRole('button', { name: /^Look at prices\.csv/ }).click();
+  const look = shell().getByRole('dialog', { name: 'prices.csv' });
+  await expect(look.getByRole('cell')).toHaveText(['Item', 'Price', 'Bracket, steel', '12', 'Bolt', '2']);
+  await expect(look).toContainText('1 of 2');
+  await shell().keyboard.press('ArrowRight');
+  await expect(shell().getByRole('dialog', { name: 'bracket.png' }).getByRole('img', { name: 'bracket.png' })).toBeVisible();
+  await shell().keyboard.press('ArrowLeft');
+  // Enter opens it in its app, as a workbook.
+  await expect(look.getByRole('cell').first()).toBeVisible();
+  await look.getByRole('button', { name: 'Open in Sheets' }).click();
+  await expect(shell().getByRole('gridcell').filter({ hasText: 'Bracket, steel' }).first()).toBeVisible();
+  const sheets = path.join(userData, 'workspace', 'sheets');
+  expect(fs.readdirSync(sheets).filter((n) => n.startsWith('prices'))).toEqual(['prices']);
+  // Opened again it is the same workbook.
+  await openApp('Mail');
+  await chips.getByRole('button', { name: /^Look at prices\.csv/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Open in Sheets' }).click();
+  await expect(shell().getByRole('gridcell').filter({ hasText: 'Bracket, steel' }).first()).toBeVisible();
+  expect(fs.readdirSync(sheets).filter((n) => n.startsWith('prices'))).toEqual(['prices']);
+  // What nothing in Mobius opens is saved.
+  await openApp('Mail');
+  await chips.getByRole('button', { name: /^Save all\.zip to Downloads/ }).click();
+  await expect(page().locator('.mail-file-said')).toContainText('Saved “all.zip” to Downloads');
+  expect(fs.existsSync(path.join(downloads, 'all.zip'))).toBe(true);
+  // A picture pasted in a reply is attached to it; words that come with a picture of themselves are not.
+  await shell().keyboard.press('r');
+  const reply = page().getByRole('form', { name: 'Reply' });
+  const body = reply.getByRole('textbox', { name: 'Message' });
+  const paste = (words: string) => body.evaluate((el, { words: w, png }) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], w ? 'cells.png' : 'image.png', { type: 'image/png' }));
+    if (w) data.setData('text/plain', w);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, { words, png: SQUARE });
+  await paste('Bolt 2');
+  await expect(body).toContainText('Bolt 2');
+  await paste('');
+  await expect(reply).toContainText('image.png');
+  await expect(reply).not.toContainText('cells.png');
 });
 
 /** Ana's answer between RUI and RUI_AGAIN, so the conversation has three messages. */

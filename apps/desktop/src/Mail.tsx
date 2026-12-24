@@ -35,10 +35,11 @@ import { foldWhile, unfold } from './app-motion';
 import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { Face } from './Face';
-import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
+import { earlierIn, previewFor, type Thread } from './mail-threads';
 import { hasOwnLook, hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
 import { onPrintKey } from './ui/find-box';
+import { MailFiles } from './MailFiles';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
 import { joinBody, splitBody, tailParts } from './mail-body';
 
@@ -526,6 +527,8 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDropping(false); void attach([...e.dataTransfer.files]); } }}
+      // A picture or files on the clipboard go with the message. Words copied from Word or Excel carry a picture of themselves: the words are meant.
+      onPasteCapture={(e) => { const files = [...e.clipboardData.files]; if (files.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); e.stopPropagation(); void attach(files); } }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('.mail-later-menu')) return;
         e.preventDefault();
@@ -881,39 +884,6 @@ function Earlier({ content }: { content: MailContent }) {
   );
 }
 
-const KIND_MARK = { pdf: 'PDF', image: 'IMG', sheet: 'XLS', doc: 'DOC', slides: 'PPT', archive: 'ZIP', file: 'FILE' } as const;
-
-/** The message's attachments as chips, as Gmail shows them: what kind, the name and size. A click saves it to Downloads. */
-function Files({ content }: { content: MailContent }) {
-  const [said, setSaid] = useState('');
-  useEffect(() => setSaid(''), [content.id]);
-  // Each keeps its place in the message (saveAttachment takes it); an invitation's calendar part shows as the invitation.
-  const files = (content.files ?? content.attachments.map((name) => ({ name, size: -1, calendar: false }))).map((f, at) => ({ ...f, at })).filter((f) => !(f.calendar && content.invite));
-  if (files.length === 0) return null;
-  const save = async (i: number) => {
-    const api = window.mobius.mail;
-    if (!api?.saveAttachment) { setSaid('Saving attachments is not available here.'); return; }
-    const got = await api.saveAttachment(content.id, i);
-    setSaid(isNotesFailure(got) ? got.message : `Saved “${got.name}” to Downloads`);
-  };
-  return (
-    <div className="mail-files">
-      <ul className="mail-file-list" aria-label="Attachments">
-        {files.map((f) => (
-          <li key={`${f.at}-${f.name}`}>
-            <button type="button" className="mail-file" title={`Save ${f.name} to Downloads`} aria-label={`Save ${f.name}${f.size >= 0 ? `, ${sizeWords(f.size)},` : ''} to Downloads`} onClick={() => void save(f.at)}>
-              <span className="mail-file-kind" data-kind={fileKind(f.name)} aria-hidden="true">{KIND_MARK[fileKind(f.name)]}</span>
-              <span className="mail-file-name">{f.name}</span>
-              {f.size >= 0 && <span className="mail-file-size">{sizeWords(f.size)}</span>}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="mail-file-said" role="status">{said}</p>
-    </div>
-  );
-}
-
 /**
  * Unsubscribe, for mail from a list that says how (as Gmail shows it beside the sender). Asked once; with a one-click
  * address it is done at once, else the sender's page opens, or a message to them is ready to send.
@@ -1068,7 +1038,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
       {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} {...(window.mobius.calendar ? { onPage: (d, frame) => underlineTimes(d, frame, content.dateMs, setPicked) } : {})} />
         : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} /> : <pre className="mail-text">{content.text}</pre>}
       {picked && <TimeGlance key={picked.time.start} picked={picked} content={content} onClose={() => setPicked(null)} onEvent={onEvent} />}
-      <Files content={content} />
+      <MailFiles content={content} />
       <SignatureNews key={`sign ${content.id}`} content={content} />
       {onOpen && <TakenCare key={content.id} content={content} onOpen={onOpen} />}
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}

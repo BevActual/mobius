@@ -490,14 +490,13 @@ impl Bridge {
             "counts" => Ok(m.counts()),
             "read" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.read(id, true)),
             // An attachment, saved in the person's Downloads folder (the tests' own folder under MOBIUS_TEST, as the shell does).
-            "saveAttachment" => match (text(0), args.get(1).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())) {
-                (Some(id), Some(index)) => std::env::var("MOBIUS_DOWNLOADS_DIR")
-                    .ok()
-                    .filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1"))
-                    .map(PathBuf::from)
-                    .or_else(dirs::download_dir)
-                    .ok_or_else(|| "There is no Downloads folder.".to_owned())
-                    .and_then(|dir| m.save_attachment(id, index, &dir)),
+            // An attachment saved where the Browser saves, and in its list of downloads; or handed to the window, to be
+            // looked at or opened in its app.
+            "saveAttachment" | "attachment" => match (text(0), args.get(1).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())) {
+                (Some(id), Some(index)) => m.attachment(id, index).and_then(|(name, bytes)| {
+                    use base64::Engine;
+                    if method == "saveAttachment" { self.save_download(&name, &bytes) } else { Ok(json!({ "ok": true, "name": name, "base64": base64::engine::general_purpose::STANDARD.encode(&bytes) })) }
+                }),
                 _ => Err("a message and an attachment are needed".to_owned()),
             },
             "flag" => match (text(0), text(1), args.get(2).and_then(Value::as_bool)) {
@@ -636,7 +635,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "summary") {
+                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary") {
                     (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 value

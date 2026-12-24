@@ -690,7 +690,7 @@ function FirstPage({ pdf, name }: { pdf: string; name: string }) {
 }
 
 /** A file as Space shows it: Markdown drawn, other text as it is, a picture fitted, or why there is nothing to show. */
-function PeekBody({ peek, name, rest }: { peek: FilePeek | null; name: string; rest: string }) {
+export function PeekBody({ peek, name, rest }: { peek: FilePeek | null; name: string; rest: string }) {
   if (peek === null) return null;
   return (
     <>

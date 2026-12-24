@@ -13,6 +13,7 @@ import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
+import { bringIn, type OpenFile, OPEN_FILE_EVENT } from '../open-file';
 import { OPEN_SOURCE_EVENT } from '../second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
@@ -222,6 +223,21 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     const on = (e: Event) => void emailNow.current((e as CustomEvent<EmailFile>).detail);
     window.addEventListener(EMAIL_FILE_EVENT, on);
     return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
+  }, []);
+  // An attachment opened from an email or a chat: put in the app that works on its kind, and opened there.
+  const openFileNow = useRef<(file: OpenFile) => Promise<void>>(async () => undefined);
+  openFileNow.current = async (file) => {
+    const got = await bringIn(file);
+    if ('problem' in got) { setToast(got.problem); return; }
+    const lists = { docs, slides, sheets, pdf: pdfs, photo: photos } as const;
+    if (got.target.app in lists) await lists[got.target.app as keyof typeof lists].refresh();
+    openTargetNow.current(got.target);
+    if (got.note) setToast(got.note);
+  };
+  useEffect(() => {
+    const on = (e: Event) => void openFileNow.current((e as CustomEvent<OpenFile>).detail);
+    window.addEventListener(OPEN_FILE_EVENT, on);
+    return () => window.removeEventListener(OPEN_FILE_EVENT, on);
   }, []);
   // Second look opens the place that says something else.
   useEffect(() => {
