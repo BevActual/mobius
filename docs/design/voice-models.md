@@ -232,9 +232,23 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   | Reuse and never give back | 0.62 | 1.03 | 1.96 | 4.72 | 709 MB | 793 MB |
   | 0.8.1: reuse, give back after | 0.66 | 1.11 | 2.03 | 4.84 | 540 MB | 284 MB |
 
-  That machine lost about a third of its speed and the PC about half, so its eight threads may matter too.
+  On Andrew's PC, 0.8.1 in the app (2026-12-23): 0.9 s for 44 characters, 1.9 s for 92 and 4.3 s for 208 (11.3 s of
+  sound), 566 MB at its highest, 754 MB with listening back. That is within about 15% of 0.7.0 with about 130 MB less.
+  One slip in the 208 characters meant a second take, 8.6 s in all, still quicker than it plays. Six threads were
+  6% quicker than eight, one run each, which is within the noise, so it stays at eight; sixteen are much slower.
   `scripts/voice-pace.mjs` times any program with any number of threads. **Time Windows as well as Linux before calling a
   change free.**
+- **The voice's own five seconds done once** (0.8.2, 2026-12-23). Before the sound of a line the decoder went through the
+  five seconds that describe the voice, for every line: most of a short line's time. `nano-step-quick.onnx` (1.4 MB, the
+  same weights) keeps what it saw of them during the first line in a voice, and later lines start after them. On two
+  cloud threads a word takes 0.75 s instead of 1.3 s, 44 characters 1.6 s instead of 2.3 s, and 208 characters 8.9 s
+  instead of 10.4 s, for about 30 MB more. The first line in a voice takes what it did.
+  On a GitHub Windows machine: 0.39 s instead of 0.62 s, 0.80 s instead of 1.03 s, 1.78 s instead of 1.91 s for 92
+  characters, and no quicker for 208 (4.7 s either way), 565 MB at its highest instead of 541.
+  - It is very nearly the same sound: what a line's picture changes by is 0.05, and 0.52 when only the noise it starts
+    from is drawn again. Parakeet wrote down 32 lines in two voices (Studio and Walter) the same either way but for
+    three words, two of them right only in the new one, and CAM++ hears the same speaker (0.99).
+  - What is left of a word's time is the language model, and the decoder's first part, which still reads all five seconds.
 - **Handing over a line's sound as it is made: looked at, not built.** The decoder is most of the time (two cloud threads:
   1.1 s for a word, 1.8 s for a 2.6 s line, 3.3 s for a 6.6 s one), and the voice's own five seconds are about 1 s of each
   run. Every piece would pay that again, so sound would start sooner but the computer would work more, and the pieces
@@ -244,7 +258,7 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
 ## Next
 
 - Tags in what Mobius says aloud (Talk and Live).
-- The decoder doing the voice's five seconds once and not for every line: most of a short line's time.
+- The decoder's first part doing the voice's five seconds once too: about 0.15 s of every line on two cloud threads.
 - onnxruntime 1.32 loads large graphs properly; take it when sherpa-onnx does.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here
