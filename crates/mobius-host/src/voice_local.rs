@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
 /// Where the program is published. It can be newer than the models: a later voice release republishes the models
 /// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
-const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.8.1/";
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.8.2/";
 /// Where the models added in voice 0.4.0 (Moonshine and Supertonic) are published.
 const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// Where the files added in voice 0.5.0 (Chatterbox Nano and the Studio voice described for it) are published.
@@ -33,13 +33,15 @@ const RELEASE_0_6: &str = "https://github.com/BevActual/mobius/releases/download
 const RELEASE_0_7: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.7.0/";
 /// Where Nano's quicker, lighter files are published.
 const RELEASE_0_8: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.8.0/";
+/// Where the quicker step of Mobius's voice is published.
+const RELEASE_0_8_2: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.8.2/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.8.1-x86_64-pc-windows-msvc.gz", "fcba417082af3ad30b1274c42260e9451dfc39af6489ac96108b7b1986b91d21"),
-    ("macos-aarch64", "mobius-voice-0.8.1-aarch64-apple-darwin.gz", "99792dd9a0b17288b396a84c516dd22bc189ee4b854a30112952321c9e89f9a8"),
+    ("windows-x86_64", "mobius-voice-0.8.2-x86_64-pc-windows-msvc.gz", "b79e8271fbd3aefb6fdbc776e29baa8a29f98399f353afd21473d67b0b37c775"),
+    ("macos-aarch64", "mobius-voice-0.8.2-aarch64-apple-darwin.gz", "c2cac6137d94563ab9e296ea0508e003e425f2732af690fb231ab6f0590b9a93"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.8.1";
+const PROGRAM: &str = "mobius-voice-0.8.2";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
@@ -124,6 +126,9 @@ const NANO: [Later; 12] = [
     Later { release: RELEASE_0_5, file: File { name: "nano-mood-friendly.nanovoice", size: 468_860, sha: "81592a40f4e8e5b5a836ac2e9d05c6f213273f1808ecf043203b104dc4ffb9b2" } },
     Later { release: RELEASE_0_5, file: File { name: "nano-mood-serious.nanovoice", size: 468_860, sha: "67412df990272b94f8f8de8c0a0df201f81cf0a62c81f500a37ff5f779907cf5" } },
 ];
+/// `nano-step.onnx` made to do the voice's own five seconds once and not for every line (voice 0.8.2): short lines take
+/// about half the time. The voice speaks without it too, and a program from before 0.8.2 can't read it.
+const NANO_QUICK: Later = Later { release: RELEASE_0_8_2, file: File { name: "nano-step-quick.onnx", size: 1_387_136, sha: "0f9e64b77ded46589bd538679c8073a965b4ad548b76730eca77365adf7fdd5f" } };
 /// What the voice ran from before 0.8.0: a computer that has these had the voice set up, so it gets the new files by
 /// itself, and these go.
 const NANO_BEFORE: [&str; 3] = ["nano-embed_tokens_fp16.onnx", "nano-language_model_q4f16.onnx", "nano-conditional_decoder_q4.onnx"];
@@ -272,7 +277,7 @@ fn files(model: &str) -> Vec<&'static File> {
     match model {
         SPEAK_MODEL => KOKORO.iter().collect(),
         SUPERTONIC_MODEL => SUPERTONIC.iter().map(|l| &l.file).collect(),
-        NANO_MODEL => NANO.iter().map(|l| &l.file).chain(NANO_VOICES.iter().map(|v| &v.file)).collect(),
+        NANO_MODEL => NANO.iter().map(|l| &l.file).chain([&NANO_QUICK.file]).chain(NANO_VOICES.iter().map(|v| &v.file)).collect(),
         NANO_ENCODER_MODEL => vec![&NANO_ENCODER.file],
         DESIGNER_MODEL => DESIGNER.iter().map(|l| &l.file).chain([&NANO_ENCODER.file]).collect(),
         SPEAKERS_MODEL => SPEAKERS.iter().collect(),
@@ -292,15 +297,15 @@ fn program_version(path: &Path) -> [u32; 3] {
     [(); 3].map(|()| numbers.next().unwrap_or(0))
 }
 
-/// The files a model can't work without. Mobius's voice speaks without its base voices: one not here yet is read in the
-/// Studio voice, so a later Mobius can add voices without anyone setting the voice up again (`update_program`).
+/// The files a model can't work without. Mobius's voice speaks without its quicker step (slower) and its base voices: one
+/// not here yet is read in the Studio voice, so a later Mobius can add voices without anyone setting the voice up again (`update_program`).
 fn needed(model: &str) -> Vec<&'static File> {
     if model == NANO_MODEL { NANO.iter().map(|l| &l.file).collect() } else { files(model) }
 }
 
 /// The release a file is published in, when it is a later one than `RELEASE`.
 fn later_release(name: &str) -> Option<&'static str> {
-    MOONSHINE.iter().chain(SUPERTONIC.iter()).chain(NANO.iter()).chain([&NANO_ENCODER]).chain(DESIGNER.iter()).find(|l| l.file.name == name).map(|l| l.release).or_else(|| NANO_VOICES.iter().find(|v| v.file.name == name).map(|v| if v.designed { RELEASE_0_6 } else { RELEASE_0_5 }))
+    MOONSHINE.iter().chain(SUPERTONIC.iter()).chain(NANO.iter()).chain([&NANO_QUICK, &NANO_ENCODER]).chain(DESIGNER.iter()).find(|l| l.file.name == name).map(|l| l.release).or_else(|| NANO_VOICES.iter().find(|v| v.file.name == name).map(|v| if v.designed { RELEASE_0_6 } else { RELEASE_0_5 }))
 }
 
 /// Whether `model` is one Mobius listens with.
@@ -520,6 +525,12 @@ impl DeviceVoice {
     /// Whether this file is here, at its size.
     fn has(&self, file: &File) -> bool {
         std::fs::metadata(self.file_path(file)).is_ok_and(|m| m.len() == file.size)
+    }
+
+    /// The step of Mobius's voice: the quicker one once it is here, for the program that reads it.
+    fn nano_step(&self) -> PathBuf {
+        let quick = self.has(&NANO_QUICK.file) && self.in_use().0 == self.program_path();
+        self.file_path(if quick { &NANO_QUICK.file } else { &NANO[3].file })
     }
 
     /// Whether the voice was set up here with the files of an earlier version, and not yet with this one's.
@@ -1049,7 +1060,7 @@ impl DeviceVoice {
         // Speaking once in the recording makes the program describe its voice beside it.
         let mut request = json!({
             "id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": "speak", "text": line, "out": path(&said), "speaker": path(recording),
-            "nano": { "embeddings": f(0), "language": f(1), "before": f(2), "step": f(3), "after": f(4), "tokenizer": f(6), "encoder": path(&self.file_path(&NANO_ENCODER.file)) },
+            "nano": { "embeddings": f(0), "language": f(1), "before": f(2), "step": path(&self.nano_step()), "after": f(4), "tokenizer": f(6), "encoder": path(&self.file_path(&NANO_ENCODER.file)) },
         });
         if tune.as_object().is_some_and(|t| !t.is_empty()) {
             request["tune"] = tune.clone();
@@ -1158,7 +1169,7 @@ impl DeviceVoice {
         let (program, before) = self.in_use();
         if family == NANO_MODEL {
             let f = |n: usize| path(self.file_path(&NANO[n].file));
-            request["nano"] = json!({ "embeddings": f(0), "language": f(1), "before": f(2), "step": f(3), "after": f(4), "tokenizer": f(6) });
+            request["nano"] = json!({ "embeddings": f(0), "language": f(1), "before": f(2), "step": path(self.nano_step()), "after": f(4), "tokenizer": f(6) });
             if before {
                 let b = |n: usize| path(self.dir.join("models").join(NANO_BEFORE[n]));
                 request["nano"] = json!({ "embed": b(0), "lm": b(1), "decoder": b(2), "tokenizer": f(6) });
@@ -1649,6 +1660,24 @@ mod tests {
         assert_eq!(voice.in_use(), (voice.program_path(), false));
         assert!(voice.ready(SPEAK_MODEL) && voice.ready(NANO_MODEL));
         assert!(!old.exists() && !older.exists() && NANO_BEFORE.iter().all(|f| !models.join(f).exists()));
+    }
+
+    #[test]
+    fn the_quicker_step_is_used_only_by_a_program_that_reads_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), None);
+        let step = |voice: &DeviceVoice| voice.nano_step().file_name().unwrap().to_string_lossy().into_owned();
+        set_up(&voice, NANO_MODEL);
+        assert_eq!(step(&voice), "nano-step-quick.onnx");
+        // Not here yet: the voice speaks as before, and is ready.
+        std::fs::remove_file(voice.file_path(&NANO_QUICK.file)).unwrap();
+        assert!(voice.ready(NANO_MODEL));
+        assert_eq!(step(&voice), "nano-step.onnx");
+        // Here before the program that reads it: the earlier one goes on with the step it knows.
+        set_up(&voice, NANO_MODEL);
+        std::fs::rename(voice.program_path(), dir.path().join(format!("mobius-voice-0.8.0{}", std::env::consts::EXE_SUFFIX))).unwrap();
+        assert!(voice.ready(NANO_MODEL));
+        assert_eq!(step(&voice), "nano-step.onnx");
     }
 
     /// `MOBIUS_VOICE_BEFORE`: program 0.5.1, `MOBIUS_NANO_BEFORE`: the folder of its files; and the programs and files of now.

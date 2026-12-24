@@ -3,7 +3,7 @@
 // Four lines, from one word to a paragraph, three times over; the first round warms up and the quickest of the others
 // counts. Give several thread counts to compare them (docs/design/voice-models.md has the numbers so far).
 import { execFileSync, spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -24,7 +24,8 @@ const nano = {
   embeddings: at('nano-embeddings.f16'),
   language: at('nano-language.onnx'),
   before: at('nano-before.onnx'),
-  step: at('nano-step.onnx'),
+  // The quicker one when it is there (voice 0.8.2), as Mobius does.
+  step: at(existsSync(at('nano-step-quick.onnx')) ? 'nano-step-quick.onnx' : 'nano-step.onnx'),
   after: at('nano-after.onnx'),
   tokenizer: at('nano-tokenizer.json'),
 };

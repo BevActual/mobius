@@ -82,20 +82,20 @@ jobs:
       - name: Fetch the test models
         run: |
           mkdir -p "$RUNNER_TEMP/models" && cd "$RUNNER_TEMP/models"
-          curl -sSfL -o whisper.tar.bz2 "$MODELS/sherpa-onnx-whisper-tiny.en.tar.bz2"
-          curl -sSfL -o silero_vad.onnx "$MODELS/silero_vad.onnx"
+          curl -sSfL --retry 4 --retry-all-errors -o whisper.tar.bz2 "$MODELS/sherpa-onnx-whisper-tiny.en.tar.bz2"
+          curl -sSfL --retry 4 --retry-all-errors -o silero_vad.onnx "$MODELS/silero_vad.onnx"
           tar xjf whisper.tar.bz2
           mv silero_vad.onnx sherpa-onnx-whisper-tiny.en/
           # Named in full: macOS's tar has no --wildcards.
           k=kokoro-multi-lang-v1_0
-          curl -sSfL "$KOKORO" | tar xjf - "$k/model.onnx" "$k/voices.bin" "$k/tokens.txt" "$k/lexicon-us-en.txt"
+          curl -sSfL --retry 4 --retry-all-errors "$KOKORO" | tar xjf - "$k/model.onnx" "$k/voices.bin" "$k/tokens.txt" "$k/lexicon-us-en.txt"
           mkdir -p speakers
-          curl -sSfL "$SPEAKERS/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2" | tar xjf - sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx
+          curl -sSfL --retry 4 --retry-all-errors "$SPEAKERS/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2" | tar xjf - sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx
           mv sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx speakers/pyannote-segmentation.int8.onnx
-          curl -sSfL -o speakers/campplus-en.onnx "$PRINTS/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
-          curl -sSfL -o speakers/four-speakers.wav "$SPEAKERS/0-four-speakers-zh.wav"
-          curl -sSfL "$MODELS/$MOONSHINE.tar.bz2" | tar xjf -
-          curl -sSfL "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf -
+          curl -sSfL --retry 4 --retry-all-errors -o speakers/campplus-en.onnx "$PRINTS/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+          curl -sSfL --retry 4 --retry-all-errors -o speakers/four-speakers.wav "$SPEAKERS/0-four-speakers-zh.wav"
+          curl -sSfL --retry 4 --retry-all-errors "$MODELS/$MOONSHINE.tar.bz2" | tar xjf -
+          curl -sSfL --retry 4 --retry-all-errors "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf -
       # The conversion's own files (570 MB), made into the ones Mobius downloads (scripts/voice-nano-parts.py). The test
       # that describes a recording needs the speech encoder too: on Linux only.
       - uses: actions/setup-python@v5
@@ -106,16 +106,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/models/original/onnx" && cd "$RUNNER_TEMP/models/original"
           for g in $NANO_GRAPHS; do
             case "$g" in speech_encoder*) [ "$RUNNER_OS" = Linux ] || continue ;; esac
-            curl -sSfL -o "onnx/$g.onnx" "$NANO/onnx/$g.onnx"; curl -sSfL -o "onnx/$g.onnx_data" "$NANO/onnx/$g.onnx_data"
+            curl -sSfL --retry 4 --retry-all-errors -o "onnx/$g.onnx" "$NANO/onnx/$g.onnx"; curl -sSfL --retry 4 --retry-all-errors -o "onnx/$g.onnx_data" "$NANO/onnx/$g.onnx_data"
           done
           pip install --quiet onnx==1.20.0
           cd "$GITHUB_WORKSPACE"
           python scripts/voice-nano-parts.py "$RUNNER_TEMP/models/original" "$RUNNER_TEMP/models/nano"
           cd "$RUNNER_TEMP/models/nano"
-          curl -sSfL -o nano-tokenizer.json "$NANO/tokenizer.json"
-          curl -sSfL -o nano-studio.nanovoice "$STUDIO_VOICE"
+          curl -sSfL --retry 4 --retry-all-errors -o nano-tokenizer.json "$NANO/tokenizer.json"
+          curl -sSfL --retry 4 --retry-all-errors -o nano-studio.nanovoice "$STUDIO_VOICE"
           if [ "$RUNNER_OS" = Linux ]; then
-            curl -sSfL -o studio.wav "$STUDIO_REF"
+            curl -sSfL --retry 4 --retry-all-errors -o studio.wav "$STUDIO_REF"
             python -c 'import onnx, sys; onnx.save_model(onnx.load(sys.argv[1], load_external_data=True), sys.argv[2], save_as_external_data=False)' ../original/onnx/speech_encoder_q4f16.onnx nano-speech_encoder_q4f16.onnx
             echo "MOBIUS_NANO=$RUNNER_TEMP/models/nano" >> "$GITHUB_ENV"
             echo "MOBIUS_NANO_VOICE=$RUNNER_TEMP/models/nano/studio.wav" >> "$GITHUB_ENV"
@@ -141,6 +141,15 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE"
           node scripts/voice-nano-check.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/nano" "$RUNNER_TEMP/models/$MOONSHINE"
+      # Its times and memory, with the voice's own five seconds done for every line and then once: what costs nothing on
+      # Linux can cost a third of the speed on Windows.
+      - name: Time it
+        run: |
+          quick="$RUNNER_TEMP/models/nano/nano-step-quick.onnx"
+          pace() { node scripts/voice-pace.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/nano"; }
+          cd "$GITHUB_WORKSPACE"
+          mv "$quick" "$quick.aside" && pace
+          mv "$quick.aside" "$quick" && pace
 
   # What people already have: the published program and files that crates/mobius-host/src/voice_local.rs pins, each
   # checked against its pin, speaking on Windows and macOS. No build, so it answers in a few minutes.
@@ -165,7 +174,7 @@ jobs:
           releases=https://github.com/BevActual/mobius/releases/download
           mkdir -p "$RUNNER_TEMP/published/ears" && cd "$RUNNER_TEMP/published"
           fetch() { # <release> <name>: the file, checked against the SHA-256 pinned for that name
-            curl -sSfL -o "$2" "$releases/$1/$2"
+            curl -sSfL --retry 4 --retry-all-errors -o "$2" "$releases/$1/$2"
             sha=$( (sha256sum "$2" 2>/dev/null || shasum -a 256 "$2") | cut -d' ' -f1)
             grep -F "\"$2\"" "$GITHUB_WORKSPACE/$pins" | grep -q "$sha" || { echo "$2 is not the file Mobius pins"; exit 1; }
             echo "$2 is the pinned file"
@@ -175,6 +184,7 @@ jobs:
           fetch "voice-$version" "$packed"
           gunzip -c "$packed" > "${{ matrix.exe }}" && chmod +x "${{ matrix.exe }}"
           for f in nano-embeddings.f16 nano-language.onnx nano-before.onnx nano-step.onnx nano-after.onnx nano-weights.bin; do fetch voice-0.8.0 "$f"; done
+          fetch voice-0.8.2 nano-step-quick.onnx
           for f in nano-tokenizer.json nano-studio.nanovoice; do fetch voice-0.5.0 "$f"; done
           for f in encoder_model.ort decoder_model_merged.ort tokens.txt; do fetch voice-0.4.0 "moonshine-$f"; cp "moonshine-$f" "ears/$f"; done
           # What people had before Mobius's own voice: Kokoro and Whisper, which the program must go on working with.
@@ -267,38 +277,38 @@ jobs:
       - name: Fetch and unpack them
         run: |
           mkdir -p out && cd out
-          curl -sSfL -o silero_vad.onnx "$MODELS/silero_vad.onnx"
+          curl -sSfL --retry 4 --retry-all-errors -o silero_vad.onnx "$MODELS/silero_vad.onnx"
           for m in base.en small.en; do
-            curl -sSfL "$MODELS/sherpa-onnx-whisper-$m.tar.bz2" | tar xjf - --wildcards "*/$m-encoder.int8.onnx" "*/$m-decoder.int8.onnx" "*/$m-tokens.txt"
+            curl -sSfL --retry 4 --retry-all-errors "$MODELS/sherpa-onnx-whisper-$m.tar.bz2" | tar xjf - --wildcards "*/$m-encoder.int8.onnx" "*/$m-decoder.int8.onnx" "*/$m-tokens.txt"
             for f in sherpa-onnx-whisper-$m/*; do mv "$f" "whisper-$(basename "$f")"; done
             rmdir "sherpa-onnx-whisper-$m"
           done
           k=kokoro-multi-lang-v1_0
-          curl -sSfL "$KOKORO" | tar xjf - "$k/model.onnx" "$k/voices.bin" "$k/tokens.txt" "$k/lexicon-us-en.txt" "$k/lexicon-gb-en.txt"
+          curl -sSfL --retry 4 --retry-all-errors "$KOKORO" | tar xjf - "$k/model.onnx" "$k/voices.bin" "$k/tokens.txt" "$k/lexicon-us-en.txt" "$k/lexicon-gb-en.txt"
           for f in kokoro-multi-lang-v1_0/*; do mv "$f" "kokoro-$(basename "$f")"; done
           rmdir kokoro-multi-lang-v1_0
           # Parakeet v3, int8 only (the archive's test recordings stay behind).
           p=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
-          curl -sSfL "$MODELS/$p.tar.bz2" | tar xjf - "$p/encoder.int8.onnx" "$p/decoder.int8.onnx" "$p/joiner.int8.onnx" "$p/tokens.txt"
+          curl -sSfL --retry 4 --retry-all-errors "$MODELS/$p.tar.bz2" | tar xjf - "$p/encoder.int8.onnx" "$p/decoder.int8.onnx" "$p/joiner.int8.onnx" "$p/tokens.txt"
           for f in $p/*; do mv "$f" "parakeet-v3-$(basename "$f")"; done
           rmdir $p
-          curl -sSfL "$SPEAKERS/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2" | tar xjf - sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx
+          curl -sSfL --retry 4 --retry-all-errors "$SPEAKERS/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2" | tar xjf - sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx
           mv sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx speakers-pyannote-segmentation.int8.onnx
           rmdir sherpa-onnx-pyannote-segmentation-3-0
-          curl -sSfL -o speakers-campplus-en.onnx "$PRINTS/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+          curl -sSfL --retry 4 --retry-all-errors -o speakers-campplus-en.onnx "$PRINTS/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
           # Moonshine v2: the encoder, the merged decoder and the tokens (its test recording stays behind).
-          curl -sSfL "$MODELS/$MOONSHINE.tar.bz2" | tar xjf - "$MOONSHINE/encoder_model.ort" "$MOONSHINE/decoder_model_merged.ort" "$MOONSHINE/tokens.txt"
+          curl -sSfL --retry 4 --retry-all-errors "$MODELS/$MOONSHINE.tar.bz2" | tar xjf - "$MOONSHINE/encoder_model.ort" "$MOONSHINE/decoder_model_merged.ort" "$MOONSHINE/tokens.txt"
           for f in $MOONSHINE/*; do mv "$f" "moonshine-$(basename "$f")"; done
           rmdir $MOONSHINE
           # Supertonic 3: its four parts, its settings, its letter table and its ten voices.
-          curl -sSfL "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf - $(for f in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin; do echo "$SUPERTONIC/$f"; done)
+          curl -sSfL --retry 4 --retry-all-errors "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf - $(for f in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin; do echo "$SUPERTONIC/$f"; done)
           for f in $SUPERTONIC/*; do mv "$f" "supertonic-$(basename "$f")"; done
           rmdir $SUPERTONIC
           # Chatterbox Nano, made smaller and quicker by our own script; the speech encoder only has its weights put
           # inside it, so it is one file (the conversion keeps them in a side file).
           mkdir -p ../nano/onnx
-          curl -sSfL -o ../nano/tokenizer.json "$NANO/tokenizer.json"
-          for g in $NANO_GRAPHS; do curl -sSfL -o "../nano/onnx/$g.onnx" "$NANO/onnx/$g.onnx"; curl -sSfL -o "../nano/onnx/$g.onnx_data" "$NANO/onnx/$g.onnx_data"; done
+          curl -sSfL --retry 4 --retry-all-errors -o ../nano/tokenizer.json "$NANO/tokenizer.json"
+          for g in $NANO_GRAPHS; do curl -sSfL --retry 4 --retry-all-errors -o "../nano/onnx/$g.onnx" "$NANO/onnx/$g.onnx"; curl -sSfL --retry 4 --retry-all-errors -o "../nano/onnx/$g.onnx_data" "$NANO/onnx/$g.onnx_data"; done
           pip install --quiet onnx==1.20.0
           python3 ../scripts/voice-nano-parts.py ../nano .
           python3 -c 'import onnx, sys; onnx.save_model(onnx.load(sys.argv[1], load_external_data=True), sys.argv[2], save_as_external_data=False)' ../nano/onnx/speech_encoder_q4f16.onnx nano-speech_encoder_q4f16.onnx
@@ -312,7 +322,7 @@ jobs:
           mkdir -p designer/speech_tokenizer
           for f in config.json generation_config.json merges.txt model.safetensors preprocessor_config.json tokenizer_config.json vocab.json \
             speech_tokenizer/config.json speech_tokenizer/configuration.json speech_tokenizer/model.safetensors speech_tokenizer/preprocessor_config.json; do
-            curl -sSfL -o "designer/$f" "$DESIGNER/$f"
+            curl -sSfL --retry 4 --retry-all-errors -o "designer/$f" "$DESIGNER/$f"
           done
           python3 -m venv designer-tools
           designer-tools/bin/pip install --quiet torch==2.16.0 torchaudio==2.11.1 --index-url https://download.pytorch.org/whl/cpu
@@ -326,7 +336,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Describe the Studio voice for Nano
         run: |
-          curl -sSfL -o studio.wav "$STUDIO_REF"
+          curl -sSfL --retry 4 --retry-all-errors -o studio.wav "$STUDIO_REF"
           # The Studio voice's moods (crates/mobius-voice/moods: the Studio voice itself, made calm, excited, friendly
           # and serious), whose delivery Nano follows while the voice stays its own.
           moods="calm excited friendly serious"
@@ -372,7 +382,7 @@ jobs:
           cp crates/mobius-voice/licences/LICENSE-*.txt out/
           head -1 out/LICENSE-onnxruntime.txt | grep -qx 'MIT License'
           # Supertonic's weights are OpenRAIL-M, whose text (with its use restrictions) must travel with them.
-          curl -sSfL -o out/LICENSE-supertonic-model.txt https://huggingface.co/Supertone/supertonic-3/raw/main/LICENSE
+          curl -sSfL --retry 4 --retry-all-errors -o out/LICENSE-supertonic-model.txt https://huggingface.co/Supertone/supertonic-3/raw/main/LICENSE
           grep -q 'RAIL' out/LICENSE-supertonic-model.txt
           ls -la out/LICENSE-*
       - uses: actions/upload-artifact@v4

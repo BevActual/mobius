@@ -3,7 +3,7 @@
 // program's memory; fails when a line cannot be read or comes out wrong.
 //   node scripts/voice-nano-check.mjs <mobius-voice> <folder with nano-* files> <moonshine folder>
 import { spawn, execFileSync } from 'node:child_process';
-import { statSync, mkdtempSync } from 'node:fs';
+import { existsSync, statSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
@@ -37,7 +37,7 @@ const memory = () => {
 };
 
 const at = (name) => join(nano, name);
-const files = { embeddings: at('nano-embeddings.f16'), language: at('nano-language.onnx'), before: at('nano-before.onnx'), step: at('nano-step.onnx'), after: at('nano-after.onnx'), tokenizer: at('nano-tokenizer.json') };
+const files = { embeddings: at('nano-embeddings.f16'), language: at('nano-language.onnx'), before: at('nano-before.onnx'), step: at(existsSync(at('nano-step-quick.onnx')) ? 'nano-step-quick.onnx' : 'nano-step.onnx'), after: at('nano-after.onnx'), tokenizer: at('nano-tokenizer.json') };
 const check = { encoder: join(ears, 'encoder_model.ort'), decoder: join(ears, 'decoder_model_merged.ort'), tokens: join(ears, 'tokens.txt') };
 const out = mkdtempSync(join(tmpdir(), 'mobius-nano-'));
 let failures = 0;
