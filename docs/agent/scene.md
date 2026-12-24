@@ -55,6 +55,8 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.
   `fstop` (e.g. 2.8) blurs what is out of focus, more the smaller it is; `focus` is how far away is sharp, in metres
   (left out: what is in the middle). `exposure` brightens (1 is twice as bright) or darkens the picture.
+  `shutter` 0 to 1 blurs what moves in rendered pictures and films: how much of the time between two frames it is open
+  (0.5 as a film camera).
 - **world** is the light all round: its colour and `strength` 0 to 2. `"sky": "studio"` puts a photographer's soft
   boxes all round for shiny things to show, before the plain colour (best for metal, glass and products); `"sky":
   "day"` a real sky with the scene's sun in it, blue when it is high and red when it is low.

@@ -1435,6 +1435,9 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   **world**, the light all round.
 - **Mobius sees the scene.** After building or changing one it looks at it as a picture, through the camera or from four
   sides, and puts right what does not look as you asked. Mobius's window has to be open for it, since the window draws it.
+- **Rendered layers** (under Export) saves two pictures that lie over each other exactly: what is chosen
+  (or everything), cut out on a see-through ground but lit and shaded by the rest, for Photo, Video or a slide; and how far off it is, white the nearest, for blur or mist
+  added later. **Movement blur**, on a camera, blurs what moves in rendered pictures and films (180° as a film camera has it).
 - **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
   scene's files (a new picture replaces the last). In the Rendered look it takes a rendered one, and says how far it is;
   **Export** has it at 3840 × 2160 too. A film is rendered as well when the view is, frame by frame, however long each takes.

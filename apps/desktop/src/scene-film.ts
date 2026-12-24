@@ -6,7 +6,7 @@
 import { newRecorder, recordFilm, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, framesHere, systemMp4 } from './system-mp4';
 import { posedScene, type Animation } from './scene-anim';
-import { PictureMaker, renderShape } from './scene-render';
+import { PictureMaker, renderShape, type Moment } from './scene-render';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
 import type { Geometry, SceneDoc, SceneObject } from './scene-format';
 
@@ -15,6 +15,9 @@ export const filmSeconds = (anim: Animation): number => (anim.end - anim.start +
 
 /** The frame shown `seconds` into the film (part frames too, so the motion stays smooth while recording). */
 export const frameAt = (anim: Animation, seconds: number): number => Math.min(anim.end, anim.start + seconds * anim.fps);
+
+/** The scene a part of a frame before and after `frame`, for a camera that blurs what moves. */
+export const momentOf = (doc: SceneDoc, frame: number, camera: string | undefined): Moment => (u) => { const at = posedScene(doc, frame + u); return { doc: at, camera: at.objects.find((o) => o.id === camera) ?? null }; };
 
 /** How deep each frame of a rendered film goes: fewer than a still picture, which is looked at for longer. */
 const FILM_SAMPLES = 64;
@@ -43,7 +46,7 @@ export async function recordScene(
     const g = copy.getContext('2d', { willReadFrequently: true })!;
     const paint = async (i: number) => {
       const posed = posedScene(doc, anim.start + i), cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
-      g.drawImage(await maker.take(posed, cam, { cam: throughCamera(cam), fov: 1 }, signal, (u) => progress((i + u) / count)), 0, 0);
+      g.drawImage(await maker.take(posed, cam, { cam: throughCamera(cam), fov: 1 }, signal, (u) => progress((i + u) / count), null, momentOf(doc, anim.start + i, camera.id)), 0, 0);
     };
     try {
       if (systemMp4() !== null) { const blob = await encodeFrames(copy, anim.fps, count, paint, progress, signal); if (blob) return { blob, ext: 'mp4' }; }

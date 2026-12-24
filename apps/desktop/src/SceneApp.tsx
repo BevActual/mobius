@@ -22,7 +22,7 @@ import { letterProblem } from './scene-letters';
 import { lineUp, type Lined, type Near } from './scene-lineup';
 import { onSolids, partOf, partOut, solidProblem, solidsReady, solidsVersion } from './scene-solids';
 import { MAX_SEGMENTS, bevel } from './scene-bevel';
-import { base64Of, filmSeconds, recordScene } from './scene-film';
+import { base64Of, filmSeconds, momentOf, recordScene } from './scene-film';
 import { cutWithClip } from './motion-render';
 import { VideoDialog } from './MotionApp';
 import { DEFAULT_ANIMATION, FPS_CHOICES, MAX_FRAME, keyFrames, movedFrom, nextKey, playOn, posed, posedScene, setKey, withoutFall, type Animation } from './scene-anim';
@@ -1528,7 +1528,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
   };
   /** The same picture in the Rendered look, `scale` times as large each way: it takes a while, and Escape stops it. */
-  const saveRendered = async (scale: 1 | 2) => {
+  const saveRendered = async (scale: 1 | 2, layers = false) => {
     const api = window.mobius.scene;
     if (!api?.keep || !path || !doc || !scene.page || taking || filming) return;
     const c = doc.objects.find((o) => o.id === (doc.camera ?? doc.objects.find((x) => x.kind === 'camera')?.id)) ?? null;
@@ -1540,7 +1540,18 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       // The pictures on its materials first: one still on its way would be left out.
       for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) for (let i = 0; i < 100 && !pictureOf(ref) && pictures.current.get(ref) === 'loading'; i++) await new Promise((r) => window.setTimeout(r, 50));
       maker = new PictureMaker([PICTURE[0] * scale, PICTURE[1] * scale], samples(), geometryCache(renderShape), pictureOf);
-      const made = await maker.take(doc, c, { cam: viewCam, fov: FOV }, stop.signal, (u) => setTaking((t) => (t && Math.floor(u * 100) !== Math.floor(t.done * 100) ? { ...t, done: u } : t)));
+      const said = (u: number) => setTaking((t) => (t && Math.floor(u * 100) !== Math.floor(t.done * 100) ? { ...t, done: u } : t));
+      const moment = c?.camera?.shutter && saved ? momentOf(await fallen(saved), frameNo, c.id) : null;
+      if (layers) {
+        const got = await maker.layers(chosen.some((id) => doc.objects.some((o) => o.id === id && shaped(o) && !o.hidden)) ? new Set(chosen) : null, doc, c, { cam: viewCam, fov: FOV }, stop.signal, said, null, moment);
+        for (const [name, sheet] of [['cut out', got.alone], ['depth', got.depth]] as const) {
+          const url = sheet.toDataURL('image/png'), kept = await api.keep(path, `${title} ${name}.png`, url.slice(url.indexOf(',') + 1));
+          if (isNotesFailure(kept)) throw new Error(kept.message);
+        }
+        setNote(`Saved ${title} cut out.png and ${title} depth.png with this scene’s files.`);
+        return;
+      }
+      const made = await maker.take(doc, c, { cam: viewCam, fov: FOV }, stop.signal, said, null, moment);
       const url = made.toDataURL('image/png');
       const got = await api.keep(path, `${title}.png`, url.slice(url.indexOf(',') + 1));
       setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
@@ -1787,6 +1798,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     { label: 'Picture', detail: `Through the camera, ${look === 'rendered' ? 'rendered' : 'lit'}`, keys: 'F12', run: () => void savePicture() },
     { label: 'Rendered picture', detail: 'Soft shadows, reflections and glass, 1920 × 1080', disabled: !!taking, run: () => void saveRendered(1) },
     { label: 'Rendered picture, large', detail: '3840 × 2160', disabled: !!taking, run: () => void saveRendered(2) },
+    { label: 'Rendered layers', detail: 'What is chosen (or everything) cut out on a see-through ground, and how far off it is', disabled: !!taking, run: () => void saveRendered(1, true) },
     { label: 'Save a film', detail: `Kept with the scene’s files${look === 'rendered' ? ', in the Rendered look' : ''}`, keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
     { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo('film') },
     { label: 'Finish this shot…', detail: 'Made real by a video model that follows your camera', run: openFinish },
@@ -2093,6 +2105,8 @@ function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate
           <NumberField label="Lens (mm)" value={o.camera.lens} min={1} max={500} step={5} onChange={(v) => editOne((x) => { if (x.camera) x.camera.lens = v; })} />
           <Slider label="Blur" value={o.camera.fstop ? round(16 / o.camera.fstop, 0.01) : 0} min={0} max={16} step={0.1} reset={0} format={(v) => (v ? `f/${Math.round((16 / v) * 10) / 10}` : 'Off')}
             onChange={(v) => editOne((x) => { if (x.camera) { if (v > 0) x.camera.fstop = Math.round((16 / v) * 100) / 100; else delete x.camera.fstop; } }, 'blur')} />
+          <Slider label="Movement blur" value={o.camera.shutter ?? 0} min={0} max={1} step={0.05} reset={0} format={(v) => (v ? `${Math.round(v * 360)}°` : 'Off')}
+            onChange={(v) => editOne((x) => { if (x.camera) { if (v > 0) x.camera.shutter = v; else delete x.camera.shutter; } }, 'shutter')} />
           {!!o.camera.fstop && <div className="scene-line"><span>Focus</span><span className="scene-picture">{o.camera.focus ? `${Math.round(o.camera.focus * 100) / 100} m` : 'What is in the middle'}
             {focusOn !== null && <Button kind="quiet" title="Keep it sharp as far away as the object chosen before the camera" onClick={() => editOne((x) => { if (x.camera) x.camera.focus = focusOn; })}>Use {focusName}</Button>}
             {!!o.camera.focus && <Button kind="quiet" onClick={() => editOne((x) => { if (x.camera) delete x.camera.focus; })}>Middle</Button>}</span></div>}

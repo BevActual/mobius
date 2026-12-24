@@ -122,8 +122,8 @@ export interface SceneObject {
   group?: string;
   /** `size` is how large the light is in metres (across, for an area light; for a sun, in degrees): the larger, the softer its shadows. */
   light?: { type: LightKind; power: number; colour: string; size?: number };
-  /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops. */
-  camera?: { lens: number; fstop?: number; focus?: number; exposure?: number };
+  /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops; `shutter` how much of the time between two frames it is open (0 to 1), which blurs what moves in rendered pictures and films. */
+  camera?: { lens: number; fstop?: number; focus?: number; exposure?: number; shutter?: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
   mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[] };
   /** One part of a person (scene-people.ts): the skin, the hair, a shirt. The file has the person on its character instead. */
@@ -272,7 +272,7 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
   } else if (kind === 'camera') {
     const c = (r.camera ?? {}) as Record<string, unknown>;
     out.camera = {
-      lens: num(c.lens, 50, 1, 500), ...(num(c.fstop, 0) > 0 ? { fstop: num(c.fstop, 0, 0.1, 64) } : {}), ...(num(c.focus, 0) > 0 ? { focus: num(c.focus, 0, 0.001, 1e5) } : {}),
+      lens: num(c.lens, 50, 1, 500), ...(num(c.shutter, 0) > 0 ? { shutter: num(c.shutter, 0, 0, 1) } : {}), ...(num(c.fstop, 0) > 0 ? { fstop: num(c.fstop, 0, 0.1, 64) } : {}), ...(num(c.focus, 0) > 0 ? { focus: num(c.focus, 0, 0.001, 1e5) } : {}),
       ...(num(c.exposure, 0) !== 0 ? { exposure: num(c.exposure, 0, -10, 10) } : {}),
     };
   } else {

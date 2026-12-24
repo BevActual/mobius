@@ -166,8 +166,8 @@ export function traceScene(doc: SceneDoc, geometry: (o: SceneObject) => Geometry
   };
 }
 
-/** The materials in the order of the shown objects, and how bright each glows. */
-export function traceMaterials(doc: SceneDoc): { materials: Float32Array; pictures: string[]; shine: number[] } {
+/** The materials in the order of the shown objects, and how bright each glows. With `only`, the others are marked as set aside: for a picture of some of them alone. */
+export function traceMaterials(doc: SceneDoc, only: ReadonlySet<string> | null = null): { materials: Float32Array; pictures: string[]; shine: number[] } {
   const objects = doc.objects.filter(solid);
   const materials = new Float32Array(Math.max(1, objects.length) * MAT * 4), pictures: string[] = [], shine: number[] = [];
   objects.forEach((o, i) => {
@@ -176,6 +176,7 @@ export function traceMaterials(doc: SceneDoc): { materials: Float32Array; pictur
     if (m.texture) { if (!pictures.includes(m.texture)) pictures.push(m.texture); picture = pictures.indexOf(m.texture) + 1; }
     materials.set([...c, m.metal, m.rough, emit, m.glass ?? 0, m.coat ?? 0, picture, m.cut ? 1 : 0, m.soft ?? 0, m.relief ?? 0], i * MAT * 4);
     if (m.surface) materials.set([...linear(hex(m.surface.colour)), surfaceNumber(m), ...surfacePlace(o)], (i * MAT + 3) * 4);
+    if (only && !only.has(o.id)) materials[(i * MAT + 4) * 4 + 3] = 1;
     shine.push(lum(c) * emit);
   });
   return { materials, pictures, shine };

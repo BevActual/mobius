@@ -21,7 +21,7 @@ precision highp float; precision highp int; precision highp sampler2D; precision
 uniform sampler2D boxes, places, shading, mats, lights, glows, sky, skyPick, was0, was1, was2;
 uniform sampler2DArray pictures;
 uniform vec3 eye, right, up, look, backdrop; uniform vec2 size; uniform float slope, open, focus, eps, glow, mist;
-uniform int turn, lightCount, glowCount, skyKind, bounces, triangles; uniform bool anyGlass;
+uniform int turn, lightCount, glowCount, skyKind, bounces, triangles; uniform bool anyGlass, alone;
 layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2;
 const float PI = 3.14159265359; const float FAR = 1e20;
 
@@ -221,6 +221,8 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
     Stuff m; m.base = m0.rgb * pictureOf(m2, tuv); m.metal = m0.w; m.a = max(m1.x * m1.x, 0.0016); m.glass = m1.z; m.coat = m1.w; m.body = 1.0; m.shine = 1.0;
     vec3 v = -d, p = p0.xyz + e1 * uv.x + e2 * uv.y;
     if (inside) { ng = -ng; n = -n; }
+    // Not one of those asked for: it lights and shades them, and its own place stays empty.
+    if (alone && step_ == 0 && at(mats, mi + 4).w > 0.5) { face = vec4(0.0); break; }
     vec4 m3 = at(mats, mi + 3);
     if (m3.w > 0.5) {
       vec4 k = at(mats, mi + 4), r0 = at(mats, mi + 5), r1 = at(mats, mi + 6), r2 = at(mats, mi + 7); mat3 R = transpose(mat3(r0.xyz, r1.xyz, r2.xyz));
@@ -330,7 +332,9 @@ void main() {
   }
   if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
   float y = lum(c);
-  o0 = vec4(c, y * y); o1 = vec4(albedo, 1.0); o2 = face;
+  // How much of the pixel something stands in; asked for alone, nothing is drawn where nothing does.
+  float there = dot(face.xyz, face.xyz) > 0.0 ? 1.0 : 0.0; if (alone && there < 0.5) { c = vec3(0.0); albedo = vec3(0.0); y = 0.0; }
+  o0 = vec4(c, y * y); o1 = vec4(albedo, there); o2 = face;
   if (turn > 0) { o0 += texelFetch(was0, px, 0); o1 += texelFetch(was1, px, 0); o2 += texelFetch(was2, px, 0); }
 }`;
 
@@ -367,7 +371,7 @@ void main() {
 }`;
 /** The light and the surfaces' colors together again, as a photograph: exposed, with bright places eased towards white. */
 const SHOW_FS = `#version 300 es
-precision highp float; precision highp sampler2D; uniform sampler2D from, was1; uniform float n, exposure; uniform vec2 size; uniform bool upright; out vec4 o;
+precision highp float; precision highp sampler2D; uniform sampler2D from, was1; uniform float n, exposure; uniform vec2 size; uniform bool upright, alone; out vec4 o;
 vec3 film(vec3 c) {
   // Dark places a touch deeper, as film has them.
   c = c * (c + 0.02) / (c + 0.032);
@@ -376,6 +380,7 @@ vec3 film(vec3 c) {
 }
 void main() {
   vec2 uv = gl_FragCoord.xy / size; vec3 c = texture(from, uv).rgb * max(texture(was1, uv).rgb / n, vec3(0.02));
+  if (alone) c /= max(texture(was1, uv).a / n, 1e-3);
   c = film(c * exposure);
   float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   o = vec4(c + g / 255.0, 1.0);
@@ -409,6 +414,10 @@ export class SceneTracer {
   /** How much of the picture is drawn at once, as pixels; it settles where the card takes about `BUDGET`. */
   private piece = 96 * 96;
   eye: Eye = { eye: [0, -5, 2], right: [1, 0, 0], up: [0, 0, 1], look: [0, 1, 0], slope: 0.4, open: 0, focus: 5, exposure: 1 };
+  /** While held, what changes adds to the picture and does not begin it again: a moving thing is drawn where it is at each moment. */
+  held = false;
+  /** Nothing behind what is there: for a picture that is see-through round it. */
+  alone = false;
   /** How many times light may be passed on. */
   bounces = 6;
 
@@ -521,7 +530,7 @@ export class SceneTracer {
   get lost(): boolean { return this.gl.isContextLost(); }
 
   /** From the beginning: what was gathered is of another view, or another scene. */
-  restart() { for (const f of this.films.values()) { f.turns = 0; f.tile = 0; } }
+  restart() { if (!this.held) for (const f of this.films.values()) { f.turns = 0; f.tile = 0; } }
 
   private buffer(w: number, h: number, n: number): Buffer {
     const gl = this.gl, fb = gl.createFramebuffer()!, tex: WebGLTexture[] = [];
@@ -589,6 +598,7 @@ export class SceneTracer {
     gl.uniform2f(p.u('size'), w, h);
     for (const [k, v] of [['slope', e.slope], ['open', e.open], ['focus', e.focus], ['eps', c.eps], ['glow', c.glow], ['mist', this.sky.mist]] as const) gl.uniform1f(p.u(k), v);
     for (const [k, v] of [['turn', f.turns], ['lightCount', c.lights], ['glowCount', c.glows], ['skyKind', this.sky.kind], ['bounces', this.bounces], ['triangles', c.triangles]] as const) gl.uniform1i(p.u(k), v);
+    gl.uniform1i(p.u('alone'), this.alone ? 1 : 0);
     gl.bindVertexArray(this.none);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.b.fb);
     gl.viewport(0, 0, w, h);
@@ -630,9 +640,26 @@ export class SceneTracer {
     const fine = gl.getExtension('OES_texture_float_linear') !== null;
     gl.activeTexture(gl.TEXTURE0); this.quality(gl.LINEAR);
     if (fine) { gl.activeTexture(gl.TEXTURE1); this.quality(gl.LINEAR); }
-    gl.uniform1f(show.u('n'), f.turns); gl.uniform1f(show.u('exposure'), this.eye.exposure); gl.uniform2f(show.u('size'), W, H);
+    gl.uniform1f(show.u('n'), f.turns); gl.uniform1f(show.u('exposure'), this.eye.exposure); gl.uniform1i(show.u('alone'), this.alone ? 1 : 0); gl.uniform2f(show.u('size'), W, H);
     draw(null, W, H);
     this.shown = this.fence !== null;
+  }
+
+  /**
+   * What stands in each pixel of a film, from the top row down: how much of it is covered (0 to 1) and how far off what
+   * covers it is, in metres (0 where nothing does).
+   */
+  standing(name: string): { cover: Float32Array; far: Float32Array } | null {
+    const f = this.films.get(name), gl = this.gl;
+    if (!f?.turns) return null;
+    const row = new Float32Array(f.w * 4), cover = new Float32Array(f.w * f.h), far = new Float32Array(f.w * f.h);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.a.fb);
+    for (const [n, to] of [[1, cover], [2, far]] as const) {
+      gl.readBuffer(gl.COLOR_ATTACHMENT0 + n);
+      for (let y = 0; y < f.h; y++) { gl.readPixels(0, f.h - 1 - y, f.w, 1, gl.RGBA, gl.FLOAT, row); for (let x = 0; x < f.w; x++) { const i = y * f.w + x; to[i] = n === 1 ? row[x * 4 + 3]! / f.turns : cover[i]! > 0 ? row[x * 4 + 3]! / f.turns / cover[i]! : 0; } }
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    return { cover, far };
   }
 
   dispose() {
