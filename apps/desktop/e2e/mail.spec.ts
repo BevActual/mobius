@@ -826,6 +826,26 @@ test('snippets: written once, put in a reply at the caret with the first name fi
   await expect.poll(async () => shell().evaluate(async () => { const all = await window.mobius.mail!.drafts(); return Array.isArray(all) ? all.map((x) => x.body.split('\n')[0]) : []; })).toContain('Hi Rui, we are 8. Thanks for holding it!');
 });
 
+test('Email from Whiteboard puts the board on a new message as a picture, and sends nothing', async () => {
+  const workspace = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(workspace, 'boards', 'Offsite'), { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'boards', 'Offsite', 'Ideas.json'), JSON.stringify({ version: 1, items: [{ id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text: 'Walkable' }] }));
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await expect(shell().getByLabel('Sticky: Walkable')).toBeVisible();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Email as picture' }).click();
+  const letter = page().getByRole('form', { name: 'New message' });
+  await expect(letter.getByRole('list', { name: 'Attached' })).toContainText('Ideas.png');
+  await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('Ideas');
+  // The copy went with the message: none is left in Exports.
+  expect(fs.readdirSync(path.join(workspace, 'Exports')).filter((f) => !f.startsWith('.'))).toEqual([]);
+  expect(servers.sent).toHaveLength(0);
+});
+
 test('Ctrl+P prints the open message on its own, with who it is from and no way to run a script', async () => {
   await start();
   await label(/^Transactions/);

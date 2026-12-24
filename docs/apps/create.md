@@ -1076,7 +1076,8 @@ A board for thinking out loud. (It was called Board before.)
 - **Timer** for a workshop round: pick 1 to 15 minutes, pause or stop it, and it chimes at zero.
 - **Present** steps through the board's sections in order, top to bottom and left to right, each filling the view. Use the
   arrow keys to move and Esc to stop.
-- **Export**, at the right, saves the board as a picture (PNG) or a drawing (SVG).
+- **Export**, at the right, saves the board as a picture (PNG) or a drawing (SVG). **Email as picture** puts it on a
+  new message in Mail instead, for you to write and send.
 - Mobius's additions are dashed until kept, and the change bar says what it added and took away.
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
