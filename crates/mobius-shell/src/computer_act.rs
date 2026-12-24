@@ -145,7 +145,7 @@ pub fn find(window: u64, target: &Target) -> Result<Control, String> {
 }
 
 /// Bring the window forward and make sure it is: keys and clicks must not land in another program.
-fn to_front(window: u64) -> Result<(), String> {
+pub(crate) fn to_front(window: u64) -> Result<(), String> {
     focus(window)?;
     std::thread::sleep(Duration::from_millis(60));
     // SAFETY: a plain query.
@@ -472,6 +472,25 @@ fn taken_in(window: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// The keys to come are for Insert (float_here.rs): the person asked for them, so their own hands don't stop them, and
+/// they go to this window or nowhere.
+fn for_insert(window: u64) {
+    LET_GO.store(false, std::sync::atomic::Ordering::SeqCst);
+    *lock(&KEYS_FOR) = Some((window, 0));
+}
+
+/// Types these words where the keyboard is in `window`, which is in front.
+pub(crate) fn write(window: u64, text: &str) -> Result<(), String> {
+    for_insert(window);
+    type_text(text)
+}
+
+/// Ctrl+V where the keyboard is in `window`, which is in front.
+pub(crate) fn paste(window: u64) -> Result<(), String> {
+    for_insert(window);
+    press_keys(&["ctrl".into(), "v".into()])
+}
+
 fn virtual_key(name: &str) -> Option<VIRTUAL_KEY> {
     Some(match name {
         "ctrl" => VK_CONTROL,
@@ -698,7 +717,7 @@ static GIVE_BACK: Mutex<Option<(isize, u64, u64)>> = Mutex::new(None);
 const MENU_HELD: Duration = Duration::from_secs(60);
 
 /// The program that owns a window.
-fn window_pid(window: u64) -> u32 {
+pub(crate) fn window_pid(window: u64) -> u32 {
     use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
     let mut pid = 0u32;
     // SAFETY: a plain query on a window handle.

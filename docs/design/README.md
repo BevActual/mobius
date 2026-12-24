@@ -56,6 +56,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Computer control](computer-control.md) | Mobius using other programs | In, on Windows |
 | [Talk while it works](talk-while-working.md) | Steering a running turn by voice or text | In |
 | [Mobius Live](mobius-live.md) | Talking with Mobius while it works, as one thing | In |
+| [Floating Mobius](floating-mobius.md) | The one Mobius over other programs: the field that grows into the answer | In |
 | [Instant](instant.md) | Where the time goes, and making it shorter | Partly |
 | [Live game bench](live-game-bench.md) | Measuring Live by playing games | In use |
 | [Task speed suite](task-speed-suite.md) | Measuring everyday tasks | In use |

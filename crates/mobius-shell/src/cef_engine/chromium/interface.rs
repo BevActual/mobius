@@ -77,7 +77,7 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
     // As the window is now: Chromium makes the page a moment later.
-    let stays_behind = never_in_front(window) || (label == crate::CARD && crate::card_opens_beside());
+    let stays_behind = never_in_front(window) || (label == crate::float::LABEL && crate::float::opens_beside());
     let make = move || {
         let Some(mut context) = lock(&shared.interface.context).clone() else { return };
         let (width, height) = client_size(window);
@@ -340,7 +340,7 @@ wrap_load_handler! {
 }
 
 // The Live bar and Recorder's bar never take the keyboard from the program the person is in, not even as their page loads.
-// Little Mobius opened beside that program doesn't as its page loads, and does once clicked.
+// The floating Mobius opened beside that program doesn't as its page loads, and does once clicked.
 wrap_focus_handler! {
     struct InterfaceFocus {
         label: String,

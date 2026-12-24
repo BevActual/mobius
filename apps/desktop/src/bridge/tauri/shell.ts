@@ -1,6 +1,6 @@
 import { workWindow } from '../../work-window';
 import { NOTHING, NO_WINDOW, askMainWindow, call, fire, noLive, on, refused } from './calls';
-import { type AboutInfo, type ClipboardEntry, type CoreStatus, type LiveBarView, type ShellBridge, type Shortcut, type SystemApp, type SystemCommand, type SystemFile, type UpdateInfo, type WindowState, parseBorrowNotice, parseLiveBarPress } from '@mobius/shared';
+import { type AboutInfo, type ClipboardEntry, type CoreStatus, type FloatShown, type LiveBarView, type ShellBridge, type Shortcut, type SystemApp, type SystemCommand, type SystemFile, type UpdateInfo, type WindowState, parseBorrowNotice, parseLiveBarPress } from '@mobius/shared';
 
 export function shellCalls(): ShellBridge {
   const inWorkWindow = workWindow() !== null;
@@ -48,14 +48,27 @@ export function shellCalls(): ShellBridge {
       get: () => call('startup', 'get', [], () => ({ available: false, enabled: false })),
       set: (on) => call('startup', 'set', [on], () => ({ ok: false as const, error: 'That could not be changed.' })),
     },
-    mini: {
-      open: () => call('mini', 'open', [], () => null).then(() => undefined),
-      close: () => call('mini', 'close', [], () => null).then(() => undefined),
-      isOpen: () => call('mini', 'isOpen', [], () => false),
-      showMain: () => call('mini', 'showMain', [], () => null).then(() => undefined),
-      setOnTop: (onTop) => call('mini', 'setOnTop', [onTop], () => null).then(() => undefined),
-      onChange: (listener) => on<boolean>('mobius:mini', listener, () => call('mini', 'isOpen', [], () => false)),
-      onKeys: (listener) => on<unknown>('mobius:card-keys', () => listener()),
+    float: {
+      open: () => call('float', 'open', [], () => null).then(() => undefined),
+      close: () => call('float', 'hide', [], () => null).then(() => undefined),
+      isOpen: () => call('float', 'isOpen', [], () => false),
+      onChange: (listener) => on<boolean>('mobius:float-open', listener, () => call('float', 'isOpen', [], () => false)),
+      showMain: () => call('float', 'showMain', [], () => null).then(() => undefined),
+      setOnTop: (onTop) => call('float', 'setOnTop', [onTop], () => null).then(() => undefined),
+      shows: () => call<FloatShown>('float', 'shows', [], () => ({ shows: 'field', keys: true })),
+      onShown: (listener) => on<FloatShown>('mobius:float-shown', listener),
+      chat: () => call('float', 'chat', [], () => null).then(() => undefined),
+      fit: (width, height) => call('float', 'fit', [width, height], () => null).then(() => undefined),
+      insert: (text) => call<{ ok: true } | { ok: false; error: string }>('float', 'insert', [text], () => ({ ok: false, error: 'Mobius can’t put words into other programs here.' })),
+      moved: () => call('float', 'moved', [], () => null).then(() => undefined),
+      run: (chosen) => call('float', 'run', [chosen], () => null).then(() => undefined),
+      onLaunch: (listener) => on<unknown>('mobius:launch', listener),
+      find: askMainWindow,
+      onFind: (answer) => on<{ query?: unknown; seq?: unknown }>('mobius:launcher-find', (asked) => {
+        const seq = typeof asked?.seq === 'number' ? asked.seq : -1;
+        void Promise.resolve().then(() => answer(typeof asked?.query === 'string' ? asked.query : '')).catch(() => NOTHING)
+          .then((found) => fire('float', 'answer', [{ ...found, seq }]));
+      }),
     },
     clipboard: {
       watch: (on) => call('clipboard', 'watch', [on], () => ({ on: false })),
@@ -85,18 +98,6 @@ export function shellCalls(): ShellBridge {
       card: () => call('liveBar', 'card', [], () => null).then(() => undefined),
       onBorrow: (listener) => on<unknown>('mobius:borrow', (notice) => listener(parseBorrowNotice(notice))),
       answerBorrow: (answer) => call('borrow', 'answer', [answer], () => null).then(() => undefined),
-    },
-    launcherWindow: {
-      hide: () => call('launcher', 'hide', [], () => null).then(() => undefined),
-      run: (chosen) => call('launcher', 'run', [chosen], () => null).then(() => undefined),
-      onShown: (listener) => on<null>('mobius:launcher-shown', () => listener()),
-      onLaunch: (listener) => on<unknown>('mobius:launch', listener),
-      find: askMainWindow,
-      onFind: (answer) => on<{ query?: unknown; seq?: unknown }>('mobius:launcher-find', (asked) => {
-        const seq = typeof asked?.seq === 'number' ? asked.seq : -1;
-        void Promise.resolve().then(() => answer(typeof asked?.query === 'string' ? asked.query : '')).catch(() => NOTHING)
-          .then((found) => fire('launcher', 'answer', [{ ...found, seq }]));
-      }),
     },
     profiles: {
       list: () => call('profiles', 'list', [], () => ({ current: 'default', list: [{ id: 'default', name: 'Personal' }] })),

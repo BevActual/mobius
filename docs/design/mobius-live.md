@@ -50,7 +50,7 @@ The bar is shown without ever coming to the front (Chromium brings a window forw
 window may not be: `never_in_front` in cef_engine/chromium/interface.rs), and closing Live's card (Escape with nothing typed, its X, or its mark)
 brings the program you were in back to the front, so what you type next goes there (`back_from` in front.rs,
 e2e/front.spec.ts). The card opened from the mark leaves the keyboard where it is until you click in it; opened by its keys, its message box
-has the keyboard as soon as Mobius is ready. Escape closes Little Mobius with Live off too, except while Mobius works, when it is for Stop.
+has the keyboard as soon as Mobius is ready. Escape closes the floating Mobius with Live off too, except while Mobius works, when it is for Stop.
 
 ## How it moves
 
@@ -138,10 +138,10 @@ claiming success, arXiv 2604.21375). Every step's result already says what chang
    a program is full screen (a film, a game, a slideshow, as Windows tells apps that would show a notification), the
    bar or mark is put out of the way. It still shows when something waits on you: an OK, Auto's countdown, or your
    mouse or keyboard.
-4. Built: the card. Pressing the mark (or the bar's mark) opens Little Mobius beside the program you are in, as the
+4. Built: the card. Pressing the mark (or the bar's mark) opens the [floating Mobius](floating-mobius.md) beside the program you are in, as the
    bar's card: the conversation with its asks, a message box, and Open in Mobius. It doesn't take the keyboard until you
    click in it. While it shows, the bar steps aside, and Live's state (with Take over, Stop and End) sits at its top.
-   Pressing the mark there puts the card away and brings the bar back. Little Mobius opened any other way does the same
+   Pressing the mark there puts the card away and brings the bar back. The floating Mobius opened any other way does the same
    while Live is on, so there is one floating Mobius, not two. It follows the conversation the main window is in. It
    also works with the main window closed to the tray, which only hides it.
 5. Built: the bar, mark and card go on the screen you are working on. That is the one holding the program in front,
@@ -150,7 +150,7 @@ claiming success, arXiv 2604.21375). Every step's result already says what chang
    100% one gets them at the right size. That includes Live started with the talk-from-anywhere keys while Mobius is
    on another screen.
 6. Built: the keyboard's way in. The bar and mark never take the keyboard, so Ctrl+Alt+O, from any program (Settings ›
-   Keyboard, "Open Little Mobius over any app"), brings the card forward on your screen with the message box ready.
+   Keyboard, "Open your chat over any app"), brings the card forward on your screen with the message box ready.
    From there Tab reaches the asks' buttons and everything else in the conversation, and a screen reader reads it as
    it reads the panel. Esc, with nothing typed, puts the card away and brings the bar back. Esc twice still stops
    Mobius anywhere.
