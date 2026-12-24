@@ -809,6 +809,23 @@ test('Ctrl+N makes a new deck with the deck list put away', async () => {
   expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md'))).toHaveLength(2);
 });
 
+test('a picture pasted after a background was not chosen goes on the slide, not behind it', async () => {
+  await start();
+  // The file dialog for a background is closed with nothing chosen: the browser then says nothing at all.
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Background picture…');
+  await chooser;
+  await shell().evaluate((b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'bracket.png', { type: 'image/png' }));
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, fs.readFileSync(path.resolve(import.meta.dirname, 'fixtures', 'dusk.png')).toString('base64'));
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/bracket.png)');
+  expect(fs.readFileSync(file(), 'utf8')).not.toContain('<!-- background:');
+  await expect(page().locator('.slides-canvas img.slide-picture')).toBeVisible();
+});
+
 test('a drawing (SVG) on a slide shows when its deck is opened, and goes to PowerPoint as a picture', async () => {
   const files = path.join(path.dirname(file()), 'Offsite kickoff files');
   fs.mkdirSync(files);

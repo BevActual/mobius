@@ -92,6 +92,10 @@ const barText = (label: string, title: string, onClick: () => void, extra: { pre
     {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onClick={onClick}>{label}</button>
 );
 
+/** Where a picture goes: on the slide (in a box of its own when the slide has its picture), in the place of the slide's
+ *  picture, or behind the whole slide. */
+type PicturePlace = 'on' | 'replace' | 'behind';
+
 /** The open deck's path, so a slide's picture is read from the files kept beside it. */
 const DeckPath = createContext<string | null>(null);
 /** Whether the slides drawn are playing (Play and the presenter view): a clip there can be played. */
@@ -1015,17 +1019,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const [adding, setAdding] = useState(false);
   const [pictureProblem, setPictureProblem] = useState<string | null>(null);
   const canPicture = !!window.mobius.slides?.attach;
-  // Replace… puts the next picture chosen in the slide's own place; otherwise a slide that has its picture takes
-  // another one in a box of its own, to move and size.
-  const replacing = useRef(false);
-  // Background picture… puts the next picture chosen behind the whole slide.
-  const backing = useRef(false);
-  const addPicture = async (file: File | undefined) => {
+  // Where the picture being chosen goes. Only a chosen file uses it: one pasted or dropped after the file dialog was
+  // closed with nothing chosen goes on the slide as always.
+  const placing = useRef<PicturePlace>('on');
+  const choosePicture = (place: PicturePlace) => { placing.current = place; picker.current?.click(); };
+  const addPicture = async (file: File | undefined, place: PicturePlace = 'on') => {
     const attach = window.mobius.slides?.attach;
-    const replace = replacing.current;
-    const behind = backing.current;
-    replacing.current = false;
-    backing.current = false;
     if (!file || !path || !attach) return;
     setPictureProblem(null);
     if (!file.type.startsWith('image/')) { setPictureProblem(`${file.name} is not a picture.`); return; }
@@ -1035,8 +1034,8 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
       const got = await attach(path, file.name || 'Pasted.png', data);
       if (!('ref' in got)) setPictureProblem(`${file.name} could not be added: ${got.message}.`);
-      else if (behind) change({ background: got.ref });
-      else if (replace || !current.picture) change({ picture: got.ref });
+      else if (place === 'behind') change({ background: got.ref });
+      else if (place === 'replace' || !current.picture) change({ picture: got.ref });
       else {
         const next = [...current.boxes, { ...NEW_BOX.picture, src: got.ref }];
         setBoxes(next);
@@ -1388,9 +1387,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <ToolbarUndoFrom canUndo={can.undo} canRedo={can.redo} />
       {one && <SlidesBar layouts={[{ label: 'New slide', run: () => insert({ ...blankSlide(), style: current.style }) }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))]}
         boxes={(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => ({ kind: k, label: BOX_NAMES[k], run: () => addBox(k) }))}
-        picture={canPicture ? [{ label: adding ? 'Adding…' : current.picture ? 'Replace the picture…' : 'Picture…', disabled: adding, run: () => { if (current.picture) replacing.current = true; picker.current?.click(); } }, ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
+        picture={canPicture ? [{ label: adding ? 'Adding…' : current.picture ? 'Replace the picture…' : 'Picture…', disabled: adding, run: () => choosePicture(current.picture ? 'replace' : 'on') }, ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
         video={canPicture ? { label: 'Video…', disabled: addingVideo, run: () => { videoFor.current = null; videoPicker.current?.click(); } } : null}
-        background={canPicture ? [{ label: 'Background picture…', disabled: adding, run: () => { backing.current = true; picker.current?.click(); } }, ...(current.background ? [{ label: 'Remove the background', run: () => change({ background: undefined }) }] : [])] : []}
+        background={canPicture ? [{ label: 'Background picture…', disabled: adding, run: () => choosePicture('behind') }, ...(current.background ? [{ label: 'Remove the background', run: () => change({ background: undefined }) }] : [])] : []}
         format={{ open: inspector.open && inspector.active === 'format', toggle: () => (inspector.open && inspector.active === 'format' ? inspector.setOpen(false) : inspector.show('format')) }}
         box={pickedTools} onPlay={() => setPlaying(at)}
         name={[{ label: 'Play from the start', run: () => setPlaying(0) }]} share={share}
@@ -1437,8 +1436,8 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       {/* Insert: a picture, and a slide from each layout. */}
       {canPicture && (
         <ToolbarControls label="Picture" tab="insert">
-          {barText(adding ? 'Adding…' : 'Picture…', 'Put a picture on this slide', () => picker.current?.click(), { disabled: adding })}
-          <ToolbarItem>{barText('Background picture…', 'Put a picture behind this whole slide', () => { backing.current = true; picker.current?.click(); }, { disabled: adding })}</ToolbarItem>
+          {barText(adding ? 'Adding…' : 'Picture…', 'Put a picture on this slide', () => choosePicture('on'), { disabled: adding })}
+          <ToolbarItem>{barText('Background picture…', 'Put a picture behind this whole slide', () => choosePicture('behind'), { disabled: adding })}</ToolbarItem>
           {current.background && <ToolbarItem>{barText('Remove background', 'Take the picture from behind this slide', () => change({ background: undefined }), { danger: true })}</ToolbarItem>}
         </ToolbarControls>
       )}
@@ -1563,12 +1562,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       {/* The Picture tab, while this slide has a picture. */}
       {current.picture && (
         <ToolbarControls label="Picture" tab="picture">
-          {canPicture && barText('Replace…', 'Put another picture here', () => { replacing.current = true; picker.current?.click(); }, { disabled: adding })}
+          {canPicture && barText('Replace…', 'Put another picture here', () => choosePicture('replace'), { disabled: adding })}
           {barText('Remove picture', 'Take the picture off this slide', () => change({ picture: '' }), { danger: true })}
         </ToolbarControls>
       )}
       </>}
-      <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void addPicture(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void addPicture(e.target.files?.[0], placing.current); e.target.value = ''; }} />
       <input ref={videoPicker} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden aria-label="Video file" onChange={(e) => { void addVideo(e.target.files?.[0]); e.target.value = ''; }} />
       <div className="slides-body">
         <PanelLayout app="slides" mode="edit" panels={slidesPanels}>
@@ -1602,7 +1601,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </main>
         </div>
         </PanelLayout>
-        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => { replacing.current = true; picker.current?.click(); }} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
+        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => choosePicture('replace')} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
       {tablePasting !== null && current.boxes[tablePasting]?.table && (
