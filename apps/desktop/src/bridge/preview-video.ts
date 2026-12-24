@@ -3,7 +3,7 @@
  * memory. The window's player reads clips from the shell's media address, which the preview has not got, so a player
  * given one of those addresses is pointed at the recorded clip instead.
  */
-import type { ShotAsk, ShotTake } from '@mobius/shared';
+import type { FilmPlan, ShotAsk, ShotTake } from '@mobius/shared';
 
 type Clip = { name: string; seconds: number; sky: [string, string]; ground: string; label: string };
 const PROJECT = 'Kestrel P2 launch';
@@ -82,6 +82,11 @@ const TAKES: ShotTake[] = [];
 const SKIES: Pick<Clip, 'sky' | 'ground'>[] = [{ sky: ['#284b63', '#f4a261'], ground: '#1b2a35' }, { sky: ['#5a7d9a', '#f6d8ae'], ground: '#2f3e34' }];
 let tell: (change: { project: string }) => void = () => undefined;
 
+/** A film's plan, once one is kept. */
+let PLAN: FilmPlan | null = null;
+const PLANNED = new Set<(change: { project: string }) => void>();
+const tellPlan = (change: { project: string }): void => { for (const l of PLANNED) l(change); };
+
 export const PREVIEW_VIDEO: Record<string, (...args: never[]) => unknown> = {
   'video.projects': () => { patchPlayers(); return [{ name: PROJECT, clips: CLIPS.map((c) => ({ name: c.name, bytes: c.seconds * 200_000, kind: 'video' as const })), hasCut: true }]; },
   'video.readCut': ((project: string) => ({ project, text: CUT, modified: MODIFIED })) as never,
@@ -90,6 +95,9 @@ export const PREVIEW_VIDEO: Record<string, (...args: never[]) => unknown> = {
   'video.saveExport': ((project: string, name: string, data: string) => { (window as unknown as { exportedFilm?: { name: string; bytes: number; data: string } }).exportedFilm = { name, bytes: Math.floor(data.length * 3 / 4), data }; return { project, file: `Exports/${name}` }; }) as never,
   'video.showExports': () => ({ ok: true }),
   'video.onShots': ((listener: typeof tell) => { tell = listener; return () => { tell = () => undefined; }; }) as never,
+  'video.plan': () => ({ ok: true, plan: PLAN }),
+  'video.savePlan': ((project: string, plan: FilmPlan) => { PLAN = plan; tellPlan({ project }); return { ok: true }; }) as never,
+  'video.onPlan': ((listener: typeof tellPlan) => { PLANNED.add(listener); return () => PLANNED.delete(listener); }) as never,
   'video.takes': () => ({ ok: true, takes: TAKES.map((t) => ({ ...t })) }),
   'video.makeShot': ((project: string, ask: ShotAsk) => {
     const n = TAKES.length + 1;

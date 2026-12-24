@@ -37,6 +37,9 @@ import { WordsPanel } from './WordsPanel';
 import { AppSidebar, BAR_ICONS, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import { GuestList } from './GuestList';
 import { makeGuest, type Guest } from './guest-pages';
+import { FilmStatus, FilmStrip, filmSpeaks } from './FilmPlan';
+import { planLength } from './film-plan';
+import { useFilm } from './useFilm';
 import './video.css';
 import { afterPaint } from './ui/frame';
 
@@ -265,13 +268,14 @@ function ShotBlock({ shot, index, width, wave, selected, playing, proposed, fram
       type="button"
       role="option"
       aria-selected={selected}
-      aria-label={`Shot ${index + 1}: ${card ? 'title card' : shot.clip}, ${timecode(shotLength(shot))}${shot.title ? `, titled ${shot.title}` : ''}`}
+      aria-label={`Shot ${index + 1}: ${shot.making ? 'to make' : card ? 'title card' : shot.clip}, ${timecode(shotLength(shot))}${shot.title ? `, titled ${shot.title}` : ''}`}
       className="video-shot"
       data-card={card || undefined}
       data-sound={heard.length > 0 || undefined}
       data-muted={shot.volume === 0 || undefined}
       data-proposed={proposed || undefined}
       data-draft={shot.draft || undefined}
+      data-making={shot.making ? true : undefined}
       data-playing={playing || undefined}
       style={{ width }}
       draggable
@@ -280,7 +284,7 @@ function ShotBlock({ shot, index, width, wave, selected, playing, proposed, fram
       onContextMenu={onMenu}
     >
       <span className="video-shot-film" aria-hidden="true" style={card ? { background: shot.card, color: cardInk(shot.card!) } : undefined}>
-        {card && <span className="video-shot-card">{shot.title || 'Title card'}</span>}
+        {card && <span className="video-shot-card">{shot.title || (shot.making ? 'To make' : 'Title card')}</span>}
         {times.map((t, i) => { const src = frame(shot.clip, t); return <span key={i} className="video-shot-frame">{src ? <img src={src} alt="" draggable={false} style={{ filter: lookFilter(shot) }} /> : null}</span>; })}
       </span>
       {heard.length > 0 && <WaveBars className="video-shot-wave" bars={heard} up />}
@@ -342,6 +346,9 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
   const { before, keep, discard } = useFileReview(review, file, video.base);
   const changed = useMemo(() => (before === undefined ? new Set<string>() : changedShots(before === null ? null : parseCut(before), cut)), [before, cut]);
   const total = cutLength(cut);
+  // A film Mobius planned, shown over the timeline until it is made.
+  const planned = useFilm(video.project);
+  const spread = planned.plan?.state === 'plan' && !planned.making ? Math.max(total, planLength(planned.plan)) : total;
   const shot: Shot | undefined = cut.shots[index];
   // The words showing now, at the bottom of the picture.
   const captionNow = captionAt(cut, t);
@@ -698,7 +705,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
     watch.observe(el);
     return () => watch.disconnect();
   }, [stripEl]);
-  const fit = total > 0 ? Math.max(14, Math.min(160, (width - 32) / total)) : 40;
+  const fit = spread > 0 ? Math.max(14, Math.min(160, (width - 32) / spread)) : 40;
   const pxPerSec = zoom ?? fit;
 
   // Scrubbing: the ruler, or the playhead itself.
@@ -1205,7 +1212,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
     </section>
   );
   const names = [...changed].map((id) => { const i = cut.shots.findIndex((s) => s.id === id); return i >= 0 ? `shot ${i + 1}` : id; });
-  const ruler = rulerMarks(Math.max(total, width / pxPerSec), pxPerSec);
+  const ruler = rulerMarks(Math.max(spread, width / pxPerSec), pxPerSec);
   const canSplit = splitAt(cut, t) !== null;
   const status = exported
     ? null
@@ -1216,7 +1223,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
   const timelinePanel: PanelSpec = { id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 220, render: () => (
     <div ref={stripRef} className="video-timeline" onDragOver={dragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropAt(null); }} onDrop={dropOnTimeline}
       onPointerMove={(e) => { scrubMove(e); trimMove(e); soundMove(e); overlayMove(e); }} onPointerUp={() => { scrubUp(); trimUp(); soundUp(); overlayUp(); }} onPointerCancel={() => { scrubUp(); trimUp(); soundUp(); overlayUp(); }}>
-      <div className="video-track-wrap" style={{ width: Math.max(total * pxPerSec, width - 32) + 1 }}>
+      <div className="video-track-wrap" style={{ width: Math.max(spread * pxPerSec, width - 32) + 1 }}>
         <div className="video-ruler" aria-hidden="true" onPointerDown={scrubDown}>
           {ruler.marks.map((m) => <span key={m} className="video-mark" style={{ left: m * pxPerSec }}>{rulerLabel(m)}</span>)}
         </div>
@@ -1236,6 +1243,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
             ))}
           </div>
         )}
+        {planned.plan?.state === 'plan' && !planned.making && <FilmStrip plan={planned.plan} pxPerSec={pxPerSec} frame={frame} />}
         <div className="video-track" role="listbox" aria-label="Timeline" onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
           {cut.shots.map((s, i) => (
             <ShotBlock key={s.id} shot={s} index={i} wave={waves[s.clip]} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
@@ -1457,7 +1465,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
             {pauses.said.cut && <button type="button" className="video-link" onClick={undo}>Undo</button>}
             <button type="button" className="video-link" onClick={pauses.forget}>Done</button>
           </span>
-        ) : <span>{status}</span>}
+        ) : filmSpeaks(planned) && video.project ? <FilmStatus project={video.project} film={planned} /> : <span>{status}</span>}
       </footer>
       </div>
       </PanelLayout>

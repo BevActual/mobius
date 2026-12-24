@@ -109,7 +109,9 @@ impl Ask {
 
     /// The request in words, for a model that takes nothing else.
     fn told(&self) -> String {
-        let mut said = format!("Create a song with singing: {}", self.prompt);
+        // Parts with no words under any of them ask for music alone.
+        let sung = self.words.is_empty() || read(&self.words).iter().any(|p| !p.words.is_empty());
+        let mut said = format!("{}: {}", if sung { "Create a song with singing" } else { "Create an instrumental piece, with no singing or voices" }, self.prompt);
         if !said.ends_with(['.', '!', '?']) {
             said.push('.');
         }
@@ -127,7 +129,7 @@ impl Ask {
         }
         if self.words.is_empty() {
             said.push_str(" Write the lyrics too, and answer with them, each part under its name in brackets, such as [Verse] and [Chorus].");
-        } else {
+        } else if sung {
             said.push_str(&format!("\n\nSing exactly these lyrics:\n\n{}", self.words));
         }
         said
