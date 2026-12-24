@@ -499,6 +499,7 @@ read every answer in one place. Nothing is collected over the internet by itself
   **shuffled** for each person.
 - **Send answers to…** (Share): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
   the answers) or a Database table (made from the answers so far, then a row added for each new one).
+  Rename that workbook or sheet and the form follows it.
 - **Forms with Mobius…** (under the form's name, or Ctrl+K): say what the form is for and Mobius writes the questions,
   makes it a quiz or adds branches; or ask it to sum up the answers. What it changes waits for you to keep.
 
@@ -541,6 +542,8 @@ Projects is no longer an app: each project is a **space**, chosen at the top of 
 memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
 under Projects in Knowledge keep their names.
 
+- **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
+  it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
 - **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

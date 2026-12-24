@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# The pinned sources of mobius-sound (.github/workflows/sound.yml), into <dir>/ace, <dir>/moss, <dir>/demucs and <dir>/voice: each
+# The pinned sources of mobius-sound (.github/workflows/sound.yml), into <dir>/ace, <dir>/moss, <dir>/demucs,
+# <dir>/voice, <dir>/hotstep and <dir>/ggml: each
 # at the commit the workflow pins, with its submodules (acestep.cpp's ggml, openmoss's llama.cpp) at the commits that
 # commit names. demucs.cpp brings only Eigen: its other submodules (libnyquist, googletest, Python Demucs) aren't built.
-# audio.cpp vendors what it builds; its one submodule (web front ends) isn't fetched.
+# HOT-Step CPP is only read for its MOSS-Music headers, so its submodules aren't fetched. SOURCES names the ones to fetch
+# (all when it is empty). audio.cpp vendors what it builds; its one submodule (web front ends) isn't fetched.
 set -euo pipefail
 dir=${1:?usage: sound-sources.sh <dir>}
 fetch() { # repo sha folder [submodule...]
@@ -17,7 +19,10 @@ fetch() { # repo sha folder [submodule...]
   echo "$1 at $2"
   git -C "$dir/$3" submodule status --recursive
 }
-fetch "${ACESTEP_REPO:?}" "${ACESTEP_SHA:?}" ace
-fetch "${OPENMOSS_REPO:?}" "${OPENMOSS_SHA:?}" moss
-fetch "${DEMUCS_REPO:?}" "${DEMUCS_SHA:?}" demucs vendor/eigen
-fetch "${AUDIOCPP_REPO:?}" "${AUDIOCPP_SHA:?}" voice -
+wanted() { [ -z "${SOURCES:-}" ] || [[ " $SOURCES " == *" $1 "* ]]; }
+if wanted ace; then fetch "${ACESTEP_REPO:?}" "${ACESTEP_SHA:?}" ace; fi
+if wanted moss; then fetch "${OPENMOSS_REPO:?}" "${OPENMOSS_SHA:?}" moss; fi
+if wanted demucs; then fetch "${DEMUCS_REPO:?}" "${DEMUCS_SHA:?}" demucs vendor/eigen; fi
+if wanted voice; then fetch "${AUDIOCPP_REPO:?}" "${AUDIOCPP_SHA:?}" voice -; fi
+if wanted hotstep; then fetch "${HOTSTEP_REPO:?}" "${HOTSTEP_SHA:?}" hotstep -; fi
+if wanted ggml; then fetch "${GGML_REPO:?}" "${GGML_SHA:?}" ggml -; fi

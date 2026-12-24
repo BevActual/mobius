@@ -13,6 +13,7 @@ import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
+import { OPEN_SOURCE_EVENT } from '../second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';
@@ -22,7 +23,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   const {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
-    publish, motion, cad, scenes, homes, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
+    publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
     setAskingResearch, research, songs, photos, video, recorder, calendar, setShowEvent, turnMarks, liveMarks, app, split, panes,
     following, setFocused, windowForward, setToast,
   } = w;
@@ -117,8 +118,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     const inner = rest.join('/');
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite|pdf)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
-    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'notebooks' || top === 'money' || top === 'forms' || top === 'cards' || top === 'type' || top === 'pdf' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
+    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'circuits' || top === 'notebooks' || top === 'money' || top === 'forms' || top === 'cards' || top === 'type' || top === 'pdf' || top === 'research' || top === 'reading' || top === 'studio') {
+      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
       openTarget({ app, path: inner, title });
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
@@ -157,6 +158,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
     else if (target.app === 'cad') { openApp('cad'); void cad.open(target.path, target.title); }
     else if (target.app === 'scene') { openApp('scene'); void scenes.open(target.path, target.title); }
+    else if (target.app === 'circuits') { openApp('circuits'); void circuits.open(target.path, target.title); }
     else if (target.app === 'rooms') { openApp('rooms'); void homes.open(target.path, target.title); }
     else if (target.app === 'notebook') { openApp('notebook'); void nbooks.open(target.path, target.title); }
     else if (target.app === 'money') { openApp('money'); void books.open(target.path, target.title); }
@@ -219,6 +221,12 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(EMAIL_FILE_EVENT, on);
     return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
   }, []);
+  // Second look opens the place that says something else.
+  useEffect(() => {
+    const on = (e: Event) => openTarget((e as CustomEvent<HubTarget>).detail);
+    window.addEventListener(OPEN_SOURCE_EVENT, on);
+    return () => window.removeEventListener(OPEN_SOURCE_EVENT, on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (conversation.state.busy) return;
     const showing: Partial<Record<AppId, boolean>> = {

@@ -71,7 +71,7 @@ pub fn read(bytes: &[u8], name: &str) -> Result<Recording, String> {
             return Ok(cut(sound, channels));
         }
     }
-    other(bytes.to_vec(), &ext)
+    coded(bytes.to_vec(), &ext)
 }
 
 fn wav_channels(bytes: &[u8]) -> Option<usize> {
@@ -94,7 +94,8 @@ fn cut(mut sound: Sound, channels: usize) -> Recording {
     Recording { sound, channels: channels.max(1), cut }
 }
 
-fn other(bytes: Vec<u8>, ext: &str) -> Result<Recording, String> {
+/// A compressed recording, read by Symphonia.
+pub(crate) fn coded(bytes: Vec<u8>, ext: &str) -> Result<Recording, String> {
     let source = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let mut hint = Hint::new();
     if !ext.is_empty() {
@@ -169,6 +170,27 @@ mod tests {
         assert!(read(b"hello there, this is text", "notes.txt").is_err());
         assert!(is_sound_name("Interview.M4A"));
         assert!(!is_sound_name("song.json"));
+    }
+
+    #[test]
+    fn reads_a_joint_stereo_mp3_as_it_went_in() {
+        // A hit eight times a second over a 55 Hz hum, nearly the same in both channels, encoded by LAME (ffmpeg,
+        // 160 kbps, joint stereo).
+        let r = read(include_bytes!("testdata/beat-joint.mp3"), "beat.mp3").unwrap();
+        assert_eq!((r.channels, r.sound.rate, r.sound.left.len()), (2, 44_100.0, 44_100));
+        let (mut noise, mut off, mut all) = (1u64, 0.0, 0.0);
+        for i in 0..44_100 {
+            noise = noise * 48_271 % 2_147_483_647;
+            let t = i as f64 / 44_100.0;
+            let tone = |hz: f64| (std::f64::consts::TAU * hz * t).sin();
+            let hit = (-(t * 8.0).fract() * 12.0).exp();
+            let left = (0.35 * tone(220.0) + 0.2 * (noise as f64 / 2_147_483_647.0 * 2.0 - 1.0)) * hit + 0.15 * tone(55.0);
+            let right = left * 0.9 + 0.08 * tone(3300.0) * hit;
+            off += (left - f64::from(r.sound.left[i])).powi(2) + (right - f64::from(r.sound.right[i])).powi(2);
+            all += left * left + right * right;
+        }
+        let off = (off / all).sqrt();
+        assert!(off < 0.2, "{off} of the sound is off");
     }
 
     #[test]

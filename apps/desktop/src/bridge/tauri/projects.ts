@@ -5,6 +5,7 @@ export function projectsCalls(): ProjectsBridge {
   return {
     projects: {
       list: () => call('projects', 'list', [], () => []),
+      growth: (paths) => call('projects', 'growth', [paths], () => ({ ok: false as const, message: 'Projects are not available.' })),
       create: (name) => call('projects', 'create', [name], () => ({ ok: false as const, message: 'Projects are not available.' })),
       rename: (id, name) => call('projects', 'rename', [id, name], () => ({ ok: false as const, message: 'Projects are not available.' })),
       setDetails: (id, details) => call('projects', 'setDetails', [id, details], () => ({ ok: false as const, message: 'Projects are not available.' })),

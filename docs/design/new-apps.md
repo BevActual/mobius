@@ -29,7 +29,8 @@ The same evening also settled what is *not* a new app:
 - **Cutters and slicers** go in CAD and Design: SVG/DXF with cut and engrave layers, and "Open in your slicer".
 - **RSS and newsletters** go in the Browser's Reader mode.
 - **Dashboards**: Database's Views mode is now called Dashboards (#1362).
-- **Not now:** Circuits (KiCad is free and deep), Play (games), structural engineering (safety and liability).
+- **Circuits** was left out here, then taken up on 23 Dec 2026: [circuits.md](circuits.md).
+- **Not now:** Play (games), structural engineering (safety and liability).
 
 ## Rooms: houses and interiors
 

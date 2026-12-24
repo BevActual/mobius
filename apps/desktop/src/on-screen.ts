@@ -114,9 +114,16 @@ export function boxesOf(found: Found): DOMRect[] {
 }
 
 /** Paints a range under a highlight name (`::highlight(name)` in CSS), or takes the paint away with null. */
-export function paint(name: string, range: Range | null): void {
+export function paint(name: string, range: Range | readonly Range[] | null): void {
   const marks = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
   const Mark = (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
   if (!marks || !Mark) return;
-  if (range) marks.set(name, new Mark(range)); else marks.delete(name);
+  const ranges = range instanceof Range ? [range] : range ?? [];
+  if (ranges.length > 0) marks.set(name, new Mark(...ranges)); else marks.delete(name);
+}
+
+/** Where the words painted under a name are on screen. */
+export function marked(name: string): DOMRect[] {
+  const ranges = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights?.get(name);
+  return ranges ? [...ranges].flatMap((r) => [...r.getClientRects()]) : [];
 }

@@ -73,7 +73,7 @@ export function PaintBar({ part, onPart, tool, add, name, has, act, clipped, lif
       does('left', 'Rotate 90° counterclockwise', 'Rotate 90° counterclockwise', ICONS.left), does('right', 'Rotate 90° clockwise', 'Rotate 90° clockwise', ICONS.right),
       does('flipH', 'Flip horizontal', 'Flip left to right', ICONS.across), does('flipV', 'Flip vertical', 'Flip top to bottom', ICONS.down)],
     [does('canvas', 'Canvas size…', 'Change the canvas around the picture', ICONS.size)],
-    [does('animate', 'Animation frames', 'Animation frames', ICONS.frames, animated), does('grid', 'Pixel grid', 'Show the pixel grid when zoomed in', ICONS.grid, grid)]],
+    [does('animate', 'Animation', 'Draw frame by frame, on a timeline', ICONS.frames, animated), does('grid', 'Pixel grid', 'Show the pixel grid when zoomed in', ICONS.grid, grid)]],
   };
   const all = (p: PaintPart) => groups[p].flat().flatMap(row);
   return <>

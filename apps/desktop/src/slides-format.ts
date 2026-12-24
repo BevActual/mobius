@@ -283,6 +283,24 @@ export function changedSlides(before: readonly Slide[], after: readonly Slide[])
   });
   return out;
 }
+/** The slide that became slide `i` of `now`: by its title, or by its place in a deck that has as many as before. Null for a new one. */
+export function slideBefore(was: readonly Slide[], now: readonly Slide[], i: number): Slide | null {
+  const title = now[i]!.title.trim();
+  // Slides sharing a title pair up in order.
+  const nth = now.slice(0, i).filter((s) => s.title.trim() === title).length;
+  const same = title ? was.filter((s) => s.title.trim() === title)[nth] : undefined;
+  return same ?? (was.length === now.length ? was[i]! : null);
+}
+/** The parts of a slide that were not on it before: its words, the bullets and boxes by place, its picture. All, for a new slide. */
+export function newOnSlide(before: Slide | null, now: Slide): { kicker: boolean; title: boolean; text: boolean; picture: boolean; bullets: number[]; boxes: number[] } {
+  const boxes = new Set(before?.boxes.map((b) => JSON.stringify(b)));
+  return {
+    kicker: now.kicker !== (before?.kicker ?? ''), title: now.title !== (before?.title ?? ''), text: now.text !== (before?.text ?? ''),
+    picture: now.picture !== (before?.picture ?? ''),
+    bullets: now.bullets.flatMap((b, i) => (before?.bullets.includes(b) ? [] : [i])),
+    boxes: now.boxes.flatMap((b, i) => (boxes.has(JSON.stringify(b)) ? [] : [i])),
+  };
+}
 /**
  * Whether a slide's title stands at the top, not in the middle: with no other words, over a chart, table, picture or
  * clip that would otherwise lie on it.

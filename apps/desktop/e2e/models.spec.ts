@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { choose, findSetting, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
@@ -279,4 +280,55 @@ test('Pictures offers nothing until a gateway that makes pictures has a key', as
   await goToSection(shell(), 'AI model');
   await expect(page().getByRole('combobox', { name: 'Image model' })).toHaveText('None');
   await expect(page().getByText(/Add a key for OpenAI, OpenRouter/)).toBeVisible();
+});
+
+test('Hearing can use the model on this computer', async () => {
+  // Only offered where its program is published, so a stand-in is set up in its place.
+  await start({ agent: { MOBIUS_LISTEN_PROGRAM: process.execPath, MOBIUS_LISTEN_MODEL: 'listen.mjs' } });
+  await openSettings(shell());
+  await goToSection(shell(), 'AI model');
+  const hearing = page().getByRole('combobox', { name: 'Hearing model' });
+  await expect(hearing).toHaveText('None');
+  await expect(page().getByTestId('hearing-device')).toHaveCount(0);
+  await hearing.click();
+  await shell().getByRole('option', { name: 'MOSS-Music' }).click();
+  await expect(hearing).toHaveText('MOSS-Music');
+  await expect(page().getByText(/free, and nothing is sent/)).toBeVisible();
+  await expect(page().getByTestId('hearing-device')).toHaveText('Ready');
+});
+
+test('Hearing can use a server of your own, and tries it with a few beeps', async () => {
+  const asked: { model: string; kind: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d: Buffer) => { body += d.toString(); });
+    req.on('end', () => {
+      const sent = JSON.parse(body) as { model: string; messages: { content: { type: string }[] }[] };
+      asked.push({ model: sent.model, kind: sent.messages[0]!.content[1]!.type });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ choices: [{ message: { content: 'Three rising beeps.' } }] }));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    await start();
+    await openSettings(shell());
+    await goToSection(shell(), 'AI model');
+    const hearing = page().getByRole('combobox', { name: 'Hearing model' });
+    await hearing.click();
+    await shell().getByRole('option', { name: 'Another model…' }).click();
+    const address = page().getByRole('textbox', { name: 'Address' });
+    await page().getByRole('textbox', { name: 'Model name' }).fill('music-flamingo');
+    await address.fill('my server');
+    await page().getByRole('button', { name: 'Use this model' }).click();
+    await expect(page().getByText('The address must start with http:// or https://.')).toBeVisible();
+    await address.fill(`http://127.0.0.1:${(server.address() as { port: number }).port}/v1`);
+    await page().getByRole('button', { name: 'Use this model' }).click();
+    await expect(hearing).toHaveText('music-flamingo');
+    await expect(page().getByText(/sent to your own server/)).toBeVisible();
+    await page().getByRole('button', { name: 'Try it' }).click();
+    await expect(page().getByText(/It said: “Three rising beeps\.”/)).toBeVisible();
+    expect(asked).toEqual([{ model: 'music-flamingo', kind: 'input_audio' }]);
+  } finally {
+    server.close();
+  }
 });

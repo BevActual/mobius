@@ -161,25 +161,57 @@
 .paint-style-swatch { width: 16px; height: 16px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
 .paint-style-colour > :last-child { margin-left: auto; }
 
-/* Animation frames (round 7): the strip along the foot of the picture. */
-.paint-frames {
-  display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-top: var(--hairline-w) solid var(--line);
-  background: var(--paper); font-size: var(--fs-sm); min-width: 0;
-}
-.paint-frame-list { display: flex; align-items: center; gap: var(--sp-1); flex: 1; min-width: 0; overflow-x: auto; padding: 2px; }
-.paint-frame {
-  position: relative; display: grid; place-items: center; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: var(--radius-small);
-  background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); color: var(--muted); cursor: pointer;
-}
-.paint-frame[aria-selected='true'] { box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
-.paint-frame > span {
-  position: absolute; right: 2px; bottom: 1px; font-size: var(--fs-floor); line-height: 1; padding: 1px 3px; border-radius: var(--radius-small);
-  background: var(--raised); font-variant-numeric: tabular-nums;
-}
-.paint-frame .paint-layer-thumb { max-width: 44px; max-height: 44px; background: #fff; }
-.paint-frame-new { background: none; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
-.paint-frame-new:disabled, .paint-play:disabled { opacity: 0.4; cursor: default; }
-.paint-frames .paint-slider { width: 140px; flex: none; }
+/* The animation's timeline (PaintTimeline.tsx): a panel under the picture. A drawing is a card of paper, as wide as it
+   is held; the row being drawn on is taller, so its drawings can be told apart. */
+.paint-timeline { --tl-name: 168px; --tl-frame: 20px; --tl-paper: #f7f2ea; display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: var(--fs-sm); }
+.paint-tl-head { flex: none; display: flex; align-items: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-3); overflow-x: auto; scrollbar-width: none; }
+.paint-tl-head > * { flex: none; }
+.paint-tl-play { display: grid; place-items: center; width: 30px; height: 30px; margin-right: var(--sp-1); padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--on-ink); cursor: pointer; }
+.paint-tl-play svg { width: 18px; height: 18px; fill: currentColor; }
+.paint-tl-head .strip-btn[aria-pressed='true'] { color: var(--app-canvas); }
+.paint-tl-at { height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.paint-tl-at:hover { background: var(--sel); }
+.paint-tl-at b { font-weight: var(--fw-medium); color: var(--ink); }
+.paint-tl-new { display: inline-flex; align-items: center; gap: var(--sp-1); width: auto; padding: 0 var(--sp-2) 0 var(--sp-1); }
+.paint-tl-end { display: inline-flex; align-items: center; gap: var(--sp-3); margin-left: auto; padding-left: var(--sp-3); }
+.paint-tl-set { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); white-space: nowrap; }
+.paint-tl-set[data-side='before'] > :first-child { color: color-mix(in srgb, #e23d3d 75%, var(--ink)); }
+.paint-tl-set[data-side='after'] > :first-child { color: color-mix(in srgb, #28aa5a 75%, var(--ink)); }
+.paint-tl-scroll { flex: 1; min-height: 0; overflow: auto; }
+.paint-tl-body { position: relative; min-width: 100%; min-height: 100%; }
+.paint-tl-ruler { position: sticky; top: 0; z-index: 4; display: flex; height: 24px; background: var(--page); }
+.paint-tl-corner, .paint-tl-name { position: sticky; left: 0; z-index: 3; flex: none; width: var(--tl-name); background: var(--page); }
+.paint-tl-marks { position: relative; flex: 1; touch-action: none; cursor: ew-resize;
+  background: repeating-linear-gradient(90deg, transparent 0 9.5px, var(--line) 9.5px 10.5px, transparent 10.5px var(--tl-frame)) 0 100% / 100% 5px no-repeat; }
+.paint-tl-mark, .paint-tl-chip { position: absolute; top: 2px; transform: translateX(-50%); font-size: var(--fs-floor); line-height: 15px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.paint-tl-chip { min-width: 22px; padding: 0 var(--sp-1); border-radius: var(--radius-small); background: var(--ink); color: var(--on-ink); text-align: center; font-weight: var(--fw-medium); }
+.paint-tl-row { display: flex; height: 30px; }
+.paint-tl-row[data-active] { height: 50px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.paint-tl-name { display: flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-2); cursor: default; }
+.paint-tl-row[data-active] .paint-tl-name { background: color-mix(in srgb, var(--ink) 4%, var(--page)); font-weight: var(--fw-medium); }
+.paint-tl-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paint-tl-track { position: relative; flex: 1; }
+.paint-tl-row[data-kind='drawings'] .paint-tl-track { background: repeating-linear-gradient(90deg, transparent 0 19px, var(--line-soft) 19px var(--tl-frame)); }
+.paint-tl-card, .paint-tl-draw, .paint-tl-still { position: absolute; top: 3px; bottom: 3px; border-radius: var(--radius-control); }
+.paint-tl-card { display: flex; align-items: center; padding: 0; border: 0; overflow: hidden; background: var(--tl-paper); box-shadow: 0 0 0 1px color-mix(in srgb, #1b1b1a 16%, transparent); cursor: grab; touch-action: none; }
+/* Its right edge: how long it is held. */
+.paint-tl-card::after { content: ''; position: absolute; inset: 0 0 0 auto; width: 7px; cursor: ew-resize; }
+.paint-tl-card:hover { background: var(--tl-paper); }
+.paint-tl-card[aria-selected='true'] { z-index: 1; box-shadow: 0 0 0 2px var(--app-canvas); }
+.paint-tl-card[data-drag] { z-index: 2; cursor: grabbing; }
+.paint-tl-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.paint-tl-card[data-hidden], .paint-tl-row[data-hidden] .paint-tl-track { opacity: 0.4; }
+.paint-tl-thumb { flex: none; height: calc(100% - 4px); margin-left: 3px; object-fit: contain; object-position: 0 50%; }
+.paint-tl-held { position: absolute; right: 8px; left: 62px; top: 50%; height: 7px; margin-top: -3.5px; border-right: 1px solid #a89f92; background: linear-gradient(#a89f92, #a89f92) 0 50% / 100% 1px no-repeat; }
+.paint-tl-draw { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 1px dashed var(--faint); background: none; color: var(--muted); font: inherit; overflow: hidden; cursor: pointer; }
+.paint-tl-draw svg, .paint-tl-add svg, .paint-tl-new svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
+.paint-tl-draw:hover { border-color: var(--ink); color: var(--ink); }
+.paint-tl-still { left: 0; background: color-mix(in srgb, var(--ink) 9%, transparent) 0 50% / auto 100% repeat-x; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
+.paint-tl-add { position: sticky; left: 0; display: inline-flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 var(--sp-2) 0 10px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.paint-tl-add:hover { color: var(--ink); }
+/* Past the last frame. */
+.paint-tl-after { position: absolute; top: 24px; right: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 5%, transparent); border-left: 1px solid var(--line); pointer-events: none; }
+.paint-tl-line { position: absolute; top: 18px; bottom: 0; left: -0.75px; z-index: 2; width: 1.5px; background: var(--ink); pointer-events: none; }
 /* The canvas turned on screen (4, 6; 5 straightens): the picture and its overlays turn together. */
 .paint-turn { position: absolute; inset: 0; transform-origin: 50% 50%; transition: transform var(--dur-fast) var(--ease); }
 .paint-export { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 340px; }

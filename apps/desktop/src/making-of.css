@@ -1,0 +1,22 @@
+/* The making of (MakingOf.tsx): the film with what to choose under it, then the film alone, as large as the window takes. */
+.making-of-wide { --film-ratio: 1.7778; }
+.making-of-tall { --film-ratio: .5625; }
+.making-of-square { --film-ratio: 1; }
+.ui-dialog.making-of { width: min(640px, 94vw); max-width: none; }
+.ui-dialog.making-of-watch { width: max(560px, min(1240px, 94vw, calc((100vh - 220px) * var(--film-ratio) + 48px))); }
+.making-of-player { position: relative; display: grid; gap: var(--sp-2); }
+.making-of-player { --film-most: calc(100vh - 220px); }
+.making-of-player canvas { display: block; width: min(100%, calc(var(--film-most) * var(--film-ratio))); margin: 0 auto; aspect-ratio: var(--film-ratio); border-radius: var(--radius-group); background: var(--panel); }
+.making-of:not(.making-of-watch) .making-of-player { --film-most: 334px; }
+.making-of-waiting { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: var(--sp-5); text-align: center; color: var(--muted); }
+.making-of-rows { margin-top: var(--sp-3); }
+.making-of-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); min-height: 42px; padding: var(--sp-1) 0; border-top: var(--hairline-w) solid var(--line); }
+.making-of-row > span:first-child { width: 92px; flex: none; color: var(--muted); }
+.making-of-row small { color: var(--muted); font-size: inherit; }
+.making-of-apps { display: flex; flex-wrap: wrap; gap: var(--sp-1); flex: 1; }
+.making-of-apps button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.making-of-controls { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-variant-numeric: tabular-nums; }
+.making-of-controls input { flex: 1; accent-color: var(--ink); }
+.making-of-note, .making-of-back { margin-right: auto; }
+.making-of-note { align-self: center; color: var(--muted); }
+.making-of-problem { margin: var(--sp-2) 0 0; }

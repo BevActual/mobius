@@ -222,7 +222,7 @@ Your pictures, with edits you can always take back.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
-  **Add** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
+  **Add**, **Make pictures** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
@@ -315,7 +315,17 @@ Your pictures, with edits you can always take back.
   take away what is there), and press **Fill**. The result is placed over the photo as a layer, dashed until you
   **Keep** it, **Discard** it or **Try another**. Only the painted part changes, and the photo itself never does. Each
   fill may cost money on your account.
-- Pictures made with your Images model are saved here.
+- **Make pictures** (over an album, or on Photo's first page) makes pictures from words: say what they show, choose the shape, how
+  many (up to four at once) and a style, and press **Enter**. The button says about what they will cost. On each picture:
+  **Keep in** the album you came from, **More like this**, **Change a part** (opens it with Fill) and **Discard**. **Made with**, at
+  the right, has the models of the services you have connected (OpenAI, OpenRouter and xAI make pictures) and what each
+  costs; under **Always the same person or thing**, add a picture or a few to have new ones keep to them. **Make
+  pictures like this…**, in a photo's menu, starts from that photo. Your words and the pictures you add go to the service you
+  chose, on your own account.
+- Every picture Mobius makes is kept in the album **Made by Mobius**, with its words, its model and what it cost. **Info**,
+  under the open picture, shows them.
+
+  ![Making pictures in Photo](../readme/apps/photo-make.png)
 
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
@@ -428,12 +438,23 @@ library and for adjusting photos.
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
-- **Animation frames**: **Image › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
-  strip along the foot shows the frames: click one to draw on it, or press **+** for a new frame after it. The frames
-  either side show faint behind it (**onion skin**: earlier ones red, later ones green; up to 3 each way, or off).
-  **Play** runs them at the **Speed** set (1 to 24 frames a second). The bottom layer stays under every frame as the
-  **Background** (untick it to make it a frame too), and hidden layers are left out. **Export animation to
-  Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
+- **Animation**: **Image › Animation** puts a **Timeline** under the picture, to draw frame by frame. The marked layer
+  becomes the first drawing of a row; every other layer stays still, showing on every frame, as a background does. A
+  drawing is a card as wide as it is held: drag its right edge to hold it for longer, or drag the card to move it, and
+  what follows makes room. Go to an empty frame and paint, and a drawing starts there; **New drawing** (**N**) puts one
+  after this one. **New row** is for something that moves on its own, such as dust behind a runner.
+  - The drawings either side show faint behind the one you are on (**onion skin**: earlier ones red, later ones green),
+    as many as **Before** and **After** say. They are only a guide: the eyedropper, the paint bucket and exports see
+    the frame without them.
+  - **Enter** plays and pauses, at 6 to 60 frames a second, over and over unless **Loop** is off. **,** and **.** step
+    a frame, and with Shift a drawing. The animation ends with its last drawing; click **Frame 1 of 48** to end it on
+    another frame.
+  - Right-click a drawing to duplicate it, hold every drawing in its row alike, or show it on every frame.
+    Right-click a still layer's name to make it a drawing.
+  - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
+    The other exports, and **Save back to Photo**, take the frame you are on.
+  - Each drawing is a layer, so a picture holds up to 100 of them. Pictures animated before the timeline, with a layer
+    for each frame, open as a row of drawings.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks, clipping, groups, drop shadows and outlines come across. A group inside
   a group becomes part of the outer one, as Paint's groups are one level deep. Text, adjustment and smart-object
@@ -1226,6 +1247,41 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
   materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).
+
+## Circuits
+
+Circuits drawn from parts and wires, checked while you draw, tried out before anything is soldered, and laid out on a
+board you can have made.
+
+- **Start** from a blinker, a light with a button, a night light or an amplifier, or with an empty page.
+- **Parts:** **Add** has every kind: resistors, capacitors, lights, switches and sensors, transistors, a 555 timer, an op
+  amp, a regulator and logic gates; for anything else a chip or a connector with pins you name. Click where it goes. **R** turns it, **M**
+  mirrors it, Shift+click puts down more of the same.
+- **Wires:** drag from a pin to a pin, or press **W** and click. End on another wire and the two are joined, with a dot. Wires find their own way round
+  the parts; drag a piece of one to move it. Put a part down on a wire and it goes into the wire.
+- **Values** as you would write them: `4k7`, `10u`, `2.2 nF`. Up and Down go through the values parts are sold in.
+- **Checks**, under the parts at the left, says what is not right yet: a pin on nothing, no ground, a supply shorted.
+  Press one to see where.
+- **Try it** (**2**) runs the circuit. Lights glow, and a press on a wire shows its voltage and puts it on the graph. Press buttons and
+  switches on the page, make it darker for a light sensor, slide a resistor's value, and see what changes. Fast
+  circuits are slowed down so you can follow them; the bar's **Speed** changes that. **Space** pauses.
+- **Board** (**3**) puts the parts on a circuit board at their real sizes and lays the copper between them. Drag a part
+  and its copper follows; **R** turns it, **B** shows the other side. At the right are the board's size, screw holes,
+  words to print on it, and whether parts lie flat or have legs to solder by hand.
+- **Save for a board maker**, in Board, once everything there is ticked: one zip with the files board makers ask for
+  (Gerber and drill files, a parts list, where each part goes). Parts with one name can have their legs in another
+  order, so check their data sheets before you order.
+- **Share:** a picture (PNG or SVG), or a parts list in Sheets.
+- **Circuits with Mobius…** (under the circuit's name): say what it should do or ask how it works. Mobius draws it, checks
+  it and runs it before it says it is done; you keep or discard what it changed.
+- **Keys:** 1, 2 and 3 switch between Circuit, Try it and Board, F fits it in the window, Shift+drag chooses several, Ctrl+D makes
+  them again, the arrows move them.
+
+What it shows is worked out from simple models of usual parts. A built circuit differs a little, and Circuits is not for mains voltage.
+
+**Kept in:** `workspace/circuits/`, each circuit a JSON file (see the agent guide,
+[docs/agent/circuits.md](../agent/circuits.md)). How it works and what comes next is in
+[docs/design/circuits.md](../design/circuits.md).
 
 ## Rooms
 

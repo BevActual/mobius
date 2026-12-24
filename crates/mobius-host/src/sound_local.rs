@@ -36,6 +36,11 @@
 //! `.github/workflows/studio-voice.yml`) with a made-up voice to speak in. NVIDIA only. It is a server that reads
 //! aloud: it loads when the Studio voice is first used and stops after two idle minutes. Its events are
 //! `mobius:voice-device`, with `model: "studio"`, as Settings' other voices on this computer.
+//!
+//! Listening (docs/design/audio-understanding.md, "Listening on this computer") is a seventh, in a folder of its own:
+//! `mobius-listen` (Mobius's own program around HOT-Step CPP's GGML port, MIT) built for Vulkan, and MOSS-Music
+//! (OpenMOSS, Apache-2.0) as GGUFs, about 6.9 GB. No server: each question loads the model, asks and lets the graphics
+//! card go again. Its events are `mobius:listening-device`.
 
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
@@ -141,6 +146,23 @@ const STUDIO_FILES: [(&str, u64, &str); 3] = [
 const STUDIO_IDLE: Duration = Duration::from_secs(2 * 60);
 pub const STUDIO_NEEDS: &str = "an NVIDIA graphics card with 8 GB or more";
 
+/// The listening program: its own zip from the Sound workflow, signed. None until that build is published, and with it
+/// None, Settings doesn't offer it (docs/design/audio-understanding.md).
+const LISTEN_VERSION: &str = "0.4.0";
+const LISTEN_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.4.0/";
+const LISTEN_PROGRAM: Option<(&str, u64, &str)> = None;
+/// MOSS-Music 8B Instruct (OpenMOSS, Apache-2.0) as GGUF, each half from the repository that has it: the language
+/// model at Q4_K_M (as first tried, 2026-12-24) and what hears, at F16, pinned to its commit.
+const LISTEN_REPO: &str = "nerualdreming/MOSS-Music-8B-Instruct-GGUF";
+const LISTEN_MODEL: (&str, u64, &str) = ("moss-lm-q4_k_m.gguf", 5_188_223_648, "bc2783b68fee6dac606599c4b8f15bff5e37913b8d10fbfb8c550f5667dee3e8");
+const LISTEN_EARS: (&str, u64, &str) = ("moss-aud-f16.gguf", 1_724_480_640, "014b971719a9b46586ea78ea3d15f39ac0f1932678e30c72fa63222f8aea5f79");
+const LISTEN_EARS_FROM: &str = "https://huggingface.co/scragnog/MOSS-Music-8B-Instruct-GGUF/resolve/9fe86435bd542bf29cbf4984e9e0ab0ea8ca7e00/";
+pub const LISTEN_NEEDS: &str = "a graphics card with 10 GB or more (the processor works too, but takes minutes)";
+/// The longest one answer is waited for: five minutes of music on the processor takes most of it.
+const LISTEN_WITHIN: Duration = Duration::from_secs(20 * 60);
+/// The most words (tokens) in one answer.
+const LISTEN_WORDS: u32 = 700;
+
 /// Which of the add-on's parts a [`DeviceSound`] sets up and runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -156,6 +178,8 @@ pub enum Kind {
     Sing,
     /// MOSS-TTS Local through `moss-tts-server`: the Studio voice, reading aloud.
     Studio,
+    /// MOSS-Music through `mobius-listen`: a recording heard, and a question about it answered. Not a server.
+    Listen,
 }
 
 impl Kind {
@@ -166,6 +190,7 @@ impl Kind {
             Kind::Loop => format!("ace/ace-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Stems => format!("demucs/mobius-demucs{}", std::env::consts::EXE_SUFFIX),
             Kind::Voice | Kind::Sing => format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX),
+            Kind::Listen => format!("listen/mobius-listen{}", std::env::consts::EXE_SUFFIX),
         }
     }
 
@@ -177,6 +202,7 @@ impl Kind {
             Kind::Voice => "mobius:voice-device",
             Kind::Sing => "mobius:sing-device",
             Kind::Studio => "mobius:voice-device",
+            Kind::Listen => "mobius:listening-device",
         }
     }
 
@@ -187,6 +213,7 @@ impl Kind {
             Kind::Stems => "nothing more than this computer's processor",
             Kind::Voice | Kind::Sing => "a graphics card with 4 GB or more (the processor works too, slowly)",
             Kind::Studio => STUDIO_NEEDS,
+            Kind::Listen => LISTEN_NEEDS,
         }
     }
 
@@ -199,6 +226,7 @@ impl Kind {
             Kind::Voice => "voice",
             Kind::Sing => "singing",
             Kind::Studio => "studio voice",
+            Kind::Listen => "listening",
         }
     }
 }
@@ -331,13 +359,29 @@ impl Sources {
         }
     }
 
+    /// The pinned files for listening: its own program, and MOSS-Music.
+    #[must_use]
+    pub fn pinned_listen() -> Sources {
+        let asset = |(name, size, sha): (&str, u64, &str), base: &str| Asset { name: name.to_owned(), url: format!("{base}{name}"), size, sha256: sha.to_owned() };
+        Sources {
+            kind: Kind::Listen,
+            backend: Backend::Vulkan,
+            program: LISTEN_PROGRAM.filter(|_| cfg!(windows)).map(|p| asset(p, LISTEN_RELEASE)),
+            runtime: None,
+            hub: "https://huggingface.co".into(),
+            repo: LISTEN_REPO.into(),
+            models: vec![RepoFile { path: LISTEN_MODEL.0.to_owned(), size: LISTEN_MODEL.1, sha256: Some(LISTEN_MODEL.2.to_owned()) }],
+            extras: vec![asset(LISTEN_EARS, LISTEN_EARS_FROM)],
+        }
+    }
+
     fn bytes(&self) -> u64 {
         self.program.iter().chain(self.runtime.iter()).chain(self.extras.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
     }
 
     /// Whether everything needed is pinned: a build for this card, and its runtime where it needs one.
     fn complete(&self) -> bool {
-        self.program.is_some() && (matches!(self.kind, Kind::Stems | Kind::Voice | Kind::Sing) || self.backend != Backend::Cuda12 || self.runtime.is_some())
+        self.program.is_some() && (matches!(self.kind, Kind::Stems | Kind::Voice | Kind::Sing | Kind::Listen) || self.backend != Backend::Cuda12 || self.runtime.is_some())
     }
 }
 
@@ -392,6 +436,11 @@ impl DeviceSound {
     /// as its program build is newer than the one Make sounds runs.
     pub fn studio(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_studio())
+    }
+
+    /// Listening to recordings on this computer, kept in `dir` (Mobius's data folder `/listening`).
+    pub fn listening(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_listen())
     }
 
     /// Whether the server is running now (loaded, so asking it costs no wait). Never waits: while the server is being
@@ -450,6 +499,7 @@ impl DeviceSound {
             Kind::Stems => self.dir.join(format!("{STEMS_VERSION}-stems")),
             Kind::Voice | Kind::Sing => self.dir.join(format!("{VOICE_VERSION}-voice")),
             Kind::Studio => self.dir.join(format!("{STUDIO_VERSION}-{}", self.sources.backend.id())),
+            Kind::Listen => self.dir.join(format!("{LISTEN_VERSION}-listen")),
             _ => self.dir.join(format!("{VERSION}-{}", self.sources.backend.id())),
         }
     }
@@ -472,11 +522,12 @@ impl DeviceSound {
     }
 
     /// The stand-in program and model a test names for a part that runs once (`MOBIUS_STEMS_PROGRAM` and
-    /// `MOBIUS_STEMS_MODEL`, or `MOBIUS_VOICE_…`): with them, the part counts as set up.
+    /// `MOBIUS_STEMS_MODEL`, or `MOBIUS_VOICE_…`, or `MOBIUS_LISTEN_…`): with them, the part counts as set up.
     fn stand_ins(&self) -> Option<(PathBuf, PathBuf)> {
         let prefix = match self.sources.kind {
             Kind::Stems => "MOBIUS_STEMS",
             Kind::Voice | Kind::Sing => "MOBIUS_VOICE",
+            Kind::Listen => "MOBIUS_LISTEN",
             _ => return None,
         };
         let stand_in = |name: &str| std::env::var_os(format!("{prefix}_{name}")).filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -650,7 +701,8 @@ impl DeviceSound {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(failed(format!("The sound add-on could not be removed: {e}"))),
         };
-        if self.sources.kind == Kind::Studio {
+        // These two have a folder to themselves.
+        if matches!(self.sources.kind, Kind::Studio | Kind::Listen) {
             if let Err(e) = gone(&self.dir) {
                 return e;
             }
@@ -714,12 +766,12 @@ impl DeviceSound {
         let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).map_err(|e| format!("No port for the sound server: {e}"))?;
         let log_name = format!("{}.log", self.sources.kind.what());
         let log = std::fs::File::create(self.dir.join(&log_name)).map_err(|e| format!("Mobius could not start the {} server: {e}", self.sources.kind.what()))?;
-        if matches!(self.sources.kind, Kind::Stems | Kind::Voice | Kind::Sing) {
+        if matches!(self.sources.kind, Kind::Stems | Kind::Voice | Kind::Sing | Kind::Listen) {
             return Err(format!("The {} program is not a server.", self.sources.kind.what()));
         }
         let mut command = Command::new(self.server_path());
         match self.sources.kind {
-            Kind::Stems | Kind::Voice | Kind::Sing => {}
+            Kind::Stems | Kind::Voice | Kind::Sing | Kind::Listen => {}
             Kind::Studio => {
                 command.arg("--model").arg(self.extra_path(STUDIO_MODEL.0)).args(["--no-webui", "--n-ctx", "512", "--n-batch", "64"]).arg("--voice-dir").arg(self.dir.join(Kind::Studio.what()));
             }
@@ -759,7 +811,7 @@ impl DeviceSound {
             // moss-tts-server says it is ready at /health; ace-server is ready once it answers at all.
             let up = match self.sources.kind {
                 Kind::Sound | Kind::Studio => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
-                Kind::Loop | Kind::Stems | Kind::Voice | Kind::Sing => http.get(&format!("{url}/")).call().is_ok(),
+                Kind::Loop | Kind::Stems | Kind::Voice | Kind::Sing | Kind::Listen => http.get(&format!("{url}/")).call().is_ok(),
             };
             if up {
                 break;
@@ -861,6 +913,79 @@ impl DeviceSound {
         }
         (self.emit)("mobius:stems-progress", json!({ "done": 1.0 }));
         Ok(())
+    }
+
+    /// Has MOSS-Music hear each recording (a 16 kHz mono 16-bit WAV) and answer its question, in order. The program and
+    /// models are the ones set up here, or the stand-ins named by `MOBIUS_LISTEN_PROGRAM` and `MOBIUS_LISTEN_MODEL`
+    /// (tests; the model is given first too, so a script can be run by Node). One at a time.
+    pub fn listen(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+        match self.stand_ins() {
+            Some((p, m)) => self.listen_with(&p, [&m, &m], true, asks),
+            None if self.ready() => self.listen_with(&self.server_path(), [&self.extra_path(LISTEN_EARS.0), &self.model_path(&self.sources.models[0])], false, asks),
+            None => Err("Listening on this computer isn't set up yet. The person can set it up in Settings, AI model, Hearing.".into()),
+        }
+    }
+
+    pub(crate) fn listen_with(&self, program: &Path, models: [&Path; 2], lead: bool, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+        if self.busy.swap(true, Ordering::AcqRel) {
+            return Err("Mobius is already listening to something. Wait for it to finish.".into());
+        }
+        let work = self.dir.join("work");
+        let answers = self.run_listen(program, models, lead, asks, &work);
+        let _ = std::fs::remove_dir_all(&work);
+        self.busy.store(false, Ordering::Release);
+        answers
+    }
+
+    fn run_listen(&self, program: &Path, models: [&Path; 2], lead: bool, asks: &[(Vec<u8>, String)], work: &Path) -> Result<Vec<String>, String> {
+        let kept = |e: std::io::Error| format!("The recording could not be made ready to listen to: {e}");
+        std::fs::create_dir_all(work).map_err(kept)?;
+        let mut command = Command::new(program);
+        if lead {
+            command.arg(models[0]);
+        }
+        command.args(models).arg(LISTEN_WORDS.to_string());
+        let mut outs = Vec::new();
+        for (i, (wav, question)) in asks.iter().enumerate() {
+            let [sound, ask, out] = [format!("{i}.wav"), format!("{i}.ask.txt"), format!("{i}.answer.txt")].map(|n| work.join(n));
+            std::fs::write(&sound, wav).map_err(kept)?;
+            std::fs::write(&ask, question).map_err(kept)?;
+            command.arg(sound).arg(ask).arg(&out);
+            outs.push(out);
+        }
+        // Kept in a file, so a talkative program never waits for its words to be read.
+        let log = work.join("log.txt");
+        command.current_dir(program.parent().unwrap_or(&self.dir)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(std::fs::File::create(&log).map_err(kept)?);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // no console window
+        }
+        let mut child = command.spawn().map_err(|e| format!("The listening program could not start: {e}"))?;
+        let started = Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if started.elapsed() < LISTEN_WITHIN => std::thread::sleep(Duration::from_millis(100)),
+                Ok(None) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("Listening took too long and was stopped. Ask about a shorter part.".into());
+                }
+                Err(e) => return Err(format!("The listening program stopped: {e}")),
+            }
+        };
+        if !status.success() {
+            let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
+            let why = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("it stopped with no word why").to_owned();
+            return Err(format!("The recording could not be listened to: {why}"));
+        }
+        outs.iter()
+            .map(|out| {
+                let text = String::from_utf8_lossy(&std::fs::read(out).map_err(|e| format!("The answer could not be read: {e}"))?).trim().to_owned();
+                if text.is_empty() { Err("The listening model had nothing to say. Ask in other words.".to_owned()) } else { Ok(text) }
+            })
+            .collect()
     }
 
     /// Sings the notes in `target` (SoulX-Singer's target metadata, sing.rs) in the voice of `reference` (a WAV) and
@@ -1142,6 +1267,46 @@ mod tests {
         let studio = DeviceSound::serving(dir.path().to_path_buf(), quiet(), s);
         assert_eq!(studio.status()["model"], "studio");
         assert!(!studio.ready() && !studio.running());
+    }
+
+    #[test]
+    fn listening_is_pinned_and_offered_only_once_its_program_is_published() {
+        let s = Sources::pinned_listen();
+        assert_eq!(s.program.is_some(), LISTEN_PROGRAM.is_some() && cfg!(windows));
+        assert_eq!(s.complete(), s.program.is_some());
+        assert_eq!(s.models.len() + s.extras.len(), 2);
+        assert!(s.extras[0].url.contains("/resolve/9fe86435") && s.extras[0].url.ends_with("/moss-aud-f16.gguf"), "{}", s.extras[0].url);
+        for sha in s.models.iter().filter_map(|m| m.sha256.as_deref()).chain(s.extras.iter().map(|a| a.sha256.as_str())) {
+            assert!(sha.len() == 64 && sha.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let ears = DeviceSound::serving(dir.path().join("listening"), quiet(), s);
+        assert!(ears.listen(&[(Vec::new(), "What is it?".into())]).unwrap_err().contains("Settings"));
+        assert!(ears.url().is_none());
+    }
+
+    /// A stand-in program (a shell script) answers each question with its own words; a failing one says why.
+    #[cfg(unix)]
+    #[test]
+    fn each_recording_is_asked_about_and_nothing_is_left_behind() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let script = |name: &str, body: &str| {
+            let p = dir.path().join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p
+        };
+        let ears = DeviceSound::serving(dir.path().join("listening"), quiet(), Sources::pinned_listen());
+        let models = [Path::new("ears.gguf"), Path::new("words.gguf")];
+        let asks = [(b"one".to_vec(), "Is it catchy?".to_owned()), (b"two".to_vec(), "Is it silly?".to_owned())];
+        let good = script("good.sh", "[ \"$1 $2\" = 'ears.gguf words.gguf' ] || exit 3\nshift 3\nwhile [ $# -gt 0 ]; do printf 'heard %s: ' \"$(cat \"$1\")\" | cat - \"$2\" > \"$3\"; shift 3; done\n");
+        assert_eq!(ears.listen_with(&good, models, false, &asks).unwrap(), ["heard one: Is it catchy?", "heard two: Is it silly?"]);
+        let bad = script("bad.sh", "echo loading >&2\necho 'It needs more memory.' >&2\nexit 1\n");
+        assert_eq!(ears.listen_with(&bad, models, false, &asks).unwrap_err(), "The recording could not be listened to: It needs more memory.");
+        assert!(ears.listen_with(&script("mute.sh", "shift 3\n: > \"$3\"\n"), models, false, &asks[..1]).unwrap_err().contains("nothing to say"));
+        assert!(!dir.path().join("listening/work").exists());
+        assert!(!ears.busy.load(Ordering::Acquire));
     }
 
     #[test]

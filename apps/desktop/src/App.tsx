@@ -18,7 +18,7 @@ import { TasksGlance } from './Tasks';
 import { CalendarGlance } from './Calendar';
 import { SheetsGlance } from './Sheets';
 import { CodeGlance } from './Code';
-import { StudioSub } from './lazy-apps';
+import { MakingOf, StudioSub } from './lazy-apps';
 import { saveToReader, readerSub } from './Reader';
 import { parseArticle } from './reader-format';
 import { databaseSub } from './Database';
@@ -567,6 +567,7 @@ export function App() {
         onCancel={() => setQuitAsk(0)}
         onConfirm={() => { setQuitAsk(0); void window.mobius.tray?.quit?.().catch(() => undefined); }} />
       <NewSpace open={spaceSheet === 'new'} onClose={() => setSpaceSheet(null)} onCreate={makeSpace} />
+      {spaceSheet === 'making' && spaceInfo && <MakingOf project={spaceInfo} onClose={() => setSpaceSheet(null)} onOpenVideo={(project) => openTarget({ app: 'video', project })} />}
       {spaceSheet === 'settings' && <SpaceSettings space={spaceInfo} projects={projects} onClose={() => setSpaceSheet(null)} onOpenLink={(url) => { setSpaceSheet(null); openTarget({ app: 'browser', url }); }} />}
     </AppFrame>
     </ClaimSources.Provider>

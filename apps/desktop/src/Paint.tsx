@@ -28,7 +28,10 @@ import { PAINTING_STYLES, startPainting, type PaintingStyle } from './paint-by-h
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
 import { canvasLayers, readPsdFile } from './paint-psd';
-import { ANIMATION, MAX_FPS, MAX_ONION, ONION_TINT, frameShows, framesOf, onionAlpha, type Animation } from './paint-animation';
+import { ONION_TINT, onionAlpha } from './paint-animation';
+import { covers, drawingsOf, layersAt, lengthOf, onionOf, rowOf, runsOf } from './paint-timeline';
+import { useFrame, usePlaying } from './paint-playhead';
+import { PaintTimeline } from './PaintTimeline';
 import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { blankCanvas, composite, masked, textCanvas, type PaintExportFormat, type PaintLayer, type PaintState } from './usePaint';
@@ -304,14 +307,16 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
   );
 }
 
-/** The open picture, with the Pictures and Layers panels. With none open there are no layers, so no Layers panel. */
+/** The open picture, with the Pictures and Layers panels, and the timeline under it when it is an animation. With none open there are no layers, so no Layers panel. */
 export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPanels: readonly PanelSpec[] }) {
+  const animated = !!paint.open?.animation;
+  const timeline: PanelSpec = useMemo(() => ({ id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 236, min: { height: 150 }, reveal: paint.revealTimeline, render: () => <PaintTimeline paint={paint} /> }), [paint]);
   const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} /> }), [paint]);
   // A picture open is Paint's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
   const aside = useListAside(listPanels);
   // In the new look the list stays: the left panel is there anyway, with the open work.
   const one = useOneBar();
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : [])]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : []), ...(animated ? [timeline] : [])]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
 }
 
 /** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
@@ -551,28 +556,28 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     setView((v) => { const nz = clampZoom(z); const px = (sx - v.x) / v.zoom, py = (sy - v.y) / v.zoom; return { zoom: nz, x: sx - px * nz, y: sy - py * nz }; });
   }, [box.w, box.h]);
 
-  // Animation frames: the frame shown (the marked layer, or the one playing) over the background, with onion skin.
+  // Animation (paint-timeline.ts): the drawings on the frame showing, with the ones either side of it in the same row
+  // faint behind (onion skin). While it plays, a drawing held for several frames is drawn once.
   const anim = open.animation ?? null;
-  const [playing, setPlaying] = useState(false);
-  const [playAt, setPlayAt] = useState(0);
-  const frames = useMemo(() => (anim ? framesOf(paint.layers, anim) : []), [anim, paint.layers]);
-  useEffect(() => {
-    if (!playing || !anim || frames.length === 0) return undefined;
-    const t = window.setInterval(() => setPlayAt((i) => (i + 1) % frames.length), 1000 / anim.fps);
-    return () => window.clearInterval(t);
-  }, [playing, anim, frames.length]);
-  useEffect(() => { if (!anim || frames.length === 0) setPlaying(false); }, [anim, frames.length]);
+  const playing = usePlaying(paint.playhead);
+  const starts = useMemo(() => (anim && playing ? runsOf(paint.layers, lengthOf(paint.layers, anim.length)).map((r) => r.at) : []), [anim, playing, paint.layers]);
+  const frameNow = useFrame(paint.playhead, (f) => (starts.length ? starts.reduce((was, at) => (at <= f ? at : was), 1) : f));
+  const onionOn = !!anim && !playing && !!layer?.cel && anim.before + anim.after > 0;
   const viewLayers = useMemo(() => {
     if (!anim) return paint.layers;
-    const showing = playing ? frames[playAt % Math.max(1, frames.length)]?.id ?? null : paint.current;
-    const shows = frameShows(paint.layers, anim, showing, playing ? 0 : anim.onion);
-    return paint.layers.map((l, i): PaintLayer => {
-      const sh = shows[i]!;
-      if (sh.kind === 'as-is') return l;
-      if (sh.kind === 'hidden') return { ...l, visible: false };
-      return { ...l, visible: true, canvas: tinted(l.canvas, sh.side, paint.version), opacity: l.opacity * onionAlpha(sh.away), blend: 'source-over', style: null, adjust: null, clip: false };
-    });
-  }, [anim, playing, playAt, frames, paint.layers, paint.current, paint.version]);
+    const now = layersAt(paint.layers, frameNow);
+    if (!onionOn || !layer) return now;
+    const row = rowOf(layer);
+    const ghosts = onionOf(paint.layers, row, frameNow, anim.before, anim.after).sort((a, b) => a.away - b.away)
+      .map(({ layer: l, side, away }): PaintLayer => ({ ...l, canvas: tinted(l.canvas, side, paint.stampOf(l.canvas)), opacity: l.opacity * onionAlpha(away), blend: 'source-over', style: null, adjust: null, clip: false }));
+    // Under the row's own drawing, and under what that is clipped to.
+    let at = now.findIndex((l) => l.cel && rowOf(l) === row);
+    while (now[at]?.clip) at += 1;
+    return [...now.slice(0, at + 1), ...ghosts, ...now.slice(at + 1)];
+  }, [anim, frameNow, onionOn, layer, paint.layers, paint.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The picture without onion skin, for what reads its colors: only what is really on this frame counts. */
+  const asKept = () => (onionOn ? composite(layersAt(paint.layers, frameNow), open.width, open.height, undefined, undefined, paint.version) : flat.current);
+  const toggleAnimation = () => { if (anim) paint.stopAnimation(); else paint.startAnimation(); };
 
   // Drawing: the picture flattened (again only when its pixels change), then put on screen at the view.
   const draw = useCallback(() => {
@@ -807,8 +812,10 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     redraw();
   };
   const pick = (x: number, y: number) => {
-    if (!flat.current || x < 0 || y < 0 || x >= open.width || y >= open.height) return;
-    const d = flat.current.getContext('2d')!.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+    if (x < 0 || y < 0 || x >= open.width || y >= open.height) return;
+    const from = asKept();
+    if (!from) return;
+    const d = from.getContext('2d')!.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
     if (d[3]! > 0) setBrush({ color: hexOf(d[0]!, d[1]!, d[2]!) });
   };
   const stamp = (s: NonNullable<typeof stroke.current>, dabs: readonly Dab[]) => {
@@ -859,6 +866,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   /** Whether the marked layer can be changed now; says why not when it can't. */
   const usable = (l: PaintLayer | null): l is PaintLayer => {
     if (!l) return false;
+    if (anim && l.cel && !covers(l.cel, paint.playhead.frame)) { paint.setMessage(`There is no drawing on frame ${paint.playhead.frame} yet. Draw there with the brush, or press N.`); return false; }
     if (!l.visible || l.locked) { paint.setMessage(l.locked ? `${l.name} is locked.` : `${l.name} is hidden: show it to change it.`); return false; }
     if (l.adjust && !l.mask) { paint.setMessage(`${l.name} is an adjustment layer: add a mask to paint where it applies.`); return false; }
     if (l.text && !(paint.editMask && l.mask)) { paint.setMessage(`${l.name} is text: edit it with the Text tool, or right-click it in Layers and choose Turn into pixels to paint on it.`); return false; }
@@ -1011,10 +1019,11 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   };
   /** The paint bucket: the area like the pixel clicked filled with the brush colour, on the marked layer, inside any selection. */
   const bucketAt = (x: number, y: number) => {
-    if (!usable(layer)) return;
-    if (onMask || layer.adjust) { paint.setMessage('The paint bucket fills a layer\'s own pixels: pick a picture layer.'); return; }
+    const on = paint.layerToPaint();
+    if (!usable(on)) return;
+    if ((onMask && on === layer) || on.adjust) { paint.setMessage('The paint bucket fills a layer\'s own pixels: pick a picture layer.'); return; }
     const W = open.width, H = open.height;
-    const from = reference ? reference.canvas : bucketAll && flat.current ? flat.current : layer.canvas;
+    const from = reference ? reference.canvas : (bucketAll && asKept()) || on.canvas;
     const data = from.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
     const got = bucketMask(data, W, H, x, y, tolerance, bucketGap);
     if (!got) return;
@@ -1026,7 +1035,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     og.putImageData(img, 0, 0);
     if (selRef.current) clipTo(og, selRef.current);
     setBrush({ recent: withRecent(brush.recent, brush.color) });
-    commitOver(layer, over, brush.opacity / 100, false, got.box, 'Fill');
+    commitOver(on, over, brush.opacity / 100, false, got.box, 'Fill');
   };
   const fillGradient = (G: NonNullable<typeof grad.current>) => {
     const gg = G.canvas.getContext('2d')!;
@@ -1042,6 +1051,8 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (filt || repaint) return;
+    // Playing: a press stops it, on the frame it is on.
+    if (playing && e.button === 0 && shownTool !== 'hand') { paint.play(false); return; }
     if (e.button === 1 || (e.button === 0 && shownTool === 'hand')) {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1104,10 +1115,13 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       grab.current = { kind: 'move', hx: 0, hy: 0, from: { x: p.x, y: p.y }, start: M.t, transient: true };
       return;
     }
-    if (!usable(layer)) return;
+    // On a frame the row has no drawing for, painting starts one.
+    const on = shownTool === 'brush' || shownTool === 'gradient' ? paint.layerToPaint() : layer;
+    if (!usable(on)) return;
+    const masking = onMask && on === layer;
     if (shownTool === 'gradient') {
       e.currentTarget.setPointerCapture(e.pointerId);
-      grad.current = { layer, canvas: blankCanvas(open.width, open.height), a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y }, alpha: brush.opacity / 100, erase: onMask, onMask };
+      grad.current = { layer: on, canvas: blankCanvas(open.width, open.height), a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y }, alpha: brush.opacity / 100, erase: masking, onMask: masking };
       redraw();
       return;
     }
@@ -1118,29 +1132,29 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       // The offset is set by the first stroke after Alt-click and kept, so strokes line up with each other.
       if (!cloneOffset.current) cloneOffset.current = { dx: p.x - cloneFrom.current.x, dy: p.y - cloneFrom.current.y };
       const from = blankCanvas(open.width, open.height);
-      from.getContext('2d')!.drawImage(layer.canvas, 0, 0);
+      from.getContext('2d')!.drawImage(on.canvas, 0, 0);
       clone = { from, ...cloneOffset.current };
     }
     const heal = shownTool === 'heal';
-    if (heal && (onMask || layer.adjust)) { paint.setMessage('The healing brush works on a layer\'s own pixels: pick a picture layer.'); return; }
+    if (heal && (masking || on.adjust)) { paint.setMessage('The healing brush works on a layer\'s own pixels: pick a picture layer.'); return; }
     const liquifying = shownTool === 'liquify';
     const smudging = shownTool === 'smudge' || liquifying;
-    if (smudging && (onMask || layer.adjust)) { paint.setMessage(`${liquifying ? 'Liquify' : 'Smudge'} works on a layer's own pixels: pick a picture layer.`); return; }
+    if (smudging && (masking || on.adjust)) { paint.setMessage(`${liquifying ? 'Liquify' : 'Smudge'} works on a layer's own pixels: pick a picture layer.`); return; }
     e.currentTarget.setPointerCapture(e.pointerId);
     const pen = e.pointerType === 'pen';
     const eraser = shownTool === 'eraser';
     // On a mask the brush hides (takes the mask away) and the eraser shows again (puts it back).
-    const erase = onMask ? !eraser : eraser;
+    const erase = masking ? !eraser : eraser;
     // The eraser is a firm round brush of its own size; the brush is the preset as changed.
     // With the Pixel brush the eraser takes whole pixels too.
     const settings: BrushSettings = eraser ? (brush.pixel ? brushById('pixel') : { ...brushById('round'), hardness: 80, opacity: 100, flow: 100, pressureOpacity: false, stabiliser: brush.stabiliser }) : brush;
     // The healing brush shows where it has been in grey; the healing is done when it is lifted.
-    const loaded = loadBrush(settings, onMask ? '#000000' : heal ? '#7c8594' : brush.color, erase);
+    const loaded = loadBrush(settings, masking ? '#000000' : heal ? '#7c8594' : brush.color, erase);
     const pressure = pen ? e.pressure : 1;
     const first: Dab = { x: p.x, y: p.y, width: widthAt(settings, size, pressure, pen), pressure };
-    const s = { layer, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone || heal ? false : onMask, ...(clone ? { clone, erase: false } : {}), ...(heal ? { heal, erase: false, alpha: 0.55 } : {}) };
+    const s = { layer: on, canvas: blankCanvas(open.width, open.height), last: first, carry: 0, bounds: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, erase, brush: loaded, alpha: settings.opacity / 100, pen, size, raw: first, onMask: clone || heal ? false : masking, ...(clone ? { clone, erase: false } : {}), ...(heal ? { heal, erase: false, alpha: 0.55 } : {}) };
     if (smudging) {
-      const data = layer.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height);
+      const data = on.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height);
       const sel = selRef.current;
       const inside = sel ? sel.mask.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
       // Dabs close together, so the colour is pulled smoothly; the brush's opacity is how strongly it pulls.
@@ -1156,8 +1170,8 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off' && persp.snap) Object.assign(s, { persp: { from: { x: p.x, y: p.y }, guides: guidesOf(persp, open.width, open.height), guide: null } });
     if (!smudging && !clone && !heal) {
       // Real paint picks up the layer's own colors as it goes; on a mask there are none.
-      const under = settings.media?.medium === 'oil' && settings.media.mix > 0 && !onMask ? layer.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
-      const media = beginMedia(settings, onMask ? '#000000' : brush.color, open.width, open.height, under, ++strokeSeed.current);
+      const under = settings.media?.medium === 'oil' && settings.media.mix > 0 && !masking ? on.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
+      const media = beginMedia(settings, masking ? '#000000' : brush.color, open.width, open.height, under, ++strokeSeed.current);
       if (media) Object.assign(s, { media });
     }
     stroke.current = s;
@@ -1312,7 +1326,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       const pg = pic.getContext('2d')!;
       pg.fillStyle = '#ffffff'; pg.fillRect(0, 0, r.sw, r.sh);
       pg.imageSmoothingQuality = 'high';
-      pg.drawImage(composite(paint.layers, open.width, open.height), r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
+      pg.drawImage(asKept() ?? composite(paint.layers, open.width, open.height), r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
       const m = blankCanvas(r.sw, r.sh);
       const mg = m.getContext('2d', { willReadFrequently: true })!;
       mg.drawImage(S.mask, r.x, r.y, r.w, r.h, 0, 0, r.sw, r.sh);
@@ -1377,9 +1391,10 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   const endRepaintNow = useRef(endRepaint);
   endRepaintNow.current = endRepaint;
   const startRepaint = () => {
-    if (!repaint || !flat.current) return;
+    const from = asKept();
+    if (!repaint || !from) return;
     const canvas = blankCanvas(open.width, open.height), g = canvas.getContext('2d')!;
-    const picture = flat.current.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data;
+    const picture = from.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data;
     const stop = startPainting(picture, open.width, open.height, { style: repaint.style, detail: repaint.detail }, {
       onPart: (at, pixels, progress) => {
         g.putImageData(new ImageData(pixels, at.w, at.h), at.x, at.y);
@@ -1419,6 +1434,8 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     adjust: () => { if (paint.addAdjustLayer(selRef.current?.mask)) select(null); },
     clip: () => { if (layer && paint.layers.indexOf(layer) < paint.layers.length - 1) paint.setLayer(layer.id, { clip: !layer.clip }); },
     group: () => { if (layer && !layer.group) paint.groupLayer(layer.id); },
+    /** The marked drawing's row, in playing order. */
+    row: () => (layer?.cel ? drawingsOf(paint.layers, rowOf(layer)) : null),
     all: () => select(selectAll(W, H)),
     none: () => select(null),
     again: () => { if (lastSel.current) select(lastSel.current); },
@@ -1430,7 +1447,9 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       commitOver(layer, s.mask, 1, true, boxArea(s.bounds), 'Clear', onMask);
     },
     fill: () => {
-      if (!usable(layer)) return;
+      const on = paint.layerToPaint();
+      if (!usable(on)) return;
+      const onMask = !!(on.mask && (paint.editMask || on.adjust));
       const s = selRef.current;
       const c = blankCanvas(W, H);
       const cg = c.getContext('2d')!;
@@ -1438,7 +1457,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       if (s) clipTo(cg, s);
       // On a mask, filling shows the layer there.
       if (!onMask) setBrush({ recent: withRecent(brush.recent, brush.color) });
-      commitOver(layer, c, 1, false, s ? boxArea(s.bounds) : whole(), 'Fill', onMask);
+      commitOver(on, c, 1, false, s ? boxArea(s.bounds) : whole(), 'Fill', onMask);
     },
     copyToLayer: () => {
       if (!layer) return;
@@ -1470,7 +1489,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   const liftRef = useRef({ commitLift, cancelLift });
   liftRef.current = { commitLift, cancelLift };
   // Changing layer or tool puts down what was being moved.
-  useEffect(() => { liftRef.current.commitLift(); }, [paint.current]);
+  useEffect(() => { liftRef.current.commitLift(); }, [paint.current, frameNow]);
   useEffect(() => { if (tool !== 'move') liftRef.current.commitLift(); }, [tool]);
   // Leaving the Text tool, or the picture, keeps what was typed.
   const typingDone = useRef(commitTyping);
@@ -1534,6 +1553,21 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       if (mod && (k === '=' || k === '+')) { e.preventDefault(); zoomTo(zoomStep(viewRef.current.zoom, 1)); return; }
       if (mod && k === '-') { e.preventDefault(); zoomTo(zoomStep(viewRef.current.zoom, -1)); return; }
       if (mod || e.altKey) return;
+      if (paint.open?.animation) {
+        // The animation's keys: comma and full stop step a frame (with Shift, a drawing), Enter plays, N draws a new one.
+        const row = c.row();
+        if (e.key === ',' || e.key === '.') { e.preventDefault(); paint.play(false); paint.goTo(paint.playhead.frame + (e.key === '.' ? 1 : -1)); return; }
+        if ((e.key === '<' || e.key === '>') && row) {
+          e.preventDefault();
+          const f = paint.playhead.frame;
+          const to = e.key === '>' ? row.find((l) => l.cel.at > f) : row.filter((l) => l.cel.at < f && !covers(l.cel, f)).pop();
+          if (to) { paint.play(false); paint.goTo(to.cel.at); }
+          return;
+        }
+        // On a button, Enter presses it.
+        if (e.key === 'Enter' && !(e.target as Element).closest?.('button, a, [role="option"]')) { e.preventDefault(); paint.play(!paint.playhead.playing); return; }
+        if (k === 'n') { e.preventDefault(); paint.addDrawing(); return; }
+      }
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t) { e.preventDefault(); holdRef.current(t.id); return; }
       // Turning the canvas on screen, with Krita's keys: 4 and 6 by 15°, 5 straight again.
@@ -1618,17 +1652,17 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       {one ? <>
         <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
           tool={(id) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.name, title: `${t.name} (${t.key})`, icon: <Icon d={t.icon} />, pressed: tool === id, run: () => hold(t.id) }; }}
-          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, { label: 'Text', keys: 'T', run: () => hold('text') },
+          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: paint.layers.length >= MAX_LAYERS, run: () => { paint.addDrawing(); } }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
-            ...(anim ? [{ label: 'Export animation to Photo', disabled: frames.length === 0, separated: true, run: () => void paint.exportAnimation() }] : [])]}
+            ...(anim ? [{ label: 'Export animation to Photo', separated: true, run: () => void paint.exportAnimation() }] : [])]}
           has={!!sel} clipped={!!layer?.clip} lifting={!!lifting} grid={grid} animated={!!anim} onExport={() => setExporting(true)} view={zoomRows}
           filters={[...FILTERS.map((f) => ({ label: `${f.name}…`, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })), { ...paintingRow, separated: true }]}
           act={{ all: { run: selectCmd.all }, none: { run: selectCmd.none, off: !sel }, again: { run: selectCmd.again, off: !!sel || !lastSel.current }, invert: { run: selectCmd.invert },
             fill: { run: selectCmd.fill }, clear: { run: selectCmd.clear, off: !sel }, describe: { run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, off: !sel || fillBusy }, copy: { run: selectCmd.copyToLayer }, crop: { run: selectCmd.crop, off: !sel },
             adjust: { run: selectCmd.adjust, off: paint.layers.length >= MAX_LAYERS }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
             transform: { run: selectCmd.transform }, flipH: { run: selectCmd.flipH }, flipV: { run: selectCmd.flipV }, right: { run: () => selectCmd.turn(1) }, left: { run: () => selectCmd.turn(-1) },
-            canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, grid: { run: () => setGrid(!grid) }, animate: { run: () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); } } }} />
+            canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, grid: { run: () => setGrid(!grid) }, animate: { run: toggleAnimation } }} />
         <div className="paint-over" role="toolbar" aria-label="Tool settings">
           {(part === 'draw' || part === 'select') && settings}
           <span className="paint-over-end">{zoomTools}</span>
@@ -1688,7 +1722,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       </ToolbarControls>
       <ToolbarControls label="Show" tab="image">
         {barText('Pixel grid', 'Show the pixel grid when zoomed in', () => setGrid(!grid), false, grid)}
-        {barText('Animation', 'Animation frames', () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); }, false, !!anim)}
+        {barText('Animation', 'Draw frame by frame, on a timeline', toggleAnimation, false, !!anim)}
       </ToolbarControls>
       <AppMenu label="Paint" entries={[
         ...fileEntries(paint, onNew, onOpen, () => setExporting(true)),
@@ -1708,8 +1742,8 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         { label: 'Canvas size…', run: () => setSizing('canvas') },
         { label: 'Image size…', run: () => setSizing('image') },
         { label: 'Pixel grid', checked: grid, separated: true, run: () => setGrid(!grid) },
-        { label: 'Animation frames', checked: !!anim, run: () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); } },
-        ...(anim ? [{ label: 'Export animation to Photo', disabled: frames.length === 0, run: () => void paint.exportAnimation() }] : []),
+        { label: 'Animation', checked: !!anim, run: toggleAnimation },
+        ...(anim ? [{ label: 'Export animation to Photo', run: () => void paint.exportAnimation() }] : []),
         { label: lifting ? 'Apply transform' : 'Free transform', keys: lifting ? 'Enter' : 'Ctrl+T', separated: true, run: selectCmd.transform },
         { label: 'Flip horizontal', run: selectCmd.flipH },
         { label: 'Flip vertical', run: selectCmd.flipV },
@@ -1801,8 +1835,6 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
           </div>
         )}
       </div>
-      {anim && <FrameStrip paint={paint} anim={anim} frames={frames} playing={playing} playAt={playAt}
-        onPlay={(on) => { setPlayAt(Math.max(0, frames.findIndex((f) => f.id === paint.current))); setPlaying(on); }} />}
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       {exporting && <ExportDialog paint={paint} onClose={() => setExporting(false)} />}
       <p className="paint-foot" aria-live="polite">
@@ -1810,8 +1842,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}
         {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
         {onMask && <span>Painting on {layer!.name}'s mask</span>}
-        {anim && <span>{layer && frames.includes(layer) ? `Frame ${frames.indexOf(layer) + 1} of ${frames.length}` : `${frames.length} frames`} · {anim.fps} fps</span>}
-        <span>{layer ? layer.name : ''}{layer?.locked ? ' · locked' : ''}</span>
+        <span>{!layer ? '' : anim && !playing && layer.cel && !covers(layer.cel, frameNow) ? 'No drawing on this frame' : layer.name}{layer?.locked ? ' · locked' : ''}</span>
         <span>{paint.saved ? 'Saved' : 'Saving…'}</span>
       </p>
     </>
@@ -1830,35 +1861,6 @@ function tinted(c: HTMLCanvasElement, side: -1 | 1, stamp: number): HTMLCanvasEl
   g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(${r},${gr},${b},0.75)`; g.fillRect(0, 0, c.width, c.height);
   tints.set(c, { stamp, side, canvas: out });
   return out;
-}
-
-/** Animation frames along the foot of the picture: each frame to pick, a new one, Play, speed and onion skin. */
-function FrameStrip({ paint, anim, frames, playing, playAt, onPlay }: { paint: PaintState; anim: Animation; frames: PaintLayer[]; playing: boolean; playAt: number; onPlay: (on: boolean) => void }) {
-  const open = paint.open!;
-  const shown = playing ? frames[playAt]?.id : paint.current;
-  return (
-    <div className="paint-frames" role="group" aria-label="Animation frames">
-      <button type="button" className="strip-btn paint-play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play the frames'} disabled={frames.length < 2} onClick={() => onPlay(!playing)}>
-        {playing ? <Icon d="M6 4.5v11M14 4.5v11" /> : <Icon d="M6 4l10 6-10 6z" />}
-      </button>
-      <div className="paint-frame-list" role="listbox" aria-label="Frames" aria-orientation="horizontal">
-        {frames.map((f, i) => (
-          <button key={f.id} type="button" role="option" aria-selected={f.id === shown} aria-label={`Frame ${i + 1}: ${f.name}`} title={f.name}
-            className="paint-frame" onClick={() => { if (playing) onPlay(false); paint.setCurrent(f.id); }}>
-            <LayerThumb layer={f} version={paint.version} width={open.width} height={open.height} />
-            <span>{i + 1}</span>
-          </button>
-        ))}
-        <button type="button" className="paint-frame paint-frame-new" aria-label="New frame" title="New frame, after the marked one" disabled={paint.layers.length >= MAX_LAYERS || playing} onClick={() => paint.addLayer()}>
-          <Icon d="M10 5v10M5 10h10" />
-        </button>
-      </div>
-      <Slider className="paint-slider" label="Speed" hideLabel min={1} max={MAX_FPS} value={anim.fps} format={(v) => `${Math.round(v)} fps`} onChange={(v) => paint.setAnimation({ ...anim, fps: Math.round(v) })} />
-      <Select label="Onion skin" hideLabel value={String(anim.onion)} onChange={(v) => paint.setAnimation({ ...anim, onion: Number(v) })}
-        choices={Array.from({ length: MAX_ONION + 1 }, (_, n) => ({ value: String(n), label: n === 0 ? 'No onion skin' : `Onion skin ${n}` }))} />
-      <Checkbox label="Background" checked={anim.background} onChange={(on) => paint.setAnimation({ ...anim, background: on })} />
-    </div>
-  );
 }
 
 /** The layers, top first: the one painted on is marked; each can be hidden, renamed, moved and blended. */

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ImageModelChoice, ModelCatalog, ModelGroup } from '@mobius/shared';
+import type { DeviceSoundStatus, ImageModelChoice, ModelCatalog, ModelGroup } from '@mobius/shared';
 import { asCatalog } from '../composer/model-catalog';
 import { Row } from './primitives';
-import { Select } from '../ui';
+import { megabytes } from './voice-status';
+import { Button, Select, TextField } from '../ui';
 
 /** The value a pop-up keeps for one model: where it comes from, and its name. */
 const keyOf = (group: ModelGroup, model: string) => `${group.kind}|${group.id}|${model}`;
@@ -146,15 +147,17 @@ export function QuickPopUp({ quick, onChanged }: { quick: string; onChanged?: ()
  */
 export function ImagesRow({ path, highlight, chosen }: { path: string; highlight: boolean; chosen: string }) {
   const [choices, setChoices] = useState<ImageModelChoice[] | null>(null);
+  const [used, setUsed] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
     const got = await window.mobius.providers?.imageModels?.().catch(() => null);
     setChoices(got?.choices ?? []);
+    setUsed(got?.chosen ?? '');
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
   const description = 'Makes pictures for Photo, Design and Slides when you ask. Each picture may cost money on that service.'
     // With no gateway that makes pictures, what to add says so under the row's help, where every row's help is.
-    + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter, Together AI or xAI in AI services first.' : '');
+    + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter or xAI in AI services first.' : '');
   if (choices === null) return <Row path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const choose = async (key: string) => {
     setProblem(null);
@@ -165,7 +168,8 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
     if (!result.ok) setProblem(result.error);
   };
   const gateways = [...new Set(choices.map((c) => c.gatewayName))];
-  const value = choices.some((c) => `${c.gateway}|${c.model}` === chosen) ? chosen : 'none';
+  // A model its service has closed since it was chosen shows as the one used in its place.
+  const value = [chosen, chosen && used].find((v) => choices.some((c) => `${c.gateway}|${c.model}` === v)) || 'none';
   return (
     <Row path={path} title="Pictures" description={description} highlight={highlight}>
       <Select label="Image model" hideLabel value={value} onChange={(v) => void choose(v)}
@@ -175,36 +179,130 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
   );
 }
 
+/** The listening model on this computer: its one-time download, how far it has got, and taking it off again. */
+function HearingHere() {
+  const music = window.mobius.music;
+  const [status, setStatus] = useState<DeviceSoundStatus | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const downloading = status?.state === 'downloading';
+  useEffect(() => {
+    let live = true;
+    const fetch = () => void music?.listeningStatus?.().then((r) => { if (live && r && 'state' in r) setStatus(r); }, () => undefined);
+    fetch();
+    const stop = music?.onListening?.((next) => { if (live) setStatus(next); });
+    const tick = downloading ? window.setInterval(fetch, 1000) : undefined;
+    return () => { live = false; stop?.(); window.clearInterval(tick); };
+  }, [music, downloading]);
+  if (!status) return null;
+  const failed = status.state === 'failed';
+  const setUp = async () => {
+    setProblem(null);
+    const r = await music?.listeningSetup?.().catch(() => null);
+    if (r && 'state' in r) setStatus(r); else if (r) setProblem(r.message);
+  };
+  const remove = async () => {
+    setProblem(null);
+    const r = await music?.listeningRemove?.().catch(() => null);
+    if (r?.ok) setStatus({ ...status, state: 'absent' }); else setProblem(r?.message ?? 'It could not be removed.');
+  };
+  return (
+    <div className="inline-form device-voice">
+      {downloading && <progress max={status.total || 1} value={status.done ?? 0} aria-label="Downloading MOSS-Music" />}
+      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid="hearing-device">
+        {downloading ? `${megabytes(status.done ?? 0)} of ${megabytes(status.total || status.bytes)}`
+          : failed ? (status.message ?? 'Setting up failed.')
+          : status.state === 'ready' ? 'Ready' : `Not set up. It needs ${status.needs}.`}
+      </p>
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      {(status.state === 'absent' || failed) && <Button onClick={() => void setUp()}>{failed ? 'Try again' : `Set up (${megabytes(status.bytes)})`}</Button>}
+      {downloading && <Button kind="quiet" onClick={() => void music?.listeningCancel?.()}>Stop</Button>}
+      {status.state === 'ready' && <button type="button" className="link-btn" onClick={() => void remove()}>Remove from this computer</button>}
+    </div>
+  );
+}
+
+const OWN_SERVER = 'own';
+/** Gateways that run on this computer, where nothing is sent anywhere. */
+const ON_THIS_COMPUTER = new Set(['device', 'ollama', 'lmstudio', 'llamacpp']);
+
+/** Naming a listening model Mobius doesn't list: which service or server it is on, its name, and a server's address. */
+function AnotherListener({ services, url, onUse }: { services: { id: string; name: string }[]; url: string; onUse: (id: string, model: string, url?: string) => Promise<void> }) {
+  const [service, setService] = useState(OWN_SERVER);
+  const [address, setAddress] = useState(url);
+  const [model, setModel] = useState('');
+  const own = service === OWN_SERVER;
+  return (
+    <form className="another-listener" onSubmit={(e) => { e.preventDefault(); if (model.trim()) void onUse(service, model.trim(), own ? address.trim() : undefined); }}>
+      <Select label="Where it runs" value={service} onChange={setService} choices={services.map((s) => ({ value: s.id, label: s.name }))} />
+      {own && <TextField label="Address" value={address} spellCheck={false} autoComplete="off" onChange={setAddress} />}
+      <TextField label="Model name" value={model} spellCheck={false} autoComplete="off" onChange={setModel} />
+      <Button type="submit" disabled={!model.trim()}>Use this model</Button>
+    </form>
+  );
+}
+
+/** Plays the chosen model three beeps, and shows what it says it heard. */
+function TryListener() {
+  const [said, setSaid] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [trying, setTrying] = useState(false);
+  const go = async () => {
+    setTrying(true); setSaid(null); setProblem(null);
+    const r = await window.mobius.providers?.tryHearing?.().catch(() => null);
+    setTrying(false);
+    if (r?.ok) setSaid(`Mobius played it ${r.played}. It said: \u201c${r.answer}\u201d`); else setProblem(r?.error ?? 'It could not be tried.');
+  };
+  return (
+    <div className="inline-form device-voice">
+      <Button disabled={trying} onClick={() => void go()}>{trying ? 'Listening…' : 'Try it'}</Button>
+      {said && <p className="srow-text" role="status">{said}</p>}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
 /**
  * The model Mobius sends a stretch of a recording to when it needs to hear how it feels (audio.listen): the listening
- * models of the gateways with a key, or None, the default, when no sound leaves the computer. Measuring (tempo, key,
- * loudness, a voice's pace) always happens on this computer.
+ * model on this computer (free, nothing sent), those of the gateways with a key, one the person names (their own server
+ * too), or None, the default. Measuring (tempo, key, loudness, a voice's pace) always happens on this computer.
  */
 export function HearingRow({ path, highlight, chosen }: { path: string; highlight: boolean; chosen: string }) {
-  const [choices, setChoices] = useState<ImageModelChoice[] | null>(null);
+  const [got, setGot] = useState<{ choices: ImageModelChoice[]; services?: { id: string; name: string }[]; url?: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false);
   const load = useCallback(async () => {
-    const got = await window.mobius.providers?.hearingModels?.().catch(() => null);
-    setChoices(got?.choices ?? []);
+    setGot((await window.mobius.providers?.hearingModels?.().catch(() => null)) ?? { choices: [] });
   }, []);
-  useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
-  const description = 'Listens to a recording when Mobius needs to know how it feels. The sound is sent to that service and may cost money there. With None, nothing is sent.'
-    + (choices?.length === 0 ? ' Add a key for Google Gemini, OpenRouter or OpenAI in AI services first.' : '');
-  if (choices === null) return <Row path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
-  const choose = async (key: string) => {
+  // Asked again when the choice changes: a model the person names joins the list.
+  useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
+  const gateway = chosen.split('|')[0] ?? '';
+  const description = `Listens to a recording when Mobius needs to know how it feels. ${
+    ON_THIS_COMPUTER.has(gateway) ? 'It runs on this computer: free, and nothing is sent.'
+      : gateway === OWN_SERVER ? 'The sound is sent to your own server.'
+      : 'The sound is sent to that service and may cost money there. With None, nothing is sent.'}`;
+  if (got === null) return <Row path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
+  const { choices, services = [], url = '' } = got;
+  const use = async (id: string, model?: string, at?: string) => {
     setProblem(null);
     const api = window.mobius.providers;
     if (!api?.useHearing) { setProblem('That cannot be set here.'); return; }
-    const [id, ...rest] = key.split('|');
-    const result = key === 'none' ? await api.useHearing('none') : await api.useHearing(id ?? '', rest.join('|'));
-    if (!result.ok) setProblem(result.error);
+    const result = await api.useHearing(id, model, at);
+    if (result.ok) setNaming(false); else setProblem(result.error);
+  };
+  const choose = (key: string) => {
+    if (key === 'another') { setProblem(null); setNaming(true); return; }
+    const [id = '', ...rest] = key.split('|');
+    void use(id, key === 'none' ? undefined : rest.join('|'));
   };
   const gateways = [...new Set(choices.map((c) => c.gatewayName))];
-  const value = choices.some((c) => `${c.gateway}|${c.model}` === chosen) ? chosen : 'none';
+  const value = naming ? 'another' : choices.some((c) => `${c.gateway}|${c.model}` === chosen) ? chosen : 'none';
   return (
     <Row path={path} title="Hearing" description={description} highlight={highlight}>
-      <Select label="Hearing model" hideLabel value={value} onChange={(v) => void choose(v)}
-        choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g })))]} />
+      <Select label="Hearing model" hideLabel value={value} onChange={choose}
+        choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g }))),
+          ...(services.length ? [{ value: 'another', label: 'Another model…', group: 'Not listed' }] : [])]} />
+      {naming && <AnotherListener services={services} url={url} onUse={use} />}
+      {!naming && value !== 'none' && (gateway === 'device' ? <HearingHere /> : <TryListener key={value} />)}
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </Row>
   );

@@ -69,6 +69,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   board: 'A whiteboard of stickies, shapes, arrows and pen lines.',
   publish: 'Pages for print and PDF: flyers, brochures, zines and newsletters, with text that flows between frames.',
   scene: '3D scenes: objects with materials, lights and cameras, looked at solid or lit, as in Blender.',
+  circuits: 'Circuits drawn from parts and wires, checked for mistakes, and tried out: lights glow and each wire shows its voltage.',
   rooms: 'Homes drawn as walls, doors and windows: rooms with their areas, a plan to print and the home in 3D.',
   contacts: 'Everyone you know in one address book: emails, phones, addresses, birthdays and groups, kept as vCards that phones and servers read.',
   pdf: 'Read, highlight and mark up PDFs, fill in and sign forms, and put pages together, split or reorder them. Your PDFs stay files any reader opens.',

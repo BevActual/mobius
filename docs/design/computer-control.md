@@ -29,8 +29,12 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
 
 1. **By the control itself** where the app allows it (UI Automation's Invoke, Value, Toggle, Select, Scroll), so a
    click lands on the right button even if the window moves, and the person's mouse is not moved.
-2. **By mouse and keys** (SendInput) when it must, with Mobius's pointer drawn where it clicks.
-3. **Tools** (computer.*): list windows, read a window, take a picture of a window, open an app, focus a window,
+2. **In a web page, by the messages a click and typing are made of** (computer_behind.rs), sent straight to the page: a
+   left click, and plain text into an empty field. It works while Edge lies behind the window you are in, and leaves
+   your mouse, keyboard and window alone. Tried on a PC on 24 December 2026: Paint and WPF ignore such messages and a
+   WinForms button doesn't count the click, so elsewhere the next way is used.
+3. **By mouse and keys** (SendInput) when it must, with Mobius's pointer drawn where it clicks.
+4. **Tools** (computer.*): list windows, read a window, take a picture of a window, open an app, focus a window,
    click, type, press keys, scroll, drag, wait for a change. They run in the native shell (mobius-shell, the one
    crate allowed unsafe code). The core registers them as external tools, so the same approvals and logs apply.
 

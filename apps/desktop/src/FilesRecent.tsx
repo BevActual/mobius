@@ -46,7 +46,7 @@ export function FilesRecent({ onOpen, version }: { onOpen: (path: string) => voi
 }
 
 /** The apps' own files that are drawn as pictures (work-cover-draw.ts), by the folder they are in. */
-const DRAWN: Record<string, CoverKind> = { designs: 'designs', boards: 'boards', cad: 'cad', scene: 'scene' };
+const DRAWN: Record<string, CoverKind> = { designs: 'designs', boards: 'boards', cad: 'cad', scene: 'scene', circuits: 'circuits' };
 
 /** A picture, a PDF and a film, wherever they are. */
 const WHOLE: readonly [RegExp, FileCover][] = [[/\.(png|jpe?g|gif|webp|svg|bmp|ora)$/i, 'picture'], [/\.pdf$/i, 'pdf'], [/\.(mp4|webm|mov|m4v)$/i, 'video']];

@@ -31,7 +31,7 @@ export function useShortcuts(w: WithOpening) {
     miniOpen, setChatOpen, openLauncher, active, openSettings, openFind, setLauncherOpen, setFocusToken, setTalkToken,
     preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, draft, inReader, settings,
     setNotice, setDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
-    publish, motion, cad, scenes, homes, nbooks, faces, decks, formsList, books, setTerminalFocus, setAskingResearch,
+    publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, setTerminalFocus, setAskingResearch,
     songs, setExtPlace, skills, cardsDue, pdfs,
   } = w;
  // eslint-disable-line react-hooks/exhaustive-deps
@@ -224,6 +224,7 @@ export function useShortcuts(w: WithOpening) {
     { id: 'part', label: 'New part', app: 'cad', run: () => { closeSettings(); openApp('cad'); void (async () => { const folder = cad.page?.path.split('/')[0] ?? cad.notebooks[0]?.name ?? (await cad.createNotebook('Parts')); if (folder) await cad.createPage(folder, 'Untitled part'); })(); } },
     { id: 'scene', label: 'New scene', app: 'scene', run: () => { closeSettings(); openApp('scene'); void (async () => { const folder = scenes.page?.path.split('/')[0] ?? scenes.notebooks[0]?.name ?? (await scenes.createNotebook('Scenes')); if (folder) await scenes.createPage(folder, 'Untitled scene'); })(); } },
     { id: 'home', label: 'New home', app: 'rooms', run: () => { closeSettings(); openApp('rooms'); void (async () => { const folder = homes.page?.path.split('/')[0] ?? homes.notebooks[0]?.name ?? (await homes.createNotebook('Homes')); if (folder) await homes.createPage(folder, 'Untitled home'); })(); } },
+    { id: 'circuit', label: 'New circuit', app: 'circuits', run: () => { closeSettings(); openApp('circuits'); void (async () => { const folder = circuits.page?.path.split('/')[0] ?? circuits.notebooks[0]?.name ?? (await circuits.createNotebook('Circuits')); if (folder) await circuits.createPage(folder, 'Untitled circuit'); })(); } },
     { id: 'notebook', label: 'New notebook', app: 'notebook', run: () => { closeSettings(); openApp('notebook'); void (async () => { const folder = nbooks.page?.path.split('/')[0] ?? nbooks.notebooks[0]?.name ?? (await nbooks.createNotebook('Notebooks')); if (folder) await nbooks.createPage(folder, 'Untitled notebook'); })(); } },
     { id: 'face-type', label: 'New typeface', app: 'type', run: () => { closeSettings(); openApp('type'); void (async () => { const folder = faces.page?.path.split('/')[0] ?? faces.notebooks[0]?.name ?? (await faces.createNotebook('Fonts')); if (folder) await faces.createPage(folder, 'Untitled typeface'); })(); } },
     { id: 'deck-cards', label: 'New deck of cards', app: 'cards', run: () => { closeSettings(); openApp('cards'); void (async () => { const folder = decks.page?.path.split('/')[0] ?? decks.notebooks[0]?.name ?? (await decks.createNotebook('Cards')); if (folder) await decks.createPage(folder, 'Untitled deck'); })(); } },
@@ -244,7 +245,7 @@ export function useShortcuts(w: WithOpening) {
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // Study cards in Notes' list, PDFs and page layouts in Docs' (guest-pages.ts): each keeps its own screen and tools.
   const guest = (id: AppId, state: typeof decks, words: Guest['words'], more: Partial<Guest> = {}): Guest => ({ app: id, state, words, icon: sideIcon(id), showing: app === id, enter: () => openApp(id), ...more });
   const inNotesList = [guest('cards', decks, CARDS_WORDS, { count: (path) => cardsDue?.of.get(path) })];
