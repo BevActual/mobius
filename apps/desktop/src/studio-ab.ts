@@ -1,4 +1,4 @@
-import { EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, newEffect, type Effect, type EffectKind } from './song-format';
+import { EFFECT_CURVES, EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, newEffect, type Effect, type EffectKind, type EffectValue } from './song-format';
 
 /**
  * Device A/B comparison (Live 12 manual, 23.2.2): each built-in effect has two states, A and B. The one shown is the
@@ -10,11 +10,11 @@ type Builtin = Exclude<Effect, { kind: 'device' } | { kind: 'stack' } | { kind: 
 
 export const hasAb = (e: Effect): e is Builtin => e.kind !== 'device' && e.kind !== 'stack' && e.kind !== 'plugin';
 
-/** The settings A/B swaps: an effect's numbers, words and switches (not its id, on/off or sidechain). */
-const keysOf = (kind: EffectKind) => [...Object.keys(EFFECT_PARAMS[kind]), ...Object.keys(EFFECT_WORDS[kind] ?? {}), ...Object.keys(EFFECT_FLAGS[kind] ?? {})];
+/** The settings A/B swaps: an effect's numbers, words, switches and curves (not its id, on/off or sidechain). */
+const keysOf = (kind: EffectKind) => [...Object.keys(EFFECT_PARAMS[kind]), ...Object.keys(EFFECT_WORDS[kind] ?? {}), ...Object.keys(EFFECT_FLAGS[kind] ?? {}), ...(EFFECT_CURVES[kind] ? ['curves'] : [])];
 
-export function settingsOf(e: Builtin): Record<string, number | string | boolean> {
-  const at = e as unknown as Record<string, number | string | boolean>;
+export function settingsOf(e: Builtin): Record<string, EffectValue> {
+  const at = e as unknown as Record<string, EffectValue>;
   return Object.fromEntries(keysOf(e.kind).map((k) => [k, at[k]!]));
 }
 

@@ -284,6 +284,8 @@ export interface MediaBridge {
     play(fromBeat?: number, loop?: { start: number; end: number } | null, click?: boolean): Promise<{ ok: true; beat: number } | NotesFailure>;
     /** Play the Session view from the first beat; `launches` (track id to slot, or null) start at once. */
     playSession?(click?: boolean, launches?: Record<string, number | null>): Promise<{ ok: true } | NotesFailure>;
+    /** What a hand does to everything heard: the pads held (`close`, `stutter`, `echo`, `out`, `slow`, `lift`) and where on Move it is (x darker -1 to brighter 1, y room 0 to 1). */
+    hand?(held: string[], x: number, y: number): Promise<{ ok: true } | { ok: false; message: string }>;
     /** Start a track's clip in `slot` (or stop it, with null) at the next bar line. */
     launch?(trackId: string, slot: number | null): Promise<{ ok: true } | NotesFailure>;
     /**
@@ -418,6 +420,12 @@ export interface MediaBridge {
     /** Sing: `notes` (seconds from the clip's start) sung to `lyrics`, kept in Samples/Processed/Sing/<name>.wav. */
     sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
     onSingProgress?(listener: (progress: { done: number }) => void): () => void;
+    /** Listens to the song and says what to turn each track's fader by so it is as loud as `parts` asks (LU against each other). */
+    balance?(path: string, song: unknown, parts: Record<string, number>): Promise<{ ok: true; tracks: { id: string; by: number; before: number; after: number }[] } | { ok: false; message: string }>;
+    /** How loud the song is on each beat, in LUFS (null where silent), to draw it by; `loudness` is null when a newer ask took over or it has plug-ins. */
+    shape?(path: string, song: unknown): Promise<{ ok: true; loudness: (number | null)[] | null } | { ok: false; message: string }>;
+    /** Finds the limiter for the end of Main that makes the song `lufs` loud with no peak over `peak` dBTP; the `sections` (the beats they start at) stay apart in loudness. */
+    finish?(path: string, song: unknown, lufs: number, peak: number, release: number, sections: number[]): Promise<{ ok: true; made: { gain: number; ceiling: number; soft: boolean; steps: { beat: number; gain: number }[]; before: number; lufs: number; true_peak: number } } | { ok: false; message: string }>;
     renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
     /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
     onPosition(listener: (position: MusicPosition) => void): () => void;

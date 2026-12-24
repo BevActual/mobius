@@ -1,5 +1,7 @@
 import { followKey, readMidiEffects, type MidiEffect } from './midi-effects';
 import { secondsAt } from './studio-tempo';
+import { bend, lineAt } from './ui/automation-line';
+import { readMoves, type Move } from './studio-perform';
 import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS, type Device, type DevicePart, type PartSetting } from './device-format';
 /**
  * A song is JSON, notes rather than sound, so the agent can read and write it like a score:
@@ -14,35 +16,93 @@ import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS,
  * number (60 is middle C); `velocity` runs from 0 to 1. On a drums track the pitch picks the drum: 36 kick, 38 snare,
  * 42 closed hat, 46 open hat, 39 clap, 45 tom. Mobius writes notes, never audio over recordings.
  */
-export type Instrument = 'piano' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'electric' | 'wavetable' | 'fm' | 'device' | 'recorded';
-export const INSTRUMENTS: Instrument[] = ['piano', 'bass', 'pad', 'lead', 'drums', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device', 'recorded'];
+export type Instrument = 'piano' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'breath' | 'electric' | 'wavetable' | 'fm' | 'analog' | 'device' | 'recorded';
+export const INSTRUMENTS: Instrument[] = ['piano', 'bass', 'pad', 'lead', 'drums', 'string', 'mallet', 'breath', 'electric', 'wavetable', 'fm', 'analog', 'device', 'recorded'];
 /** The modelled instruments, each with settings of its own in place of a `sound`. */
-export const MODELLED = ['string', 'mallet', 'electric', 'wavetable', 'fm', 'recorded'] as const;
+export const MODELLED = ['string', 'mallet', 'breath', 'electric', 'wavetable', 'fm', 'analog', 'recorded'] as const;
 /** The instruments made of oscillators, with a `sound` to set: not drums (a kit), a modelled one (its own settings) or an instrument device. */
 export type SynthInstrument = Exclude<Instrument, 'drums' | 'device' | (typeof MODELLED)[number]>;
 export const isSynth = (i: Instrument): i is SynthInstrument => i !== 'drums' && i !== 'device' && !(MODELLED as readonly string[]).includes(i);
 /** How a modelled string is set going (Live 12's Tension): plucked, struck or bowed. */
 export const EXCITERS = ['pluck', 'hammer', 'bow'] as const;
 export type Exciter = (typeof EXCITERS)[number];
+/** The body around a string (string.rs): what it rings with, whatever note is played. */
+export const WOODS = ['none', 'guitar', 'violin', 'cello', 'piano'] as const;
+export type Wood = (typeof WOODS)[number];
 /**
  * A string track's settings (crates/mobius-audio/src/string.rs): `decay` seconds for a low note to die away, `damping`
  * 0 bright to 1 dark, `position` where it is struck from the bridge (to 0.5, the middle), `tone` 0 soft to 1 hard.
+ * `pair` is a second string that many cents away, `body` what it is built into, with how much of it is heard and its
+ * size. For a bow: `grip` how hard it holds the string (0 only breathes on it), `vibrato`, `slide` the seconds a joined
+ * note takes from the last, `shape` how much a player swells and leans on the notes, and `vary` how unlike each other they are.
  */
-export interface StringSound { exciter: Exciter; decay: number; damping: number; position: number; tone: number }
-export const STRING_DEFAULTS: StringSound = { exciter: 'pluck', decay: 3, damping: 0.4, position: 0.2, tone: 0.6 };
-export const STRING_RANGE: Record<Exclude<keyof StringSound, 'exciter'>, { lo: number; hi: number }> = { decay: { lo: 0.05, hi: 30 }, damping: { lo: 0, hi: 1 }, position: { lo: 0.02, hi: 0.5 }, tone: { lo: 0, hi: 1 } };
+export interface StringSound {
+  exciter: Exciter; decay: number; damping: number; position: number; tone: number;
+  pair: number; body: Wood; bodyAmount: number; bodySize: number;
+  grip: number; vibrato: number; slide: number; shape: number; vary: number;
+}
+export const STRING_DEFAULTS: StringSound = {
+  exciter: 'pluck', decay: 3, damping: 0.4, position: 0.2, tone: 0.6,
+  pair: 0, body: 'none', bodyAmount: 0.6, bodySize: 1,
+  grip: 0, vibrato: 0.3, slide: 0.05, shape: 0.5, vary: 0,
+};
+export type StringKnob = Exclude<keyof StringSound, 'exciter' | 'body'>;
+export const STRING_RANGE: Record<StringKnob, { lo: number; hi: number }> = {
+  decay: { lo: 0.05, hi: 30 }, damping: { lo: 0, hi: 1 }, position: { lo: 0.02, hi: 0.5 }, tone: { lo: 0, hi: 1 },
+  pair: { lo: 0, hi: 30 }, bodyAmount: { lo: 0, hi: 1 }, bodySize: { lo: 0.4, hi: 3 },
+  grip: { lo: 0, hi: 1 }, vibrato: { lo: 0, hi: 1 }, slide: { lo: 0, hi: 1 }, shape: { lo: 0, hi: 1 }, vary: { lo: 0, hi: 1 },
+};
+/** How hard the bow holds when a string is first bowed: it catches and slips, as a real one does. */
+export const BOW_GRIP = 0.85;
 /** A string track's settings: its own, or the string's own. */
 export const stringOf = (t: Pick<Track, 'instrument' | 'string'>): StringSound | null => (t.instrument === 'string' ? { ...STRING_DEFAULTS, ...t.string } : null);
+/** The numbers of a modelled instrument from a song file, each in its range; one it doesn't name, or can't read, is the default's. */
+function readKnobs<K extends string>(from: Record<string, unknown>, ranges: Record<K, { lo: number; hi: number }>, defaults: Record<K, number>): Record<K, number> {
+  return Object.fromEntries((Object.keys(ranges) as K[]).map((k) => {
+    const x = from[k], r = ranges[k];
+    return [k, typeof x === 'number' && Number.isFinite(x) ? Math.min(r.hi, Math.max(r.lo, x)) : defaults[k]];
+  })) as Record<K, number>;
+}
+const oneOf = <T extends string>(v: unknown, of: readonly T[], or: T): T => ((of as readonly unknown[]).includes(v) ? (v as T) : or);
+/** A song file's string settings, each in range. */
+export function readString(v: unknown): StringSound {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return { exciter: oneOf(o.exciter, EXCITERS, STRING_DEFAULTS.exciter), body: oneOf(o.body, WOODS, STRING_DEFAULTS.body), ...readKnobs(o, STRING_RANGE, STRING_DEFAULTS) };
+}
 /** What a mallet strikes (Live 12's Collision): each rings at that body's own partials. */
 export const RESONATORS = ['marimba', 'beam', 'membrane', 'plate', 'pipe', 'bell'] as const;
 export type Resonator = (typeof RESONATORS)[number];
+/** The body joined to the first, or none. */
+export const SECOND_BODIES = ['none', ...RESONATORS] as const;
+export type SecondBody = (typeof SECOND_BODIES)[number];
 /**
  * A mallet track's settings (crates/mobius-audio/src/mallet.rs): `decay` seconds for the lowest partial to die away,
  * `material` 0 metal to 1 wood, `hardness` 0 a soft mallet to 1 a hard one, `position` where it is struck (to 0.5, the middle).
+ * A `second` body can be joined on, `tune` semitones away with its own decay and material: `join` is how firmly they pull
+ * on each other, `balance` which is heard, and `both` strikes the two. `noise` rubs them as well, `noiseTone` bright and
+ * `noiseLength` seconds long, and `vary` is how unlike each strike is to the last.
  */
-export interface MalletSound { resonator: Resonator; decay: number; material: number; hardness: number; position: number }
-export const MALLET_DEFAULTS: MalletSound = { resonator: 'marimba', decay: 1.2, material: 0.6, hardness: 0.5, position: 0.2 };
-export const MALLET_RANGE: Record<Exclude<keyof MalletSound, 'resonator'>, { lo: number; hi: number }> = { decay: { lo: 0.05, hi: 20 }, material: { lo: 0, hi: 1 }, hardness: { lo: 0, hi: 1 }, position: { lo: 0.02, hi: 0.5 } };
+export interface MalletSound {
+  resonator: Resonator; decay: number; material: number; hardness: number; position: number;
+  second: SecondBody; tune: number; secondDecay: number; secondMaterial: number; join: number; balance: number; both: boolean;
+  noise: number; noiseTone: number; noiseLength: number; vary: number;
+}
+export const MALLET_DEFAULTS: MalletSound = {
+  resonator: 'marimba', decay: 1.2, material: 0.6, hardness: 0.5, position: 0.2,
+  second: 'none', tune: 0, secondDecay: 2, secondMaterial: 0.3, join: 0.4, balance: 0.5, both: false,
+  noise: 0, noiseTone: 0.5, noiseLength: 0.2, vary: 0,
+};
+export type MalletKnob = Exclude<keyof MalletSound, 'resonator' | 'second' | 'both'>;
+export const MALLET_RANGE: Record<MalletKnob, { lo: number; hi: number }> = {
+  decay: { lo: 0.05, hi: 20 }, material: { lo: 0, hi: 1 }, hardness: { lo: 0, hi: 1 }, position: { lo: 0.02, hi: 0.5 },
+  tune: { lo: -36, hi: 36 }, secondDecay: { lo: 0.05, hi: 20 }, secondMaterial: { lo: 0, hi: 1 }, join: { lo: 0, hi: 1 }, balance: { lo: 0, hi: 1 },
+  noise: { lo: 0, hi: 1 }, noiseTone: { lo: 0, hi: 1 }, noiseLength: { lo: 0.005, hi: 10 }, vary: { lo: 0, hi: 1 },
+};
+/** A song file's mallet settings, each in range. */
+export function readMallet(v: unknown): MalletSound {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return { resonator: oneOf(o.resonator, RESONATORS, MALLET_DEFAULTS.resonator), second: oneOf(o.second, SECOND_BODIES, MALLET_DEFAULTS.second), both: o.both === true, ...readKnobs(o, MALLET_RANGE, MALLET_DEFAULTS) };
+}
 /** A mallet track's settings: its own, or the mallet's own. */
 export const malletOf = (t: Pick<Track, 'instrument' | 'mallet'>): MalletSound | null => (t.instrument === 'mallet' ? { ...MALLET_DEFAULTS, ...t.mallet } : null);
 /** The recorded instruments that ship with Mobius (crates/mobius-audio/src/recorded.rs): real players, note by note. */
@@ -85,6 +145,75 @@ export const ELECTRIC_DEFAULTS: ElectricSound = { fork: 'tine', decay: 4, hardne
 export const ELECTRIC_RANGE: Record<Exclude<keyof ElectricSound, 'fork'>, { lo: number; hi: number }> = { decay: { lo: 0.2, hi: 20 }, hardness: { lo: 0, hi: 1 }, bell: { lo: 0, hi: 1 }, drive: { lo: 0, hi: 1 } };
 /** An electric piano track's settings: its own, or the piano's own. */
 export const electricOf = (t: Pick<Track, 'instrument' | 'electric'>): ElectricSound | null => (t.instrument === 'electric' ? { ...ELECTRIC_DEFAULTS, ...t.electric } : null);
+/** What Breath blows (crates/mobius-audio/src/breath.rs): a reed on an even tube or a widening one, a flute's edge, lips on a horn. */
+export const PIPES = ['clarinet', 'saxophone', 'flute', 'horn'] as const;
+export type Pipe = (typeof PIPES)[number];
+/**
+ * A breath track's settings (ours, crates/mobius-audio/src/breath.rs): `blow` how hard, `bright`, `air` how much of the
+ * breath itself is heard, `vibrato` and its rate in Hz, `scoop` how far below a note starts, `growl` a hum in the throat,
+ * `attack` and `release` seconds, `slide` the seconds a joined note takes from the last, `shape` how much the player
+ * swells and leans on the notes, and `vary` how unsteady they are.
+ */
+export interface BreathSound {
+  pipe: Pipe; blow: number; bright: number; air: number; vibrato: number; vibratoRate: number; scoop: number; growl: number;
+  attack: number; release: number; slide: number; shape: number; vary: number;
+}
+export const BREATH_DEFAULTS: BreathSound = { pipe: 'clarinet', blow: 0.5, bright: 0.5, air: 0.2, vibrato: 0.25, vibratoRate: 5.2, scoop: 0.1, growl: 0, attack: 0.05, release: 0.12, slide: 0.05, shape: 0.5, vary: 0.4 };
+export type BreathKnob = Exclude<keyof BreathSound, 'pipe'>;
+export const BREATH_RANGE: Record<BreathKnob, { lo: number; hi: number }> = {
+  blow: { lo: 0, hi: 1 }, bright: { lo: 0, hi: 1 }, air: { lo: 0, hi: 1 }, vibrato: { lo: 0, hi: 1 }, vibratoRate: { lo: 0.5, hi: 10 }, scoop: { lo: 0, hi: 1 }, growl: { lo: 0, hi: 1 },
+  attack: { lo: 0.005, hi: 2 }, release: { lo: 0.02, hi: 3 }, slide: { lo: 0, hi: 1 }, shape: { lo: 0, hi: 1 }, vary: { lo: 0, hi: 1 },
+};
+/** A breath track's settings: its own, or the instrument's own. */
+export const breathOf = (t: Pick<Track, 'instrument' | 'breath'>): BreathSound | null => (t.instrument === 'breath' ? { ...BREATH_DEFAULTS, ...t.breath } : null);
+/** A song file's breath settings, each in range. */
+export function readBreath(v: unknown): BreathSound {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return { pipe: oneOf(o.pipe, PIPES, BREATH_DEFAULTS.pipe), ...readKnobs(o, BREATH_RANGE, BREATH_DEFAULTS) };
+}
+/** Analog's oscillator waves (crates/mobius-audio/src/analog.rs). */
+export const ANALOG_WAVES = ['saw', 'pulse', 'triangle'] as const;
+export type AnalogWave = (typeof ANALOG_WAVES)[number];
+/**
+ * An analog track's settings (ours, crates/mobius-audio/src/analog.rs): two oscillators, the `second` 0 to 1 as loud,
+ * `interval` semitones away and `detune` cents apart, a pulse's `width`, a `sub` and `noise`, into a warm filter (its
+ * `cutoff` Hz, `resonance`, `drive`, its own envelope moving it by `filterEnv` of five octaves up or down, and `track`,
+ * how far it follows the keys), then the loudness envelope. `drift` 0 to 1 is how unsteady it all is, `glide` the
+ * seconds a note slides from the last, `mono` plays one note at a time, and `level` is its loudness in dB.
+ */
+export interface AnalogSound {
+  wave1: AnalogWave; wave2: AnalogWave; second: number; interval: number; detune: number; width: number; sub: number; noise: number;
+  cutoff: number; resonance: number; drive: number; filterEnv: number; filterAttack: number; filterDecay: number; filterSustain: number; track: number;
+  attack: number; decay: number; sustain: number; release: number;
+  drift: number; glide: number; mono: boolean; level: number;
+}
+export const ANALOG_DEFAULTS: AnalogSound = {
+  wave1: 'saw', wave2: 'saw', second: 0.8, interval: 0, detune: 10, width: 0.5, sub: 0.25, noise: 0,
+  cutoff: 900, resonance: 0.25, drive: 0.3, filterEnv: 0.35, filterAttack: 0.005, filterDecay: 0.45, filterSustain: 0.25, track: 0.4,
+  attack: 0.005, decay: 0.5, sustain: 0.75, release: 0.25,
+  drift: 0.35, glide: 0, mono: false, level: 0,
+};
+export type AnalogKnob = Exclude<keyof AnalogSound, 'wave1' | 'wave2' | 'mono'>;
+export const ANALOG_RANGE: Record<AnalogKnob, { lo: number; hi: number; whole?: true }> = {
+  second: { lo: 0, hi: 1 }, interval: { lo: -24, hi: 24, whole: true }, detune: { lo: 0, hi: 50 }, width: { lo: 0.05, hi: 0.95 }, sub: { lo: 0, hi: 1 }, noise: { lo: 0, hi: 1 },
+  cutoff: { lo: 40, hi: 16000 }, resonance: { lo: 0, hi: 1 }, drive: { lo: 0, hi: 1 }, filterEnv: { lo: -1, hi: 1 }, filterAttack: { lo: 0.001, hi: 5 }, filterDecay: { lo: 0.01, hi: 10 }, filterSustain: { lo: 0, hi: 1 }, track: { lo: 0, hi: 1 },
+  attack: { lo: 0.001, hi: 5 }, decay: { lo: 0.01, hi: 10 }, sustain: { lo: 0, hi: 1 }, release: { lo: 0.005, hi: 10 },
+  drift: { lo: 0, hi: 1 }, glide: { lo: 0, hi: 2 }, level: { lo: -24, hi: 12 },
+};
+/** An analog track's settings: its own, or the synth's own. */
+export const analogOf = (t: Pick<Track, 'instrument' | 'analog'>): AnalogSound | null => (t.instrument === 'analog' ? { ...ANALOG_DEFAULTS, ...t.analog } : null);
+/** A song file's analog settings, each in range (an unknown wave is the default's). */
+export function readAnalog(v: unknown): AnalogSound {
+  const a = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const out = { ...ANALOG_DEFAULTS };
+  for (const k of Object.keys(ANALOG_RANGE) as AnalogKnob[]) {
+    const r = ANALOG_RANGE[k], x = a[k];
+    if (typeof x === 'number' && Number.isFinite(x)) { const c = Math.min(r.hi, Math.max(r.lo, x)); out[k] = r.whole ? Math.round(c) : c; }
+  }
+  for (const k of ['wave1', 'wave2'] as const) if ((ANALOG_WAVES as readonly unknown[]).includes(a[k])) out[k] = a[k] as AnalogWave;
+  out.mono = a.mono === true;
+  return out;
+}
 /** A wavetable oscillator's table (crates/mobius-audio/src/wavetable.rs): each morphs across 16 frames as its position moves. */
 export const TABLES = ['basic', 'pulse', 'sync', 'fold', 'harmonics', 'formant'] as const;
 /** A built-in table, or `user`: the track's own, cut from its `userTable` sample (Basic Shapes until it has one). */
@@ -186,7 +315,7 @@ export function readFm(v: unknown): FmSound {
   }) as FmSound['operators'];
   return { algorithm: Math.round(fit(w.algorithm, FM_RANGE.algorithm, d.algorithm)), feedback: fit(w.feedback, FM_RANGE.feedback, d.feedback), cutoff: fit(w.cutoff, FM_RANGE.cutoff, d.cutoff), resonance: fit(w.resonance, FM_RANGE.resonance, d.resonance), operators: ops };
 }
-export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', electric: 'Electric', wavetable: 'Wavetable', fm: 'FM', device: 'Instrument Device', recorded: 'Recorded' };
+export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', breath: 'Breath', electric: 'Electric', wavetable: 'Wavetable', fm: 'FM', analog: 'Analog', device: 'Instrument Device', recorded: 'Recorded' };
 export interface SongNote { pitch: number; start: number; length: number; velocity: number; /** The chance it plays each time it comes round, 0 to 1 (Live 12's note Chance); left out, always. */ chance?: number; /** How many times it plays, evenly over its length (Live 13's step Repeat), 2 to 8; left out, once. */ repeat?: number; /** The word it is sung to (Sing, studio-sing.ts), up to 40 letters; `-` holds the word before. Left out, none. */ word?: string; /** Its own pitch bend (MPE, Live 12's Note Expression), in semitones (-48 to 48), along beats from its start. */ bend?: AutoPoint[]; /** Its own slide (MPE's Y), 0 to 1 from its start: above the middle opens its filter, below closes it. */ slide?: AutoPoint[]; /** Its own pressure, 0 to 1 from its start: it swells from 30% of its level at none to all of it. */ pressure?: AutoPoint[] }
 /** A note's expression lines (MPE), each with what its values may be. */
 export const EXPRESSIONS = { bend: { lo: -48, hi: 48 }, slide: { lo: 0, hi: 1 }, pressure: { lo: 0, hi: 1 } } as const;
@@ -276,8 +405,9 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  * - `reverb`: a room that rings for `size` seconds, its highs softened by `damp` (0 to 1), blended in by `mix`.
  * - After Live 12's (manual, 26 "Live Audio Effect Reference"): `gate` (opens over `threshold` dB, closes `return` dB
  *   under it, in `attack`, `hold` and `release` seconds, down to `floor` dB; keyable as the compressor is), `limiter`
- *   (`gain` dB in, never over `ceiling` dB, letting go in `release` s), `saturator` (`drive` dB into soft clipping of
- *   `shape` 0 to 1, then `output` dB, blended by `mix`), `autofilter` (a `filter` of `cutoff` Hz and `resonance`, swept
+ *   (`gain` dB in, never over `ceiling` dB, letting go in `release` s; `truePeak` holds the wave between samples too,
+ *   `softClip` rounds the sharpest peaks off instead of turning everything down with them), `saturator` (`drive` dB into soft clipping of
+ *   `shape` 0 to 1, then `output` dB, blended by `mix`), `autofilter` (a `filter` of `cutoff` Hz and `resonance`, its `circuit` "clean" or "warm" with `drive` dB, swept
  *   by an LFO of `shape` at `rate` Hz by `depth` Hz), `chorus` (Live 12's Chorus-Ensemble, 29.8: a copy `delay` seconds
  *   late, its delay moved by `depth` seconds at `rate` Hz, fed back into itself by `feedback` (0 to 0.95, its sign
  *   flipped by `invert`), its lows cut below `highpass` Hz (0 is off), blended by `mix`; in `mode` "vibrato", the copy
@@ -298,26 +428,41 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  *   input's envelope by `envMix`; `gate` and `duck` with their threshold dB and release s; `noise` and `wobble` with their
  *   morph; `repitch`; `reverb` 0 to 1 at `reverbAt` (pre, post, feedback) with its `decay`; `stereo` width 0 to 2;
  *   `output` dB and `mix`.
+ * - `pump` (ours, mobius-audio pump.rs): ducks by `amount` (0 to 1) every `rate` sixteenths and swells back over
+ *   `length` (0.05 to 1) of that; with a `sidechain` track it ducks on that track's kicks instead of the song's beat.
+ * - `beatshaper` (ours, shaper.rs): `curves` drawn over one round of `rate` sixteenths, points at 0 to 1 along it with
+ *   values 0 to 1: `volume`, `filter` (0.5 leaves it alone, closing below and thinning above), `pan`, `width`, `drive`
+ *   and `time` (which moment of the round is heard). They move the whole sound or one `band` of it, split at `lowFreq` and
+ *   `highFreq`, as far as `amount`, with steps softened by `smooth`; a `sidechain` track's kicks start each round.
+ * - `talkbox` (ours, talk.rs): the mouth's resonances on the sound, going `from` one vowel `to` another as each note
+ *   starts, on the beat or by hand (`moves` "note", "beat", "hand"), over `time` sixteenths or where `mouth` (0 to 1) is;
+ *   `tone` semitones up or down, `sharp` 0 to 1, driven first by `drive`, blended by `mix`. With a `sidechain` track it
+ *   says what that track says, band by band, as a vocoder. Both hear that track before its volume and effects.
  */
 /**
  * A built-in effect's A/B states (Live 12 manual, 23.2.2 "Device A/B Comparison"): `other` holds the settings of the
  * state not shown, `b` marks that B is the one shown (A when left out). Switching swaps them.
  */
-export interface AbState { other?: Record<string, number | string | boolean>; b?: true }
+export interface AbState { other?: Record<string, EffectValue>; b?: true }
+/** A setting's value: a number, a word, a switch, or Beat Shaper's drawn curves. */
+export type EffectValue = number | string | boolean | ShaperCurves;
 export type Effect = AbState & (
   | { id: string; kind: 'eq'; on: boolean; low: number; lowFreq: number; mid: number; midFreq: number; midQ: number; high: number; highFreq: number }
   | { id: string; kind: 'compressor'; on: boolean; threshold: number; ratio: number; attack: number; release: number; makeup: number; sidechain?: Sidechain }
   | { id: string; kind: 'delay'; on: boolean; time: number; feedback: number; mix: number }
   | { id: string; kind: 'reverb'; on: boolean; size: number; damp: number; mix: number }
   | { id: string; kind: 'gate'; on: boolean; threshold: number; return: number; attack: number; hold: number; release: number; floor: number; sidechain?: Sidechain }
-  | { id: string; kind: 'limiter'; on: boolean; gain: number; ceiling: number; release: number }
-  | { id: string; kind: 'saturator'; on: boolean; drive: number; shape: number; output: number; mix: number }
-  | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; shape: LfoShape; cutoff: number; resonance: number; rate: number; depth: number }
+  | { id: string; kind: 'limiter'; on: boolean; gain: number; ceiling: number; release: number; truePeak: boolean; softClip: boolean }
+  | { id: string; kind: 'saturator'; on: boolean; drive: number; shape: number; output: number; mix: number; keepLevel: boolean }
+  | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; circuit: FilterCircuit; shape: LfoShape; cutoff: number; resonance: number; drive: number; rate: number; depth: number }
   | { id: string; kind: 'chorus'; on: boolean; mode: ChorusMode; delay: number; rate: number; depth: number; feedback: number; invert: boolean; highpass: number; mix: number }
   | { id: string; kind: 'phaser'; on: boolean; center: number; rate: number; depth: number; mix: number }
   | ({ id: string; kind: 'echo'; on: boolean; mode: EchoMode; wave: EchoWave; reverbAt: EchoReverbAt } & Record<EchoNumber, number> & Record<EchoFlag, boolean>)
   | { id: string; kind: 'drumbuss'; on: boolean; trim: number; comp: boolean; type: BussDrive; drive: number; crunch: number; damp: number; transients: number; boom: number; freq: number; force: boolean; decay: number; output: number; mix: number }
   | { id: string; kind: 'beatrepeat'; on: boolean; interval: number; offset: number; gate: number; grid: number; chance: number; decay: number; volume: number; mix: BeatRepeatMix }
+  | { id: string; kind: 'pump'; on: boolean; amount: number; length: number; rate: number; sidechain?: Sidechain }
+  | { id: string; kind: 'beatshaper'; on: boolean; curves: ShaperCurves; rate: number; band: ShaperBand; lowFreq: number; highFreq: number; amount: number; smooth: number; resonance: number; sidechain?: Sidechain }
+  | { id: string; kind: 'talkbox'; on: boolean; from: Vowel; to: Vowel; moves: MouthMoves; time: number; mouth: number; tone: number; sharp: number; drive: number; mix: number; sidechain?: Sidechain }
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
   | PluginEffect
   | StackEffect);
@@ -397,12 +542,12 @@ export const allEffects = (fx: readonly Effect[]): Effect[] => fx.flatMap((e) =>
 export const newStack = (id: string): StackEffect => ({ id, kind: 'stack', on: true, chains: [{ fx: [] }], macros: Array.from({ length: 8 }, () => ({ value: 0, maps: [] })) });
 /**
  * Another track keying an effect's compressors (Live 12 manual, 29.9.1 "Sidechain Parameters"): that track's level after
- * its volume and effects, raised by `gain` dB (-24 to 24, 0 when left out), triggers them, in the share `mix` (0 to 1,
+ * its volume and effects (or before them, with `pre`: a kick turned all the way down is still heard here), raised by `gain` dB (-24 to 24, 0 when left out), triggers them, in the share `mix` (0 to 1,
  * 1 when left out) of the sidechain to the effect's own sound. Automatic makeup is off while keyed.
  * The sidechain EQ (`eq`), with or without a track, lets only its band of what triggers it count: a filter of `type`
  * at `freq` Hz, with `q` and (shelves and peaking) `gain` dB; `on: false` keeps it but leaves it out.
  */
-export interface Sidechain { track?: string; gain?: number; mix?: number; eq?: SideEq }
+export interface Sidechain { track?: string; pre?: true; gain?: number; mix?: number; eq?: SideEq }
 export interface SideEq { type: (typeof FILTER_TYPES)[number]; freq: number; q?: number; gain?: number; on?: false }
 export const SIDECHAIN_GAIN = { lo: -24, hi: 24 } as const;
 export const SIDE_EQ_RANGE = { freq: { lo: 20, hi: 20000, start: 100 }, q: { lo: 0.1, hi: 20, start: 0.7 }, gain: { lo: -24, hi: 24, start: 0 } } as const;
@@ -412,6 +557,7 @@ export function readSidechain(v: unknown): Sidechain | undefined {
   const side: Sidechain = {};
   if (typeof o.track === 'string' && o.track) side.track = o.track.slice(0, 40);
   if (side.track !== undefined) {
+    if (o.pre === true) side.pre = true;
     if (typeof o.gain === 'number' && Number.isFinite(o.gain) && o.gain !== 0) side.gain = Math.round(Math.max(SIDECHAIN_GAIN.lo, Math.min(SIDECHAIN_GAIN.hi, o.gain)) * 10) / 10;
     if (typeof o.mix === 'number' && Number.isFinite(o.mix) && o.mix !== 1) side.mix = Math.round(Math.max(0, Math.min(1, o.mix)) * 100) / 100;
   }
@@ -430,20 +576,34 @@ export function readSidechain(v: unknown): Sidechain | undefined {
 /** The four built-in effects; a song's own devices (`kind: "device"`) are the rest. */
 export type EffectKind = Exclude<Effect['kind'], 'device' | 'stack' | 'plugin'>;
 export type BuiltinEffect = Extract<Effect, { kind: EffectKind }>;
-export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'delay', 'echo', 'reverb'];
-export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
+export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'pump', 'beatshaper', 'talkbox', 'delay', 'echo', 'reverb'];
+export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', pump: 'Pump', beatshaper: 'Beat Shaper', talkbox: 'Talk Box', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
 /** An auto filter's filter types and LFO shapes, as a device's filter and LFO parts take them. */
 export const AUTO_FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const;
 export type AutoFilterType = (typeof AUTO_FILTER_TYPES)[number];
+/** Its circuit: clean, or as old synths' filters are (mobius-audio ladder.rs): twice as steep, driven, and singing with the resonance up. */
+export const FILTER_CIRCUITS = ['clean', 'warm'] as const;
+export type FilterCircuit = (typeof FILTER_CIRCUITS)[number];
 export type LfoShape = (typeof LFO_SHAPES)[number];
-/** Chorus-Ensemble's modes (Live 12, 29.8): the voice with the dry sound, or the voice alone (no Feedback or Dry/Wet). */
-export const CHORUS_MODES = ['chorus', 'vibrato'] as const;
+/** Chorus-Ensemble's modes (Live 12, 29.8): the voice with the dry sound; three voices a side, wide, with the lows in the middle (no Feedback); or the voice alone (no Feedback or Dry/Wet). */
+export const CHORUS_MODES = ['chorus', 'ensemble', 'vibrato'] as const;
 export type ChorusMode = (typeof CHORUS_MODES)[number];
 /** Where a Vibrato starts, as the engine has it (mobius-audio fx.rs "chorus"): a quicker, narrower wobble than a Chorus's. */
 export const VIBRATO_START = { delay: 0.005, rate: 5, depth: 0.002 } as const;
 /** Beat Repeat's mix modes (Live 12, 29.5): its repeats with the input, in its place, or alone. */
 export const BEAT_REPEAT_MIXES = ['mix', 'insert', 'gate'] as const;
 export type BeatRepeatMix = (typeof BEAT_REPEAT_MIXES)[number];
+/** What Beat Shaper's curves move, and which part of the sound. */
+export const SHAPER_LANES = ['volume', 'filter', 'pan', 'width', 'drive', 'time'] as const;
+export type ShaperLane = (typeof SHAPER_LANES)[number];
+export type ShaperCurves = Partial<Record<ShaperLane, AutoPoint[]>>;
+export const SHAPER_BANDS = ['all', 'low', 'mid', 'high'] as const;
+export type ShaperBand = (typeof SHAPER_BANDS)[number];
+/** Talk Box's vowels (as in father, bed, see, go, too), and what moves its mouth from the first to the second. */
+export const VOWELS = ['ah', 'eh', 'ee', 'oh', 'oo'] as const;
+export type Vowel = (typeof VOWELS)[number];
+export const MOUTH_MOVES = ['note', 'beat', 'hand'] as const;
+export type MouthMoves = (typeof MOUTH_MOVES)[number];
 /** Drum Buss's distortions (Live 12, 29.12): waveshaping, limiting, or clipping with a bass boost. */
 export const BUSS_DRIVES = ['soft', 'medium', 'hard'] as const;
 export type BussDrive = (typeof BUSS_DRIVES)[number];
@@ -459,17 +619,23 @@ export type EchoNumber = 'left' | 'right' | 'leftMs' | 'rightMs' | 'leftOffset' 
   | 'gateThreshold' | 'gateRelease' | 'duckThreshold' | 'duckRelease' | 'noise' | 'noiseMorph' | 'wobble' | 'wobbleMorph' | 'reverb' | 'decay' | 'stereo' | 'output' | 'mix';
 /** Effects whose settings are words, not numbers, and where they start. */
 export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: readonly string[]; start: string }>>> = {
-  autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
+  autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, circuit: { choices: FILTER_CIRCUITS, start: 'clean' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
   beatrepeat: { mix: { choices: BEAT_REPEAT_MIXES, start: 'mix' } },
   drumbuss: { type: { choices: BUSS_DRIVES, start: 'soft' } },
+  beatshaper: { band: { choices: SHAPER_BANDS, start: 'all' } },
+  talkbox: { from: { choices: VOWELS, start: 'oh' }, to: { choices: VOWELS, start: 'ah' }, moves: { choices: MOUTH_MOVES, start: 'note' } },
   echo: { mode: { choices: ECHO_MODES, start: 'stereo' }, wave: { choices: ECHO_WAVES, start: 'sine' }, reverbAt: { choices: ECHO_REVERB_AT, start: 'post' } },
   chorus: { mode: { choices: CHORUS_MODES, start: 'chorus' } },
 };
 /** Effects with settings that are on or off, and where they start. */
-export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, drumbuss: { comp: false, force: false },
+export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, limiter: { truePeak: false, softClip: false }, drumbuss: { comp: false, force: false }, saturator: { keepLevel: false },
   echo: { link: true, sync: true, distort: false, invert: false, filter: true, modSync: false, x4: false, gate: false, duck: false, repitch: false } };
+/** Those a new one has on that an older song's, which does not say, does not: such a song plays as it was made. */
+const FLAGS_NEW: Partial<Record<EffectKind, Record<string, boolean>>> = { saturator: { keepLevel: true } };
+/** Effects with drawn curves, and what a new one starts with: Beat Shaper swells back from each beat. */
+export const EFFECT_CURVES: Partial<Record<EffectKind, ShaperCurves>> = { beatshaper: { volume: [{ beat: 0, value: 0, curve: 0.3 }, { beat: 0.6, value: 1 }] } };
 /** The effects another track can key (Live 12, 29.9.1). */
-export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate'];
+export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate', 'pump', 'beatshaper', 'talkbox'];
 /** Each effect's settings: range, and where a new one starts. */
 export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi: number; start: number }> } = {
   eq: {
@@ -483,7 +649,7 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
   gate: { threshold: { lo: -80, hi: 0, start: -40 }, return: { lo: 0, hi: 24, start: 3 }, attack: { lo: 0.0001, hi: 0.15, start: 0.001 }, hold: { lo: 0.001, hi: 3, start: 0.01 }, release: { lo: 0.001, hi: 4, start: 0.1 }, floor: { lo: -90, hi: 0, start: -90 } },
   limiter: { gain: { lo: -24, hi: 24, start: 0 }, ceiling: { lo: -24, hi: 0, start: -0.3 }, release: { lo: 0.001, hi: 3, start: 0.05 } },
   saturator: { drive: { lo: -36, hi: 36, start: 6 }, shape: { lo: 0, hi: 1, start: 0 }, output: { lo: -36, hi: 36, start: 0 }, mix: { lo: 0, hi: 1, start: 1 } },
-  autofilter: { cutoff: { lo: 20, hi: 20000, start: 1000 }, resonance: { lo: 0.1, hi: 20, start: 3 }, rate: { lo: 0.01, hi: 40, start: 1 }, depth: { lo: 0, hi: 10000, start: 0 } },
+  autofilter: { cutoff: { lo: 20, hi: 20000, start: 1000 }, resonance: { lo: 0.1, hi: 20, start: 3 }, drive: { lo: 0, hi: 24, start: 0 }, rate: { lo: 0.01, hi: 40, start: 1 }, depth: { lo: 0, hi: 10000, start: 0 } },
   // `highpass` 0 is off; the engine filters the voice from 20 Hz to 2 kHz, as Live's High-Pass Frequency.
   chorus: { delay: { lo: 0.001, hi: 0.05, start: 0.012 }, rate: { lo: 0.01, hi: 10, start: 0.8 }, depth: { lo: 0, hi: 0.01, start: 0.003 }, feedback: { lo: 0, hi: 0.95, start: 0 }, highpass: { lo: 0, hi: 2000, start: 0 }, mix: { lo: 0, hi: 1, start: 0.5 } },
   phaser: { center: { lo: 50, hi: 10000, start: 800 }, rate: { lo: 0.01, hi: 10, start: 0.5 }, depth: { lo: 0, hi: 5000, start: 600 }, mix: { lo: 0, hi: 1, start: 0.5 } },
@@ -508,7 +674,24 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
     interval: { lo: 0.5, hi: 64, start: 16 }, offset: { lo: 0, hi: 15, start: 0 }, gate: { lo: 1, hi: 64, start: 8 }, grid: { lo: 0.5, hi: 16, start: 2 },
     chance: { lo: 0, hi: 1, start: 1 }, decay: { lo: 0, hi: 1, start: 0 }, volume: { lo: -36, hi: 12, start: 0 },
   },
+  // Lows under `lowFreq`, highs over `highFreq`, the middle between (mobius-audio shaper.rs).
+  beatshaper: { rate: { lo: 1, hi: 64, start: 4 }, amount: { lo: 0, hi: 1, start: 1 }, smooth: { lo: 0, hi: 1, start: 0.1 }, resonance: { lo: 0, hi: 1, start: 0.2 }, lowFreq: { lo: 40, hi: 1000, start: 200 }, highFreq: { lo: 1000, hi: 12000, start: 3000 } },
+  // `rate` and `time` in sixteenths, as the engine takes them (mobius-audio pump.rs, talk.rs).
+  pump: { amount: { lo: 0, hi: 1, start: 0.7 }, length: { lo: 0.05, hi: 1, start: 0.6 }, rate: { lo: 1, hi: 32, start: 4 } },
+  talkbox: { time: { lo: 0.25, hi: 64, start: 2 }, mouth: { lo: 0, hi: 1, start: 0 }, tone: { lo: -12, hi: 12, start: 0 }, sharp: { lo: 0, hi: 1, start: 0.5 }, drive: { lo: 0, hi: 1, start: 0.3 }, mix: { lo: 0, hi: 1, start: 1 } },
 };
+/** About what Saturator's Keep the level turns the driven sound by, for the Workbench, which has no part that follows
+ *  the level: from a sine 9 dB under full, as the engine shapes it (voice.rs `shape`). */
+function keptLevel(driveDb: number, shape: number): number {
+  const k = 1 + Math.round(shape * 20) * 1.5, gain = 10 ** (driveDb / 20);
+  let was = 0, is = 0;
+  for (let i = 0; i < 64; i++) {
+    const x = 0.355 * Math.sin((i / 64) * 2 * Math.PI), y = Math.tanh(k * Math.max(-1, Math.min(1, x * gain))) / Math.tanh(k);
+    was += x * x; is += y * y;
+  }
+  return Math.sqrt(was / is);
+}
+
 /**
  * Each built-in effect as the device it is: the same parts and cables a song's own device would use, so the four
  * effects and every device are played by one piece of code. Heard exactly as before the effects were devices.
@@ -529,9 +712,11 @@ export function builtinDevice(e: BuiltinEffect): Device | null {
       return { name: 'Reverb', parts: [p('in', 'input'), p('room', 'reverb', { size: e.size, damp: e.damp }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'room'], ['room', 'mix.wet'], ['mix', 'out']], controls: [] };
     case 'saturator':
-      return { name: 'Saturator', parts: [p('in', 'input'), p('drive', 'gain', { gain: 10 ** (e.drive / 20) }), p('shape', 'drive', { amount: e.shape }), p('output', 'gain', { gain: 10 ** (e.output / 20) }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
+      return { name: 'Saturator', parts: [p('in', 'input'), p('drive', 'gain', { gain: 10 ** (e.drive / 20) }), p('shape', 'drive', { amount: e.shape }), p('output', 'gain', { gain: 10 ** (e.output / 20) * (e.keepLevel ? keptLevel(e.drive, e.shape) : 1) }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'drive'], ['drive', 'shape'], ['shape', 'output'], ['output', 'mix.wet'], ['mix', 'out']], controls: [] };
     case 'autofilter':
+      // The warm circuit is not a part the Workbench draws.
+      if (e.circuit === 'warm') return null;
       return { name: 'Auto Filter', parts: [p('in', 'input'), p('f', 'filter', { type: e.filter, cutoff: e.cutoff, resonance: e.resonance, gain: 0 }), p('lfo', 'lfo', { rate: e.rate, depth: e.depth, shape: e.shape }), p('out', 'output')],
         cables: [['in', 'f'], ['lfo', 'f.cutoff'], ['f', 'out']], controls: [] };
     case 'phaser': {
@@ -539,7 +724,7 @@ export function builtinDevice(e: BuiltinEffect): Device | null {
       return { name: 'Phaser', parts: [p('in', 'input'), ...stages.map((id) => p(id, 'filter', { type: 'allpass', cutoff: e.center, resonance: 0.7, gain: 0 })), p('lfo', 'lfo', { rate: e.rate, depth: e.depth }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'a1'], ['a1', 'a2'], ['a2', 'a3'], ['a3', 'a4'], ['a4', 'mix.wet'], ...stages.map((id): [string, string] => ['lfo', `${id}.cutoff`]), ['mix', 'out']], controls: [] };
     }
-    // The gate, limiter and Beat Repeat are parts the Workbench doesn't draw yet, and the chorus's delay is in seconds,
+    // The gate, limiter, Beat Repeat, Pump, Beat Shaper and Talk Box are parts the Workbench doesn't draw yet, and the chorus's delay is in seconds,
     // not beats.
     default:
       return null;
@@ -550,7 +735,7 @@ export const partStarts = (kind: DevicePart['kind']): Record<string, string | nu
 
 /** A new effect of a kind, with its starting settings. */
 export function newEffect(kind: EffectKind, id: string): Effect {
-  return { id, kind, on: true, ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, r.start])), ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.start])), ...EFFECT_FLAGS[kind] } as Effect;
+  return { id, kind, on: true, ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, r.start])), ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.start])), ...EFFECT_FLAGS[kind], ...FLAGS_NEW[kind], ...(EFFECT_CURVES[kind] ? { curves: readCurves(EFFECT_CURVES[kind]) } : {}) } as Effect;
 }
 /** An effect id not yet on the track. */
 export function freshEffectId(track: { fx?: readonly Effect[] }): string {
@@ -740,6 +925,14 @@ export function readShaperPoints(v: unknown): AutoPoint[] {
     return [point];
   }).sort((a, b) => a.beat - b.beat).slice(0, MAX_SHAPER_POINTS);
 }
+/** Beat Shaper's curves from a file: each one it knows, up to 64 points in order, values 0 to 1; none with no points. */
+export function readCurves(v: unknown): ShaperCurves {
+  const o = obj(v);
+  return Object.fromEntries(SHAPER_LANES.flatMap((lane) => {
+    const points = readShaperPoints(o[lane]).map((p) => ({ ...p, value: Math.max(0, p.value) }));
+    return points.length ? [[lane, points]] : [];
+  }));
+}
 export function readMods(v: unknown): Modulator[] | undefined {
   const fit = (x: unknown, r: { lo: number; hi: number }) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.max(r.lo, Math.min(r.hi, x)) * 1e4) / 1e4 : undefined);
   const mods = (Array.isArray(v) ? v : []).slice(0, 16).flatMap((m): Modulator[] => {
@@ -805,23 +998,9 @@ export function readAutoOff(v: unknown): string[] | undefined {
   return names.length > 0 ? names : undefined;
 }
 
-/** How far along a segment bent by `curve` its value is, `t` (0 to 1) of the way, as the engine bends it (song.rs `bend`). */
-export function bend(t: number, curve = 0): number {
-  const c = Math.max(-1, Math.min(1, curve));
-  const at = Math.max(0, Math.min(1, t));
-  return Math.abs(c) < 1e-9 ? at : at ** (4 ** -c);
-}
-
-/** An automation line's value at a beat: flat before the first point and after the last, along each segment's bend between. */
-export function autoValueAt(points: readonly AutoPoint[], beat: number, empty: number): number {
-  if (!points.length) return empty;
-  if (beat <= points[0]!.beat) return points[0]!.value;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!, b = points[i]!;
-    if (beat <= b.beat) return b.beat === a.beat ? b.value : a.value + bend((beat - a.beat) / (b.beat - a.beat), a.curve) * (b.value - a.value);
-  }
-  return points[points.length - 1]!.value;
-}
+export { bend };
+/** An automation line's value at a beat, along each segment's bend, as the engine works it out (song.rs `auto_value_at`). */
+export const autoValueAt: (points: readonly AutoPoint[], beat: number, empty: number) => number = lineAt;
 
 /**
  * A clip in the Arrange view: where it sits in the song (`start` and `length`, in beats) and its notes, timed from the
@@ -837,7 +1016,7 @@ export interface ArrangeClip { id: string; start: number; length: number; name?:
 /** A take lane (Live 12's take lanes, for comping): one recorded pass, or a lane made by hand, under its track in Arrange. Only the track's main lane (`clips`) plays. */
 export interface Take { id: string; name: string; clips: ArrangeClip[] }
 
-export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler' | 'plugin'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** A plug-in track's instrument (`kind` "plugin"): its notes play the plug-in. */ plugin?: PluginInstrument; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string; /** How long the file is, in seconds (to flatten it). */ seconds?: number; }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; /** An audio track that records what Main plays (Live 12's Resampling, 19.1) in place of an input; it is not heard as it records. */ resample?: true; /** An audio track that records another track's sound (Live 12's Audio From a track, 19.1), by its id: what it sends to Main, after its effects, volume and pan. */ audioFrom?: string; /** When an audio track hears its input (Live 12's Monitor, 19.2): left out, Auto (while armed); "in" always, in place of its clips; "off" never, though an armed one still records. */ monitor?: 'in' | 'off'; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** A recorded track's settings (`instrument` "recorded"). */ recorded?: RecordedSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** A wavetable track's own table (Live 12's Wavetable takes a dropped sample): the sample in the song's folder that one cycle from each of 16 places along it is cut from, played by an oscillator on table `user`. */ userTable?: { file: string }; /** An FM synth track's settings (`instrument` "fm"). */ fm?: FmSound; /** An instrument device track's device (`instrument` "device"), built in the Workbench: it plays the notes. */ device?: Device; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number>; /** Its take lanes, oldest first (studio-takes.ts); they never play, the main lane does. */ takes?: Take[]; /** Its take lanes are shown under it in Arrange. */ takesShown?: true }
+export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler' | 'plugin'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** A plug-in track's instrument (`kind` "plugin"): its notes play the plug-in. */ plugin?: PluginInstrument; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string; /** How long the file is, in seconds (to flatten it). */ seconds?: number; }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; /** An audio track that records what Main plays (Live 12's Resampling, 19.1) in place of an input; it is not heard as it records. */ resample?: true; /** An audio track that records another track's sound (Live 12's Audio From a track, 19.1), by its id: what it sends to Main, after its effects, volume and pan. */ audioFrom?: string; /** When an audio track hears its input (Live 12's Monitor, 19.2): left out, Auto (while armed); "in" always, in place of its clips; "off" never, though an armed one still records. */ monitor?: 'in' | 'off'; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** A breath track's settings. */ breath?: BreathSound; /** A recorded track's settings (`instrument` "recorded"). */ recorded?: RecordedSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** A wavetable track's own table (Live 12's Wavetable takes a dropped sample): the sample in the song's folder that one cycle from each of 16 places along it is cut from, played by an oscillator on table `user`. */ userTable?: { file: string }; /** An FM synth track's settings (`instrument` "fm"). */ fm?: FmSound; /** An analog track's settings (none: its own defaults). */ analog?: AnalogSound; /** An instrument device track's device (`instrument` "device"), built in the Workbench: it plays the notes. */ device?: Device; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number>; /** Its take lanes, oldest first (studio-takes.ts); they never play, the main lane does. */ takes?: Take[]; /** Its take lanes are shown under it in Arrange. */ takesShown?: true }
 /** A controller's knob, fader or button mapped to a track's setting (studio-midimap.ts). */
 export interface MidiMapping {
   /** The control change: its channel (0 to 15) and controller number (0 to 127). */
@@ -934,7 +1113,7 @@ export interface Locator { beat: number; name: string }
 /** The most locators a song keeps. */
 export const MAX_LOCATORS = 128;
 /** The Main track: everything heard goes through its effects, then its volume (0 to 1). */
-export interface MainTrack { volume: number; fx?: Effect[]; /** Main's volume along the song. */ auto?: Automation; autoOff?: string[] }
+export interface MainTrack { volume: number; fx?: Effect[]; /** Main's volume along the song. */ auto?: Automation; autoOff?: string[]; /** What was played with the whole song in Session: pads held and paths over Move (studio-perform.ts). */ moves?: Move[] }
 /** A return track: what tracks send to it goes through its effects, its volume and pan, into Main. Its id never matches a track's. */
 export interface ReturnTrack { id: string; name?: string; volume: number; pan: number; muted?: boolean; fx?: Effect[] }
 export const MAX_RETURNS = 12;
@@ -1155,25 +1334,9 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     if ((to.monitor === 'in' || to.monitor === 'off') && track.kind === 'audio') track.monitor = to.monitor;
     const so = obj(to.sound);
     if (isSynth(instrument) && Object.keys(so).length > 0) track.sound = readSound(so, instrument);
-    if (instrument === 'string' && to.string && typeof to.string === 'object') {
-      const st = to.string as Record<string, unknown>;
-      const r = STRING_RANGE;
-      track.string = {
-        exciter: (EXCITERS as readonly unknown[]).includes(st.exciter) ? (st.exciter as Exciter) : STRING_DEFAULTS.exciter,
-        decay: num(st.decay, STRING_DEFAULTS.decay, r.decay.lo, r.decay.hi), damping: num(st.damping, STRING_DEFAULTS.damping, r.damping.lo, r.damping.hi),
-        position: num(st.position, STRING_DEFAULTS.position, r.position.lo, r.position.hi), tone: num(st.tone, STRING_DEFAULTS.tone, r.tone.lo, r.tone.hi),
-      };
-    }
-    if (instrument === 'mallet' && to.mallet && typeof to.mallet === 'object') {
-      const ml = to.mallet as Record<string, unknown>;
-      const r = MALLET_RANGE;
-      const d = MALLET_DEFAULTS;
-      track.mallet = {
-        resonator: (RESONATORS as readonly unknown[]).includes(ml.resonator) ? (ml.resonator as Resonator) : d.resonator,
-        decay: num(ml.decay, d.decay, r.decay.lo, r.decay.hi), material: num(ml.material, d.material, r.material.lo, r.material.hi),
-        hardness: num(ml.hardness, d.hardness, r.hardness.lo, r.hardness.hi), position: num(ml.position, d.position, r.position.lo, r.position.hi),
-      };
-    }
+    if (instrument === 'string' && to.string && typeof to.string === 'object') track.string = readString(to.string);
+    if (instrument === 'mallet' && to.mallet && typeof to.mallet === 'object') track.mallet = readMallet(to.mallet);
+    if (instrument === 'breath' && to.breath && typeof to.breath === 'object') track.breath = readBreath(to.breath);
     if (instrument === 'recorded' && to.recorded && typeof to.recorded === 'object') {
       const re = to.recorded as Record<string, unknown>;
       const r = RECORDED_RANGE;
@@ -1200,6 +1363,7 @@ export function parseSong(text: string): { song: Song } | { error: string } {
       if (typeof file === 'string' && file.trim() && file.length <= 400) track.userTable = { file };
     }
     if (instrument === 'fm' && to.fm && typeof to.fm === 'object') track.fm = readFm(to.fm);
+    if (instrument === 'analog' && to.analog && typeof to.analog === 'object') track.analog = readAnalog(to.analog);
     // An instrument device that breaks a rule is refused with the rule, as a sound device is; none is a new one.
     if (instrument === 'device') {
       const read = to.device === undefined ? { device: newInstrumentDevice() } : parseDevice({ ...obj(to.device), for: 'instrument' });
@@ -1316,6 +1480,8 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     if (mainAuto) song.main.auto = mainAuto;
     const mainOff = readAutoOff(mo.autoOff);
     if (mainOff) song.main.autoOff = mainOff;
+    const moves = readMoves(mo.moves, bars * perBar);
+    if (moves) song.main.moves = moves;
   }
   if (returns.length > 0) song.returns = returns;
   if (groups.length > 0) song.groups = groups;
@@ -1443,6 +1609,7 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
     const params = Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, typeof eo[k] === 'number' && Number.isFinite(eo[k]) ? Math.min(r.hi, Math.max(r.lo, Math.round((eo[k] as number) * 1e6) / 1e6)) : r.start]));
     const words = Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, typeof eo[k] === 'string' && w.choices.includes(eo[k] as string) ? eo[k] : w.start]));
     const flags = Object.fromEntries(Object.entries(EFFECT_FLAGS[kind] ?? {}).map(([k, start]) => [k, typeof eo[k] === 'boolean' ? eo[k] : start]));
+    const curves = EFFECT_CURVES[kind] ? { curves: readCurves(eo.curves) } : {};
     // A Vibrato left without its own delay, rate or depth starts where the engine's Vibrato does, not a Chorus's.
     if (kind === 'chorus' && words.mode === 'vibrato') for (const [k, v] of Object.entries(VIBRATO_START)) if (typeof eo[k] !== 'number') params[k] = v;
     const side = KEYED_KINDS.includes(kind) ? readSidechain(eo.sidechain) : undefined;
@@ -1452,8 +1619,9 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
       ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, typeof oo[k] === 'number' && Number.isFinite(oo[k]) ? Math.min(r.hi, Math.max(r.lo, Math.round((oo[k] as number) * 1e6) / 1e6)) : r.start])),
       ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, typeof oo[k] === 'string' && w.choices.includes(oo[k] as string) ? oo[k] as string : w.start])),
       ...Object.fromEntries(Object.entries(EFFECT_FLAGS[kind] ?? {}).map(([k, start]) => [k, typeof oo[k] === 'boolean' ? oo[k] as boolean : start])),
+      ...(EFFECT_CURVES[kind] ? { curves: readCurves(oo.curves) } : {}),
     };
-    return [{ id: fxId, kind, on: eo.on !== false, ...params, ...words, ...flags, ...(side ? { sidechain: side } : {}), ...(other ? { other } : {}), ...(eo.b === true && other ? { b: true } : {}) } as Effect];
+    return [{ id: fxId, kind, on: eo.on !== false, ...params, ...words, ...flags, ...curves, ...(side ? { sidechain: side } : {}), ...(other ? { other } : {}), ...(eo.b === true && other ? { b: true } : {}) } as Effect];
   });
 }
 
@@ -1486,9 +1654,11 @@ export function writeSong(song: Song): string {
     if (t.sound && isSynth(t.instrument)) head.sound = t.sound;
     if (t.string && t.instrument === 'string') head.string = t.string;
     if (t.mallet && t.instrument === 'mallet') head.mallet = t.mallet;
+    if (t.breath && t.instrument === 'breath') head.breath = t.breath;
     if (t.recorded && t.instrument === 'recorded') head.recorded = t.recorded;
     if (t.electric && t.instrument === 'electric') head.electric = t.electric;
     if (t.wavetable && t.instrument === 'wavetable') head.wavetable = t.wavetable;
+    if (t.analog && t.instrument === 'analog') head.analog = t.analog;
     if (t.userTable && t.instrument === 'wavetable') head.userTable = { file: t.userTable.file };
     if (t.fm && t.instrument === 'fm') head.fm = t.fm;
     if (t.device && t.instrument === 'device') head.device = t.device;

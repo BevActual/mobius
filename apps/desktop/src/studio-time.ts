@@ -7,6 +7,7 @@
 import { barBeats, type ArrangeClip, type Automation, type Song } from './song-format';
 import { recordOver } from './studio-view';
 import { mapLanes } from './studio-takes';
+import { layMoves, movesIn, shiftMoves, type Move } from './studio-perform';
 
 /** The longest a song may be, in bars (the ruler's own limit). */
 const MAX_BARS = 512;
@@ -48,6 +49,7 @@ export function insertSilence(song: Song, at: number, beats: number): boolean {
     mapLanes(t, (clips) => recordOver(clips, at, at, song.tempo, namer(clips)).map((c) => (c.start >= at - 1e-9 ? { ...c, start: r4(c.start + beats) } : c)));
   }
   for (const a of automations(song)) shiftAuto(a, at, beats);
+  shiftMoves(song, at, at, beats);
   if (song.locators) song.locators = song.locators.map((l) => (l.beat >= at - 1e-9 ? { ...l, beat: r4(l.beat + beats) } : l));
   resize(song, beats);
   return true;
@@ -64,6 +66,7 @@ export function deleteTime(song: Song, from: number, to: number): boolean {
     mapLanes(t, (clips) => recordOver(clips, from, to, song.tempo, namer(clips)).map((c) => (c.start >= to - 1e-9 ? { ...c, start: r4(c.start - len) } : c)));
   }
   for (const a of automations(song)) shiftAuto(a, to, -len);
+  shiftMoves(song, from, to, -len);
   if (song.locators) {
     song.locators = song.locators.filter((l) => l.beat < from - 1e-9 || l.beat >= to - 1e-9).map((l) => (l.beat >= to - 1e-9 ? { ...l, beat: r4(l.beat - len) } : l));
   }
@@ -80,6 +83,8 @@ export interface TimePiece {
   beats: number;
   lanes: Record<string, ArrangeClip[][]>;
   auto: Record<string, Automation>;
+  /** What was played with the whole song in it. */
+  moves: Move[];
 }
 
 /** What is in the time from `from` to `to`, clips cut at its edges; the song is left as it is. */
@@ -101,7 +106,7 @@ export function copyTime(song: Song, from: number, to: number): TimePiece | null
     auto[t.id] = points(t.auto);
   }
   auto[''] = points(song.main?.auto);
-  return { beats, lanes, auto };
+  return { beats, lanes, auto, moves: movesIn(song, from, to) };
 }
 
 /**
@@ -131,6 +136,7 @@ export function pasteTime(song: Song, piece: TimePiece, at: number): boolean {
     if (add && Object.keys(add).length) { t.auto ??= {}; put(t.auto, add); }
   }
   if (piece.auto[''] && Object.keys(piece.auto['']).length && song.main) { song.main.auto ??= {}; put(song.main.auto, piece.auto['']); }
+  layMoves(song, piece.moves, at, end);
   return true;
 }
 

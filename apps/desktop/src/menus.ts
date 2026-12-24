@@ -72,7 +72,7 @@ export interface MenuContext {
     docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void; openWord?: () => void };
     video: { newProject: () => void; showFolder: () => void };
     recorder: { record: () => void; screenshot: () => void };
-    studio: { newSong: () => void; play: () => void };
+    studio: { newSong: () => void; firstPage: () => void; play: () => void };
     photo: { newAlbum: () => void; export: () => void };
     paint: { newPicture: () => void; exportPng: () => void };
     design: { newDesign: () => void; newFolder: () => void };
@@ -297,6 +297,7 @@ function appMenu(c: MenuContext): Menu | null {
     case 'studio':
       return { id: 'app', label: 'Music', items: [
         item('new-song', 'New song', d.studio.newSong),
+        item('song-first-page', 'Start from a groove', d.studio.firstPage),
         item('play-song', 'Play or stop', d.studio.play),
       ] };
     case 'canvas':

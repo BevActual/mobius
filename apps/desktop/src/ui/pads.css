@@ -26,6 +26,8 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden;
   font-size: var(--fs-xs); line-height: 1.2; text-align: left; overflow-wrap: anywhere;
 }
+/* The shape of its hit, behind the name. */
+.ui-pad-shape { position: absolute; top: var(--sp-1); left: var(--sp-2); right: var(--sp-2); width: auto; height: calc(100% - var(--sp-6)); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .ui-pad-key {
   position: absolute; top: calc(var(--edge-w) + var(--sp-1)); right: var(--sp-1);
   font: var(--fw-medium) var(--fs-floor) / 1 var(--font-mono); color: var(--muted);

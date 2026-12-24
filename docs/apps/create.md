@@ -473,8 +473,12 @@ A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
-- **First Light**, offered where there are no songs yet, is a finished piece for strings, brass, piano and drums to open,
-  play and change.
+- **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
+  beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
+  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **Hum a
+  tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
+  a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
+  the Music menu brings the page back.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
   trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the
@@ -483,21 +487,31 @@ A studio for writing, recording and mixing songs.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
-- **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is a grid
-  of clips, a column per track and a row per scene. Click an empty slot to make a clip there; its notes open in the
-  bottom area, where Clip length sets how long it goes round (1 to 16 bars). Press a clip's triangle to launch it: it
-  starts on the next bar and loops until the track is stopped or another of its clips is launched. A scene's triangle
-  launches its whole row, and a scene's name is yours to type. The squares under the grid stop a track, or every clip.
-  Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D and Delete work on the chosen clip).
+- **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is for
+  trying parts against each other and playing them: tracks are rows, the song's parts (scenes) run across, and a clip is
+  a circle of its own notes with a hand that goes round as it plays. Press a clip's circle to start it on the next bar;
+  it goes round until its track is stopped or another of its clips starts. Press its name to open its notes, where Clip
+  length sets how long it goes round (1 to 16 bars). A scene's block at the top starts every clip under it and shows how
+  loud that part is; double-click it to name it. Rest on an empty place for **Record**, and **Idea**: a loop that fits
+  there, in the song's key and over that scene's chords (Try another idea here, in a clip's menu, writes another).
+  Click the place itself for an empty clip. Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D
+  and Delete work on the chosen clip).
+- **Play the whole song.** Under the clips, hold a pad and the whole song does it until you let go: Close the filter,
+  Stutter, Echo out, Drop out, Slow to a stop, Lift off. **Move** does two things at once under one finger: darker to
+  brighter across, more room up. What you play is drawn beside them. Press Record first and it is written into Arrange
+  as you play; without it, **Put it in Arrange** keeps it afterwards. In Arrange the pads you held are blocks under the
+  tracks, and Delete takes one out.
   Clips are saved in the song as each track's `slots`, and scene names as `scenes`.
 - **Tracks** are rows: a small picture of what plays each one in the track's color, its name and instrument on the left,
   the notes as solid clips in the track's color along the bars. The rows share the height there is, so a song of a few
-  tracks fills the page and a long list stays small. In Session each clip shows its notes under its name. The whole song fits across the window; Ctrl and the
+  tracks fills the page and a long list stays small. The whole song fits across the window; Ctrl and the
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
-- **A part from Mobius** has a colored edge and a light tint until you keep it. Keep, Discard and Try another are in
-  the bar above the tracks. The panel on the right is always Mobius.
+- **What Mobius changed** is lit in place, with a few words on each track ("2 dB louder", "Silent for half a bar"),
+  and the sections it touched show how loud they were as a dashed line. A card says what you asked and what it did.
+  Play on the card starts a bar before the change, and **Before** and **After** go between the two at the same moment,
+  without stopping. Then Edit, Discard, Try another or Keep.
 - **The bottom area** shows the chosen track: its notes or its devices. **Shift+Tab** switches between them (or pick
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header
   opens its devices.
@@ -526,19 +540,48 @@ A studio for writing, recording and mixing songs.
   band across for its frequency and up for its level, and scroll on the bell to make it wider or narrower), a
   Compressor (Threshold, Ratio, Attack, Release, Makeup), a Delay (a time in notes, Feedback, Mix) or a Reverb (Size,
   Damp, Mix) at the end of the track's chain. After Live 12's (26), there are also a Gate (Threshold, Return, Floor,
-  Attack, Hold, Release), a Limiter (Gain, Ceiling, Release), a Saturator (Drive, Shape, Output, Dry/Wet), an Auto
-  Filter (a filter type, Frequency and Resonance, swept by an LFO of a Shape, Rate and Amount), a Chorus (Delay, Rate,
+  Attack, Hold, Release), a Limiter (Gain, Ceiling, Release, and switches for True peak, which holds the wave between samples too, and Soft
+  clip, which rounds the sharpest peaks off), a Saturator (Drive, Shape, Output, Dry/Wet), an Auto
+  Filter (a filter type, Frequency and Resonance, swept by an LFO of a Shape, Rate and Amount; its **Warm** circuit filters as old
+  synths do, twice as steep, with a Drive, and sings with the resonance all the way up), a Chorus (Delay, Rate,
   Amount, Dry/Wet), a Phaser (Frequency, Rate, Amount, Dry/Wet) and a Beat Repeat (Live 12's, 29.5: every Interval,
   Offset sixteenths in and by Chance, it takes a Grid of what comes in and repeats it for its Gate, each repeat
   quieter by Decay, at its Volume, mixed with the input, in its place or alone; it follows the song's beat). The
-  Workbench can't draw the Gate, Limiter, Beat Repeat or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
+  Workbench can't draw the Gate, Limiter, Beat Repeat, Pump, Beat Shaper, Talk Box or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
   chain (or move it with the arrow keys), and a button to remove it. They are saved in the song as `fx`.
+- **Pump** makes a track breathe with the beat, as French house does: it ducks by **Amount** on every beat (or every
+  1/8, 1/2 or bar) and swells back over **Length**. **Ducks to** picks a drums track instead, and then it follows that
+  track's kicks and nothing else in it, even when that track is turned all the way down.
+- **Beat Shaper** moves a sound along curves you draw over the beat. **Moves** picks what the curve is for: Volume,
+  Filter, Pan, Width, Drive or Time, each with its own curve and a dot when it has one. Click to add a point, Alt-drag
+  the line to bend it, turn on **Draw steps** to draw in steps, or start from **Ready curves** (a gate, a wah, a
+  stutter, a slow stop, a turn backwards). The drawing **Goes round every** 1/16 to 4 bars, with the beat or from each
+  kick of the track in **Starts with**, and moves all of the sound or only its lows, middle or highs. **Amount** can be
+  automated, so a stutter comes in just where you want it.
+- **Analog**, an instrument, sounds like an old synth: no two notes come out quite the same. **Character** has what
+  matters most: Brightness, Resonance, Drive, and **Drift**, how unsteady it is. Then come its two oscillators (saw,
+  pulse or triangle), the envelopes for its warm filter and its loudness, and **Playing**: Glide slides from note to
+  note, and One note at a time suits basses and leads.
+- **Talk Box** makes a synth say vowels: **From** one **To** another, with each note, with the beat or by hand
+  (**Mouth**, which automation can move), in the time **Takes** gives. **Tone** makes the mouth smaller or bigger,
+  **Sharp** clearer and **Drive** brighter. **Says** picks another track, a voice for instance, and the synth then says
+  what that track says, as a vocoder. It works best on a bright sound.
+- **Chorus-Ensemble** has an **Ensemble** mode beside Chorus and Vibrato: three voices a side, for a wide sound out of a
+  synth that has none, with its lows left in the middle.
 - **Sidechain**: a Compressor or Gate (and a song's own device with a compressor in it) has a Sidechain section, as in Live
   (29.9.1). **Audio from** picks another track whose level triggers it, so a kick can duck a bass or pad; **Gain** raises
   or lowers that level and **Dry/Wet** blends the ducking with the compressor's own. Automatic makeup is off while
   keyed. **Sidechain EQ**, with or without another track, lets only one band of what triggers it count (a type,
-  Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. Saved as the effect's
+  Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. **Before its volume**
+  hears the other track before its fader and effects, so a silent kick can still duck. Saved as the effect's
   `sidechain`.
+- **Finish the song** (in the bar, beside Mixer) takes a loop to a finished song. **Build a short song** or **a full
+  song from the loop** (40 or 80 bars) lays it out as an intro, a groove, a rise, a drop, a break, a second rise, a
+  bigger drop and an outro: filters open into each drop, drum rolls and a riser lead up to it, a crash lands on it,
+  the kick is heard as through a wall before the last one, and that has the lead an octave up. Each drop is louder than what leads into it. **Balance the tracks** listens to each track and sets its volume by what it is
+  for (drums, bass, chords, a lead, a voice); how it moves is kept. **Finish for streaming** (−14 LUFS) and **Finish loud** (−9) listen to the whole
+  song and put a limiter at the end of Main, with no peak over −1 dB.
+  Sections stay apart in loudness, and a song is not pushed on once more would only flatten it. Each is one Undo.
 - **Stack** (Live's Audio Effect Rack, 22): in Add effect, a Stack runs chains of effects side by side, each with its
   own Volume, Pan, mute and effects (Add chain for another, up to 16). Its eight macros each have a **Map** menu of the
   settings in its chains; a mapped setting moves between From and To as the macro turns. Automation and modulators can
@@ -581,10 +624,20 @@ A studio for writing, recording and mixing songs.
   sound plays, pressure swells it and slide below the middle darkens its tone. Plug-in instruments get it as each
   note's own expression (CLAP note expressions; VST3 note expression and polyphonic pressure), so instruments that
   support MPE bend, press and brighten each note on its own.
-- **Automation** (the line button in the top bar, in Arrange, or A): a line under each track in the Arrange view. Its name (Volume
-  at first) chooses the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
-  feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
-  a point to move it, double-click it (or Delete) to take it out. With points, the setting follows the line as it plays;
+- **Sections**: over the tracks, the song's parts (Intro, Break, Drop) stand as blocks, each with its length and how loud
+  the song is through it, as Mobius hears it a moment after you stop changing things. Press one to go there, drag it to move it with everything
+  in it, on every track, drag its left edge to change where it starts, double-click to name it. Right-click to loop it,
+  play it again, copy it to the end, join it to the one before or delete it with its music. **+** at the end adds one. Previous
+  and Next, above the song, step from one to the next. Saved as the song's `locators`.
+- **Automation** (the line button in the top bar, in Arrange, or A): lines drawn over each track's clips that move its settings
+  as the song plays. The chosen track opens up, with its lines listed under its name: press one to draw it, press it again
+  to choose the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
+  feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). **Another line** shows one more. Click
+  the clips to add a point and drag to place it, drag a point to move it, double-click it (or Delete) to take it out.
+  Alt-drag between two points bends the line. Press a section, or Shift-drag, to pick a stretch: ready shapes (Rise,
+  Open up, Fall, Drop out, Wobble) appear beside it, and its right-click menu has more, with copy, paste and repeat. B draws in steps, or freehand with Alt. A
+  clip is still taken by the strip along its top. **Record knob
+  moves** in the ruler's menu writes the knobs you turn as the song plays. With points, the setting follows the line as it plays;
   with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which grays with a
   Re-enable button; the track menu's Re-enable automation brings back every line (Live 12, 25.4). Saved as each
   track's `auto` and `autoOff`.
@@ -603,8 +656,8 @@ A studio for writing, recording and mixing songs.
   recordings beside it.
 - A song just opened has the keyboard, so **Space** plays it straight away.
 - **Ask Mobius** for a part ("a bassline under this") or a sound ("make the pad warmer", "more space on the keys").
-  Its change is a proposal: new parts are dashed, and a sound change opens the track's devices, with the bar above
-  the tracks naming each setting it moved ("Pad: cutoff 4.2 kHz → 1.8 kHz"). Keep, Discard or Try another. While the
+  Its change is a proposal until you keep it, and the card names each setting it moved ("Pad: cutoff 4.2 kHz →
+  1.8 kHz"); Edit opens it. While the
   song plays, a change is heard within a beat or two without stopping it.
 
 **Kept in:** `workspace/studio/`, each song a JSON file of notes; exported sound in `workspace/Exports/`.

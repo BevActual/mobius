@@ -1,0 +1,34 @@
+/* Mobius's change to a song, to judge by ear (docs/design/looks 96-music, 5-ask): the changed stretches lit in place with
+   a few words on each, the rest of the song quieter, and a card in the corner to hear it before and after. */
+/* The violet of anything Mobius changed (new-look.css), light enough on a dark page. */
+.studio-page { --studio-lit: color-mix(in srgb, #7c70ff 72%, var(--ink)); }
+.studio-tracks[data-comparing] .studio-track:not([data-changed]) .studio-lane { opacity: 0.45; }
+.studio-changed { position: absolute; inset-block: 4px; z-index: 2; box-sizing: border-box; border-left: 4px solid var(--studio-lit); border-radius: var(--radius-control); background: color-mix(in srgb, var(--studio-lit) 26%, transparent); pointer-events: none; animation: studio-lit var(--dur-slow) var(--ease); }
+@keyframes studio-lit { from { opacity: 0; } }
+.studio-changed-words { position: absolute; top: 50%; translate: 0 -50%; padding: 4px 9px; border-radius: 8px; background: color-mix(in srgb, var(--studio-lit) 14%, var(--panel)); color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 1.3; white-space: nowrap; }
+.studio-changed[data-side="before"] .studio-changed-words { right: calc(100% + 10px); }
+.studio-changed[data-side="in"] .studio-changed-words { left: 8px; }
+.studio-page .studio-section[data-changed] { background: color-mix(in srgb, var(--studio-lit) 24%, var(--paper)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--studio-lit) 70%, transparent); }
+.studio-section[data-changed] .studio-section-fill { fill: color-mix(in srgb, var(--studio-lit) 34%, transparent); }
+.studio-section[data-changed] .studio-section-line { stroke: var(--studio-lit); stroke-width: 1.6; }
+.studio-section > svg[data-before] .studio-section-line { stroke: color-mix(in srgb, var(--ink) 75%, transparent); stroke-width: 1.2; stroke-dasharray: 4 3; }
+
+.studio-float[data-card] { position: sticky; bottom: var(--sp-4); z-index: 5; justify-content: flex-end; padding: 0 var(--sp-4); pointer-events: none; }
+.studio-compare { box-sizing: border-box; width: min(420px, 100%); display: grid; gap: var(--sp-2); padding: 16px 18px; border-radius: 22px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge), var(--shadow-3); color: var(--ink); pointer-events: auto; animation: studio-card-in var(--dur-slow) var(--ease); }
+@keyframes studio-card-in { from { opacity: 0; translate: 0 10px; } }
+.studio-page .studio-compare p { margin: 0; }
+.studio-compare-ask { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); font-size: var(--fs-sm); }
+.studio-compare-ask svg { flex: none; }
+.studio-compare-ask span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-compare-said { font-size: var(--fs-md); font-weight: var(--fw-medium); line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.studio-compare-what { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.studio-compare-hear { display: flex; align-items: center; gap: 12px; margin-top: var(--sp-1); }
+.studio-page .studio-compare-play { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--on-ink); }
+.studio-compare-play svg { width: 20px; fill: currentColor; }
+.studio-page .studio-compare-play:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 2px; }
+.studio-compare-from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
+.studio-compare-answers { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+.studio-compare-answers .review-btn { height: 32px; padding: 0 14px; border-radius: 16px; }
+.studio-compare-answers .review-btn:not([data-kind="edit"], [data-kind="keep"]) { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.studio-compare-answers .review-btn[data-kind="keep"] { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .studio-compare, .studio-changed { animation: none; } }

@@ -38,6 +38,9 @@ struct Lane {
     mallet: Option<crate::mallet::MalletSound>,
     /// An electric piano track's settings.
     electric: Option<crate::electric::ElectricSound>,
+    /// An analog track's settings.
+    analog: Option<crate::analog::AnalogSound>,
+    breath: Option<crate::breath::BreathSound>,
     /// A wavetable track's settings.
     wavetable: Option<crate::wavetable::WavetableSound>,
     /// A wavetable track's own table.
@@ -151,6 +154,10 @@ fn synth_rests(t: &crate::song::Track) -> Option<(f64, f64)> {
         Instrument::Fm => {
             let f = t.fm.unwrap_or_default().clamped();
             Some((f.cutoff, f.resonance))
+        }
+        Instrument::Analog => {
+            let a = t.analog.unwrap_or_default().clamped();
+            Some((a.cutoff, a.resonance))
         }
         Instrument::Piano | Instrument::Bass | Instrument::Pad | Instrument::Lead => t.sound.or_else(|| Sound::default_for(t.instrument)).map(|s| (s.cutoff, s.resonance)),
         _ => None,
@@ -774,6 +781,9 @@ impl Lane {
     /// Starts a note `offset` samples into this block. A voice sounds into the scratch from there at once; a drum
     /// hit waits for the second pass, as it can be panned.
     fn start(&mut self, note: &Note, offset: usize, frames: usize, spb: f64, rate: f64) {
+        if let Some(chain) = &mut self.chain {
+            chain.note(offset);
+        }
         if self.plugin_track {
             if let Some(plugin) = self.plugin.as_mut() {
                 plugin.note(note.pitch, note.velocity, offset.min(frames), (note.length * spb * rate).max(1.0) as u64, Some((&note.expression, 1.0 / (spb * rate))));
@@ -833,9 +843,12 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), analog: self.analog.as_ref(), breath: self.breath.as_ref(), seed: note_seed(note.pitch, note.start), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
         if let Some((scale, q)) = self.filter_move {
             voice.move_filter(scale, q);
+        }
+        if let Some(last) = self.voices.last_mut() {
+            voice.take_over(last);
         }
         voice.add_to(&mut self.scratch[offset.min(frames)..frames], rate);
         if self.voices.len() >= MAX_VOICES {
@@ -843,6 +856,11 @@ impl Lane {
         }
         self.voices.push(voice);
     }
+}
+
+/// What makes one note of a song unlike the next, and the same each time the song plays.
+fn note_seed(pitch: u8, start: f64) -> u32 {
+    ((start * 960.0) as u32 ^ (u32::from(pitch) << 24)).wrapping_mul(2_654_435_761)
 }
 
 /// Sounds heard apart from the song, straight out as the window's sampler plays them: a note as a key is pressed or
@@ -1092,6 +1110,10 @@ impl Oneshots {
                 if self.held.len() >= ONESHOTS {
                     self.held.remove(0);
                 }
+                let mut voice = voice;
+                if let Some(last) = self.held.last_mut() {
+                    voice.take_over(&mut last.voice);
+                }
                 self.held.push(Held { key, voice, gains, wait, lift: None });
             }
             Oneshot::Lift { key, wait } => {
@@ -1295,8 +1317,8 @@ pub struct Renderer {
     main_fx_auto: Vec<Move>,
     /// The lanes keying Main's compressors, as a return's `key_from`.
     main_key_from: Vec<Option<usize>>,
-    /// Each lane's sound this block (the louder side, with its sign), after its volume and effects and before its pan, for the lanes keying a chain
-    /// (empty for the others).
+    /// Each lane's sound this block (the louder side, with its sign), after its volume and effects and before its pan,
+    /// then each lane's before its volume and effects: for the lanes keying a chain (empty for the others).
     keys: Vec<Vec<f32>>,
     /// The order lanes are made in: a keying lane before the lanes it keys.
     order: Vec<usize>,
@@ -1323,6 +1345,9 @@ pub struct Renderer {
     unit: f64,
     /// In the Session view, every track's clips and launches (in song order).
     session: Option<Vec<SessionTrack>>,
+    /// What was played with the whole song, and what plays it again (none when nothing was, and in the Session view).
+    moves: Vec<crate::perform::Move>,
+    perform: Option<Box<crate::perform::Perform>>,
 }
 
 /// What to play: from a beat, round a loop or not, with the metronome or not.
@@ -1614,6 +1639,8 @@ impl Renderer {
                     wavetable: t.wavetable,
                     user_table: t.user_frames.clone(),
                     fm: t.fm,
+                    analog: t.analog,
+                    breath: t.breath,
                     patch: t.patch.clone(),
                     instrument: t.instrument,
                     chains: if is_frozen { Vec::new() } else { t.chains().to_vec() },
@@ -1706,10 +1733,10 @@ impl Renderer {
         }
         let main_delay = compensate(&mut lanes, &groups, &mut returns);
         let main = Chain::new(&song.main.fx, sample_rate, 60.0 / song.tempo, true);
-        // Sidechains: which lane keys each chain, each lane's level kept for those that key one, and the lanes in an
-        // order that has each keying lane made before the lanes it keys.
+        // Sidechains: which lane keys each chain (one heard before its volume and effects as many lanes further on), each
+        // lane's level kept for those that key one, and the lanes in an order that has each keying lane made before the lanes it keys.
         let ids: Vec<String> = lanes.iter().map(|l| l.id.clone()).collect();
-        let from = |chain: Option<&Chain>| chain.map_or_else(Vec::new, |c| c.sources().iter().map(|id| ids.iter().position(|i| i == id)).collect::<Vec<_>>());
+        let from = |chain: Option<&Chain>| chain.map_or_else(Vec::new, |c| c.sources().iter().map(|s| Some(ids.iter().position(|i| *i == s.track)? + if s.before { ids.len() } else { 0 })).collect::<Vec<_>>());
         for lane in &mut lanes {
             lane.key_from = from(lane.chain.as_ref());
         }
@@ -1717,9 +1744,9 @@ impl Renderer {
             ret.key_from = from(ret.chain.as_ref());
         }
         let main_key_from = from(main.as_ref());
-        let keying: Vec<bool> = (0..lanes.len()).map(|j| lanes.iter().map(|l| &l.key_from).chain(returns.iter().map(|r| &r.key_from)).chain([&main_key_from]).any(|k| k.contains(&Some(j)))).collect();
+        let keying: Vec<bool> = (0..2 * lanes.len()).map(|j| lanes.iter().map(|l| &l.key_from).chain(returns.iter().map(|r| &r.key_from)).chain([&main_key_from]).any(|k| k.contains(&Some(j)))).collect();
         let keys = keying.iter().map(|&k| if k { vec![0.0; MAX_BLOCK] } else { Vec::new() }).collect();
-        let order = keyed_order(&lanes.iter().map(|l| l.key_from.iter().flatten().copied().collect()).collect::<Vec<Vec<usize>>>());
+        let order = keyed_order(&lanes.iter().map(|l| l.key_from.iter().flatten().map(|k| k % ids.len()).collect()).collect::<Vec<Vec<usize>>>());
         let main_fx_auto = fx_moves(main.as_ref(), &song.main.fx, song.main.auto.keys(), |name| if how.session { Vec::new() } else { song.main_auto_of(name) }, |_| Vec::new(), |_| false, 60.0 / song.tempo);
         Renderer {
             clock: clock.clone(),
@@ -1737,6 +1764,8 @@ impl Renderer {
             main_volume: song.main.volume.max(0.0),
             main_auto: if how.session { Vec::new() } else { song.main_auto_of("volume") },
             main_volumes: vec![0.0; MAX_BLOCK],
+            perform: (!how.session && !song.main.moves.is_empty()).then(|| Box::new(crate::perform::Perform::new(f64::from(sample_rate), song.tempo))),
+            moves: if how.session { Vec::new() } else { song.main.moves.clone() },
             metronome: song.metronome.volume.clamp(0.0, 1.0),
             bar: song.bar_beats(),
             unit: song.beat_unit(),
@@ -1947,6 +1976,9 @@ impl Renderer {
                 std::mem::swap(&mut group.chain, &mut was.chain);
             }
         }
+        if self.perform.is_some() && old.perform.is_some() {
+            std::mem::swap(&mut self.perform, &mut old.perform);
+        }
         if self.main_delay.len() == old.main_delay.len() {
             std::mem::swap(&mut self.main_delay, &mut old.main_delay);
         }
@@ -1964,6 +1996,12 @@ impl Renderer {
                 }
             }
         }
+    }
+
+    /// How fast it is playing now, in beats a minute.
+    #[must_use]
+    pub fn tempo(&self) -> f64 {
+        60.0 * self.clock.sample_rate * (self.clock.beat(self.sample + 1) - self.clock.beat(self.sample))
     }
 
     /// The beat the next sample is on.
@@ -2120,6 +2158,7 @@ impl Renderer {
                 returns[send.to].right[i] += r * level;
             }
         };
+        let before = self.lanes.len();
         for &index in &self.order {
             let lane = &mut self.lanes[index];
             // The clip the Session view is playing on this track, if any.
@@ -2318,6 +2357,12 @@ impl Renderer {
                 let moving = Moving { volumes: &mut lane.volumes, pans: &mut lane.pans, sends: &mut lane.sends, volume_mods: &lane.volume_mods, pan_mods: &lane.pan_mods };
                 run_mods(&mut lane.mods, (scratch, right_scratch), moving, &clock, from, frames);
             }
+            // What it sounds like before its volume and effects, for the tracks that follow it there.
+            if let Some(key) = self.keys.get_mut(before + index).filter(|k| !k.is_empty()) {
+                for (k, (a, b)) in key.iter_mut().zip(scratch.iter().zip(right_scratch.iter())) {
+                    *k = if a.abs() >= b.abs() { *a } else { *b };
+                }
+            }
             if let Some(chain) = &mut lane.chain {
                 // The track's way into the mix, as the window's: its volume, then its effects, then its pan.
                 for (i, (a, b)) in scratch.iter_mut().zip(right_scratch.iter_mut()).enumerate() {
@@ -2429,6 +2474,15 @@ impl Renderer {
         for ((l, r), v) in left.iter_mut().zip(right.iter_mut()).zip(&self.main_volumes) {
             *l *= v;
             *r *= v;
+        }
+        // What was played with the whole song, as it was played.
+        if let Some(perform) = &mut self.perform {
+            for (k, (l, r)) in left.chunks_mut(64).zip(right.chunks_mut(64)).enumerate() {
+                let at = from + 64 * k as u64;
+                let beat = clock.beat(at);
+                perform.tempo(60.0 * rate * (clock.beat(at + 1) - beat));
+                perform.run(&crate::perform::hand_at(&self.moves, beat), l, r);
+            }
         }
         // The metronome, on each beat in this piece (inside the song), straight to the master.
         if self.click {
@@ -2992,6 +3046,36 @@ mod tests {
     }
 
     #[test]
+    fn blown_notes_that_touch_are_one_breath_and_ones_apart_are_not() {
+        let play = |second: f64| render_song(&song(&format!(r#"{{"id":"t","instrument":"breath","breath":{{"pipe":"horn","vary":0,"vibrato":0,"scoop":0,"air":0,"slide":0.3,"shape":0,"attack":0.3}},"notes":[{{"pitch":57,"start":0,"length":2,"velocity":0.8}},{{"pitch":64,"start":{second},"length":2,"velocity":0.8}}]}}"#)), 48_000).0;
+        let level = |x: &[f32], from: f64| { let a = (from * 48_000.0) as usize; (x[a..a + 2_400].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / 2_400.0).sqrt() };
+        // At 120 beats a minute the second note starts at 1 s joined, 1.5 s apart.
+        let (joined, apart) = (play(2.0), play(3.0));
+        assert!(level(&joined, 1.06) > 0.5 * level(&joined, 0.8), "{} {}", level(&joined, 1.06), level(&joined, 0.8));
+        assert!(level(&apart, 1.52) < 0.5 * level(&apart, 0.8), "{} {}", level(&apart, 1.52), level(&apart, 0.8));
+        assert_eq!(play(2.0), play(2.0));
+    }
+
+    #[test]
+    fn an_analog_track_drifts_by_note_the_same_each_time_and_glides_one_note_at_a_time() {
+        let play = |settings: &str, notes: &str| render_song(&song(&format!(r#"{{"id":"t","instrument":"analog","analog":{settings},"notes":[{notes}]}}"#)), 48_000).0;
+        let twice = r#"{"pitch":57,"start":0,"length":1,"velocity":0.9},{"pitch":57,"start":2,"length":1,"velocity":0.9}"#;
+        let a = play("{}", twice);
+        assert_eq!(a, play("{}", twice));
+        let spb = 48_000 * 60 / song(r#"{"id":"t","notes":[]}"#).tempo as usize;
+        let differ = |x: &[f32]| (0..spb).map(|i| (x[i] - x[i + 2 * spb]).abs()).fold(0.0f32, f32::max);
+        // Two of the same note are never quite the same, unless it holds still.
+        assert!(differ(&a) > 0.02, "{}", differ(&a));
+        assert!(differ(&play(r#"{"drift":0}"#, twice)) < 1e-4);
+        // Sliding from A to the A above, it is on its way soon after the second note starts, and there at its end.
+        let pure = r#"{"wave1":"triangle","second":0,"sub":0,"drift":0,"drive":0,"resonance":0,"filterEnv":0,"cutoff":8000,"release":0.05,"mono":true,"glide":0.4}"#;
+        let x = play(pure, r#"{"pitch":57,"start":0,"length":1,"velocity":0.9},{"pitch":69,"start":1,"length":2,"velocity":0.9}"#);
+        let hz = |from: usize, n: usize| x[from..from + n].windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count() as f64 * 48_000.0 / n as f64;
+        let (early, late) = (hz(spb + 2_400, 4_800), hz(spb * 2 + spb / 2, 12_000));
+        assert!((250.0..400.0).contains(&early) && (late - 440.0).abs() < 6.0, "{early} {late}");
+    }
+
+    #[test]
     fn an_electric_piano_track_rings_while_held_and_the_damper_stops_it() {
         let rms = |x: &[f32]| (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).sqrt();
         // A3 held for a beat (half a second at 120 bpm), on a tine and on a reed.
@@ -3409,6 +3493,25 @@ mod tests {
         // Its gain raises the key: at -30 dB the note barely reaches the threshold.
         let quiet = pad(&song(r#","sidechain":{"track":"k","gain":-30}"#));
         assert!(at(&quiet, 2.2) > at(&keyed, 2.2) * 2.0);
+    }
+
+    #[test]
+    fn a_pump_follows_a_kick_turned_all_the_way_down_and_not_the_hats_with_it() {
+        let song = |notes: &str| Song::parse(&format!(r#"{{"version":2,"tempo":120,"bars":1,"tracks":[
+            {{"id":"p","instrument":"pad","sound":{{"shape":0,"detune":0,"sub":0,"drive":0,"cutoff":12000,"resonance":0,"envAmount":0,"attack":0.001,"decay":0.1,"sustain":1,"release":0.02,"vibrato":0,"rate":5}},"fx":[{{"id":"u","kind":"pump","amount":0.9,"length":0.5,"sidechain":{{"track":"k"}}}}],"notes":[{{"pitch":57,"start":0,"length":4,"velocity":0.5}}]}},
+            {{"id":"k","instrument":"drums","volume":0,"notes":[{notes}]}}]}}"#)).unwrap();
+        let hit = |pitch: u8, beat: f64| format!(r#"{{"pitch":{pitch},"start":{beat},"length":0.25,"velocity":1}}"#);
+        let level = |s: &Song| {
+            let (l, _) = render_song(s, 48_000);
+            move |beat: f64| loudest(&l[(beat * 24_000.0) as usize + 480..(beat * 24_000.0) as usize + 1_680])
+        };
+        let kicks = level(&song(&[hit(36, 1.0), hit(36, 2.5), hit(42, 2.0)].join(",")));
+        assert!(kicks(1.0) < kicks(0.7) * 0.3, "{} {}", kicks(1.0), kicks(0.7));
+        assert!(kicks(2.5) < kicks(0.7) * 0.3, "{}", kicks(2.5));
+        // Back between them, and left alone by the hat on beat 2.
+        for beat in [0.7, 1.7, 2.0, 3.2] {
+            assert!(kicks(beat) > kicks(0.7) * 0.85, "{beat} {}", kicks(beat));
+        }
     }
 
     #[test]

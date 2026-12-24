@@ -137,7 +137,7 @@ export function useGlideMany(target: readonly number[], own: { current: readonly
 }
 
 function clamp(v: number, lo: number, hi: number) { return Math.min(hi, Math.max(lo, v)); }
-function snap(v: number, step: number, min: number) {
+export function snap(v: number, step: number, min: number) {
   const n = Math.round((v - min) / step) * step + min;
   // Keep 0.1 + 0.2 from showing as 0.30000000000000004.
   const digits = (String(step).split('.')[1] ?? '').length;

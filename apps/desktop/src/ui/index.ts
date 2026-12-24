@@ -46,7 +46,8 @@ export {
   Knob, EnvelopeGraph, FilterGraph, StepGrid, ENVELOPE_RANGES, musicQ, envelopePoints, filterLevel, secondsLabel, hertzLabel, panLabel,
   type KnobProps, type Envelope, type EnvelopeRanges, type FilterType, type FilterValue, type StepRow,
 } from './Instrument';
-export { AutomationLane, beatLabel, laneValueAt, type AutomationPoint } from './Automation';
+export { AutomationLane, beatLabel, laneValueAt, type AutomationPoint, type LanePick } from './Automation';
+export { LINE_SHAPES, LINE_SHAPE_NAMES, replaceStretch, shapePoints, simplify, takeStretch, type LineShape } from './automation-line';
 export { DeviceChain, DeviceFrame, type DeviceEdit, EqGraph, EQ_TYPE_NAMES, bandLevel, eqLevel, type EqBand, type EqType } from './Devices';
 export { PadGrid, type Pad } from './Pads';
 export { TOOL_ICONS, ToolGroup, type ToolIconName } from './ToolIcons';

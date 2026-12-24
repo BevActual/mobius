@@ -13,6 +13,8 @@
 //! through the master, and the Session view. Each was matched against the window's Web Audio player before it was
 //! retired (22 November 2026: the test song 0.23 dB apart on average every 100 ms; drums about 1 dB, from their noise).
 
+pub mod analog;
+pub mod breath;
 pub mod buss;
 pub mod clock;
 pub mod control;
@@ -21,6 +23,7 @@ pub mod drum;
 pub mod echo;
 pub mod ds;
 pub mod engine;
+pub mod ensemble;
 pub mod export;
 pub mod fx;
 pub mod groove;
@@ -30,19 +33,25 @@ pub mod mallet;
 pub mod meeting;
 pub mod midi;
 pub mod midifx;
+pub mod ladder;
+pub mod mix;
 pub mod notedev;
 pub mod param;
 pub mod patch;
+pub mod perform;
 pub mod pitch;
 pub mod plugin;
+pub mod pump;
 pub mod record;
 pub mod recorded;
 pub mod render;
 pub mod sample;
 pub mod sampler;
+pub mod shaper;
 pub mod song;
 pub mod mp3;
 pub mod string;
+pub mod talk;
 pub mod transcribe;
 pub mod vocoder;
 pub mod voice;

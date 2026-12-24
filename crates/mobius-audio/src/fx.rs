@@ -413,24 +413,136 @@ struct Limiter {
     at: usize,
     gain: f64,
     held: usize,
+    between: Option<Box<Between>>,
+    soft: Option<Soft>,
+}
+
+/// A limiter's soft clip: peaks are let half as far again over the ceiling and rounded off under it, for each sample on
+/// its own, instead of turning everything down with them. A kick then costs the rest of a song far less, so a song gets
+/// louder before it gets flat. Read as the slope of the curve's integral between samples, which keeps the rounding from
+/// adding tones of its own below what it should.
+struct Soft {
+    ceiling: f64,
+    last: [f64; 2],
+}
+impl Soft {
+    /// How far over the ceiling a peak may come in, as a ratio: where the curve is level.
+    const OVER: f64 = 1.5;
+    /// The curve: straight to half the ceiling, then bending until it is level at the ceiling.
+    fn curve(&self, x: f64) -> f64 {
+        let (k, a) = (self.ceiling / 2.0, x.abs());
+        let u = (a - k).clamp(0.0, 2.0 * k);
+        (a.min(k) + u - u * u / (4.0 * k)).copysign(x)
+    }
+    /// The integral of the curve from 0 to `x`.
+    fn area(&self, x: f64) -> f64 {
+        let (k, a) = (self.ceiling / 2.0, x.abs());
+        let (inner, u, past) = (a.min(k), (a - k).clamp(0.0, 2.0 * k), (a - 3.0 * k).max(0.0));
+        inner * inner / 2.0 + k * u + u * u / 2.0 - u * u * u / (12.0 * k) + 2.0 * k * past
+    }
+    fn next(&mut self, side: usize, x: f64) -> f64 {
+        let last = std::mem::replace(&mut self.last[side], x);
+        if (x - last).abs() < 1e-4 { self.curve((x + last) / 2.0) } else { (self.area(x) - self.area(last)) / (x - last) }
+    }
+}
+
+/// What a limiter that minds the peaks between samples keeps: a converter draws the wave through the samples, and it can
+/// rise past them. It also eases into each peak over the time it looks ahead, so a song pushed hard into it is held down
+/// and not chopped.
+struct Between {
+    /// The last samples in, newest last, twice over so any run of them is one slice.
+    seen: [[f32; 2 * BETWEEN_TAPS]; 2],
+    seen_at: usize,
+    /// The gain wanted at each of the last samples, going round.
+    wanted: Vec<f64>,
+    /// The gains let go of slowly, going round, and their sum.
+    eased: Vec<f64>,
+    at: usize,
+    sum: f64,
+    lowest: f64,
+}
+/// How many samples the wave between two of them is drawn from.
+const BETWEEN_TAPS: usize = 12;
+/// The wave a quarter, a half and three quarters of the way from one sample to the next (a windowed sinc).
+static BETWEEN: std::sync::LazyLock<[[f32; BETWEEN_TAPS]; 3]> = std::sync::LazyLock::new(|| {
+    std::array::from_fn(|p| {
+        let taps: [f64; BETWEEN_TAPS] = std::array::from_fn(|k| {
+            let t = std::f64::consts::PI * (k as f64 - (BETWEEN_TAPS / 2 - 1) as f64 - (p + 1) as f64 / 4.0);
+            t.sin() / t * (0.5 + 0.5 * (t / (BETWEEN_TAPS / 2) as f64).cos())
+        });
+        let whole: f64 = taps.iter().sum();
+        taps.map(|v| (v / whole) as f32)
+    })
+});
+
+impl Between {
+    fn new(ahead: usize) -> Between {
+        let n = ahead.saturating_sub(BETWEEN_TAPS / 2).max(2) + 1;
+        Between { seen: [[0.0; 2 * BETWEEN_TAPS]; 2], seen_at: 0, wanted: vec![1.0; n], eased: vec![1.0; n], at: 0, sum: n as f64, lowest: 1.0 }
+    }
+    /// The gain for the sample that leaves as this one comes in.
+    fn gain(&mut self, l: f32, r: f32, ceiling: f64, recover: f64) -> f64 {
+        let k = self.seen_at;
+        self.seen_at = (k + 1) % BETWEEN_TAPS;
+        let mut peak = 0f32;
+        for (seen, x) in self.seen.iter_mut().zip([l, r]) {
+            seen[k] = x;
+            seen[k + BETWEEN_TAPS] = x;
+            let run = &seen[self.seen_at..self.seen_at + BETWEEN_TAPS];
+            let near = run.iter().fold(0f32, |a, v| a.max(v.abs()));
+            // The wave can't rise to the ceiling between samples all far under it.
+            if f64::from(near) * 2.0 < ceiling {
+                continue;
+            }
+            peak = peak.max(run[BETWEEN_TAPS / 2 - 1].abs()).max(run[BETWEEN_TAPS / 2].abs());
+            for taps in BETWEEN.iter() {
+                peak = peak.max(run.iter().zip(taps).map(|(a, b)| a * b).sum::<f32>().abs());
+            }
+        }
+        let wanted = if f64::from(peak) > ceiling { ceiling / f64::from(peak) } else { 1.0 };
+        // The lowest gain wanted over the time ahead, let go of slowly, and that averaged over the same time: it is down
+        // to what a peak wants just as the peak leaves.
+        let n = self.wanted.len();
+        let gone = std::mem::replace(&mut self.wanted[self.at], wanted);
+        if wanted <= self.lowest {
+            self.lowest = wanted;
+        } else if gone <= self.lowest {
+            self.lowest = self.wanted.iter().copied().fold(1.0, f64::min);
+        }
+        let last = self.eased[(self.at + n - 1) % n];
+        let eased = if self.lowest < last { self.lowest } else { last + (self.lowest - last) * recover };
+        self.sum += eased - std::mem::replace(&mut self.eased[self.at], eased);
+        self.at = (self.at + 1) % n;
+        if self.at == 0 {
+            // Adding and taking away drifts: summed afresh each time round.
+            self.sum = self.eased.iter().sum();
+        }
+        self.sum / n as f64
+    }
 }
 
 impl Limiter {
-    fn new(ceiling_db: f64, release: f64, rate: f64) -> Limiter {
+    fn new(ceiling_db: f64, release: f64, between: bool, soft: bool, rate: f64) -> Limiter {
+        let ahead = ((0.0015 * rate).round() as usize).max(1);
         Limiter {
             ceiling: linear(ceiling_db.min(0.0)),
             recover: 1.0 - (-1.0 / (release.max(0.001) * rate)).exp(),
-            ahead: vec![(0.0, 0.0); ((0.0015 * rate).round() as usize).max(1)],
+            ahead: vec![(0.0, 0.0); ahead],
             at: 0,
             gain: 1.0,
             held: 0,
+            between: between.then(|| Box::new(Between::new(ahead))),
+            soft: soft.then(|| Soft { ceiling: linear(ceiling_db.min(0.0)), last: [0.0; 2] }),
         }
     }
 
     fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
         let peak = f64::from(l.abs().max(r.abs()));
-        let wanted = if peak > self.ceiling { self.ceiling / peak } else { 1.0 };
-        if wanted < self.gain {
+        let most = if self.soft.is_some() { self.ceiling * Soft::OVER } else { self.ceiling };
+        let wanted = if peak > most { most / peak } else { 1.0 };
+        if let Some(between) = &mut self.between {
+            self.gain = between.gain(l, r, most, self.recover);
+        } else if wanted < self.gain {
             self.gain = wanted;
             self.held = self.ahead.len();
         } else if self.held > 0 {
@@ -442,7 +554,32 @@ impl Limiter {
         self.at = (self.at + 1) % self.ahead.len();
         let c = self.ceiling as f32;
         let g = self.gain as f32;
-        ((dl * g).clamp(-c, c), (dr * g).clamp(-c, c))
+        let (l, r) = match &mut self.soft {
+            Some(soft) => (soft.next(0, f64::from(dl * g)) as f32, soft.next(1, f64::from(dr * g)) as f32),
+            None => (dl * g, dr * g),
+        };
+        (l.clamp(-c, c), r.clamp(-c, c))
+    }
+}
+
+/// How loud two sounds are over the last third of a second, and the one brought to the other's level.
+#[derive(Default)]
+struct Match {
+    ours: f64,
+    like: f64,
+    gain: f64,
+}
+
+impl Match {
+    fn next(&mut self, x: (f32, f32), like: (f32, f32), ease: f64) -> (f32, f32) {
+        let power = |(l, r): (f32, f32)| f64::from(l).powi(2) + f64::from(r).powi(2);
+        self.ours += (power(x) - self.ours) * ease;
+        self.like += (power(like) - self.like) * ease;
+        // Too quiet to tell (under -90 dB), it stays as it was.
+        if self.ours > 1e-9 && self.like > 1e-9 {
+            self.gain = (self.like / self.ours).sqrt().clamp(0.001, 100.0);
+        }
+        ((f64::from(x.0) * self.gain) as f32, (f64::from(x.1) * self.gain) as f32)
     }
 }
 
@@ -461,6 +598,8 @@ enum Kind {
     Reverb(Box<[Convolver; 2]>),
     Pan { stereo_in: bool },
     Mix { amount: f64 },
+    /// What comes in, as loud as what comes in beside it: how hard a sound is driven changes its color, not its level.
+    Match(Match),
     /// Beat Repeat (Live 12 manual, 29.5); its chance, decay and volume rest in `rest`.
     Repeat(Box<Repeat>),
     /// Auto Pan-Tremolo (29.3); its amount, rate and shape rest in `rest`.
@@ -469,6 +608,16 @@ enum Kind {
     Buss(Box<crate::buss::Buss>),
     /// Echo (29.14); its feedback, reverb and mod delay rest in `rest`.
     Echo(Box<crate::echo::Echo>),
+    /// Pump (pump.rs); its amount and length rest in `rest`.
+    Pump(Box<crate::pump::Pump>),
+    /// Beat Shaper (shaper.rs); its amount, smoothing and resonance rest in `rest`.
+    Shaper(Box<crate::shaper::Shaper>),
+    /// Talk Box (talk.rs); its mouth, tone and drive rest in `rest`.
+    Talk(Box<crate::talk::Talk>),
+    /// Auto Filter's warm circuit (ladder.rs); its cutoff, resonance and drive rest in `rest`, as a filter's do.
+    Ladder(Box<crate::ladder::Ladder>),
+    /// The chorus's Ensemble (ensemble.rs); its depth and rate rest in `rest`.
+    Ensemble(Box<crate::ensemble::Ensemble>),
 }
 
 /// Where a cable goes: a part's sound in (its first or second input), or one of its settings.
@@ -921,7 +1070,7 @@ impl Device {
                     Kind::Lfo { rate: num(p, "rate", 1.0).clamp(0.0, 40.0), wave, phase: num(p, "phase", 0.0).rem_euclid(1.0) }
                 }
                 "gate" => Kind::Gate(Box::new(Gate::new(num(p, "threshold", -40.0), num(p, "return", 3.0), num(p, "attack", 0.001), num(p, "hold", 0.01), num(p, "release", 0.1), num(p, "floor", -90.0), rate))),
-                "limiter" => Kind::Limiter(Box::new(Limiter::new(num(p, "ceiling", -0.3), num(p, "release", 0.05), rate))),
+                "limiter" => Kind::Limiter(Box::new(Limiter::new(num(p, "ceiling", -0.3), num(p, "release", 0.05), p.get("truePeak") == Some(&Value::Bool(true)), p.get("softClip") == Some(&Value::Bool(true)), rate))),
                 "drive" => Kind::Drive { amount: num(p, "amount", 0.3).clamp(0.0, 1.0) },
                 "compressor" => Kind::Compressor(Box::new(Compressor::new(num(p, "threshold", -18.0), num(p, "knee", 6.0), num(p, "ratio", 4.0), num(p, "attack", 0.01), num(p, "release", 0.2), rate))),
                 "reverb" => {
@@ -933,6 +1082,7 @@ impl Device {
                     Kind::Pan { stereo_in: false }
                 }
                 "mix" => Kind::Mix { amount: num(p, "amount", 0.25) },
+                "match" => Kind::Match(Match { gain: 1.0, ..Match::default() }),
                 "repeat" => {
                     rest = [num(p, "chance", 1.0).clamp(0.0, 1.0), num(p, "decay", 0.0).clamp(0.0, 1.0), num(p, "volume", 1.0).clamp(0.0, 4.0)];
                     let mix = match p.get("mix").and_then(Value::as_str) {
@@ -961,6 +1111,26 @@ impl Device {
                     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     Kind::Echo(Box::new(crate::echo::Echo::new(p, seconds_per_beat, rate, *seed)))
                 }
+                "ladder" => {
+                    rest = [num(p, "cutoff", 1000.0), num(p, "resonance", 1.0), num(p, "drive", 0.0)];
+                    Kind::Ladder(Box::new(crate::ladder::Ladder::new(filter_type(p))))
+                }
+                "ensemble" => {
+                    rest = [num(p, "depth", 0.003).clamp(0.0, 0.01), num(p, "rate", 0.8).clamp(0.0, 10.0), 0.0];
+                    Kind::Ensemble(Box::new(crate::ensemble::Ensemble::new(num(p, "seconds", 0.012), num(p, "highpass", 0.0), rate)))
+                }
+                "pump" => {
+                    rest = [num(p, "amount", 0.7).clamp(0.0, 1.0), num(p, "length", 0.6).clamp(0.05, 1.0), 0.0];
+                    Kind::Pump(Box::new(crate::pump::Pump::new(p, seconds_per_beat, rate)))
+                }
+                "beatshaper" => {
+                    rest = [num(p, "amount", 1.0).clamp(0.0, 1.0), num(p, "smooth", 0.1).clamp(0.0, 1.0), num(p, "resonance", 0.2).clamp(0.0, 1.0)];
+                    Kind::Shaper(Box::new(crate::shaper::Shaper::new(p, seconds_per_beat, rate)))
+                }
+                "talk" => {
+                    rest = [num(p, "mouth", 0.0).clamp(0.0, 1.0), num(p, "tone", 0.0).clamp(-12.0, 12.0), num(p, "drive", 0.3).clamp(0.0, 1.0)];
+                    Kind::Talk(Box::new(crate::talk::Talk::new(p, seconds_per_beat, rate)))
+                }
                 _ => return None,
             };
             ids.push(id);
@@ -980,9 +1150,11 @@ impl Device {
                 (Kind::Mix { .. }, Some("dry")) => End::Port(0),
                 (Kind::Mix { .. }, Some("wet")) => End::Port(1),
                 (Kind::Mix { .. }, _) => continue,
+                (Kind::Match(_), Some("like")) => End::Port(1),
+                (Kind::Match(_), Some(_)) => continue,
                 (_, None) => End::Port(0),
-                (Kind::Gain, Some("gain")) | (Kind::Delay { .. }, Some("time")) | (Kind::Pan { .. }, Some("pan")) | (Kind::Filter { .. }, Some("cutoff")) => End::Param(0),
-                (Kind::Filter { .. }, Some("resonance")) => End::Param(1),
+                (Kind::Gain, Some("gain")) | (Kind::Delay { .. }, Some("time")) | (Kind::Pan { .. }, Some("pan")) | (Kind::Filter { .. } | Kind::Ladder(_), Some("cutoff")) => End::Param(0),
+                (Kind::Filter { .. } | Kind::Ladder(_), Some("resonance")) => End::Param(1),
                 (Kind::Filter { .. }, Some("gain")) => End::Param(2),
                 _ => continue,
             };
@@ -1023,7 +1195,7 @@ impl Device {
             }
             for p in &mut parts {
                 // A compressor always sends two channels on, as browsers make it.
-                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_)) {
+                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_) | Kind::Pump(_) | Kind::Shaper(_) | Kind::Talk(_) | Kind::Ensemble(_) | Kind::Ladder(_)) {
                     p.stereo = true;
                 }
             }
@@ -1065,8 +1237,9 @@ impl Device {
 
     /// Runs `l` and `r` (at most `QUANTUM` long) through the device, in place.
     /// `key` is the keying track's level, sample by sample (empty when it isn't keyed).
-    /// `clock` is the beat at its first sample and the beats a sample, while the song plays.
-    fn process(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, key: &[f32], clock: Option<(f64, f64)>) {
+    /// `clock` is the beat at its first sample and the beats a sample, while the song plays; `starts` the samples of the
+    /// piece a note starts at, a bit each, where the track says.
+    fn process(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, key: &[f32], clock: Option<(f64, f64)>, starts: Option<u128>) {
         let n = l.len().min(r.len()).min(QUANTUM);
         let input = self.input;
         let pace = pace(clock, rate, self.seconds_per_beat);
@@ -1084,7 +1257,7 @@ impl Device {
             } else {
                 self.gather(p, n);
             }
-            self.run(p, n, rate, feedback_delay, key, clock, pace);
+            self.run(p, n, rate, feedback_delay, key, clock, pace, starts);
         }
         // Feedback delays take what has come in now that the piece is made.
         for step in 0..self.order.len() {
@@ -1186,7 +1359,7 @@ impl Device {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn run(&mut self, p: usize, n: usize, rate: f64, feedback_delay: bool, key: &[f32], clock: Option<(f64, f64)>, pace: f64) {
+    fn run(&mut self, p: usize, n: usize, rate: f64, feedback_delay: bool, key: &[f32], clock: Option<(f64, f64)>, pace: f64, starts: Option<u128>) {
         let part = &mut self.parts[p];
         let Part { kind, ins, out, moved, has_cable, rest, .. } = part;
         let param = |k: usize, i: usize| if has_cable[k] { f64::from(moved[k][i]) } else { rest[k] };
@@ -1202,6 +1375,10 @@ impl Device {
                     out[0][i] = ins[0][0][i] * g;
                     out[1][i] = ins[0][1][i] * g;
                 }
+            }
+            Kind::Ladder(ladder) => {
+                let [l, r] = out;
+                ladder.process([&ins[0][0][..n], &ins[0][1][..n]], [&mut l[..n], &mut r[..n]], |i| param(0, i), param(1, 0), param(2, 0), rate);
             }
             Kind::Filter { kind, state, cached } => {
                 let moving = has_cable.iter().any(|c| *c);
@@ -1322,6 +1499,30 @@ impl Device {
                     out[1][i] = b;
                 }
             }
+            Kind::Ensemble(ensemble) => {
+                for i in 0..n {
+                    (out[0][i], out[1][i]) = ensemble.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i)], rate);
+                }
+            }
+            Kind::Pump(pump) => {
+                for i in 0..n {
+                    let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
+                    (out[0][i], out[1][i]) = pump.process((ins[0][0][i], ins[0][1][i]), at, key.get(i).copied().unwrap_or(0.0), [param(0, i), param(1, i)], rate);
+                }
+            }
+            Kind::Shaper(shaper) => {
+                for i in 0..n {
+                    let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
+                    (out[0][i], out[1][i]) = shaper.process((ins[0][0][i], ins[0][1][i]), at, key.get(i).copied().unwrap_or(0.0), [param(0, i), param(1, i), param(2, i)], rate);
+                }
+            }
+            Kind::Talk(talk) => {
+                for i in 0..n {
+                    let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
+                    let starts = starts.map(|s| s >> i & 1 == 1);
+                    (out[0][i], out[1][i]) = talk.process((ins[0][0][i], ins[0][1][i]), at, starts, key.get(i).copied().unwrap_or(0.0), [param(0, i), param(1, i), param(2, i)], rate);
+                }
+            }
             Kind::Echo(echo) => {
                 echo.set_pace(pace);
                 for i in 0..n {
@@ -1333,6 +1534,14 @@ impl Device {
             Kind::Buss(buss) => {
                 for i in 0..n {
                     let (a, b) = buss.process((ins[0][0][i], ins[0][1][i]), [param(0, i), param(1, i), param(2, i)]);
+                    out[0][i] = a;
+                    out[1][i] = b;
+                }
+            }
+            Kind::Match(level) => {
+                let ease = 1.0 - (-1.0 / (0.3 * rate)).exp();
+                for i in 0..n {
+                    let (a, b) = level.next((ins[0][0][i], ins[0][1][i]), (ins[1][0][i], ins[1][1][i]), ease);
                     out[0][i] = a;
                     out[1][i] = b;
                 }
@@ -1411,10 +1620,22 @@ fn builtin(e: &Value) -> Option<Value> {
             vec![
                 part("in", "input", serde_json::json!({})),
                 part("gain", "gain", serde_json::json!({ "gain": 10f64.powf(n("gain", 0.0) / 20.0) })),
-                part("limit", "limiter", serde_json::json!({ "ceiling": n("ceiling", -0.3), "release": n("release", 0.05) })),
+                part("limit", "limiter", serde_json::json!({ "ceiling": n("ceiling", -0.3), "release": n("release", 0.05), "truePeak": e.get("truePeak"), "softClip": e.get("softClip") })),
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "gain"], ["gain", "limit"], ["limit", "out"]],
+        ),
+        "saturator" if e.get("keepLevel").and_then(Value::as_bool) == Some(true) => (
+            vec![
+                part("in", "input", serde_json::json!({})),
+                part("drive", "gain", serde_json::json!({ "gain": 10f64.powf(n("drive", 6.0) / 20.0) })),
+                part("shape", "drive", serde_json::json!({ "amount": n("shape", 0.0) })),
+                part("level", "match", serde_json::json!({})),
+                part("output", "gain", serde_json::json!({ "gain": 10f64.powf(n("output", 0.0) / 20.0) })),
+                part("mix", "mix", serde_json::json!({ "amount": n("mix", 1.0) })),
+                part("out", "output", serde_json::json!({})),
+            ],
+            vec![["in", "mix.dry"], ["in", "drive"], ["drive", "shape"], ["shape", "level"], ["in", "level.like"], ["level", "output"], ["output", "mix.wet"], ["mix", "out"]],
         ),
         "saturator" => (
             vec![
@@ -1430,7 +1651,7 @@ fn builtin(e: &Value) -> Option<Value> {
         "autofilter" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part("f", "filter", serde_json::json!({ "type": e.get("filter").and_then(Value::as_str).unwrap_or("lowpass"), "cutoff": n("cutoff", 1000.0), "resonance": n("resonance", 3.0), "gain": 0 })),
+                part("f", if e.get("circuit").and_then(Value::as_str) == Some("warm") { "ladder" } else { "filter" }, serde_json::json!({ "drive": n("drive", 0.0), "type": e.get("filter").and_then(Value::as_str).unwrap_or("lowpass"), "cutoff": n("cutoff", 1000.0), "resonance": n("resonance", 3.0), "gain": 0 })),
                 part("lfo", "lfo", serde_json::json!({ "rate": n("rate", 1.0), "depth": n("depth", 0.0), "shape": e.get("shape").and_then(Value::as_str).unwrap_or("sine") })),
                 part("out", "output", serde_json::json!({})),
             ],
@@ -1438,6 +1659,16 @@ fn builtin(e: &Value) -> Option<Value> {
         ),
         // Live 12's Chorus-Ensemble (29.8) in its Chorus and Vibrato modes: a delayed voice whose time an LFO moves,
         // with an optional high-pass on it and feedback (inverted with `invert`); Vibrato plays the voice alone.
+        // Its Ensemble: the part has the other modes' LFO's name, so automation of Rate and Amount finds it.
+        "chorus" if e.get("mode").and_then(Value::as_str) == Some("ensemble") => (
+            vec![
+                part("in", "input", serde_json::json!({})),
+                part("lfo", "ensemble", serde_json::json!({ "seconds": n("delay", 0.012), "rate": n("rate", 0.8), "depth": n("depth", 0.003), "highpass": n("highpass", 0.0) })),
+                part("mix", "mix", serde_json::json!({ "amount": n("mix", 0.5) })),
+                part("out", "output", serde_json::json!({})),
+            ],
+            vec![["in", "mix.dry"], ["in", "lfo"], ["lfo", "mix.wet"], ["mix", "out"]],
+        ),
         "chorus" => {
             let vibrato = e.get("mode").and_then(Value::as_str) == Some("vibrato");
             let highpass = n("highpass", 0.0).clamp(0.0, 2000.0);
@@ -1500,6 +1731,21 @@ fn builtin(e: &Value) -> Option<Value> {
                 vec![["in", "pan"], ["pan", "out"]],
             )
         }
+        // Ours: the ducking a kick's sidechain makes, by itself (pump.rs). The part takes the effect's settings as they are.
+        "pump" => (
+            vec![part("in", "input", serde_json::json!({})), part("pump", "pump", e.clone()), part("out", "output", serde_json::json!({}))],
+            vec![["in", "pump"], ["pump", "out"]],
+        ),
+        // Ours: curves over the beat (shaper.rs).
+        "beatshaper" => (
+            vec![part("in", "input", serde_json::json!({})), part("shaper", "beatshaper", e.clone()), part("out", "output", serde_json::json!({}))],
+            vec![["in", "shaper"], ["shaper", "out"]],
+        ),
+        // Ours: vowels, or another track's voice, on a synth (talk.rs), then Dry/Wet.
+        "talkbox" => (
+            vec![part("in", "input", serde_json::json!({})), part("talk", "talk", e.clone()), part("mix", "mix", serde_json::json!({ "amount": n("mix", 1.0) })), part("out", "output", serde_json::json!({}))],
+            vec![["in", "mix.dry"], ["in", "talk"], ["talk", "mix.wet"], ["mix", "out"]],
+        ),
         // Live 12's Echo (29.14): Input, the echoes, Output, then Dry/Wet with what came in.
         "echo" => {
             let mut settings = e.clone();
@@ -1543,18 +1789,45 @@ fn builtin(e: &Value) -> Option<Value> {
     Some(serde_json::json!({ "parts": parts, "cables": cables }))
 }
 
+/// A track whose sound an effect follows (its sidechain): by id, heard after its volume and effects, or `before` them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    pub track: String,
+    pub before: bool,
+}
+
+/// How many pieces ahead a chain keeps where notes start: a whole block of the renderer's.
+const STARTS: usize = crate::render::MAX_BLOCK.div_ceil(QUANTUM) + 1;
+
+/// The first `n` samples' note starts (a bit each, `n` up to a piece), and moves the rest up.
+fn take(starts: &mut [u128; STARTS], n: usize) -> u128 {
+    let now = starts[0] & (u128::MAX >> (QUANTUM - n));
+    if n >= QUANTUM {
+        starts.rotate_left(1);
+        starts[STARTS - 1] = 0;
+    } else {
+        for i in 0..STARTS {
+            let next = starts.get(i + 1).copied().unwrap_or(0);
+            starts[i] = starts[i] >> n | next << (QUANTUM - n);
+        }
+    }
+    now
+}
+
 /// A track's effects in order, the ones switched off left out.
 pub struct Chain {
     devices: Vec<Device>,
     stereo_out: bool,
-    /// The tracks keying its effects' compressors (by id), each once.
-    sources: Vec<String>,
+    /// The tracks keying its effects, each once.
+    sources: Vec<Source>,
     /// Its stacks, its plug-ins, and the order its devices, stacks and plug-ins run in.
     stacks: Vec<Stack>,
     plugins: Vec<crate::plugin::Unit>,
     order: Vec<Unit>,
     /// While the song plays, the beat at the next block's first sample and the beats a sample ([`Chain::set_clock`]).
     clock: Option<(f64, f64)>,
+    /// Where its track's notes start from here on, a bit a sample, once it has been told of one ([`Chain::note`]).
+    starts: Option<[u128; STARTS]>,
     /// While its track's devices are shown (Live 12 manual, 23.2: meters between devices): the loudest sample coming
     /// in, then after each of its devices and stacks in order, since last read ([`Chain::taps`]).
     metered: bool,
@@ -1700,7 +1973,7 @@ impl Chain {
         let mut seed = 0x2545_F491u32;
         let mut stereo = stereo_in;
         let mut devices = Vec::new();
-        let mut sources: Vec<String> = Vec::new();
+        let mut sources: Vec<Source> = Vec::new();
         let mut plugins = Vec::new();
         for e in fx.iter().take(16) {
             if e.get("on").and_then(Value::as_bool) == Some(false) {
@@ -1735,17 +2008,31 @@ impl Chain {
                     let side = side.unwrap_or(&Value::Null);
                     let (gain, mix) = (num(side, "gain", 0.0), num(side, "mix", 1.0));
                     let mut keyed = false;
+                    // Before that track's volume and effects, when asked; Pump, Beat Shaper and Talk Box always hear it there.
+                    let mut before = side.get("pre").and_then(Value::as_bool) == Some(true);
                     for part in &mut d.parts {
                         match &mut part.kind {
                             Kind::Compressor(c) => c.key(gain, mix),
                             Kind::Gate(g) => g.key(gain, mix),
+                            Kind::Pump(p) => {
+                                p.follow();
+                                before = true;
+                            }
+                            Kind::Shaper(s) => {
+                                s.follow(rate);
+                                before = true;
+                            }
+                            Kind::Talk(t) => {
+                                t.follow(rate);
+                                before = true;
+                            }
                             _ => continue,
                         }
                         keyed = true;
                     }
                     if keyed {
-                        d.side = Some(sources.iter().position(|s| s == track).unwrap_or_else(|| {
-                            sources.push(track.to_owned());
+                        d.side = Some(sources.iter().position(|s| s.track == track && s.before == before).unwrap_or_else(|| {
+                            sources.push(Source { track: track.to_owned(), before });
                             sources.len() - 1
                         }));
                     }
@@ -1771,7 +2058,7 @@ impl Chain {
             }
         }
         let taps = vec![0.0; order.len() + 1];
-        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, plugins, order, clock: None, metered: false, taps })
+        (!order.is_empty()).then_some(Chain { devices, stereo_out: stereo, sources, stacks, plugins, order, clock: None, starts: None, metered: false, taps })
     }
 
     /// Whether what comes out has two channels (so the track's pan moves it as a stereo sound).
@@ -1833,9 +2120,9 @@ impl Chain {
         }
     }
 
-    /// The tracks keying its compressors (by id): [`Chain::process_keyed`] takes their levels in this order.
+    /// The tracks keying its effects: [`Chain::process_keyed`] takes their levels in this order.
     #[must_use]
-    pub fn sources(&self) -> &[String] {
+    pub fn sources(&self) -> &[Source] {
         &self.sources
     }
 
@@ -1850,6 +2137,15 @@ impl Chain {
     /// isn't playing.
     pub fn set_clock(&mut self, beat: f64, beats_per_sample: f64) {
         self.clock = (beat.is_finite() && beats_per_sample.is_finite() && beats_per_sample > 0.0).then_some((beat, beats_per_sample));
+    }
+
+    /// Tells it a note of the track starts `offset` samples from now, for effects that move with each note (Talk Box).
+    /// Told as each block's notes are, before the block; it forgets them as it goes by.
+    pub fn note(&mut self, offset: usize) {
+        let starts = self.starts.get_or_insert([0; STARTS]);
+        if let Some(word) = starts.get_mut(offset / QUANTUM) {
+            *word |= 1 << (offset % QUANTUM);
+        }
     }
 
     /// Runs a block through every effect, in place.
@@ -1871,6 +2167,7 @@ impl Chain {
             if self.metered {
                 self.taps[0] = self.taps[0].max(loudest(&left[done..done + m], &right[done..done + m]));
             }
+            let starts = self.starts.as_mut().map(|s| take(s, m));
             for (u, &unit) in self.order.iter().enumerate() {
                 let (l, r) = (&mut left[done..done + m], &mut right[done..done + m]);
                 match unit {
@@ -1880,7 +2177,7 @@ impl Chain {
                             Some(k) => keys.get(k).and_then(|k| k.get(done..done + m)).unwrap_or(&SILENT[..m]),
                             None => &[],
                         };
-                        d.process(l, r, rate, key, at);
+                        d.process(l, r, rate, key, at, starts);
                     }
                     Unit::Stack(i) => self.stacks[i].process(l, r, rate, at),
                     Unit::Plugin(i) => self.plugins[i].process(l, r, at, rate),
@@ -1973,6 +2270,7 @@ impl Chain {
                 ("saturator", "output") | ("limiter", "gain") => (if kind == "limiter" { "gain" } else { "output" }, "gain", Scale::Db),
                 ("autofilter", "cutoff") => ("f", "cutoff", Scale::Same),
                 ("autofilter", "resonance") => ("f", "resonance", Scale::Same),
+                ("autofilter", "drive") => ("f", "drive", Scale::Same),
                 ("autofilter" | "chorus" | "phaser", "rate") => ("lfo", "rate", Scale::Same),
                 ("autofilter" | "chorus" | "phaser", "depth") => ("lfo", "depth", Scale::Same),
                 ("beatrepeat", "chance" | "decay") => ("repeat", setting, Scale::Same),
@@ -1981,16 +2279,20 @@ impl Chain {
                 ("drumbuss", "drive" | "transients" | "boom") => ("buss", setting, Scale::Same),
                 ("drumbuss" | "echo", "output") => ("output", "gain", Scale::Db),
                 ("echo", "feedback" | "reverb" | "modDelay") => ("echo", setting, Scale::Same),
-                ("echo", "mix") => ("mix", "amount", Scale::Same),
+                ("echo" | "talkbox", "mix") => ("mix", "amount", Scale::Same),
+                ("pump", "amount" | "length") => ("pump", setting, Scale::Same),
+                ("beatshaper", "amount" | "smooth" | "resonance") => ("shaper", setting, Scale::Same),
+                ("talkbox", "mouth" | "tone" | "drive") => ("talk", setting, Scale::Same),
                 ("drumbuss", "mix") => ("mix", "amount", Scale::Same),
                 _ => return None,
             },
         };
         let part = part_ids(e).iter().position(|p| p == part_id)?;
         let slot = match (&self.devices[device].parts.get(part)?.kind, name) {
-            (Kind::Gain, "gain") | (Kind::Filter { .. }, "cutoff") | (Kind::Pan { .. }, "pan") | (Kind::Lfo { .. }, "depth") | (Kind::Delay { .. }, "time") => Slot::Rest(0),
+            (Kind::Gain, "gain") | (Kind::Filter { .. } | Kind::Ladder(_), "cutoff") | (Kind::Pan { .. }, "pan") | (Kind::Lfo { .. }, "depth") | (Kind::Delay { .. }, "time") => Slot::Rest(0),
             (Kind::Filter { kind, .. }, "resonance") if !matches!(kind, FilterType::LowShelf | FilterType::HighShelf) => Slot::Rest(1),
-            (Kind::Filter { .. }, "gain") => Slot::Rest(2),
+            (Kind::Ladder(_), "resonance") => Slot::Rest(1),
+            (Kind::Filter { .. }, "gain") | (Kind::Ladder(_), "drive") => Slot::Rest(2),
             (Kind::Drive { .. } | Kind::Mix { .. }, "amount") => Slot::Amount,
             (Kind::Lfo { .. }, "rate") => Slot::Rate,
             (Kind::Repeat(_), "chance") => Slot::Rest(0),
@@ -2005,6 +2307,16 @@ impl Chain {
             (Kind::AutoPan(_), "amount") => Slot::Rest(0),
             (Kind::AutoPan(_), "rate") => Slot::Rest(1),
             (Kind::AutoPan(_), "shape") => Slot::Rest(2),
+            (Kind::Ensemble(_), "depth") => Slot::Rest(0),
+            (Kind::Ensemble(_), "rate") => Slot::Rest(1),
+            (Kind::Pump(_), "amount") => Slot::Rest(0),
+            (Kind::Pump(_), "length") => Slot::Rest(1),
+            (Kind::Shaper(_), "amount") => Slot::Rest(0),
+            (Kind::Shaper(_), "smooth") => Slot::Rest(1),
+            (Kind::Shaper(_), "resonance") => Slot::Rest(2),
+            (Kind::Talk(_), "mouth") => Slot::Rest(0),
+            (Kind::Talk(_), "tone") => Slot::Rest(1),
+            (Kind::Talk(_), "drive") => Slot::Rest(2),
             _ => return None,
         };
         let scale = if matches!(self.devices[device].parts[part].kind, Kind::Delay { .. }) { Scale::Beats(seconds_per_beat) } else { scale };
@@ -2425,7 +2737,7 @@ mod tests {
         // Keyed by a track that is silent, it stays shut however loud its own sound.
         let fx = json!([{ "id": "g", "kind": "gate", "threshold": -20, "sidechain": { "track": "k" } }]);
         let mut chain = Chain::new(fx.as_array().unwrap(), RATE, 0.5, false).unwrap();
-        assert_eq!(chain.sources(), ["k"]);
+        assert_eq!(chain.sources(), [Source { track: "k".to_owned(), before: false }]);
         let (mut a, mut b) = (input.clone(), input);
         chain.process(&mut a, &mut b, f64::from(RATE));
         assert!(peak(&a) < 1e-6);
@@ -2479,6 +2791,63 @@ mod tests {
     }
 
     #[test]
+    fn a_limiter_minding_true_peaks_holds_the_wave_between_samples_too_and_eases_into_a_peak() {
+        // A tone at a quarter of the rate, met 45 degrees off its peaks: its samples stay 3 dB under the wave.
+        let rate = 44_100;
+        let off: Vec<f32> = (0..rate).map(|i| 3.0 * (std::f32::consts::FRAC_PI_2 * i as f32 + std::f32::consts::FRAC_PI_4).sin()).collect();
+        let drums: Vec<f32> = (0..rate).map(|i| { let t = (i % 11_025) as f32 / rate as f32; 6.0 * (-t * 18.0).exp() * (t * 9_000.0).sin() + 0.4 * (t * 1_300.0).sin() }).collect();
+        let true_peak = |x: &[f32]| crate::hear::loudness::measure(&crate::wav::Sound { rate: 44_100.0, left: x.to_vec(), right: x.to_vec() }, false).true_peak_dbtp;
+        for sound in [&off, &drums] {
+            let run = |on: bool| {
+                let mut chain = Chain::new(&[json!({ "id": "m", "kind": "limiter", "ceiling": -1, "truePeak": on })], rate as u32, 0.5, true).unwrap();
+                let (mut l, mut r) = (sound.clone(), sound.clone());
+                chain.process(&mut l, &mut r, f64::from(rate as u32));
+                l
+            };
+            let (plain, minded) = (true_peak(&run(false)), true_peak(&run(true)));
+            assert!(minded <= -0.8, "{minded} against {plain}");
+            assert!(std::ptr::eq(sound, &drums) || plain > minded + 0.5, "{minded} against {plain}");
+            assert!(minded > -2.0, "not held far under it: {minded}");
+        }
+    }
+
+    #[test]
+    fn a_limiter_that_clips_softly_makes_a_beat_over_a_chord_louder_for_the_same_peak() {
+        let rate = 44_100;
+        let sound: Vec<f32> = (0..2 * rate).map(|i| { let t = i as f32 / rate as f32; let k = t % 0.5; 2.5 * (-k * 30.0).exp() * (k * 380.0).sin() + 0.3 * ((t * 1_382.0).sin() + (t * 1_741.0).sin()) }).collect();
+        let heard = |soft: bool| {
+            let (l, r) = run(json!([{ "id": "m", "kind": "limiter", "gain": 6, "ceiling": -1, "truePeak": true, "softClip": soft }]), &sound);
+            crate::hear::loudness::measure(&crate::wav::Sound { rate: 44_100.0, left: l, right: r }, false)
+        };
+        let (clean, soft) = (heard(false), heard(true));
+        assert!(soft.integrated_lufs.unwrap() > clean.integrated_lufs.unwrap() + 1.0, "{clean:?} {soft:?}");
+        assert!(soft.true_peak_dbtp <= -0.6, "{soft:?}");
+        // Well under the ceiling nothing is rounded off.
+        let quiet = sine(220.0, 4_800);
+        let quiet: Vec<f32> = quiet.iter().map(|x| x * 0.3).collect();
+        let (l, _) = run(json!([{ "id": "m", "kind": "limiter", "ceiling": -1, "softClip": true }]), &quiet);
+        assert!(l[72..].iter().zip(quiet.windows(2)).skip(1).all(|(a, b)| (a - b[0]).abs() < 0.01));
+    }
+
+    #[test]
+    fn an_auto_filters_warm_circuit_is_steeper_and_its_drive_and_cutoff_move() {
+        let level = |fx: Value, hz: f64| {
+            let (l, _) = run(json!([fx]), &sine(hz, 24_000));
+            l[12_000..].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt()
+        };
+        let with = |circuit: &str| json!({ "id": "x", "kind": "autofilter", "circuit": circuit, "cutoff": 800, "resonance": 0.1, "depth": 0 });
+        assert!(level(with("warm"), 3_200.0) < level(with("clean"), 3_200.0) * 0.2);
+        assert!(level(with("warm"), 80.0) > 0.0);
+        let fx = [with("warm")];
+        let mut chain = Chain::new(&fx, 48_000, 0.5, true).unwrap();
+        for (setting, to) in [("drive", 12.0), ("cutoff", 4_000.0), ("resonance", 8.0)] {
+            let aim = chain.aim(&fx, "x", setting, 0.5).unwrap();
+            chain.set(aim, to);
+            assert!((chain.get(aim) - to).abs() < 1e-9, "{setting}");
+        }
+    }
+
+    #[test]
     fn saturator_auto_filter_chorus_and_phaser_colour_the_sound_and_at_mix_0_pass_it() {
         let input = sine(330.0, 48_000);
         for kind in ["saturator", "chorus", "phaser"] {
@@ -2487,6 +2856,12 @@ mod tests {
             let (wet, _) = run(json!([{ "id": "x", "kind": kind }]), &input);
             assert!(wet.iter().zip(&input).any(|(a, b)| (a - b).abs() > 1e-3), "{kind}");
             assert!(peak(&wet) < 2.0, "{kind}");
+        }
+        // Keeping its level, however hard it is driven the sound is as loud as it came in (0.3 s to settle).
+        for drive in [0, 12, 30] {
+            let (kept, _) = run(json!([{ "id": "x", "kind": "saturator", "drive": drive, "shape": 0.6, "mix": 1, "keepLevel": true }]), &input);
+            let body = |x: &[f32]| (x[x.len() / 2..].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / (x.len() / 2) as f64).sqrt();
+            assert!((20.0 * (body(&kept) / body(&input)).log10()).abs() < 0.5, "{drive}: {} {}", body(&kept), body(&input));
         }
         // The saturator rounds a loud sine off: its peaks come down relative to its body.
         let (sat, _) = run(json!([{ "id": "x", "kind": "saturator", "drive": 12, "output": -12, "mix": 1 }]), &input);
@@ -2705,6 +3080,179 @@ mod tests {
         assert!(l.abs() < 1e-12 && (r - std::f64::consts::SQRT_2).abs() < 1e-12);
         let (l, r) = balance(1.0, 0.0, 1.0);
         assert!(l.abs() < 1e-12 && r.abs() < 1e-12, "the far channel is not folded in");
+    }
+
+    /// A held sound's level through `fx`, song playing at 120, read in the 10 ms from each of `beats`.
+    fn at_beats(fx: &Value, beats: &[f64], notes: &[f64]) -> Vec<f32> {
+        let mut chain = Chain::new(std::slice::from_ref(fx), RATE, 0.5, false).unwrap();
+        let n = 48_000 * 2;
+        let saw = |hz: f64| (0..n).map(|i| ((f64::from(i) * hz / 48_000.0).fract() * 0.5 - 0.25) as f32).collect::<Vec<f32>>();
+        let (mut l, mut r) = (saw(110.0), saw(110.0));
+        for (k, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
+            for at in notes.iter().map(|b| (b * 24_000.0) as usize).filter(|at| at / 1000 == k) {
+                chain.note(at % 1000);
+            }
+            chain.set_clock(k as f64 * 1000.0 / 24_000.0, 1.0 / 24_000.0);
+            chain.process(l, r, 48_000.0);
+        }
+        beats.iter().map(|b| l[(b * 24_000.0) as usize..][..480].iter().fold(0.0f32, |p, x| p.max(x.abs()))).collect()
+    }
+
+    #[test]
+    fn a_pump_is_down_on_each_beat_and_back_after_its_length() {
+        let got = at_beats(&json!({ "id": "p", "kind": "pump", "amount": 0.8, "length": 0.5, "rate": 4 }), &[1.0, 1.25, 1.6, 2.0, 2.6], &[]);
+        assert!(got[0] < 0.08 && got[3] < 0.08, "{got:?}");
+        assert!(got[1] > 0.1 && got[1] < 0.2, "{got:?}");
+        assert!(got[2] > 0.24 && got[4] > 0.24, "{got:?}");
+        // Every two beats, it is left alone on the ones between.
+        let half = at_beats(&json!({ "id": "p", "kind": "pump", "amount": 0.8, "length": 0.5, "rate": 8 }), &[1.2, 2.0], &[]);
+        assert!(half[0] > 0.24 && half[1] < 0.08, "{half:?}");
+        // At none of it, or with no song playing, the sound passes as it came.
+        let input: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.02).sin() * 0.3).collect();
+        assert_eq!(run_fx(&json!({ "id": "p", "kind": "pump" }), &input), input);
+    }
+
+    /// Two seconds of `input` through one effect at 120 bpm from beat 0, both channels.
+    fn round(fx: &Value, input: impl Fn(usize) -> f32) -> (Vec<f32>, Vec<f32>) {
+        let mut chain = Chain::new(std::slice::from_ref(fx), RATE, 0.5, false).unwrap();
+        let mut l: Vec<f32> = (0..96_000).map(input).collect();
+        let mut r = l.clone();
+        for (k, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
+            chain.set_clock(k as f64 * 1000.0 / 24_000.0, 1.0 / 24_000.0);
+            chain.process(l, r, 48_000.0);
+        }
+        (l, r)
+    }
+    fn loud(x: &[f32]) -> f64 {
+        (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn a_beat_shaper_moves_volume_pan_and_filter_along_its_curves() {
+        let tone = |hz: f64| move |i: usize| ((i as f64 * hz * std::f64::consts::TAU / 48_000.0).sin() * 0.5) as f32;
+        // A gate: open for the first half of each beat.
+        let gate = json!({ "id": "s", "kind": "beatshaper", "rate": 4, "smooth": 0, "curves": { "volume": [{"beat":0,"value":1},{"beat":0.5,"value":1},{"beat":0.5,"value":0},{"beat":1,"value":0}] } });
+        let (l, _) = round(&gate, tone(200.0));
+        assert!(loud(&l[25_000..34_000]) > 0.34 && loud(&l[37_000..47_500]) < 0.002, "{} {}", loud(&l[25_000..34_000]), loud(&l[37_000..47_500]));
+        // Left, then right.
+        let (l, r) = round(&json!({ "id": "s", "kind": "beatshaper", "rate": 8, "curves": { "pan": [{"beat":0,"value":0},{"beat":0.5,"value":0},{"beat":0.5,"value":1}] } }), tone(200.0));
+        assert!(loud(&r[2_000..23_000]) < 0.002 && loud(&l[26_000..47_000]) < 0.002 && loud(&l[2_000..23_000]) > 0.34);
+        // Closed at the bottom of the filter's curve, thin at its top, and left alone in the middle.
+        let at = |v: f64, hz: f64| loud(&round(&json!({ "id": "s", "kind": "beatshaper", "curves": { "filter": [{"beat":0,"value":v}] } }), tone(hz)).0[24_000..]);
+        assert!(at(0.1, 4_000.0) < 0.01 && at(0.1, 60.0) > 0.3);
+        assert!(at(0.9, 60.0) < 0.01 && at(0.9, 9_000.0) > 0.3);
+        assert!((at(0.5, 1_000.0) - 0.5 / 2f64.sqrt()).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_beat_shaper_plays_moments_of_the_round_again() {
+        // Every sample says where in the song it is, so what is heard says which moment it came from.
+        let ramp = |i: usize| i as f32 / 96_000.0;
+        let heard = |time: Value| round(&json!({ "id": "s", "kind": "beatshaper", "rate": 8, "curves": { "time": time } }), ramp).0;
+        let beat = 24_000;
+        // As drawn from corner to corner, nothing changes.
+        let same = heard(json!([{"beat":0,"value":0},{"beat":1,"value":1}]));
+        assert!(same.iter().enumerate().all(|(i, v)| (v - ramp(i)).abs() < 1e-3));
+        // The first quarter of the round again and again: a stutter.
+        let stutter = heard(json!([{"beat":0,"value":0},{"beat":0.25,"value":0.25},{"beat":0.25,"value":0},{"beat":0.5,"value":0.25},{"beat":0.5,"value":0},{"beat":1,"value":0.5}]));
+        assert!((stutter[beat / 2 + 3_000] - ramp(3_000)).abs() < 1e-3, "{}", stutter[beat / 2 + 3_000]);
+        assert!((stutter[2 * beat + beat / 2 + 3_000] - ramp(2 * beat + 3_000)).abs() < 1e-3);
+        // Its first half forward, then that half backwards.
+        let back = heard(json!([{"beat":0,"value":0},{"beat":0.5,"value":0.5},{"beat":1,"value":0}]));
+        assert!((back[beat + 6_000] - ramp(beat - 6_000)).abs() < 1e-3, "{}", back[beat + 6_000]);
+        // A moment that hasn't come yet is the one now.
+        let ahead = heard(json!([{"beat":0,"value":1}]));
+        assert!(ahead.iter().enumerate().all(|(i, v)| (v - ramp(i)).abs() < 1e-3));
+    }
+
+    #[test]
+    fn a_beat_shaper_on_one_band_leaves_the_others_alone() {
+        let two = |i: usize| { let t = i as f64 * std::f64::consts::TAU / 48_000.0; ((t * 50.0).sin() * 0.3 + (t * 6_000.0).sin() * 0.3) as f32 };
+        let off = json!([{"beat":0,"value":0}]);
+        let (l, _) = round(&json!({ "id": "s", "kind": "beatshaper", "band": "high", "highFreq": 1500, "curves": { "volume": off } }), two);
+        let (whole, one) = (loud(&(24_000..48_000).map(two).collect::<Vec<_>>()), 0.3 / 2f64.sqrt());
+        assert!((loud(&l[24_000..48_000]) - one).abs() < 0.03 && whole > 0.29, "{}", loud(&l[24_000..48_000]));
+        // With nothing drawn, or none of it, the bands together are the sound that came in.
+        for more in [json!({ "id": "s", "kind": "beatshaper", "band": "mid" }), json!({ "id": "s", "kind": "beatshaper", "band": "mid", "amount": 0, "curves": { "volume": off } })] {
+            let (l, _) = round(&more, two);
+            assert!(l.iter().enumerate().all(|(i, v)| (v - two(i)).abs() < 1e-6));
+        }
+    }
+
+    #[test]
+    fn a_beat_shapers_steps_and_jumps_do_not_click() {
+        // A low tone has no edges of its own: anything sharper came from the effect.
+        let low = |i: usize| ((i as f64 * 60.0 * std::f64::consts::TAU / 48_000.0).sin() * 0.5) as f32;
+        let step = |x: &[f32]| x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        let (l, _) = round(&json!({ "id": "s", "kind": "beatshaper", "rate": 4, "curves": { "time": [{"beat":0,"value":0},{"beat":0.3,"value":0.3},{"beat":0.3,"value":0},{"beat":1,"value":0.7}] } }), low);
+        assert!(step(&l) < 0.02, "{}", step(&l));
+        let (l, _) = round(&json!({ "id": "s", "kind": "beatshaper", "rate": 4, "curves": { "volume": [{"beat":0,"value":1},{"beat":0.5,"value":1},{"beat":0.5,"value":0}] } }), low);
+        assert!(step(&l) < 0.03, "{}", step(&l));
+    }
+
+    /// How much of `x` is at `hz` (one bin of a Fourier transform).
+    fn tone(x: &[f32], hz: f64) -> f64 {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, v) in x.iter().enumerate() {
+            let a = TAU * hz * i as f64 / f64::from(RATE);
+            re += f64::from(*v) * a.cos();
+            im += f64::from(*v) * a.sin();
+        }
+        (re * re + im * im).sqrt() / x.len() as f64
+    }
+
+    #[test]
+    fn a_talk_box_says_its_vowels_as_loud_as_what_comes_in() {
+        let saw: Vec<f32> = (0..48_000).map(|i| ((f64::from(i) * 110.0 / 48_000.0).fract() * 0.5 - 0.25) as f32).collect();
+        let say = |mouth: f64| run_fx(&json!({ "id": "t", "kind": "talkbox", "from": "ee", "to": "ah", "moves": "hand", "mouth": mouth, "drive": 0 }), &saw)[24_000..].to_vec();
+        let (ee, ah) = (say(0.0), say(1.0));
+        // "ee" is strong near 270 and 2290 Hz, "ah" near 730 and 1090.
+        assert!(tone(&ee, 220.0) > tone(&ah, 220.0) * 3.0);
+        assert!(tone(&ee, 2310.0) > tone(&ah, 2310.0) * 2.0, "{} {}", tone(&ee, 2310.0), tone(&ah, 2310.0));
+        assert!(tone(&ah, 770.0) > tone(&ee, 770.0) * 5.0);
+        let rms = |x: &[f32]| (x.iter().map(|v| f64::from(v * v)).sum::<f64>() / x.len() as f64).sqrt();
+        for said in [&ee, &ah] {
+            assert!((rms(said) / rms(&saw[24_000..]) - 1.0).abs() < 0.1, "{}", rms(said));
+        }
+    }
+
+    #[test]
+    fn an_ensemble_spreads_a_mono_sound_and_keeps_its_lows_in_the_middle() {
+        let apart = |hz: f64| {
+            let fx = json!({ "id": "c", "kind": "chorus", "mode": "ensemble", "rate": 0.8, "depth": 0.004, "mix": 1 });
+            let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
+            let mut l: Vec<f32> = (0..96_000).map(|i| (TAU * hz * f64::from(i) / 48_000.0).sin() as f32 * 0.3).collect();
+            let mut r = l.clone();
+            chain.process(&mut l, &mut r, 48_000.0);
+            let power = |x: &mut dyn Iterator<Item = f32>| x.map(|v| f64::from(v * v)).sum::<f64>();
+            let side = power(&mut l[9_600..].iter().zip(&r[9_600..]).map(|(a, b)| a - b));
+            (side / power(&mut l[9_600..].iter().zip(&r[9_600..]).map(|(a, b)| a + b)), power(&mut l[9_600..].iter().copied()) / (86_400.0 * 0.045))
+        };
+        let ((high, loud), (low, _)) = (apart(900.0), apart(45.0));
+        assert!(high > 0.3, "{high}");
+        assert!(low < 0.02, "{low}");
+        assert!(loud > 0.5 && loud < 2.0, "{loud}");
+    }
+
+    #[test]
+    fn a_talk_box_moves_with_each_note_it_is_told_of() {
+        let fx = json!({ "id": "t", "kind": "talkbox", "from": "oo", "to": "ah", "moves": "note", "time": 4, "drive": 0 });
+        let mut chain = Chain::new(std::slice::from_ref(&fx), RATE, 0.5, false).unwrap();
+        let mut l: Vec<f32> = (0..72_000).map(|i| ((f64::from(i) * 110.0 / 48_000.0).fract() * 0.5 - 0.25) as f32).collect();
+        let mut r = l.clone();
+        // One note at the start, the next at a second and a half less a bit, in blocks that are not whole pieces.
+        for (k, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
+            if k == 0 || k == 36 {
+                chain.note(0);
+            }
+            chain.process(l, r, 48_000.0);
+        }
+        // Said "ah" by the end of the first, back at "oo" as the second starts.
+        assert!(tone(&l[28_000..36_000], 770.0) > tone(&l[36_100..38_500], 770.0) * 2.0);
+        let mut starts = [0; STARTS];
+        starts[1] = 0b101;
+        assert_eq!(take(&mut starts, 100), 0);
+        assert_eq!(take(&mut starts, 128), 0b101 << 28);
     }
 
     #[test]

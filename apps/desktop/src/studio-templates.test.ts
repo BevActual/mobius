@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type Song } from './song-format';
 import { STARTER_CLIPS } from './studio-clips';
+import { instrumentPresets } from './studio-presets';
 import { TEMPLATES, TEMPLATE_BARS, applyTemplate, applyOwnTemplate, deleteOwnTemplate, readOwnTemplates, saveOwnTemplate, MAX_TEMPLATE_SIZE } from './studio-templates';
 
 const empty = (key = 'C major', over: Partial<Song> = {}): Song => ({ version: 2, tempo: 120, key, bars: 4, tracks: [], ...over });
@@ -10,7 +11,7 @@ describe('song templates', () => {
     const s = empty('D minor');
     expect(applyTemplate(s, 'dance')).toBe(true);
     expect([s.tempo, s.bars, s.key]).toEqual([124, TEMPLATE_BARS, 'D minor']);
-    expect(s.tracks.map((t) => [t.name, t.instrument])).toEqual([['Four on the Floor', 'drums'], ['Octave Bounce', 'bass'], ['Minor Drift', 'pad'], ['Rising Arp', 'lead']]);
+    expect(s.tracks.map((t) => [t.name, t.instrument])).toEqual([['Four on the Floor', 'drums'], ['Octave Bounce', 'analog'], ['Minor Drift', 'pad'], ['Rising Arp', 'lead']]);
     for (const t of s.tracks) {
       expect([t.clips.length, t.clips[0]!.start, t.clips[0]!.length]).toEqual([1, 0, 32]);
       // It goes round its own length.
@@ -27,6 +28,9 @@ describe('song templates', () => {
       const s = empty();
       expect(applyTemplate(s, t.id)).toBe(true);
       expect(s.tracks).toHaveLength(t.parts.length);
+      // What plays a part is a preset there is, and no template can go over.
+      t.parts.forEach((p, i) => { if (p.plays) expect([s.tracks[i]!.instrument, instrumentPresets(p.plays.instrument).some((x) => x.name === p.plays!.preset)]).toEqual([p.plays.instrument, true]); });
+      expect(s.main?.fx?.at(-1)?.kind, t.id).toBe('limiter');
       const back = parseSong(writeSong(s));
       expect('song' in back && back.song.tracks.map((x) => x.clips[0]!.notes.length)).toEqual(s.tracks.map((x) => x.clips[0]!.notes.length));
     }

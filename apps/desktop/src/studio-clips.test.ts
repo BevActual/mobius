@@ -52,10 +52,10 @@ describe('starter clips', () => {
   it('are listed under Clips in the Browser, with Type and Character tags', () => {
     const clips = search(LIBRARY, 'clips', '', {});
     expect(clips).toHaveLength(STARTER_CLIPS.length);
-    expect(search(LIBRARY, 'clips', '', { type: ['Bass'] }).map((c) => c.name)).toEqual(['Octave Bounce', 'Off-Beat Bass', 'Root Pulse', 'Walking Bass']);
+    expect(search(LIBRARY, 'clips', '', { type: ['Bass'] }).map((c) => c.name)).toEqual(['Funk Line', 'Octave Bounce', 'Off-Beat Bass', 'Root Pulse', 'Walking Bass']);
     expect(search(LIBRARY, 'all', 'four', {}).map((c) => c.name)).toContain('Four on the Floor');
     // Each one that names a Library sound names one there is.
-    for (const c of STARTER_CLIPS) if (c.sound) expect(libraryItem(c.sound)?.sound, c.id).toBeDefined();
+    for (const c of STARTER_CLIPS) if (c.sound) expect(libraryItem(c.sound)?.sound ?? libraryItem(c.sound)?.kit, c.id).toBeDefined();
   });
 });
 

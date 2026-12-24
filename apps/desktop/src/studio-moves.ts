@@ -1,6 +1,7 @@
 import { BEATS_PER_BAR, MAX_SCENES, barBeats, playedNotes, sceneCount, type ArrangeClip, type Clip, type Song, type SongNote } from './song-format';
 import { insertSceneSettings } from './studio-scenes';
 import { recordOver } from './studio-view';
+import { layMoves, Played } from './studio-perform';
 
 /**
  * Moving clips between the Session and Arrange views, as Live does (Live 12 manual, 7.5 "Recording Sessions into the
@@ -145,15 +146,15 @@ export function consolidateToScene(song: Song, from: number, to: number, after: 
 /** One launch heard while recording a Session jam: the clip as it was then, and when it started and stopped (Session beats). */
 export interface JamPart { slot: number; clip: Clip; from: number; to: number | null }
 /** A Session jam being recorded into Arrange (Live 12, 7.5 "Arrangement Record"): what each track played, in order. */
-export interface Jam { from: number; at: number; parts: Record<string, JamPart[]> }
+export interface Jam { from: number; at: number; parts: Record<string, JamPart[]>; /** What was played with the whole song (studio-perform.ts), in Session beats. */ played: Played }
 
 /**
  * Starts recording a jam at Session beat `beat` (moved back to its bar), to land in Arrange from beat `at`. What is
  * already playing is heard from there.
  */
-export function startJam(song: Song, playing: Readonly<Record<string, { slot: number; start: number }>>, beat: number, at: number): Jam {
+export function startJam(song: Song, playing: Readonly<Record<string, { slot: number; start: number }>>, beat: number, at: number, played = new Played()): Jam {
   const perBar = barBeats(song);
-  const jam: Jam = { from: Math.floor(Math.max(0, beat) / perBar + 1e-9) * perBar, at: Math.max(0, at), parts: {} };
+  const jam: Jam = { from: Math.floor(Math.max(0, beat) / perBar + 1e-9) * perBar, at: Math.max(0, at), parts: {}, played };
   hearJam(jam, song, playing, beat);
   for (const list of Object.values(jam.parts)) for (const p of list) p.from = Math.max(p.from, jam.from);
   return jam;
@@ -194,5 +195,6 @@ export function writeJam(song: Song, jam: Jam, beat: number): number {
       if (placeInArrange(song, id, p.clip, jam.at + p.from - jam.from, to - p.from)) laid += 1;
     }
   }
+  layMoves(song, jam.played.until(jam.from, beat), jam.at, jam.at + beat - jam.from);
   return laid;
 }

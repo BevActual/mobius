@@ -1,0 +1,140 @@
+/* Session (docs/design/looks 96-music, 6-session): tracks as rows, scenes across, each clip a circle of its own notes. */
+.studio-page .studio-session { --tile: 14px; --gap: 8px; display: grid; grid-template-columns: 232px repeat(var(--scenes), minmax(148px, 190px)) 32px; column-gap: var(--gap); row-gap: var(--gap); align-content: start; min-width: min-content; padding: 0 var(--sp-4) var(--sp-4); }
+.studio-page .studio-session-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.studio-page .studio-session-heads { position: sticky; top: 0; z-index: 3; height: auto; align-items: start; padding: var(--sp-2) 0; background: var(--paper); }
+.studio-session-corner { position: sticky; left: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-1); min-height: 64px; background: var(--paper); }
+.studio-page .studio-stop-all { border-radius: 999px; margin-left: -6px; }
+.studio-stop-all svg { fill: currentColor; stroke: none; }
+
+/* The clips lie on the page itself. */
+.studio-page .studio-arrange:has(> .studio-session), .studio-perform { background: var(--paper); }
+
+/* A scene: its name, how loud it is, and the whole block starts it. */
+.studio-page .studio-scene { display: block; height: auto; min-width: 0; padding: 0; }
+.studio-scene-block { position: relative; height: 64px; border-radius: var(--tile); overflow: hidden; background: color-mix(in srgb, var(--ink) 6%, var(--paper)); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.studio-scene-block:hover { background: color-mix(in srgb, var(--ink) 11%, var(--paper)); }
+.studio-scene-block > svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 34px; pointer-events: none; }
+.studio-scene-block .studio-section-fill { fill: color-mix(in srgb, currentColor 11%, transparent); }
+.studio-page .studio-scene-block > svg path { stroke: none; }
+.studio-page .studio-scene-launch { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding: 0 11px; border: 0; border-radius: inherit; background: none; color: inherit; cursor: default; }
+.studio-scene-launch svg { flex: none; width: 24px; height: 24px; fill: currentColor; stroke: none; opacity: 0.72; }
+.studio-scene-block:hover .studio-scene-launch svg { opacity: 1; }
+.studio-scene-launch .studio-scene-ring { fill: none; stroke: currentColor; stroke-width: 2.6; opacity: 1; }
+.studio-scene-ring circle:first-child { opacity: 0.24; }
+.studio-page .studio-scene-launch:focus-visible { outline: none; box-shadow: inset 0 0 0 2px currentColor; }
+.studio-page .studio-scene-name { position: absolute; left: 8px; top: 9px; width: calc(100% - 50px); height: 21px; padding: 0 5px; border: 0; border-radius: var(--radius-small); background: none; color: inherit; font: var(--fw-semibold) var(--fs-md) / 21px var(--font); text-overflow: ellipsis; pointer-events: none; }
+.studio-page .studio-scene-name::placeholder { color: inherit; opacity: 1; }
+.studio-page .studio-scene-name:focus { pointer-events: auto; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--ink); outline: none; }
+.studio-scene-about { position: absolute; left: 13px; top: 33px; right: 38px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); opacity: 0.66; pointer-events: none; }
+.studio-scene[data-playing] .studio-scene-block { background: var(--ink); color: var(--paper); }
+.studio-scene[data-queued] .studio-scene-block { box-shadow: inset 0 0 0 2px var(--ink); }
+.studio-page .studio-scene-set { display: grid; justify-items: start; gap: 4px; padding: var(--sp-2) 4px 0; }
+.studio-page .studio-session[data-scene-tempo] { grid-template-columns: 232px repeat(var(--scenes), minmax(168px, 190px)) 32px; }
+.studio-page .studio-add-scene { display: grid; place-items: center; width: 32px; height: 64px; padding: 0; border: 1px dashed var(--line-strong); border-radius: var(--radius-control); background: none; color: var(--muted); }
+.studio-page .studio-add-scene:hover { color: var(--ink); border-color: var(--ink); }
+.studio-add-scene svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+
+/* A track: what plays it, its level on its own slider. */
+.studio-page .studio-session-head { position: sticky; left: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px var(--sp-1); height: 66px; margin: 0; padding: 0 10px 0 0; border-radius: 0; background: var(--paper); }
+.studio-page .studio-session-head[data-muted] { opacity: 1; }
+.studio-session-row[data-muted] > .studio-session-head > :is(.studio-track-no, .studio-session-name, .studio-session-level), .studio-session-row[data-muted] > .studio-slot:not([data-empty]) { opacity: 0.5; }
+.studio-session-head > .studio-track-no { margin-right: 5px; }
+.studio-page .studio-session-head > .studio-session-name { flex: 1 1 0; width: auto; height: 28px; display: block; padding: 0 2px; text-align: left; font-weight: var(--fw-medium); border-radius: var(--radius-small); }
+.studio-page .studio-session-head[aria-current] { background: var(--paper); }
+.studio-page .studio-session-head[aria-current] > .studio-session-name { font-weight: var(--fw-semibold); }
+.studio-session-head .studio-ms { opacity: 0.6; }
+.studio-session-row:is(:hover, :focus-within) .studio-ms, .studio-session-head .studio-ms[aria-pressed="true"] { opacity: 1; }
+.studio-page .studio-session-head > .studio-clip-stop { width: 24px; height: 24px; }
+.studio-session-head .studio-clip-stop svg { fill: currentColor; stroke: none; }
+.studio-session-level { flex: 1 0 100%; --level-off: color-mix(in srgb, var(--ink) 11%, transparent); height: 24px; display: flex; align-items: center; }
+.studio-session-level > * { flex: 1; min-width: 0; }
+
+/* A clip: a tile in its track's color, its circle the button that starts it. */
+.studio-page .studio-slot { --clip: color-mix(in srgb, var(--tc) 16%, var(--paper)); --clip-ink: var(--ink); --notes: color-mix(in srgb, var(--tc) 82%, var(--ink)); position: relative; display: flex; align-items: center; height: 66px; min-width: 0; padding: 0; border-radius: var(--tile); background: var(--clip); color: var(--clip-ink); transition: background var(--dur-fast) var(--ease), box-shadow var(--dur-slow) var(--ease); }
+.studio-page .studio-slot:not([data-empty], [data-playing]):hover { --clip: color-mix(in srgb, var(--tc) 24%, var(--paper)); }
+.studio-page .studio-slot > .studio-clip-launch { flex: none; display: grid; place-items: center; width: 62px; height: 66px; padding: 0 0 0 5px; border: 0; border-radius: var(--tile) 0 0 var(--tile); background: none; color: inherit; animation: none; cursor: default; }
+.studio-page .studio-slot > .studio-clip-launch svg { width: 50px; height: 50px; overflow: visible; fill: none; stroke: none; }
+.studio-disc-face { fill: color-mix(in srgb, var(--ink) 6%, transparent); }
+.studio-disc-notes { fill: none; stroke: var(--notes); stroke-width: 2.4; stroke-linecap: round; transition: opacity var(--dur-fast) var(--ease); }
+.studio-disc-wave { stroke-width: 1.5; }
+.studio-disc-hand { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; transform-origin: 0 0; }
+.studio-disc-play { fill: currentColor; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.studio-clip-launch:is(:hover, :focus-visible) .studio-disc-play { opacity: 1; }
+.studio-clip-launch:is(:hover, :focus-visible) .studio-disc-notes { opacity: 0.35; }
+.studio-page .studio-slot:not([data-playing]) > .studio-clip-launch:not(.studio-clip-record):hover, .studio-page .studio-slot[data-playing] > .studio-clip-launch { background: none; color: inherit; }
+.studio-page .studio-slot > .studio-clip-launch:focus-visible { outline: none; }
+.studio-page .studio-slot > .studio-clip-launch:focus-visible .studio-disc-face { stroke: var(--ink); stroke-width: 2; }
+.studio-page .studio-slot > .studio-clip-body, .studio-page .studio-slot > .studio-clip-body:is(:hover, [aria-pressed]):not(:disabled) { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; padding: 0 8px 0 5px; border: 0; border-radius: 0 var(--tile) var(--tile) 0; background: none; color: inherit; opacity: 1; }
+.studio-page .studio-slot .studio-clip-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: var(--fs-md); font-weight: var(--fw-medium); line-height: 1.32; overflow-wrap: break-word; text-align: left; }
+.studio-page .studio-slot[data-playing] { --clip: var(--tc); --clip-ink: #1b1b1a; --notes: #1b1b1a; box-shadow: 0 8px 26px -12px var(--tc); }
+.studio-slot[data-playing] .studio-disc-face { fill: rgba(0, 0, 0, 0.13); }
+.studio-page .studio-slot[data-queued]:not([data-playing]) { box-shadow: inset 0 0 0 2px var(--tc); }
+.studio-slot[data-queued]:not([data-playing]) .studio-disc-face { animation: studio-waits var(--dur-slow) var(--ease) infinite alternate; }
+@keyframes studio-waits { to { fill: color-mix(in srgb, var(--tc) 45%, transparent); } }
+.studio-page .studio-slot[data-recording] { --clip: var(--red); --clip-ink: #fff; --notes: #fff; box-shadow: none; }
+.studio-page .studio-slot[data-recording] > .studio-clip-launch { background: none; color: inherit; }
+.studio-page .studio-slot[aria-selected="true"]::after { inset: 0; border-radius: var(--tile); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+
+/* An empty place is barely there; under the hand it says what can go in it. */
+.studio-page .studio-slot[data-empty] { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }
+.studio-page .studio-slot[data-empty]:is(:hover, :focus-within) { background: color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 34%, transparent); }
+.studio-page .studio-slot > .studio-slot-empty { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: inherit; background: none; }
+.studio-page .studio-slot > .studio-slot-empty::after { content: none; }
+.studio-slot-ways { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+.studio-slot:is(:hover, :focus-within) > .studio-slot-ways { opacity: 1; }
+.studio-page .studio-slot-ways > button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink); font: var(--fw-medium) var(--fs-sm) / 1 var(--font); cursor: default; }
+.studio-slot:is(:hover, :focus-within) > .studio-slot-ways > button { pointer-events: auto; }
+.studio-page .studio-slot-ways > button:hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.studio-page .studio-slot-ways > button:focus-visible { outline: var(--focus-w) solid var(--ink); }
+.studio-slot-ways > .studio-clip-record::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+@media (hover: none) { .studio-slot-ways { opacity: 0.7; } .studio-slot-ways > button { pointer-events: auto; } }
+
+/* Playing the whole song. */
+.studio-perform { flex: none; display: grid; grid-template-columns: minmax(330px, 398px) minmax(220px, 300px) minmax(280px, 1fr); gap: var(--sp-6); padding: var(--sp-4) var(--sp-4) var(--sp-4); border-top: var(--hairline-w) solid var(--line-soft); overflow-x: auto; }
+.studio-perform > div { position: relative; min-width: 0; display: grid; grid-template-rows: auto auto 1fr; }
+.studio-perform h3 { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font: var(--fw-semibold) var(--fs-lg) / 1.35 var(--font); }
+.studio-perform h3[data-recording]::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+.studio-perform p { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
+.studio-perform-take > .ui-button { position: absolute; right: 0; top: 2px; }
+.studio-holds { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 10px; height: 174px; }
+.studio-page .studio-hold { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-width: 0; padding: 12px 14px; border: 0; border-radius: var(--tile, 14px); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: var(--fw-medium) var(--fs-sm) / 1.3 var(--font); text-align: left; touch-action: none; user-select: none; cursor: default; transition: background var(--dur-slow) var(--ease), color var(--dur-slow) var(--ease), scale var(--dur-fast) var(--ease); }
+.studio-page .studio-hold:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.studio-page .studio-hold[aria-pressed="true"] { background: var(--ink); color: var(--paper); scale: 0.97; transition-duration: 0s; }
+.studio-page .studio-hold:focus-visible, .studio-move:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 2px; }
+.studio-hold svg { width: 24px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.studio-move { --warm: color-mix(in srgb, var(--c-pink) calc(var(--hue) * 100%), var(--c-violet)); position: relative; height: 174px; border-radius: 18px; overflow: hidden; touch-action: none; cursor: default;
+  background: radial-gradient(circle at var(--x) var(--y), color-mix(in srgb, var(--warm) 34%, transparent), color-mix(in srgb, var(--warm) 11%, transparent) 38%, transparent 72%), repeating-linear-gradient(to right, transparent 0 calc(12.5% - 1px), color-mix(in srgb, var(--ink) 6%, transparent) calc(12.5% - 1px) 12.5%), repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), color-mix(in srgb, var(--ink) 6%, transparent) calc(25% - 1px) 25%), color-mix(in srgb, var(--ink) 4%, transparent);
+  box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 10%, transparent); }
+.studio-move[data-held] { background: radial-gradient(circle at var(--x) var(--y), color-mix(in srgb, var(--warm) 62%, transparent), color-mix(in srgb, var(--warm) 22%, transparent) 38%, transparent 72%), repeating-linear-gradient(to right, transparent 0 calc(12.5% - 1px), color-mix(in srgb, var(--ink) 6%, transparent) calc(12.5% - 1px) 12.5%), repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), color-mix(in srgb, var(--ink) 6%, transparent) calc(25% - 1px) 25%), color-mix(in srgb, var(--ink) 4%, transparent); }
+.studio-move svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity var(--dur-slow) var(--ease); pointer-events: none; }
+.studio-move[data-held] svg { opacity: 1; transition: none; }
+.studio-move path { fill: none; stroke: color-mix(in srgb, var(--ink) 40%, transparent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.studio-move-end { position: absolute; font-size: var(--fs-sm); color: var(--muted); pointer-events: none; }
+.studio-move-end[data-at="room"] { left: 14px; top: 9px; } .studio-move-end[data-at="dark"] { left: 14px; bottom: 9px; } .studio-move-end[data-at="bright"] { right: 14px; bottom: 9px; }
+.studio-move-dot { position: absolute; left: clamp(12px, var(--x), calc(100% - 12px)); top: clamp(12px, var(--y), calc(100% - 12px)); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 18%, transparent); pointer-events: none; transition: left var(--dur-slow) var(--ease), top var(--dur-slow) var(--ease); }
+.studio-move[data-held] .studio-move-dot { transition: none; }
+.studio-ribbon { position: relative; height: 174px; border-radius: 18px; overflow: hidden; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.studio-ribbon[data-empty] { display: grid; place-items: center; color: var(--muted); font-size: var(--fs-sm); }
+.studio-ribbon-names { position: relative; height: 34px; }
+.studio-ribbon-names span { position: absolute; top: 9px; padding-left: 12px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.studio-ribbon-row { position: relative; height: var(--part); margin-bottom: 4px; }
+.studio-ribbon-part { position: absolute; inset-block: 0; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--tc) 30%, var(--paper)); }
+.studio-ribbon-part svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.studio-ribbon-part path { fill: none; stroke: var(--tc); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.studio-ribbon-moves { position: absolute; inset: auto 0 8px; height: 6px; }
+.studio-ribbon-moves span { position: absolute; height: 6px; border-radius: 3px; background: var(--ink); opacity: 0.85; }
+.studio-ribbon-now { position: absolute; inset-block: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+@media (max-height: 820px) { .studio-holds, .studio-move, .studio-ribbon { height: 128px; } .studio-page .studio-hold { padding: 8px 12px; } .studio-perform p { margin-bottom: var(--sp-2); } }
+@media (max-height: 640px) { .studio-perform { display: none; } }
+
+/* What was played, kept in Arrange: a row under the tracks, each thing a block that can be taken out. */
+.studio-played-row { display: flex; height: 34px; align-items: stretch; }
+.studio-played-head { position: sticky; left: 0; z-index: 2; box-sizing: border-box; flex: none; width: var(--head); display: flex; align-items: center; padding: 0 var(--sp-3); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
+.studio-played-lane { position: relative; flex: none; }
+.studio-page .studio-played { position: absolute; top: 5px; height: 24px; box-sizing: border-box; min-width: 6px; padding: 0 8px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--ink) 14%, var(--paper)); color: var(--ink); font: var(--fw-medium) var(--fs-xs) / 24px var(--font); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-page .studio-played:hover { background: color-mix(in srgb, var(--ink) 22%, var(--paper)); }
+.studio-page .studio-played:focus { outline: none; box-shadow: 0 0 0 2px var(--ink); }
+@media (prefers-reduced-motion: reduce) { .studio-slot[data-queued] .studio-disc-face { animation: none; } .studio-page .studio-hold, .studio-move-dot { transition: none; } }
+.studio-scene-field { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.studio-scene-field[data-unset]:not(:hover, :focus-within) { opacity: 0.55; }
+.studio-scene-set .ui-number-box { min-width: 0; height: calc(var(--row-list) - 8px); padding: 0 var(--sp-1); font-size: var(--fs-sm); }
