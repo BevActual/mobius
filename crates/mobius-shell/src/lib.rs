@@ -14,6 +14,8 @@ mod clipboard;
 mod computer;
 #[cfg(windows)]
 mod computer_act;
+#[cfg(windows)]
+mod computer_behind;
 #[cfg(any(windows, test))]
 mod computer_rank;
 #[cfg(any(windows, test))]

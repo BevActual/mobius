@@ -10,7 +10,8 @@
 //!   as injected, so only theirs counts. The hooks only pass news to a worker thread, so input never waits on Mobius.
 //! - Mobius's own pointer: what UI Automation can do (press, menus, lists, values, scrolling) is done without the
 //!   person's mouse or keyboard, and the overlay draws Mobius's pointer gliding to it. When a step needs the real
-//!   mouse or keyboard (a point, a canvas, keys for a shortcut), Mobius borrows them: it says so on the Live bar, waits
+//!   mouse or keyboard (a point, a canvas, keys for a shortcut), Mobius borrows them, unless it is a click or plain
+//!   typing in a web page, which takes both without them (computer_behind.rs): it says so on the Live bar, waits
 //!   until the person's hands are still, acts, puts the pointer and the window in front back, and says they are the
 //!   person's again ([`borrow`]). The person pauses Mobius by clicking or typing in the window it works in, or while it
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
@@ -203,6 +204,22 @@ fn click_at((x, y): (i32, i32), button: Button, double: bool) -> Result<(), Stri
     send(&inputs)
 }
 
+/// Whether a field is known to be empty. One that doesn't say what it holds counts as holding something.
+fn holds_nothing(element: &IUIAutomationElement, control: &Control) -> bool {
+    const A_FEW: i32 = 16;
+    let blank = |text: &str| text.chars().all(|c| c.is_whitespace() || matches!(c, '\u{200b}' | '\u{feff}'));
+    if let Some(value) = &control.value {
+        return blank(value);
+    }
+    // SAFETY: COM calls on a live element.
+    unsafe {
+        element
+            .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
+            .and_then(|text| text.DocumentRange()?.GetText(A_FEW))
+            .is_ok_and(|text| blank(&text.to_string()))
+    }
+}
+
 /// Press a control by its own action, where it has one. False when it has none (a mouse click is needed).
 fn press(element: &IUIAutomationElement) -> bool {
     // SAFETY: COM calls on a live element.
@@ -328,6 +345,15 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                 Target::Point { x, y } => (*x, *y),
                 Target::Control { .. } => center(&control),
             };
+            // A web page takes the click where it is, also behind the person's window.
+            if matches!((button, double), (Button::Left, false)) {
+                let before = shown_windows(window_pid(window));
+                if crate::computer_behind::click(hwnd(window), at) {
+                    kept_their_front(theirs, window, &before, MENU_WAIT);
+                    glide_to(at);
+                    return Ok(());
+                }
+            }
             show_at(at);
             borrow(Needs::Mouse, theirs, window, MENU_WAIT, || click_at(at, *button, *double))
         }
@@ -343,6 +369,15 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                     if let Ok(value) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
                         && !value.CurrentIsReadOnly().is_ok_and(|r| r.as_bool())
                         && value.SetValue(&BSTR::from(text.as_str())).is_ok()
+                    {
+                        kept_their_front(theirs, window, &before, Duration::ZERO);
+                        glide_to(center(&control));
+                        return Ok(());
+                    }
+                    // An empty field in a web page takes the letters where it is, also behind the person's window. One
+                    // that holds text is typed in where its cursor is, which a click would move.
+                    if holds_nothing(&element, &control)
+                        && crate::computer_behind::type_into(hwnd(window), center(&control), text)?
                     {
                         kept_their_front(theirs, window, &before, Duration::ZERO);
                         glide_to(center(&control));
