@@ -146,11 +146,11 @@ const STUDIO_FILES: [(&str, u64, &str); 3] = [
 const STUDIO_IDLE: Duration = Duration::from_secs(2 * 60);
 pub const STUDIO_NEEDS: &str = "an NVIDIA graphics card with 8 GB or more";
 
-/// The listening program: its own zip from the Sound workflow, signed. None until that build is published, and with it
-/// None, Settings doesn't offer it (docs/design/audio-understanding.md).
+/// The listening program: its own zip from sound-0.4.0 (`.github/workflows/sound.yml`), signed. Windows only. With None,
+/// Settings doesn't offer it (docs/design/audio-understanding.md).
 const LISTEN_VERSION: &str = "0.4.0";
 const LISTEN_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.4.0/";
-const LISTEN_PROGRAM: Option<(&str, u64, &str)> = None;
+const LISTEN_PROGRAM: Option<(&str, u64, &str)> = Some(("mobius-listen-0.4.0-windows-x64.zip", 3_171_997, "bf1cb5100b78dddea9c42b57fbf910e308cec319bec66a6a16a786b51127d82d"));
 /// MOSS-Music 8B Instruct (OpenMOSS, Apache-2.0) as GGUF, each half from the repository that has it: the language
 /// model at Q4_K_M (as first tried, 2026-12-24) and what hears, at F16, pinned to its commit.
 const LISTEN_REPO: &str = "nerualdreming/MOSS-Music-8B-Instruct-GGUF";

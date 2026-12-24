@@ -103,8 +103,8 @@ Andrew said to build it in (2026-12-24). How it is made:
   and GGML (MIT), built from pinned commits by the Sound workflow for Vulkan, so one program serves every card.
 - `Kind::Listen` in `sound_local.rs` downloads it with the model (6.9 GB, pinned by SHA-256) into a folder of its own. It
   is no server: each question loads the model, answers, and gives the graphics card's memory back.
-- Settings, AI model, Hearing offers "MOSS-Music" under "On this computer", with its set-up, once the program is
-  published (`LISTEN_PROGRAM`, None until then). Publishing sound-0.4.0 waits for Andrew's word.
+- Settings, AI model, Hearing offers "MOSS-Music" under "On this computer", with its set-up, on Windows. The program is
+  `LISTEN_PROGRAM`, published with Andrew's yes in sound-0.4.0 (2026-12-24).
 - It hears one recording at a time, so `audio.compare` has each version heard alone and gives the agent both answers.
 - Still to try: a graphics card (only the processor has been tried), and how long an answer takes on one.
 

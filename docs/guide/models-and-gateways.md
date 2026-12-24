@@ -52,7 +52,7 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 | **If it is unavailable** | Asked when the first is busy, down or cannot be reached. |
 | **For quick jobs** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
 | **Pictures** | Makes pictures for Photo, Design and Slides when you ask. Pictures are saved to Photo. |
-| **Hearing** | Lets Mobius describe sound, such as a song or a recording, with a model that can listen: Gemini, GPT Audio, Qwen Omni, any model on OpenRouter or in a running llama.cpp server that takes sound, or another you name, on a service you have a key for or on your own server. **Try it** plays it three beeps and shows what it says it heard. Off until you choose one. |
+| **Hearing** | Lets Mobius describe sound, such as a song or a recording, with a model that can listen: MOSS-Music on this computer (Windows, free, one download of about 7 GB, for music rather than speech), Gemini, GPT Audio, Qwen Omni, any model on OpenRouter or in a running llama.cpp server that takes sound, or another you name, on a service you have a key for or on your own server. **Try it** plays it three beeps and shows what it says it heard. Off until you choose one. |
 | **Effort** | How hard a reasoning model is asked to think. Also in the message box. |
 | **Listen with** | Turns your speech into text when you dictate. See [Voice](voice.md). |
 | **Speak with** | Reads replies aloud. See [Voice](voice.md). |
