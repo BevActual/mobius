@@ -115,6 +115,44 @@ export interface VideoProject { name: string; clips: { name: string; bytes: numb
 export interface ShotAsk { words: string; seconds: number; shape: string; sound: boolean; first?: string; last?: string }
 /** A shot asked for: being made, made (its `clip` is with the footage) or failed. Costs are in US dollars; `cost` only when the service said. */
 export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; service: string; model: string; seconds: number; shape: string; sound: boolean; about: number; at: number; clip?: string; cost?: number | null; message?: string; /** Kept in the film, so no longer one to choose from. */ kept?: boolean; /** The 3D scene it was made from, and the camera's id there. */ from?: { scene: string; camera: string } }
+/**
+ * A whole film from one ask: what each part would be, for the person to look over before anything is made or spent
+ * (crates/mobius-host/src/film_plan.rs). Shots come in the film's order, then the song, what is read and the sounds.
+ */
+export interface FilmPlan {
+  version: 1;
+  /** When it was planned, in milliseconds. */
+  at: number;
+  state: 'plan' | 'making' | 'made' | 'left';
+  says: string;
+  shape?: '16:9' | '9:16' | '1:1';
+  parts: FilmPart[];
+  /** The cut as it was before the film was put in its place, to go back to. Null when there was none. */
+  before?: string | null;
+}
+export interface FilmPart {
+  id: string;
+  kind: 'footage' | 'title' | 'new' | 'scene' | 'animation' | 'picture' | 'song' | 'line' | 'sound';
+  name: string;
+  /** How long it lasts in the film; left out for a scene or an animation, which last as long as they are. */
+  seconds?: number;
+  clip?: string; in?: number; title?: string; color?: string; words?: string; joins?: boolean;
+  /** A scene, animation or picture, by its path in the workspace. */
+  file?: string;
+  /** A scene made real by a video model rather than shown as it is. */
+  real?: boolean;
+  lyrics?: string; text?: string;
+  /** Where in the film a line or a sound starts, in seconds. */
+  at?: number;
+  /** Left out by the person. */
+  out?: boolean;
+  state?: 'waiting' | 'making' | 'made' | 'failed';
+  /** The shot being made for it (`takes`), so it is found again after Mobius was closed. */
+  take?: string;
+  cost?: number; message?: string;
+  /** The song in Music it is, by its page. */
+  song?: string;
+}
 export interface VideoChanged { project: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
@@ -154,6 +192,14 @@ export interface MediaBridge {
     /** Takes one off the list, its clip out of the footage into the project's `Discarded` folder. */
     forgetTake?(project: string, id: string): Promise<{ ok: true } | NotesFailure>;
     onShots?(listener: (change: { project: string }) => void): () => void;
+    /** The film Mobius planned for the project, if any, and the person's changes to it. */
+    plan?(project: string): Promise<{ ok: true; plan: FilmPlan | null } | NotesFailure>;
+    savePlan?(project: string, plan: FilmPlan): Promise<{ ok: true } | NotesFailure>;
+    onPlan?(listener: (change: { project: string }) => void): () => void;
+    /** A sound made on this computer from words, put with the footage. */
+    makeSound?(project: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; clip: string } | NotesFailure>;
+    /** A sound of a Music song (`file` as in its Samples), copied to the footage. */
+    bringSong?(project: string, song: string, file: string): Promise<{ ok: true; clip: string } | NotesFailure>;
     showFolder(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A film made from the cut (base64 MP4 or WebM), saved in the project's `Exports` folder under a fresh name. */
     saveExport(project: string, name: string, data: string): Promise<{ project: string; file: string } | NotesFailure>;

@@ -70,6 +70,8 @@ export interface Shot {
   grade?: Grade;
   /** A shot being tried in the film: dashed until kept. */
   draft?: boolean;
+  /** On a card: it stands for this part of the film's plan (film-plan.ts) until that is made. */
+  making?: string;
   /** How the shot before gives way over the `dissolve` seconds, when not by dissolving. */
   between?: Between;
   /** A smaller line under the title, how the words are set and come in, and the style's own color. */
@@ -169,6 +171,7 @@ export function parseCut(text: string | null): Cut {
       if (dv) card_.dissolve = dv;
       if (o.titleAt === 'top' || o.titleAt === 'middle') card_.titleAt = o.titleAt;
       if (o.titleSize === 's' || o.titleSize === 'l') card_.titleSize = o.titleSize;
+      if (typeof o.making === 'string' && o.making) card_.making = o.making.slice(0, 40);
       readDressing(card_, o);
       return [card_];
     }
@@ -255,7 +258,7 @@ export function writeCut(cut: Cut): string {
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
     ...(s.dissolve && s.between ? { between: s.between } : {}), ...(s.titleUnder ? { titleUnder: s.titleUnder } : {}),
     ...(s.title || s.titleUnder ? { ...(s.titleStyle ? { titleStyle: s.titleStyle } : {}), ...(s.titleIn ? { titleIn: s.titleIn } : {}), ...(s.titleColor ? { titleColor: s.titleColor } : {}) } : {}),
-    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}), ...(s.draft ? { draft: true } : {}),
+    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}), ...(s.draft ? { draft: true } : {}), ...(isCard(s) && s.making ? { making: s.making } : {}),
     ...(isCard(s) ? {} : s.points?.length ? { points: s.points } : s.move ? { move: s.move } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');

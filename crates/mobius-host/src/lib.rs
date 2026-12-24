@@ -120,6 +120,7 @@ pub mod type_files;
 pub mod music;
 pub mod plugins;
 pub mod sing;
+pub mod film_plan;
 pub mod song_make;
 pub mod sound_local;
 pub mod stems;

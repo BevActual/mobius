@@ -747,6 +747,15 @@ Cut footage into a short film.
 
 ![Make a shot in Video](../readme/apps/video-make.png)
 
+- **A whole film from one ask.** Tell Mobius what the film is ("a 28 second film of the Cape trip, with music") and it sets
+  out a plan: shots cut from your footage, title cards, animations from Motion, scenes from 3D, new shots only where nothing
+  else will do, a song, words read aloud and sounds. Each part shows what it costs with what you have connected. Press a part to
+  leave it out, open it or make it another way, or choose **Only the free ones**. Nothing is made or spent until you press
+  **Make it**; the parts then take their places as they come, and the song opens in Music as one of its own. **Put the old film
+  back** returns to what you had. A part that fails says why and can be tried again by itself.
+
+![A film Mobius planned, with what each part costs](../readme/apps/film-plan.png)
+
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
   takes two minutes; Stop ends it early.

@@ -58,6 +58,9 @@ A film's length is the sum of each shot's `(out - in) / speed`.
 ## Making a shot
 `video.make_shot` makes new footage from a description with the person's video model. It costs money by the second, unless that model runs on this computer, so say about how much first when making several. It answers at once; the clip joins the project a minute or more later, and `video/<project>/made.json` (read only) says how each is doing: `state` `making`, `made` (with its `clip`) or `failed` (with a `message`). Put a clip in the cut only once it is made.
 
+## Planning a whole film
+When someone asks for a film rather than a change to one, call `video.plan_film`: they see every part with its price and press Make it themselves, so never make the parts, change the cut or ask for a go-ahead first. Use their footage where it fits (`video.clips`). Build animations (`motion/`) and 3D scenes (`scene/`, with a camera and an `animation`) before planning, then name their files. Keep `new` shots, and `words` on a `scene`, for what nothing free can show: those cost money. Join a new shot to its neighbours with `joins` when it goes between two places. In a cut, a card with `making` stands for a part still being made: leave it alone.
+
 ## Hearing a clip
 `audio.analyze` on a clip (`video/<project>/<clip>`) hears its sound: how loud it is (LUFS, for matching clips), clipping, noise, music's tempo and beats (cut on them), and for speech the pauses (good cut points), pace, and who spoke when (Speaker 1, 2... with turn times, for cutting an interview by speaker). `audio.picture` shows the sound with marked times.
 

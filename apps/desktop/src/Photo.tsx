@@ -356,7 +356,7 @@ const slideKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey &
 /** Whether to open Print: Ctrl+P, when nothing is being typed. */
 const printKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && !typing(e.target);
 /** Draws photos for Print: with their edits, from the small copy for the preview. */
-const drawerFor = (read: PhotosState['read']): DrawPhoto => async (path, max, small) => {
+export const drawerFor = (read: PhotosState['read']): DrawPhoto => async (path, max, small) => {
   const file = await read(path, small)?.catch(() => null);
   if (!file || !('dataUrl' in file)) return null;
   const img = await loadImage(file.dataUrl).catch(() => null);

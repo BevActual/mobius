@@ -104,9 +104,52 @@ impl Bridge {
                 }),
                 None => Err("which shot?".to_owned()),
             },
+            // A whole film from one ask (film_plan.rs): what is planned, and the sounds made for it.
+            ("plan", Some(project)) => crate::film_plan::read(&self.video, project).map(|plan| json!({ "ok": true, "plan": plan })),
+            ("savePlan", Some(project)) => crate::film_plan::save(&self.video, project, args.get(1).unwrap_or(&Value::Null)).map(|()| {
+                (self.emit)("mobius:film-plan", json!({ "project": project }));
+                json!({ "ok": true })
+            }),
+            ("makeSound", Some(project)) => self.film_sound(project, args.get(1).unwrap_or(&Value::Null)),
+            ("bringSong", Some(project)) => self.bring_song(project, text(1).unwrap_or(""), text(2).unwrap_or("")),
             _ => return self.film_call(&self.video, "mobius:video-changed", method, args),
         };
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    /// A sound for a film, made on this computer from words and put with the project's footage.
+    fn film_sound(&self, project: &str, ask: &Value) -> Result<Value, String> {
+        let folder = self.video.project(project)?;
+        let ask = crate::sound_make::Ask::of(ask)?;
+        let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
+        let url = crate::sound_local::address(&self.device_sound, &preference)?;
+        let done = crate::sound_make::make(&url, &folder, &ask);
+        self.device_sound.touch();
+        let file = done["files"][0].as_str().ok_or_else(|| done["message"].as_str().unwrap_or("The sound could not be made.").to_owned())?;
+        // Sounds are made into Samples/Made, as in a song. A film's stands with its footage.
+        let made = folder.join(file);
+        let bytes = std::fs::read(&made).map_err(|e| e.to_string())?;
+        let clip = self.video.keep_clip(project, made.file_name().and_then(|n| n.to_str()).unwrap_or("Sound.wav"), &bytes)?;
+        let _ = std::fs::remove_file(&made);
+        let _ = std::fs::remove_file(made.with_extension("wav.json"));
+        let _ = std::fs::remove_dir(folder.join("Samples").join("Made"));
+        let _ = std::fs::remove_dir(folder.join("Samples"));
+        (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
+        Ok(json!({ "ok": true, "clip": clip }))
+    }
+
+    /// A sound of a Music song (a WAV in its Samples), copied to a film's footage.
+    fn bring_song(&self, project: &str, song: &str, file: &str) -> Result<Value, String> {
+        let folder = self.songs.folder_of(song)?.join("Samples");
+        let from = self.songs.folder_of(song)?.join(file);
+        let (folder, from) = (folder.canonicalize().map_err(|e| e.to_string())?, from.canonicalize().map_err(|_| "That song has no such sound.".to_owned())?);
+        if !from.starts_with(&folder) || from.extension().is_none_or(|e| e != "wav") {
+            return Err("That is not one of the song's sounds.".into());
+        }
+        let bytes = std::fs::read(&from).map_err(|e| e.to_string())?;
+        let clip = self.video.keep_clip(project, from.file_name().and_then(|n| n.to_str()).unwrap_or("Song.wav"), &bytes)?;
+        (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
+        Ok(json!({ "ok": true, "clip": clip }))
     }
 
     /// A 3D scene's finished shots.
