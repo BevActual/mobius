@@ -150,6 +150,59 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
   expect(fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
 });
 
+test('what Mobius writes comes in row by row while its chart grows, once, and typing moves nothing', async () => {
+  await start([
+    callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { A6: 'Coffee', B6: '3', A7: 'Taxi', B7: '5' }, charts: [{ at: 'F2', range: 'A1:B7', kind: 'column', title: 'How many' }] }),
+    says(['Added two and a chart.']),
+    callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { B7: '10' } }),
+    says(['Doubled the taxis.']),
+  ]);
+  // Every movement started in the sheet or its charts, written down as it starts.
+  await shell().evaluate(() => {
+    const seen: { what: string; delay: number; from: string }[] = [];
+    (window as unknown as { moved: typeof seen }).moved = seen;
+    const real = Element.prototype.animate;
+    Element.prototype.animate = function (frames, timing) {
+      const first = (Array.isArray(frames) ? frames[0] : {}) as Record<string, string>;
+      const what = this.getAttribute('data-cell') ?? this.getAttribute('data-at');
+      if (what && !first.backgroundColor) seen.push({ what: `${this.tagName} ${what}`, delay: (timing as KeyframeAnimationOptions).delay ?? 0, from: first.transform ?? '' });
+      return real.call(this, frames, timing);
+    };
+  });
+  const moved = () => shell().evaluate(() => (window as unknown as { moved: { what: string; delay: number; from: string }[] }).moved.splice(0));
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await composer.fill('Add coffee and taxis, with a chart');
+  await composer.press('Enter');
+  await log.getByRole('button', { name: 'Allow once' }).first().click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Added two and a chart.');
+  const first = await moved();
+  expect(first.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 5:0', 'TD 5:1', 'TD 6:0', 'TD 6:1']);
+  const at = (what: string) => first.find((m) => m.what === what)!;
+  expect(at('TD 5:0').delay).toBe(at('TD 5:1').delay);
+  expect(at('TD 6:0').delay).toBeGreaterThan(at('TD 5:0').delay);
+  const bars = first.filter((m) => m.what.startsWith('path'));
+  expect(bars.length).toBeGreaterThan(3);
+  expect(bars.every((b) => b.from === 'scaleY(0)')).toBe(true);
+  await expect(cell('B7')).toHaveText('5');
+  // The person's own typing moves nothing.
+  await cell('B6').click();
+  await shell().keyboard.type('4');
+  await shell().keyboard.press('Enter');
+  await expect(cell('B6')).toHaveText('4');
+  expect(await moved()).toEqual([]);
+  // A second change: only what changed moves, from where it stood.
+  await composer.fill('Double the taxis');
+  await composer.press('Enter');
+  await log.getByRole('button', { name: 'Allow once' }).last().click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Doubled the taxis.');
+  await expect(cell('B7')).toHaveText('10');
+  const second = await moved();
+  expect(second.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 6:1']);
+  const grew = second.filter((m) => m.what.startsWith('path')).at(-1)!;
+  expect(grew.from).toMatch(/^scaleY\(0\.[1-9]/);
+});
+
 test('a table is typed with Tab and Enter in a new workbook straight away, and the workbook takes a name', async () => {
   await start();
   const books = shell().getByRole('navigation', { name: 'Workbooks' });
@@ -185,6 +238,19 @@ test('a table is typed with Tab and Enter in a new workbook straight away, and t
   await expect(books.getByRole('button', { name: /^Summer/ })).toHaveAttribute('aria-current', 'page');
   await expect(cell('A2')).toHaveText('Rent');
   expect(fs.existsSync(book('Workbook'))).toBe(false);
+});
+
+test('a form keeps sending its answers to a workbook that is renamed', async () => {
+  const form = path.join(userData, 'workspace', 'forms', 'Forms', 'Sign up.json');
+  fs.mkdirSync(path.dirname(form), { recursive: true });
+  fs.writeFileSync(form, JSON.stringify({ version: 1, questions: [{ id: 'q1', kind: 'short', title: 'Name' }], send: { sheet: { workbook: 'Offsite budget', sheet: 'People' } } }));
+  await start();
+  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Rename workbook' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Summer');
+  await dialog.getByRole('button', { name: 'Rename' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(form, 'utf8')).send).toEqual({ sheet: { workbook: 'Summer', sheet: 'People' } });
 });
 
 test('a chart is made of the table the chosen cell is in, its total left out', async () => {

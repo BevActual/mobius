@@ -107,6 +107,9 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
         if attr("mobius:reference") == Some("true") {
             line.push_str(", the reference layer (the paint bucket and magic wand read its lines)");
         }
+        if let Some((at, hold)) = attr("mobius:cel").and_then(|c| c.split_once(' ')) {
+            line.push_str(&format!(", a drawing of the animation from frame {at}, held for {hold}"));
+        }
         if let Some(Some((_, g))) = groups.get(i) {
             let name = g.iter().find(|(n, _)| *n == "name").map_or("Group", |(_, v)| v.as_str());
             line.push_str(&format!(", in group \"{name}\"{}", if g.iter().any(|(n, v)| *n == "visibility" && v == "hidden") { " (hidden)" } else { "" }));

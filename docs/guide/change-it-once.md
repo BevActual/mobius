@@ -42,5 +42,6 @@ The offer comes from what you change in **Docs**, **Notes** and **Slides**.
 
 ## Related
 
+- [Second look](second-look.md)
 - [Working with Mobius](working-with-mobius.md)
 - [Settings](settings.md)

@@ -99,8 +99,36 @@ as `picture-render.ts`. Each piece moves in the round that first needs it, not a
    - Symmetry and perspective guides (perspective: 1-, 2- or 3-point, draggable points, strokes snap to the lines).
    - Smudge and blending brushes.
    - Filters (blur, sharpen, noise) and layer styles (shadow, stroke).
-   - Animation frames with onion skin (round 7: layers as frames, Play, animated PNG export). A pixel-art mode later.
+   - Animation frames with onion skin (round 7: layers as frames, Play, animated PNG export; replaced by the timeline,
+     see Animation below). A pixel-art mode later.
    - PSD import.
+
+## Animation
+
+Frame-by-frame drawing, on a timeline under the picture. Andrew approved it on 24 December 2026, in this order, each a
+pull request of its own:
+
+1. **The timeline** (done): drawings held for as many frames as they need, rows of them over still layers, onion skin by
+   the number before and after, painting on an empty frame.
+2. **Into Video**: an animation as a see-through clip that follows its picture, and as a film.
+3. **Sound** under the drawings, with the beats marked.
+4. **In-between drawings** made from the strokes of the two either side, to keep or discard.
+5. **Mouths** picked to follow a voice.
+
+How step 1 is built:
+
+- **A drawing is a layer** with `mobius:cel="25 2"`: it starts on frame 25 (they count from 1) and is held for 2. A layer
+  without it is still and shows on every frame. **A row is a layer group** (an OpenRaster nested stack), so nothing new is
+  needed for its name, eye, order and opacity, and another app opens the picture with every drawing there.
+- How it plays is `mobius:animation` on the image, as JSON: `fps`, `before` and `after` (onion skin), `hold` (for new
+  drawings), `loop`, and `length` when it was set. A file without `hold` is a flipbook from before the timeline; it
+  opens as a row of drawings and is written that way once it is changed.
+- `paint-timeline.ts` is where drawings go and what shows on a frame, all pure. The drawings of other frames are taken
+  out of the stack, not hidden, so a layer clipped to a row is clipped to the drawing showing.
+- `paint-playhead.ts` holds the frame showing, outside React's state, and plays by the clock: a slow frame is skipped,
+  so it keeps time.
+- A layer is as large as the picture, so 100 of them at 1920 × 1080 take about 800 MB. Keeping only the part drawn on
+  would lift the limit of 100; that is for when someone reaches it.
 
 ## Licences
 

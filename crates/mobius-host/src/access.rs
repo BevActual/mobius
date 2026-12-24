@@ -33,6 +33,7 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
         "motion" => (&[("files.read", Some("motion/*"))], &[("files.write", Some("motion/*"))]),
         "cad" => (&[("files.read", Some("cad/*"))], &[("files.write", Some("cad/*"))]),
         "scene" => (&[("files.read", Some("scene/*"))], &[("files.write", Some("scene/*"))]),
+        "circuits" => (&[("files.read", Some("circuits/*"))], &[("files.write", Some("circuits/*"))]),
         "rooms" => (&[("files.read", Some("rooms/*"))], &[("files.write", Some("rooms/*"))]),
         "notebook" => (&[("files.read", Some("notebooks/*")), ("db.read", None)], &[("files.write", Some("notebooks/*"))]),
         "money" => (&[("files.read", Some("money/*"))], &[("files.write", Some("money/*"))]),

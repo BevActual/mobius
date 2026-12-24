@@ -18,6 +18,8 @@ export const PHOTO_ICONS = {
   star: barIcon('m10 3.800 1.900 3.900 4.300.6-3.100 3 .7 4.300L10 13.500l-3.800 2.100.7-4.300-3.100-3 4.300-.6z'),
   album: barIcon('M6 4.500h8M5 7h10', <rect x="3.5" y="9.5" width="13" height="6.500" rx="1.500" />),
   play: barIcon('M8.500 7.500v5l4-2.500z', <rect x="3.500" y="4.500" width="13" height="11" rx="1.500" />),
+  make: barIcon('m3.500 13.500 3.500-3 3 2.500M9.500 4.500h-6v11h13V11M14.500 3l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z'),
+  back: barIcon('M11.500 5 6.500 10l5 5'),
   auto: barIcon('m4 16 7.500-7.500M10 7l3 3M13.500 3v3M12 4.500h3M16 10.500v2M15 11.500h2M6.500 4v2M5.500 5h2'),
   paste: barIcon('M7.500 5H5v11h10V5h-2.500M7.500 9.500h5M7.500 12.500h3', <rect x="7.500" y="3.500" width="5" height="3" rx="1" />),
   turn: barIcon('M4 4v3.500h3.500M4.300 7.300A6.500 6.500 0 1 1 3.500 11'),
@@ -83,9 +85,17 @@ export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onC
   </>;
 }
 
-export function PhotoLibraryBar({ onAdd, show, sort, picked, onEmpty, exporting, exportAs, make, size }: {
+/** Making pictures has its own page, so its bar has only the way back; everything else is in the box and the panel. */
+export function PhotoMakeBar({ onBack }: { onBack: () => void }) {
+  const back: BarTool = { label: 'Back to photos', title: 'Back to photos (Esc)', icon: PHOTO_ICONS.back, run: onBack };
+  return <OneBarTools app="photo" groups={[[back]]} tools={[{ label: 'Album', entries: [entry(back)] }]} />;
+}
+
+export function PhotoLibraryBar({ onAdd, onMake, show, sort, picked, onEmpty, exporting, exportAs, make, size }: {
   /** Null where pictures cannot be added: a smart album, All Photos, Recently Deleted. */
   onAdd: (() => void) | null;
+  /** Make pictures from words. */
+  onMake: (() => void) | null;
   /** Which photos show, their order and their size: over the photos, and here for Ctrl+K. */
   show: readonly MenuEntry[];
   sort: readonly MenuEntry[];
@@ -100,6 +110,7 @@ export function PhotoLibraryBar({ onAdd, show, sort, picked, onEmpty, exporting,
 }) {
   const photos = (n: number) => (n === 1 ? '1 photo' : `${n} photos`);
   const add: BarTool | null = onAdd && { label: 'Add', name: 'Add photos', title: 'Add photos to this album, or drop them on the window', icon: barIcon('M10 4.500v11M4.500 10h11'), run: onAdd };
+  const makeNew: BarTool[] = onMake ? [{ label: 'Make pictures', title: 'Make pictures from words', icon: PHOTO_ICONS.make, run: onMake }] : [];
   const play = make.find((e) => e.label === 'Play slideshow');
   const looking: BarTool[] = play && !play.disabled ? [{ label: 'Play slideshow', title: 'Play slideshow (Ctrl+Enter)', icon: PHOTO_ICONS.play, run: play.run }] : [];
   const many: BarTool[] = picked ? [
@@ -111,10 +122,10 @@ export function PhotoLibraryBar({ onAdd, show, sort, picked, onEmpty, exporting,
   const clear: BarTool[] = picked ? [{ label: 'Clear', name: 'Clear: pick none', title: 'Pick none (Esc)', icon: I.cross, run: picked.onClear }] : [];
   const empty: BarTool[] = onEmpty ? [{ label: 'Empty', name: 'Empty Recently Deleted', icon: I.trash, menu: [{ label: `Delete ${photos(onEmpty.count)} for good`, danger: true, run: onEmpty.run }] }] : [];
   return <>
-    <OneBarTools app="photo" {...(add ? { first: add } : {})} {...(picked ? { note: `${picked.count} picked` } : {})} groups={picked ? [many, clear] : [looking, empty]} name={make}
+    <OneBarTools app="photo" {...(add ? { first: add } : {})} {...(picked ? { note: `${picked.count} picked` } : {})} groups={picked ? [many, clear] : [makeNew, looking, empty]} name={make}
       tools={[
         ...(picked ? [{ label: `${picked.count} picked`, entries: many.filter((t) => t.run).map(entry) }] : []),
-        { label: 'Album', entries: [...(add ? [entry(add)] : []), ...(exporting ? [{ label: `Export ${photos(exporting.count)}…`, icon: I.share, disabled: exporting.busy, run: exporting.run }] : [])] },
+        { label: 'Album', entries: [...(add ? [entry(add)] : []), ...makeNew.map(entry), ...(exporting ? [{ label: `Export ${photos(exporting.count)}…`, icon: I.share, disabled: exporting.busy, run: exporting.run }] : [])] },
         { label: 'Show', entries: plain(show) }, { label: 'Sort by', entries: plain(sort) }, { label: 'Size', entries: plain(size) },
       ]} />
     {exporting && <ExportTool name={`Export ${photos(exporting.count)}`} exportAs={exportAs} busy={exporting.busy} run={exporting.run} />}

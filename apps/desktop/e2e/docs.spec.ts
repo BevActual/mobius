@@ -1341,6 +1341,8 @@ test('closing the tab of a document that still asks which text to keep keeps wha
   await shell().keyboard.press('Control+w');
   const copies = () => fs.readdirSync(file('Work')).filter((f) => f.includes('(your version)'));
   await expect.poll(copies).toHaveLength(1);
-  await expect.poll(() => fs.readFileSync(file(`Work/${copies()[0]}`), 'utf8')).toContain('# Offsite brief mine!');
+  await expect.poll(() => fs.readFileSync(file(`Work/${copies()[0]}`), 'utf8')).toMatch(/^# Offsite brief mine! \(your version\)\n[^]*Plan on the 13th/);
+  // The list tells the two apart.
+  await expect.poll(() => shell().evaluate(async () => { const list = await window.mobius.docs!.list(); return Array.isArray(list) ? list.flatMap((nb) => nb.pages.map((p) => p.title)).sort() : []; })).toEqual(['Offsite brief', 'Offsite brief mine! (your version)']);
   expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Offsite brief\n\nFrom another program.\n');
 });

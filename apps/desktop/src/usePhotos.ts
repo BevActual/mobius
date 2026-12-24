@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CameraInfo, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
 import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
+import { usePhotoMake } from './photo-make';
 import { inSmartAlbum, parseSmartAlbums, writeSmartAlbums, type SmartAlbum, emptyHistory, newestFirst, photoName, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
@@ -116,12 +117,19 @@ export function usePhotos(active = true) {
   }, [schedule]);
   const here = open ? histories.current.get(open.path) : undefined;
 
+  // Making pictures: its page stands in place of the album or photo until it is left, or something else is opened.
+  const maker = usePhotoMake(refresh);
+  const leaveMaking = maker.setOpen;
+  /** The way of editing the next photo opened starts in (Change a part opens Fill). */
+  const [firstTab, setFirstTab] = useState<'fill' | null>(null);
+
   const openPhoto = useCallback(async (path: string) => {
+    leaveMaking(false);
     setBrowsing(false);
     if (live.current.open?.path === path) return;
     if (!live.current.saved) await save();
     await load(path);
-  }, [load, save]);
+  }, [load, save, leaveMaking]);
 
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
@@ -234,7 +242,7 @@ export function usePhotos(active = true) {
   /** Deletes a layer that was not kept (`album/.layers/<name>`). */
   const deleteLayer = useCallback(async (path: string) => { await api?.deleteLayer?.(path).catch(() => null); }, [api]);
 
-  const showAlbum = useCallback((name: string) => { setAlbum(name); setBrowsing(true); }, []);
+  const showAlbum = useCallback((name: string) => { leaveMaking(false); setAlbum(name); setBrowsing(true); }, [leaveMaking]);
 
   // Smart albums: rules kept in one hidden file, matched against the library here.
   const [smart, setSmart] = useState<SmartAlbum[]>([]);
@@ -403,6 +411,6 @@ export function usePhotos(active = true) {
     }
     return sortPhotos(albums.find((a) => a.name === name)?.photos ?? [], sort);
   }, [albums, sort, smart]);
-  return { smart, saveSmart, info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string, small = false) => api?.read(path, small), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { maker, firstTab, setFirstTab, smart, saveSmart, info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string, small = false) => api?.read(path, small), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

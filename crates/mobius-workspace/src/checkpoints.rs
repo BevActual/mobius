@@ -146,6 +146,10 @@ impl Checkpoints {
     }
 
     fn git_at(&self, folder: &Path, index: &Path, args: &[&str], input: Option<&[u8]>) -> Result<String, Error> {
+        self.git_bytes(folder, index, args, input).map(|out| String::from_utf8_lossy(&out).into_owned())
+    }
+
+    fn git_bytes(&self, folder: &Path, index: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, Error> {
         let started = std::time::Instant::now();
         let output = quiet(Command::new("git"))
             .args(["-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.quotepath=false", "-c", "core.hooksPath=NUL", "-c", "gc.auto=0"])
@@ -178,7 +182,7 @@ impl Checkpoints {
             .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Error::NoGit } else { Error::Git(e.to_string()) })?;
         slow(&format!("git {}", args.first().copied().unwrap_or("")), started);
         if output.status.success() {
-            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+            Ok(output.stdout)
         } else {
             Err(Error::Git(String::from_utf8_lossy(&output.stderr).trim().to_owned()))
         }
@@ -646,6 +650,58 @@ impl Checkpoints {
             Ok(text) => Ok(Some(text)),
             Err(_) => Ok(None),
         }
+    }
+
+    /// What each of these files held at every checkpoint where it had changed, oldest first, as (the file, seconds
+    /// since 1970, its text). Two git runs however many files and checkpoints there are. Files over `biggest` bytes at
+    /// the time, or that are not text, are left out.
+    pub fn growth(&self, folder: &Path, paths: &[String], biggest: usize) -> Result<Vec<(String, u64, String)>, Error> {
+        if paths.iter().any(|p| !is_inner_path(p)) {
+            return Err(Error::BadInput("That path is not inside the folder.".into()));
+        }
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        if paths.is_empty() || self.tip(&folder, &id).is_none() {
+            return Ok(Vec::new());
+        }
+        let branch = format!("refs/mobius/{id}");
+        // `:(literal)`: a name with a star or a bracket in it is that name.
+        let wanted: Vec<String> = paths.iter().map(|p| format!(":(literal){p}")).collect();
+        let args: Vec<&str> = ["log", &branch, "--reverse", "--raw", "--no-abbrev", "--no-renames", "-z", "--format=%x1e%ct", "--"].into_iter().chain(wanted.iter().map(String::as_str)).collect();
+        let log = self.git(&folder, &id, &args)?;
+        // Each checkpoint: its time, then for each file ":<modes> <blob before> <blob after> <status>", then the file.
+        let mut steps: Vec<(String, u64, String)> = Vec::new();
+        for one in log.split('\u{1e}').skip(1) {
+            let mut parts = one.split('\0').map(str::trim).filter(|p| !p.is_empty());
+            let Some(when) = parts.next().and_then(|t| t.parse().ok()) else { continue };
+            while let (Some(change), Some(path)) = (parts.next(), parts.next()) {
+                if let Some(blob) = change.split(' ').nth(3).filter(|b| b.bytes().any(|c| c != b'0')) {
+                    steps.push((path.to_owned(), when, blob.to_owned()));
+                }
+            }
+        }
+        if steps.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ask: String = steps.iter().map(|(_, _, blob)| format!("{blob}\n")).collect();
+        let sizes = self.git_at(&folder, &self.store.join("indexes").join(&id), &["cat-file", "--batch-check=%(objectsize)"], Some(ask.as_bytes()))?;
+        let mut fits = sizes.lines().map(|n| n.parse::<usize>().is_ok_and(|n| n <= biggest));
+        steps.retain(|_| fits.next().unwrap_or(false));
+        let ask: String = steps.iter().map(|(_, _, blob)| format!("{blob}\n")).collect();
+        let out = self.git_bytes(&folder, &self.store.join("indexes").join(&id), &["cat-file", "--batch"], Some(ask.as_bytes()))?;
+        let mut rest = out.as_slice();
+        let mut found = Vec::new();
+        for (path, when, _) in steps {
+            // "<blob> blob <size>", a new line, the bytes, a new line.
+            let Some(end) = rest.iter().position(|b| *b == b'\n') else { break };
+            let Some(size) = std::str::from_utf8(&rest[..end]).ok().and_then(|h| h.rsplit(' ').next()?.parse::<usize>().ok()) else { break };
+            let Some(body) = rest.get(end + 1..end + 1 + size) else { break };
+            if let Ok(text) = std::str::from_utf8(body) {
+                found.push((path, when, text.to_owned()));
+            }
+            rest = rest.get(end + 2 + size..).unwrap_or(&[]);
+        }
+        Ok(found)
     }
 
     /// Files that differ between two checkpoints.

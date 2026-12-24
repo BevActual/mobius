@@ -18,7 +18,7 @@ export interface Field {
 export const FIELDS: readonly Field[] = [
   {
     id: 'engineers', name: 'Engineers', line: 'Design a part, work out the numbers, and get it made.',
-    main: [['cad', 'Parts and machines, a stress check and workshop drawings.']],
+    main: [['cad', 'Parts and machines, a stress check and workshop drawings.'], ['circuits', 'Circuits drawn, checked and tried out.']],
     beside: [['sheets', 'Sizes, loads and costs worked out.'], ['database', 'Parts, suppliers and stock.'], ['docs', 'Specs and test reports, with equations.'], ['board', 'Sketches and how a system fits together.'], ['code', 'Scripts and notebooks.'], ['scene', 'Finished pictures of a product.']],
   },
   {

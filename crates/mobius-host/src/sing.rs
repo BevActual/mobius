@@ -268,15 +268,19 @@ fn fresh(folder: &Path, name: &str) -> (PathBuf, String) {
 #[must_use]
 pub fn sing(device: &DeviceSound, folder: &Path, ask: &Ask) -> Value {
     let files = |name: &str| device.extra_path(name);
-    let done = singer_wav(&files("singer.mp3"), &files("singer.wav")).and_then(|()| {
+    let done = singer_wav(&files("singer.mp3"), &files(SINGER_WAV)).and_then(|()| {
         let dictionary = std::fs::read_to_string(files("cmudict.dict")).map(|t| Dictionary::parse(&t)).unwrap_or_default();
-        sing_with(folder, ask, &dictionary, |[target, out]| device.sing_part([target, &files("singer.wav"), &files("singer.json"), out], ask.seed))
+        sing_with(folder, ask, &dictionary, |[target, out]| device.sing_part([target, &files(SINGER_WAV), &files("singer.json"), out], ask.seed))
     });
     match done {
         Ok(file) => json!({ "ok": true, "file": file }),
         Err(message) => json!({ "ok": false, "message": message }),
     }
 }
+
+/// The example singer as a WAV. An earlier version kept a `singer.wav` read a little late and partly wrong, so this one
+/// has a name of its own.
+const SINGER_WAV: &str = "singer-example.wav";
 
 /// The example singer's MP3 as the WAV the program reads, made once. Nothing to do when the MP3 isn't there (the
 /// stand-ins in tests).
@@ -287,6 +291,7 @@ fn singer_wav(mp3: &Path, wav: &Path) -> Result<(), String> {
     let sound = mobius_audio::mp3::decode(&std::fs::read(mp3).map_err(|e| format!("The singer could not be read: {e}"))?)?;
     let mono: Vec<f32> = sound.left.iter().zip(&sound.right).map(|(l, r)| 0.5 * (l + r)).collect();
     let bytes = mobius_audio::export::encode(&mono, &mono, sound.rate as u32, mobius_audio::export::Format::Wav(16), 1)?;
+    let _ = std::fs::remove_file(mp3.with_file_name("singer.wav"));
     std::fs::write(wav, bytes).map_err(|e| format!("The singer could not be made ready: {e}"))
 }
 

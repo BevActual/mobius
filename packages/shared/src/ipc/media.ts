@@ -8,6 +8,18 @@ export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: 
 
 /** What an MP4 film is made with: an even size up to 4096, 1 to 120 frames a second, and sound at 44100 or 48000 a
  * second in 1 or 2 channels (0 channels: no sound). */
+/** A circuit's board as the window draws it, in millimeters, y down (crates/mobius-circuit/src/board). `board` is what the file should hold. */
+export interface CircuitBoardLook {
+  board: Record<string, unknown>; changed: boolean; size: [number, number]; corner: number; screws: [number, number][]; screw: number;
+  /** Pads and body lie round the part's own middle, before it is turned; what is printed lies on the board. */
+  parts: { id: string; at: [number, number]; turn: 0 | 90 | 180 | 270; package: string; words: string; flat: boolean; round: boolean; body: [[number, number], [number, number]]; packages: { id: string; words: string }[]; pads: { at: [number, number]; size: [number, number]; round: boolean; drill: number; net: string | null; name: string }[]; print: [number, number][][] }[];
+  tracks: { net: string; back: boolean; width: number; points: [number, number][] }[]; vias: { net: string; at: [number, number] }[]; via: [number, number]; words: [number, number][][];
+  /** The ground over the back: lines from x to x at a height, and what joins its legs to it. */
+  pour: { width: number; net: string | null; runs: [number, number, number][]; spokes: [[number, number], [number, number]][] };
+  missing: { from: [number, number]; to: [number, number]; net: string }[]; problems: CircuitProblem[]; ready: { says: string; ok: boolean }[];
+}
+/** What a check of a circuit found: where, what to say, and whether it cannot work like this. */
+export interface CircuitProblem { part?: string | null; wire?: string | null; joint?: string | null; says: string; stops?: boolean }
 export interface Mp4Shape {
   width: number;
   height: number;
@@ -88,9 +100,9 @@ export interface PhotoInfo { path: string; name: string; modified: number; edite
 /** A Paint picture in the list: its name (the file is `canvas/<name>.ora`), size and when it last changed. */
 export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null }
 /** One layer as kept: `data` is its PNG as base64. Blend modes are the canvas's own words (`src-over`, `multiply`, …). */
-export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean; /** A text layer's words and style, as JSON (Mobius's own). */ text?: string; /** An adjustment layer's settings, as JSON (Mobius's own). */ adjust?: string; /** Clipped to the layer below it (Mobius's own). */ clip?: boolean; /** Added by Mobius and not kept yet, shown dashed: the same token for the layers of one change (Mobius's own). */ proposed?: string; /** A drop shadow and outline, as JSON (Mobius's own). */ style?: string; /** The group it is in (an OpenRaster nested stack): layers next to each other with the same id are one group. */ group?: { id: string; name: string; visible: boolean; opacity: number; closed?: boolean }; /** The reference layer: the paint bucket and magic wand read its lines (Mobius's own). */ reference?: boolean }
+export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean; /** A text layer's words and style, as JSON (Mobius's own). */ text?: string; /** An adjustment layer's settings, as JSON (Mobius's own). */ adjust?: string; /** Clipped to the layer below it (Mobius's own). */ clip?: boolean; /** Added by Mobius and not kept yet, shown dashed: the same token for the layers of one change (Mobius's own). */ proposed?: string; /** A drop shadow and outline, as JSON (Mobius's own). */ style?: string; /** The group it is in (an OpenRaster nested stack): layers next to each other with the same id are one group. */ group?: { id: string; name: string; visible: boolean; opacity: number; closed?: boolean }; /** The reference layer: the paint bucket and magic wand read its lines (Mobius's own). */ reference?: boolean; /** In an animation, when this drawing shows: its first frame (from 1) and how many it is held for (Mobius's own). A layer without it shows on every frame. */ cel?: { at: number; hold: number } }
 /** A picture to keep: its layers top first, and the picture flattened and small (base64 PNGs). */
-export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string; /** The photo it came from (Edit in Paint), and where it was last saved back. */ source?: string; savedTo?: string; /** Animation frames' settings, as JSON (paint-animation.ts). */ animation?: string }
+export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string; /** The photo it came from (Edit in Paint), and where it was last saved back. */ source?: string; savedTo?: string; /** The animation's settings, as JSON (paint-animation.ts). */ animation?: string }
 export interface PaintContent { name: string; width: number; height: number; modified: number; layers: PaintLayerData[]; source?: string; savedTo?: string; animation?: string }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 /** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
@@ -196,6 +208,10 @@ export interface MediaBridge {
     /** Generative fill: `picture`, `mask` (see-through where it may change) and `marked` (that part white on black) are
      *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, AI model, Pictures; `data` is its picture. */
     fill?(picture: string, mask: string, marked: string, prompt: string): Promise<{ ok: true; data: string } | NotesFailure>;
+    /** Makes one picture from words with the image model chosen in Settings, AI model, Pictures, working from the pictures
+     *  given (`data:` addresses), and keeps it in the album Made by Mobius with its words and `cost` (US dollars, null
+     *  when the service did not say) in its edits file. Ask several times at once for several. */
+    make?(prompt: string, shape: 'square' | 'wide' | 'tall', from: string[]): Promise<{ ok: true; path: string; cost: number | null } | NotesFailure>;
     /** Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder; `file` is how the
      *  photo's edits place it (`.layers/<name>`), `path` is where it is (`album/.layers/<name>`). */
     addLayer?(album: string, name: string, data: string): Promise<{ path: string; file: string } | NotesFailure>;
@@ -367,6 +383,12 @@ export interface MediaBridge {
     loopCancel?(): Promise<{ ok: boolean; message?: string }>;
     loopRemove?(): Promise<{ ok: boolean; message?: string }>;
     onLoop?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** The same for hearing recordings (Settings, AI model, Hearing): the listening program and MOSS-Music. */
+    listeningStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    listeningSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    listeningCancel?(): Promise<{ ok: boolean; message?: string }>;
+    listeningRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onListening?(listener: (status: DeviceSoundStatus) => void): () => void;
     /** The same for stems: the add-on's stem splitter (mobius-demucs) and Demucs's weights, through `onStems`. */
     stemsStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
     stemsSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
@@ -459,6 +481,20 @@ export interface MediaBridge {
   /** The Rooms app: homes kept like notes, as JSON in `rooms/<folder>/<home>.json` (walls, doors, windows, room names), drawn by the window. Only the Tauri shell has it. */
   rooms?: NonNullable<MobiusBridge['notes']> & {
     /** A file saved with the home's files (its plan, a picture, a glTF), taking the place of the one of that name saved before. */
+    keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+  };
+  /** The Circuits app: circuits kept like notes, as JSON in `circuits/<folder>/<name>.json` (parts, and the wires between their pins); what is joined and what it does is worked out by the host (crates/mobius-circuit). Only the Tauri shell has it. */
+  circuits?: NonNullable<MobiusBridge['notes']> & {
+    /** What is joined to what, and what is wrong with it. */
+    look(text: string): Promise<{ ok: true; nets: { name: string; ground: boolean; pins: string[]; wires: string[]; joints: string[] }[]; problems: CircuitProblem[] } | NotesFailure>;
+    /** How long one of its turns takes, in seconds; null when nothing in it goes round. */
+    pace(text: string): Promise<{ ok: true; period: number | null } | NotesFailure>;
+    /** The next `seconds`, from where `state` left it (null: from the moment it is switched on), as evenly spaced samples: volts by net as `look` lists them, amps by part. */
+    run(text: string, state: unknown, seconds: number, samples: number): Promise<{ ok: true; from: number; to: number; samples: number; volts: number[][]; amps: Record<string, number[]>; warnings: CircuitProblem[]; state: unknown } | NotesFailure>;
+    /** The board it is made on, completed: parts without a place are given one and missing copper is laid. `again` lays the copper anew, places every part anew too, or does that only when one no longer fits. */
+    board?(text: string, again?: 'copper' | 'all' | 'fit'): Promise<({ ok: true } & CircuitBoardLook) | NotesFailure>;
+    /** What a board maker takes, as one zip in base64. `values` are the parts' values in words. */
+    make?(text: string, name: string, values: Record<string, string>): Promise<{ ok: true; files: string[]; zip: string } | NotesFailure>;
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
   };
   /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */

@@ -1,6 +1,8 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { openElsewhere, windowPlays } from './clip-play';
 import { createPortal } from 'react-dom';
+import { arrive, arriveGap } from './arrive';
+import { GROW_MS } from './motion';
 import { pptxDeck } from './slides-pptx';
 import { picturesForOffice } from './drawn-picture';
 import { KeptSteps } from './kept-steps';
@@ -15,7 +17,7 @@ import { type Start } from './StartChoices';
 import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -1134,6 +1136,33 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     setChanged(new Set());
   };
 
+  // What Mobius just wrote comes in: the changed slides one after another at the left, and the parts of the slide in view.
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const news = deck.news;
+  useLayoutEffect(() => {
+    const face = canvasRef.current?.querySelector('.slide-face');
+    if (!news || news.path !== path || !face) return;
+    const was = news.before === null ? [] : parseDeck(news.before);
+    const came = changedSlides(was, slides);
+    arrive([...came].flatMap((i) => [...navRef.current?.querySelectorAll(`[data-i="${i}"]`) ?? []]), 'card');
+    if (!came.has(at)) return;
+    const part = newOnSlide(slideBefore(was, slides, at), slides[at]!);
+    const field = face.querySelector('.slide-bullets-field');
+    const lines = [...field?.querySelectorAll('.slide-bullets > li') ?? []];
+    const one = (is: boolean, of: string) => (is ? [...face.querySelectorAll(`:scope > ${of}`)] : []);
+    const bullets = part.bullets.flatMap((i) => lines[i] ?? []);
+    const parts = [...one(part.picture, '.slide-picture'), ...one(part.kicker, '.slide-kicker'), ...one(part.title, '.slide-title'), ...bullets,
+      ...one(part.text, '.slide-text-edit'), ...part.boxes.flatMap((i) => face.querySelectorAll('.slide-boxes > .slide-box')[i] ?? [])];
+    arrive(parts, 'card');
+    if (field && bullets.length) {
+      // The field's own words are one block over the list; while the lines come in, the list shows its words instead.
+      const time = { duration: parts.length * arriveGap(parts.length) + GROW_MS };
+      field.querySelector('.slide-bullets-edit')?.animate([{ color: 'transparent' }, { color: 'transparent' }], time);
+      const ink = getComputedStyle(field).color;
+      for (const words of field.querySelectorAll('.slide-bullets > li > span')) words.animate([{ color: ink }, { color: ink }], time);
+    }
+  }, [news]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The picked thumbnail stays in view as the selection moves.
   useEffect(() => { navRef.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: 'nearest' }); }, [at]);
   const focusThumb = (i: number) => window.setTimeout(() => navRef.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus(), 0);
@@ -1541,7 +1570,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <main className="slides-main">
           {one && notices}
           <div className="slides-stage">
-            <div className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
+            <div ref={canvasRef} className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
               onPointerDown={(e) => { if (pickedBox !== null && !(e.target as Element).closest('.slide-box')) pickBox(null); }}
               data-dropping={dropPicture || undefined}
               onDragOver={(e) => { if (canPicture && dragFrom === null && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropPicture(true); } }}

@@ -77,29 +77,34 @@ export async function loadPictures(urls: Readonly<Record<string, string>>): Prom
   return out;
 }
 
+/** What is recorded: its size, its length and the picture at any moment of it. */
+export interface Drawing { width: number; height: number; fps: number; seconds: number; draw: (g: CanvasRenderingContext2D, t: number) => void }
+
 /**
  * Records the animation as a film (MP4 where the window can make one, else WebM), drawn frame by frame in real time.
  * `progress` gets how far it is (0–1). Stopped by `signal`.
  */
-export async function recordMotion(comp: Composition, pictures: Map<string, HTMLImageElement>, progress: (u: number) => void, signal: AbortSignal): Promise<{ blob: Blob; ext: string }> {
+export const recordMotion = (comp: Composition, pictures: Map<string, HTMLImageElement>, progress: (u: number) => void, signal: AbortSignal): Promise<{ blob: Blob; ext: string }> =>
+  recordDrawn({ ...filmSize(comp.stage.w, comp.stage.h), fps: comp.stage.fps, seconds: comp.stage.duration, draw: (g, t) => drawMotion(g, comp, t, pictures) }, progress, signal);
+
+/** The same for anything drawn on a canvas (Motion, The making of). */
+export async function recordDrawn(what: Drawing, progress: (u: number) => void, signal: AbortSignal): Promise<{ blob: Blob; ext: string }> {
   // The system's MP4 writer, frame by frame (each frame drawn exactly, as fast as it is encoded), where the window
   // encodes H.264 itself; or where the window's recorder cannot make an MP4 (the shell then encodes each picture,
   // which is slow).
-  const size = filmSize(comp.stage.w, comp.stage.h);
-  const tried = systemMp4() !== null && (!windowMakesMp4() || (await framesHere(size.width, size.height, comp.stage.fps)));
-  const made = tried ? await encodeMotion(comp, pictures, progress, signal).catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
+  const tried = systemMp4() !== null && (!windowMakesMp4() || (await framesHere(what.width, what.height, what.fps)));
+  const made = tried ? await encodeDrawn(what, progress, signal).catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
   if (made) return { blob: made, ext: 'mp4' };
   const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, record);
   return { blob: film, ext: format.ext };
   async function record(format: ExportFormat, again: boolean): Promise<Blob> {
     const canvas = document.createElement('canvas');
-    const size = filmSize(comp.stage.w, comp.stage.h);
-    canvas.width = size.width;
-    canvas.height = size.height;
+    canvas.width = what.width;
+    canvas.height = what.height;
     const g = canvas.getContext('2d');
     if (!g) throw new Error('This window cannot draw the animation.');
-    drawMotion(g, comp, 0, pictures);
-    const stream = canvas.captureStream(comp.stage.fps);
+    what.draw(g, 0);
+    const stream = canvas.captureStream(what.fps);
     const recorder = newRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 8_000_000 });
     const parts: Blob[] = [];
     recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
@@ -107,7 +112,7 @@ export async function recordMotion(comp: Composition, pictures: Map<string, HTML
     const watch = watchRecorder(recorder);
     watch.run(() => recorder.start(again ? 100 : 500));
     // The system's writer hands everything over at the end, so there is nothing to wait for.
-    if (again && format.mime !== SYSTEM_MP4) await untilRecording(() => drawMotion(g, comp, 0, pictures), () => parts.length > 0 || watch.failed(), signal);
+    if (again && format.mime !== SYSTEM_MP4) await untilRecording(() => what.draw(g, 0), () => parts.length > 0 || watch.failed(), signal);
     const began = performance.now();
     try {
       await new Promise<void>((resolve, reject) => {
@@ -115,15 +120,15 @@ export async function recordMotion(comp: Composition, pictures: Map<string, HTML
           if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
           if (watch.failed()) { try { watch.check(); } catch (e) { reject(e); } return; }
           const t = (performance.now() - began) / 1000;
-          drawMotion(g, comp, Math.min(t, comp.stage.duration), pictures);
-          progress(Math.min(1, t / comp.stage.duration));
-          if (t >= comp.stage.duration) { resolve(); return; }
+          what.draw(g, Math.min(t, what.seconds));
+          progress(Math.min(1, t / what.seconds));
+          if (t >= what.seconds) { resolve(); return; }
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       });
       // The last frame held a moment, so the film ends on it.
-      await new Promise((r) => window.setTimeout(r, 1000 / comp.stage.fps + 50));
+      await new Promise((r) => window.setTimeout(r, 1000 / what.fps + 50));
     } finally {
       if (recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* stopping by itself */ } }
       for (const track of stream.getTracks()) track.stop();
@@ -136,18 +141,16 @@ export async function recordMotion(comp: Composition, pictures: Map<string, HTML
 }
 
 /** The animation frame by frame through the system's MP4 encoders; null where there are none. */
-async function encodeMotion(comp: Composition, pictures: Map<string, HTMLImageElement>, progress: (u: number) => void, signal: AbortSignal): Promise<Blob | null> {
+async function encodeDrawn({ width, height, fps, seconds, draw }: Drawing, progress: (u: number) => void, signal: AbortSignal): Promise<Blob | null> {
   if (!systemMp4()) return null;
   const canvas = document.createElement('canvas');
-  const size = filmSize(comp.stage.w, comp.stage.h);
-  canvas.width = encoderSize(size.width);
-  canvas.height = encoderSize(size.height);
+  canvas.width = encoderSize(width);
+  canvas.height = encoderSize(height);
   const g = canvas.getContext('2d', { willReadFrequently: true });
   if (!g) return null;
-  const fps = comp.stage.fps;
   // Every frame of its length, the last one on its end.
-  const frames = Math.max(1, Math.round(comp.stage.duration * fps) + 1);
-  return encodeFrames(canvas, fps, frames, (i) => drawMotion(g, comp, Math.min(i / fps, comp.stage.duration), pictures), progress, signal);
+  const frames = Math.max(1, Math.round(seconds * fps) + 1);
+  return encodeFrames(canvas, fps, frames, (i) => draw(g, Math.min(i / fps, seconds)), progress, signal);
 }
 
 /** The cut with the clip added at its end, for the animation's whole length. */

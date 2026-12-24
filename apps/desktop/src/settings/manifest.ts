@@ -330,6 +330,7 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'learned', label: 'What it has learned to leave out', rows: [row('foresight-learned', 'What Foresight has learned', 'From what you discarded and changed, with a way to remove each.', 'discard', 'less', 'forget')] },
       { id: 'last', label: 'Last looked', rows: [row('foresight-last', 'When Foresight last looked', 'What it read, what came of it and what it cost, and Look now.', 'activity', 'history', 'look now')] },
       { id: 'once', label: 'Change it once', rows: [row('change-once', 'Change it once', 'When you change a date, a price or a name in Docs, Notes or Slides, Mobius offers the other places that still have the old one. It looks on this computer, without a model, and changes nothing until you keep it.', 'follow', 'same date', 'everywhere', 'update', 'places', 'proactive', 'suggestions')] },
+      { id: 'second', label: 'Second look', rows: [row('second-look', 'Second look', 'Before a message is sent or a document is exported or printed, Mobius says what does not add up: a day, a number or an amount your own files have differently, a time you are busy, a missing attachment. It looks on this computer, without a model, and changes nothing until you press it.', 'before send', 'check', 'attachment', 'mistake', 'share', 'proactive', 'suggestions')] },
     ],
   },
   {

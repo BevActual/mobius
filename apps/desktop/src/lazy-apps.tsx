@@ -26,6 +26,7 @@ type Motion = typeof import('./MotionApp');
 type Cad = typeof import('./ModelApp');
 type Scene = typeof import('./SceneApp');
 type Rooms = typeof import('./RoomsApp');
+type Circuits = typeof import('./CircuitsApp');
 type Notebooks = typeof import('./NotebookApp');
 type Money = typeof import('./MoneyApp');
 type Forms = typeof import('./FormsApp');
@@ -35,6 +36,7 @@ type PdfApp = typeof import('./PdfApp');
 type Recorder = typeof import('./RecorderApp');
 type Media = typeof import('./MediaApp');
 type Passwords = typeof import('./PasswordsApp');
+type Making = typeof import('./MakingOf');
 
 export const StudioEditor = later<Studio['StudioEditor']>(() => import('./Studio').then((m) => m.StudioEditor));
 export const StudioSidebar = later<Studio['StudioSidebar']>(() => import('./Studio').then((m) => m.StudioSidebar));
@@ -56,6 +58,8 @@ export const ModelView = later<Cad['ModelView']>(() => import('./ModelApp').then
 export const ModelSidebar = later<Cad['ModelSidebar']>(() => import('./ModelApp').then((m) => m.ModelSidebar));
 export const SceneView = later<Scene['SceneView']>(() => import('./SceneApp').then((m) => m.SceneView));
 export const SceneSidebar = later<Scene['SceneSidebar']>(() => import('./SceneApp').then((m) => m.SceneSidebar));
+export const CircuitsView = later<Circuits['CircuitsView']>(() => import('./CircuitsApp').then((m) => m.CircuitsView));
+export const CircuitsSidebar = later<Circuits['CircuitsSidebar']>(() => import('./CircuitsApp').then((m) => m.CircuitsSidebar));
 export const RoomsView = later<Rooms['RoomsView']>(() => import('./RoomsApp').then((m) => m.RoomsView));
 export const RoomsSidebar = later<Rooms['RoomsSidebar']>(() => import('./RoomsApp').then((m) => m.RoomsSidebar));
 export const NotebookView = later<Notebooks['NotebookView']>(() => import('./NotebookApp').then((m) => m.NotebookView));
@@ -75,3 +79,4 @@ export const MediaView = later<Media['MediaView']>(() => import('./MediaApp').th
 export const MediaSidebar = later<Media['MediaSidebar']>(() => import('./MediaApp').then((m) => m.MediaSidebar));
 export const PasswordsView = later<Passwords['PasswordsView']>(() => import('./PasswordsApp').then((m) => m.PasswordsView));
 export const PasswordsSidebar = later<Passwords['PasswordsSidebar']>(() => import('./PasswordsApp').then((m) => m.PasswordsSidebar));
+export const MakingOf = later<Making['MakingOf']>(() => import('./MakingOf').then((m) => m.MakingOf));

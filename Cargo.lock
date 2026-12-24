@@ -4482,6 +4482,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-circuit"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "mobius-claude"
 version = "0.0.0"
 dependencies = [
@@ -4537,6 +4544,7 @@ dependencies = [
  "mobius-agent",
  "mobius-audio",
  "mobius-browser",
+ "mobius-circuit",
  "mobius-claude",
  "mobius-core",
  "mobius-mcp",
@@ -7336,6 +7344,7 @@ checksum = "a7edef6a96b696d4e0cab5ee9ebb7ca155ed95f30a6b45bbb8b97d2727f02424"
 dependencies = [
  "lazy_static",
  "symphonia-bundle-flac",
+ "symphonia-bundle-mp3",
  "symphonia-codec-aac",
  "symphonia-codec-adpcm",
  "symphonia-codec-alac",
@@ -7360,6 +7369,17 @@ dependencies = [
  "symphonia-common",
  "symphonia-core",
  "symphonia-metadata",
+]
+
+[[package]]
+name = "symphonia-bundle-mp3"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98ea5ffc8716bff677dfb3b01b420c7b758de901a72b8c330bf2040ab74b4add"
+dependencies = [
+ "lazy_static",
+ "log",
+ "symphonia-core",
 ]
 
 [[package]]

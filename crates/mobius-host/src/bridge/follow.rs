@@ -2,10 +2,13 @@
 //! places written when they keep it (crates/mobius-workspace/src/follow.rs does the finding). Only the window asks:
 //! Mobius has no tool for it, and a note to someone is left as a draft.
 use super::*;
+use mobius_workspace::follow::second::{self, Going, Heard, Known};
 use mobius_workspace::follow::{self, Everything, Letter, Writers};
 
 /// How many sent messages are read for who was told the old one, and how far back.
 const SENT_READ: usize = 80;
+/// How many received messages Second look reads.
+const HEARD_READ: usize = 80;
 const SENT_DAYS: i64 = 60;
 
 impl Bridge {
@@ -26,6 +29,13 @@ impl Bridge {
             "undo" => args.first().ok_or_else(|| "a place is needed".to_owned()).and_then(|target| self.follow_write(target)).map(|()| json!({ "ok": true })),
             // The note to the people who still have the old one: a draft, never sent from here.
             "note" => args.first().ok_or_else(|| "a message is needed".to_owned()).and_then(|draft| self.mail.save_draft(draft, "you")).inspect(|_| (self.emit)("mobius:mail-changed", json!({ "by": "person" }))),
+            // Second look: what does not add up in a message or document about to go out. Only reads.
+            "look" => args.first().filter(|v| v.is_object()).ok_or_else(|| "a message or a document is needed".to_owned()).map(|going| json!({ "ok": true, "found": self.second_look(going) })),
+            // The document a message says is attached, put on the draft as a Word file. The person pressed Attach it.
+            "attach" => match (text(0), text(1)) {
+                (Some(draft), Some(path)) => self.docs.word_copy(path).and_then(|(name, bytes)| self.mail.attach(draft, &name, &bytes)),
+                _ => Err("a draft and a document are needed".to_owned()),
+            },
             _ => Err("unknown".to_owned()),
         };
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
@@ -55,6 +65,29 @@ impl Bridge {
             .collect();
         let workspace = self.data_dir.join("workspace");
         follow::find(&Everything { workspace: &workspace, calendar: &self.calendar, tasks: &self.tasks, sheets: &self.sheets, drafts: &drafts, sent: &sent, today }, path, before, after)
+    }
+
+    fn second_look(&self, going: &Value) -> Value {
+        let text = |key: &str| going[key].as_str().unwrap_or("");
+        let ask = Going { text: text("text"), subject: text("subject"), to: going["to"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(str::to_owned)).collect(), path: going["path"].as_str(), bare: going["bare"] == true };
+        let mut kept = self.letters.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut had = std::mem::take(&mut *kept);
+        let heard: Vec<Heard> = [("sent", SENT_READ), ("inbox", HEARD_READ)]
+            .into_iter()
+            .flat_map(|(mailbox, most)| self.mail.list(mailbox, "all", "", most).as_array().cloned().unwrap_or_default().into_iter().map(move |m| (mailbox == "sent", m)))
+            .filter_map(|(sent, m)| {
+                let id = m["id"].as_str()?;
+                let body = had.remove(id).or_else(|| Some(self.mail.read(id, false).ok()?["text"].as_str()?.to_owned()))?;
+                kept.insert(id.to_owned(), body.clone());
+                let people: Vec<String> = [&m["to"], &m["cc"]].into_iter().filter_map(Value::as_array).flatten().filter_map(|p| p["email"].as_str().map(str::to_owned)).collect();
+                // Sent: the one it goes to now, when they were on it.
+                let who = if sent { m["to"].as_array()?.iter().find(|p| ask.to.iter().any(|t| p["email"].as_str().is_some_and(|e| e.eq_ignore_ascii_case(t)))).or(m["to"].get(0))? } else { &m["from"] };
+                let words = |v: &Value| v.as_str().unwrap_or("").to_owned();
+                Some(Heard { sent, name: words(&who["name"]), email: words(&who["email"]), people, subject: words(&m["subject"]), body, day: m["dateMs"].as_i64().and_then(follow::day_of) })
+            })
+            .collect();
+        drop(kept);
+        second::look(&Known { workspace: &self.data_dir.join("workspace"), calendar: &self.calendar, heard: &heard, today: chrono::Local::now().date_naive() }, &ask)
     }
 
     fn follow_write(&self, target: &Value) -> Result<(), String> {

@@ -12,6 +12,13 @@ describe('photo edits', () => {
     expect(parseEdits(null).adjustments).toEqual([]);
   });
 
+  it('keep what a picture Mobius made was made from', () => {
+    const edits = parseEdits('{"made":{"words":"a \\"red\\" kite","model":"flux","service":"openrouter","shape":"wide","cost":0.03}}');
+    expect(edits.made).toEqual({ words: 'a "red" kite', model: 'flux', service: 'openrouter', shape: 'wide', cost: 0.03 });
+    expect(parseEdits(writeEdits(edits))).toEqual(edits);
+    expect(parseEdits('{"made":{"model":"flux"}}').made).toBeUndefined();
+  });
+
   it('reach only their area, fading at its edge', () => {
     const below = { ...blankAdjustment('a').area, kind: 'below' as const, at: 0.5, soft: 0.2 };
     expect(weightAt(below, 0.5, 0.1)).toBe(0);

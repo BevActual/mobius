@@ -141,7 +141,7 @@ People move between pieces of work, not between apps, so what is open is one lis
 
 Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
 **Essentials** (Tasks, Notes, Files, Browser, Passwords, Media), **Business** (Docs, Sheets, Slides, Whiteboard, Money),
-**Engineering and architecture** (CAD, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
+**Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
 Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
 is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit
 engineers, architects, developers, scientists, business owners, designers, film makers and musicians, or teachers and
@@ -178,7 +178,7 @@ A family changes where things are, never how they work.
 | --- | --- | --- |
 | Documents | Docs, Notes, Sheets, Slides, Notebook, Knowledge, Database, Forms, PDF | The page in the middle, its list aside once one is open, tools above |
 | Triage | Mail, Messages, Calendar, Tasks, Contacts, Files, Reader | A list, what is chosen beside it, a short tool row |
-| Studio | Music, Photo, Paint, Design, Video, Motion, 3D, CAD, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
+| Studio | Music, Photo, Paint, Design, Video, Motion, 3D, CAD, Circuits, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
 
 - The most important thing is at the top left. Nothing essential sits only along the window's bottom edge.
 - Show what most people need first, and put the rest one step away: under ⋯, a closed section, or a tab. The main

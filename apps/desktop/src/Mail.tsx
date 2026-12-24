@@ -4,6 +4,7 @@ import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
 import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
@@ -18,7 +19,9 @@ import { AwayDialog } from './MailAway';
 import { fillSnippet, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useContactCard, useMeetingsWith } from './ContactPanel';
 import { keyOf } from './contacts-logic';
-import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type MailPerson } from '@mobius/shared';
+import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type MailPerson, type LookGoing } from '@mobius/shared';
+import { SecondLookCard, useLookMarks, useSecondLook } from './SecondLook';
+import { addressesIn, lookAt, type Check } from './second-look';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
 import { laterChoices, parseLater } from './mail-later';
 import { localDate } from './calendar-view';
@@ -322,7 +325,7 @@ export function nextAt(hour: number, weekday: number | null, now = new Date()): 
 }
 
 /** Send later: tomorrow at 8:00, Monday at 9:00, or when the person it is to is usually on mail (Mobius's suggestion). */
-function SendLater({ mail, draft, onScheduled }: { mail: MailState; draft: MailDraft; onScheduled: (at: number) => void }) {
+function SendLater({ mail, draft, before, onScheduled }: { mail: MailState; draft: MailDraft; /** Second look, before it is left to go by itself. */ before: (go: () => void) => void; onScheduled: (at: number) => void }) {
   const [open, setOpen] = useState(false);
   const [suggested, setSuggested] = useState<{ atMs: number; why: string } | null>(null);
   useEffect(() => {
@@ -331,7 +334,7 @@ function SendLater({ mail, draft, onScheduled }: { mail: MailState; draft: MailD
     void window.mobius.mail?.suggestSend?.(draft.id).then((s) => { if (live) setSuggested(s); }).catch(() => undefined);
     return () => { live = false; };
   }, [open, draft.id]);
-  const pick = async (at: number) => { setOpen(false); if (await mail.schedule(draft.id, at)) onScheduled(at); };
+  const pick = (at: number) => { setOpen(false); before(() => void mail.schedule(draft.id, at).then((ok) => { if (ok) onScheduled(at); })); };
   return (
     <span className="mail-later">
       <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>Send later</button>
@@ -423,14 +426,48 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     const saved = await mail.saveDraft({ ...known, by: 'you' });
     if (saved) { savedAs.current = { id: saved.id, account: saved.account }; setD((cur) => ({ ...cur, id: saved.id, account: saved.account })); }
   };
-  const send = async () => {
+  const [attaching, setAttaching] = useState(0);
+  const sendNow = async () => {
     setSending(true);
-    setProblem(await mail.send({ ...d, by: 'you' }));
+    setProblem(await mail.send({ ...latest.current, by: 'you' }));
     setSending(false);
+  };
+  // Second look: what does not add up is asked before it goes, by Send, Ctrl+Enter or Send later alike.
+  const second = useSecondLook(draft.id || 'new', goingOut(d), attaching === 0);
+  useLookMarks(() => form.current?.querySelector('.mail-body') ?? null, second.checks, d.body);
+  const [checking, setChecking] = useState<{ checks: Check[]; go: (() => void) | null } | null>(null);
+  // Send was pressed on the kept reply, and there is something to check: it opens here, asking.
+  useEffect(() => {
+    if (!askOnOpen || askOnOpen.id !== draft.id) return undefined;
+    const { checks } = askOnOpen;
+    const t = window.setTimeout(() => { askOnOpen = null; setChecking({ checks, go: () => void sendNow() }); }, 120);
+    return () => window.clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const before = async (go: () => void) => {
+    setSending(true);
+    const checks = await second.before(goingOut(latest.current));
+    setSending(false);
+    if (checks.length > 0) setChecking({ checks, go }); else go();
+  };
+  const send = () => { if (!checking) void before(() => void sendNow()); };
+  const putRight = async (c: Check): Promise<boolean> => {
+    if (c.fix?.do === 'swap') return body.current?.swap(c.words, c.fix.to, c.text) ?? false;
+    if (c.fix?.do === 'pick') { picker.current?.click(); setChecking(null); return true; }
+    if (c.fix?.do !== 'attach') return false;
+    if (!(latest.current.id || savedAs.current)) await keep(latest.current);
+    const id = latest.current.id || savedAs.current?.id;
+    const got = id ? await window.mobius.follow?.attach(id, c.fix.path) : undefined;
+    if (!got || isNotesFailure(got)) return false;
+    setD((cur) => ({ ...cur, id: got.id, files: got.files ?? [] }));
+    return true;
+  };
+  const putBack = async (c: Check) => {
+    if (c.fix?.do === 'swap') body.current?.swap(c.fix.to, c.words, c.text);
+    const file = c.fix?.do === 'attach' ? latest.current.files?.at(-1)?.name : undefined;
+    if (file) await detach(file);
   };
   // Attach: files picked or dropped go with the draft (kept first, so they have a draft to belong to).
   const picker = useRef<HTMLInputElement>(null);
-  const [attaching, setAttaching] = useState(0);
   const [dropping, setDropping] = useState(false);
   const attach = async (files: readonly File[]) => {
     const api = window.mobius.mail;
@@ -483,6 +520,8 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       {mailText(d.id ? 'Delete draft' : 'Discard', 'Throw this message away', discard, { danger: true })}
     </ToolbarControls>
     </>}
+    {checking && createPortal(<SecondLookCard title="Before you send" checks={checking.checks} goText="Send" anywayText="Send anyway" onFix={putRight} onUndo={putBack} onLeave={(c) => second.leave(c.key)}
+      onGo={() => { const go = checking.go; setChecking(null); if (go) go(); else void sendNow(); }} onClose={() => { setChecking(null); body.current?.focus(); }} />, document.body)}
     <form ref={form} className="mail-compose" data-inline={inline || undefined} data-drop={dropping || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => { e.preventDefault(); void send(); }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
@@ -504,6 +543,9 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
       <MailBody handle={body} onMarks={(m) => setMarks((was) => (Object.keys(m).every((k) => !!was[k as keyof MailMarks] === !!m[k as keyof MailMarks]) ? was : m))} value={parts.own} onChange={writeOwn} onBlur={() => void keep(latest.current)} onSnippets={openSnippets} onSend={() => void send()} />
       {parts.tail && <MailTail tail={parts.tail} />}
+      {second.checks.length > 0 && !checking && (
+        <div className="mail-look"><button type="button" className="review-btn" onClick={() => setChecking({ checks: second.checks, go: null })}>{second.checks.length === 1 ? '1 thing to check' : `${second.checks.length} things to check`}</button></div>
+      )}
       {((d.files?.length ?? 0) > 0 || attaching > 0) && (
         <ul className="mail-attached" aria-label="Attached">
           {(d.files ?? []).map((f) => (
@@ -538,7 +580,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           <button type="button" className="btn mail-attach" aria-label="Snippets" aria-haspopup="menu" title="Put in a snippet (Ctrl+;)" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left, r.top - 4); }}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.5H4zM6 7h5M6 9.5h5M6 12h3" /></svg>
           </button>
-          {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
+          {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} before={(go) => void before(go)} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
           {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete draft</button>}
@@ -585,12 +627,19 @@ function SendCountdown({ text, until, onUndo, onDismiss }: { text: string; until
   return <UndoToast text={left > 0 ? `${text} in ${left} s` : text} onUndo={onUndo} onDismiss={onDismiss} />;
 }
 
+/** What there is to check in a kept reply whose Send was pressed, for the message to ask as it opens. */
+let askOnOpen: { id: string; checks: Check[] } | null = null;
+/** A message as Second look reads it: the person's own words, not what is quoted under them. */
+const goingOut = (m: MailDraft): LookGoing => ({ text: splitBody(m.body).own, subject: m.subject, to: addressesIn(`${m.to}, ${m.cc}`), bare: (m.files?.length ?? 0) === 0 });
+
 /** A reply the person kept (from a suggestion or from Keep all), shown under the message it answers, ready to send. */
 function KeptReply({ mail, draft }: { mail: MailState; draft: MailDraft }) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const send = async () => {
     setSending(true);
+    const checks = await Promise.race([lookAt(goingOut(draft)).catch(() => []), new Promise<Check[]>((r) => { window.setTimeout(() => r([]), 1500); })]);
+    if (checks.length > 0) { askOnOpen = { id: draft.id, checks }; mail.setEditing(draft); return; }
     setProblem(await mail.send(draft));
     setSending(false);
   };

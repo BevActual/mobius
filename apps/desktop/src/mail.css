@@ -215,9 +215,6 @@
 /* The Later clock in the leading slot, as the list's icons sit: icon at 10px, text at 34px. */
 .mail-compose-bar { flex-wrap: wrap; }
 .mail-compose-bar .btn { white-space: nowrap; }
-/* Send is the button; the rest beside it are quiet, as in the bar above. */
-.mail-compose-bar:not([role="alertdialog"]) .btn:not(.primary) { border-color: transparent; background: none; box-shadow: none; }
-.mail-compose-bar:not([role="alertdialog"]) .btn:not(.primary):is(:hover, [aria-expanded="true"]) { background: var(--sel); }
 .mail-compose-bar .mail-remind[aria-pressed="true"] { background: var(--sel); }
 
 /* ---- The panel look (docs/design/panel-look.md, review design/reviews/panel-look/mail.md) ---------------------------- */

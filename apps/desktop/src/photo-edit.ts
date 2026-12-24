@@ -218,7 +218,14 @@ export const LABELS: readonly { id: Label; name: string; key?: string }[] = [
   { id: 'red', name: 'Red', key: '6' }, { id: 'yellow', name: 'Yellow', key: '7' }, { id: 'green', name: 'Green', key: '8' }, { id: 'blue', name: 'Blue', key: '9' }, { id: 'purple', name: 'Purple' },
 ];
 export const isLabel = (v: unknown): v is Label => LABELS.some((l) => l.id === v);
-export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; lens?: Lens; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; label?: Label; keywords?: string[]; people?: Face[]; snapshots?: Snapshot[] }
+export interface PhotoEdits { version: 1; adjustments: Adjustment[]; geometry?: Geometry; lens?: Lens; retouch?: Spot[]; images?: Placed[]; rating?: number; flag?: Flag; label?: Label; keywords?: string[]; people?: Face[]; snapshots?: Snapshot[]; made?: Made }
+/** What a picture Mobius made was made from: the words, the model and its service, and what it cost (US dollars) when the service said. */
+export interface Made { words: string; model: string; service: string; shape?: string; cost?: number }
+function parseMade(v: unknown): Made | undefined {
+  const o = obj(v), text = (x: unknown, most: number) => (typeof x === 'string' ? x.slice(0, most) : '');
+  if (!text(o.words, 4000)) return undefined;
+  return { words: text(o.words, 4000), model: text(o.model, 200), service: text(o.service, 80), ...(typeof o.shape === 'string' ? { shape: text(o.shape, 20) } : {}), ...(typeof o.cost === 'number' && Number.isFinite(o.cost) ? { cost: o.cost } : {}) };
+}
 /**
  * A snapshot (Lightroom's Snapshots): the photo's look kept under a name, to come back to. `look` holds only what
  * changes the picture (adjustments, crop, spots and placed pictures), never the marks or other snapshots; `at` is when
@@ -632,6 +639,7 @@ export function parseEdits(text: string | null, depth = 0): PhotoEdits {
   const label = isLabel(obj(raw).label) ? (obj(raw).label as Label) : undefined;
   const keywords = readKeywords(obj(raw).keywords);
   const people = Array.isArray(obj(raw).people) ? readPeople(obj(raw).people) : undefined;
+  const made = parseMade(obj(raw).made);
   // Each snapshot's look is read as edits are, with nothing in it but the look.
   const snapshots = depth > 0 || !Array.isArray(obj(raw).snapshots) ? [] : (obj(raw).snapshots as unknown[]).slice(0, MAX_SNAPSHOTS).flatMap((v, i): Snapshot[] => {
     const o = obj(v);
@@ -639,7 +647,7 @@ export function parseEdits(text: string | null, depth = 0): PhotoEdits {
     const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : 0;
     return [{ name: typeof o.name === 'string' && cleanName(o.name) ? cleanName(o.name) : `Snapshot ${i + 1}`, at, look: pictureOf(parseEdits(JSON.stringify(o.look), 1)) }];
   });
-  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(lens ? { lens } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(label ? { label } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}), ...(snapshots.length ? { snapshots } : {}) };
+  return { version: 1, adjustments, ...(geometry ? { geometry } : {}), ...(lens ? { lens } : {}), ...(spots.length > 0 ? { retouch: spots } : {}), ...(images.length > 0 ? { images } : {}), ...(rating ? { rating } : {}), ...(flag ? { flag } : {}), ...(label ? { label } : {}), ...(keywords.length > 0 ? { keywords } : {}), ...(people ? { people } : {}), ...(snapshots.length ? { snapshots } : {}), ...(made ? { made } : {}) };
 }
 
 /** Whether the photo has no edits at all. */
@@ -676,7 +684,7 @@ export function writeEdits(edits: PhotoEdits): string {
   const marks = `${edits.rating ? `,\n  "rating": ${edits.rating}` : ''}${edits.flag ? `,\n  "flag": "${edits.flag}"` : ''}${edits.label ? `,\n  "label": "${edits.label}"` : ''}${edits.keywords?.length ? `,\n  "keywords": ${JSON.stringify(edits.keywords)}` : ''}${edits.people ? `,\n  "people": [${edits.people.map((f) => `\n    ${JSON.stringify({ name: f.name, x: f.x, y: f.y, w: f.w, h: f.h })}`).join(',')}${edits.people.length ? '\n  ' : ''}]` : ''}`;
   // Each snapshot on its own line: its name, when, and its look written as edits are.
   const snaps = edits.snapshots?.length ? `,\n  "snapshots": [\n${edits.snapshots.map((s) => `    ${JSON.stringify({ name: s.name, at: s.at, look: JSON.parse(writeEdits(pictureOf(s.look))) })}`).join(',\n')}\n  ]` : '';
-  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${lensLine}${spots}${placed}${marks}${snaps}\n}\n`;
+  return `{\n  "version": 1,\n  "adjustments": [${body ? `\n${body}\n  ` : ''}]${geo}${lensLine}${spots}${placed}${marks}${snaps}${edits.made ? `,\n  "made": ${JSON.stringify(edits.made)}` : ''}\n}\n`;
 }
 
 const smooth = (e0: number, e1: number, x: number) => { if (e1 <= e0) return x >= e1 ? 1 : 0; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };

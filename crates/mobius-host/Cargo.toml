@@ -14,6 +14,7 @@ mobius-store = { path = "../mobius-store" }
 mobius-sync = { path = "../mobius-sync" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
+mobius-circuit = { path = "../mobius-circuit" }
 mobius-audio = { path = "../mobius-audio" }
 # Photo's People: running the built-in face model (the same version mobius-audio uses).
 tract-onnx = "0.23"

@@ -186,6 +186,34 @@ test('slides Mobius adds are marked in the navigator until kept', async () => {
   expect(fs.readFileSync(file(), 'utf8')).toContain('## Three days');
 });
 
+test('the slide in view lays itself out when Mobius rewrites it, only its new parts, and typing moves nothing', async () => {
+  await start([
+    callsTool('files-edit', { path: 'slides/Presentations/Offsite kickoff.md', old: '- No laptops on day two\n', new: '- No laptops on day two\n- Dinner by the river\n- A walk at dawn\n\n---\n\n## Three days\n- 12: arrive\n' }),
+    says(['Two more lines.']),
+  ]);
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await shell().evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { moved: string[] }).moved = seen;
+    const real = Element.prototype.animate;
+    Element.prototype.animate = function (frames, timing) {
+      const first = (Array.isArray(frames) ? frames[0] : {}) as Record<string, string>;
+      if (first.scale && this.closest('.slides-canvas')) seen.push(this.textContent ?? '');
+      return real.call(this, frames, timing);
+    };
+  });
+  const moved = () => shell().evaluate(() => (window as unknown as { moved: string[] }).moved.splice(0));
+  await page().getByRole('textbox', { name: 'Title' }).fill('Plan two years');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Plan two years');
+  expect(await moved()).toEqual([]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Add two lines');
+  await composer.press('Enter');
+  await shell().getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(page().getByRole('textbox', { name: 'Bullets, one a line' })).toHaveValue(/A walk at dawn$/);
+  expect(await moved()).toEqual(['Dinner by the river', 'A walk at dawn']);
+});
+
 test('Discard takes out only the slides Mobius added, and what was typed since stays', async () => {
   await start([
     callsTool('files-edit', { path: 'slides/Presentations/Offsite kickoff.md', old: '- No laptops on day two\n', new: '- No laptops on day two\n\n---\n\n### Agenda\n## Three days\n- 12: arrive\n' }),

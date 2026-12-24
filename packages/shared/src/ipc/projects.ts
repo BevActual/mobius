@@ -26,10 +26,15 @@ export interface ProjectDetails { status?: ProjectStatus | ''; target?: string; 
 /** A bot asked from a project thread to do something in a side thread of its own, and what it reported back. */
 export interface ProjectSide { conversation: string; parent: string; bot: string; botName: string; ask: string; report?: string | null }
 
+/** A file as it was at each point Mobius kept, oldest first and the file as it is now last (The making of). */
+export interface FileGrowth { path: string; steps: { whenMs: number; content: string }[] }
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface ProjectsBridge {
   projects?: {
     list(): Promise<ProjectInfo[]>;
+    /** How each of these workspace files grew: its kept versions and what it was at each checkpoint. Locked notes and files that are not text are left out. */
+    growth?(paths: readonly string[]): Promise<{ ok: true; files: FileGrowth[] } | NotesFailure>;
     create(name: string): Promise<ProjectInfo | NotesFailure>;
     remove(id: string): Promise<{ ok: true } | NotesFailure>;
     /** A new name: its folder in Files and its memory page in the Wiki follow it. */

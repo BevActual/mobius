@@ -1255,8 +1255,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       )}
       {notes.status === 'conflict' && (
         <div className="note-conflict" role="alert">
-          <span>Mobius changed this note while you were editing it.</span>
-          <button type="button" className="btn" onClick={() => void notes.resolve(false)}>Use their version</button>
+          <span>This note was changed somewhere else while you were editing it.</span>
+          <button type="button" className="btn" onClick={() => void notes.resolve(false)}>Use that version</button>
           <button type="button" className="btn primary" onClick={() => void notes.resolve(true)}>Keep mine</button>
         </div>
       )}
