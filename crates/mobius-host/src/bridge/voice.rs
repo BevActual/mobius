@@ -2,10 +2,18 @@
 use super::*;
 
 impl Bridge {
+    /// Whether the listening model chosen is the one on this computer.
+    pub(super) fn hears_here(&self) -> bool {
+        lock(&self.preferences).get()["hearingModel"].as_str().is_some_and(|c| c.split_once('|').is_some_and(|(id, _)| id == crate::hearing::HERE.0))
+    }
+
     /// The listening model chosen in Settings, AI model, Hearing: its gateway's address, key and the model.
     pub(super) fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
-        let choice = lock(&self.preferences).get()["hearingModel"].as_str().unwrap_or("").to_owned();
-        let (id, model) = choice.split_once('|').ok_or(crate::hearing::NO_LISTENER)?;
+        let kept = lock(&self.preferences).get();
+        let (id, model) = kept["hearingModel"].as_str().and_then(|c| c.split_once('|')).ok_or(crate::hearing::NO_LISTENER)?;
+        if id == crate::hearing::OWN {
+            return Ok((kept["hearingUrl"].as_str().unwrap_or("").to_owned(), None, model.to_owned()));
+        }
         let provider = crate::providers::find(id).ok_or("The listening model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {

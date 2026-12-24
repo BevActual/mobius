@@ -468,7 +468,7 @@ impl Bridge {
                     self.stop_quick_here(&id);
                 }
                 let result = self.restore_quick();
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 result
             }
             // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
@@ -495,21 +495,58 @@ impl Bridge {
                 if !lock(&self.preferences).set(&json!({ "imageModel": choice })) {
                     return failed("That model cannot be used.");
                 }
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
-            // Settings, AI model, Hearing: the listening models on gateways with a key, and choosing one (or none).
+            // Settings, AI model, Hearing: the listening models on gateways with a key, those of a gateway that says which
+            // of its models take sound (OpenRouter, a llama.cpp server running here), and choosing one, another or none.
             "hearingModels" => {
-                let choices: Vec<Value> = crate::hearing::MODELS
-                    .iter()
-                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
-                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
-                    .collect();
-                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["hearingModel"] })
+                use crate::hearing::{HERE, MODELS, OWN, models_at};
+                let ready: Vec<&crate::providers::Provider> = crate::providers::CATALOG.iter().filter(|g| !g.voice_only && (!g.needs_key || p.key(g.id).is_some())).collect();
+                let choice = |id: &str, name: &str, model: &str, label: &str| json!({ "gateway": id, "gatewayName": name, "model": model, "label": label });
+                // The one on this computer comes first, where its program is published for this computer.
+                let status = self.device_listener.status();
+                let mut choices: Vec<Value> = (status["available"] == true || status["state"] == "ready").then(|| choice(HERE.0, "On this computer", HERE.1, HERE.2)).into_iter().collect();
+                for g in &ready {
+                    let known = MODELS.iter().filter(|(id, _, _)| *id == g.id);
+                    let asked = if g.id == "openrouter" || !g.needs_key { p.address(g.id).map(|a| models_at(&a, p.key(g.id).as_deref(), g.needs_key)).unwrap_or_default() } else { Vec::new() };
+                    if asked.is_empty() {
+                        choices.extend(known.map(|(_, model, label)| choice(g.id, g.name, model, label)));
+                    } else {
+                        choices.extend(asked.iter().map(|(model, label)| choice(g.id, g.name, model, label)));
+                    }
+                }
+                let kept = lock(&self.preferences).get();
+                let chosen = kept["hearingModel"].as_str().unwrap_or("");
+                // One the person named themselves is not on the list, so it is added.
+                if let Some((id, model)) = chosen.split_once('|')
+                    && id != HERE.0
+                    && !choices.iter().any(|c| c["gateway"] == id && c["model"] == model)
+                {
+                    if id == OWN {
+                        choices.push(choice(OWN, "Your own server", model, model));
+                    } else if let Some(g) = ready.iter().find(|g| g.id == id) {
+                        choices.push(choice(id, g.name, model, model));
+                    }
+                }
+                // Where another model may be named. Claude takes no sound.
+                let services: Vec<Value> = ready.iter().filter(|g| g.id != "anthropic").map(|g| json!({ "id": g.id, "name": g.name })).chain([json!({ "id": OWN, "name": "Your own server" })]).collect();
+                json!({ "choices": choices, "chosen": chosen, "services": services, "url": kept["hearingUrl"] })
             }
+            "tryHearing" => match self.hearing_model().and_then(|(base, key, model)| crate::hearing::ask(&base, key.as_deref(), &model, crate::hearing::try_body())) {
+                Ok(answer) => json!({ "ok": true, "played": crate::hearing::TRY_PLAYED, "answer": answer.chars().take(400).collect::<String>() }),
+                Err(e) => failed(e),
+            },
             "useHearing" => {
                 let choice = match (text(0), text(1).map(str::trim)) {
                     (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if (id, model) == (crate::hearing::HERE.0, crate::hearing::HERE.1) => format!("{id}|{model}"),
+                    (Some(crate::hearing::OWN), Some(model)) if !model.is_empty() => {
+                        if !text(2).is_some_and(|url| lock(&self.preferences).set(&json!({ "hearingUrl": url.trim() }))) {
+                            return failed("The address must start with http:// or https://.");
+                        }
+                        format!("{}|{model}", crate::hearing::OWN)
+                    }
                     (Some(id), Some(model)) if !model.is_empty() => {
                         let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
                         if provider.needs_key && p.key(id).is_none() {
@@ -522,7 +559,7 @@ impl Bridge {
                 if !lock(&self.preferences).set(&json!({ "hearingModel": choice })) {
                     return failed("That model cannot be used.");
                 }
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
             "cancelKeySignIn" => {

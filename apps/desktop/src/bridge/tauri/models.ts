@@ -39,7 +39,8 @@ export function modelsCalls(): ModelsBridge {
       imageModels: () => call('providers', 'imageModels', [], () => ({ choices: [], chosen: '' })),
       useImages: (id, model) => call('providers', 'useImages', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       hearingModels: () => call('providers', 'hearingModels', [], () => ({ choices: [], chosen: '' })),
-      useHearing: (id, model) => call('providers', 'useHearing', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      useHearing: (id, model, url) => call('providers', 'useHearing', [id, ...(model === undefined ? [] : [model]), ...(url === undefined ? [] : [url])], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      tryHearing: () => call('providers', 'tryHearing', [], () => ({ ok: false as const, error: 'Providers are not available.' })),
       onChanged: (listener) => on<null>('mobius:providers-changed', () => listener()),
     },
     usage: {

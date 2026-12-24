@@ -208,10 +208,15 @@ export interface ModelsBridge {
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
     useImages?(id: string, model?: string): Promise<AgentResult>;
-    /** The models that can listen to recordings, on gateways with a key (Settings, AI model, Hearing), and the one chosen. */
-    hearingModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
-    /** Choose the model Mobius sends recordings to when it needs to hear how they feel; 'none' sends nothing. */
-    useHearing?(id: string, model?: string): Promise<AgentResult>;
+    /**
+     * The models that can listen to recordings, on this computer and on gateways with a key (Settings, AI model, Hearing),
+     * the one chosen, where another may be named (`own` is the person's own server) and that server's address.
+     */
+    hearingModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string; services?: { id: string; name: string }[]; url?: string }>;
+    /** Choose the model Mobius sends recordings to when it needs to hear how they feel; 'none' sends nothing. `url` goes with `own`. */
+    useHearing?(id: string, model?: string, url?: string): Promise<AgentResult>;
+    /** Plays the chosen model a few beeps and gives back what it says it heard. */
+    tryHearing?(): Promise<{ ok: true; played: string; answer: string } | { ok: false; error: string }>;
     onChanged(listener: () => void): () => void;
   };
   /** Settings, Usage: the tokens model calls used, kept on this computer, summed per day, gateway, model, app and kind. */

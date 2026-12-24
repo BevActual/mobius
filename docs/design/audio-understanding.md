@@ -59,11 +59,11 @@ allowed by folder and unable to reach outside it, so a standing yes to listen to
 
 The model is the one chosen in Settings, AI model, Hearing (preference `hearingModel`, empty = None). No sound leaves the
 computer before that, and the tool says so instead of sending. At most five minutes at a time. Music goes as a stereo MP3
-and speech as 16 kHz mono WAV; a service that refuses the MP3 is asked again with the WAV. Today the choices are Gemini
-(direct or through OpenRouter) and OpenAI's `gpt-audio`, over Chat Completions with `input_audio`. Each use may cost money
+and speech as 16 kHz mono WAV; a service that refuses the MP3 is asked again with the WAV. The choices are below
+("Other listening models"), over Chat Completions with `input_audio`. Each use may cost money
 on the person's account, which the tool's description says.
 
-### Listening on this computer (next)
+### Listening on this computer
 
 What was looked at on 2026-12-24, for a model Mobius could run itself:
 
@@ -85,17 +85,28 @@ a question.
 - **It hears the shape of a song.** Asked for the weakest moment, it named 0:31 to 0:46: the break and build, to the
   second. With the big drop moved to the front it named 1:02 to 1:18, where that same part had gone.
 - **It has taste to offer, with mistakes in it.** It called the lead catchy and found the drop, but heard singing in a
-  synth lead, said the ending came straight after the drop (it comes 31 seconds later), and gave 128 BPM twice
-  for 123. Asked to describe the version that starts with the drop, it described a quiet intro anyway: a description
+  synth lead, said the ending came straight after the drop (it comes 31 seconds later), and gave 128 BPM for 123 each
+  time it named a tempo. Asked to describe the version that starts with the drop, it described a quiet intro anyway: a
+  description
   can be what songs usually do.
 - **It can't find faults.** Asked whether anything was wrong, it reported a dropout in every version, the untouched one
   included, at the wrong times. A 5 second silence and a run of clashing notes both went unfound. It also takes up the
   words of the question, which is why the agent is told to ask open ones.
+- **Its verdicts swing.** It called the lead "quite catchy" in one version of the track. In the next, with the same lead
+  and more around it, "like a malfunctioning alarm". One answer is a prompt to listen again, never a score.
 
-So the two halves need each other: the listener for shape and taste, measuring for tempo, level and faults. (The silence
-showed that measuring missed it too; `loudness.gaps` now reports it.) Next it becomes one more program in the Sound
-workflow beside the stems and singing ones (built from pinned source, signed, downloaded only when set up), and "On this
-computer" becomes a choice in Settings, Hearing: free, private, and with nothing sent.
+So the two halves need each other: the listener for shape and a second opinion, measuring for tempo, level and
+faults. (The silence showed that measuring missed it too; `loudness.gaps` now reports it.)
+Andrew said to build it in (2026-12-24). How it is made:
+
+- `scripts/listen/mobius-listen.cpp`, Mobius's own small program around HOT-Step CPP's header files for MOSS-Music (MIT)
+  and GGML (MIT), built from pinned commits by the Sound workflow for Vulkan, so one program serves every card.
+- `Kind::Listen` in `sound_local.rs` downloads it with the model (6.9 GB, pinned by SHA-256) into a folder of its own. It
+  is no server: each question loads the model, answers, and gives the graphics card's memory back.
+- Settings, AI model, Hearing offers "MOSS-Music" under "On this computer", with its set-up, once the program is
+  published (`LISTEN_PROGRAM`, None until then). Publishing sound-0.4.0 waits for Andrew's word.
+- It hears one recording at a time, so `audio.compare` has each version heard alone and gives the agent both answers.
+- Still to try: a graphics card (only the processor has been tried), and how long an answer takes on one.
 
 ## 4. Who spoke when
 
@@ -112,6 +123,36 @@ times, talk time each, time spoken over each other), on this computer, through t
 About 9 s for a 47 s three-person test with all of audio.analyze (2 s of it loading), turns right to within half a second; 20 minutes at a time.
 Without the voice print file the tool says where to set it up. Music is left alone (singers are not speakers).
 
+### How it is asked decides much of the answer
+
+Two versions of one song, each asked two ways (2026-12-24). "What sounds cheap or silly?" brought opposite verdicts on the
+same lead, and invented singing. "What works and what does not? Give three of each" brought the same praise for both, no
+singing, and different complaints. Adding "say what works as well" after the first question did not help. So
+`audio.listen` tells the agent to ask questions that leave room for both sides. The steadier answers are also more general.
+
+### Other listening models
+
+Andrew, 2026-12-24: "maybe be able to connect models that have similar capabilities as well". Settings, AI model, Hearing
+offers:
+
+- Gemini, GPT Audio 1.5 (OpenAI switches `gpt-audio` and `gpt-audio-mini` off on 2027-01-20, so a choice of either is
+  asked as 1.5) and Qwen3.8 Omni Flash, each with that service's key.
+- Every model OpenRouter's list says takes sound, and what a llama.cpp server on this computer is running, when it does
+  (both say so in `architecture.input_modalities`).
+- Another model: any name on a service with a key, on LM Studio or Ollama, or on a server of the person's own
+  (`hearingUrl`, no key). A server that refuses `input_audio` is asked again with `audio_url`, which is how SGLang serves
+  MOSS-Music. That opens models we can't ship, such as Music Flamingo, to people who run them.
+
+"Try it" plays the model three rising beeps and shows its words, since a model that can't hear may answer anyway.
+Not tried with a real service yet: only against stand-in servers.
+
+### MP3s were read wrongly
+
+Until 2026-12-24 MP3s were read by `puremp3`, which got parts of joint stereo files wrong: 28% of the frames of one
+finished song, enough to report a true peak of +0.4 dBTP for a file at -1.0. Symphonia reads them now, and matches ffmpeg
+to within rounding. `puremp3` only checks the encoder in tests. Loudness, peaks and faults measured on an MP3 before then
+are not to be trusted.
+
 ## Where it shows
 
 - Music: the agent hears the open song (rendered), samples, recordings and stems.
@@ -123,4 +164,5 @@ Without the voice print file the tool says where to set it up. Music is left alo
 
 Mobius stays MIT. Symphonia and symphonia-opus are MPL-2.0, used unchanged (as Eigen is for stems); noted in
 THIRD_PARTY_NOTICES.md. The diarization models are MIT and Apache-2.0. Listening models are services the person signs
-in to; nothing of theirs is built in.
+in to; nothing of theirs is built in. The one on this computer is MOSS-Music (Apache-2.0), downloaded when set up, run by
+HOT-Step CPP's port (MIT) with GGML and yyjson (MIT).

@@ -379,6 +379,12 @@ export interface MediaBridge {
     loopCancel?(): Promise<{ ok: boolean; message?: string }>;
     loopRemove?(): Promise<{ ok: boolean; message?: string }>;
     onLoop?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** The same for hearing recordings (Settings, AI model, Hearing): the listening program and MOSS-Music. */
+    listeningStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    listeningSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    listeningCancel?(): Promise<{ ok: boolean; message?: string }>;
+    listeningRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onListening?(listener: (status: DeviceSoundStatus) => void): () => void;
     /** The same for stems: the add-on's stem splitter (mobius-demucs) and Demucs's weights, through `onStems`. */
     stemsStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
     stemsSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
