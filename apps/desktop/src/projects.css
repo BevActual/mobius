@@ -55,14 +55,15 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-rules .proj-row::before { left: 0; }
 
 /* A project thread's side threads: bots asked to do something, and what they reported back. */
-.side-threads { display: grid; gap: var(--sp-2); margin: var(--sp-2) var(--sp-3) 0; }
-.side-thread { display: grid; gap: 4px; padding: 6px 10px; border-radius: var(--radius-panel); background: var(--wash); font-size: var(--fs-sm); }
+.side-threads { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-2) var(--sp-3) 0; }
+.side-thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px 10px; border-radius: var(--radius-panel); background: var(--wash); font-size: var(--fs-sm); }
 .side-thread[data-working] .side-thread-head { color: var(--muted); }
 .side-thread-head { font-weight: 500; }
 .side-thread-report { margin: 0; white-space: pre-wrap; }
 .side-thread > .review-btn { justify-self: start; }
 .side-thread-ask { display: flex; gap: 6px; }
-.side-thread-ask input { flex: 1; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-panel); background: var(--field); color: inherit; font: inherit; }
+.side-thread-ask select { flex: 0 1 auto; min-width: 0; max-width: 45%; height: var(--button-h); border: 0; border-radius: var(--radius-pill); background-color: var(--fill); }
+.side-thread-ask input { flex: 1; min-width: 0; height: var(--button-h); box-sizing: border-box; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--fill); color: inherit; font: inherit; }
 
 /* Loading: quiet placeholder bars in the list's place. They never animate: only Mobius working loops. */
 .proj-loading { display: grid; gap: var(--sp-2); padding: 14px; }
