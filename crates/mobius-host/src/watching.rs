@@ -19,6 +19,19 @@ const SAID: &str = "Said";
 /// How long after a click the field it went to has the keyboard.
 const SETTLED: Duration = Duration::from_millis(150);
 
+/// Whether a click or a key counts as the person's own while they show a job. One made by a program (`injected`) never
+/// does, except in a test that asks for it: nothing but a program can press keys there.
+#[must_use]
+pub fn by_hand(injected: bool) -> bool {
+    static TESTED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| hands_tested(|name| std::env::var(name).ok()));
+    !injected || *TESTED
+}
+
+/// Both settings, and both exactly "1": a test copy alone is not enough.
+fn hands_tested(setting: impl Fn(&str) -> Option<String>) -> bool {
+    ["MOBIUS_TEST", "MOBIUS_TEST_HANDS"].iter().all(|name| setting(name).as_deref() == Some("1"))
+}
+
 /// One thing the person did, or said while doing it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Did {
@@ -295,6 +308,17 @@ mod tests {
 
     fn told(did: &[Did]) -> Vec<&str> {
         did.iter().map(|d| d.what.as_str()).collect()
+    }
+
+    #[test]
+    fn what_a_program_presses_counts_only_in_a_test_that_asks_for_it() {
+        let set = |on: &'static [(&str, &str)]| hands_tested(|name| on.iter().find(|(n, _)| *n == name).map(|(_, v)| (*v).to_owned()));
+        assert!(set(&[("MOBIUS_TEST", "1"), ("MOBIUS_TEST_HANDS", "1")]));
+        for on in [&[] as &[_], &[("MOBIUS_TEST", "1")], &[("MOBIUS_TEST_HANDS", "1")], &[("MOBIUS_TEST", "1"), ("MOBIUS_TEST_HANDS", "0")], &[("MOBIUS_TEST", ""), ("MOBIUS_TEST_HANDS", "1")]] {
+            assert!(!set(on), "{on:?}");
+        }
+        // As it is for everyone: the person's own counts, a program's does not.
+        assert!(by_hand(false) && !by_hand(true));
     }
 
     #[test]
