@@ -257,7 +257,7 @@ function plainKey(o: SceneObject): string {
     return `mesh:${o.id}:${sum}${o.smooth ? 's' : 'f'}`;
   }
   if (o.person) return `person:${o.person.part}:${personKey(o.person.who)}`;
-  return `${o.kind}${o.smooth ? 's' : 'f'}${o.letters ? JSON.stringify(o.letters) : ''}`;
+  return `${o.kind}${o.smooth ? 's' : 'f'}${o.letters ? JSON.stringify(o.letters) : ''}${o.line ? JSON.stringify(o.line) : ''}`;
 }
 const meshSums = new WeakMap<object, string>();
 
@@ -344,7 +344,7 @@ export class SceneRenderer {
   private prune(doc: SceneDoc) {
     const keep = new Set(doc.objects.map(geometryKey));
     for (const [key, u] of this.geo) {
-      if ((key.startsWith('mesh') || key.startsWith('person') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(key); }
+      if ((key.startsWith('mesh') || key.startsWith('person') || key.startsWith('line') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(key); }
     }
   }
   private putLines(name: string, data: Float32Array) {

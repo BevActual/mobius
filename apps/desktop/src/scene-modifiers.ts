@@ -4,6 +4,7 @@
  * turn and scale, so a mirror goes through the object's middle along its own axes.
  */
 import './scene-letters';
+import './scene-line';
 import { IN_METRES, MAX_MESH_CORNERS, comesLater, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
 import { facesOf, visibleEdges, weld, type MeshData } from './scene-edit';
 import { bevelAt, sharpEdges, withoutSlivers } from './scene-bevel';
@@ -305,7 +306,7 @@ export function modifiedMesh(o: SceneObject, mods: readonly Modifier[] = activeM
 }
 
 /** Whether a shape joined to it or cut out of it is shaded smooth. */
-const hasRound = (o: Pick<SceneObject, 'modifiers'>): boolean => activeModifiers(o).some((m) => m.type === 'combine' && m.with.some((p) => p.smooth || p.kind === 'text' || hasRound(p)));
+const hasRound = (o: Pick<SceneObject, 'modifiers'>): boolean => activeModifiers(o).some((m) => m.type === 'combine' && m.with.some((p) => p.smooth || p.kind === 'text' || p.kind === 'line' || hasRound(p)));
 
 /** The mesh shaded smooth over edges flatter than `angle` degrees, sharp over the rest. */
 export function creased(m: MeshData, angle: number): Geometry {
@@ -341,7 +342,7 @@ function drawn(o: SceneObject, m: MeshData | null): Geometry | null {
   const positions = new Float32Array(m.positions);
   // Joined and cut shapes have sharp edges between round sides: those stay sharp when the rest is shaded smooth.
   if (comesLater(o)) return creased(m, o.smooth || o.kind === 'text' || hasRound(o) ? 30 : 0);
-  if (o.smooth && activeModifiers(o).some((x) => IN_METRES.has(x.type))) return creased(m, 40);
+  if (o.kind === 'line' || (o.smooth && activeModifiers(o).some((x) => IN_METRES.has(x.type)))) return creased(m, 40);
   const g: Geometry = { positions, normals: smoothNormals(positions, m.indices), indices: new Uint32Array(m.indices) };
   return o.smooth ? g : flatten(g);
 }
@@ -358,5 +359,6 @@ export function applyModifiers(o: SceneObject, upto: number): SceneObject | null
   const out: SceneObject = { ...o, kind: 'mesh', mesh: { positions: m.positions.map((v) => Math.round(v * 1e6) / 1e6), indices: [...m.indices], ...(m.faces ? { faces: [...m.faces] } : {}) } };
   if (rest.length) out.modifiers = rest; else delete out.modifiers;
   delete out.letters;
+  delete out.line;
   return out;
 }

@@ -25,6 +25,13 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "round": 0.01}`, metres; `height` is a capital's, `round` how wide its rounded edges are. `style` is `sans`, `serif`,
   `heavy`, `script` (handwritten) or `mono`; `\n` starts another line. They stand upright on `at`, centred, read from
   the front (from -y); turn z 90 to read them from +x. Cut them out of a wall, or join them to a sign, as any shape.
+- **Lines** are one object of kind `line`, smooth through its points: `"line": {"form": "pipe", "thick": 0.05, "points":
+  [[0, 0, 0], [0.5, 0, 0.4], {"at": [1, 0, 0.4], "sharp": true}]}`, points in metres from `at` (a point may be an object
+  with `sharp` for a sharp turn and `wide`, how many times as thick the line is there; `"closed": true` brings it round).
+  `form`: `pipe` (round, `thick` across: pipes, cables, handles, branches, tails), `ribbon` (`width` wide, `thick` thin: straps,
+  roads, rails), `turned` (the line turned round the object's z, a wall `thick`: x is how far out, z how high; vases,
+  bowls, glasses, bottles, lamp feet, columns; begin at x 0 for a floor) and `flat` (the outline from above, always closed, `thick`
+  deep upwards: leaves, signs, floors with curved sides). Prefer these to many small cylinders.
 - **turn** is degrees about x, then y, then z. Lights and cameras look down their own -z: turn [0, 0, 0] looks
   straight down; [90, 0, 0] looks along +y; then z turns that round (z 90 looks along -x).
 - **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.

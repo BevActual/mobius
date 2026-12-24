@@ -38,7 +38,7 @@ export function toEditable(o: SceneObject, geometry: (o: SceneObject) => Geometr
   const g = geometry(o);
   if (!g) return null;
   const mesh = weld(g.positions, g.indices);
-  const { letters: _letters, ...rest } = o;
+  const { letters: _letters, line: _line, ...rest } = o;
   return { ...rest, kind: 'mesh', mesh: { positions: mesh.positions.map((v) => Math.round(v * 1e6) / 1e6), indices: mesh.indices } };
 }
 

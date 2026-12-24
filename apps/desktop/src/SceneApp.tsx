@@ -15,7 +15,7 @@ import { PictureMaker, renderShape } from './scene-render';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
   DEFAULT_MATERIAL, IN_METRES, KIND_NAMES, LETTER_STYLES, MAX_LETTERS, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, SOLID_NAMES, freshGroup, freshId, freshName, groupChosen, groupsOf, hitObject, withGroups, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
-  lightSize, type Letters, type LetterStyle, type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type SkyKind, type SolidOp, type Vec3,
+  lightSize, type Letters, type LetterStyle, type LightKind, type Line, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type SkyKind, type SolidOp, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
 import { letterProblem } from './scene-letters';
@@ -43,6 +43,7 @@ import { newFigure } from './scene-figure';
 import { asPng, newPerson, ourPicture, partId, peopleVersion, withPerson, type Person } from './scene-people';
 import { PersonInspector } from './ScenePerson';
 import { KnifeLayer } from './SceneKnife';
+import { LineDraw, LineGroup, LineLayer } from './SceneLine';
 import { dissolve, edgeLoop, fill, grown, knife, linked, parted, quarter, softly } from './scene-cut';
 import { MODIFIER_TYPES, ReshapeLines, modifierEntries } from './SceneReshape';
 import { SurfaceBalls, SurfaceLines } from './SceneSurface';
@@ -78,12 +79,15 @@ const KIND_ICON: Record<ObjectKind, ReactNode> = {
   plane: <path d="M2.5 13 8 7h9.5L12 13z" />,
   person: <><circle cx="10" cy="4.5" r="2" /><path d="M10 7v5M5.5 8.500 10 8l4.500.5M10 12l-3 5M10 12l3 5" /></>,
   text: <path d="M4.500 16 10 4l5.500 12M6.500 12h7" />,
+  line: <><path d="M4 14.500c1-9 5 2 6-4s5-6 6-6" /><circle cx="4" cy="15" r="1.300" /><circle cx="16" cy="4.500" r="1.300" /></>,
   mesh: <><path d="M4 14 8 4l8 5-4 8z" /><path d="M8 4l4 13M4 14l12-5" /></>,
   light: <><circle cx="10" cy="8" r="4" /><path d="M8 14.5h4M8.5 17h3" /></>,
   camera: <><rect x="2.5" y="6" width="10" height="8" rx="1.5" /><path d="m12.5 9 5-2.5v7l-5-2.5" /></>,
 };
+/** How thick a line is drawn, in metres, until it is changed. */
+const LINE_THICK = 0.08;
 const PERSON_ICON = <Icon>{KIND_ICON.person}</Icon>;
-const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane', 'text'];
+const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane', 'text', 'line'];
 const ADD_LIGHTS: { type: LightKind; label: string }[] = [{ type: 'point', label: 'Point light' }, { type: 'sun', label: 'Sun' }, { type: 'spot', label: 'Spot light' }, { type: 'area', label: 'Soft box' }];
 const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = [
   { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' }, { id: 'camera', label: 'Camera', key: '0' },
@@ -329,6 +333,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   /** Edit mode: whether what is near follows what is moved, and how far out (none yet: a fifth of the shape). */
   const [soft, setSoft] = useState(false), softReach = useRef<number | null>(null);
   const [cutting, setCutting] = useState(false);
+  /** The point chosen of the line chosen, and whether one is being drawn. */
+  const [linePoint, setLinePoint] = useState<number | null>(null), [drawing, setDrawing] = useState(false);
+  useEffect(() => setLinePoint(null), [chosen]);
   const [picked, setPicked] = useState<number[]>([]);
   /** Sculpt mode: the object being sculpted, the brush, its size on screen and how hard it pushes; `stroke` is a stroke's mesh as it goes. */
   const [sculpting, setSculpting] = useState<string | null>(null);
@@ -1053,6 +1060,27 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     if (made) setChosen([(made as SceneObject).id]);
     keysToView();
   };
+  /** A line drawn over the view, made a pipe that lies there: its middle between its points, on the floor. */
+  const addLine = (at: Vec3[], closed: boolean) => {
+    setDrawing(false);
+    if (!doc) return;
+    let id = '';
+    change((d) => {
+      const o = newObject(d.objects, 'line'), mid = scale3(at.reduce((n, p) => add3(n, p), [0, 0, 0] as Vec3), 1 / at.length);
+      o.at = [round(mid[0], 0.01), round(mid[1], 0.01), 0];
+      o.line = { points: at.map((p) => ({ at: sub3(p, o.at).map((v) => round(v)) as Vec3 })), form: 'pipe', thick: LINE_THICK, ...(closed ? { closed: true as const } : {}) };
+      id = o.id; d.objects.push(o);
+    });
+    setChosen([id]);
+    keysToView();
+  };
+  /** Where a drawn line lies: on the shape under the pointer, half its thickness out of it, or on the floor. */
+  const lineOn = (x: number, y: number): Vec3 | null => {
+    if (!doc) return null;
+    const ray = rayFor(x, y), over = pickObject(doc.objects, geometry, ray), t = over && hitObject(over, geometry(over), ray), floor = (LINE_THICK / 2 - ray.o[2]) / (ray.d[2] || 1e-9);
+    if (t && !(floor > 0 && floor < t)) return add3(ray.o, scale3(ray.d, t - LINE_THICK / 2));
+    return floor > 0 && floor < 1e3 ? add3(ray.o, scale3(ray.d, floor)) : null;
+  };
   const edit = (ids: readonly string[], fn: (o: SceneObject) => void, drag?: string) => change((d) => { for (const o of d.objects) if (ids.includes(o.id)) fn(o); }, drag && `${drag} ${ids.join()}`);
   const shaped = (o: SceneObject) => o.kind !== 'light' && o.kind !== 'camera';
   /**
@@ -1684,6 +1712,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const addEntries: MenuEntry[] = [
     ...ADD_SOLIDS.map((kind) => ({ label: KIND_NAMES[kind], icon: <Icon>{KIND_ICON[kind]}</Icon>, run: () => addObject(kind) })),
     ...ADD_LIGHTS.map((l, i) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, separated: i === 0, run: () => addObject('light', l.type) })),
+    { label: 'Draw a line', detail: 'By hand or point by point, over what is there: a pipe, a cable, a path', icon: <Icon>{KIND_ICON.line}</Icon>, separated: true, run: () => { if (editing) toggleEdit(); if (sculpting) toggleSculpt(); setHand('select'); setDrawing(true); keysToView(); } },
     { label: 'Camera', icon: <Icon>{KIND_ICON.camera}</Icon>, run: () => addObject('camera') },
     { label: 'Person', detail: 'Any age and build, dressed and ready to move', icon: PERSON_ICON, separated: true, run: addPerson },
     { label: 'Explorer', detail: 'A little figure in a wool hat, ready to move', icon: PERSON_ICON, run: addFigure },
@@ -1867,6 +1896,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
             return <line key={l.axis} data-axis={l.axis} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
           })}</svg>}
           {modal?.soft && modal.kind !== 'inset' && <svg className="scene-lines" aria-hidden="true">{(() => { const c = toScreen(modal.pivot, viewCam, w, h, viewFov); return <circle className="scene-soft" cx={c[0]} cy={c[1]} r={(modal.soft.reach * h) / (2 * Math.hypot(...sub3(modal.pivot, eyeOf(viewCam))) * Math.tan(viewFov / 2))} />; })()}</svg>}
+          {active?.line && sel.length === 1 && part === 'build' && !built && !modal && !filming && !taking && !drawing && look !== 'rendered'  && <LineLayer o={active as SceneObject & { line: Line }} chosen={linePoint} onChoose={setLinePoint} ray={rayFor} facing={onFacing} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
+            onPoints={(points, drag) => edit([active.id], (o) => { if (o.line) o.line.points = points; }, drag)} />}
+          {drawing && !built && <LineDraw on={lineOn} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)} onDone={addLine} onLeave={() => { setDrawing(false); keysToView(); }} />}
           {cutting && editing && !modal && <KnifeLayer snap={knifeSnap} onCut={knifeNow} onLeave={() => { setCutting(false); keysToView(); }} />}
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
@@ -1877,6 +1909,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
             {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
               : taking ? <span className="scene-modal" aria-label="Taking the picture">Rendering the picture: {Math.floor(taking.done * 100)}% · Esc stops</span>
               : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : modal?.drag ? ' · X, Y or Z for one axis · Ctrl snaps' : modal?.soft ? ' · the wheel changes how far it reaches · click or Enter keeps, Esc puts back' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
+              : drawing ? <span className="scene-modal">Draw a line · press and draw, or click from place to place · Enter ends, Esc leaves it</span>
               : cutting && editing ? <span className="scene-modal">Knife · draw a line across it, or click from point to point · Shift cuts right through · Enter ends</span>
               : editWords ? <span>{editWords}{soft ? ' · soft area' : ''}</span>
               : sculptWords ? <span>{sculptWords}</span>
@@ -1915,7 +1948,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               {...(onAsk ? { onAsk: (words: string) => onAsk(placePrompt(words, saved!)) } : {})} onStop={() => { change((d) => { d.places = d.places?.filter((p) => p.name !== place.name); }); setNote(`${place.name} is a group of shapes again.`); }} />
           : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} name={active.group} person={active.person.who} things={sel} title={<GroupName key={active.group} group={{ name: active.group, names: groupsOf(doc.objects), rename: (name) => change((d) => { const was = active.group!; for (const o of d.objects) if (o.group === was) { o.group = name; if (o.person) o.id = partId(name, o.person.part); } for (const c of d.characters ?? []) if (c.name === was) c.name = name; }, 'group') }} />}
               onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
-          : active ? <ObjectInspector key={active.id} o={asBuilt(active)} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
+          : active ? <ObjectInspector key={active.id} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} sidesOf={(x) => { const b = boxOf([{ ...x, at: [0, 0, 0], turn: [0, 0, 0] }]); return b ? (b.max.map((v, i) => v - b.min[i]!) as Vec3) : x.scale; }} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
               falls={shaped(active) && (!one || part === 'animate') ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
@@ -1968,10 +2001,11 @@ const NUMBERS = 'mobius.scene.numbers';
 const numbersOpen = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch { return false; } };
 
 /** What is chosen, short: its name and size, what it is made of, how it stands; exact numbers under one heading. */
-function ObjectInspector({ o, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls }: {
+function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls }: {
   /** What it does when the scene plays, while animating. */ falls: ReactNode; /** How large one is along its own x, y and z. */ sidesOf: (o: SceneObject) => Vec3;
   /** Every part of one group is chosen: its name, and how to let its parts go. */ group: { name: string; names: string[]; rename: (name: string) => void; ungroup: () => void } | null;
   /** A part of a join or a cut back as a shape of its own. */ onTakeOut: (mod: number, part: number) => void; /** Why its joins and cuts cannot be done. */ problem: string | null;
+  /** The point chosen of a line. */ linePoint: number | null;
   o: SceneObject; count: number; size: string | null; isCamera: boolean; animate: boolean; edit: (fn: (o: SceneObject) => void, drag?: string) => void; editOne: (fn: (o: SceneObject) => void, drag?: string) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
   frame: number; onKey: () => void; onUnkey: () => void; onPicture: () => void; /** The object chosen beside a camera, and how far in front of it it is. */ focus: { name: string; far: number } | null;
 }) {
@@ -1989,6 +2023,7 @@ function ObjectInspector({ o, count, size, sidesOf, isCamera, animate, edit, edi
         {group ? <GroupName key={group.name} group={group} /> : <input type="text" className="scene-name" aria-label="Name" value={o.name} maxLength={80} onChange={(e) => editOne((x) => { x.name = e.target.value.slice(0, 80) || KIND_NAMES[x.kind]; }, 'name')} />}
         <p className="muted">{group ? `Group of ${count}. Material changes go to all of them; double-click one to change it alone.` : count > 1 ? `${count} chosen. Material changes go to all of them.` : size ?? KIND_NAMES[o.kind]}</p>
       </div>
+      {!group && o.line && <LineGroup line={o.line} chosen={linePoint} onLine={(fn, drag) => editOne((x) => { if (x.line) fn(x.line); }, drag)} />}
       {falls}
       {o.material && (
         <div className="scene-group" role="group" aria-label="Material">

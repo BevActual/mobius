@@ -741,6 +741,37 @@ test('Edit mode, more: the knife cuts along a line drawn, faces are cut in four,
   await expect.poll(() => saved().objects.filter((o) => (o as { mesh?: object }).mesh).length).toBe(2);
 });
 
+test('a line: drawn by hand over the scene, its points dragged and added, and turned into a vase', async () => {
+  await start();
+  type Lined = { line?: { form: string; thick: number; width?: number; points: (number[] | { at: number[]; sharp?: boolean })[] } };
+  const line = () => (object('Line') as Lined | undefined)?.line;
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Draw a line/ }).click();
+  const paper = view().getByRole('application', { name: 'Draw a line' }), box = (await canvas().boundingBox())!;
+  await expect(paper).toBeVisible();
+  const from = { x: box.x + box.width * 0.2, y: box.y + box.height * 0.8 };
+  await shell().mouse.move(from.x, from.y);
+  await shell().mouse.down();
+  for (let i = 1; i <= 20; i++) await shell().mouse.move(from.x + i * 9, from.y + Math.sin(i / 3) * 24);
+  await shell().mouse.up();
+  await expect(paper).toBeHidden();
+  await expect.poll(() => line()?.points.length ?? 0).toBeGreaterThan(3);
+  expect(line()!.points.length).toBeLessThan(14);
+  const points = view().locator('[aria-label="Points of Line"]'), count = line()!.points.length;
+  // A press between two makes one more; a double click makes a turn sharp; Delete takes it out.
+  await points.getByRole('button', { name: 'Add a point after 1', exact: true }).click({ force: true });
+  await expect.poll(() => line()!.points.length).toBe(count + 1);
+  await points.getByRole('button', { name: 'Point 2', exact: true }).dblclick({ force: true });
+  await expect.poll(() => (line()!.points[1] as { sharp?: boolean }).sharp).toBe(true);
+  await shot('51-line.png');
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => line()!.points.length).toBe(count);
+  await inspector().getByRole('radio', { name: 'Ribbon' }).click();
+  await expect.poll(() => line()!.form).toBe('ribbon');
+  await inspector().getByRole('radio', { name: 'Turned' }).click();
+  await expect.poll(() => line()!.form).toBe('turned');
+});
+
 test('modifiers that bend a shape: from the bar, with sliders, kept in the file and drawn', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();

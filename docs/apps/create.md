@@ -1327,6 +1327,11 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Letters** (in **Add**) are words that stand in the scene: type what they say, a line under a line, and choose the font
   (plain, serif, heavy, handwritten or typewriter, from the fonts this computer has), how tall and deep they are and how
   rounded their edges. They can be cut out of a wall, joined to a sign, moved, lit and exported as any shape.
+- **Lines** (**Draw a line** in **Add**, or **Line** for a ready one): press and draw over the scene, or click from place to
+  place (Enter ends, a click on the first point closes it); it lies on what is under the pointer. In the Inspector it is a
+  **Pipe**, a **Ribbon**, **Turned** round the upright (a vase, a bowl, a column) or **Filled** (its outline, with depth). In
+  **Build** its points show: drag one, press between two for one more, double-click for a sharp turn, Delete takes one out;
+  a pipe can be thicker or thinner at each. **Edit** makes it a mesh with corners.
 - **Lining up**: what you move lines up with what is near it, side to side, edge to edge and middle to middle, with a
   dashed line to show it, and stands on the floor or on top of another as it comes down. Hold Alt to move freely, Ctrl for
   steps of 10 cm.

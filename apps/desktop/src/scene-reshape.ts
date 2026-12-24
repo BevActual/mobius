@@ -113,7 +113,10 @@ export function bend(m: MeshData, along: Way, angle: number, toward: number): Me
 }
 /** Turned round its own length, more the further along. */
 export function twist(m: MeshData, along: Way, angle: number): MeshData {
-  const A = AXIS[along], [B, C] = across(A), { mesh, from, long } = readied(m, A, angle, 5);
+  const A = AXIS[along], [B, C] = across(A), size = bounds(m), deep = size.max[A] - size.min[A];
+  // A flat side turned along its length is no longer flat across it either, so it gets corners there too.
+  const wide = [B, C].reduce((n, k) => { const w = size.max[k]! - size.min[k]!, parts = deep ? Math.min(24, Math.ceil((w / deep) * Math.abs(angle) / 10)) : 1; return parts < 2 ? n : sliced(n, k, Array.from({ length: parts - 1 }, (_, i) => size.min[k]! + (w * (i + 1)) / parts)); }, m);
+  const { mesh, from, long } = readied(wide, A, angle, 5);
   if (!long || !angle) return m;
   return moved(mesh, (p) => {
     const f = (((p[A]! - from) / long) * angle * Math.PI) / 180, c = Math.cos(f), s = Math.sin(f), q: Vec3 = [0, 0, 0];
