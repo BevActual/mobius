@@ -623,6 +623,8 @@ pub struct Bridge {
     endpoints: Mutex<crate::endpoints::Endpoints>,
     archive: Mutex<mobius_store::archive::Archive>,
     last_notice: Mutex<Option<(String, std::time::Instant)>>,
+    /// The words of the newest letters, which never change, so Second look reads each file once and not at every pause.
+    letters: Mutex<std::collections::HashMap<String, String>>,
     models: OnceLock<Arc<crate::models::Models>>,
     quick: Mutex<Option<QuickEntry>>,
     /// The launcher's key that works from anywhere on the computer (Ctrl+Space unless changed).
@@ -1011,6 +1013,7 @@ impl Bridge {
             engine: std::sync::OnceLock::new(),
             archive: Mutex::new(mobius_store::archive::Archive::open(data_dir.join("archive.json"))),
             last_notice: Mutex::new(None),
+            letters: Mutex::default(),
             models: OnceLock::new(),
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),

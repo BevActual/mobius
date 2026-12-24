@@ -1401,6 +1401,27 @@ impl Notes {
         Ok(Value::Array(out))
     }
 
+    /// The page as a Word file to send, by name: "Build brief.docx". Its comments stay behind: they are not for whoever
+    /// it is sent to.
+    pub fn word_copy(&self, path: &str) -> Res<(String, Vec<u8>)> {
+        let page = self.page(path)?;
+        let content = fs::read_to_string(&page).map_err(|_| "that page is not there".to_owned())?;
+        if is_locked(&content) {
+            return Err("That document is locked.".into());
+        }
+        let title = title_of(&content, page.file_stem().and_then(|f| f.to_str()).unwrap_or("Untitled"));
+        Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, None, &[])?))
+    }
+
+    fn word_bytes(&self, path: &str, content: &str, title: &str, look: Option<&Value>, comments: &[crate::docx::WordComment]) -> Res<Vec<u8>> {
+        // A Word copy holds its pictures inside, read from the page's own files folder.
+        let picture = |link: &str| self.asset_bytes(path, link);
+        let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
+        // A page that came in from Word goes back in that file's own look (its styles, page, headers and footers).
+        let kept = self.files_folder(path).and_then(|f| fs::read(f.join(WORD_LOOK)).ok()).and_then(|b| crate::docx::read_look(&b));
+        crate::docx::markdown_to_docx_keeping(content, title, &look, &picture, comments, kept.as_ref())
+    }
+
     /// Save a copy of a page for someone else, in the workspace's `Exports` folder (never replacing a file there):
     /// `html` is the page as one file with its pictures inside (made by the window), `md` the page's Markdown with its
     /// files folder copied beside it.
@@ -1413,9 +1434,6 @@ impl Notes {
         let folder = self.workspace.join(EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         if kind == "docx" {
-            // A Word copy holds its pictures inside, read from the page's own files folder.
-            let picture = |link: &str| self.asset_bytes(path, link);
-            let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
             // Comments go along, each around the words it is about: replies under the comment they answer, and
             // resolved threads marked as done.
             let all = self.comments(path).ok().and_then(|c| c.as_array().cloned()).unwrap_or_default();
@@ -1424,9 +1442,7 @@ impl Notes {
                 let reply_to = c["replyTo"].as_str().and_then(|root| all.iter().position(|o| o["id"] == root));
                 crate::docx::WordComment { quote: c["quote"].as_str().unwrap_or_default().to_owned(), text: c["text"].as_str().unwrap_or_default().to_owned(), by: if by == "you" { "You".to_owned() } else { by.to_owned() }, when_ms: c["whenMs"].as_u64().unwrap_or(0), reply_to, resolved: c["resolved"] == true }
             }).collect();
-            // A page that came in from Word goes back in that file's own look (its styles, page, headers and footers).
-            let kept = self.files_folder(path).and_then(|f| fs::read(f.join(WORD_LOOK)).ok()).and_then(|b| crate::docx::read_look(&b));
-            let bytes = crate::docx::markdown_to_docx_keeping(&content, &title_of(&content, &stem), &look, &picture, &comments, kept.as_ref())?;
+            let bytes = self.word_bytes(path, &content, &title_of(&content, &stem), look, &comments)?;
             let name = write_fresh(&folder, &title, "docx", &bytes)?;
             return Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }));
         }
@@ -1737,7 +1753,7 @@ pub(crate) fn write_fresh(folder: &Path, stem: &str, ext: &str, bytes: &[u8]) ->
     }
 }
 
-const VERSIONS: &str = ".versions";
+pub(crate) const VERSIONS: &str = ".versions";
 const COMMENTS: &str = ".comments";
 /// Music's saved Workbench devices, beside the songs' folders (docs/reference/workbench-plan.md).
 pub const DEVICES: &str = "Devices";
