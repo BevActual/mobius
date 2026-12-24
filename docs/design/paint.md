@@ -111,9 +111,21 @@ pull request of its own:
 1. **The timeline** (done): drawings held for as many frames as they need, rows of them over still layers, onion skin by
    the number before and after, painting on an empty frame.
 2. **Into Video** (done): an animation as a see-through clip that follows its picture, and as a film.
-3. **Sound** under the drawings, with the beats marked.
+3. **Sound** (done) under the drawings, with the beats marked, in Paint and in the film.
 4. **In-between drawings** made from the strokes of the two either side, to keep or discard.
 5. **Mouths** picked to follow a voice.
+
+How step 3 is built:
+
+- **A sound is kept in the picture**: its file is an entry beside the layers, `data/sound-a1.wav`, and `mobius:sounds` on
+  the image says, as JSON, its name, the frame it starts on (`at`), how many seconds into itself (`from`), and its
+  volume. It is sent to the core once; later saves name it, and the core copies the entry from the file as it was.
+- **Beats** come from the listening Mobius already does for Music (`paint.hear`): on this computer, nothing sent. What it
+  hears as a voice gets no beats and a teal row. `paint-sound.ts` turns seconds into frames, all pure.
+- **Playing** (paint-sound-player.ts) starts the sounds against the audio clock when the animation starts or comes round
+  again; the drawings go by the clock too, so neither waits for the other. Stepping a frame plays that frame's bit.
+- **In Video**, a drawing's sounds are placed in the film as sounds (`soundsUnder`), again on each loop, so the viewer
+  and the export hear them as they hear any other. Sent as a film, each becomes a sound of the cut.
 
 How step 2 is built:
 

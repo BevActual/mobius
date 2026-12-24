@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { VideoDialog } from './VideoDialog';
-import { addOverlay, parseCut, writeCut } from './cut-format';
+import { addOverlay, addSound, cutLength, parseCut, writeCut } from './cut-format';
 import { paintClip } from './paint-link';
 import { Button, Dialog, Segmented } from './ui';
 import { cutWithClip, filmSize, recordDrawn } from './motion-render';
@@ -15,7 +15,7 @@ export interface ToVideo { at: (project: string) => number; sent: (project: stri
  * Send to Video: the animation goes over a project's shots, see-through and still the one in Paint, or is recorded as
  * a film of its own at the end of the cut.
  */
-export function PaintToVideo({ name, fps, seconds, onSave, to, onSay, onClose }: { name: string; fps: number; seconds: number; /** Keeps the picture, so the film has it as it is now. */ onSave: () => Promise<boolean>; to: ToVideo; onSay: (message: string) => void; onClose: () => void }) {
+export function PaintToVideo({ name, fps, seconds, sound, onSave, to, onSay, onClose }: { name: string; fps: number; seconds: number; /** Whether something is heard under it. */ sound: boolean; /** Keeps the picture, so the film has it as it is now. */ onSave: () => Promise<boolean>; to: ToVideo; onSay: (message: string) => void; onClose: () => void }) {
   const [how, setHow] = useState<'over' | 'film'>('over');
   const [done, setDone] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -33,7 +33,7 @@ export function PaintToVideo({ name, fps, seconds, onSave, to, onSay, onClose }:
         if (isNotesFailure(got)) throw new Error(got.message);
         const cut = parseCut(got.text);
         if (!cut.shots.length) throw new Error(`${project} has no shots to go over yet. Send it as a film, or add a shot in Video first.`);
-        const put = addOverlay(cut, paintClip(name), to.at(project), seconds, 'full', { shadow: true });
+        const put = addOverlay(cut, paintClip(name), to.at(project), seconds, 'full', { shadow: true, volume: sound ? 1 : 0 });
         if (!put) throw new Error(`${project} has as many clips over its shots as it can hold.`);
         const saved = await video.saveCut(project, writeCut(put.cut), got.modified);
         if (isNotesFailure(saved)) throw new Error(saved.message);
@@ -55,7 +55,18 @@ export function PaintToVideo({ name, fps, seconds, onSave, to, onSay, onClose }:
       if (isNotesFailure(added)) throw new Error(added.message);
       const cut = await video.readCut(project);
       if (isNotesFailure(cut)) throw new Error(cut.message);
-      const saved = await video.saveCut(project, cutWithClip(cut.text, added.clip, seconds), cut.modified);
+      // Its sounds go in the sounds lane under it, where they can still be moved and made softer.
+      let next = parseCut(cutWithClip(cut.text, added.clip, seconds));
+      const start = cutLength(next) - seconds;
+      for (const s of pic.sounds) {
+        const read = await window.mobius.paint?.soundData?.(name, s.id);
+        const long = Math.min(s.seconds - s.from, seconds - s.at);
+        if (!read || isNotesFailure(read) || long <= 0.05) continue;
+        const kept = await video.addClip(project, `${name} ${s.file}`, read.data);
+        const put = isNotesFailure(kept) ? null : addSound(next, kept.clip, start + s.at, long);
+        if (put) next = { ...put.cut, sounds: put.cut.sounds!.map((a) => (a.id === put.id ? { ...a, in: s.from, out: s.from + long, volume: s.volume } : a)) };
+      }
+      const saved = await video.saveCut(project, writeCut(next), cut.modified);
       if (isNotesFailure(saved)) throw new Error(saved.message);
       to.sent(project, false);
       onSay(`Added to the end of ${project}'s cut in Video, as ${added.clip}.`);

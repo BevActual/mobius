@@ -133,6 +133,40 @@ fn size_of(stack: &str) -> Option<(u64, u64)> {
     Some((attr(&image, "w")?.parse().ok()?, attr(&image, "h")?.parse().ok()?))
 }
 
+/// The most sounds an animation has, and how large each may be.
+const MAX_SOUNDS: usize = 8;
+const MAX_SOUND: u64 = 50 * 1024 * 1024;
+
+/// An animation's sounds as `mobius:sounds` keeps them on the image (JSON: `{ id, name, file, at, from, volume, muted }`,
+/// `at` a frame, `from` seconds into the sound), each checked. The sound itself is `data/sound-<id>.<ending>` in the
+/// picture; `file` is the name it came with, whose ending says what it is.
+fn sounds_of(list: &Value) -> Vec<Value> {
+    let mut ids = std::collections::HashSet::new();
+    list.as_array().into_iter().flatten().filter_map(|s| {
+        let id = s["id"].as_str().filter(|id| (1..=16).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric()))?;
+        let file: String = s["file"].as_str()?.chars().take(120).collect();
+        ending_of(&file)?;
+        ids.insert(id.to_owned()).then(|| json!({
+            "id": id,
+            "name": s["name"].as_str().unwrap_or("Sound").chars().take(80).collect::<String>(),
+            "file": file,
+            "at": s["at"].as_u64().unwrap_or(1).clamp(1, MAX_FRAMES),
+            "from": s["from"].as_f64().filter(|f| f.is_finite()).unwrap_or(0.0).clamp(0.0, 36_000.0),
+            "volume": s["volume"].as_f64().filter(|f| f.is_finite()).unwrap_or(1.0).clamp(0.0, 1.0),
+            "muted": s["muted"].as_bool() == Some(true),
+            "beats": s["beats"].as_bool() != Some(false),
+        }))
+    }).take(MAX_SOUNDS).collect()
+}
+/// A sound file's ending, lower case, when it is a plain one.
+fn ending_of(file: &str) -> Option<String> {
+    let ending = file.rsplit_once('.')?.1.to_ascii_lowercase();
+    ((1..=5).contains(&ending.len()) && ending.chars().all(|c| c.is_ascii_alphanumeric())).then_some(ending)
+}
+fn sound_entry(sound: &Value) -> Option<String> {
+    Some(format!("data/sound-{}.{}", sound["id"].as_str()?, ending_of(sound["file"].as_str()?)?))
+}
+
 /// How long a stack.xml's animation plays, in seconds; none for a still picture. It is as long as it was set to be, or
 /// as its drawings need; a flipbook from before the timeline has a frame for each layer but its background.
 fn seconds_of(stack: &str) -> Option<f64> {
@@ -237,6 +271,9 @@ impl Paint {
                 let mut info = json!({ "name": name, "modified": modified, "width": size.map(|s| s.0), "height": size.map(|s| s.1) });
                 if let Some(seconds) = seconds_of(&stack) {
                     info["animation"] = json!(seconds);
+                    if tags(&stack, "image").first().is_some_and(|i| attr(i, "mobius:sounds").is_some()) {
+                        info["sound"] = json!(true);
+                    }
                 }
                 Some((modified, info))
             })
@@ -345,6 +382,15 @@ impl Paint {
             if let Some(anim) = attr(&image, "mobius:animation").filter(|t| t.len() <= 256) {
                 doc["animation"] = json!(anim);
             }
+            let mut sounds = attr(&image, "mobius:sounds").and_then(|s| serde_json::from_str(s).ok()).map(|s| sounds_of(&s)).unwrap_or_default();
+            // How large each is, so one read before is known to be the same.
+            for s in &mut sounds {
+                let bytes = sound_entry(s).and_then(|e| zip.by_name(&e).ok().map(|f| f.size()));
+                s["bytes"] = json!(bytes);
+            }
+            if !sounds.is_empty() {
+                doc["sounds"] = json!(sounds);
+            }
         }
         Ok(doc)
     }
@@ -393,6 +439,16 @@ impl Paint {
         fs::rename(&part, &path).map_err(|e| e.to_string())
     }
 
+    /// The bytes of sound `id` in the picture's animation, and the name it came with.
+    pub fn sound(&self, name: &str, id: &str) -> Res<(Vec<u8>, String)> {
+        let (_, mut zip) = self.open(name)?;
+        let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
+        let kept = tags(&stack, "image").first().and_then(|i| attr(i, "mobius:sounds").and_then(|s| serde_json::from_str(s).ok())).map(|s| sounds_of(&s)).unwrap_or_default();
+        let sound = kept.iter().find(|s| s["id"] == id).ok_or("that sound is not in the picture")?;
+        let bytes = read_entry(&mut zip, &sound_entry(sound).ok_or("that sound is not in the picture")?, MAX_SOUND)?;
+        Ok((bytes, sound["file"].as_str().unwrap_or("sound").to_owned()))
+    }
+
     /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
     pub fn thumbnail(&self, name: &str) -> Res<Value> {
         let (_, mut zip) = self.open(name)?;
@@ -421,6 +477,19 @@ impl Paint {
         if layers.is_empty() || layers.len() > MAX_LAYERS {
             return Err("a picture has 1 to 100 layers".into());
         }
+        // Its sounds: new ones come with their bytes (`data`); the others are taken over from the file as it is.
+        let sounds = sounds_of(&doc["sounds"]);
+        let sent = |id: &Value| doc["sounds"].as_array().and_then(|a| a.iter().find(|s| s["id"] == *id)).and_then(|s| s["data"].as_str());
+        let mut had = if sounds.iter().any(|s| sent(&s["id"]).is_none()) { self.open(name).ok().map(|(_, zip)| zip) } else { None };
+        for s in &sounds {
+            let there = match sent(&s["id"]) {
+                Some(data) => data.len() as u64 / 4 * 3 <= MAX_SOUND + 3,
+                None => sound_entry(s).is_some_and(|e| had.as_mut().is_some_and(|zip| zip.by_name(&e).is_ok())),
+            };
+            if !there {
+                return Err(if sent(&s["id"]).is_some() { "a sound can be up to 50 MB" } else { "a sound is not in the file yet" }.into());
+            }
+        }
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let part = path.with_extension("ora.part");
         let written = (|| -> Res<()> {
@@ -431,10 +500,21 @@ impl Paint {
             let z = |e: zip::result::ZipError| e.to_string();
             zip.start_file("mimetype", stored).map_err(z)?;
             zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
-            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}{}>\n <stack>\n",
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}{}{}>\n <stack>\n",
                 doc["source"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:source=\"{}\"", escape(t))).unwrap_or_default(),
                 doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default(),
-                doc["animation"].as_str().filter(|t| t.len() <= 256).map(|t| format!(" mobius:animation=\"{}\"", escape(t))).unwrap_or_default());
+                doc["animation"].as_str().filter(|t| t.len() <= 256).map(|t| format!(" mobius:animation=\"{}\"", escape(t))).unwrap_or_default(),
+                if sounds.is_empty() { String::new() } else { format!(" mobius:sounds=\"{}\"", escape(&json!(sounds).to_string())) });
+            for s in &sounds {
+                let entry = sound_entry(s).ok_or("a sound has no name")?;
+                match sent(&s["id"]) {
+                    Some(data) => {
+                        zip.start_file(&entry, stored).map_err(z)?;
+                        zip.write_all(&base64_decode(data)?).map_err(|e| e.to_string())?;
+                    }
+                    None => zip.raw_copy_file(had.as_mut().ok_or("a sound is not in the file yet")?.by_name(&entry).map_err(z)?).map_err(z)?,
+                }
+            }
             // A run of layers with the same group id is written as one nested stack.
             let mut in_group: Option<&str> = None;
             for (i, l) in layers.iter().enumerate() {
@@ -662,6 +742,33 @@ mod tests {
         d["layers"][1]["cel"] = json!({ "at": 25, "hold": 12 });
         paint.save("Leap", &d, None).unwrap();
         assert_eq!(listed("Leap"), json!(1.5));
+    }
+
+    #[test]
+    fn an_animations_sounds_are_kept_in_the_picture_and_sent_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("One", "src-over", true)]);
+        d["animation"] = json!(r#"{"fps":24,"before":2,"after":1,"hold":2,"loop":true}"#);
+        d["sounds"] = json!([{ "id": "a1", "name": "Drums & bass", "file": "Loop.WAV", "at": 5, "from": 0.25, "volume": 0.5, "data": base64_encode(b"RIFFsound") }]);
+        paint.save("Beat", &d, None).unwrap();
+        let kept = json!([{ "id": "a1", "name": "Drums & bass", "file": "Loop.WAV", "at": 5, "from": 0.25, "volume": 0.5, "muted": false, "beats": true, "bytes": 9 }]);
+        assert_eq!(paint.read("Beat").unwrap()["sounds"], kept);
+        assert_eq!(paint.sound("Beat", "a1").unwrap(), (b"RIFFsound".to_vec(), "Loop.WAV".to_owned()));
+        // Saved again without its bytes, moved: they are taken over from the file.
+        d["sounds"][0].as_object_mut().unwrap().remove("data");
+        d["sounds"][0]["at"] = json!(9);
+        paint.save("Beat", &d, None).unwrap();
+        assert_eq!(paint.read("Beat").unwrap()["sounds"][0]["at"], 9);
+        assert_eq!(paint.sound("Beat", "a1").unwrap().0, b"RIFFsound");
+        // A new file has to be sent them, and nothing is written without.
+        assert_eq!(paint.save("Other", &d, None).unwrap_err(), "a sound is not in the file yet");
+        assert!(paint.read("Other").is_err());
+        // Taken away, it is gone from the file; names that are no sound's are never kept.
+        d["sounds"] = json!([{ "id": "../x", "file": "a.wav", "data": "" }, { "id": "b", "file": "noending", "data": "" }]);
+        paint.save("Beat", &d, None).unwrap();
+        assert!(paint.read("Beat").unwrap().get("sounds").is_none());
+        assert!(paint.sound("Beat", "a1").is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { Mp4Recorder, SystemMp4Failed, systemMp4 } from './system-mp4';
 import { dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, backgroundOf, BACKGROUND_CORNER, BACKGROUND_EDGE, roundRect, type BackgroundId, type Cut, type Shot } from './cut-format';
-import { drawPicture, type ClipPicture, type Drawn } from './clip-picture';
+import { drawPicture, soundsUnder, type ClipPicture, type Drawn } from './clip-picture';
 import { paintOf } from './paint-link';
 import { captionAt } from './cut-captions';
 import { barHeight, drawOver } from './video-grade';
@@ -450,13 +450,21 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       players.push(el);
       music = { el, gain };
     }
-    for (const placed of cut.sounds ?? []) {
+    // Drawings from Paint are read as they are now and drawn, see-through and at full quality; they may bring sounds.
+    const drawings = new Map<string, ClipPicture>();
+    for (const v of cut.overlays ?? []) {
+      const name = v.at < total ? paintOf(v.clip) : null;
+      const pic = name && await import('./paint-clip').then((m) => m.paintPicture(name, v.whole)).catch(() => null);
+      if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
+      if (pic) drawings.set(v.id, pic);
+    }
+    for (const placed of [...(cut.sounds ?? []), ...(cut.overlays ?? []).flatMap((v) => { const pic = drawings.get(v.id); return pic ? soundsUnder(v, pic) : []; })]) {
       if (placed.at >= total) continue;
       const el = document.createElement('audio');
       el.crossOrigin = 'anonymous';
       el.preload = 'auto';
       const ready = once(el, 'loadeddata', signal);
-      el.setAttribute('src', await source(placed.clip));
+      el.setAttribute('src', placed.clip.startsWith('blob:') ? placed.clip : await source(placed.clip));
       // A sound that cannot be read is left out; the film is still made.
       try { await ready; } catch (e) { if (signal.aborted) throw e; continue; }
       const gain = audio.createGain();
@@ -467,14 +475,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     }
     for (const placed of cut.overlays ?? []) {
       if (placed.at >= total) continue;
-      // One drawn in Paint is read as it is now and drawn, see-through and at full quality.
-      const drawn = paintOf(placed.clip);
-      if (drawn) {
-        const pic = await import('./paint-clip').then((m) => m.paintPicture(drawn, placed.whole)).catch(() => null);
-        if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
-        if (pic) overlays.push({ pic, overlay: placed });
-        continue;
-      }
+      if (paintOf(placed.clip)) { const pic = drawings.get(placed.id); if (pic) overlays.push({ pic, overlay: placed }); continue; }
       const el = document.createElement('video');
       el.crossOrigin = 'anonymous';
       el.preload = 'auto';

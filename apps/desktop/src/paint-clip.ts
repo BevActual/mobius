@@ -1,5 +1,6 @@
-import { isNotesFailure } from '@mobius/shared';
-import { frameOf, type ClipPicture, type Still } from './clip-picture';
+import { isNotesFailure, type PaintSoundData } from '@mobius/shared';
+import { frameOf, type ClipPicture, type ClipSound, type Still } from './clip-picture';
+import { startOf } from './paint-sound';
 import { layersAt, lengthOf, rowsOf, runsOf, type CelLayer } from './paint-timeline';
 import { blankCanvas, composite, readLayers, type PaintLayer } from './usePaint';
 
@@ -53,6 +54,28 @@ const smaller = (s: Still | null, k: number): Still | null => {
   return { ...s, image: out };
 };
 
+// A sound's address, for as long as the window is open: read again only when the file's own copy is another.
+const addresses = new Map<string, Promise<{ url: string; seconds: number } | null>>();
+function addressOf(name: string, s: PaintSoundData): Promise<{ url: string; seconds: number } | null> {
+  const key = [name, s.id, s.file, s.bytes].join('\n');
+  let got = addresses.get(key);
+  if (!got) {
+    got = (async () => {
+      const read = await window.mobius.paint?.soundData?.(name, s.id);
+      if (!read || isNotesFailure(read)) return null;
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(read.data), (c) => c.charCodeAt(0))], { type: soundType(s.file) }));
+      const el = new Audio();
+      const seconds = await new Promise<number>((done) => { el.onloadedmetadata = () => done(el.duration); el.onerror = () => done(0); el.preload = 'metadata'; el.src = url; });
+      return Number.isFinite(seconds) && seconds > 0 ? { url, seconds } : null;
+    })().catch(() => null);
+    addresses.set(key, got);
+    void got.then((g) => { if (!g) addresses.delete(key); });
+  }
+  return got;
+}
+const TYPES: Record<string, string> = { mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg' };
+const soundType = (file: string) => TYPES[file.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
+
 /** The Paint picture `name`, ready to be drawn at any moment. `whole`: with its still layers too. Throws when it cannot be read. */
 export async function paintPicture(name: string, whole = false): Promise<ClipPicture> {
   const api = window.mobius.paint;
@@ -78,7 +101,13 @@ export async function paintPicture(name: string, whole = false): Promise<ClipPic
     // Putting pictures together is work: the window gets a turn between them.
     await new Promise((next) => window.setTimeout(next));
   }
+  const sounds: ClipSound[] = [];
+  for (const s of animation ? got.sounds ?? [] : []) {
+    const there = s.muted ? null : await addressOf(name, s);
+    if (there) sounds.push({ id: s.id, file: s.file, url: there.url, at: startOf(s, fps), from: s.from, seconds: there.seconds, volume: s.volume });
+  }
   return {
+    sounds,
     width: got.width, height: got.height, seconds: length / fps,
     parts: rowsOf(all).filter((row) => row.visible && all.some((l) => l.cel && (l.group?.id ?? l.id) === row.id)).map((row) => row.name),
     still: moving.length > 0 && all.some((l) => l.visible && !moving.includes(l)),

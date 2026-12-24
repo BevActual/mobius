@@ -11,7 +11,8 @@ import { MAX_HOLD, MAX_ONION, SPEEDS } from './paint-animation';
 import { MAX_LAYERS } from './paint-doc';
 import { alphaBounds } from './paint-select';
 import { useFrame, usePlaying } from './paint-playhead';
-import { animateLayer, covers, drawingAt, drawingsOf, endOf, evenHolds, lengthOf, moveDrawing, roomFor, rowOf, rowsOf, setHold, stillLayer } from './paint-timeline';
+import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, endOf, evenHolds, lengthOf, moveDrawing, roomFor, rowOf, rowsOf, setHold, stillLayer } from './paint-timeline';
+import { MAX_SOUNDS, beatFrames, framesOf, heightsOf, lastOf, moveSound, type Heard, type PaintSound } from './paint-sound';
 import { blankCanvas, type PaintLayer, type PaintState } from './usePaint';
 
 /** A frame's width, in pixels. */
@@ -59,6 +60,7 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
   const shown = Math.max(length, frame) + MORE;
   const layer = paint.layers.find((l) => l.id === paint.current) ?? null;
   const activeRow = layer ? rowOf(layer) : null;
+  const sounds = open.sounds ?? [];
   const full = paint.layers.length >= MAX_LAYERS;
   const change = (label: string, next: PaintLayer[], id: string | null = paint.current) => paint.changeLayers(label, next, id);
   /** Goes to `at`, with the drawing there marked, or the row's nearest one before it when the frame is empty. */
@@ -138,8 +140,22 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
   const gap = !playing && !drag && layer?.cel && !drawingAt(layers, rowOf(layer), frame) ? roomFor(layers, rowOf(layer), frame, Math.max(anim.hold, 4)).cel : null;
   const past = frame > length;
   const every = anim.fps % 12 === 0 ? 6 : 5;
+  const changeSound = (label: string, s: PaintSound, patch: Partial<PaintSound> | null) => paint.changeSounds(label, sounds.flatMap((x) => (x.id !== s.id ? [x] : patch ? [{ ...x, ...patch }] : [])));
+  const soundMenu = (s: PaintSound): ContextMenuItem[] => {
+    const heard = paint.heardSounds.get(s.id)?.heard;
+    return [
+      { label: 'Start on this frame', disabled: s.at === frame && s.from === 0, run: () => changeSound('Move sound', s, { at: frame, from: 0 }) },
+      { label: 'End the animation with it', disabled: !heard, run: () => paint.setAnimation({ length: Math.min(MAX_FRAMES, lastOf(s, heard!.seconds, anim.fps)) }) },
+      ...(heard?.beats.length ? [{ label: s.beats === false ? 'Show its beats' : 'Hide its beats', run: () => changeSound('Show beats', s, { beats: s.beats === false }) }] : []),
+      ...[1, 0.75, 0.5, 0.25].map((v, i): ContextMenuItem => ({ label: `${s.volume === v ? 'Volume is' : 'Volume to'} ${v * 100}%`, separated: i === 0, disabled: s.volume === v, run: () => changeSound('Sound volume', s, { volume: v }) })),
+      { action: 'delete', label: 'Remove sound', danger: true, separated: true, run: () => changeSound('Remove sound', s, null) },
+    ];
+  };
+  const beats = sounds.flatMap((s) => { const k = paint.heardSounds.get(s.id); return k && s.beats !== false ? beatFrames(s, k.heard, anim.fps, shown) : []; });
   return (
-    <div className="paint-timeline" role="group" aria-label="Timeline" data-playing={playing || undefined}>
+    <div className="paint-timeline" role="group" aria-label="Timeline" data-playing={playing || undefined}
+      onDragOver={(e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith('audio/'))) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; } }}
+      onDrop={(e) => { const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('audio/')); if (f) { e.preventDefault(); e.stopPropagation(); void paint.addSound(f); } }}>
       <div className="paint-tl-head" role="toolbar" aria-label="Playing">
         <button type="button" className="paint-tl-play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Enter)' : 'Play (Enter)'} onClick={() => paint.play(!playing)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={playing ? 'M6 5h3v10H6zM11 5h3v10h-3z' : 'M7 4.8v10.4l8.2-5.2z'} /></svg>
@@ -215,12 +231,67 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
               </div>
             );
           })}
-          <button type="button" className="paint-tl-add" title="A new row, with a drawing on this frame" disabled={full} onClick={() => paint.addDrawing(true)}><Icon d="M10 5v10M5 10h10" />New row</button>
+          {sounds.map((s) => <SoundRow key={s.id} sound={s} heard={paint.heardSounds.get(s.id)?.heard} fps={anim.fps} shown={shown}
+            onChange={(label, patch) => changeSound(label, s, patch)} onGo={(at) => { paint.play(false); paint.goTo(at); }} onPlay={() => paint.play(!playing)}
+            onMenu={(x, y) => setMenu({ x, y, label: s.name, items: soundMenu(s) })} frameUnder={frameUnder} />)}
+          {beats.map((b, i) => <span key={i} className="paint-tl-beat" data-strong={b.strong || undefined} aria-hidden="true" style={{ left: NAMES + (b.frame - 1) * FRAME }} />)}
+          <span className="paint-tl-adds"><button type="button" className="paint-tl-add" title="A new row, with a drawing on this frame" disabled={full} onClick={() => paint.addDrawing(true)}><Icon d="M10 5v10M5 10h10" />New row</button>
+            <button type="button" className="paint-tl-add" title={sounds.length >= MAX_SOUNDS ? `An animation has at most ${MAX_SOUNDS} sounds` : 'Music or a voice to draw to: pick a file, or drop one here'} disabled={sounds.length >= MAX_SOUNDS || paint.hearing} onClick={paint.pickSound}><Icon d="M10 5v10M5 10h10" />{paint.hearing ? 'Listening…' : 'Sound'}</button></span>
           <span className="paint-tl-after" aria-hidden="true" style={{ left: NAMES + length * FRAME }} />
           <span className="paint-tl-line" aria-hidden="true" style={{ transform: `translateX(${NAMES + (frame - 0.5) * FRAME}px)` }} />
         </div>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}
+    </div>
+  );
+}
+
+const LOUD = 'M4 8v4h2.5L10 15V5L6.500 8zM12.500 7.500a3.500 3.500 0 0 1 0 5M14.500 5.500a6.300 6.300 0 0 1 0 9';
+const MUTE = 'M4 8v4h2.5L10 15V5L6.500 8zM13 8l4 4M17 8l-4 4';
+/** How many bars a frame of a sound is drawn with. */
+const BARS = 5;
+
+/** A sound under the drawings: its shape, from the frame it starts on. Drag it to put it elsewhere. */
+function SoundRow({ sound: s, heard, fps, shown, onChange, onGo, onPlay, onMenu, frameUnder }: {
+  sound: PaintSound; heard: Heard | undefined; fps: number; shown: number; onChange: (label: string, patch: Partial<PaintSound> | null) => void;
+  onGo: (frame: number) => void; onPlay: () => void; onMenu: (x: number, y: number) => void; frameUnder: (e: { clientX: number }) => number;
+}) {
+  const [moved, setMoved] = useState<PaintSound | null>(null);
+  const drag = useRef<{ x: number; now: PaintSound | null } | null>(null);
+  const at = moved ?? s;
+  const wide = heard ? Math.min(framesOf(at, heard.seconds, fps), shown - at.at + 1) : 0;
+  const path = useMemo(() => (heard ? heightsOf(at, heard, fps, Math.max(0, wide * BARS), BARS).map((h, i) => { const half = Math.max(0.6, h * 0.46); return `M${i + 0.5} ${50 - half}V${50 + half}`; }).join('') : ''), [heard, at, fps, wide]);
+  const by = (n: number) => { if (heard) { const { at: a, from } = moveSound(s, n, heard.seconds, fps); onChange('Move sound', { at: a, from }); } };
+  return (
+    <div className="paint-tl-row" data-kind="sound" data-voice={heard?.voice || undefined} data-hidden={s.muted || undefined}>
+      <div className="paint-tl-name">
+        <button type="button" className="paint-eye" aria-label={s.muted ? `Hear ${s.name}` : `Mute ${s.name}`} aria-pressed={!!s.muted} title={s.muted ? 'Hear it' : 'Mute it'} onClick={() => onChange(s.muted ? 'Hear sound' : 'Mute sound', { muted: !s.muted })}><Icon d={s.muted ? MUTE : LOUD} /></button>
+        <span title={s.file}>{s.name}</span>
+      </div>
+      <div className="paint-tl-track" onPointerDown={(e) => { if (e.target === e.currentTarget && e.button === 0) onGo(frameUnder(e)); }}>
+        {heard && wide > 0 && (
+          <button type="button" className="paint-tl-sound" aria-label={`${s.name}, from frame ${at.at}${at.from ? `, ${at.from.toFixed(1)} seconds in` : ''}`} title={`${s.name}. Drag it to start elsewhere.`}
+            style={{ left: (at.at - 1) * FRAME, width: wide * FRAME - 2 }}
+            onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, now: null }; }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              if (!d || (!d.now && Math.abs(e.clientX - d.x) < SLOP)) return;
+              d.now = moveSound(s, Math.round((e.clientX - d.x) / FRAME), heard.seconds, fps);
+              setMoved(d.now);
+            }}
+            onPointerUp={(e) => { const d = drag.current; drag.current = null; setMoved(null); if (!d) return; if (!d.now) onGo(frameUnder(e)); else if (d.now.at !== s.at || d.now.from !== s.from) onChange('Move sound', { at: d.now.at, from: d.now.from }); }}
+            onPointerCancel={() => { drag.current = null; setMoved(null); }}
+            onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') by(1); else if (e.key === 'ArrowLeft') by(-1);
+              else if (e.key === 'Delete' || e.key === 'Backspace') onChange('Remove sound', null);
+              else if (e.key === 'Enter') onPlay(); else return;
+              e.preventDefault(); e.stopPropagation();
+            }}>
+            <svg viewBox={`0 0 ${wide * BARS} 100`} preserveAspectRatio="none" aria-hidden="true"><path d={path} /></svg>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -141,6 +141,8 @@ export function useVideo(active = true) {
       }
     })().catch(() => undefined);
   }), [api, change]);
+  /** How a clip goes over the shots: a drawing falls on them with a shadow, and is heard when it has a sound. */
+  const drawnAs = useCallback((clip: string) => (paintOf(clip) ? { shadow: true, volume: animations.find((a) => paintClip(a.name) === clip)?.sound ? 1 : 0 } : {}), [animations]);
   /** Puts a clip over the shots at the playhead; there while the film is on screen. */
   const place = useRef<((clip: string) => void) | null>(null);
   /** Where the open film is, in seconds. */
@@ -172,6 +174,6 @@ export function useVideo(active = true) {
   }, [api, refresh]);
 
   const lengthOf = useCallback((clip: string) => (paintOf(clip) ? animations.find((a) => paintClip(a.name) === clip)?.animation : project ? lengths[`${project}/${clip}`] : undefined), [project, lengths, animations]);
-  return { animations, place, playhead, available: api !== undefined, projects, project, clips, cut, base, change, saved, message, setMessage, open, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
+  return { drawnAs, animations, place, playhead, available: api !== undefined, projects, project, clips, cut, base, change, saved, message, setMessage, open, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
 }
 export type VideoState = ReturnType<typeof useVideo>;

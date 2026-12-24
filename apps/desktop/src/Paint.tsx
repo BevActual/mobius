@@ -34,6 +34,7 @@ import { useFrame, usePlaying } from './paint-playhead';
 import { PaintTimeline } from './PaintTimeline';
 import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
+import { MAX_SOUNDS } from './paint-sound';
 import { PaintToVideo, type ToVideo } from './PaintToVideo';
 import { blankCanvas, composite, masked, textCanvas, type PaintExportFormat, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
@@ -1655,7 +1656,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       {one ? <>
         <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
           tool={(id) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.name, title: `${t.name} (${t.key})`, icon: <Icon d={t.icon} />, pressed: tool === id, run: () => hold(t.id) }; }}
-          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: paint.layers.length >= MAX_LAYERS, run: () => { paint.addDrawing(); } }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
+          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: paint.layers.length >= MAX_LAYERS, run: () => { paint.addDrawing(); } }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
             ...(anim ? [{ label: 'Export animation to Photo', separated: true, run: () => void paint.exportAnimation() }, ...videoRow] : [])]}
@@ -1839,7 +1840,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
         )}
       </div>
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
-      {sending && anim && <PaintToVideo name={open.name} fps={anim.fps} seconds={lengthOf(paint.layers, anim.length) / anim.fps} onSave={paint.save} to={toVideo!} onSay={paint.setMessage} onClose={() => setSending(false)} />}
+      {sending && anim && <PaintToVideo name={open.name} sound={(open.sounds ?? []).some((s) => !s.muted)} fps={anim.fps} seconds={lengthOf(paint.layers, anim.length) / anim.fps} onSave={paint.save} to={toVideo!} onSay={paint.setMessage} onClose={() => setSending(false)} />}
       {exporting && <ExportDialog paint={paint} onClose={() => setExporting(false)} />}
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>

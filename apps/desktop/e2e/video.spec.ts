@@ -513,7 +513,7 @@ test('a clip goes over the shots in a lane above them: a cutaway or a corner pic
 });
 
 /** A see-through picture 320 × 180 with a red square at its left, then a blue one at its right, over green paper. */
-const drawLeap = () => shell().evaluate(async () => {
+const drawLeap = (sound?: string) => shell().evaluate(async (data) => {
   const at = (color: string, x: number, y: number, w: number, h: number) => {
     const c = document.createElement('canvas');
     c.width = 320; c.height = 180;
@@ -523,14 +523,14 @@ const drawLeap = () => shell().evaluate(async () => {
   };
   const base = { x: 0, y: 0, opacity: 1, visible: true, blend: 'src-over' }, group = { id: 'g1', name: 'Fox', visible: true, opacity: 1 };
   await (window as unknown as { mobius: { paint: { save: (...a: unknown[]) => Promise<unknown> } } }).mobius.paint.save('The leap', {
-    width: 320, height: 180, animation: JSON.stringify({ fps: 12, before: 0, after: 0, hold: 2, loop: true, length: 12 }),
+    width: 320, height: 180, ...(data ? { sounds: [{ id: 'a1', name: 'Loop', file: 'loop.wav', at: 1, from: 0, volume: 1, data }] } : {}), animation: JSON.stringify({ fps: 12, before: 0, after: 0, hold: 2, loop: true, length: 12 }),
     layers: [{ ...base, name: 'Drawing 2', data: at('#0000ff', 240, 60, 60, 60), group, cel: { at: 7, hold: 6 } }, { ...base, name: 'Drawing 1', data: at('#ff0000', 20, 60, 60, 60), group, cel: { at: 1, hold: 6 } }, { ...base, name: 'Paper', data: at('#00ff00', 0, 0, 320, 180) }],
   }, null);
-});
+}, sound);
 
 test('an animation from Paint goes over the shots, see-through and still the one in Paint, in the viewer and in the film', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'terrace.webm', in: 0, out: 2, title: '' }] }));
-  await start([], {}, { 'terrace.webm': BARS, 'sunset.webm': BARS }, drawLeap);
+  await start([], {}, { 'terrace.webm': BARS, 'sunset.webm': BARS }, () => drawLeap());
   const list = shell().getByRole('region', { name: 'Drawn in Paint' });
   await expect(list.getByRole('listitem')).toContainText('0:01.0');
   await list.getByRole('button', { name: 'Put The leap over the shots' }).click();
@@ -620,7 +620,7 @@ test('an animation from Paint goes over the shots, see-through and still the one
 test('Paint sends an animation to Video, over the shots or as a film, and a picture given a new name stays in the film', async () => {
   test.setTimeout(120_000);
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [] }));
-  await start([], {}, undefined, drawLeap);
+  await start([], {}, undefined, () => drawLeap());
   await shell().evaluate(() => {
     const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
     MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
@@ -657,6 +657,43 @@ test('Paint sends an animation to Video, over the shots or as a film, and a pict
   await shell().getByRole('textbox', { name: 'Picture name' }).fill('Night fox');
   await shell().keyboard.press('Enter');
   await expect.poll(over).toEqual(['@paint/Night fox']);
+});
+
+test('an animation with a sound is heard in the film over the shots, and sent as a film brings its sound along', async () => {
+  test.setTimeout(120_000);
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 2, title: '' }] }));
+  await start([], {}, undefined, () => drawLeap(wav(1).toString('base64')));
+  await shell().evaluate(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
+  });
+  await shell().getByRole('button', { name: 'Put The leap over the shots' }).click();
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  // It has a sound, so it is heard, and can be made softer.
+  await expect(panel.getByRole('slider', { name: 'Overlay volume' })).toHaveValue('100');
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.' })).toBeVisible({ timeout: 60_000 });
+  const film = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.webm')).toString('base64');
+  const loud = await shell().evaluate(async (data) => {
+    const b = await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer), x = b.getChannelData(0);
+    const most = (from: number, to: number) => { let m = 0; for (let i = Math.floor(from * b.sampleRate); i < Math.min(x.length, to * b.sampleRate); i++) m = Math.max(m, Math.abs(x[i]!)); return m; };
+    return [most(0.55, 0.95), most(1.3, 1.9)];
+  }, film);
+  // Loud in the second half of its one second, silent after the drawing has ended.
+  expect(loud[0], JSON.stringify(loud)).toBeGreaterThan(0.2);
+  expect(loud[1], JSON.stringify(loud)).toBeLessThan(0.02);
+
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Paint');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('img', { name: /, 320 × 180$/ })).toBeVisible();
+  await runTool(shell(), 'Send to Video…');
+  const dialog = shell().getByRole('dialog', { name: 'Send to Video' });
+  await dialog.getByRole('radio', { name: 'As a film' }).click();
+  await dialog.getByRole('button', { name: 'Record and add' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: "Added to the end of Offsite recap's cut" })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => (saved() as unknown as { sounds?: object[] }).sounds).toEqual([{ id: 'a1', clip: 'The leap loop.wav', at: 2, in: 0, out: 1, volume: 1 }]);
 });
 
 /** A mono 16-bit WAV of `seconds`, quiet in its first half and loud in its second. */

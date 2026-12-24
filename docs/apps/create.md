@@ -449,13 +449,18 @@ library and for adjusting photos.
   - **Enter** plays and pauses, at 6 to 60 frames a second, over and over unless **Loop** is off. **,** and **.** step
     a frame, and with Shift a drawing. The animation ends with its last drawing; click **Frame 1 of 48** to end it on
     another frame.
+  - **Sound**, at the foot of the timeline (or **Add › Sound…**, or drop a file there), puts music or a voice under the
+    drawings, to draw to. Mobius listens to it on this computer and marks its beats down the frames, the first of each
+    bar more strongly. Drag it to start elsewhere, and past the first frame to start further into it. Its speaker mutes
+    it; right-click it to start it on this frame, end the animation with it, set its volume or hide its beats. It is
+    kept in the picture's file: up to 8 sounds, 50 MB each. An animated PNG has no sound.
   - Right-click a drawing to duplicate it, hold every drawing in its row alike, or show it on every frame.
     Right-click a still layer's name to make it a drawing.
   - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
     The other exports, and **Save back to Photo**, take the frame you are on.
   - **Send to Video…**, under the picture's name, puts the drawings over a project's shots, see-through where nothing
     is painted, or records the whole picture as a film at the end of its cut. Over the shots they stay the ones in Paint:
-    change a drawing, or the picture's name, and the film has it.
+    change a drawing, or the picture's name, and the film has it. Its sounds go along either way.
   - Each drawing is a layer, so a picture holds up to 100 of them. Pictures animated before the timeline, with a layer
     for each frame, open as a row of drawings.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
@@ -713,7 +718,7 @@ Cut footage into a short film.
 - **Drawn in Paint**: an [animated picture](#paint) is listed under the footage. Put it over the shots at the playhead
   with its **+**, or drag it to the timeline. In the viewer, drag it to place it (the arrows nudge it), or a corner to
   size it. The panel has it play once or **loop**, with or without a shadow, and **Everything** brings its painted
-  background too. **Open in Paint** changes the drawings, here as well. The export draws them at full quality.
+  background too. With a sound under it in Paint, it is heard, by the volume in the panel. **Open in Paint** changes the drawings, here as well. The export draws them at full quality.
 - **Captions**, in **Titles**. **Write captions** listens to the shots and sounds and puts what is
   said at the moment it is said; one Undo takes them all back. The listener chosen in Settings, Voice does it: on this
   computer (free, and nothing is sent), or a service, which the panel names first as it gets the film's sound and may

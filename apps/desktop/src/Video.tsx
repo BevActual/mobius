@@ -19,7 +19,7 @@ import { useCaptionWriter } from './useCaptionWriter';
 import { VideoBar, type VideoPart } from './VideoBar';
 import { Painted, VideoColour } from './VideoColour';
 import { DrawnBox, DrawnDetails, useDrawn, usePaintThumb } from './VideoDrawn';
-import { drawPicture, drawSmall } from './clip-picture';
+import { drawPicture, drawSmall, soundsUnder } from './clip-picture';
 import { clipLabel, paintClip, paintOf } from './paint-link';
 import { VideoRange } from './VideoRange';
 import { drawOver } from './video-grade';
@@ -198,7 +198,7 @@ export function VideoSidebar({ video, pin, changed, animations, onVideo }: { vid
   const q = query.trim().toLowerCase();
   const shownProjects = q ? video.projects.filter((p) => p.name.toLowerCase().includes(q)) : video.projects;
   const shownDrawn = q ? video.animations.filter((a) => a.name.toLowerCase().includes(q)) : video.animations;
-  const putOver = (clip: string) => { onVideo?.(); if (video.place.current) video.place.current(clip); else { const got = addOverlay(video.cut, clip, 0, video.lengthOf(clip), 'full', { shadow: true }); if (got) video.change(got.cut); } };
+  const putOver = (clip: string) => { onVideo?.(); if (video.place.current) video.place.current(clip); else { const got = addOverlay(video.cut, clip, 0, video.lengthOf(clip), 'full', video.drawnAs(clip)); if (got) video.change(got.cut); } };
   const shownClips = q ? video.clips.filter((c) => c.name.toLowerCase().includes(q)) : video.clips;
   return (
     <AppSidebar label="Videos" className="video-side">
@@ -489,6 +489,9 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   // Sounds placed in the film: each its own player, kept in step with the film's time while it plays.
   const soundPlayers = useRef(new Map<string, HTMLAudioElement>());
   const [soundSrc, setSoundSrc] = useState<Record<string, string>>({});
+  const drawnOf = useDrawn(cut.overlays);
+  /** Every sound of the film: those in the lane, and the ones under drawings from Paint. */
+  const heard = [...(cut.sounds ?? []), ...(cut.overlays ?? []).flatMap((v) => { const pic = drawnOf(v); return pic ? soundsUnder(v, pic).filter((a) => a.at < t + 2 && a.at + soundLength(a) > t - 1) : []; })];
   const soundClips = [...new Set((cut.sounds ?? []).map((a) => a.clip))].join('\n');
   useEffect(() => {
     let live = true;
@@ -498,7 +501,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   // Each sound's shape, drawn in its block in the lane, as every editor shows audio.
   const waves = useWaves(video.project, [...new Set([...cut.shots.filter((s) => !isCard(s)).map((s) => s.clip), ...soundClips.split('\n').filter(Boolean)])]);
   useEffect(() => {
-    for (const a of cut.sounds ?? []) {
+    for (const a of heard) {
       const el = soundPlayers.current.get(a.id);
       if (!el) continue;
       const want = playing ? soundTimeAt(a, t) : null;
@@ -507,13 +510,12 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       el.volume = a.volume;
       if (el.paused) void el.play().catch(() => undefined);
     }
-  }, [playing, t, cut.sounds]);
+  }, [playing, t, cut.sounds, cut.overlays]); // eslint-disable-line react-hooks/exhaustive-deps
   // The second picture track: each overlay its own (muted unless given a volume) player over the picture, kept to the
   // film's time; while stopped it shows the frame under the playhead, so scrubbing shows it too.
   const overlayPlayers = useRef(new Map<string, HTMLVideoElement>());
   const [overlaySrc, setOverlaySrc] = useState<Record<string, string>>({});
   const overlayClips = [...new Set((cut.overlays ?? []).map((v) => v.clip).filter((c) => !paintOf(c)))].join('\n');
-  const drawnOf = useDrawn(cut.overlays);
   useEffect(() => {
     let live = true;
     void Promise.all(overlayClips.split('\n').filter(Boolean).map(async (c) => [c, await video.playable(c)] as const)).then((got) => { if (live) setOverlaySrc(Object.fromEntries(got)); });
@@ -763,7 +765,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   const overlayUp = () => { overlayDrag.current = null; };
 
   /** A clip put over the shots at `at`, chosen: a drawing falls on them with a shadow. */
-  const putOverlay = (clip: string, at = t) => { const got = addOverlay(cut, clip, at, video.lengthOf(clip), 'full', paintOf(clip) ? { shadow: true } : {}); if (got) { edit(got.cut); setSelected(null); setSoundSel(null); setOverlaySel(got.id); setPart('cut'); } };
+  const putOverlay = (clip: string, at = t) => { const got = addOverlay(cut, clip, at, video.lengthOf(clip), 'full', video.drawnAs(clip)); if (got) { edit(got.cut); setSelected(null); setSoundSel(null); setOverlaySel(got.id); setPart('cut'); } };
   useEffect(() => { video.playhead.current = t; video.place.current = putOverlay; return () => { video.place.current = null; }; });
 
   // Dragging: shots to rearrange, clips from Footage to add, files from outside to bring in.
@@ -854,7 +856,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
         </div>
         <p className="video-note">{selOverlay.place === 'full' ? 'A cutaway: it covers the shot while it shows, and the shot goes on underneath.' : 'Picture in picture: small in its corner, over the shot.'}</p>
       </section>
-      <section className="video-group" aria-label="Its sound">
+</>}
+      {(!drawnSel || !!drawnOf(selOverlay)?.sounds.length) && <>      <section className="video-group" aria-label="Its sound">
         <h3>Its sound</h3>
         <label className="video-field video-slider"><span>Volume</span>
           <VideoRange aria-label="Overlay volume" min={0} max={100} step={5} value={Math.round(selOverlay.volume * 100)} onChange={(e) => edit(changeOverlay(cut, selOverlay.id, { volume: Number(e.target.value) / 100 }), 'overlay-volume')} />
@@ -1409,7 +1412,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
             {captionNow && <div className="video-caption" aria-live="off" data-caption={captionNow.id}>{captionNow.text.split('\n').map((l, i) => <span key={i}>{l}</span>)}</div>}
           </div>
           <audio ref={musicPlayer} src={musicSrc || undefined} loop preload="auto" aria-hidden="true" />
-          {(cut.sounds ?? []).map((a) => <audio key={a.id} ref={(el) => { if (el) soundPlayers.current.set(a.id, el); else soundPlayers.current.delete(a.id); }} src={soundSrc[a.clip] || undefined} preload="auto" aria-hidden="true" data-sound={a.id} />)}
+          {heard.map((a) => <audio key={a.id} ref={(el) => { if (el) soundPlayers.current.set(a.id, el); else soundPlayers.current.delete(a.id); }} src={(a.clip.startsWith('blob:') ? a.clip : soundSrc[a.clip]) || undefined} preload="auto" aria-hidden="true" data-sound={a.id} />)}
           {cut.shots.length === 0 && <p className="video-empty">No shots yet. Drag a clip from Footage into the timeline.</p>}
           {shot && !isCard(shot) && (unplayable || !windowPlays(shot.clip)) && (
             <div className="video-empty video-elsewhere" role="status">

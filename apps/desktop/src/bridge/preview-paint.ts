@@ -1,5 +1,5 @@
 /** The preview's Paint app: one picture of two layers drawn when first asked for, and pictures kept in memory while it is open. */
-import type { PaintDoc, PaintLayerData } from '@mobius/shared';
+import type { PaintDoc, PaintHeard, PaintLayerData } from '@mobius/shared';
 import { readAnimation } from '../paint-animation';
 
 const PICTURES = new Map<string, { doc: PaintDoc; modified: number }>();
@@ -33,18 +33,28 @@ function sample(): void {
 }
 const fresh = (name: string) => { let chosen = name.trim() || 'Untitled picture'; for (let n = 2; PICTURES.has(chosen); n++) chosen = `${name.trim()} ${n}`; return chosen; };
 
+/** A 16-bit one-channel WAV as the app hears it, near enough for the preview: its shape, with a beat every half second. */
+function heardHere(data: string): PaintHeard {
+  const b = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), v = new DataView(b.buffer), rate = v.getUint32(24, true), n = (b.length - 44) / 2, per = Math.floor(rate / 60);
+  const heights = Array.from({ length: Math.floor(n / per) }, (_, i) => { let most = 0; for (let j = i * per; j < (i + 1) * per; j++) most = Math.max(most, Math.abs(v.getInt16(44 + j * 2, true))); return Math.round((most / 32768) * 100); });
+  const beats = Array.from({ length: Math.ceil((n / rate) * 2) }, (_, i) => i / 2);
+  return { seconds: n / rate, rate: 60, heights, beats, bars: beats.filter((_, i) => i % 4 === 0), voice: false };
+}
 /** How long an animation is, as the app's own list says it. */
-function secondsOf(doc: PaintDoc): { animation?: number } {
+function secondsOf(doc: PaintDoc): { animation?: number; sound?: boolean } {
   const how = readAnimation(doc.animation);
-  return how ? { animation: Math.max(1, how.settings.length ?? 0, ...doc.layers.map((l) => (l.cel ? l.cel.at + l.cel.hold - 1 : 0))) / how.settings.fps } : {};
+  return how ? { animation: Math.max(1, how.settings.length ?? 0, ...doc.layers.map((l) => (l.cel ? l.cel.at + l.cel.hold - 1 : 0))) / how.settings.fps, ...(doc.sounds?.length ? { sound: true } : {}) } : {};
 }
 
 export const PREVIEW_PAINT: Record<string, (...args: never[]) => unknown> = {
   'paint.list': () => { sample(); return [...PICTURES].sort((a, b) => b[1].modified - a[1].modified).map(([name, p]) => ({ name, modified: p.modified, width: p.doc.width, height: p.doc.height, ...secondsOf(p.doc) })); },
   'paint.freshName': ((name: string) => ({ name: fresh(name) })) as never,
-  'paint.read': ((name: string) => { sample(); const p = PICTURES.get(name); return p ? { name, width: p.doc.width, height: p.doc.height, modified: p.modified, layers: p.doc.layers, ...(p.doc.source ? { source: p.doc.source } : {}), ...(p.doc.savedTo ? { savedTo: p.doc.savedTo } : {}), ...(p.doc.animation ? { animation: p.doc.animation } : {}) } : { ok: false, message: 'that picture is not there' }; }) as never,
+  'paint.read': ((name: string) => { sample(); const p = PICTURES.get(name); return p ? { name, width: p.doc.width, height: p.doc.height, modified: p.modified, layers: p.doc.layers, ...(p.doc.source ? { source: p.doc.source } : {}), ...(p.doc.savedTo ? { savedTo: p.doc.savedTo } : {}), ...(p.doc.sounds ? { sounds: p.doc.sounds.map(({ data, ...x }) => ({ ...x, bytes: data?.length ?? 0 })) } : {}), ...(p.doc.animation ? { animation: p.doc.animation } : {}) } : { ok: false, message: 'that picture is not there' }; }) as never,
+  'paint.hear': ((_file: string, data: string) => { const h = heardHere(data); return h; }) as never,
+  'paint.sound': ((name: string, id: string) => { const d = PICTURES.get(name)?.doc.sounds?.find((x) => x.id === id)?.data; return d ? { ...heardHere(d), data: d } : { ok: false, message: 'that sound is not there' }; }) as never,
+  'paint.soundData': ((name: string, id: string) => { const d = PICTURES.get(name)?.doc.sounds?.find((x) => x.id === id)?.data; return d ? { data: d } : { ok: false, message: 'that sound is not there' }; }) as never,
   'paint.thumbnail': ((name: string) => { const p = PICTURES.get(name); return p ? { data: p.doc.thumbnail ?? p.doc.merged ?? p.doc.layers[p.doc.layers.length - 1]!.data } : { ok: false, message: 'that picture is not there' }; }) as never,
-  'paint.save': ((name: string, doc: PaintDoc) => { const modified = Date.now(); PICTURES.set(name, { doc, modified }); return { name, modified }; }) as never,
+  'paint.save': ((name: string, doc: PaintDoc) => { const was = PICTURES.get(name)?.doc.sounds; if (doc.sounds) doc = { ...doc, sounds: doc.sounds.map((x) => (x.data ? x : { ...x, data: was?.find((y) => y.id === x.id)?.data ?? '' })) }; const modified = Date.now(); PICTURES.set(name, { doc, modified }); return { name, modified }; }) as never,
   'paint.rename': ((name: string, to: string) => { const p = PICTURES.get(name); if (!p) return { ok: false, message: 'that picture is not there' }; PICTURES.delete(name); PICTURES.set(to, p); return { name: to }; }) as never,
   'paint.delete': ((name: string) => { PICTURES.delete(name); return { ok: true }; }) as never,
   'paint.recover': ((name: string) => ({ ok: false, message: `${name} cannot come back in the preview` })) as never,

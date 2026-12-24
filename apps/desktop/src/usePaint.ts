@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type NotesFailure, type PaintContent, type PaintDoc, type PaintInfo, type PaintLayerData } from '@mobius/shared';
+import { isNotesFailure, type NotesFailure, type PaintContent, type PaintDoc, type PaintInfo, type PaintLayerData, type PaintSoundData } from '@mobius/shared';
 import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
 import type { Selection } from './paint-select';
 import { drawText, readTextSpec, type TextSpec } from './paint-text';
@@ -8,6 +8,8 @@ import { readStyle, styled, type LayerStyle } from './paint-style';
 import { ANIMATION, animatedPng, readAnimation, type Animation } from './paint-animation';
 import { createPlayhead } from './paint-playhead';
 import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, freshRowName, fromFlipbook, layersAt, lengthOf, newRow, roomFor, rowOf, runsOf, type Cel } from './paint-timeline';
+import { MAX_SOUNDS, MAX_SOUND_BYTES, SOUND_FILES, freshSoundId, soundName, type Heard, type PaintSound } from './paint-sound';
+import { createSoundPlayer } from './paint-sound-player';
 import { tellPaint } from './paint-link';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
 import { changeGroup, moveGroup as moveGroupIn, moveInStack, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
@@ -71,6 +73,15 @@ async function layerFrom(l: PaintLayerData, width: number, height: number, kept:
   return { id: newId(), name: l.name, canvas, ...(group ? { group } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: { at: l.cel.at, hold: l.cel.hold } } : {}), ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
 }
 
+/** A sound's bytes (base64), how it was heard, and it ready to play; no buffer when this window can't play its kind. */
+export interface KeptSound { data: string; heard: Heard; buffer: AudioBuffer | null }
+const NO_SOUNDS: PaintSound[] = [];
+/** A sound file's samples, for playing at once from any frame. */
+export async function samplesOf(data: string): Promise<AudioBuffer | null> {
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  return new OfflineAudioContext(2, 1, 48_000).decodeAudioData(bytes.buffer).catch(() => null);
+}
+
 /** A picture's layers as Paint draws them, and its animation's settings. `kept` holds the pixels as the file has them. */
 export async function readLayers(got: PaintContent, kept = new WeakMap<HTMLCanvasElement, string>()): Promise<{ layers: PaintLayer[]; animation: Animation | null }> {
   const groups = new Map<string, PaintGroup>();
@@ -81,7 +92,7 @@ export async function readLayers(got: PaintContent, kept = new WeakMap<HTMLCanva
   return { layers: anim?.flipbook ? fromFlipbook(layers, anim.flipbook.background) : layers, animation: anim?.settings ?? null };
 }
 
-export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string; /** Set when the picture is an animation: how it plays (paint-animation.ts). */ animation?: Animation }
+export interface OpenPicture { /** What plays under its animation. */ sounds?: PaintSound[]; name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string; /** Set when the picture is an animation: how it plays (paint-animation.ts). */ animation?: Animation }
 interface Step { label: string; undo: () => void; redo: () => void }
 
 const SAVE_DELAY_MS = 1200;
@@ -224,6 +235,30 @@ export function usePaint(active = true) {
   // The animation's playhead: the frame showing, kept outside React's state (paint-playhead.ts).
   const [playhead] = useState(() => createPlayhead());
   useEffect(() => playhead.stop, [playhead]);
+  // The sounds under the animation, by id: read when the picture opens, and kept while it is open so a sound taken away
+  // can come back. `inFile` are the ones the file has already, so their bytes are not sent again with every save.
+  const soundsKept = useRef(new Map<string, Promise<KeptSound | null>>());
+  const inFile = useRef(new Set<string>());
+  const [heardSounds, setHeardSounds] = useState<ReadonlyMap<string, KeptSound>>(new Map());
+  const heardNow = useRef(heardSounds);
+  heardNow.current = heardSounds;
+  const keepSound = useCallback((id: string, got: Promise<KeptSound | null>) => {
+    const all = soundsKept.current;
+    all.set(id, got);
+    void got.then((k) => { if (k && soundsKept.current === all) setHeardSounds((was) => new Map(was).set(id, k)); });
+  }, []);
+  const player = useRef<ReturnType<typeof createSoundPlayer> | null>(null);
+  useEffect(() => {
+    const made = createSoundPlayer(playhead, () => {
+      const pic = live.current.open;
+      if (!pic?.animation) return null;
+      return { fps: pic.animation.fps, length: lengthOf(layerList.current, pic.animation.length), sounds: (pic.sounds ?? NO_SOUNDS).flatMap((sound) => { const buffer = heardNow.current.get(sound.id)?.buffer; return buffer ? [{ sound, buffer }] : []; }) };
+    });
+    player.current = made;
+    return () => { made.end(); player.current = null; };
+  }, [playhead]);
+  useEffect(() => { player.current?.again(); }, [open?.sounds, open?.animation?.fps, open?.animation?.length, heardSounds]);
+
   /** The layers that make up what shows now: in an animation, the ones on the frame showing. */
   const nowOf = useCallback((ls: readonly PaintLayer[]): readonly PaintLayer[] => (live.current.open?.animation ? layersAt(ls, playhead.frame) : ls), [playhead]);
   // How many times each canvas has been painted on, so what is drawn from one (a thumbnail, onion skin) is only drawn
@@ -293,6 +328,13 @@ export function usePaint(active = true) {
     const { open: pic, layers: ls } = live.current;
     if (!api || !pic) return false;
     const writing = edits.current;
+    const sounds: PaintSoundData[] = [];
+    for (const s of pic.sounds ?? NO_SOUNDS) {
+      if (inFile.current.has(s.id)) { sounds.push(s); continue; }
+      const k = await soundsKept.current.get(s.id);
+      // One that can't be read any more is let go of rather than keeping the picture from being saved.
+      if (k) sounds.push({ ...s, data: k.data });
+    }
     const merged = composite(nowOf(ls), pic.width, pic.height);
     const scale = Math.min(1, THUMB / Math.max(pic.width, pic.height));
     const thumb = blankCanvas(Math.max(1, Math.round(pic.width * scale)), Math.max(1, Math.round(pic.height * scale)));
@@ -300,7 +342,7 @@ export function usePaint(active = true) {
     tg.imageSmoothingQuality = 'high';
     tg.drawImage(merged, 0, 0, thumb.width, thumb.height);
     const doc: PaintDoc = {
-      width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}), ...(pic.animation ? { animation: JSON.stringify(pic.animation) } : {}),
+      ...(sounds.length ? { sounds } : {}), width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}), ...(pic.animation ? { animation: JSON.stringify(pic.animation) } : {}),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
         return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}), ...(l.group ? { group: { id: l.group.id, name: l.group.name, visible: l.group.visible, opacity: l.group.opacity, ...(l.group.closed ? { closed: true } : {}) } } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: l.cel } : {}) };
@@ -315,15 +357,19 @@ export function usePaint(active = true) {
         if (await takeMobiusLayers(pic.name)) return writeOnce();
         const other = await api.freshName(`${pic.name} (this copy)`);
         if (!isNotesFailure(other)) {
+          inFile.current = new Set();
           setOpen({ ...pic, name: other.name, base: null });
           live.current.open = { ...pic, name: other.name, base: null };
           setMessage(`${pic.name} was changed elsewhere, so this is kept as ${other.name}.`);
           return writeOnce();
         }
       }
+      // The file has lost a sound it had (put back from an older copy, say): all of them are sent.
+      if (inFile.current.size && done.message === 'a sound is not in the file yet') { inFile.current = new Set(); return writeOnce(); }
       setMessage(done.message);
       return false;
     }
+    if (live.current.open?.name === pic.name) inFile.current = new Set(sounds.map((s) => s.id));
     written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
     tellPaint({ name: pic.name });
     if (live.current.open?.name === pic.name) {
@@ -354,12 +400,15 @@ export function usePaint(active = true) {
 
   const start = useCallback((pic: OpenPicture, ls: PaintLayer[], at: string | null) => {
     past.current = []; future.current = [];
+    soundsKept.current = new Map(); setHeardSounds(new Map());
+    inFile.current = new Set((pic.sounds ?? NO_SOUNDS).map((s) => s.id));
+    for (const s of pic.sounds ?? NO_SOUNDS) keepSound(s.id, (async () => { const got = await api?.sound?.(pic.name, s.id); return !got || isNotesFailure(got) ? null : { data: got.data, heard: got, buffer: await samplesOf(got.data) }; })().catch(() => null));
     playhead.stop(); playhead.set(1);
     written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
     seen.current = new Set(ls.flatMap((l) => (l.proposed ? [l.proposed] : [])));
     setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage(''); setSelection(null); setEditMask(false);
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
-  }, [playhead]);
+  }, [playhead, api, keepSound]);
 
   const openPicture = useCallback(async (name: string) => {
     if (!api) return false;
@@ -370,7 +419,7 @@ export function usePaint(active = true) {
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
     // An animation opens on its first frame, with the top drawing there marked.
     const first = anim ? ls.find((l) => covers(l.cel, 1)) : undefined;
-    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(anim ? { animation: anim } : {}) }, ls, (first ?? ls[0]!).id);
+    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(anim ? { animation: anim } : {}), ...(got.sounds?.length ? { sounds: got.sounds.map(({ data: _data, bytes: _bytes, ...s }) => s) } : {}) }, ls, (first ?? ls[0]!).id);
     written.current = got.layers.filter((l) => !l.proposed).map((l) => l.name);
     return true;
   }, [api, save, start]);
@@ -551,6 +600,55 @@ export function usePaint(active = true) {
     if (next.length === undefined) delete next.length;
     putAnimation(next);
   }, [putAnimation]);
+
+  // Sounds: each change is one step to undo.
+  const putSounds = useCallback((next: PaintSound[]) => {
+    const { open: o } = live.current;
+    if (!o) return;
+    const { sounds: _was, ...rest } = o;
+    const now = next.length ? { ...rest, sounds: next } : rest;
+    edits.current++;
+    live.current.open = now;
+    setOpen(now);
+    setSaved(false);
+  }, []);
+  const changeSounds = useCallback((label: string, next: PaintSound[]) => {
+    const before = live.current.open?.sounds ?? NO_SOUNDS;
+    putSounds(next);
+    record(label, () => putSounds(before), () => putSounds(next));
+  }, [putSounds, record]);
+  const [hearing, setHearing] = useState(false);
+  /** Puts a sound file under the animation, from its first frame. */
+  const addSound = useCallback(async (file: File) => {
+    const pic = live.current.open;
+    if (!api?.hear) { setMessage('Sounds need the Mobius app.'); return; }
+    if (!pic?.animation) return;
+    if ((pic.sounds?.length ?? 0) >= MAX_SOUNDS) { setMessage(`An animation has at most ${MAX_SOUNDS} sounds.`); return; }
+    if (file.size > MAX_SOUND_BYTES) { setMessage(`${file.name} is too big: a sound can be up to 50 MB.`); return; }
+    setHearing(true);
+    try {
+      const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => no(r.error ?? new Error('That sound could not be read.')); r.readAsDataURL(file); });
+      const heard = await api.hear(file.name, data);
+      if (isNotesFailure(heard)) throw new Error(`${file.name} could not be read as a sound.`);
+      const kept: KeptSound = { data, heard, buffer: await samplesOf(data) };
+      const now = live.current.open;
+      if (!now?.animation || now.name !== pic.name) return;
+      const had = now.sounds ?? NO_SOUNDS;
+      // A name never used while the picture is open, so an undone sound's bytes are never taken for another's.
+      const id = freshSoundId([...had, ...[...soundsKept.current.keys(), ...inFile.current].map((x) => ({ id: x }) as PaintSound)]);
+      keepSound(id, Promise.resolve(kept));
+      changeSounds('Add sound', [...had, { id, name: soundName(file.name), file: file.name, at: 1, from: 0, volume: 1 }]);
+      setMessage(kept.buffer ? '' : `${file.name} is under the timeline, but this window can't play its kind of file. A WAV or MP3 will play.`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'That sound could not be read.');
+    } finally { setHearing(false); }
+  }, [api, keepSound, changeSounds]);
+  const pickSound = useCallback(() => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = SOUND_FILES;
+    input.onchange = () => { const f = input.files?.[0]; if (f) void addSound(f); };
+    input.click();
+  }, [addSound]);
 
   /** The animation as one animated PNG (it plays wherever pictures show), kept in Photo's Paint album. */
   const exportAnimation = useCallback(async () => {
@@ -749,7 +847,9 @@ export function usePaint(active = true) {
     const l = layerList.current.find((x) => x.id === marked.current);
     const there = l?.cel ? drawingAt(layerList.current, rowOf(l), to) : null;
     if (there && there.id !== l!.id) { marked.current = there.id; setCurrent(there.id); }
+    if (to === playhead.frame) return;
     playhead.set(to);
+    player.current?.touch();
   }, [playhead]);
   const play = useCallback((on: boolean) => {
     if (!on) { playhead.stop(); return; }
@@ -889,7 +989,7 @@ export function usePaint(active = true) {
     proposed, keepProposed, discardProposed,
     addTextLayer, setTextLayer, rasterize, addAdjustLayer,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
-    playhead, goTo, play, addDrawing, layerToPaint, startAnimation, stopAnimation, revealTimeline, setAnimation, exportAnimation, changeLayers, stampOf,
+    playhead, goTo, play, addDrawing, layerToPaint, startAnimation, stopAnimation, revealTimeline, setAnimation, exportAnimation, changeLayers, stampOf, heardSounds, changeSounds, addSound, pickSound, hearing,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent: mark, version, touched, message, setMessage, saved, save,
     openPicture, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,

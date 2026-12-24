@@ -430,7 +430,7 @@ function withOverlays(cut: Cut, overlays: Overlay[]): Cut {
   return overlays.length ? { ...rest, overlays } : rest;
 }
 /** A clip put over the shots at `at` seconds, all of it (or 5 seconds when its length is not known yet), over the whole picture and silent. */
-export function addOverlay(cut: Cut, clip: string, at: number, length: number | undefined, place: Place = 'full', more: Pick<Overlay, 'shadow' | 'loop' | 'whole'> = {}): { cut: Cut; id: string } | null {
+export function addOverlay(cut: Cut, clip: string, at: number, length: number | undefined, place: Place = 'full', more: Partial<Pick<Overlay, 'shadow' | 'loop' | 'whole' | 'volume'>> = {}): { cut: Cut; id: string } | null {
   const list = cut.overlays ?? [];
   if (list.length >= MAX_OVERLAYS) return null;
   const used = new Set(list.map((v) => v.id));

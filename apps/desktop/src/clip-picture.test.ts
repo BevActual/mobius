@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addOverlay, changeDrawn, drawnRect, parseCut, pullCorner, writeCut, type Cut, type Overlay } from './cut-format';
-import { frameOf } from './clip-picture';
+import { frameOf, soundsUnder, type ClipPicture } from './clip-picture';
 import { movingLayers } from './paint-clip';
 import { clipLabel, paintClip, paintOf, renamedIn } from './paint-link';
 
@@ -49,6 +49,16 @@ describe('a Paint animation in a film', () => {
     expect([2, 2.05, 5].map((t) => frameOf(t, 24, 48, true))).toEqual([1, 2, 25]);
     // Every frame's own start, to the hundredth of a second as a cut keeps it.
     expect(Array.from({ length: 24 }, (_, i) => frameOf(i / 24, 24, 48))).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+  });
+
+  it('sounds what the picture sounds: trimmed with it, again each loop, by its volume', () => {
+    const pic = { seconds: 2, sounds: [{ id: 'a1', url: 'blob:a', seconds: 5, at: 0.5, from: 1, volume: 0.5 }] } as unknown as ClipPicture;
+    const near = (v: Overlay) => soundsUnder(v, pic).map((s) => [s.at, s.in, s.out, s.volume].map((n) => Math.round(n * 100) / 100));
+    expect(near(over())).toEqual([]);
+    expect(near(over({ volume: 1, at: 10 }))).toEqual([[10.5, 1, 2.5, 0.5]]);
+    // Trimmed at both ends, the sound keeps its place against the drawings.
+    expect(near(over({ volume: 1, at: 10, in: 1, out: 1.5 }))).toEqual([[10, 1.5, 2, 0.5]]);
+    expect(near(over({ volume: 0.5, at: 10, in: 1, out: 5, loop: true }))).toEqual([[10, 1.5, 2.5, 0.25], [11.5, 1, 2.5, 0.25], [13.5, 1, 1.5, 0.25]]);
   });
 
   it('leaves the still layers out, but not one clipped to a drawing', () => {
