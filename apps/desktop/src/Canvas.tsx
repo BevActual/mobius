@@ -9,7 +9,7 @@ import {
   BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, type ArrowRoute, ARROW_ROUTES, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
   pasteItems, tidyItems, insideSection, vote, clearVotes, voteResults, votable, sectionOrder, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
-import type { NotesState } from './useNotes';
+import { pageKey, type NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { BoardBar, BoardChosen, BoardPaint, BoardZoom, type Chosen } from './BoardBar';
@@ -26,7 +26,7 @@ export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', 
 
 export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
-  return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} />} inside={<BoardSections boards={boards} />} {...rest} />;
+  return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} way={p.way} />} inside={<BoardSections boards={boards} />} {...rest} />;
 }
 
 const SHOW_SECTION = 'mobius:board-section';
@@ -156,7 +156,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const changed = useMemo(() => (board && beforeBoard !== undefined ? changedItems(beforeBoard, board) : new Set<string>()), [board, beforeBoard]);
   const removed = useMemo(() => (board && beforeBoard !== undefined ? removedItems(beforeBoard, board) : []), [board, beforeBoard]);
 
-  const history = useUndo('board', boards.page?.path ?? null, boards.text, boards.edit);
+  const history = useUndo('board', pageKey(boards.page), boards.text, boards.edit);
   const change = useCallback((fn: (b: Board) => void) => {
     if (!board) return;
     const next = structuredClone(board);

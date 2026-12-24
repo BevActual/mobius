@@ -322,11 +322,10 @@ impl Bridge {
         }
     }
 
-    pub(super) fn tasks_call(&self, method: &str, args: &[Value]) -> Value {
+    pub(super) fn tasks_call(&self, tasks: &mobius_workspace::tasks::Tasks, method: &str, args: &[Value]) -> Value {
         use mobius_workspace::tasks::Change;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let line = |i: usize| args.get(i).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-        let tasks = &self.tasks;
         let result = match method {
             "lists" => tasks.lists(),
             "read" => text(0).ok_or_else(|| "a list is needed".to_owned()).and_then(|l| tasks.read(l)),

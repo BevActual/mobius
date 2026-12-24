@@ -5,7 +5,7 @@ import type { WayHere } from './ways';
 
 /** `preview` is the first line under the title and `tags` its `#tags`, for Markdown pages (notes, docs, wiki). */
 /** `created`: when the page was made (Notes keeps it through saves and moves); missing from apps that do not. */
-export interface NotePage { path: string; title: string; modified: number; created?: number; preview?: string; tags?: string[]; links?: string[]; /** A Knowledge page's kind, from `kind:` in its front matter (knowledge-page.ts). */ kind?: string }
+export interface NotePage { path: string; title: string; modified: number; created?: number; preview?: string; tags?: string[]; links?: string[]; /** A Knowledge page's kind, from `kind:` in its front matter (knowledge-page.ts). */ kind?: string; /** Of the other way being tried (ipc/ways.ts): which way, and when it was changed there. Its dates are the real page's. */ way?: string }
 export interface Notebook { name: string; pages: NotePage[] }
 /** `way` when it was read from the other way being tried, not the real page (ipc/ways.ts). */
 export interface NoteContent { path: string; content: string; modified: number; way?: WayHere }
