@@ -19,12 +19,12 @@ Never open a real mailbox, document, browser profile or password manager for thi
 With real keys, from another program with a text field in use, five times each:
 
 1. Live on: press the mark, Escape, type at once. The words arrive in the other program.
-2. The same with the X, and with the mark pressed again.
+2. The same with the mark pressed again. (The card has no X.)
 3. Live turned on while the card is open, then Escape. One press closes it.
 4. Live ended while the card is up, then Escape. One press closes it.
-5. Mobius working with Live off: Escape stops the work, and the card stays.
+5. Mobius working with Live off: Escape twice in quick succession stops the work, and the card stays.
 6. The bar appears and goes while you type in the other program: no letter is lost.
-7. A real press on End and on Stop: Live ends, the work stops, the other program can be typed in.
+7. A real press on End, Mute, Speak replies, Stop and Take over, in the card and on the floating bar: each does what it says, and the other program can be typed in.
 
 Known and not changed: a press on the mark brings the card to the front at once.
 
@@ -40,6 +40,8 @@ Say it, or type it in the card if no microphone is at hand (note which). Two scr
 ## D. Show it once
 
 Ask "let me show you", do the job, press Done.
+
+Start the test copy with both `MOBIUS_TEST=1` and `MOBIUS_TEST_HANDS=1`: then clicks and keys made by a program count as the person's. Without both, only real hands count, and every row here comes back empty.
 
 1. Made-up folder: rename a file and move it into another folder. The steps read as you did them, in order.
 2. Made-up web form (name, a choice from a list, a tick, Send to nowhere). Typed words are right, also after a correction with Backspace, and after a paste.
@@ -92,3 +94,16 @@ Edge with an empty profile and made-up pages; another program in front with its 
 3. The same box with words already in it: Mobius asks for the keyboard as before, and the old words stay.
 4. Keep typing in the front program during 1 and 2: no letter is lost or lands in Edge.
 5. The same in Chrome, and in one program made with Chromium, if the PC has them. In Paint it still borrows the mouse.
+
+## What part B found (Andrew's PC, 24 December, build 9300526e, sent by the Launch thread)
+
+No letter was lost or went to the wrong window in any row. B1 to B4 passed 5 of 5 each, B6 kept 174 of 174 letters.
+One fault, B7: in the card, Live's buttons could not be pressed with a mouse, because the glass lay over them. Fixed for 0.1.47, with a test. Press them once more in the build that has the fix.
+
+## What parts C and E found (24 December, build 9300526e, sent by the Launch thread)
+
+- C1 right: the ring is the button's rectangle; the answer named it 3 of 4 times, once the local model refused. C3 right, 4 of 4.
+- C2 not tried. It needs speech, because pointing is followed only while someone speaks: a fake microphone with a made-up speech server is enough. Move the pointer onto the thing after the speech has begun, or have it there already, let it rest at least half a second while the sound goes on, and let the words be "what is this?".
+- C4 failed for a password showing its letters, in the picture. Fixed in d993f576; repeat it in a made-up program and in Edge.
+- D counts for nothing yet: made input was ignored. See the top of part D.
+- E right: it never said done.
