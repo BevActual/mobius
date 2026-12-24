@@ -1383,6 +1383,9 @@ impl ServerSync {
     }
 
     fn start(self: &Arc<Self>) {
+        // One for each time sync is turned on: the one from before ends by itself. The worker below may still be
+        // running, when sync was turned off only a moment ago, and then carries on.
+        self.listen();
         {
             let mut i = self.lock();
             if i.started {
@@ -1390,7 +1393,6 @@ impl ServerSync {
             }
             i.started = true;
         }
-        self.listen();
         let me = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("mobius-server-sync".into()).spawn(move || {
             let _watch = me.upgrade().and_then(|s| s.watch_saves());
@@ -1730,9 +1732,14 @@ mod tests {
         wait_for("the laptop to be told", || b.status()["home"]["over"] == "ended");
         // And one that leaves by itself goes from the list.
         b.turn_off().unwrap();
+        // Turned on again a moment after it went off: news still comes at once.
+        a.keep_in_step("Studio PC").unwrap();
+        a.turn_off().unwrap();
         a.keep_in_step("Studio PC").unwrap();
         let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
         b.join_computer(&code, "Laptop").unwrap();
+        std::fs::write(wb.path().join("notes/News.md"), "now").unwrap();
+        wait_for("news from the laptop", || read(&wa, "notes/News.md") == "now");
         wait_for("the laptop to be here", || a.status()["home"]["computers"][0]["here"] == true);
         b.turn_off().unwrap();
         wait_for("it to go from the list", || a.status()["home"]["computers"] == json!([]));
