@@ -282,7 +282,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'goals', label: 'Goals' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />;
   return (
     <section {...dropped} className="money-view" aria-label={`Money: ${notes.page.title}`}>
-      <ToolbarUndoFrom undo={undo} redo={redo} />
+      <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
       {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }]}
         name={[
           { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },

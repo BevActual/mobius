@@ -488,7 +488,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
 
   return (
     <section className="mo-view" aria-label={`Animation: ${motion.page.title}`} data-tool={tool}>
-      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one ? <>
         <OneBarTools app="motion" name={fileEntries} add={[{ label: 'Picture…', run: () => picker.current?.click() }, { label: 'From a slide…', run: () => setFromSlides(true) }]}
           groups={[

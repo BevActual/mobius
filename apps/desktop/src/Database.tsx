@@ -17,7 +17,7 @@ import { SheetPreview } from './StartChoices';
 import { DATABASE_STARTS } from './starts';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { useFolderSharing } from './folder-sharing';
-import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
+import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, ToolbarUndoFrom, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import { GuestList } from './GuestList';
 import { makeGuest, type Guest } from './guest-pages';
@@ -1432,6 +1432,7 @@ function DbTools({ db, children, add = NO_ADD, from = 'data' }: { db: DatabasesS
     const send = (format: 'csv' | 'xlsx') => () => { if (db.open && db.table) void db.exportTable(db.open, db.table, format); };
     const share: MenuEntry[] = [{ label: 'Export as Excel', run: send('xlsx') }, { label: 'Export as CSV', run: send('csv') }];
     return <>
+      {db.undo && <ToolbarUndoFrom undo={() => void db.undoLast()} canRedo={false} />}
       {db.table && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export this table', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}
       <OneBarTools app="database" add={[...add, { label: 'Table…', separated: add.length > 0, run: () => sendCommand('new-table') }, { label: 'Import a CSV file…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }]} 
         name={db.table ? PAGES.map((p) => ({ label: p.row, run: () => db.show(p.id) })) : undefined}

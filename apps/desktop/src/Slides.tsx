@@ -22,7 +22,7 @@ import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, c
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
-import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
 import { FindReplaceDialog } from './FindReplace';
 import { countOnSlide, replaceInSlides } from './slides-find';
@@ -920,6 +920,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   };
   const undo = () => { const s = steps(); const was = s.undo.pop(); if (was === undefined) return; s.redo.push(deck.text); s.tag = ''; setDraft(null); deck.edit(was); };
   const redo = () => { const s = steps(); const next = s.redo.pop(); if (next === undefined) return; s.undo.push(deck.text); s.tag = ''; setDraft(null); deck.edit(next); };
+  // What the bar's Undo and Redo can do, read after each drawing, as the steps are kept outside it.
+  const [can, setCan] = useState({ undo: false, redo: false });
+  useEffect(() => {
+    const now = { undo: path !== null && steps().undo.length > 0, redo: path !== null && steps().redo.length > 0 };
+    setCan((was) => (was.undo === now.undo && was.redo === now.redo ? was : now));
+  });
   const undoRef = useRef(undo); undoRef.current = undo;
   const redoRef = useRef(redo); redoRef.current = redo;
   useEffect(() => onCommand('undo', () => undoRef.current()), []);
@@ -1379,6 +1385,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           onShow={(key) => { setFinding(false); setAt(Number(key)); }}
           onClose={() => setFinding(false)} />
       )}
+      <ToolbarUndoFrom canUndo={can.undo} canRedo={can.redo} />
       {one && <SlidesBar layouts={[{ label: 'New slide', run: () => insert({ ...blankSlide(), style: current.style }) }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))]}
         boxes={(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => ({ kind: k, label: BOX_NAMES[k], run: () => addBox(k) }))}
         picture={canPicture ? [{ label: adding ? 'Adding…' : current.picture ? 'Replace the picture…' : 'Picture…', disabled: adding, run: () => { if (current.picture) replacing.current = true; picker.current?.click(); } }, ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}

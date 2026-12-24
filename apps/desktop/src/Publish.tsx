@@ -658,7 +658,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
 
   return (
     <section className="pub-view" aria-label={`Publication: ${publish.page.title}`} data-tool={tool} data-linking={linking ? true : undefined} style={vars}>
-      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one ? <>
         <OneBarTools app="publish" groups={[drawing, looks, whole]} name={fileEntries}
           add={[{ label: 'Page', run: () => addPageAfter() }, { label: 'Page number', run: addNumber }]}

@@ -5,6 +5,7 @@ import { APP_ICONS, OWN_ICONS } from './Rail';
 import { EmptyState } from './EmptyState';
 import { appOf, countByApp, dayOf, describeChange, filterTurns, gatherTurns, type ReviewTurn } from './review-view';
 import { timeLabel } from './dates';
+import { AppSidebar, SidebarRow, SidebarSection } from './ui';
 
 /** How many conversations, newest first, Changes looks through. */
 const CONVERSATIONS = 40;
@@ -37,27 +38,19 @@ export function ReviewSidebar({ review, pin }: { review: ReviewState; pin: React
   const counts = countByApp(review.turns);
   const total = review.turns.reduce((n, t) => n + t.files.length, 0);
   const row = (id: AppId | 'all', label: string, count: number, icon?: ReactNode) => (
-    <li key={id}>
-      <button type="button" className="note-row review-filter" aria-current={review.filter === id ? 'page' : undefined} onClick={() => review.setFilter(id)}>
-        {icon}<span>{label}</span>{count > 0 && <span className="review-count">{count}</span>}
-      </button>
-    </li>
+    <SidebarRow key={id} label={label} {...(icon ? { icon } : {})} {...(count ? { count } : {})} current={review.filter === id} onSelect={() => review.setFilter(id)} />
   );
   return (
-    <aside className="side review-side" aria-label="Changes">
-      <div className="side-head"><span className="side-title">Changes</span><span className="side-actions">{pin}</span></div>
-      <ul className="review-filters" aria-label="Show">
-        {row('all', 'Everything Mobius changed', total)}
-      </ul>
+    <AppSidebar label="Changes" className="review-side">
+      <SidebarSection title="Show" action={pin}>
+        {row('all', 'Everything', total)}
+      </SidebarSection>
       {counts.size > 0 && (
-        <>
-          <div className="side-head"><span className="side-title">By app</span></div>
-          <ul className="review-filters" aria-label="By app">
-            {[...counts].sort((a, b) => appName(a[0]).localeCompare(appName(b[0]))).map(([app, n]) => row(app, appName(app), n, <Icon app={app} />))}
-          </ul>
-        </>
+        <SidebarSection title="Apps">
+          {[...counts].sort((a, b) => appName(a[0]).localeCompare(appName(b[0]))).map(([app, n]) => row(app, appName(app), n, <Icon app={app} />))}
+        </SidebarSection>
       )}
-    </aside>
+    </AppSidebar>
   );
 }
 
@@ -82,7 +75,6 @@ export function ReviewPage({ review, onOpenFile, onOpenConversation }: { review:
   return (
     <section className="review-page" aria-label="Changes made by Mobius">
       <h1 className="review-title">{review.filter === 'all' ? 'Everything Mobius changed' : `What Mobius changed in ${appName(review.filter)}`}</h1>
-      <p className="review-lede">Each change is listed with what was asked. Open it to look, or put it back as it was before that turn.</p>
       {problem && <p className="review-problem" role="alert">{problem}</p>}
       {!review.loading && shown.length === 0 && <EmptyState icon={OWN_ICONS.changes} label="No changes yet" title="No changes yet" line="When Mobius changes a note, a board, a database or anything else, it is listed here." />}
       {shown.map((t) => {
@@ -106,8 +98,8 @@ export function ReviewPage({ review, onOpenFile, onOpenConversation }: { review:
                   const back = done.has(`${t.start}|${path}`);
                   return (
                     <li key={path} className="review-file">
-                      {app ? <Icon app={app} /> : <span className="review-kind">{kind}</span>}
-                      <span className="review-file-name" title={path}><span className="review-kind">{kind}</span> {name}</span>
+                      {app ? <Icon app={app} /> : <svg viewBox="0 0 20 20" aria-hidden="true">{OWN_ICONS.changes}</svg>}
+                      <span className="review-file-name" title={path}>{name} <span className="review-what">{kind}</span></span>
                       {app && <button type="button" className="review-btn" aria-label={`Open ${name}`} onClick={() => onOpenFile(path)}>Open</button>}
                       {back ? <span className="review-back" role="status">Put back</span> : here ? (
                         <>
@@ -116,7 +108,7 @@ export function ReviewPage({ review, onOpenFile, onOpenConversation }: { review:
                           <button type="button" className="review-btn" data-kind="keep" onClick={() => void putBack(t, path, true)}>Put back anyway</button>
                         </>
                       ) : (
-                        <button type="button" className="review-btn" aria-label={`Put back ${name}`} onClick={() => void putBack(t, path)}>Put back</button>
+                        <button type="button" className="review-btn" aria-label={`Put back ${name}`} title="Put it back as it was before this was asked" onClick={() => void putBack(t, path)}>Put back</button>
                       )}
                     </li>
                   );
