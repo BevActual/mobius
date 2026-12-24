@@ -1199,6 +1199,112 @@ test('a sound under the timeline: its beats on the frames, moved, muted, undone,
   expect(entryBytes(file, 'data/sound-a1.wav').equals(drums(8))).toBe(true);
 });
 
+test('Mobius draws the ones between two drawings: tried in the timeline, spaced and bent, then kept, undone and there again', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Hop');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const edit = shell().getByRole('radiogroup', { name: 'Edit' });
+  await edit.getByRole('radio', { name: 'Image', exact: true }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Animation', exact: true }).click();
+  const timeline = shell().getByRole('group', { name: 'Timeline' });
+  const cards = timeline.getByRole('listbox', { name: 'Layer 1' }).getByRole('option');
+  const places = () => cards.evaluateAll((all) => all.map((c) => (c.getAttribute('aria-label') ?? '').replace(/^.*?, /, '')));
+  await expect.poll(places).toEqual(['frame 1, held for 2 frames']);
+  await timeline.getByRole('combobox', { name: 'Drawings shown faint before this one' }).click();
+  await shell().getByRole('option', { name: '0', exact: true }).click();
+  await expect(shell().getByRole('option', { name: '0', exact: true })).toHaveCount(0);
+  await timeline.getByRole('combobox', { name: 'Drawings shown faint after this one' }).click();
+  await shell().getByRole('option', { name: '0', exact: true }).click();
+  const screen = shell().getByRole('img', { name: 'Hop, 400 × 300' });
+  const spot = async (x: number, y: number) => { const b = await still(screen); return { x: b.x + b.width / 2 - 200 + x, y: b.y + b.height / 2 - 150 + y }; };
+  /** What is drawn at a place in the picture: paper, the line or the fill. */
+  const seen = (x: number, y: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const k = c.width / c.clientWidth, d = c.getContext('2d')!.getImageData(Math.round(c.width / 2 + (p.x - 200) * k), Math.round(c.height / 2 + (p.y - 150) * k), 1, 1).data;
+    return d[0]! > 240 && d[1]! > 240 ? 'paper' : 'paint';
+  }, { x, y });
+  /** A box drawn round with the brush, then filled with the bucket. */
+  const box = async (x: number, y: number) => {
+    await shell().keyboard.press('b');
+    const at = await spot(x, y);
+    await shell().mouse.move(at.x - 30, at.y - 30);
+    await shell().mouse.down();
+    for (const [dx, dy] of [[30, -30], [30, 30], [-30, 30], [-30, -30]] as const) await shell().mouse.move(at.x + dx, at.y + dy, { steps: 6 });
+    await shell().mouse.up();
+    await shell().keyboard.press('f');
+    await shell().mouse.click(at.x, at.y);
+    await expect.poll(() => seen(x, y)).toBe('paint');
+  };
+  await box(80, 220);
+  // Nothing after it yet: there is nowhere for it to go.
+  await shell().keyboard.press('Shift+N');
+  await expect(shell().getByText('is the last drawing in its row')).toBeVisible();
+  for (let i = 0; i < 8; i++) await shell().keyboard.press('.');
+  await expect.poll(() => seen(80, 220)).toBe('paper');
+  await box(320, 220);
+  await expect.poll(places).toEqual(['frame 1, held for 2 frames', 'frame 9, held for 2 frames']);
+
+  // Three fit between, two frames each. The middle one shows, halfway there.
+  await cards.first().click();
+  await timeline.getByRole('button', { name: 'In-between drawings' }).click();
+  const bar = shell().getByRole('group', { name: 'In-between drawings' });
+  await expect(bar.getByRole('combobox', { name: 'How many between' })).toHaveText(/3 between/);
+  await expect.poll(places).toEqual([1, 3, 5, 7, 9].map((f) => `frame ${f}, held for 2 frames`));
+  await expect(timeline.locator('[data-between]')).toHaveCount(3);
+  await expect.poll(() => seen(210, 235)).toBe('paint');
+  expect(await seen(80, 235)).toBe('paper');
+  // It is not in the file while it is only being tried.
+  const file = path.join(paintDir(), 'Hop.ora');
+  const inFile = () => [...entryText(file, 'stack.xml').matchAll(/mobius:cel="([^"]+)"/g)].map((m) => m[1]).reverse();
+  await expect.poll(inFile).toEqual(['1 2', '9 2']);
+  expect(entryText(file, 'stack.xml')).toContain('mobius:marks=');
+
+  // Slow at the start: the middle one is nearer the first. Its dot dragged up bends the path, and it goes there.
+  await bar.getByRole('radio', { name: 'Slow at the start' }).click();
+  await expect.poll(() => seen(215, 235)).toBe('paper');
+  await bar.getByRole('radio', { name: 'Even' }).click();
+  await expect.poll(() => seen(215, 235)).toBe('paint');
+  const dot = await spot(200, 220);
+  await shell().mouse.move(dot.x, dot.y);
+  await shell().mouse.down();
+  await shell().mouse.move(dot.x, dot.y - 130, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => seen(210, 105)).toBe('paint');
+  await expect.poll(() => seen(210, 235)).toBe('paper');
+  await bar.getByRole('button', { name: 'Keep' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(timeline.locator('[data-between]')).toHaveCount(0);
+  await expect.poll(inFile).toEqual(['1 2', '3 2', '5 2', '7 2', '9 2']);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(inFile).toEqual(['1 2', '9 2']);
+
+  // Tried again, painting on one keeps them: a step for the drawings, and one for the line.
+  await shell().keyboard.press('Shift+N');
+  await expect.poll(() => seen(210, 235)).toBe('paint');
+  await shell().keyboard.press('b');
+  const p = await spot(100, 40);
+  await shell().mouse.move(p.x, p.y);
+  await shell().mouse.down();
+  await shell().mouse.move(p.x + 60, p.y, { steps: 6 });
+  await shell().mouse.up();
+  await expect(bar).toHaveCount(0);
+  await expect.poll(inFile).toHaveLength(5);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => seen(130, 40)).toBe('paper');
+  await expect.poll(inFile).toHaveLength(5);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(inFile).toHaveLength(2);
+
+  // Discarded, all is as it was.
+  await shell().keyboard.press('Shift+N');
+  await expect(cards).toHaveCount(5);
+  await shell().keyboard.press('Escape');
+  await expect(cards).toHaveCount(2);
+});
+
 test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up', async () => {
   await start();
   await shell().getByRole('button', { name: 'New picture' }).first().click();

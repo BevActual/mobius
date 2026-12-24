@@ -454,6 +454,11 @@ library and for adjusting photos.
     bar more strongly. Drag it to start elsewhere, and past the first frame to start further into it. Its speaker mutes
     it; right-click it to start it on this frame, end the animation with it, set its volume or hide its beats. It is
     kept in the picture's file: up to 8 sounds, 50 MB each. An animated PNG has no sound.
+  - **In-between drawings** (**Shift+N**, or right-click a drawing): Mobius draws the ones between this drawing and the
+    next in its row, from the lines of both. They stand dashed in the timeline: choose how many, and whether they slow
+    at the start or the end, drag a dot on the path to bend it, then **Keep** or **Discard** them. Painting on one keeps
+    them all. It follows lines made with the brush and the eraser and areas filled with the paint bucket, and works best
+    when the two poses are near each other and drawn with the same lines. Nothing is sent anywhere.
   - Right-click a drawing to duplicate it, hold every drawing in its row alike, or show it on every frame.
     Right-click a still layer's name to make it a drawing.
   - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.

@@ -112,8 +112,27 @@ pull request of its own:
    the number before and after, painting on an empty frame.
 2. **Into Video** (done): an animation as a see-through clip that follows its picture, and as a film.
 3. **Sound** (done) under the drawings, with the beats marked, in Paint and in the film.
-4. **In-between drawings** made from the strokes of the two either side, to keep or discard.
+4. **In-between drawings** (done) made from the strokes of the two either side, to keep or discard.
 5. **Mouths** picked to follow a voice.
+
+How step 4 is built:
+
+- **A drawing keeps what it is made of** (paint-marks.ts) beside its pixels: each line as it was drawn, with its brush, and
+  each area filled, with its outline. In the file it is `data/marks0.json`, named by the layer's `mobius:marks`. Moving,
+  sizing or turning the whole drawing moves its lines too. Anything that isn't drawing (a filter, smudge, painting inside
+  a selection, another app) drops them, and Paint then says there is nothing to follow.
+- **No model** (paint-between.ts): each line is paired with the one it became, whatever the order or the way they were
+  drawn, along with the turn and growth of the whole that make the pairs closest. Between the two, the whole goes along
+  the path, turning as it goes, while each line changes from its one shape to its other. Lines that meet in both
+  drawings go on meeting. A line only one drawing has is there for that half.
+- **The path** carries on the way the drawings before and after go, so a leap is an arc. A dot dragged takes it through there.
+- paint-replay.ts paints the lines with their own brushes. A filled area is filled again where the lines still hold it in,
+  and is its own outline, moved, where they have come apart.
+- While tried, they are in the timeline but not in the file (`Between` in usePaint.ts). Any other change keeps them first,
+  as a step of its own. Kept, they are drawings like any other, with lines of their own to go between.
+- **Where it stops**: it works for poses near each other. A body that turns round, or a line drawn as one in one drawing
+  and as three in the next, needs another drawing between. "Try another" from the drawn design is left out, as the
+  same two drawings always give the same result; the path and the spacing are what there is to change.
 
 How step 3 is built:
 

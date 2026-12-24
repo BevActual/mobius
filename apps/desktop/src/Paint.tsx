@@ -10,11 +10,14 @@ import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
 import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
+import { moved, simplify, traceOf, type LineMark, type Mark, type MarkPoint } from './paint-marks';
+import { along as howFar, onPath } from './paint-between';
+import { PaintBetween } from './PaintBetween';
 import { beginMedia, loadBrush, runMedia, stampDabs, widthAt, type LoadedBrush, type MediaRun } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { PaintBar, type PaintPart } from './PaintBar';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
-import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
+import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedAt, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
 import { smudgeDab, type Carried } from './paint-smudge';
 import { LIQUIFY_MODES, liquifyDab, type LiquifyMode } from './paint-liquify';
@@ -466,7 +469,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; media?: MediaRun; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null; liquify?: { mode: LiquifyMode; from: { x: number; y: number } | null; reverse: boolean; timer: number } }; path?: { x: number; y: number }[]; shape?: QuickShape } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; media?: MediaRun; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null; liquify?: { mode: LiquifyMode; from: { x: number; y: number } | null; reverse: boolean; timer: number } }; path?: { x: number; y: number }[]; shape?: QuickShape; /** Where it has gone, for what the drawing is made of. */ trail?: MarkPoint[] } | null>(null);
   /** The painting being made of the picture, and what stops it. */
   const painting = useRef<{ canvas: HTMLCanvasElement; stop: () => void } | null>(null);
   // Each stroke's hairs are its own.
@@ -708,6 +711,24 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       for (const [hx, hy] of HANDLES) { const [x, y] = along(c, hx, hy); g.fillRect(x - 4, y - 4, 8, 8); g.strokeRect(x - 3.5, y - 3.5, 7, 7); }
       g.restore();
     }
+    // The path the in-between drawings go along, a dot for each: drag one to bend it.
+    const B = paint.between;
+    if (B && !paint.playhead.playing) {
+      const at = (u: number) => { const [x, y] = onPath(B.motion, B.mid, u); return scr(x, y); };
+      g.save();
+      for (const [c, width] of [['rgba(0,0,0,0.45)', 3.5], ['rgba(255,255,255,0.95)', 1.5]] as const) {
+        g.strokeStyle = c; g.lineWidth = width; g.beginPath();
+        for (let i = 0; i <= 32; i++) g.lineTo(...at(i / 32));
+        g.stroke();
+      }
+      g.lineWidth = 1.5;
+      for (let i = 0; i <= B.count + 1; i++) {
+        const end = i === 0 || i > B.count, now = !end && B.ids[i - 1] === paint.current;
+        g.fillStyle = end ? '#d9582b' : now ? '#1b1b1a' : '#ffffff'; g.strokeStyle = end || now ? '#ffffff' : 'rgba(0,0,0,0.75)';
+        g.beginPath(); g.arc(...at(end ? (i ? 1 : 0) : howFar(i, B.count, B.ease)), end ? 6 : 4.5, 0, Math.PI * 2); g.fill(); g.stroke();
+      }
+      g.restore();
+    }
     // The brush's outline where the pointer is.
     const p = pointer.current;
     // Where the clone stamp copies from.
@@ -796,6 +817,17 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
     const a = (-angleRef.current * Math.PI) / 180;
     return a === 0 ? [dx, dy] : [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)];
   };
+  /** The in-between drawing (from 1) whose dot on the path is under a place on the screen; 0 for none. */
+  const bending = useRef(0);
+  const betweenDot = (sx: number, sy: number): number => {
+    const B = paint.between, v = viewRef.current;
+    if (!B) return 0;
+    for (let i = 1; i <= B.count; i++) {
+      const [x, y] = onPath(B.motion, B.mid, howFar(i, B.count, B.ease));
+      if (Math.hypot(v.x + x * v.zoom - sx, v.y + y * v.zoom - sy) <= HANDLE_REACH) return i;
+    }
+    return 0;
+  };
   /** QuickShape: the stroke so far put back as the clean shape it was meant to be. */
   const drawShape = (s: NonNullable<typeof stroke.current>) => {
     if (!s.shape) return;
@@ -804,6 +836,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
     s.bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     const width = s.raw.width, pressure = s.raw.pressure;
     const pts = shapePath(s.shape, 2);
+    if (s.trail) s.trail = pts.map((q) => [q.x, q.y, width, pressure ?? 1]);
     let last: Dab = { ...pts[0]!, width, pressure }, carry = 0;
     stamp(s, dabsAlong(last, last, 0, s.brush.settings.spacing).dabs);
     for (const q of pts.slice(1)) {
@@ -866,6 +899,16 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
     stamp(s, along.dabs);
     s.carry = along.carry;
     s.last = at;
+    s.trail?.push([at.x, at.y, at.width, at.pressure ?? 1]);
+  };
+  /** The line just drawn as a drawing keeps it, and its copies when the brush is mirrored. */
+  const linesOf = (s: NonNullable<typeof stroke.current>): LineMark[] => {
+    const points = simplify(s.trail!, 0.25);
+    const { stabiliser: _s, ...settings } = s.brush.settings;
+    const line = { kind: 'line' as const, brush: { ...settings, stabiliser: 0 }, color: s.brush.color, alpha: s.alpha, erase: s.erase };
+    if (!s.sym) return [{ ...line, points }];
+    const all = points.map(([x, y, width, pressure]) => symmetric([{ x, y, width, pressure }], s.sym!, open.width, open.height));
+    return all[0]!.map((_, i) => ({ ...line, points: all.map((c) => [c[i]!.x, c[i]!.y, c[i]!.width, c[i]!.pressure ?? 1] as const) }));
   };
   /** Whether the marked layer can be changed now; says why not when it can't. */
   const usable = (l: PaintLayer | null): l is PaintLayer => {
@@ -907,7 +950,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
     return x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4;
   });
   /** Draws `over` on to `target` (inside `area`) as one step that can be undone. */
-  const commitOver = (target: PaintLayer, over: HTMLCanvasElement, alpha: number, erase: boolean, area: { x0: number; y0: number; x1: number; y1: number }, label: string, onMask = false) => {
+  const commitOver = (target: PaintLayer, over: HTMLCanvasElement, alpha: number, erase: boolean, area: { x0: number; y0: number; x1: number; y1: number }, label: string, onMask = false, remark?: (was: readonly Mark[]) => readonly Mark[] | null) => {
     const r = clipRect(area, open.width, open.height);
     if (!r) { redraw(); return; }
     const pixels = onMask && target.mask ? target.mask : target.canvas;
@@ -919,7 +962,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
     g.drawImage(over, 0, 0);
     g.restore();
     const after = g.getImageData(r.x, r.y, r.w, r.h);
-    paint.recordPixels(target, r.x, r.y, before, after, pixels === target.canvas ? label : `${label} on mask`, pixels);
+    paint.recordPixels(target, r.x, r.y, before, after, pixels === target.canvas ? label : `${label} on mask`, pixels, pixels === target.canvas ? remark : undefined);
   };
   /** Whether painting goes on the marked layer's mask: then the brush hides the layer and the eraser shows it again. */
   const onMask = !!(layer?.mask && (paint.editMask || layer.adjust));
@@ -972,7 +1015,9 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       g.imageSmoothingQuality = 'high';
       g.drawImage(L.content, 0, 0);
       g.restore();
-      paint.recordPixels(L.layer, r.x, r.y, before, g.getImageData(r.x, r.y, r.w, r.h), L.label);
+      paint.recordPixels(L.layer, r.x, r.y, before, g.getImageData(r.x, r.y, r.w, r.h), L.label, L.layer.canvas,
+        // Moved, sized or turned whole, its lines went the same way.
+        L.mask ? undefined : (was) => was.map((m) => moved(m, ([x, y]) => placedAt(L.t, L.src, x, y), Math.sqrt(Math.abs(L.t.sx * L.t.sy)))));
     }
     // The selection goes where its pixels went.
     if (L.mask) {
@@ -1039,7 +1084,10 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
     og.putImageData(img, 0, 0);
     if (selRef.current) clipTo(og, selRef.current);
     setBrush({ recent: withRecent(brush.recent, brush.color) });
-    commitOver(on, over, brush.opacity / 100, false, got.box, 'Fill');
+    const shape = selRef.current ? null : traceOf(got.mask, W, H);
+    let area = 0;
+    for (const m of got.mask) if (m) area++;
+    commitOver(on, over, brush.opacity / 100, false, got.box, 'Fill', false, (was) => (shape ? [...was, { kind: 'fill', color: brush.color, alpha: brush.opacity / 100, at: [Math.floor(x), Math.floor(y)], tolerance, gap: bucketGap, shape: simplify(shape, 0.7), area }] : null));
   };
   const fillGradient = (G: NonNullable<typeof grad.current>) => {
     const gg = G.canvas.getContext('2d')!;
@@ -1071,6 +1119,11 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       e.currentTarget.setPointerCapture(e.pointerId);
       grab.current = { ...h, from: { x: p.x, y: p.y }, start: L.t, transient: false };
       return;
+    }
+    if (paint.between) {
+      // A press on one of the in-between drawings' dots bends their path.
+      const i = betweenDot(p.sx, p.sy);
+      if (i) { e.currentTarget.setPointerCapture(e.pointerId); bending.current = i; return; }
     }
     if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off') {
       // A press on a vanishing point drags it instead of painting.
@@ -1178,6 +1231,8 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       const media = beginMedia(settings, masking ? '#000000' : brush.color, open.width, open.height, under, ++strokeSeed.current);
       if (media) Object.assign(s, { media });
     }
+    // The line as it goes, for a drawing's own record of what it is made of; inside a selection it is cut, so not then.
+    if (!smudging && !clone && !heal && !masking && !selRef.current) Object.assign(s, { trail: [[first.x, first.y, first.width, pressure]] });
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, smudging ? Math.min(settings.spacing, SMUDGE_SPACING) : settings.spacing);
     stamp(s, along0.dabs);
@@ -1193,6 +1248,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       setView((v) => ({ ...v, x: start.vx + dx, y: start.vy + dy }));
       return;
     }
+    if (bending.current) { paint.bendBetween(bending.current, [p.x, p.y]); return; }
     const VP = vpDrag.current;
     if (VP) {
       VP.points[VP.index] = { x: p.x / open.width, y: p.y / open.height };
@@ -1257,6 +1313,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
   };
   const onUp = () => {
     pan.current = null;
+    if (bending.current) { bending.current = 0; return; }
     if (vpDrag.current) { vpDrag.current = null; setPersp(persp); redraw(); return; }
     const TD = textDrag.current;
     if (TD) {
@@ -1309,7 +1366,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       return;
     }
     if (!s.erase && !s.onMask) setBrush({ recent: withRecent(brush.recent, brush.color) });
-    commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask);
+    commitOver(s.layer, s.canvas, s.alpha, s.erase, s.bounds, s.onMask ? (s.erase ? 'Hide' : 'Show') : s.erase ? 'Erase' : 'Paint', s.onMask, (was) => (s.trail ? [...was, ...linesOf(s)] : null));
   };
 
   // Generative fill: the selection filled by the Images model, as a new layer to keep, try again or discard.
@@ -1540,6 +1597,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       if (mod && !e.altKey && !e.shiftKey && k === 'g') { e.preventDefault(); c.group(); return; }
       if (mod && !e.shiftKey && k === 't') { e.preventDefault(); c.transform(); return; }
       if (lift.current && e.key === 'Enter') { e.preventDefault(); liftRef.current.commitLift(); return; }
+      if (e.key === 'Escape' && paint.between && !lift.current && !draft.current) { e.preventDefault(); paint.discardBetween(); return; }
       if (e.key === 'Escape' && (lift.current || draft.current)) { e.preventDefault(); draft.current = null; liftRef.current.cancelLift(); return; }
       if (e.altKey && !mod && e.key === 'Backspace') { e.preventDefault(); c.fill(); return; }
       if (!mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selRef.current && !lift.current) { e.preventDefault(); c.clear(); return; }
@@ -1570,7 +1628,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
         }
         // On a button, Enter presses it.
         if (e.key === 'Enter' && !(e.target as Element).closest?.('button, a, [role="option"]')) { e.preventDefault(); paint.play(!paint.playhead.playing); return; }
-        if (k === 'n') { e.preventDefault(); paint.addDrawing(); return; }
+        if (k === 'n') { e.preventDefault(); if (e.shiftKey) paint.startBetween(); else paint.addDrawing(); return; }
       }
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t) { e.preventDefault(); holdRef.current(t.id); return; }
@@ -1656,7 +1714,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       {one ? <>
         <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
           tool={(id) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.name, title: `${t.name} (${t.key})`, icon: <Icon d={t.icon} />, pressed: tool === id, run: () => hold(t.id) }; }}
-          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: paint.layers.length >= MAX_LAYERS, run: () => { paint.addDrawing(); } }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
+          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: paint.layers.length >= MAX_LAYERS, run: () => { paint.addDrawing(); } }, { label: 'In-between drawings', keys: 'Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: () => paint.startBetween() }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
             ...(anim ? [{ label: 'Export animation to Photo', separated: true, run: () => void paint.exportAnimation() }, ...videoRow] : [])]}
@@ -1831,7 +1889,8 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
             <Button kind="primary" onClick={commitLift}>Apply</Button>
           </div>
         )}
-        {!lifting && paint.proposed.length > 0 && (
+        {!lifting && paint.between && <PaintBetween paint={paint} between={paint.between} />}
+        {!lifting && !paint.between && paint.proposed.length > 0 && (
           <div className="paint-transform-bar paint-review-bar" role="group" aria-label="Mobius's change">
             <span className="paint-transform-read">{paint.proposed.length === 1 ? `Mobius added ${paint.proposed[0]!.name}, dashed.` : `Mobius added ${paint.proposed.length} layers, dashed.`}</span>
             <Button kind="quiet" onClick={paint.discardProposed}>Discard</Button>

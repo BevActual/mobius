@@ -127,6 +127,7 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
       { label: 'Hold one frame longer', keys: 'Shift+Right', run: () => hold(l, 1) },
       { label: 'Hold one frame less', keys: 'Shift+Left', disabled: l.cel!.hold <= 1, run: () => hold(l, -1) },
       { label: `Hold every drawing here for ${anim.hold}`, run: () => change('Hold drawings', evenHolds(paint.layers, row, anim.hold), l.id) },
+      { label: 'Draw the ones between it and the next', keys: 'Shift+N', separated: true, disabled: full || drawingsOf(paint.layers, row).pop()?.id === l.id, run: () => paint.startBetween(l.id) },
       { action: 'duplicate', label: 'Duplicate drawing', separated: true, disabled: full, run: () => paint.duplicateLayer(l.id) },
       { label: 'Show on every frame', run: () => change('Show on every frame', stillLayer(paint.layers, l.id), l.id) },
       { action: 'delete', label: 'Delete drawing', danger: true, separated: true, disabled: paint.layers.length <= 1, run: () => paint.deleteLayer(l.id) },
@@ -168,10 +169,11 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
           { label: 'End with the last drawing', checked: anim.length === undefined, run: () => paint.setAnimation({ length: undefined }) },
         ]} trigger={<button type="button" className="paint-tl-at" title="How long the animation is"><span><b>Frame {frame}</b> {past ? `after the end, ${length}` : `of ${length}`}</span></button>} />
         <button type="button" className="strip-btn paint-tl-new" title={full ? `A picture has at most ${MAX_LAYERS} layers, drawings included` : 'A new drawing after this one (N)'} disabled={full} onClick={() => paint.addDrawing()}><Icon d="M10 5v10M5 10h10" />New drawing</button>
+        <button type="button" className="strip-btn" aria-label="In-between drawings" title={full ? `A picture has at most ${MAX_LAYERS} layers, drawings included` : 'Mobius draws the ones between this drawing and the next (Shift+N)'} aria-pressed={!!paint.between} disabled={full && !paint.between} onClick={() => { if (paint.between) paint.discardBetween(); else paint.startBetween(); }}><Icon d="M3.5 6.5h4v7h-4zM12.5 6.5h4v7h-4zM10 5v1.4M10 9.3v1.4M10 13.6V15" /></button>
         <span className="paint-tl-end">
           <span className="paint-tl-set" data-side="before"><span>Before</span><Select label="Drawings shown faint before this one" hideLabel value={String(anim.before)} choices={counts(0, MAX_ONION)} onChange={(v) => paint.setAnimation({ before: Number(v) })} /></span>
           <span className="paint-tl-set" data-side="after"><span>After</span><Select label="Drawings shown faint after this one" hideLabel value={String(anim.after)} choices={counts(0, MAX_ONION)} onChange={(v) => paint.setAnimation({ after: Number(v) })} /></span>
-          <span className="paint-tl-set"><span>New drawings hold</span><Select label="Frames a new drawing is held for" hideLabel value={String(anim.hold)} choices={counts(1, MAX_HOLD).map((c) => ({ ...c, label: frames(Number(c.value)) }))} onChange={(v) => paint.setAnimation({ hold: Number(v) })} /></span>
+          <span className="paint-tl-set" title="How many frames a new drawing is held for"><span>Hold</span><Select label="Frames a new drawing is held for" hideLabel value={String(anim.hold)} choices={counts(1, MAX_HOLD).map((c) => ({ ...c, label: frames(Number(c.value)) }))} onChange={(v) => paint.setAnimation({ hold: Number(v) })} /></span>
           <Select label="Speed" hideLabel value={String(anim.fps)} choices={[...new Set([...SPEEDS, anim.fps])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${n} fps` }))} onChange={(v) => paint.setAnimation({ fps: Number(v) })} />
         </span>
       </div>
@@ -208,7 +210,7 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
                       const here = l.id === paint.current && covers(l.cel, frame);
                       return (
                         <button key={l.id} type="button" role="option" className="paint-tl-card" data-drawing={l.id} aria-selected={here} tabIndex={l.id === paint.current || (!active && i === 0) ? 0 : -1}
-                          aria-label={`${l.name}, frame ${l.cel.at}, held for ${frames(l.cel.hold)}`} data-hidden={!l.visible || undefined} data-drag={drag?.id === l.id || undefined}
+                          aria-label={`${l.name}, frame ${l.cel.at}, held for ${frames(l.cel.hold)}`} data-hidden={!l.visible || undefined} data-drag={drag?.id === l.id || undefined} data-between={paint.between?.ids.includes(l.id) || undefined}
                           style={{ left: (l.cel.at - 1) * FRAME, width: l.cel.hold * FRAME - 2 }}
                           onPointerDown={(e) => cardDown(e, l)} onPointerMove={cardMove} onPointerUp={(e) => cardUp(e, l)} onPointerCancel={() => { dragging.current = null; setDrag(null); }} onKeyDown={(e) => cardKeys(e, l)}
                           onContextMenu={(e) => { e.preventDefault(); paint.setCurrent(l.id); setMenu({ x: e.clientX, y: e.clientY, label: l.name, items: cardMenu(l) }); }}>

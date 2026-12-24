@@ -134,6 +134,8 @@ fn size_of(stack: &str) -> Option<(u64, u64)> {
 }
 
 /// The most sounds an animation has, and how large each may be.
+/// The most a drawing's lines take in the file, as text.
+const MAX_MARKS: u64 = 8 * 1024 * 1024;
 const MAX_SOUNDS: usize = 8;
 const MAX_SOUND: u64 = 50 * 1024 * 1024;
 
@@ -351,6 +353,10 @@ impl Paint {
             }
             if let Some((at, hold)) = attr(&l, "mobius:cel").and_then(cel_of) {
                 layer["cel"] = json!({ "at": at, "hold": hold });
+                // One that can't be read is only missed by in-between drawings: the picture still opens.
+                if let Some(marks) = attr(&l, "mobius:marks").and_then(|m| read_entry(&mut zip, m, MAX_MARKS).ok()).and_then(|b| String::from_utf8(b).ok()) {
+                    layer["marks"] = json!(marks);
+                }
             }
             // A layer group (OpenRaster's nested stack): its name, whether it shows, its opacity, and whether its
             // layers are folded away in the list.
@@ -577,6 +583,13 @@ impl Paint {
                         mask.push_str(&format!(" mobius:cel=\"{at} {hold}\""));
                     }
                 }
+                // The lines a drawing is made of, in a file of their own: Paint works out in-between drawings from them.
+                if let Some(marks) = l["marks"].as_str().filter(|t| t.len() as u64 <= MAX_MARKS) {
+                    let msrc = format!("data/marks{i}.json");
+                    zip.start_file(&msrc, deflated).map_err(z)?;
+                    zip.write_all(marks.as_bytes()).map_err(|e| e.to_string())?;
+                    mask.push_str(&format!(" mobius:marks=\"{msrc}\""));
+                }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
                 stack.push_str(&format!(
@@ -778,10 +791,15 @@ mod tests {
         let mut d = doc(&[("Two", "src-over", true), ("One", "src-over", true), ("Paper", "src-over", true)]);
         d["layers"][0]["cel"] = json!({ "at": 25, "hold": 2 });
         d["layers"][1]["cel"] = json!({ "at": 0, "hold": 4 });
+        d["layers"][0]["marks"] = json!(r#"{"v":1,"b":[],"m":[]}"#);
         paint.save("Fox", &d, None).unwrap();
         assert!(paint.stack("Fox").unwrap().stack.contains("mobius:cel=\"25 2\""));
         let back = paint.read("Fox").unwrap();
         assert_eq!(back["layers"][0]["cel"], json!({ "at": 25, "hold": 2 }));
+        // What it is made of is a file of its own beside its picture.
+        assert_eq!(back["layers"][0]["marks"], r#"{"v":1,"b":[],"m":[]}"#);
+        assert!(paint.stack("Fox").unwrap().stack.contains("mobius:marks=\"data/marks0.json\""));
+        assert!(back["layers"][1].get("marks").is_none());
         // Frames count from 1: a drawing with no such place stays a still layer.
         assert!(back["layers"][1].get("cel").is_none());
         assert!(back["layers"][2].get("cel").is_none());

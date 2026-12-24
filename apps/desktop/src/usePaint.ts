@@ -9,6 +9,9 @@ import { ANIMATION, animatedPng, readAnimation, type Animation } from './paint-a
 import { createPlayhead } from './paint-playhead';
 import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, freshRowName, fromFlipbook, layersAt, lengthOf, newRow, roomFor, rowOf, runsOf, type Cel } from './paint-timeline';
 import { MAX_SOUNDS, MAX_SOUND_BYTES, SOUND_FILES, freshSoundId, soundName, type Heard, type PaintSound } from './paint-sound';
+import { MAX_MARKS, readMarks, writeMarks, type Mark, type XY } from './paint-marks';
+import { betweenCels, along, countFor, marksAt, middleOf, midFrom, midThrough, motionBetween, type Ease, type Motion } from './paint-between';
+import { paintMarks } from './paint-replay';
 import { createSoundPlayer } from './paint-sound-player';
 import { tellPaint } from './paint-link';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
@@ -67,10 +70,25 @@ async function layerFrom(l: PaintLayerData, width: number, height: number, kept:
   const text = l.text ? readTextSpec(l.text) : null;
   // Mobius's text comes with its words alone: its pixels are drawn here.
   if (text && l.proposed) canvas = textCanvas(text, width, height);
+  const marks = readMarks(l.marks);
+  if (marks) marksOn.set(canvas, marks);
   const adjust = l.adjust ? readAdjust(l.adjust) : null;
   const style = l.style ? readStyle(l.style) : null;
   const group = l.group ? groupFromFile(l.group, groups) : undefined;
   return { id: newId(), name: l.name, canvas, ...(group ? { group } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: { at: l.cel.at, hold: l.cel.hold } } : {}), ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
+}
+
+/** What each canvas's pixels are made of (paint-marks.ts), for the ones that are nothing but lines drawn and areas filled. */
+const marksOn = new WeakMap<HTMLCanvasElement, readonly Mark[]>();
+/** A canvas with nothing on it, to draw on. */
+const freshCanvas = (w: number, h: number) => { const c = blankCanvas(w, h); marksOn.set(c, []); return c; };
+
+/** In-between drawings being tried: they stand in the timeline, dashed, until kept, and are not in the file. */
+export interface Between {
+  row: string; motion: Motion; count: number; ease: Ease; mid: XY | null;
+  /** The two drawings they go between, and their own layers in order. */
+  from: string; to: string; ids: string[];
+  before: PaintLayer[]; after: PaintLayer[];
 }
 
 /** A sound's bytes (base64), how it was heard, and it ready to play; no buffer when this window can't play its kind. */
@@ -107,6 +125,7 @@ export function blankCanvas(w: number, h: number): HTMLCanvasElement {
   c.width = w; c.height = h;
   return c;
 }
+const isBlank = (i: ImageData) => { for (let k = 3; k < i.data.length; k += 4) if (i.data[k]) return false; return true; };
 const pngOf = (c: HTMLCanvasElement) => c.toDataURL('image/png').replace(/^data:[^,]*,/, '');
 const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('That layer could not be read.')); img.src = src; });
 
@@ -283,13 +302,24 @@ export function usePaint(active = true) {
   }, []);
   const setLayers = useCallback((next: PaintLayer[]) => { edits.current++; layerList.current = next; setLayersState(next); setVersion((v) => v + 1); setSaved(false); }, []);
 
+  const between = useRef<Between | null>(null);
+  const [betweenNow, setBetweenNow] = useState<Between | null>(null);
+  const endBetween = useCallback(() => { between.current = null; setBetweenNow(null); }, []);
   /** Records a step that can be undone; `redo` has just been done. */
   const record = useCallback((label: string, undo: () => void, redo: () => void) => {
-    past.current = [...past.current.slice(-(MAX_STEPS - 1)), { label, undo, redo }];
+    const steps = [...past.current];
+    const B = between.current;
+    if (B) {
+      // Changing anything keeps the in-between drawings being tried, as a step of its own under this one.
+      endBetween();
+      steps.push({ label: 'In-between drawings', undo: () => { setLayers(B.before); marked.current = B.from; setCurrent(B.from); playhead.set(B.before.find((l) => l.id === B.from)!.cel!.at); }, redo: () => setLayers(B.after) });
+    }
+    past.current = [...steps.slice(-(MAX_STEPS - 1)), { label, undo, redo }];
     future.current = [];
     setSteps((n) => n + 1);
-  }, []);
-  const undo = useCallback(() => { const s = past.current.pop(); if (!s) return; s.undo(); future.current.push(s); setSteps((n) => n + 1); }, []);
+  }, [endBetween, setLayers, playhead]);
+  const undo = useCallback(() => { if (between.current) { dropBetween.current(); return; } const s = past.current.pop(); if (!s) return; s.undo(); future.current.push(s); setSteps((n) => n + 1); }, []);
+  const dropBetween = useRef<() => void>(() => {});
   const redo = useCallback(() => { const s = future.current.pop(); if (!s) return; s.redo(); past.current.push(s); setSteps((n) => n + 1); }, []);
 
   // Keeping the picture: a little after the last change, and before another is opened.
@@ -325,7 +355,7 @@ export function usePaint(active = true) {
     return true;
   }, [api]);
   const writeOnce = useCallback(async (): Promise<boolean> => {
-    const { open: pic, layers: ls } = live.current;
+    const { open: pic } = live.current, ls = between.current?.before ?? live.current.layers;
     if (!api || !pic) return false;
     const writing = edits.current;
     const sounds: PaintSoundData[] = [];
@@ -345,7 +375,7 @@ export function usePaint(active = true) {
       ...(sounds.length ? { sounds } : {}), width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}), ...(pic.animation ? { animation: JSON.stringify(pic.animation) } : {}),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}), ...(l.group ? { group: { id: l.group.id, name: l.group.name, visible: l.group.visible, opacity: l.group.opacity, ...(l.group.closed ? { closed: true } : {}) } } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: l.cel } : {}) };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}), ...(l.group ? { group: { id: l.group.id, name: l.group.name, visible: l.group.visible, opacity: l.group.opacity, ...(l.group.closed ? { closed: true } : {}) } } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel && marksOn.get(l.canvas)?.length ? { marks: writeMarks(marksOn.get(l.canvas)!) } : {}), ...(l.cel ? { cel: l.cel } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -399,7 +429,7 @@ export function usePaint(active = true) {
   }, [saved, open, version, save]);
 
   const start = useCallback((pic: OpenPicture, ls: PaintLayer[], at: string | null) => {
-    past.current = []; future.current = [];
+    past.current = []; future.current = []; endBetween();
     soundsKept.current = new Map(); setHeardSounds(new Map());
     inFile.current = new Set((pic.sounds ?? NO_SOUNDS).map((s) => s.id));
     for (const s of pic.sounds ?? NO_SOUNDS) keepSound(s.id, (async () => { const got = await api?.sound?.(pic.name, s.id); return !got || isNotesFailure(got) ? null : { data: got.data, heard: got, buffer: await samplesOf(got.data) }; })().catch(() => null));
@@ -408,7 +438,7 @@ export function usePaint(active = true) {
     seen.current = new Set(ls.flatMap((l) => (l.proposed ? [l.proposed] : [])));
     setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage(''); setSelection(null); setEditMask(false);
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
-  }, [playhead, api, keepSound]);
+  }, [playhead, api, keepSound, endBetween]);
 
   const openPicture = useCallback(async (name: string) => {
     if (!api) return false;
@@ -416,7 +446,7 @@ export function usePaint(active = true) {
     const got = await api.read(name).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     const { layers: ls, animation: anim } = await readLayers(got, kept.current);
-    if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
+    if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: freshCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
     // An animation opens on its first frame, with the top drawing there marked.
     const first = anim ? ls.find((l) => covers(l.cel, 1)) : undefined;
     start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(anim ? { animation: anim } : {}), ...(got.sounds?.length ? { sounds: got.sounds.map(({ data: _data, bytes: _bytes, ...s }) => s) } : {}) }, ls, (first ?? ls[0]!).id);
@@ -445,7 +475,7 @@ export function usePaint(active = true) {
     const pg = paper.getContext('2d')!;
     pg.fillStyle = '#ffffff'; pg.fillRect(0, 0, width, height);
     const ls: PaintLayer[] = [
-      { id: newId(), name: 'Layer 1', canvas: blankCanvas(width, height), opacity: 1, visible: true, locked: false, blend: 'source-over' },
+      { id: newId(), name: 'Layer 1', canvas: freshCanvas(width, height), opacity: 1, visible: true, locked: false, blend: 'source-over' },
       { id: newId(), name: 'Paper', canvas: paper, opacity: 1, visible: true, locked: false, blend: 'source-over' },
     ];
     start({ name: fresh.name, width, height, base: null }, ls, ls[0]!.id);
@@ -722,7 +752,7 @@ export function usePaint(active = true) {
   const addLayer = useCallback(() => {
     if (!open || layers.length >= MAX_LAYERS) return;
     const { at, group } = spotAbove(layers);
-    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name)), canvas: blankCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', ...(group ? { group } : {}) };
+    const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name)), canvas: freshCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', ...(group ? { group } : {}) };
     changeLayers('Add layer', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
   }, [open, layers, spotAbove, changeLayers]);
   const duplicateLayer = useCallback((id: string) => {
@@ -731,6 +761,8 @@ export function usePaint(active = true) {
     if (!open || !l || layers.length >= MAX_LAYERS) return;
     const canvas = blankCanvas(open.width, open.height);
     canvas.getContext('2d')!.drawImage(l.canvas, 0, 0);
+    const marks = marksOn.get(l.canvas);
+    if (marks) marksOn.set(canvas, marks);
     // The copy is in the same group; there stays one reference layer.
     const { reference: _ref, ...like } = l;
     const copy: PaintLayer = { ...like, id: newId(), name: freshLayerName(layers.map((x) => x.name), `${l.name} copy`), canvas };
@@ -832,12 +864,18 @@ export function usePaint(active = true) {
   }, [layers, changeLayers, setLayers]);
 
   /** A stroke (or any change to a layer's pixels) as one step: `before` and `after` are the changed part's pixels. */
-  const recordPixels = useCallback((layer: PaintLayer, x: number, y: number, before: ImageData, after: ImageData, label = 'Paint', target: HTMLCanvasElement = layer.canvas) => {
+  const recordPixels = useCallback((layer: PaintLayer, x: number, y: number, before: ImageData, after: ImageData, label = 'Paint', target: HTMLCanvasElement = layer.canvas, remark?: (was: readonly Mark[]) => readonly Mark[] | null) => {
     const g = target.getContext('2d')!;
+    // What it is made of now; nothing says so once it has been changed in a way that isn't drawing.
+    const was = marksOn.get(target);
+    const all = was && remark ? remark(was) : null;
+    const now = all && all.length <= MAX_MARKS ? all : after.width === target.width && after.height === target.height && isBlank(after) ? [] : null;
+    const made = (m: readonly Mark[] | null | undefined) => { if (m) marksOn.set(target, m); else marksOn.delete(target); };
+    made(now);
     touched([layer]);
     // Undone or redone, a drawing's stroke is seen: the playhead goes to it if it isn't there.
     const show = () => { const l = layerList.current.find((x) => x.id === layer.id); if (l?.cel && !covers(l.cel, playhead.frame)) mark(l.id); };
-    record(label, () => { g.putImageData(before, x, y); touched([layer]); show(); }, () => { g.putImageData(after, x, y); touched([layer]); show(); });
+    record(label, () => { g.putImageData(before, x, y); made(was); touched([layer]); show(); }, () => { g.putImageData(after, x, y); made(now); touched([layer]); show(); });
   }, [record, touched, mark, playhead]);
 
   // Animation (paint-timeline.ts): drawings on frames, a row of them a layer group.
@@ -867,7 +905,7 @@ export function usePaint(active = true) {
     const l = ls.find((x) => x.id === marked.current);
     // With a still layer marked, the drawing goes in the top row there is.
     const beside = inNewRow ? undefined : l?.cel ? l : ls.find((x) => x.cel);
-    const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: blankCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over' };
+    const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: freshCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over' };
     if (!beside) {
       const { at } = spotAbove(ls);
       const first: PaintLayer = { ...made, group: newRow(ls), cel: { at: playhead.frame, hold: pic.animation.hold } };
@@ -894,6 +932,96 @@ export function usePaint(active = true) {
     return live.current.open?.animation && l?.cel && !covers(l.cel, playhead.frame) ? addDrawing() : l;
   }, [playhead, addDrawing]);
   // Goes up each time the animation is turned on, so the timeline shows even if it was hidden before.
+  /** Draws the in-betweens being tried again, the one showing first; stops when they are asked for anew. */
+  const drawing = useRef(0);
+  const drawBetween = useCallback(async (B: Between) => {
+    const turn = ++drawing.current;
+    const order = B.ids.map((id, i) => ({ i, l: B.after.find((x) => x.id === id)! })).sort((a, b) => Number(covers(b.l.cel, playhead.frame)) - Number(covers(a.l.cel, playhead.frame)));
+    for (const { i, l } of order) {
+      if (turn !== drawing.current) return;
+      const marks = marksAt(B.motion, B.mid, along(i + 1, B.count, B.ease));
+      paintMarks(l.canvas, marks);
+      marksOn.set(l.canvas, marks);
+      kept.current.delete(l.canvas);
+      strokes.current.set(l.canvas, (strokes.current.get(l.canvas) ?? 0) + 1);
+      setVersion((v) => v + 1);
+      await new Promise((r) => { window.setTimeout(r, 0); });
+    }
+  }, [playhead]);
+  /** Puts `count` drawings between the two, in the timeline, in place of the ones tried before. */
+  const tryBetween = useCallback((B: Omit<Between, 'ids' | 'after'>) => {
+    const pic = live.current.open!, hold = pic.animation?.hold ?? 2;
+    const a = B.before.find((l) => l.id === B.from)!, b = B.before.find((l) => l.id === B.to)!;
+    const { first, cels, push } = betweenCels(a.cel!, b.cel!, B.count, hold);
+    const names = B.before.map((l) => l.name);
+    const made = cels.map((cel): PaintLayer => {
+      const name = freshLayerName(names, 'In-between');
+      names.push(name);
+      const { mask: _m, style: _s, reference: _r, proposed: _p, ...like } = a;
+      return { ...like, id: newId(), name, canvas: blankCanvas(pic.width, pic.height), cel, locked: false };
+    });
+    const at = B.before.indexOf(a);
+    const rest = B.before.map((l) => (l === a ? { ...l, cel: { ...l.cel!, hold: first } } : push && l.cel && rowOf(l) === B.row && l.cel.at >= b.cel!.at ? { ...l, cel: { ...l.cel, at: l.cel.at + push } } : l));
+    const next: Between = { ...B, ids: made.map((l) => l.id), after: [...rest.slice(0, at), ...made.reverse(), ...rest.slice(at)] };
+    between.current = next; setBetweenNow(next);
+    layerList.current = next.after; setLayersState(next.after); setVersion((v) => v + 1);
+    mark(next.ids[Math.floor((B.count - 1) / 2)]!);
+    void drawBetween(next);
+  }, [mark, drawBetween]);
+  /** Mobius draws the ones between the marked drawing and the next in its row, to keep or discard. */
+  const startBetween = useCallback((id?: string) => {
+    const pic = live.current.open;
+    if (!pic?.animation) return;
+    if (between.current) dropBetween.current();
+    const ls = layerList.current, l = ls.find((x) => x.id === (id ?? marked.current));
+    if (!l?.cel) { setMessage('Go to a drawing first: the in-betweens go from it to the next one in its row.'); return; }
+    const row = rowOf(l), all = drawingsOf(ls, row), i = all.findIndex((x) => x.id === l.id), next = all[i + 1];
+    if (!next) { setMessage(`${l.name} is the last drawing in its row. Draw where it is going first, then Mobius draws the ones between.`); return; }
+    const from = marksOn.get(l.canvas), to = marksOn.get(next.canvas);
+    const empty = [l, next].find((x) => marksOn.get(x.canvas)?.length === 0), other = !from ? l : next;
+    if (empty) { setMessage(`${empty.name} is empty. In-betweens need a drawing at each end.`); return; }
+    if (!from || !to) { setMessage(`${other.name} has more on it than lines, so there is nothing to follow. In-betweens work on drawings made with the brush, the eraser and the paint bucket.`); return; }
+    const room = MAX_LAYERS - ls.length;
+    if (room < 1) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
+    const motion = motionBetween(from, to);
+    if (!motion) return;
+    playhead.stop();
+    const middle = (x: PaintLayer | undefined) => { const m = x && marksOn.get(x.canvas); return m ? middleOf(m) : null; };
+    setMessage('');
+    tryBetween({ row, motion, from: l.id, to: next.id, ease: 'even', mid: midFrom(motion, middle(all[i - 1]), middle(all[i + 2])), count: Math.min(room, countFor(l.cel, next.cel, pic.animation.hold)), before: ls });
+  }, [playhead, tryBetween]);
+  const setBetween = useCallback((patch: { count?: number; ease?: Ease }) => {
+    const B = between.current;
+    if (!B) return;
+    if (patch.count && patch.count !== B.count) { tryBetween({ ...B, ...patch, count: Math.min(patch.count, MAX_LAYERS - B.before.length) }); return; }
+    const next = { ...B, ...patch };
+    between.current = next; setBetweenNow(next);
+    void drawBetween(next);
+  }, [tryBetween, drawBetween]);
+  /** The path taken through `p` at in-between `i` (from 1). */
+  const bendBetween = useCallback((i: number, p: XY) => {
+    const B = between.current;
+    if (!B) return;
+    const next = { ...B, mid: midThrough(B.motion, along(i, B.count, B.ease), p) };
+    between.current = next; setBetweenNow(next);
+    void drawBetween(next);
+  }, [drawBetween]);
+  const keepBetween = useCallback(() => {
+    const B = between.current;
+    if (!B) return;
+    endBetween();
+    record('In-between drawings', () => { setLayers(B.before); mark(B.from); }, () => setLayers(B.after));
+    setLayers(B.after);
+  }, [endBetween, record, setLayers, mark]);
+  const discardBetween = useCallback(() => {
+    const B = between.current;
+    if (!B) return;
+    drawing.current++;
+    endBetween();
+    layerList.current = B.before; setLayersState(B.before); setVersion((v) => v + 1);
+    mark(B.from);
+  }, [endBetween, mark]);
+  dropBetween.current = discardBetween;
   const [revealTimeline, setRevealTimeline] = useState(0);
   /** Turns the animation on: the marked layer becomes its first drawing, or an empty one above when that is the paper. */
   const startAnimation = useCallback(() => {
@@ -905,7 +1033,7 @@ export function usePaint(active = true) {
     const cel = { at: 1, hold: ANIMATION.hold };
     if (l && !l.adjust && ls.indexOf(l) < ls.length - 1) { changeLayers('Turn on animation', animateLayer(ls, l.id, cel), l.id, { anim: ANIMATION, frame: 1 }); return; }
     if (ls.length >= MAX_LAYERS) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
-    const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: blankCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over', group: newRow(ls), cel };
+    const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: freshCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over', group: newRow(ls), cel };
     const at = Math.max(0, l ? ls.indexOf(l) : 0);
     const top = ls[at]?.group ? ls.findIndex((x) => x.group?.id === ls[at]!.group!.id) : at;
     changeLayers('Turn on animation', [...ls.slice(0, top), made, ...ls.slice(top)], made.id, { anim: ANIMATION, frame: 1 });
@@ -992,6 +1120,7 @@ export function usePaint(active = true) {
     playhead, goTo, play, addDrawing, layerToPaint, startAnimation, stopAnimation, revealTimeline, setAnimation, exportAnimation, changeLayers, stampOf, heardSounds, changeSounds, addSound, pickSound, hearing,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent: mark, version, touched, message, setMessage, saved, save,
     openPicture, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
+    between: betweenNow, startBetween, setBetween, bendBetween, keepBetween, discardBetween,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
