@@ -9,8 +9,8 @@ import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal,
 import { workWindow } from './work-window';
 
 const SAVE_DELAY_MS = 500;
-/** Said when another page is asked for while the open one waits on Keep mine or Use their version. */
-export const CHOOSE_FIRST = 'Choose Keep mine or Use their version first.';
+/** Said when another page is asked for while the open one waits on Keep mine or Use that version. */
+export const CHOOSE_FIRST = 'Choose Keep mine or Use that version first.';
 
 /** The page last open, so Notes (or Docs) opens on it again (after a restart too). Per device; nothing breaks without it. */
 const lastKey = (kind: NotesKind) => `mobius.${kind}.last`;
@@ -87,6 +87,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   const [lock, setLock] = useState<{ path: string; state: 'locked'; sealed: string } | { path: string; state: 'open'; key: NoteKey } | null>(null);
   const lockNow = useRef(lock);
   lockNow.current = lock;
+  /** What the open page's file held when it was last read or written here, as it is on disk. A file written again
+   *  outside with the same words has a new date and nothing else: there is nothing to choose between. */
+  const inFile = useRef<{ path: string; words: string } | null>(null);
   /** What is written for the open page: its words, sealed when it is a locked note opened with its password. */
   const written = useCallback(async (path: string, words: string): Promise<string> => {
     const l = lockNow.current;
@@ -130,12 +133,18 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     setStatus('saving');
     // A locked note open with its password is never left in the open on disk: what is written is sealed.
     if (lockNow.current?.path === p.path && lockNow.current.state === 'locked') { setStatus('saved'); return true; }
-    const result = await api.save(p.path, await written(p.path, sent), force ? null : p.base);
+    const words = await written(p.path, sent);
+    let result = await api.save(p.path, words, force ? null : p.base);
+    if (isNotesFailure(result) && result.conflict) {
+      const there = await api.read(p.path);
+      if (!isNotesFailure(there) && inFile.current?.path === p.path && inFile.current.words === there.content) result = await api.save(p.path, words, there.modified);
+    }
     if (isNotesFailure(result)) {
       setStatus(result.conflict ? 'conflict' : 'error');
       setMessage(result.conflict ? '' : result.message);
       return false;
     }
+    if (live.current.page?.path === p.path) inFile.current = { path: p.path, words };
     if (lockNow.current?.path !== p.path) changeOnce.saved(`${kind}/${p.path}`, sent);
     setPage((cur) => (cur && cur.path === p.path ? { ...cur, base: result.modified } : cur));
     // Typing went on while saving: keep it marked as edited, the next timer saves it.
@@ -152,9 +161,12 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   /** What was typed in a page that was changed somewhere else, kept as a page of its own beside it. Whether it was. */
   const copyBeside = useCallback(async (p: OpenPage, mine: string): Promise<boolean> => {
     if (!api) return false;
-    const made = await api.createPage(p.path.split('/')[0] ?? '', `${liveTitle(mine, p.title || 'Note')} (your version)`);
-    return !isNotesFailure(made) && !isNotesFailure(await api.save(made.path, await written(p.path, mine), made.modified));
-  }, [api]);
+    const title = `${liveTitle(mine, p.title || 'Note')} (your version)`;
+    const made = await api.createPage(p.path.split('/')[0] ?? '', title);
+    // The list calls a note and a document what its heading says, so the copy's says which one it is.
+    const words = (kind === 'notes' || kind === 'docs') && liveTitle(mine, '') ? retitled(mine, title) : mine;
+    return !isNotesFailure(made) && !isNotesFailure(await api.save(made.path, await written(p.path, words), made.modified));
+  }, [api, kind, written]);
   /** Before the window goes: what was typed is written. A save that failed is tried again; text the person has not
    *  yet chosen to keep over a version changed elsewhere is kept as a copy beside it, so neither is lost. */
   const keepBeforeGoing = useCallback(async () => {
@@ -209,6 +221,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       setLock(null);
     }
     sameAgain.current = reread && live.current.page?.path === path && live.current.text === words;
+    inFile.current = { path, words: got.content };
     setPage({ path, title, base: got.modified });
     setText(words);
     // Read from the file, whoever wrote it: what the person changes is counted from here (Change it once).
@@ -596,6 +609,10 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
           // had the page changed elsewhere. Nothing is to be asked.
           if (now.page.base !== baseThen) return;
           if (!isNotesFailure(got) && got.modified === now.page.base) return;
+          if (now.status !== 'saved' && !isNotesFailure(got) && inFile.current?.path === p.path && inFile.current.words === got.content) {
+            setPage((cur) => (cur && cur.path === p.path ? { ...cur, base: got.modified } : cur));
+            return;
+          }
           if (now.status === 'saved') void load(p.path, p.title, true).then(() => setReloads((n) => n + 1));
           else if (now.status !== 'saving') setStatus('conflict');
         }).catch(() => setStatus('conflict'));
