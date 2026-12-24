@@ -5,7 +5,7 @@ import { conversationKey, messagesPrefs } from './messages-prefs';
 import { answers, asksMobius, type Asked } from './messages-mobius';
 import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatFile, type ChatMessage } from '@mobius/shared';
 
-export interface OpenChannel { account: string; channel: string; thread?: string }
+export interface OpenChannel { account: string; channel: string; thread?: string; /** The message to show, when it was opened for one. */ message?: string }
 
 /** The conversation last open, so Messages opens on it again rather than on an empty page. Only its ids are kept. */
 const LAST_KEY = 'mobius.messages.last';
@@ -26,6 +26,8 @@ export function useMessages(active = true) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // The open thread, beside its channel: the message it hangs from and its replies.
   const [thread, setThread] = useState<string | null>(null);
+  // The message the conversation was opened for (a link to it from somewhere else), brought into view.
+  const [pointed, setPointed] = useState<string | null>(null);
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const threadNow = useRef(thread);
   threadNow.current = thread;
@@ -138,6 +140,7 @@ export function useMessages(active = true) {
     if (!same) { setMessages([]); setMore(false); setUnreadAtOpen(0); counted.current = ''; setOpen(to ? { account: to.account, channel: to.channel } : null); }
     restored.current = true;
     keepLast(to);
+    setPointed(to?.message ?? null);
     setReplies([]);
     setThread(to?.thread ?? null);
   }, []);
@@ -203,6 +206,15 @@ export function useMessages(active = true) {
     const got = await api.file(to.account, file);
     if (isNotesFailure(got)) { setMessage(got.message); return null; }
     return got.data;
+  }, [api]);
+
+  /** Saves an attachment where the Browser's downloads go, or answers null with the reason shown. */
+  const saveFile = useCallback(async (file: ChatFile) => {
+    const to = openNow.current;
+    if (!api?.saveFile || !to) return null;
+    const got = await api.saveFile(to.account, file);
+    if (!got.ok) { setMessage(got.message); return null; }
+    return got;
   }, [api]);
 
   /** Reads the page of messages before the oldest shown, and puts it above them. */
@@ -313,7 +325,7 @@ export function useMessages(active = true) {
     // Sending and opening files: Matrix's for now.
     files: api?.sendFile !== undefined && account?.service === 'matrix',
   };
-  return { available: api !== undefined, asked, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
+  return { available: api !== undefined, asked, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, saveFile, pointed, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
 }
 
 export type MessagesState = ReturnType<typeof useMessages>;

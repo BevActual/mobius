@@ -14,7 +14,7 @@ export function taskOf(id: string): { list: string; text: string } {
 }
 
 /** Where something opens. */
-export function targetOf(w: CalendarWith): HubTarget | null {
+export function targetOf(w: Omit<CalendarWith, 'kind'> & { kind: CalendarWith['kind'] | 'message' }): HubTarget | null {
   switch (w.kind) {
     case 'mail': return { app: 'mail', id: w.id };
     case 'task': { const t = taskOf(w.id); return { app: 'tasks', list: t.list, task: t.text }; }
@@ -22,6 +22,8 @@ export function targetOf(w: CalendarWith): HubTarget | null {
     case 'note': return { app: 'notes', path: w.id, title: w.title };
     // Kept in a file anyone may have written: only the web's own addresses open.
     case 'page': return /^https?:\/\//i.test(w.id) ? { app: 'browser', url: w.id } : null;
+    // Its account, conversation and message, each encoded, with a slash between.
+    case 'message': { const [account, channel, message] = w.id.split('/').map(decodeURIComponent); return account && channel ? { app: 'messages', account, channel, ...(message ? { message } : {}), title: w.title } : null; }
     default: return null;
   }
 }
