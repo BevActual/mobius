@@ -5,7 +5,9 @@ import type { Selection } from './paint-select';
 import { drawText, readTextSpec, type TextSpec } from './paint-text';
 import { adjustPixels, plainAdjust, readAdjust, type AdjustSpec } from './paint-adjust';
 import { readStyle, styled, type LayerStyle } from './paint-style';
-import { animatedPng, frameShows, framesOf, readAnimation, type Animation } from './paint-animation';
+import { ANIMATION, animatedPng, readAnimation, type Animation } from './paint-animation';
+import { createPlayhead } from './paint-playhead';
+import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, freshRowName, fromFlipbook, layersAt, lengthOf, newRow, roomFor, rowOf, runsOf, type Cel } from './paint-timeline';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
 import { changeGroup, moveGroup as moveGroupIn, moveInStack, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
 
@@ -35,6 +37,8 @@ export interface PaintLayer {
   group?: PaintGroup;
   /** The reference layer: the paint bucket and magic wand read its lines. */
   reference?: boolean;
+  /** In an animation, when this drawing shows (paint-timeline.ts). A layer without it shows on every frame. */
+  cel?: Cel;
 }
 
 /** The groups read from one file: the same object for each layer of a group, so they stay one. */
@@ -64,9 +68,9 @@ async function layerFrom(l: PaintLayerData, width: number, height: number, kept:
   const adjust = l.adjust ? readAdjust(l.adjust) : null;
   const style = l.style ? readStyle(l.style) : null;
   const group = l.group ? groupFromFile(l.group) : undefined;
-  return { id: newId(), name: l.name, canvas, ...(group ? { group } : {}), ...(l.reference ? { reference: true } : {}), ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
+  return { id: newId(), name: l.name, canvas, ...(group ? { group } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: { at: l.cel.at, hold: l.cel.hold } } : {}), ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
 }
-export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string; /** Set when the picture is an animation: each layer a frame (paint-animation.ts). */ animation?: Animation }
+export interface OpenPicture { name: string; width: number; height: number; /** When the file was read or last written: a file changed since is not written over. */ base: number | null; /** The photo it was opened from (Edit in Paint), and the picture last saved back beside it. */ source?: string; savedTo?: string; /** Set when the picture is an animation: how it plays (paint-animation.ts). */ animation?: Animation }
 interface Step { label: string; undo: () => void; redo: () => void }
 
 const SAVE_DELAY_MS = 1200;
@@ -202,6 +206,19 @@ export function usePaint(active = true) {
   const kept = useRef(new WeakMap<HTMLCanvasElement, string>());
   const live = useRef({ open, layers, saved });
   live.current = { open, layers, saved };
+  const layerList = useRef(layers);
+  layerList.current = layers;
+  const marked = useRef(current);
+  marked.current = current;
+  // The animation's playhead: the frame showing, kept outside React's state (paint-playhead.ts).
+  const [playhead] = useState(() => createPlayhead());
+  useEffect(() => playhead.stop, [playhead]);
+  /** The layers that make up what shows now: in an animation, the ones on the frame showing. */
+  const nowOf = useCallback((ls: readonly PaintLayer[]): readonly PaintLayer[] => (live.current.open?.animation ? layersAt(ls, playhead.frame) : ls), [playhead]);
+  // How many times each canvas has been painted on, so what is drawn from one (a thumbnail, onion skin) is only drawn
+  // again when its own pixels change.
+  const strokes = useRef(new WeakMap<HTMLCanvasElement, number>());
+  const stampOf = useCallback((c: HTMLCanvasElement) => strokes.current.get(c) ?? 0, []);
 
   const refresh = useCallback(async () => {
     const got = await api?.list().catch(() => []);
@@ -212,13 +229,13 @@ export function usePaint(active = true) {
   // Counts every change as it is made (not at the next render), so a save that was under way when one came knows the
   // picture it wrote is not the latest.
   const edits = useRef(0);
-  const touched = useCallback((changed?: readonly PaintLayer[]) => {
-    for (const l of changed ?? []) { kept.current.delete(l.canvas); if (l.mask) kept.current.delete(l.mask); }
+  const touched = useCallback((changed: readonly PaintLayer[]) => {
+    for (const l of changed) for (const c of [l.canvas, l.mask]) if (c) { kept.current.delete(c); strokes.current.set(c, (strokes.current.get(c) ?? 0) + 1); }
     edits.current++;
     setVersion((v) => v + 1);
     setSaved(false);
   }, []);
-  const setLayers = useCallback((next: PaintLayer[]) => { edits.current++; setLayersState(next); setVersion((v) => v + 1); setSaved(false); }, []);
+  const setLayers = useCallback((next: PaintLayer[]) => { edits.current++; layerList.current = next; setLayersState(next); setVersion((v) => v + 1); setSaved(false); }, []);
 
   /** Records a step that can be undone; `redo` has just been done. */
   const record = useCallback((label: string, undo: () => void, redo: () => void) => {
@@ -265,7 +282,7 @@ export function usePaint(active = true) {
     const { open: pic, layers: ls } = live.current;
     if (!api || !pic) return false;
     const writing = edits.current;
-    const merged = composite(ls, pic.width, pic.height);
+    const merged = composite(nowOf(ls), pic.width, pic.height);
     const scale = Math.min(1, THUMB / Math.max(pic.width, pic.height));
     const thumb = blankCanvas(Math.max(1, Math.round(pic.width * scale)), Math.max(1, Math.round(pic.height * scale)));
     const tg = thumb.getContext('2d')!;
@@ -275,7 +292,7 @@ export function usePaint(active = true) {
       width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}), ...(pic.animation ? { animation: JSON.stringify(pic.animation) } : {}),
       layers: ls.map((l) => {
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}), ...(l.group ? { group: { id: l.group.id, name: l.group.name, visible: l.group.visible, opacity: l.group.opacity, ...(l.group.closed ? { closed: true } : {}) } } : {}), ...(l.reference ? { reference: true } : {}) };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}), ...(l.group ? { group: { id: l.group.id, name: l.group.name, visible: l.group.visible, opacity: l.group.opacity, ...(l.group.closed ? { closed: true } : {}) } } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: l.cel } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -308,7 +325,7 @@ export function usePaint(active = true) {
     setSaved(true);
     void refresh();
     return true;
-  }, [api, refresh, takeMobiusLayers]);
+  }, [api, refresh, takeMobiusLayers, nowOf]);
   // One save at a time: a second one started while the first is being written would carry the file's old time and be
   // taken for a change made elsewhere.
   const saving = useRef<Promise<unknown>>(Promise.resolve());
@@ -325,22 +342,29 @@ export function usePaint(active = true) {
 
   const start = useCallback((pic: OpenPicture, ls: PaintLayer[], at: string | null) => {
     past.current = []; future.current = [];
+    playhead.stop(); playhead.set(1);
     written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
     seen.current = new Set(ls.flatMap((l) => (l.proposed ? [l.proposed] : [])));
     setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage(''); setSelection(null); setEditMask(false);
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
-  }, []);
+  }, [playhead]);
 
   const openPicture = useCallback(async (name: string) => {
     if (!api) return false;
     if (!live.current.saved) await save();
     const got = await api.read(name).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    const ls: PaintLayer[] = [];
+    let ls: PaintLayer[] = [];
     groupsRead = new Map();
     for (const l of got.layers) ls.push(await layerFrom(l, got.width, got.height, kept.current));
     if (ls.length === 0) ls.push({ id: newId(), name: 'Layer 1', canvas: blankCanvas(got.width, got.height), opacity: 1, visible: true, locked: false, blend: 'source-over' });
-    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(readAnimation(got.animation) ? { animation: readAnimation(got.animation)! } : {}) }, ls, ls[0]!.id);
+    // A flipbook from before the timeline, each layer a frame, comes in as a row of drawings (kept so once it is changed).
+    const anim = readAnimation(got.animation);
+    if (anim?.flipbook) ls = fromFlipbook(ls, anim.flipbook.background);
+    // An animation opens on its first frame, with the top drawing there marked.
+    const first = anim ? ls.find((l) => covers(l.cel, 1)) : undefined;
+    start({ name: got.name, width: got.width, height: got.height, base: got.modified, ...(got.source ? { source: got.source } : {}), ...(got.savedTo ? { savedTo: got.savedTo } : {}), ...(anim ? { animation: anim.settings } : {}) }, ls, (first ?? ls[0]!).id);
+    written.current = got.layers.filter((l) => !l.proposed).map((l) => l.name);
     return true;
   }, [api, save, start]);
 
@@ -408,7 +432,7 @@ export function usePaint(active = true) {
   const saveBackNow = async () => {
     const pic = live.current.open;
     if (!api || !pic?.source) return null;
-    const data = pngOf(composite(live.current.layers, pic.width, pic.height));
+    const data = pngOf(composite(nowOf(live.current.layers), pic.width, pic.height));
     const done = await api.saveBack(pic.source, pic.savedTo ?? null, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(done)) { setMessage(done.message); return null; }
     const next = { ...pic, savedTo: done.path };
@@ -448,7 +472,7 @@ export function usePaint(active = true) {
     if (!api || !open) return null;
     const scale = Math.min(4, Math.max(0.05, opts.scale ?? 1));
     const w = Math.max(1, Math.round(open.width * scale)), h = Math.max(1, Math.round(open.height * scale));
-    const merged = composite(layers, open.width, open.height);
+    const merged = composite(nowOf(layers), open.width, open.height);
     let out = merged;
     if (format === 'jpg' || scale !== 1) {
       out = blankCanvas(w, h);
@@ -471,7 +495,7 @@ export function usePaint(active = true) {
     if (isNotesFailure(done)) { setMessage(done.message); return null; }
     setMessage(`Exported to Photo as ${done.path}`);
     return done.path;
-  }, [api, open, layers]);
+  }, [api, open, layers, nowOf]);
 
   /** The picture as a Photoshop file with its layers, groups, masks and styles, in the workspace's Exports. */
   const exportPsd = useCallback(async () => {
@@ -480,9 +504,11 @@ export function usePaint(active = true) {
     const pixels = (c: HTMLCanvasElement): Pixels => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height); return { data: d.data, width: d.width, height: d.height }; };
     // Adjustment layers have no pixels of their own: their look is in the flattened picture Photoshop shows first.
     const kept = layers.filter((l) => !l.adjust);
+    // An animation goes out with every drawing as a layer, the ones on the frame showing turned on.
+    const now = nowOf(layers);
     try {
-      const psd = psdOf(open.width, open.height, pixels(composite(layers, open.width, open.height)), kept.map((l) => ({
-        name: l.name, pixels: pixels(l.canvas), opacity: l.opacity, visible: l.visible, blend: l.blend, clip: !!l.clip,
+      const psd = psdOf(open.width, open.height, pixels(composite(now, open.width, open.height)), kept.map((l) => ({
+        name: l.name, pixels: pixels(l.canvas), opacity: l.opacity, visible: l.visible && (!l.cel || now.includes(l)), blend: l.blend, clip: !!l.clip,
         mask: l.mask ? pixels(l.mask) : null, maskOff: !!l.maskOff, style: l.style ?? null, group: l.group ?? null,
       })));
       const bytes = await writePsdFile(psd);
@@ -497,54 +523,68 @@ export function usePaint(active = true) {
       setMessage(`That picture could not be saved as a PSD (${(e as Error).message}).`);
       return null;
     }
-  }, [api, open, layers]);
+  }, [api, open, layers, nowOf]);
 
-  /** Turns animation frames on (or changes their settings), or off with null. Kept with the picture. */
-  const setAnimation = useCallback((anim: Animation | null) => {
-    setOpen((o) => {
-      if (!o) return o;
-      const { animation: _was, ...rest } = o;
-      return anim ? { ...rest, animation: anim } : rest;
-    });
+  /** Puts in the animation's settings, or turns it off with null. Kept with the picture. */
+  const putAnimation = useCallback((anim: Animation | null) => {
+    const { open: o } = live.current;
+    if (!o) return;
+    const { animation: _was, ...rest } = o;
+    const next = anim ? { ...rest, animation: anim } : rest;
+    edits.current++;
+    live.current.open = next;
+    setOpen(next);
     setSaved(false);
   }, []);
+  const setAnimation = useCallback((change: Partial<Animation>) => {
+    const was = live.current.open?.animation;
+    if (!was) return;
+    const next = { ...was, ...change };
+    if (next.length === undefined) delete next.length;
+    putAnimation(next);
+  }, [putAnimation]);
 
-  /** Each frame with the background under it, as Play shows them, in order. */
-  const frameCanvases = useCallback((): HTMLCanvasElement[] => {
-    const pic = live.current.open, ls = live.current.layers;
-    if (!pic?.animation) return [];
-    return framesOf(ls, pic.animation).map((f) => {
-      const shows = frameShows(ls, pic.animation!, f.id, 0);
-      return composite(ls.map((l, i) => (shows[i]!.kind === 'as-is' ? l : { ...l, visible: false })), pic.width, pic.height);
-    });
-  }, []);
-
-  /** The frames as one animated PNG (it plays wherever pictures show), kept in Photo's Paint album. */
+  /** The animation as one animated PNG (it plays wherever pictures show), kept in Photo's Paint album. */
   const exportAnimation = useCallback(async () => {
-    const pic = live.current.open;
+    const pic = live.current.open, ls = live.current.layers;
     if (!api || !pic?.animation) return null;
-    const frames = frameCanvases();
-    if (frames.length === 0) { setMessage('There are no frames to export: every layer is hidden.'); return null; }
-    const bytes = animatedPng(frames.map((c) => Uint8Array.from(atob(pngOf(c)), (ch) => ch.charCodeAt(0))), pic.animation.fps);
+    // Frames that look the same are one picture, held.
+    const length = lengthOf(ls, pic.animation.length);
+    const runs = runsOf(ls, length);
+    const pictures = runs.map((r) => Uint8Array.from(atob(pngOf(composite(layersAt(ls, r.at), pic.width, pic.height))), (ch) => ch.charCodeAt(0)));
+    const bytes = animatedPng(pictures, pic.animation.fps, runs.map((r) => r.hold), pic.animation.loop);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const done = await api.export(`${pic.name}.png`, btoa(bin)).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(done)) { setMessage(done.message); return null; }
-    setMessage(`Exported ${frames.length} frames to Photo as ${done.path}`);
+    setMessage(`Exported ${length === 1 ? 'one frame' : `${length} frames`} to Photo as ${done.path}`);
     return done.path;
-  }, [api, frameCanvases]);
+  }, [api]);
 
   // Layers: each change is one step to undo.
-  const layerList = useRef(layers);
-  layerList.current = layers;
-  /** Puts in a new list of layers as one step that can be undone. */
-  const changeLayers = useCallback((label: string, next: PaintLayer[], at?: string | null) => {
+  /** Marks a layer, moving the playhead to it when it is a drawing that isn't on the frame showing. */
+  const mark = useCallback((id: string | null, frame?: number) => {
+    const cel = live.current.open?.animation ? layerList.current.find((l) => l.id === id)?.cel : undefined;
+    marked.current = id;
+    setCurrent(id);
+    playhead.set(frame ?? (cel && !covers(cel, playhead.frame) ? cel.at : playhead.frame));
+  }, [playhead]);
+  /**
+   * Puts in a new list of layers as one step that can be undone. `at` is the layer marked from now on. In an animation
+   * the step remembers its frame, so undoing it goes to where it was made; `anim` turns the animation on or off with it.
+   */
+  const changeLayers = useCallback((label: string, next: PaintLayer[], at?: string | null, how: { frame?: number; anim?: Animation | null } = {}) => {
     const before = layerList.current;
-    const was = current;
-    const now = at === undefined ? current : at;
-    setLayers(next); setCurrent(now);
-    record(label, () => { setLayers(before); setCurrent(was); }, () => { setLayers(next); setCurrent(now); });
-  }, [current, record, setLayers]);
+    const was = marked.current, wasFrame = playhead.frame, wasAnim = live.current.open?.animation ?? null;
+    const now = at === undefined ? was : at;
+    if (how.anim !== undefined) putAnimation(how.anim);
+    setLayers(next);
+    mark(now, how.frame ?? (at === undefined ? wasFrame : undefined));
+    const nowFrame = playhead.frame;
+    record(label,
+      () => { if (how.anim !== undefined) putAnimation(wasAnim); setLayers(before); mark(was, wasFrame); },
+      () => { if (how.anim !== undefined) putAnimation(how.anim); setLayers(next); mark(now, nowFrame); });
+  }, [record, setLayers, mark, putAnimation, playhead]);
   // Mobius's layers (canvas.add_layers): an open picture takes in the new ones on top, as one step, and they stay
   // dashed until kept or discarded. The file is read for them alone, so nothing painted meanwhile is lost.
   changeRef.current = changeLayers;
@@ -563,14 +603,22 @@ export function usePaint(active = true) {
     if (next.length === layers.length || next.length === 0) return;
     changeLayers('Discard Mobius\'s layers', next, next.some((l) => l.id === current) ? current : next[0]!.id);
   }, [layers, current, changeLayers]);
+  /**
+   * Where a layer made above the marked one goes, and the group it is then in: the marked layer's own. A drawing's row
+   * is only for drawings, so above one of them it goes over the whole row, and shows on every frame.
+   */
+  const spotAbove = useCallback((ls: readonly PaintLayer[]): { at: number; group?: PaintGroup } => {
+    const at = Math.max(0, ls.findIndex((l) => l.id === current));
+    const l = ls[at];
+    if (!l?.group) return { at };
+    return l.cel ? { at: ls.findIndex((x) => x.group?.id === l.group!.id) } : { at, group: l.group };
+  }, [current]);
   const addLayer = useCallback(() => {
     if (!open || layers.length >= MAX_LAYERS) return;
-    const at = Math.max(0, layers.findIndex((l) => l.id === current));
-    // Made above the marked layer, in its group when it has one.
-    const group = layers[at]?.group;
+    const { at, group } = spotAbove(layers);
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name)), canvas: blankCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', ...(group ? { group } : {}) };
     changeLayers('Add layer', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
-  }, [open, layers, current, changeLayers]);
+  }, [open, layers, spotAbove, changeLayers]);
   const duplicateLayer = useCallback((id: string) => {
     const at = layers.findIndex((l) => l.id === id);
     const l = layers[at];
@@ -580,6 +628,12 @@ export function usePaint(active = true) {
     // The copy is in the same group; there stays one reference layer.
     const { reference: _ref, ...like } = l;
     const copy: PaintLayer = { ...like, id: newId(), name: freshLayerName(layers.map((x) => x.name), `${l.name} copy`), canvas };
+    if (l.cel) {
+      // A drawing's copy comes straight after it, and what followed moves along.
+      const made = roomFor(layers, rowOf(l), l.cel.at, l.cel.hold);
+      changeLayers('Duplicate drawing', [...made.layers.slice(0, at), { ...copy, cel: made.cel }, ...made.layers.slice(at)], copy.id);
+      return;
+    }
     changeLayers('Duplicate layer', [...layers.slice(0, at), copy, ...layers.slice(at)], copy.id);
   }, [open, layers, changeLayers]);
   /**
@@ -591,20 +645,33 @@ export function usePaint(active = true) {
     if (!open || (was < 0 && layers.length >= MAX_LAYERS)) return null;
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.filter((l) => l.id !== replace).map((l) => l.name), base, named), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
     if (was >= 0) {
-      changeLayers(label, layers.map((l, i) => (i === was ? made : l)), made.id);
+      const { cel, group } = layers[was]!;
+      changeLayers(label, layers.map((l, i) => (i === was ? { ...made, ...(cel ? { cel } : {}), ...(cel && group ? { group } : {}) } : l)), made.id);
       return made.id;
     }
-    const at = onTop ? 0 : Math.max(0, layers.findIndex((l) => l.id === current));
-    const group = onTop ? undefined : layers[at]?.group;
+    const spot = spotAbove(layers);
+    const at = onTop ? 0 : spot.at;
+    // Made from a drawing, it shows when that drawing does, in a row of its own.
+    const cel = layers.find((l) => l.id === current)?.cel;
+    if (cel) Object.assign(made, { cel });
+    const group = cel ? newRow(layers, freshRowName(layers, made.name)) : onTop ? undefined : spot.group;
     changeLayers(label, [...layers.slice(0, at), group ? { ...made, group } : made, ...layers.slice(at)], made.id);
     return made.id;
-  }, [open, layers, current, changeLayers]);
+  }, [open, layers, current, spotAbove, changeLayers]);
   const deleteLayer = useCallback((id: string) => {
     if (layers.length <= 1) return;
     const at = layers.findIndex((l) => l.id === id);
     const next = layers.filter((l) => l.id !== id);
+    const l = layers[at];
+    if (l?.cel) {
+      // A drawing leaves its frames empty. The one before it in the row is marked, the playhead staying where it is.
+      const row = drawingsOf(layers, rowOf(l)), i = row.findIndex((d) => d.id === id);
+      const beside = row[i - 1] ?? row[i + 1] ?? next[Math.min(at, next.length - 1)]!;
+      changeLayers('Delete drawing', next, current === id ? beside.id : current, { frame: playhead.frame });
+      return;
+    }
     changeLayers('Delete layer', next, current === id ? next[Math.min(at, next.length - 1)]!.id : current);
-  }, [layers, current, changeLayers]);
+  }, [layers, current, changeLayers, playhead]);
   const lastProp = useRef<{ key: string; at: number } | null>(null);
   /** Moves a layer a step up (toward the top, −1) or down (1) the stack: into or out of a group at its edge. */
   const moveLayer = useCallback((id: string, by: -1 | 1) => {
@@ -662,8 +729,81 @@ export function usePaint(active = true) {
   const recordPixels = useCallback((layer: PaintLayer, x: number, y: number, before: ImageData, after: ImageData, label = 'Paint', target: HTMLCanvasElement = layer.canvas) => {
     const g = target.getContext('2d')!;
     touched([layer]);
-    record(label, () => { g.putImageData(before, x, y); touched([layer]); }, () => { g.putImageData(after, x, y); touched([layer]); });
-  }, [record, touched]);
+    // Undone or redone, a drawing's stroke is seen: the playhead goes to it if it isn't there.
+    const show = () => { const l = layerList.current.find((x) => x.id === layer.id); if (l?.cel && !covers(l.cel, playhead.frame)) mark(l.id); };
+    record(label, () => { g.putImageData(before, x, y); touched([layer]); show(); }, () => { g.putImageData(after, x, y); touched([layer]); show(); });
+  }, [record, touched, mark, playhead]);
+
+  // Animation (paint-timeline.ts): drawings on frames, a row of them a layer group.
+  /** Goes to `frame`; the marked row's drawing there, if it has one, is the one painted on. */
+  const goTo = useCallback((frame: number) => {
+    const to = Math.min(MAX_FRAMES, Math.max(1, Math.round(frame)));
+    const l = layerList.current.find((x) => x.id === marked.current);
+    const there = l?.cel ? drawingAt(layerList.current, rowOf(l), to) : null;
+    if (there && there.id !== l!.id) { marked.current = there.id; setCurrent(there.id); }
+    playhead.set(to);
+  }, [playhead]);
+  const play = useCallback((on: boolean) => {
+    if (!on) { playhead.stop(); return; }
+    playhead.play(() => {
+      const anim = live.current.open?.animation;
+      return anim ? { fps: anim.fps, loop: anim.loop, length: lengthOf(layerList.current, anim.length) } : null;
+    }, () => goTo(playhead.frame));
+  }, [playhead, goTo]);
+  /** A new drawing on the frame showing, or after the drawing there: in the marked row, or in a new one. */
+  const addDrawing = useCallback((inNewRow = false): PaintLayer | null => {
+    const pic = live.current.open, ls = layerList.current;
+    if (!pic?.animation) return null;
+    if (ls.length >= MAX_LAYERS) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return null; }
+    playhead.stop();
+    const l = ls.find((x) => x.id === marked.current);
+    // With a still layer marked, the drawing goes in the top row there is.
+    const beside = inNewRow ? undefined : l?.cel ? l : ls.find((x) => x.cel);
+    const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: blankCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over' };
+    if (!beside) {
+      const { at } = spotAbove(ls);
+      const first: PaintLayer = { ...made, group: newRow(ls), cel: { at: playhead.frame, hold: pic.animation.hold } };
+      // Over a still layer in a group, the row goes over the whole group.
+      const top = ls[at]?.group ? ls.findIndex((x) => x.group?.id === ls[at]!.group!.id) : at;
+      changeLayers('New row of drawings', [...ls.slice(0, top), first, ...ls.slice(top)], first.id);
+      return first;
+    }
+    const row = rowOf(beside);
+    const { cel, layers: moved } = roomFor(ls, row, playhead.frame, pic.animation.hold);
+    const before = drawingsOf(moved, row).filter((d) => d.cel.at < cel.at).pop();
+    // Later drawings stand above earlier ones, and are joined to the picture as the row's others are.
+    const like = before ?? beside;
+    const at = before ? moved.findIndex((x) => x.id === before.id) : moved.reduce((n, x, i) => (rowOf(x) === row ? i + 1 : n), 0);
+    // A drawing on its own, outside any group, gets a row to share with the new one.
+    const group = beside.group ?? newRow(ls, freshRowName(ls, beside.name));
+    const next: PaintLayer = { ...made, group, cel, blend: like.blend, opacity: like.opacity, ...(like.clip ? { clip: true } : {}) };
+    changeLayers('New drawing', [...moved.slice(0, at), next, ...moved.slice(at)].map((x) => (x.id === beside.id && !x.group ? { ...x, group } : x)), next.id);
+    return next;
+  }, [playhead, spotAbove, changeLayers]);
+  /** The layer to paint on: the marked one, or on a frame its row has no drawing for, a new drawing there. */
+  const layerToPaint = useCallback((): PaintLayer | null => {
+    const l = layerList.current.find((x) => x.id === marked.current) ?? null;
+    return live.current.open?.animation && l?.cel && !covers(l.cel, playhead.frame) ? addDrawing() : l;
+  }, [playhead, addDrawing]);
+  // Goes up each time the animation is turned on, so the timeline shows even if it was hidden before.
+  const [revealTimeline, setRevealTimeline] = useState(0);
+  /** Turns the animation on: the marked layer becomes its first drawing, or an empty one above when that is the paper. */
+  const startAnimation = useCallback(() => {
+    const pic = live.current.open, ls = layerList.current;
+    if (!pic || pic.animation) return;
+    setRevealTimeline((n) => n + 1);
+    if (ls.some((l) => l.cel)) { changeLayers('Turn on animation', ls, undefined, { anim: ANIMATION }); return; }
+    const l = ls.find((x) => x.id === marked.current);
+    const cel = { at: 1, hold: ANIMATION.hold };
+    if (l && !l.adjust && ls.indexOf(l) < ls.length - 1) { changeLayers('Turn on animation', animateLayer(ls, l.id, cel), l.id, { anim: ANIMATION, frame: 1 }); return; }
+    if (ls.length >= MAX_LAYERS) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
+    const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: blankCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over', group: newRow(ls), cel };
+    const at = Math.max(0, l ? ls.indexOf(l) : 0);
+    const top = ls[at]?.group ? ls.findIndex((x) => x.group?.id === ls[at]!.group!.id) : at;
+    changeLayers('Turn on animation', [...ls.slice(0, top), made, ...ls.slice(top)], made.id, { anim: ANIMATION, frame: 1 });
+  }, [changeLayers]);
+  /** Turns it off. The drawings keep their places, for when it is turned on again. */
+  const stopAnimation = useCallback(() => { playhead.stop(); if (live.current.open?.animation) changeLayers('Turn off animation', layerList.current, undefined, { anim: null }); }, [playhead, changeLayers]);
 
   // Text layers: made, changed and turned into plain pixels, each a step to undo.
   const addTextLayer = useCallback((spec: TextSpec) => {
@@ -672,10 +812,10 @@ export function usePaint(active = true) {
     const names = layers.map((l) => l.name.toLowerCase());
     const name = names.includes(words.toLowerCase()) ? freshLayerName(names, words) : words;
     const made: PaintLayer = { id: newId(), name, canvas: textCanvas(spec, open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', text: spec };
-    const at = Math.max(0, layers.findIndex((l) => l.id === current));
-    changeLayers('Add text', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    const { at, group } = spotAbove(layers);
+    changeLayers('Add text', [...layers.slice(0, at), group ? { ...made, group } : made, ...layers.slice(at)], made.id);
     return made.id;
-  }, [open, layers, current, changeLayers]);
+  }, [open, layers, spotAbove, changeLayers]);
   const setTextLayer = useCallback((id: string, spec: TextSpec, label = 'Edit text') => {
     if (!open) return;
     changeLayers(label, layers.map((l) => (l.id === id ? { ...l, text: spec, canvas: textCanvas(spec, open.width, open.height) } : l)));
@@ -694,10 +834,10 @@ export function usePaint(active = true) {
     const mg = mask.getContext('2d')!;
     if (from) mg.drawImage(from, 0, 0); else mg.fillRect(0, 0, open.width, open.height);
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name), 'Adjustment'), canvas: blankCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', adjust: plainAdjust(), mask, maskOff: false };
-    const at = Math.max(0, layers.findIndex((l) => l.id === current));
-    changeLayers('Add adjustment layer', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
+    const { at, group } = spotAbove(layers);
+    changeLayers('Add adjustment layer', [...layers.slice(0, at), group ? { ...made, group } : made, ...layers.slice(at)], made.id);
     return made.id;
-  }, [open, layers, current, changeLayers]);
+  }, [open, layers, spotAbove, changeLayers]);
 
   // Masks: each a step to undo, as the layer is put in again with or without it.
   const addMask = useCallback((id: string, from?: HTMLCanvasElement | null) => {
@@ -741,8 +881,9 @@ export function usePaint(active = true) {
     proposed, keepProposed, discardProposed,
     addTextLayer, setTextLayer, rasterize, addAdjustLayer,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
-    available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
-    openPicture, create, createFrom, createFromLayers, setAnimation, frameCanvases, exportAnimation, saveBack, rename, remove, exportPicture, exportPsd,
+    playhead, goTo, play, addDrawing, layerToPaint, startAnimation, stopAnimation, revealTimeline, setAnimation, exportAnimation, changeLayers, stampOf,
+    available: api !== undefined, list, refresh, open, layers, current, setCurrent: mark, version, touched, message, setMessage, saved, save,
+    openPicture, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
