@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ConversationInfo, MailDraft } from '@mobius/shared';
-import { APP_ICONS } from './Rail';
 import { KEPT_EVENT, ReviewStrip, WaitingRow } from './ReviewStrip';
 import type { HubTarget } from './search-hub';
 
@@ -51,12 +50,12 @@ export function RestingPanel({ conversations, active, onSelect, onOpenItem, idea
       <section className="resting-part waiting-card" aria-label="Waiting for you" hidden={count === 0 || undefined} data-all={all || undefined}>
         <h2 className="waiting-card-title">Waiting for you <span className="waiting-card-count">· {count}</span></h2>
         {r.needsYou.map((c) => (
-          <WaitingRow key={c.id} icon={APP_ICONS.agent} name={c.title} state={c.waiting === 1 ? 'Needs your answer' : c.waiting > 1 ? `${c.waiting} questions` : 'Needs you'} onOpen={() => onSelect(c.id)} />
+          <WaitingRow key={c.id} app="agent" name={c.title} state={c.waiting === 1 ? 'Needs your answer' : c.waiting > 1 ? `${c.waiting} questions` : 'Needs you'} onOpen={() => onSelect(c.id)} />
         ))}
         {/* Kept mounted, so the card knows how many changes wait. */}
         {r.latest && <ReviewStrip conversation={r.latest.id} busy={false} onOpenItem={onOpenItem} onCount={setChanges} variant="waiting" title={r.latest.title} onOpenChat={() => onSelect(r.latest!.id)} />}
         {drafts.map((d) => (
-          <WaitingRow key={d.id} icon={APP_ICONS.mail} name={`Reply to ${names[d.to] ?? nameOf(d.to)}`} state={`Draft ready · ${d.subject || 'no subject'}`} title={d.to}
+          <WaitingRow key={d.id} app="mail" name={`Reply to ${names[d.to] ?? nameOf(d.to)}`} state={`Draft ready · ${d.subject || 'no subject'}`} title={d.to}
             onOpen={onOpenItem && d.replyTo ? () => onOpenItem({ app: 'mail', id: d.replyTo! }) : undefined} />
         ))}
         {/* Three at most, then the rest behind a quiet "N more". */}

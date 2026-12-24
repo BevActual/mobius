@@ -154,8 +154,8 @@ test('Research mode, from anywhere, turns the question into a Doc that Mobius fi
   // A Doc links each fact to its page: no Research-only citation marks.
   expect(asked).not.toContain('trust:web');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('## Sources');
-  // One report per question: the mode goes back to Agent.
-  await expect(shell.getByRole('button', { name: 'Mode: Agent' })).toBeVisible();
+  // One report per question: the mode goes back to Agent, the usual one, so the row names no mode.
+  await expect(shell.getByRole('button', { name: /^Mode: / })).toHaveCount(0);
   // Ctrl+K "Research" opens the reports, in Docs' Research folder.
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Research');

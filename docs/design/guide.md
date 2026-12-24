@@ -441,7 +441,7 @@ and the person can change it.
 ## Shape, lines and shadows
 
 - **Corners:** 3px on small things (tags, checkboxes), 6px on fields and rows, 8px on panels, menus and popovers,
-  12px on what floats over the window (the launcher, dialogs, the Live bar's card). Use `--radius-small`,
+  12px on what floats over the window (dialogs, the Live bar's card), 22px on the panel's message box and 26px on the launcher. Use `--radius-small`,
   `--radius-control`, `--radius-panel` and `--radius-sheet`, never a number. A name a stylesheet uses must exist
   (`style-names.test.ts`). Corners are concentric: inner radius = outer radius
   − inset.
@@ -695,6 +695,8 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 24 Dec 2026 | The Mobius panel at rest has no boxes: what is open as plain large facts, what waits as rows with the app's tile, listed once. Its message box is rounder and holds +, the permission and Talk, Dictate, Send; mode, model and speaking aloud wait under + unless they are not at their usual (Andrew said yes to the pictures) | Outlined cards, dashed icon squares, a gray dashed strip repeating what waits, and five controls in one row | Space instead of outlines, and choices you rarely change out of the way, as on Home |
+| 24 Dec 2026 | The launcher is glass over the page, as tall as what it holds, with the day as plain words; model usage shows there once turned on in Settings (Andrew said yes to the pictures) | A white sheet over a gray window, four stat boxes, an empty lower third | The page stays in view, and tokens and cost are for whoever asks |
 | 24 Dec 2026 | Buttons with words, pop-up buttons and view switches are soft capsules with no line; shortcuts are plain gray words; Activity and Changes start below the bar (Andrew: "making apps more apple like", "some things might be dated") | 6px boxes with a hairline; each key in its own box | Round and soft is how the bar, Live and Home already look, so the rest looked older beside them |
 | 23 Dec 2026 | What Mobius has just made is seen arriving, one way in every app | It was simply there, or pulsed, or rose, each app its own way | You see what was made and where, without looking for it |
 | 2026-12-23 | With no AI chosen, Home keeps the day and the apps and offers the choice as one card; the Ask box says the app works without one | The choice of a model filled Home and hid everything else | The apps work without an AI, and a new person should see that first |

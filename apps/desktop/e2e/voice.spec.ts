@@ -115,7 +115,8 @@ test('Automatic writes back when you type; "talk to me" and "be quiet" turn the 
   await start({});
   const spoken = () => speech!.heard.filter((h) => h.path === '/v1/audio/speech').length;
   const replies = shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant');
-  await expect(shell().getByRole('button', { name: 'Speak out loud: Automatic' })).toBeVisible();
+  // Automatic is the usual one, so the row holds the speaker only once it is another.
+  await expect(shell().getByRole('button', { name: /^Speak out loud/ })).toHaveCount(0);
   await composer().fill('Book the terrace');
   await composer().press('Enter');
   await expect(replies).toHaveText('The terrace is booked for Friday.');

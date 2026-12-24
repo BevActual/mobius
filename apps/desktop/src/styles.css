@@ -2081,7 +2081,7 @@ path.canvas-sketch { fill: none; }
 .msg-voice-problem { margin: 2px 0 6px; font-size: var(--fs-sm); color: var(--muted); }
 
 /* Messages queued while Mobius works, above the message box. */
-.msg-queue { flex: none; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3); border: 1px dashed color-mix(in srgb, var(--ink) 18%, transparent); border-radius: var(--radius-panel); background: var(--soft); font-size: var(--fs-sm); }
+.msg-queue { flex: none; margin: 0 var(--sp-3) var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3); border-radius: 16px; background: var(--fill); font-size: var(--fs-sm); }
 .msg-queue-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-1); color: var(--muted); }
 .msg-queue-title { flex: 1; min-width: 0; }
 .msg-queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2365,7 +2365,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 :is(.btn, .tool-btn):hover:not(:disabled) { background: var(--fill-hover); }
 :is(.btn, .tool-btn):active:not(:disabled) { background: var(--fill-press); }
 .btn.primary, .btn.mobius { box-shadow: none; }
-.dock.right:not([data-floating]) .chat .composer { border-radius: var(--radius-panel); margin: 0 var(--sp-3) var(--sp-3); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.dock.right:not([data-floating]) .chat .composer { border-radius: 22px; margin: 0 var(--sp-3) var(--sp-3); background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 6px 20px -10px rgba(20, 24, 40, 0.28); }
 /* The Mobius button is the one place Mobius's colour belongs in the toolbar: a pale Mobius-coloured fill when its panel is open. */
 .context-strip .strip-mobius[aria-pressed="true"], .context-strip .strip-mobius[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--mobius) 14%, transparent); color: var(--mobius); }
 
@@ -2605,6 +2605,7 @@ body { font-variant-numeric: tabular-nums; }
 .composer-tools .pill .chev { display: block; }
 .popmenu-two .popmenu-hint { white-space: nowrap; }
 .composer-tools .popmenu-list:has(.popmenu-two) { min-width: max-content; }
+.popmenu-item.popmenu-keys:not(.popmenu-dictate) { display: flex; flex-direction: row; }
 .popmenu-keys { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .composer-tools > .popmenu:first-child { flex: none; }
 
@@ -2621,8 +2622,8 @@ body { font-variant-numeric: tabular-nums; }
 /* Under 380px of panel the mic moves into the plus menu, so the model keeps its words (Instrument build sheet). */
 .popmenu-item.popmenu-dictate { display: none; }
 @container (max-width: 315px) {
-  .composer-tools .popmenu-item.popmenu-dictate { display: flex; }
-  .composer-actions .composer-mic:not([data-recording]) { display: none; }
+  .composer:has(.pill-model, [data-put="mode"]) .composer-tools .popmenu-item.popmenu-dictate { display: flex; }
+  .composer:has(.pill-model, [data-put="mode"]) .composer-actions .composer-mic:not([data-recording]) { display: none; }
 }
 .composer-tools .pill-model .chev { display: block; }
 .composer-tools .pill { padding: 0 3px; }
@@ -2667,34 +2668,34 @@ body { font-variant-numeric: tabular-nums; }
 .resting-title { display: flex; align-items: baseline; }
 /* One summary per turn (Instrument, the Done state): "N changes" with a quiet note, a row per app with Show, then
    quiet Discard all and Try another and one ink Keep all. */
-.turn-summary { margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--bg); font-size: var(--fs-md); animation: app-in var(--dur-med) var(--ease); }
+.turn-summary { margin: 4px 0 8px; border-radius: 18px; background: var(--fill); font-size: var(--fs-md); animation: app-in var(--dur-med) var(--ease); }
 .chat:not(.full) .turn-summary { margin-left: 4px; margin-right: 4px; } /* the one panel gutter: 20px from the edge, like the resting cards */
 .chat.full .turn-summary { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
-.turn-summary-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-h); padding: 0 var(--sp-3); }
+.turn-summary-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-h); padding: var(--sp-2) var(--sp-3) 0; }
 .turn-summary-toggle { flex: 1 1 auto; min-width: 0; justify-content: flex-start; padding: 0; height: auto; background: none; font-weight: var(--fw-medium); color: var(--ink); }
 .turn-summary-toggle:hover, .turn-summary-toggle:focus-visible { background: none; text-decoration: underline; text-underline-offset: 3px; }
 .turn-summary-note { flex: none; color: var(--muted); font-size: var(--fs-sm); }
-.turn-summary-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hairline); }
-.turn-summary-row { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--row-h); padding: 0 var(--sp-2) 0 var(--sp-3); border-bottom: 1px solid var(--hairline); }
+.turn-summary-list { margin: 0; padding: 0; list-style: none; }
+.turn-summary-row { display: flex; align-items: center; gap: var(--sp-1); min-height: 38px; padding: 0 var(--sp-2) 0 var(--sp-3); }
 .turn-summary-app { flex: none; color: var(--ink); }
 .turn-summary-sep { flex: none; color: var(--faint); }
 .turn-summary-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; color: var(--ink); }
 .turn-summary-name.link-btn { color: var(--ink); }
 .turn-summary-name.link-btn:hover, .turn-summary-name.link-btn:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
-.turn-summary-undo, .turn-summary-show { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.turn-summary-undo, .turn-summary-show { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .turn-summary-undo { opacity: 0; }
 .turn-summary-row:hover .turn-summary-undo, .turn-summary-undo:focus-visible { opacity: 1; }
 .turn-summary-undo:hover, .turn-summary-show:hover, .turn-summary-undo:focus-visible, .turn-summary-show:focus-visible { background: var(--sel); color: var(--ink); }
 .turn-summary-show svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); }
-.turn-summary-foot { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-1); }
-.turn-summary-foot .review-btn { flex: none; height: 30px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-weight: var(--fw-regular); cursor: pointer; }
+.turn-summary-foot { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2); }
+.turn-summary-foot .review-btn { flex: none; height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-weight: var(--fw-regular); cursor: pointer; }
 .turn-summary-foot .review-btn:hover:not(:disabled), .turn-summary-foot .review-btn:focus-visible { background: var(--sel); color: var(--ink); }
-.turn-summary-foot .review-btn[data-kind="keep"] { margin-left: auto; padding: 0 var(--sp-3); background: var(--ink); color: var(--bg); font-weight: var(--fw-medium); }
+.turn-summary-foot .review-btn[data-kind="keep"] { margin-left: auto; padding: 0 var(--sp-4); background: var(--ink); color: var(--bg); font-weight: var(--fw-medium); }
 .turn-summary-foot .review-btn[data-kind="keep"]:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 88%, var(--bg)); color: var(--bg); }
 .turn-summary .review-problem { margin: 0; padding: 0 var(--sp-3) var(--sp-2); }
 .resting .turn-summary { margin-left: 0; margin-right: 0; }
-.turn-summary-icon { flex: none; width: 14px; height: 14px; margin-right: var(--sp-1); fill: none; stroke: var(--muted); stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
-.turn-summary-icon path[fill="currentColor"] { fill: var(--muted); }
+.turn-summary-icon { flex: none; margin-right: var(--sp-2); }
+.turn-summary-icon svg { width: 24px; height: 24px; box-sizing: border-box; padding: 5px; }
 /* In the resting panel the summary lines up with the headings and rows around it. */
 .chat .resting .turn-summary { margin-left: 0; margin-right: 0; }
 
@@ -2763,14 +2764,14 @@ body { font-variant-numeric: tabular-nums; }
 
 /* The Glance and Result slots of the Mobius panel (PanelSlots.tsx). An empty slot is hidden. */
 .glance-slot:empty, .result-slot:empty { display: none; }
-.glance { display: flex; flex-direction: column; gap: var(--sp-1); padding: 12px; border-radius: var(--radius-panel); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.glance { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
 .glance-facts { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; }
 .glance-fact { min-width: 0; }
 .glance-label { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A value wraps to a second line rather than being cut off mid-word in a narrow panel. */
-.glance-value { margin: 2px 0 0; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.glance-value { margin: 2px 0 0; font-size: 20px; line-height: 1.2; font-weight: var(--fw-semibold); letter-spacing: -0.015em; font-variant-numeric: tabular-nums; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .glance-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 20px; }
-.glance-title { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
+.glance-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .glance-action { margin: -6px -6px -6px auto; }
 .messages > .glance-slot, .messages > .result-slot { align-self: stretch; margin: 4px 4px 8px; }
 .chat.full .messages > :is(.glance-slot, .result-slot) { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
@@ -2852,7 +2853,7 @@ body { font-variant-numeric: tabular-nums; }
 .resting-ideas { margin-top: auto; }
 .resting .actions .resting-title { display: none; }
 .resting .actions-list { flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); margin: 0; }
-.resting .action-row { min-height: 0; height: calc(var(--row-h) - var(--sp-1)); padding: 0 var(--sp-3); border-radius: var(--radius-pill); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); }
+.resting .action-row { min-height: 0; height: calc(var(--row-h) - var(--sp-1)); padding: 0 var(--sp-3); border-radius: var(--radius-pill); font-size: var(--fs-sm); }
 .resting .action-row .action-icon { display: none; }
 .resting .action-row .action-label { flex: none; }
 /* The number keys still work; their caps show only while Alt is held. */
@@ -2947,30 +2948,30 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 /* The header is the panel's: the chat's name in ink, 13px semibold. */
 .dock.right .chat:not(.full) .chat-head .chat-switch { font-size: 13px; font-weight: var(--fw-semibold); color: var(--ink); }
 /* Waiting for you: the things that wait, one row each, with Open. Gone when nothing waits. */
-.waiting-card { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); }
+.waiting-card { display: flex; flex-direction: column; gap: 2px; }
 .waiting-card[hidden] { display: none; }
-.waiting-card-title { margin: 0 0 var(--sp-1); padding: 0 var(--sp-1); font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); }
-.waiting-card-count { font-variant-numeric: tabular-nums; }
-.waiting-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; text-align: start; }
+.waiting-card-title { margin: 0 0 var(--sp-1); padding: 0 var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
+.waiting-card-count { margin-left: 2px; font-weight: var(--fw-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
+.waiting-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 48px; padding: var(--sp-1) var(--sp-2); border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: start; }
 button.waiting-row { cursor: pointer; }
-button.waiting-row:hover { background: var(--sel); }
+button.waiting-row:hover { background: var(--fill); }
 button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
-.waiting-row-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: calc(var(--hairline-w) * 1.5) dashed var(--mobius); border-radius: var(--radius-control); color: var(--mobius); }
-.waiting-row-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); }
+.waiting-row-mark svg { width: 30px; height: 30px; box-sizing: border-box; padding: 6px; }
+.waiting-row-mark svg[data-app="agent"] { padding: 4px; }
 .waiting-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.waiting-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--ink); }
+.waiting-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--ink); }
 .waiting-row-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
 /* Open: a quiet word, shown on hover and focus, and always on the first row. */
-.waiting-row-open { flex: none; display: inline-grid; place-items: center; height: 24px; padding: 0 var(--sp-2); border-radius: var(--radius-control); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); color: var(--ink); visibility: hidden; }
+.waiting-row-open { flex: none; display: inline-grid; place-items: center; height: 26px; padding: 0 var(--sp-3); border-radius: var(--radius-pill); background: var(--fill); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--ink); visibility: hidden; }
 .waiting-row:is(:hover, :focus-visible) .waiting-row-open, .waiting-card > .waiting-row:nth-child(2) .waiting-row-open { visibility: visible; }
 /* Three rows at most until "N more" (the title is the first child). */
 .waiting-card:not([data-all]) > .waiting-row:nth-child(n + 5) { display: none; }
 .waiting-more { align-self: flex-start; height: 24px; margin: 2px 0 0 var(--sp-1); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
 .waiting-more:hover { color: var(--ink); }
-/* Ideas: quiet chips, a hairline and grey words that turn ink on hover; two rows at most. */
+/* Ideas: soft chips with no line; two rows at most. */
 .resting .actions-list { max-height: calc(2 * (var(--row-h) - var(--sp-1)) + var(--sp-1)); overflow: hidden; }
-.resting .action-row { background: none; color: var(--muted); }
-.resting .action-row:hover { background: none; color: var(--ink); box-shadow: inset 0 0 0 var(--hairline-w) var(--faint); }
+.resting .action-row { background: var(--fill); color: var(--ink); }
+.resting .action-row:is(:hover, :focus-visible) { background: var(--fill-hover); }
 /* The composer's foot in words: Agent ▾ Review ▾ at the start, Best fit ▾ at the end; Send only once there is text. */
 .dock.right .chat .composer .round.send:disabled { display: none; }
 
@@ -3170,10 +3171,10 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* Talk (composer): on, it shows as pressed in Mobius's colour; its readout takes the model's place, as dictation's does. */
 .composer-actions .composer-talk[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 .composer:has(.composer-talk[aria-pressed='true']) .composer-tools > .popmenu:has(> .pill-model) { display: none; }
-@container (max-width: 315px) { .composer-actions .composer-talk[aria-pressed='false'] { display: none; } }
+@container (max-width: 315px) { .composer:has(.pill-model, [data-put="mode"]) .composer-actions .composer-talk[aria-pressed='false'] { display: none; } }
 /* Where the Talk button leaves the row, Talk is in the plus menu, first, over Dictate. */
 .popmenu-item.popmenu-talk { display: none; }
-@container (max-width: 315px) { .composer-tools .popmenu-item.popmenu-talk { display: flex; flex-direction: row; align-items: center; } }
+@container (max-width: 315px) { .composer:has(.pill-model, [data-put="mode"]) .composer-tools .popmenu-item.popmenu-talk { display: flex; flex-direction: row; align-items: center; } }
 /* With Live on in the docked panel (about 330px), the readout, Talk, the computer button and the context ring share the
    row with Mode and Permission: the readout keeps its meter (its words stay in its label) and Permission its short
    name, so nothing draws over anything else. */

@@ -17,7 +17,7 @@ export function jobState(c: ConversationInfo, background: ReadonlySet<string>): 
  * Running jobs (docs/design/mobius-agent.md, "The panel"): the work Mobius is doing in other chats, listed under this
  * one, each with Stop and a press to open it. No tabs: it is a short list, and gone when nothing else runs.
  */
-export function RunningJobs({ conversations, open, onOpen, onHome = false }: { conversations: readonly ConversationInfo[]; open: string; onOpen: (id: string) => void; /** Home lists the same work itself, so only the words for screen readers stay. */ onHome?: boolean }) {
+export function RunningJobs({ conversations, open, onOpen, onHome = false, atRest = false }: { conversations: readonly ConversationInfo[]; open: string; onOpen: (id: string) => void; /** Home lists the same work itself, so only the words for screen readers stay. */ onHome?: boolean; /** At rest the panel lists the chats that need you itself (Waiting for you), so only the rest show here. */ atRest?: boolean }) {
   const jobs = runningElsewhere(conversations, open);
   // A stopped row goes with the focus on it: the next row's Stop, or the message box, takes it.
   const list = useRef<HTMLUListElement>(null);
@@ -32,6 +32,7 @@ export function RunningJobs({ conversations, open, onOpen, onHome = false }: { c
   const handed = readRuns();
   const background = new Set(handed.map((r) => r.conversation));
   // A chat handed off is named as its Inbox row will be: by what was handed off, not the chat's first words.
+  const listed = atRest ? jobs.filter((c) => jobState(c, background) !== 'Needs you') : jobs;
   const nameOf = (c: ConversationInfo) => handed.find((r) => r.conversation === c.id)?.ask || c.title;
   // Said politely as it changes: a job that starts, one that now needs you.
   const needing = jobs.filter((c) => jobState(c, background) === 'Needs you');
@@ -41,12 +42,12 @@ export function RunningJobs({ conversations, open, onOpen, onHome = false }: { c
   return (
     <>
     {status}
-    {!onHome && jobs.length > 0 && <section className="msg-queue running-jobs" aria-label="Running jobs">
+    {!onHome && listed.length > 0 && <section className="msg-queue running-jobs" aria-label="Running jobs">
       <div className="msg-queue-head">
-        <span className="msg-queue-title" aria-hidden="true">{jobs.length === 1 ? 'Also running' : `Also running · ${jobs.length}`}</span>
+        <span className="msg-queue-title" aria-hidden="true">{listed.length === 1 ? 'Also running' : `Also running · ${listed.length}`}</span>
       </div>
       <ul ref={list} className="msg-queue-list">
-        {jobs.map((c) => (
+        {listed.map((c) => (
           <li key={c.id} className="msg-queue-item running-job" data-needs-you={jobState(c, background) === 'Needs you' || undefined}>
             <button type="button" className="running-job-open" onClick={() => onOpen(c.id)} title={`Open ${nameOf(c)}`}>
               <span className="running-job-mark" aria-hidden="true" />

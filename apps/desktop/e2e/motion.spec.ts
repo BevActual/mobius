@@ -15,7 +15,7 @@ test.beforeEach(async () => {
 });
 test.afterEach(async () => { await mobius?.close(); mobius = undefined; await model.close(); await fixture.close(); });
 
-/** The animations running on the composer's model menu: their keyframes' properties and length. */
+/** The animations running on the message box's + menu: their keyframes' properties and length. */
 const menuMotion = (shell: Page) => shell.evaluate(() => document.querySelector('.popmenu-list')?.getAnimations().map((a) => {
   const effect = a.effect as KeyframeEffect;
   const frames = effect.getKeyframes();
@@ -24,7 +24,7 @@ const menuMotion = (shell: Page) => shell.evaluate(() => document.querySelector(
 
 test('a menu grows out of its button and goes back into it when it closes', async () => {
   const shell = mobius!.shell;
-  await shell.getByRole('button', { name: 'Model' }).click();
+  await shell.getByRole('button', { name: 'Add context', exact: true }).click();
   const opening = await menuMotion(shell);
   expect(opening?.some((a) => a.props.includes('transform') && a.props.includes('opacity'))).toBe(true);
   await shell.keyboard.press('Escape');
@@ -37,7 +37,7 @@ test('a menu grows out of its button and goes back into it when it closes', asyn
 test('with Reduce Motion a menu fades, rather than moving or not animating at all', async () => {
   const shell = mobius!.shell;
   await shell.emulateMedia({ reducedMotion: 'reduce' });
-  await shell.getByRole('button', { name: 'Model' }).click();
+  await shell.getByRole('button', { name: 'Add context', exact: true }).click();
   const opening = await menuMotion(shell);
   expect(opening).toEqual([expect.objectContaining({ props: ['opacity'], duration: 150 })]);
   // And nothing repeats: the mark that moves while Mobius works stands still.
