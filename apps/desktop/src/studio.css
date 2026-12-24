@@ -831,3 +831,58 @@
 /* A small window keeps the views and what leaves the app in sight: Pause and Enter stop the song too. */
 @media (max-width: 860px) { .app[data-app="studio"] .one-group:has([aria-label="Stop"]) { display: none; } }
 .app[data-one] .ui-dock[data-dock="left"] .studio-browser-place[aria-current] { background: var(--pick); color: var(--tint-ink); }
+
+/* ---- Session, as Apple's Live Loops draws it: each clip one rounded tile, its launch button a round one inside it
+   with a ring that goes round as the clip plays; a playing clip lit up in its track's colour, never a black block. */
+.studio-session { --tile: 10px; column-gap: 0; }
+.studio-slot { padding: 3px; }
+.studio-slot > .studio-clip-launch { width: calc(var(--row-list) - 2px); border-radius: var(--tile) 0 0 var(--tile); display: grid; place-items: center; }
+.studio-slot > .studio-clip-launch svg { box-sizing: border-box; width: 24px; height: 24px; padding: 6px; border-radius: 50%; background: color-mix(in srgb, var(--clip-ink, var(--on-content)) 16%, transparent); transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.studio-slot:not([data-playing]) > .studio-clip-launch:not(.studio-clip-record):hover { background: var(--clip, var(--tc)); }
+.studio-slot:not([data-playing]) > .studio-clip-launch:not(.studio-clip-record):hover svg { background: color-mix(in srgb, var(--clip-ink, var(--on-content)) 30%, transparent); }
+.studio-slot > .studio-clip-body { border-radius: 0 var(--tile) var(--tile) 0; }
+.studio-slot .studio-clip-name { font-weight: var(--fw-semibold); }
+/* Playing: the tile in its track's full colour, the button white with the track's triangle, and the ring for how far round. */
+.studio-slot[data-playing] { --clip: var(--tc); --clip-ink: var(--on-content); }
+.studio-slot[data-playing] > .studio-clip-launch { position: relative; background: var(--clip); color: var(--clip); }
+.studio-slot[data-playing] > .studio-clip-launch svg { background: var(--clip-ink, var(--on-content)); }
+.studio-slot[data-playing] > .studio-clip-launch::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--clip-ink, var(--on-content)) calc(var(--p, 0) * 360deg), color-mix(in srgb, var(--clip-ink, var(--on-content)) 30%, transparent) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); }
+.studio-slot[data-playing] .studio-clip-round { display: none; }
+.studio-slot[data-playing]::before { content: ""; position: absolute; inset: 3px; border-radius: var(--tile); box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--tc) 70%, transparent); pointer-events: none; }
+/* Waiting for the next bar: the button's circle blinks white. */
+.studio-slot[data-queued] > .studio-clip-launch { animation: none; }
+.studio-slot[data-queued] > .studio-clip-launch svg { animation: studio-queued-dot var(--dur-slow) steps(1, end) infinite; }
+@keyframes studio-queued-dot { 50% { background: var(--clip-ink, var(--on-content)); color: var(--clip, var(--tc)); } }
+@media (prefers-reduced-motion: reduce) { .studio-slot[data-queued] > .studio-clip-launch svg { animation: none; background: var(--clip-ink, var(--on-content)); color: var(--clip, var(--tc)); } }
+.studio-slot[data-recording] > .studio-clip-launch, .studio-slot[data-recording][data-playing] > .studio-clip-launch { background: var(--clip, var(--tc)); border-color: transparent; color: var(--paper); }
+.studio-slot[data-recording] > .studio-clip-launch svg { background: var(--red); }
+.studio-slot[aria-selected="true"]::after { inset: 3px; border-radius: var(--tile); box-shadow: 0 0 0 2px var(--ink); }
+/* An empty slot: barely there, with a plus in the middle when the pointer is on it. */
+.studio-slot-empty { display: grid; place-items: center; border-radius: var(--tile); background: color-mix(in srgb, var(--ink) 3.5%, transparent); }
+.studio-slot-empty:hover::after, .studio-slot-empty:focus-visible::after { font-size: var(--fs-lg, 18px); line-height: 1; }
+.studio-slot > .studio-clip-record { border-radius: var(--tile) 0 0 var(--tile); }
+.studio-slot > .studio-clip-record svg { background: none; }
+.studio-slot > .studio-clip-record + .studio-slot-empty { border-radius: 0 var(--tile) var(--tile) 0; }
+/* Track heads: the chosen one takes its track's colour. */
+.studio-session-head { border-radius: 999px; }
+.studio-session-head[aria-current] { background: color-mix(in srgb, var(--tc) 18%, transparent); }
+/* Stop buttons: round, under each column, dark only while their track plays. */
+.studio-session-stops .studio-slot { justify-content: center; align-items: center; }
+.studio-slot > .studio-clip-stop { flex: none; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.studio-slot > .studio-clip-stop:disabled { opacity: 0.35; }
+.studio-slot > .studio-clip-stop svg { width: 14px; height: 14px; }
+/* Scenes: a round launch button, filled while the scene's clips play. */
+.studio-scene-launch { flex: none; width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.studio-scene[data-playing] .studio-scene-launch { background: var(--ink); color: var(--paper); }
+.studio-scene[data-playing] .studio-scene-name { font-weight: var(--fw-semibold); }
+.studio-scene-launch[data-set] { box-shadow: inset 0 0 0 2px var(--ink); }
+.studio-add-scene, .studio-stop-all { border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .studio-slot > .studio-clip-launch svg { transition: none; } }
+/* In the dark themes a playing clip is lit brighter than the rest, its button in the light ink the clips' names use. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .studio-session .studio-slot[data-playing] { --clip: color-mix(in srgb, var(--tc) 48%, var(--paper)); --clip-ink: color-mix(in srgb, var(--tc) 22%, white); } }
+:root[data-theme="cool"] .studio-session .studio-slot[data-playing] { --clip: color-mix(in srgb, var(--tc) 48%, var(--paper)); --clip-ink: color-mix(in srgb, var(--tc) 22%, white); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="cool"]) .studio-session .studio-slot[data-playing] { --clip: var(--tc); } }
+/* A clip that plays and is launched again stays lit; only one still to start is dimmed. */
+.studio-slot[data-playing][data-queued] .studio-clip-body { opacity: 1; }

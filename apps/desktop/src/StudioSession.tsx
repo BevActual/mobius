@@ -119,10 +119,12 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
             }
             const length = clip.bars * barBeats(song);
             const round = on && now ? (((beat - now.start) % length) + length) % length / length : 0;
+            // How far round it is, for the ring round its launch button.
+            const lit = on ? { ...style, ['--p' as string]: round } as CSSProperties : style;
             const isChosen = selected === t.id && chosen === i;
             const taking = take?.trackId === t.id && take.slot === i;
             return (
-              <div key={t.id} role="gridcell" className="studio-slot" style={style} data-playing={on || undefined} data-recording={taking || undefined} data-queued={waiting || undefined} aria-selected={isChosen} {...dropOn(t.id, i)}
+              <div key={t.id} role="gridcell" className="studio-slot" style={lit} data-playing={on || undefined} data-recording={taking || undefined} data-queued={waiting || undefined} aria-selected={isChosen} {...dropOn(t.id, i)}
                 onContextMenu={(e: ReactMouseEvent) => { e.preventDefault(); onClipMenu(t.id, i, e.clientX, e.clientY); }}>
                 <IconButton className="studio-clip-launch" label={`Launch ${clip.name}, scene ${sceneName(song, i)}`} pressed={on} title={taking ? (take!.overdub ? 'Overdubbing: what you play goes into the loop. Press Session record to stop' : 'Recording: press to stop and loop what you played') : on ? 'Playing: launch again to start it over' : 'Launch: starts on the next bar'} icon={PLAY} onClick={() => onLaunch(t.id, i)} />
                 <button type="button" className="studio-clip-body" aria-label={`${clip.name}, ${clip.bars} ${clip.bars === 1 ? 'bar' : 'bars'}${clip.follow ? `, then ${FOLLOW_NAMES[clip.follow.a]}` : ''}`} aria-pressed={isChosen} onClick={() => onChoose(t.id, i)}
@@ -136,7 +138,7 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
               </div>
             );
           })}
-          <div role="rowheader" className="studio-scene">
+          <div role="rowheader" className="studio-scene" data-playing={song.tracks.some((t) => playing[t.id]?.slot === i && t.slots?.[i]) || undefined}>
             {(() => {
               const set = sceneSettingsOf(song, i);
               const words = sceneSettingsWords(set);
