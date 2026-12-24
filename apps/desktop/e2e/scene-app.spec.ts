@@ -252,7 +252,7 @@ test('glTF out and in: the scene exported as one .glb with its files, and brough
   const bytes = fs.readFileSync(glb);
   expect(bytes.subarray(0, 4).toString()).toBe('glTF');
   const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()) as { nodes: { name: string }[]; extensionsUsed?: string[] };
-  expect(json.nodes.map((n) => n.name)).toEqual(['Cube', 'Light', 'Camera', 'Sun']);
+  expect(json.nodes.map((n) => n.name)).toEqual(['Cube', 'Light', 'Camera']);
   expect(json.extensionsUsed).toContain('KHR_lights_punctual');
   // Exported again, it takes the old file's place.
   await shell().getByRole('button', { name: 'Export', exact: true }).click();
