@@ -75,4 +75,6 @@ In every row that was tried, the front window was never lost and the real pointe
 | File Explorer | works sent to the control (also "told"), not sent to the window | not tried |
 | WPF | does not work | does not work |
 | Paint | | does not work |
-| WinForms | not settled, being run again | works by "told"; the other two not tried |
+| WinForms | does not work, though the message reaches the button | works sent to the control (also "told"), not sent to the window |
+
+Still to run: the button's and field's own actions (UI Automation, "own" in the script) in WinForms and WPF, from behind: `-Only forms,wpf`.

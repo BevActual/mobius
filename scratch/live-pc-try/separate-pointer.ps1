@@ -5,7 +5,9 @@
 # It never moves the real pointer, presses a real key, or touches a window it did not open.
 # -Only forms, wpf, browser, paint or explorer tries just those, for a repeat.
 param([string]$Out = (Join-Path $PSScriptRoot 'separate-pointer-result.json'), [string[]]$Only = @('forms', 'wpf', 'browser', 'paint', 'explorer'))
+$Only = $Only -split ','
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices;
 using System.Text; using System.Threading;
@@ -147,6 +149,32 @@ function Try-Titled($program, $h) {
     [Mp]::Rest()
     Add-Result $program $how 'type' ([Mp]::Title($h).Contains($words))
   }
+  Try-Own $program $h
+}
+# The button's and the field's own actions, through UI Automation, as Mobius uses them today: no pointer, no keys.
+function Try-Own($program, $h) {
+  $of = { param($type) (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, $type)) }
+  foreach ($what in 'click', 'type') {
+    if (-not (Wait-Front)) { Add-Result $program 'own' $what $false 'NOT TRIED: your window was not in front'; continue }
+    $note = ''; $n = if ([Mp]::Title($h) -match 'clicks=(\d+)') { [int]$Matches[1] } else { 0 }
+    [Mp]::Watch($front)
+    try {
+      $root = [Windows.Automation.AutomationElement]::FromHandle($h)
+      if ($what -eq 'click') {
+        $all = $root.FindAll('Descendants', (& $of ([Windows.Automation.ControlType]::Button)))
+        $one = $all | Where-Object { $_.Current.Name -eq 'Press me' } | Select-Object -First 1
+        if ($one) { $one.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } else { $note = 'no button found' }
+      } else {
+        $one = $root.FindFirst('Descendants', (& $of ([Windows.Automation.ControlType]::Edit)))
+        if (-not $one) { $one = $root.FindFirst('Descendants', (& $of ([Windows.Automation.ControlType]::Document))) }
+        if ($one) { $one.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('own ok') } else { $note = 'no field found' }
+      }
+    } catch { $note = $_.Exception.Message }
+    Start-Sleep -Milliseconds 500
+    [Mp]::Rest()
+    $title = [Mp]::Title($h)
+    Add-Result $program 'own' $what $(if ($what -eq 'click') { $title -match "clicks=$($n + 1)( |$)" } else { $title.Contains('own ok') }) $note
+  }
 }
 # Any window that isn't being tried may be in front, and becomes the one that is watched. The script never forces it.
 function Wait-Front {
@@ -228,7 +256,6 @@ document.querySelector('button').onclick=()=>{n++;say()};t.oninput=say</script>
   }
 
   if ($folder) {
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $i = 0
     foreach ($how in 'control', 'window', 'told') {
       $i++; $name = "file $i.txt"
