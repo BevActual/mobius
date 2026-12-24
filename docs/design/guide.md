@@ -47,7 +47,7 @@ need to maintain refinement as we keep building"). A new thing is held to these 
   exceptions. Never one switch, one checkbox or one button for each app on a page.
 - **The row is the button.** The same button is not repeated down a list; a button stands in a row only where it does
   something other than open it.
-- **Show the first few.** A group shows its first few rows, then "Show 4 more". A heading with nothing under it goes.
+- **Show the first few.** A group on Home shows three rows, then "Show 4 more". A heading with nothing under it goes.
 - **A line of explanation has to earn its place.** Leave it out where the name says it already. Otherwise it is one short
   line that is never cut off with "…"; longer help is behind it, not beside it.
 - **Judge it full.** Look at the screen with every app added, fifteen things open and a busy day, not with three.
@@ -723,6 +723,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 24 Dec 2026 | Home shows three rows in a group and Foresight's offer as one short card; the Store's rows say what an app is in a few words and show Open under the pointer; What Mobius can do lists only the apps that differ from the permission (Andrew: "Yes, all three") | Five rows, a tall offer, 27 Open buttons beside lines cut off with "…", and a switch for each of 32 apps | Nothing is taken away, and the screens stay calm with every app added |
 | 24 Dec 2026 | Undo and Redo are dimmed in every app while there is nothing to take back; + on a new Home opens the launcher; Changes lists each request with space round it and no card | Undo looked ready in an empty app; + did nothing you could see; a box round each request | A button that looks ready does something |
 | 24 Dec 2026 | Settings beside the work are rows with no box, whose name is dragged to change a number (`ValueRow`, `TextRow`) | Columns of outlined fields in Design's typefaces, animations and Rooms | The values are read first, and the work is not beside a form |
 | 24 Dec 2026 | Ctrl K opens the launcher as the field alone, with three round buttons; the down arrow, or the app's icon in the bar, shows the day and the apps (Andrew chose "The simpler one") | The day, what waits and every pinned app each time | Most of the time you open it to type, and your work stays in view |

@@ -26,13 +26,12 @@
 .fs-said b { font-weight: var(--fw-medium); color: var(--ink); }
 .desk-act.fs-quiet { background: none; color: var(--muted); }
 /* The offer, once. */
-.fs-offer { padding: 18px; font-size: 14px; line-height: 1.5; }
-.fs-offer > b { font-size: 15px; font-weight: var(--fw-semibold); }
-.fs-offer p { margin: var(--sp-1) 0 14px; color: var(--muted); }
-.fs-cost { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; background: var(--field); }
-.fs-cost span { flex: 1; }
-.fs-cost b { font-weight: var(--fw-medium); }
-.fs-acts { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: 14px; }
+.fs-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: 12px 14px; }
+.fs-offer-words { flex: 1 1 300px; min-width: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--muted); }
+.fs-offer-words b { font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--ink); }
+.fs-offer-words p { margin: 2px 0 0; }
+.fs-change { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.fs-change:hover { text-decoration: underline; text-underline-offset: 2px; }
 @container (max-width: 520px) {
   .fs-top { flex-wrap: wrap; justify-content: flex-end; }
   .fs-top .desk-open { flex-basis: 100%; }

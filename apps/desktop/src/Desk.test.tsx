@@ -51,8 +51,8 @@ describe('what needs you, on Home', () => {
   it('shows the first rows of a long group, with the rest behind one button; one row over is simply shown', () => {
     const chats = (n: number) => Array.from({ length: n }, (_, i) => chat({ id: `c${i}`, title: `Chat ${i}`, waiting: 1 }));
     const long = render({ conversations: chats(9) });
-    expect(long).toContain('Show 4 more');
-    expect(long).not.toContain('Chat 5: needs you');
+    expect(long).toContain('Show 6 more');
+    expect(long).not.toContain('Chat 3: needs you');
     expect(render({ conversations: chats(6) })).not.toContain('Show 1 more');
   });
   it('puts notices under what needs the person and the day', () => {
