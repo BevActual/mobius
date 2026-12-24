@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react';
-import type { DeviceSoundStatus } from '@mobius/shared';
+import type { DeviceSoundStatus, MyVoice } from '@mobius/shared';
 import { Button, Select } from './ui';
 import { Dialog } from './ui/Dialog';
-import { lyricWords, noteLyrics, type SungNote } from './studio-sing';
+import { lyricWords, movedBy, noteLyrics, singers, wordsOnNotes, type SungNote } from './studio-sing';
+import type { Sung } from './song-format';
 import type { VoiceSource } from './studio-voice';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
@@ -17,7 +18,7 @@ type Status = DeviceSoundStatus | null;
 type Music = NonNullable<NonNullable<typeof window.mobius>['music']>;
 
 /** One add-on's set-up: what it needs, its download, and trying again when it failed. */
-function SetUp({ status, what, onSetup, onStop }: { status: DeviceSoundStatus; what: string; onSetup: () => void; onStop: () => void }) {
+export function SetUp({ status, what, onSetup, onStop }: { status: DeviceSoundStatus; what: string; onSetup: () => void; onStop: () => void }) {
   const failed = status.state === 'failed';
   return (
     <div className="studio-make-device" data-testid="sing-device">
@@ -36,7 +37,7 @@ function SetUp({ status, what, onSetup, onStop }: { status: DeviceSoundStatus; w
 }
 
 /** An add-on's status, kept up to date while the window is open. */
-function useStatus(open: boolean, read: (() => Promise<DeviceSoundStatus | { ok: false; message: string }>) | undefined, listen: ((l: (s: DeviceSoundStatus) => void) => () => void) | undefined): [Status, (s: Status) => void] {
+export function useStatus(open: boolean, read: (() => Promise<DeviceSoundStatus | { ok: false; message: string }>) | undefined, listen: ((l: (s: DeviceSoundStatus) => void) => () => void) | undefined): [Status, (s: Status) => void] {
   const [status, setStatus] = useState<Status>(null);
   useEffect(() => {
     if (!open || !read) return;
@@ -52,7 +53,8 @@ function useStatus(open: boolean, read: (() => Promise<DeviceSoundStatus | { ok:
 
 /**
  * Sing (docs/design/voice-designer.md, "Voice instrument in Music"): lyrics for a MIDI clip's notes, one word a note,
- * sung by SoulX-Singer's example singer or, through Change voice, in the voice of another of the song's audio clips.
+ * sung by SoulX-Singer's example singer, by any voice Mobius speaks in, or, through Change voice, in the voice of
+ * another of the song's audio clips.
  * Each add-on's one-time set-up shows when it isn't here yet. Try another sings it again a different way.
  */
 export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, onClose, onDone }: {
@@ -63,7 +65,8 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
   notes: SungNote[];
   sources: VoiceSource[];
   onClose: () => void;
-  onDone: (file: string, name: string) => void;
+  /** `sung` is what was sung and by whom, when it can be sung again (not once moved into another clip's voice). */
+  onDone: (file: string, name: string, sung?: Omit<Sung, 'file' | 'from'>) => void;
 }) {
   const music: Music | undefined = typeof window === 'undefined' ? undefined : window.mobius?.music;
   // The words written on the notes come first; else what was typed here for this clip this session.
@@ -73,14 +76,18 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
   const [working, setWorking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [singStatus, setSingStatus] = useStatus(open, music?.singStatus, music?.onSing);
-  const [voiceStatus, setVoiceStatus] = useStatus(open && voiceId !== OWN, music?.voiceStatus, music?.onVoice);
+  const [voiceStatus, setVoiceStatus] = useStatus(open && sources.some((s) => s.id === voiceId), music?.voiceStatus, music?.onVoice);
+  const [mine, setMine] = useState<readonly MyVoice[]>([]);
+  useEffect(() => { if (open) void window.mobius?.preferences?.get().then((p) => setMine(p.myVoices ?? []), () => {}); }, [open]);
   const lyricsId = useId();
 
   const voice = sources.find((s) => s.id === voiceId);
+  const list = singers(mine);
+  const singer = list.find((s) => s.id === voiceId);
   const needs = (s: Status) => !!s?.available && s.state !== 'ready';
   const needsSetup = needs(singStatus) || (!!voice && needs(voiceStatus));
   const words = lyricWords(lyrics);
-  const name = `${clipName} (${voice ? voice.short : 'Sung'})`;
+  const name = `${clipName} (${voice?.short ?? singer?.short ?? 'Sung'})`;
   const run = async (again: boolean) => {
     if (!music?.sing) { setProblem('Singing needs the Mobius desktop app.'); return; }
     if (!songPath) return;
@@ -90,9 +97,13 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
     setProblem(null);
     setWorking('Singing…');
     try {
-      const got = await music.sing(songPath, { notes, lyrics, name: voice ? `${clipName} (Sung)` : name, seed: useSeed });
+      const got = await music.sing(songPath, { notes, lyrics, name: voice ? `${clipName} (Sung)` : name, seed: useSeed, ...(singer ? { singer: singer.singer } : {}) });
       if (!got.ok) { setProblem(got.message); return; }
-      if (!voice) { onDone(got.file, name); return; }
+      if (!voice) {
+        onDone(got.file, singer ? `${clipName} (${singer.short}${movedBy(got.octaves ?? 0)})` : name,
+          { name: singer?.short ?? 'Example', ...(singer ? singer.singer : {}), seed: useSeed, ...(got.octaves ? { octaves: got.octaves } : {}), notes: wordsOnNotes(notes, lyrics) });
+        return;
+      }
       if (!music.changeVoice) { setProblem('Changing a voice needs the Mobius desktop app.'); return; }
       setWorking(`Moving it into ${voice.short}’s voice…`);
       const end = notes.reduce((m, n) => Math.max(m, n.start + n.length), 0) + 0.5;
@@ -134,7 +145,7 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
             </p>
           </div>
           <Select label="Voice" value={voiceId} disabled={!!working}
-            choices={[{ value: OWN, label: 'Example singer' }, ...sources.map((s) => ({ value: s.id, label: `In the voice of ${s.label}` }))]} onChange={setVoiceId} />
+            choices={[{ value: OWN, label: 'Example singer' }, ...list.map((s) => ({ value: s.id, label: s.label })), ...sources.map((s) => ({ value: s.id, label: `In the voice of ${s.label}` }))]} onChange={setVoiceId} />
           {voice && <p className="studio-make-note">You’re making a voice from a recording. What you do with it is your responsibility.</p>}
         </div>
       )}

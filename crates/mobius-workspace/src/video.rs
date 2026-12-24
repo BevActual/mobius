@@ -19,6 +19,10 @@ pub const CUT: &str = "cut.json";
 const MAX_CUT: usize = 512 * 1024;
 /// What is said in the clips, phrase by phrase, so a film is listened to once (apps/desktop/src/film-words.ts).
 pub const WORDS: &str = "words.json";
+/// The shots Mobius made for the project: their words, model and cost, and the ones still being made (mobius-host's shots.rs).
+pub const MADE: &str = "made.json";
+/// Shots made and not wanted, out of the footage but still there.
+pub const DISCARDED: &str = "Discarded";
 const MAX_WORDS: usize = 8 * 1024 * 1024;
 const MAX_ADD: usize = 150 * 1024 * 1024;
 /// Where films made from the cut go, inside the project.
@@ -167,6 +171,27 @@ pub fn clock(ms: u64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
+/// Writes a file under `name`, or that name with a number when it is taken. Answers with the name it got.
+fn write_new(dir: &Path, name: &str, bytes: &[u8]) -> Res<String> {
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, "mp4"));
+    let mut chosen = name.to_owned();
+    let mut n = 2;
+    loop {
+        // Made only where there is none, so two arriving at once never take the same name.
+        match fs::OpenOptions::new().write(true).create_new(true).open(dir.join(&chosen)) {
+            Ok(mut file) => {
+                std::io::Write::write_all(&mut file, bytes).map_err(|e| e.to_string())?;
+                return Ok(chosen);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                chosen = format!("{stem} {n}.{ext}");
+                n += 1;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
 fn name_ok(name: &str) -> bool {
     !name.is_empty() && name == file_name_for(name) && !name.starts_with('.')
 }
@@ -202,7 +227,16 @@ impl Video {
         Video { root: workspace.into().join(folder) }
     }
 
-    fn project(&self, name: &str) -> Res<PathBuf> {
+    /// Makes a project's folder when it is not there yet.
+    pub fn make_project(&self, name: &str) -> Res<()> {
+        if !name_ok(name) {
+            return Err("that is not a name for a project".into());
+        }
+        fs::create_dir_all(self.root.join(name)).map_err(|e| e.to_string())
+    }
+
+    /// A project's folder, when it is there.
+    pub fn project(&self, name: &str) -> Res<PathBuf> {
         let dir = self.root.join(name);
         if !name_ok(name) || !dir.is_dir() || fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("that project is not there".into());
@@ -339,15 +373,42 @@ impl Video {
         let name = file_name_for(name);
         media_type(&name).ok_or("Video plays MP4, MOV and WebM clips, and MP3, M4A and WAV sound")?;
         let bytes = base64_decode(base64)?;
-        let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, "mp4"));
-        let mut chosen = name.clone();
+        Ok(json!({ "project": project, "clip": write_new(&dir, &name, &bytes)? }))
+    }
+
+    /// A film Mobius made for the project, kept with its footage under a name not yet taken.
+    pub fn keep_clip(&self, project: &str, name: &str, bytes: &[u8]) -> Res<String> {
+        write_new(&self.project(project)?, &file_name_for(name), bytes)
+    }
+
+    /// Takes a clip Mobius made out of the footage, into the project's `Discarded` folder.
+    pub fn discard_clip(&self, project: &str, clip: &str) -> Res<()> {
+        let Ok(file) = self.clip_path(project, clip) else { return Ok(()) };
+        let dir = self.project(project)?.join(DISCARDED);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let mut to = dir.join(clip);
+        let (stem, ext) = clip.rsplit_once('.').unwrap_or((clip, "mp4"));
         let mut n = 2;
-        while dir.join(&chosen).exists() {
-            chosen = format!("{stem} {n}.{ext}");
+        while to.exists() {
+            to = dir.join(format!("{stem} {n}.{ext}"));
             n += 1;
         }
-        fs::write(dir.join(&chosen), bytes).map_err(|e| e.to_string())?;
-        Ok(json!({ "project": project, "clip": chosen }))
+        fs::rename(&file, &to).map_err(|e| e.to_string())
+    }
+
+    /// What is kept about the shots made for the project; none before the first.
+    pub fn read_made(&self, project: &str) -> Res<Option<String>> {
+        Ok(fs::read_to_string(self.project(project)?.join(MADE)).ok())
+    }
+
+    /// The projects a shot is still being made for.
+    pub fn projects_making(&self) -> Vec<String> {
+        let names = fs::read_dir(&self.root).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+        names.filter(|n| self.read_made(n).is_ok_and(|t| t.is_some_and(|t| t.contains("\"state\":\"making\"")))).collect()
+    }
+
+    pub fn save_made(&self, project: &str, text: &str) -> Res<()> {
+        replace(&self.project(project)?.join(MADE), text)
     }
 
     /// The project's `Exports` folder, made if needed: films made from the cut. A folder inside the project, so

@@ -25,7 +25,7 @@ import type { WithMenus } from './useMenus';
 export function useRequests(w: WithMenus) {
   const {
     notes, appearance, setSelectionMenu, setNotice, tasks, settings, coreStatus, conversation, shows, setChatOpen,
-    setIncoming, projects, openApp, newLook, settingsOpen, app, split, other, surface, docs, slides, setDraft, wiki,
+    setIncoming, projects, openApp, newLook, settingsOpen, app, split, other, surface, docs, slides, startWithMobius, wiki,
     research, setToast,
   } = w;
   /** On-canvas actions for the web: what to do with the text selected on the page. */
@@ -60,8 +60,10 @@ export function useRequests(w: WithMenus) {
     }
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     if (!shows('agent')) setChatOpen(true);
-    if (action === 'ask' || !ready) { setIncoming({ token: Date.now(), item }); return; }
-    void conversation.send(action === 'summarise' ? 'Summarize the attached text from this page in a few lines.' : 'Explain the attached text from this page in plain words.', [item]);
+    if (action === 'ask') { setIncoming({ token: Date.now(), item }); return; }
+    const prompt = action === 'summarise' ? 'Summarize the attached text from this page in a few lines.' : 'Explain the attached text from this page in plain words.';
+    if (!ready) { setIncoming({ token: Date.now(), item, text: prompt }); return; }
+    void conversation.send(prompt, [item]);
   };
   /** Docs' writing tools: a request to the agent about the selection (or the whole document), changes made in place. */
   /** A new thread kept in a space, and open. */
@@ -104,7 +106,7 @@ export function useRequests(w: WithMenus) {
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     // On the one-row bar the steps show in the Ask box and the change in the page: the panel opens only when it has to.
     if (!shows('agent') && (!onOneBar || !ready)) setChatOpen(true);
-    if (!ready) { setIncoming({ token: Date.now(), item }); return; }
+    if (!ready) { setIncoming({ token: Date.now(), item, text: prompt }); return; }
     // In the Ask box the short name of what was asked is its title; the steps go with it.
     const label = { proofread: 'Check the spelling', friendlier: 'Make it friendlier', shorter: 'Make it shorter', summarise: 'Sum it up', comment: 'Answer a comment' }[tool];
     void conversation.send(onOneBar ? withSteps(label, prompt) : prompt, [item]);
@@ -118,7 +120,7 @@ export function useRequests(w: WithMenus) {
     const inPlace = `Make the changes in the deck itself (${where}) with files.edit, keeping its format: slides split by a line ---, ### kicker, ## title, - bullets, Notes: then presenter notes.`;
     if (tool === 'from-doc') {
       if (!shows('agent')) setChatOpen(true);
-      setDraft(`Add slides to the deck "${page.title}" (${where}) made from my document `);
+      startWithMobius(`Add slides to the deck "${page.title}" (${where}) made from my document `);
       return;
     }
     const prompt = {
@@ -129,7 +131,7 @@ export function useRequests(w: WithMenus) {
     }[tool];
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     if (!shows('agent')) setChatOpen(true);
-    if (!ready) { setIncoming({ token: Date.now(), item }); return; }
+    if (!ready) { setIncoming({ token: Date.now(), item, text: prompt }); return; }
     void conversation.send(prompt, [item]);
   };
   /** Mail's "Draft a reply with Mobius": the agent reads the message and suggests a reply, which waits for the person. */
@@ -137,7 +139,7 @@ export function useRequests(w: WithMenus) {
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     if (!shows('agent')) setChatOpen(true);
     const prompt = `Read the email "${m.subject}" (mail.read with id ${m.id}) and suggest a short reply with mail.draft (replyTo: ${m.id}), in my voice. Look at my calendar first if it is about a time. Do not send anything.`;
-    if (!ready) { setDraft(prompt); return; }
+    if (!ready) { startWithMobius(prompt); return; }
     void conversation.send(prompt, []);
   };
   /** Research: a question or a follow-up for the agent, with the open report attached for a follow-up. */
@@ -145,13 +147,13 @@ export function useRequests(w: WithMenus) {
   const askWiki = (prompt: string, attach: boolean) => {
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     if (!shows('agent')) setChatOpen(true);
-    if (!ready || (attach && !wiki.page)) { setDraft(prompt); return; }
+    if (!ready || (attach && !wiki.page)) { startWithMobius(prompt); return; }
     void conversation.send(prompt, attach && wiki.page ? [noteContext({ path: wiki.page.path, title: liveTitle(wiki.text, wiki.page.title), text: wiki.text, folder: 'wiki' })] : []);
   };
   const onResearch = (prompt: string, attach: boolean) => {
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     if (!shows('agent')) setChatOpen(true);
-    if (!ready) { setDraft(prompt); return; }
+    if (!ready) { startWithMobius(prompt); return; }
     const page = research.page;
     void conversation.send(prompt, attach && page ? [noteContext({ path: page.path, title: liveTitle(research.text, page.title), text: research.text, folder: 'research' })] : []);
   };
@@ -251,10 +253,11 @@ export function useRequests(w: WithMenus) {
     }
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     if (!shows('agent')) setChatOpen(true);
-    if (action === 'ask' || !ready) { setIncoming({ token: Date.now(), item }); return; }
+    if (action === 'ask') { setIncoming({ token: Date.now(), item }); return; }
     const prompt = action === 'rewrite'
       ? `Rewrite the attached passage from my note "${title}" so it reads more clearly, keeping its meaning. Make the change in the note itself (${page.path}) and change nothing else.`
       : `Summarize the attached passage from my note "${title}" in a few lines.`;
+    if (!ready) { setIncoming({ token: Date.now(), item, text: prompt }); return; }
     void conversation.send(prompt, [item]);
   };
   return {

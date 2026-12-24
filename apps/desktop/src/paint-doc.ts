@@ -40,6 +40,11 @@ export const SIZES: readonly { id: string; label: string; width: number; height:
 ];
 export const MAX_SIDE = 8192;
 export const MAX_LAYERS = 100;
+/** A drawing on several frames (a mouth) is there once for each, but is one picture: this many places in all. */
+export const MAX_PLACES = 1000;
+/** How many more pictures `layers` has room for. */
+export const roomIn = (layers: readonly { canvas: object }[]): number =>
+  (layers.length >= MAX_PLACES ? 0 : Math.max(0, MAX_LAYERS - new Set(layers.map((l) => l.canvas)).size));
 
 /** Zoom steps the view goes through with + and −, as a fraction (1 is 100%). */
 export const ZOOMS = [0.05, 0.08, 0.125, 0.17, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32] as const;

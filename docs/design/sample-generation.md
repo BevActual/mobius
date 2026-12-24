@@ -92,5 +92,15 @@ WebGPU-only today, so the GGML route is the one to build on.
    `Samples/Made` as "<name> repainted" or "<name> extended"; the clip plays it, longer by what was added, up to the
    next clip. Everything Make puts in the arrangement is dashed with Keep and Discard until one is chosen
    (`studio-make.ts`). A looped clip is not reworked.
+6. **Whole songs with singing** (`song_make.rs`, `bridge/songs.rs`; `StudioSung.tsx`, `song-made.ts`). On this computer
+   the same `ace-server` makes them: `/lm` with the words as `lyrics`, or empty for the planner to write them, and only
+   the tempo, key, time and length that were asked for. A connected service can make them for money: Lyria 4 through
+   OpenRouter (streamed chat completions with sound out) or Google Gemini (a background interaction). The WAV is saved
+   first, then split with the stem splitter when it is set up, and tempo, key and first downbeat are measured when the
+   maker did not say. A part starts where its first line is heard in the voice (only when Mobius's hearing is set to
+   this computer), else the time is shared out by the words. The song file keeps all that as `sung`. **Sing it again**
+   is a repaint of one part with the whole of the changed words; everything outside the part is put back from the old
+   sound, in the song and in each stem, so nothing else changes. Not tried with a real model yet: how `ace-server`
+   lines up the words of a repaint, and what OpenRouter expects for Lyria beyond its documented sound output.
 
 Launch listens to step 3 on Andrew's PC once it is merged. Nothing is installed there before he says so.

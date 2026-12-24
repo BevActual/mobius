@@ -11,7 +11,7 @@ import {
 } from './board-format';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
-import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, type MenuEntry } from './ui';
+import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { BoardBar, BoardChosen, BoardPaint, BoardZoom, type Chosen } from './BoardBar';
 import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-templates';
 import { boardSvg } from './canvas-export';
@@ -633,6 +633,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
 
   return (
     <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
+      <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
       {onBar ? <BoardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
         name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
       <div className="canvas-bar" role="toolbar" aria-label="Whiteboard tools">

@@ -24,6 +24,8 @@ impl Bridge {
                 }
                 self.slides.asset_file(deck, link).ok_or_else(|| "that clip is not there".to_owned())?
             }
+            // `@scene/<scene>\n<clip>`: a finished shot of a 3D scene, from the scene's files.
+            ("@scene", Some((path, shot))) => self.scene_clip(path, shot)?,
             // `@recorder/<recording>\n<file>`: what was recorded, from the recording's own folder.
             ("@recorder", Some((name, file))) => self.recordings.films().clip_path(name, file)?,
             // `@media` + a library key: a file in one of the folders the person added to Media.
@@ -77,7 +79,95 @@ impl Bridge {
 
     /// The Video app: projects of clips in `video/`, and each project's cut.
     pub(super) fn video_call(&self, method: &str, args: &[Value]) -> Value {
-        self.film_call(&self.video, "mobius:video-changed", method, args)
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let result = match (method, text(0)) {
+            // Make a shot: asked for here, made by the service over a minute or more, then with the project's footage.
+            ("makeShot", Some(project)) => {
+                let ask = &args.get(1).cloned().unwrap_or(Value::Null);
+                let field = |k: &str| ask[k].as_str().filter(|t| !t.is_empty()).map(str::to_owned);
+                let ask = crate::shots::Ask {
+                    words: field("words").unwrap_or_default(),
+                    seconds: ask["seconds"].as_u64().and_then(|s| u32::try_from(s).ok()).unwrap_or(0),
+                    shape: field("shape").unwrap_or_else(|| "16:9".to_owned()),
+                    sound: ask["sound"].as_bool().unwrap_or(true),
+                    first: field("first"),
+                    last: field("last"),
+                };
+                self.make_shot(project, &ask, "person").map(|take| json!({ "ok": true, "take": take }))
+            }
+            ("takes", Some(project)) => self.shot_takes(project),
+            ("keepTake" | "forgetTake", Some(project)) => match text(1) {
+                Some(id) => (if method == "keepTake" { crate::shots::keep(&self.video, project, id) } else { crate::shots::forget(&self.video, project, id) }).map(|()| {
+                    (self.emit)("mobius:shots-changed", json!({ "project": project }));
+                    (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
+                    json!({ "ok": true })
+                }),
+                None => Err("which shot?".to_owned()),
+            },
+            // A whole film from one ask (film_plan.rs): what is planned, and the sounds made for it.
+            ("plan", Some(project)) => crate::film_plan::read(&self.video, project).map(|plan| json!({ "ok": true, "plan": plan })),
+            ("savePlan", Some(project)) => crate::film_plan::save(&self.video, project, args.get(1).unwrap_or(&Value::Null)).map(|()| {
+                (self.emit)("mobius:film-plan", json!({ "project": project }));
+                json!({ "ok": true })
+            }),
+            ("makeSound", Some(project)) => self.film_sound(project, args.get(1).unwrap_or(&Value::Null)),
+            ("bringSong", Some(project)) => self.bring_song(project, text(1).unwrap_or(""), text(2).unwrap_or("")),
+            _ => return self.film_call(&self.video, "mobius:video-changed", method, args),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    /// A sound for a film, made on this computer from words and put with the project's footage.
+    fn film_sound(&self, project: &str, ask: &Value) -> Result<Value, String> {
+        let folder = self.video.project(project)?;
+        let ask = crate::sound_make::Ask::of(ask)?;
+        let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
+        let url = crate::sound_local::address(&self.device_sound, &preference)?;
+        let done = crate::sound_make::make(&url, &folder, &ask);
+        self.device_sound.touch();
+        let file = done["files"][0].as_str().ok_or_else(|| done["message"].as_str().unwrap_or("The sound could not be made.").to_owned())?;
+        // Sounds are made into Samples/Made, as in a song. A film's stands with its footage.
+        let made = folder.join(file);
+        let bytes = std::fs::read(&made).map_err(|e| e.to_string())?;
+        let clip = self.video.keep_clip(project, made.file_name().and_then(|n| n.to_str()).unwrap_or("Sound.wav"), &bytes)?;
+        let _ = std::fs::remove_file(&made);
+        let _ = std::fs::remove_file(made.with_extension("wav.json"));
+        let _ = std::fs::remove_dir(folder.join("Samples").join("Made"));
+        let _ = std::fs::remove_dir(folder.join("Samples"));
+        (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
+        Ok(json!({ "ok": true, "clip": clip }))
+    }
+
+    /// A sound of a Music song (a WAV in its Samples), copied to a film's footage.
+    fn bring_song(&self, project: &str, song: &str, file: &str) -> Result<Value, String> {
+        let folder = self.songs.folder_of(song)?.join("Samples");
+        let from = self.songs.folder_of(song)?.join(file);
+        let (folder, from) = (folder.canonicalize().map_err(|e| e.to_string())?, from.canonicalize().map_err(|_| "That song has no such sound.".to_owned())?);
+        if !from.starts_with(&folder) || from.extension().is_none_or(|e| e != "wav") {
+            return Err("That is not one of the song's sounds.".into());
+        }
+        let bytes = std::fs::read(&from).map_err(|e| e.to_string())?;
+        let clip = self.video.keep_clip(project, from.file_name().and_then(|n| n.to_str()).unwrap_or("Song.wav"), &bytes)?;
+        (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
+        Ok(json!({ "ok": true, "clip": clip }))
+    }
+
+    /// A 3D scene's finished shots.
+    pub(super) fn scene_shots(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let result = match (method, text(0), text(1)) {
+            ("finish", Some(path), Some(model)) => {
+                let ask = args.get(2).cloned().unwrap_or(Value::Null);
+                let field = |k: &str| ask[k].as_str().unwrap_or("").to_owned();
+                let film = crate::shots::Film { words: field("words"), film: field("film"), seconds: ask["seconds"].as_f64().unwrap_or(0.0), pictures: ask["pictures"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect() };
+                self.finish_shot(path, model, &film, &json!({ "scene": path, "camera": field("camera") })).map(|take| json!({ "ok": true, "take": take }))
+            }
+            ("takes", Some(path), _) => self.scene_takes(path),
+            ("forgetTake", Some(path), Some(id)) => self.forget_scene_take(path, id),
+            ("takeTo", Some(path), Some(id)) => text(2).ok_or_else(|| "which project?".to_owned()).and_then(|project| self.scene_take_to(path, id, project)),
+            _ => Err("a scene is needed".to_owned()),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
     /// Recorder (docs/design/recorder.md): what was recorded, in `recordings/`. A recording's film is kept as a Video
@@ -213,6 +303,44 @@ impl Bridge {
                 (Some(n), Some(doc), base @ (Value::Null | Value::Number(_))) => p.save(n, doc, base.as_u64()),
                 _ => Err("that picture cannot be saved".to_owned()),
             },
+            // A sound to draw to, as it is heard: one just picked, sent whole, or one kept in a picture, given back too.
+            "hear" => match (text(0), text(1)) {
+                (Some(file), Some(data)) if data.len() <= 70 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That sound could not be read.".to_owned()).and_then(|bytes| paint_sound(&bytes, file))
+                }
+                (Some(_), Some(_)) => Err("A sound can be up to 50 MB.".to_owned()),
+                _ => Err("a sound is needed".to_owned()),
+            },
+            "sound" => match (text(0), text(1)) {
+                (Some(n), Some(id)) => p.sound(n, id).and_then(|(bytes, file)| {
+                    use base64::Engine;
+                    // `true` third: its bytes alone, for playing it in Video.
+                    let mut heard = if args.get(2) == Some(&json!(true)) { json!({ "ok": true }) } else { paint_sound(&bytes, &file)? };
+                    heard["data"] = json!(base64::engine::general_purpose::STANDARD.encode(&bytes));
+                    Ok(heard)
+                }),
+                _ => Err("a picture and a sound are needed".to_owned()),
+            },
+            // What is said in a voice under a picture's animation, as Video hears its clips: where someone speaks, then
+            // each stretch written down by the listener chosen in Settings.
+            "spoken" | "writeDown" => match (text(0), text(1), args.get(2).and_then(Value::as_f64), args.get(3).and_then(Value::as_f64)) {
+                (Some(n), Some(id), Some(from), Some(to)) => {
+                    let key = std::path::Path::new("paint:").join(n).join(id);
+                    let held = if self.clip_sound.holds(&key) { Ok(()) } else { p.sound(n, id).and_then(|(bytes, file)| self.clip_sound.hold(&key, &file, &bytes)) };
+                    held.and_then(|()| {
+                        if method == "spoken" {
+                            return Ok(json!({ "ok": true, "stretches": self.clip_sound.stretches(&key, n, from, to, true)? }));
+                        }
+                        Ok(self.listen(&self.clip_sound.wav(&key, n, from, to)?, "audio/wav", None))
+                    })
+                }
+                _ => Err("a picture, a sound and a part of it are needed".to_owned()),
+            },
+            "doneListening" => {
+                self.clip_sound.forget();
+                Ok(json!({ "ok": true }))
+            }
             "rename" => match (text(0), text(1)) {
                 (Some(n), Some(to)) => p.rename(n, to),
                 _ => Err("a picture and a name are needed".to_owned()),
@@ -365,5 +493,86 @@ impl Bridge {
             }
             Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
         }
+    }
+}
+
+/// How many heights a second a sound under Paint's timeline is drawn with: more than any animation has frames.
+const SOUND_HEIGHTS: f64 = 60.0;
+/// How much of a sound is listened to for its beat, in seconds.
+const SOUND_HEARD: f64 = 600.0;
+
+/// A sound as Paint's timeline draws it: how long it is, its loudness as heights 0 to 100 ([`SOUND_HEIGHTS`] a second),
+/// and where its beats fall, the first of each bar apart; none for a voice, or music without a steady one.
+fn paint_sound(bytes: &[u8], file: &str) -> Result<Value, String> {
+    use mobius_audio::hear::{decode, frames, rhythm, slice, voice};
+    let sound = decode::read(bytes, file)?.sound;
+    let seconds = sound.left.len() as f64 / sound.rate;
+    if seconds <= 0.0 {
+        return Err("There is no sound in that file.".to_owned());
+    }
+    let (_, points) = mobius_audio::sample::peaks(&sound, ((sound.rate / SOUND_HEIGHTS) as usize).max(1));
+    let heights: Vec<f32> = points.iter().map(|[lo, hi]| lo.abs().max(hi.abs())).collect();
+    let most = heights.iter().copied().fold(0.0_f32, f32::max).max(1e-6);
+    let heights: Vec<u32> = heights.iter().map(|h| (h / most * 100.0).round() as u32).collect();
+    let heard = frames::read(&frames::mono(&slice(&sound, 0.0, SOUND_HEARD.min(seconds))));
+    let rhythm = rhythm::find(&heard);
+    let kind = voice::kind(&heard, rhythm.confidence);
+    let steady = rhythm.bpm.is_some() && kind != "speech" && (kind == "music" || rhythm.confidence >= 0.35);
+    let beats: &[f64] = if steady { &rhythm.beats } else { &[] };
+    let first = rhythm.first_downbeat.and_then(|d| beats.iter().position(|b| (b - d).abs() < 0.03)).unwrap_or(0);
+    let bar = usize::from(rhythm.beats_per_bar.max(1));
+    let bars: Vec<f64> = beats.iter().enumerate().filter(|(i, _)| i % bar == first % bar).map(|(_, b)| *b).collect();
+    Ok(json!({ "ok": true, "seconds": seconds, "rate": SOUND_HEIGHTS, "heights": heights, "beats": beats, "bars": bars, "voice": kind == "speech" }))
+}
+
+#[cfg(test)]
+mod paint_sound_tests {
+    use super::paint_sound;
+
+    /// A 16-bit WAV, one channel, `rate` samples a second.
+    fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
+        let data = samples.len() as u32 * 2;
+        let mut out = Vec::new();
+        out.extend(b"RIFF");
+        out.extend((36 + data).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16u32.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(rate.to_le_bytes());
+        out.extend((rate * 2).to_le_bytes());
+        out.extend(2u16.to_le_bytes());
+        out.extend(16u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(data.to_le_bytes());
+        for s in samples {
+            out.extend(((s * 32_000.0) as i16).to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn a_drum_loop_is_heard_with_its_beats_where_they_fall() {
+        // A kick every half second (120 a minute), the first of four louder.
+        let rate = 44_100_u32;
+        let mut x = vec![0.0_f32; rate as usize * 8];
+        for beat in 0..16 {
+            let loud = if beat % 4 == 0 { 0.9 } else { 0.5 };
+            for i in 0..8_000 {
+                let t = i as f32 / rate as f32;
+                x[beat * rate as usize / 2 + i] = loud * (-t * 25.0).exp() * (t * 60.0 * std::f32::consts::TAU).sin();
+            }
+        }
+        let heard = paint_sound(&wav(&x, rate), "loop.wav").unwrap();
+        assert!((heard["seconds"].as_f64().unwrap() - 8.0).abs() < 0.01, "{heard}");
+        assert_eq!(heard["heights"].as_array().unwrap().len(), 480);
+        let beats: Vec<f64> = heard["beats"].as_array().unwrap().iter().map(|b| b.as_f64().unwrap()).collect();
+        assert!(beats.len() >= 13, "{beats:?}");
+        for b in &beats {
+            assert!((b * 2.0 - (b * 2.0).round()).abs() < 0.08, "off the beat at {b}: {beats:?}");
+        }
+        let bars = heard["bars"].as_array().unwrap();
+        assert!((3..=5).contains(&bars.len()), "{bars:?}");
+        assert!(paint_sound(b"not a sound", "x.wav").is_err());
     }
 }

@@ -18,6 +18,7 @@
 use crate::computer::MAX_DEPTH;
 use crate::computer::win::{automation, cache_request, control_of, focus, hwnd, with_menus};
 use mobius_host::computer::{Action, Button, Control, Hand, Mark, Person, Target};
+use mobius_host::watching::by_hand;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -1233,9 +1234,9 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
             if press && on_target(event.pt) {
                 tell(Person::TookOver);
             }
-            if matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN) {
-                shown_click(event.pt, wparam.0 as u32 == WM_RBUTTONDOWN, event.time);
-            }
+        }
+        if matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN) && by_hand(event.flags & LLMHF_INJECTED != 0) && !in_own_area(event.pt.x, event.pt.y) {
+            shown_click(event.pt, wparam.0 as u32 == WM_RBUTTONDOWN, event.time);
         }
     }
     // SAFETY: passing the event on, as every hook must.
@@ -1246,8 +1247,11 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
     if code >= 0 && (wparam.0 as u32 == WM_KEYDOWN || wparam.0 as u32 == WM_SYSKEYDOWN) {
         // SAFETY: for WH_KEYBOARD_LL, lparam points at a KBDLLHOOKSTRUCT for the length of the call.
         let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        if event.flags.0 & LLKHF_INJECTED.0 == 0 {
+        let injected = event.flags.0 & LLKHF_INJECTED.0 != 0;
+        if by_hand(injected) {
             shown_key(event.vkCode);
+        }
+        if !injected {
             if event.vkCode == u32::from(VK_ESCAPE.0) {
                 let mut last = LAST_ESCAPE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if last.is_some_and(|at| at.elapsed() <= ESCAPE_TWICE) {

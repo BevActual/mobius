@@ -450,6 +450,21 @@ fn hex(bytes: &[u8]) -> String {
 /// Why a download failed, in words, and whether it was the connection.
 struct Failure(String, bool);
 
+/// The knobs, mood and blend of `tune` that Nano knows; null when none is set.
+fn kept_tune(tune: &Value) -> Value {
+    let knobs = ["pitch", "warmth", "breath", "expressive", "range", "size", "pauses", "room", "presence", "layers", "robot", "mask", "radio", "echo", "breathing"];
+    let kept: serde_json::Map<String, Value> = knobs.iter().filter_map(|k| tune.get(*k).and_then(Value::as_f64).filter(|v| v.is_finite()).map(|v| ((*k).to_owned(), json!(v)))).collect();
+    let mut kept = kept;
+    if let Some(mood) = tune.get("mood").and_then(Value::as_str).filter(|m| NANO_MOODS.contains(m)) {
+        kept.insert("mood".to_owned(), json!(mood));
+    }
+    let blend = &tune["blend"];
+    if let (Some(with), Some(amount)) = (blend["with"].as_str().filter(|id| NANO_VOICES.iter().any(|v| v.id == *id)), blend["amount"].as_f64().filter(|a| a.is_finite())) {
+        kept.insert("blend".to_owned(), json!({ "with": with, "amount": amount.clamp(0.0, 1.0) }));
+    }
+    if kept.is_empty() { Value::Null } else { Value::Object(kept) }
+}
+
 impl DeviceVoice {
     /// Listening on this computer, kept in `dir` (Mobius's data folder `/voice`).
     pub fn new(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceVoice {
@@ -973,17 +988,7 @@ impl DeviceVoice {
     }
 
     pub fn set_tune(&self, tune: &Value) {
-        let knobs = ["pitch", "warmth", "breath", "expressive", "range", "size", "pauses", "room", "presence", "layers", "robot", "mask", "radio", "echo", "breathing"];
-        let kept: serde_json::Map<String, Value> = knobs.iter().filter_map(|k| tune.get(*k).and_then(Value::as_f64).filter(|v| v.is_finite()).map(|v| ((*k).to_owned(), json!(v)))).collect();
-        let mut kept = kept;
-        if let Some(mood) = tune.get("mood").and_then(Value::as_str).filter(|m| NANO_MOODS.contains(m)) {
-            kept.insert("mood".to_owned(), json!(mood));
-        }
-        let blend = &tune["blend"];
-        if let (Some(with), Some(amount)) = (blend["with"].as_str().filter(|id| NANO_VOICES.iter().any(|v| v.id == *id)), blend["amount"].as_f64().filter(|a| a.is_finite())) {
-            kept.insert("blend".to_owned(), json!({ "with": with, "amount": amount.clamp(0.0, 1.0) }));
-        }
-        *lock(&self.tune) = if kept.is_empty() { Value::Null } else { Value::Object(kept) };
+        *lock(&self.tune) = kept_tune(tune);
     }
 
     /// The voice that reads: the one named when its model is set up (none named is Mobius's voice, Nano); otherwise
@@ -1143,6 +1148,34 @@ impl DeviceVoice {
 
     /// Reads `text` aloud in `voice` (one of `VOICES` or `SUPERTONIC_VOICES`; see `pick_voice`), as a WAV data: URL.
     pub fn speak(&self, text: &str, voice: &str, speed: f32) -> Value {
+        let tune = lock(&self.tune).clone();
+        self.speak_in(text, voice, speed, &tune)
+    }
+
+    /// `line` said in one of Mobius's own voices, as a WAV, for a singer made from it (singer.rs). Never another voice in
+    /// its place: that one would be learned.
+    ///
+    /// # Errors
+    /// When that voice isn't here, or could not say it.
+    pub fn say(&self, line: &str, voice: &str, tune: &Value) -> Result<Vec<u8>, String> {
+        if !self.ready(NANO_MODEL) {
+            return Err("Singing in this voice needs Mobius’s voice. Set it up in Settings, Voice.".into());
+        }
+        let (family, name, _) = self.pick_voice(voice);
+        let here = if voice.starts_with(MINE) { self.mine(voice).is_some_and(|p| p.is_file()) } else { voice == NANO_VOICE || voice.strip_prefix("nano:") == Some(name) };
+        if family != NANO_MODEL || !here {
+            return Err("That voice isn't on this computer.".into());
+        }
+        let said = self.speak_in(line, voice, 1.0, tune);
+        let Some(audio) = said["audio"].as_str().and_then(|a| a.split_once("base64,")).map(|(_, b)| b) else {
+            return Err(said["error"].as_str().unwrap_or("That voice could not speak.").to_owned());
+        };
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.decode(audio).map_err(|_| "That voice could not speak.".into())
+    }
+
+    /// [`DeviceVoice::speak`] with a voice box of its own, whatever Mobius itself is speaking in.
+    pub fn speak_in(&self, text: &str, voice: &str, speed: f32, tune: &Value) -> Value {
         if self.program.is_none() {
             return failed("Speaking on this computer isn't available on this computer yet.");
         }
@@ -1151,7 +1184,7 @@ impl DeviceVoice {
             return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Voice.", "setup": true });
         }
         let british = VOICES.iter().any(|(n, _, b)| *n == name && *b);
-        let tune = if family == NANO_MODEL { lock(&self.tune).clone() } else { Value::Null };
+        let tune = if family == NANO_MODEL { kept_tune(tune) } else { Value::Null };
         // Only Nano reads tags; the other voices would say them as words.
         let text = if family == NANO_MODEL { text.to_owned() } else { without_tags(text) };
         let text = text.as_str();
@@ -1183,7 +1216,7 @@ impl DeviceVoice {
                 request["check"] = json!({ "encoder": m(0), "decoder": m(1), "tokens": m(2) });
             }
             if tune.is_object() {
-                let mut tune = tune;
+                let mut tune = tune.clone();
                 // The mood goes as its file: Nano follows that recording's delivery.
                 if let Some(mood) = tune["mood"].as_str().and_then(|m| NANO.iter().find(|l| l.file.name == format!("nano-mood-{m}.nanovoice"))) {
                     tune["mood"] = json!(path(self.file_path(&mood.file)));
@@ -1209,7 +1242,7 @@ impl DeviceVoice {
         let answer = self.ask_of(&program, &request);
         // The newer program took over while this waited: asked again, of that one.
         if answer.is_err() && self.in_use().0 != program {
-            return self.speak(text, voice, speed);
+            return self.speak_in(text, voice, speed, &tune);
         }
         // How long it took and what listening back found, never what was said.
         if let Ok(v) = &answer {

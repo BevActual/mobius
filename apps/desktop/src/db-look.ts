@@ -5,7 +5,7 @@ import { CHOICE_COLOURS, choicesFrom, columnDecimals, dayOf, showCellIn } from '
  * How a table's values are drawn, worked out from what they hold: states as colored pills, dates as people write them,
  * and the column that names each row. Only the drawing: the values in the database stay as they are.
  */
-type Column = { name: string; type: string; choices?: readonly DbChoice[] };
+type Column = { name: string; type: string; choices?: readonly DbChoice[]; works?: unknown };
 
 const NUMBER = /int|real|floa|doub|num|dec/i;
 const isNumber = (c: Column) => NUMBER.test(c.type);
@@ -73,7 +73,9 @@ export function looksOf(names: readonly string[], columns: readonly Column[], ro
     const c = columns.find((x) => x.name === name) ?? { name, type: '' };
     const most = columnDecimals(rows, j);
     // Money has two decimals, whatever this page happens to hold.
-    const decimals = most === 1 && MONEY.test(name) ? 2 : most;
+    // What was worked out has as many as it takes to read, not every place a division gives.
+    const enough = c.works && most > 2 ? (rows.some((r) => typeof r[j] === 'number' && Math.abs(r[j]) >= 1) ? 2 : Math.min(most, 4)) : most;
+    const decimals = most === 1 && MONEY.test(name) ? 2 : enough;
     if (isKey(c)) return { look: 'key', decimals };
     if (j === title && !c.choices?.length) return { look: 'title', decimals };
     const values = rows.map((r) => r[j] ?? null);

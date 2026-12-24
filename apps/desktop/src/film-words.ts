@@ -215,7 +215,8 @@ export function writeWords(words: ClipWords): string {
   return `${JSON.stringify({ version: 1, clips }, null, 1)}\n`;
 }
 
-type Bridge = NonNullable<Window['mobius']['video']>;
+/** Whoever keeps the sound: Video, or Paint for a voice under an animation. */
+type Bridge = Pick<NonNullable<Window['mobius']['video']>, 'spoken' | 'writeDown'> & { doneListening?(): Promise<unknown> };
 /** What the host says when a stretch held sound but no words. */
 const NOTHING = 'No speech was heard.';
 

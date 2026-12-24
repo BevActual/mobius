@@ -70,6 +70,15 @@ describe('the timeline', () => {
     expect([still[1]!.cel, still[1]!.group]).toEqual([undefined, undefined]);
   });
 
+  it('keeps a mouth as it was drawn off every frame, but in place of its row while it is drawn on', () => {
+    const group = { id: 'm', name: 'Mouth', visible: true, opacity: 1 };
+    const layers = [L('ah1', { group, pose: 'ah', cel: { at: 1, hold: 2 } }), L('ah', { group, pose: 'ah' }), L('rest', { group, pose: 'rest' }), L('paper')];
+    expect(ids(layersAt(layers, 1))).toEqual(['ah1', 'paper']);
+    expect(ids(layersAt(layers, 1, 'rest'))).toEqual(['rest', 'paper']);
+    expect(rowsOf(layers).map((r) => [r.kind, r.kind === 'drawings' ? r.drawings.length : 0])).toEqual([['drawings', 1], ['still', 0]]);
+    expect(rowsOf(layers.slice(1))[0]).toMatchObject({ kind: 'drawings', drawings: [] });
+  });
+
   it('turns an old flipbook into a row of drawings, in the order it played', () => {
     const old = [L('c'), L('b'), L('hid', { visible: false }), L('a'), L('paper')];
     const now = fromFlipbook(old, true);

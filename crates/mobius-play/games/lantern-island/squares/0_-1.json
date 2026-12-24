@@ -1,0 +1,13 @@
+{"version":1,"things":[
+ {"id":"stone-9","kind":"stone","at":[10.7,-0.8,1.2],"size":0.8},
+ {"id":"stone-10","kind":"stone","at":[12.3,-2.1,1.45],"size":0.85},
+ {"id":"small-island-4","kind":"small-island","at":[14.6,-3.5,1.7],"turn":[0,0,60]},
+ {"id":"tree-13","kind":"tree","at":[15.4,-4.1,1.7],"size":0.85,"turn":[0,0,90]},
+ {"id":"rock-1","kind":"rock","at":[2,-1.7,0],"size":1,"turn":[0,0,20]},
+ {"id":"bush-9","kind":"bush","at":[14.9,-2.6,1.7],"size":0.7,"turn":[0,0,10]},
+ {"id":"lantern-8","kind":"lantern","at":[14.7,-3.4,1.7]},
+ {"id":"cloud-7","kind":"cloud","at":[44.184,-48.143,-2.143],"size":2.699,"turn":[0,0,97.911]},
+ {"id":"cloud-23","kind":"cloud","at":[10.399,-28.062,11.758],"size":1.33,"turn":[0,0,184.3]},
+ {"id":"cloud-24","kind":"cloud","at":[30.76,-41.315,4.28],"size":1.583,"turn":[0,0,130.98]},
+ {"id":"far-island-7","kind":"far-island","at":[0.649,-40.847,1.533],"size":2.155,"turn":[0,0,97.424]}
+]}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addSungTrack, lyricWords, noteLyrics, singNotes } from './studio-sing';
+import { addSungTrack, lyricWords, movedBy, noteLyrics, singers, singNotes } from './studio-sing';
 import type { ArrangeClip, Song } from './song-format';
 
 const song = (): Song => ({
@@ -37,5 +37,23 @@ describe('Sing', () => {
     expect(notes[0]!.word).toBe('who');
     expect(noteLyrics(notes)).toBe('who - says');
     expect(noteLyrics(singNotes({ ...clip, notes: clip.notes.map(({ word: _w, ...n }) => n) }, 120))).toBe('');
+  });
+});
+
+describe('singers', () => {
+  it('says how far a part was moved to suit its singer', () => {
+    expect([0, -1, 2].map(movedBy)).toEqual(['', ', an octave lower', ', 2 octaves higher']);
+  });
+
+  it('lists the voices made here first, then Mobius’s own, and leaves out another service’s', () => {
+    const list = singers([
+      { name: 'Grandad', voice: 'nano:walter', tune: { pitch: -1 }, speed: 0.9 },
+      { name: 'Online', voice: 'eleven-123', tune: {}, speed: 1 },
+      { name: 'Harbor', voice: 'nano:mine-0a1b', tune: {}, speed: 1 },
+    ]);
+    expect(list.slice(0, 3).map((s) => s.label)).toEqual(['Harbor (yours)', 'Grandad (yours)', 'Mobius']);
+    expect(list[1]!.singer).toEqual({ voice: 'nano:walter', tune: { pitch: -1 } });
+    expect(list.find((s) => s.short === 'Zoe')?.singer.voice).toBe('nano:zoe');
+    expect(new Set(list.map((s) => s.id)).size).toBe(list.length);
   });
 });

@@ -78,7 +78,7 @@ export async function loadPictures(urls: Readonly<Record<string, string>>): Prom
 }
 
 /** What is recorded: its size, its length and the picture at any moment of it. */
-export interface Drawing { width: number; height: number; fps: number; seconds: number; draw: (g: CanvasRenderingContext2D, t: number) => void }
+export interface Drawing { width: number; height: number; fps: number; seconds: number; /** How many frames, when it doesn't end on one more (its last moment). */ frames?: number; draw: (g: CanvasRenderingContext2D, t: number) => void }
 
 /**
  * Records the animation as a film (MP4 where the window can make one, else WebM), drawn frame by frame in real time.
@@ -141,15 +141,13 @@ export async function recordDrawn(what: Drawing, progress: (u: number) => void, 
 }
 
 /** The animation frame by frame through the system's MP4 encoders; null where there are none. */
-async function encodeDrawn({ width, height, fps, seconds, draw }: Drawing, progress: (u: number) => void, signal: AbortSignal): Promise<Blob | null> {
+async function encodeDrawn({ width, height, fps, seconds, frames = Math.max(1, Math.round(seconds * fps) + 1), draw }: Drawing, progress: (u: number) => void, signal: AbortSignal): Promise<Blob | null> {
   if (!systemMp4()) return null;
   const canvas = document.createElement('canvas');
   canvas.width = encoderSize(width);
   canvas.height = encoderSize(height);
   const g = canvas.getContext('2d', { willReadFrequently: true });
   if (!g) return null;
-  // Every frame of its length, the last one on its end.
-  const frames = Math.max(1, Math.round(seconds * fps) + 1);
   return encodeFrames(canvas, fps, frames, (i) => draw(g, Math.min(i / fps, seconds)), progress, signal);
 }
 

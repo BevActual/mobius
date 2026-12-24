@@ -296,9 +296,10 @@ Spreadsheets with formulas.
 ## Database
 
 SQLite databases you can browse without writing SQL, or query with it. Make one, or import a CSV file or a sheet from
-Sheets, and each table opens with three views. The table's name is the window's title, with its database and column
-count under it. How it shows (**Data**, **Board**, **Gallery**, **Calendar**, **Form**, **Structure** or **SQL**) is
-chosen over the table, beside the filter and the saved views. **Add** in the bar makes a row, a column or a table, or
+Sheets. The table's name is the window's title, with its database and column
+count under it. How it shows (**Data**, **Board**, **Gallery** or **Calendar**) is
+chosen over the table, beside the filter and the saved views. Its columns, a form for a new row and SQL open from the
+table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
 - **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
@@ -315,10 +316,19 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
   the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter or F2 types into a cell, Delete
   clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
   shown read-only: change it in SQL.
-- **Structure** lists the columns with their types, which ones need a value, defaults and the key, and the statement
-  that made the table.
-- **SQL** runs any statement and shows what it gave. **History** brings back an earlier one, and **Copy as CSV** copies
-  the result.
+- **Columns…** (in the table's name) lists the columns and what each holds, in plain words: text, a number, a date, a
+  choice. Point at one to rename or delete it, and add one under them.
+- **Worked-out column…** (in Add, or a column's menu) makes a column that fills itself in and keeps up as the rows
+  change. **Work out** takes a formula with your columns' names in it, such as `Qty × Unit price` or
+  `IF(Due < TODAY(), "Late", "")`; or say it in words and Mobius writes the formula for you to read first. **Look up**
+  shows a column of the row this one links to, such as a supplier's contact. **Add up** counts, adds, averages or finds
+  the smallest or largest of the rows in another table that link here, all of them or only some. The card shows what
+  the first rows come to before you add it. An ƒ marks these columns: they sort, filter and add up like any other, but
+  take no typing. Double-click a cell to change how its column works out. Renaming a column they use does not break
+  them, and the values are never stored, so nothing goes out of date.
+- **Fill in a form…** (in the table's name) is a form with a field for each column.
+- **Work in SQL…** (in the table's name) runs any statement and shows what it gave. **History** brings back an earlier one, and **Copy as CSV** copies
+  the result. **How … was made** under it has the statement that made the table.
 
 With no database open, start from a **Reading list**, a **Home inventory** or **Clients**, each a table with a few
 example rows to type over, make a **New database**, or import a CSV file from a spreadsheet.
@@ -366,7 +376,8 @@ files.
   what each name in the notebook holds now, with its type, size (rows × columns, items) and
   value, as after each run.
 - **Python or JavaScript**: **Write in Python** or **Write in JavaScript**, under the notebook's name, chooses what the notebook's code cells are in. Code runs in
-  your own Python or Node.js (Mobius installs nothing), in the notebook's folder, so it can read files kept beside
+  your own Python or Node.js (Mobius installs nothing; when it isn't on this computer, the cell says so and has a button
+  to where it comes from), in the notebook's folder, so it can read files kept beside
   it. Cells share their variables until **Restart** (under its name); **Run all** runs every cell from the top; **Stop**, in its place, ends a cell
   that runs too long.
 - **Numbers as sliders**: a cell that only sets numbers (`rate = 4  # percent a year, 0 to 12`) shows a slider for each,
@@ -414,7 +425,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   says why it is that one, and **Undo** puts it back. When two fit it asks which, and when none does it offers to add
   the payment. Photos are read by Windows; elsewhere you choose the payment.
 - **Budget**: each category's spending this month against its budget, by group, with what came in, what was spent and
-  what is left over. Type a budget in; **Budgets from the last 3 months** sets them all from what was spent.
+  what is left over. Type a budget in; **Budgets from the last 3 months** (under the book's name) sets them all from what
+  was spent, and **Carry over what is left each month** adds what was left to the next month.
   **+ Category** adds one.
 - **Goals**: what you are saving up for, how much, and by when, with how far each has got and what a month it still
   needs. A goal tied to a savings account fills as that account grows; otherwise type in what you have put by.
@@ -423,13 +435,13 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   looks 30 days, 3 months or 12 months ahead: what your everyday accounts may hold, counting the charges and the pay
   that repeat and your usual other spending, and the day they are lowest.
 - **Reports**: money in and spent for the last 12 months, what you have at the end of each month (all accounts, less
-  what is owed on cards), and where it went by group. Pick a year under **Period**
-  for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
+  what is owed on cards), and where it went by group. Press the period at the top
+  to pick a year, for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
   with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
 - **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
-- **Accounts** (left): every account's balance, and all of them together; choose one to see only its transactions.
-  **Accounts…** renames them, sets each one's opening balance and the book's currency.
+- **Accounts** (across the top): every account's balance, and all of them together; choose one to see only its
+  transactions. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
 - **Money with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
   set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
   you to keep.
@@ -544,6 +556,8 @@ under Projects in Knowledge keep their names.
 
 - **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
   it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
+- **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of the space's documents, notes
+  and sheets, beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
 - **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

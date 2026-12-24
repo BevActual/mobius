@@ -123,6 +123,11 @@ export function placedBounds(t: Placement, w: number, h: number): Box {
   const x0 = Math.floor(Math.min(...xs)), y0 = Math.floor(Math.min(...ys));
   return { x: x0, y: y0, w: Math.ceil(Math.max(...xs)) - x0, h: Math.ceil(Math.max(...ys)) - y0 };
 }
+/** Where a point of the picture goes when box `b`'s pixels are placed by `t`. */
+export function placedAt(t: Placement, b: Box, x: number, y: number): [number, number] {
+  const [dx, dy] = turn((x - b.x - b.w / 2) * t.sx, (y - b.y - b.h / 2) * t.sy, t.angle);
+  return [t.x + dx, t.y + dy];
+}
 /** A point of the picture in the placement's own frame: from its centre, turned back. */
 export function toLocal(t: Placement, px: number, py: number): [number, number] {
   return turn(px - t.x, py - t.y, -t.angle);
