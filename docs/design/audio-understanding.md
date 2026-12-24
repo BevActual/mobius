@@ -59,8 +59,8 @@ allowed by folder and unable to reach outside it, so a standing yes to listen to
 
 The model is the one chosen in Settings, AI model, Hearing (preference `hearingModel`, empty = None). No sound leaves the
 computer before that, and the tool says so instead of sending. At most five minutes at a time. Music goes as a stereo MP3
-and speech as 16 kHz mono WAV; a service that refuses the MP3 is asked again with the WAV. Today the choices are Gemini
-(direct or through OpenRouter) and OpenAI's `gpt-audio`, over Chat Completions with `input_audio`. Each use may cost money
+and speech as 16 kHz mono WAV; a service that refuses the MP3 is asked again with the WAV. The choices are below
+("Other listening models"), over Chat Completions with `input_audio`. Each use may cost money
 on the person's account, which the tool's description says.
 
 ### Listening on this computer
@@ -122,6 +122,29 @@ times, talk time each, time spoken over each other), on this computer, through t
 
 About 9 s for a 47 s three-person test with all of audio.analyze (2 s of it loading), turns right to within half a second; 20 minutes at a time.
 Without the voice print file the tool says where to set it up. Music is left alone (singers are not speakers).
+
+### How it is asked decides much of the answer
+
+Two versions of one song, each asked two ways (2026-12-24). "What sounds cheap or silly?" brought opposite verdicts on the
+same lead, and invented singing. "What works and what does not? Give three of each" brought the same praise for both, no
+singing, and different complaints. Adding "say what works as well" after the first question did not help. So
+`audio.listen` tells the agent to ask questions that leave room for both sides. The steadier answers are also more general.
+
+### Other listening models
+
+Andrew, 2026-12-24: "maybe be able to connect models that have similar capabilities as well". Settings, AI model, Hearing
+offers:
+
+- Gemini, GPT Audio 1.5 (OpenAI switches `gpt-audio` and `gpt-audio-mini` off on 2027-01-20, so a choice of either is
+  asked as 1.5) and Qwen3.8 Omni Flash, each with that service's key.
+- Every model OpenRouter's list says takes sound, and what a llama.cpp server on this computer is running, when it does
+  (both say so in `architecture.input_modalities`).
+- Another model: any name on a service with a key, on LM Studio or Ollama, or on a server of the person's own
+  (`hearingUrl`, no key). A server that refuses `input_audio` is asked again with `audio_url`, which is how SGLang serves
+  MOSS-Music. That opens models we can't ship, such as Music Flamingo, to people who run them.
+
+"Try it" plays the model three rising beeps and shows its words, since a model that can't hear may answer anyway.
+Not tried with a real service yet: only against stand-in servers.
 
 ### MP3s were read wrongly
 
