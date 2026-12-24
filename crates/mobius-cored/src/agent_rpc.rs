@@ -501,7 +501,13 @@ impl Agent {
                     let id = format!("t{}", self.next_outbound);
                     self.next_outbound += 1;
                     let conversation = self.host.conversation_of(turn_id).unwrap_or_default().to_owned();
-                    let request = json!({ "jsonrpc": "2.0", "id": id, "method": "host.tool", "params": { "call_id": call_id, "tool": name, "arguments": arguments, "conversation": conversation } });
+                    let mut request = json!({ "jsonrpc": "2.0", "id": id, "method": "host.tool", "params": { "call_id": call_id, "tool": name, "arguments": arguments, "conversation": conversation } });
+                    // A small model puts a day on tasks nobody gave one, so the application checks it against the words.
+                    if request["params"]["tool"] == "tasks.add"
+                        && let Some((said, read)) = self.host.heard(core, turn_id)
+                    {
+                        request["params"]["heard"] = json!({ "said": said, "read": read });
+                    }
                     self.outbound.insert(id, (turn_id, call_id));
                     if !write(&request.to_string()) {
                         return false;

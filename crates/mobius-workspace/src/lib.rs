@@ -31,6 +31,7 @@ pub mod photos;
 pub mod raw;
 pub mod recordings;
 pub mod reading;
+pub mod said_days;
 pub mod sheet_check;
 pub mod similar;
 pub mod sheets;
