@@ -57,6 +57,7 @@
   color: var(--accent); font-weight: var(--fw-semibold);
 }
 .ui-undo-btn:hover { background: var(--soft); }
+.ui-undo-open { color: var(--muted); font-weight: var(--fw-regular); }
 .ui-undo-x { flex: none; display: grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; border-radius: var(--radius-pill); color: var(--muted); }
 .ui-undo-x:hover { background: var(--soft); color: var(--ink); }
 .ui-undo-x svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
