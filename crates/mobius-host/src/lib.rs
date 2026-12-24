@@ -149,6 +149,7 @@ pub mod endpoints;
 pub mod providers;
 pub mod context_file;
 pub mod secrets;
+pub mod model_memory;
 pub mod models;
 pub mod notify;
 pub mod process;
