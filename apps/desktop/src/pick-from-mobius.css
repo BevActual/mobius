@@ -1,0 +1,11 @@
+/* From Mobius: recent work as small pictures to pick from, the same ones Files shows. */
+.pick-mobius { width: min(720px, calc(100vw - 48px)); }
+.pick-mobius .side-search { box-sizing: border-box; width: 100%; margin: 0; }
+.pick-mobius-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); align-content: start; gap: var(--sp-3); height: min(420px, 50vh); overflow-y: auto; margin-top: var(--sp-3); padding: 3px; }
+.pick-mobius-tile { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0 0 8px; border: 0; border-radius: var(--radius-panel); overflow: hidden; background: none; color: var(--ink); font: inherit; text-align: left; }
+.pick-mobius-tile .files-recent-look { height: 92px; margin-bottom: 6px; border-radius: var(--radius-control); }
+.pick-mobius-tile :is(.files-recent-name, .files-recent-about) { padding: 0 8px; }
+.pick-mobius-tile .files-recent-name { font-size: var(--fs-sm); }
+.pick-mobius-tile:hover { background: var(--wash); }
+.pick-mobius-tile[aria-selected="true"] { background: var(--sel, var(--wash)); box-shadow: 0 0 0 2px var(--accent); }
+.pick-mobius-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }

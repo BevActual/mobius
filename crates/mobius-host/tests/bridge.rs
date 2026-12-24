@@ -1216,6 +1216,33 @@ fn a_notes_comments_are_kept_beside_it_and_an_export_lands_in_exports() {
 }
 
 #[test]
+fn a_file_goes_out_as_others_open_it_and_leaves_nothing_behind() {
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let write = |file: &str, text: &str| {
+        let at = dir.path().join("workspace").join(file);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, text).unwrap();
+    };
+    write("docs/Trips/Untitled.md", "# Lisbon\n\nDay one\n");
+    write("notes/Home/Diary.md", "# Diary\n\n<!-- mobius-locked: {\"v\":1,\"iter\":600000,\"salt\":\"a\",\"iv\":\"b\",\"data\":\"c\"} -->\n");
+    write("sheets/Budget/Sheet 1.csv", "Item,Cost\nTrain,40\n");
+    write("cad/Parts/Bracket files/Bracket.png", "abc");
+    let out = |path: &str, most: u64| call(&b, "files", "copyOut", json!([path, most]));
+    let doc = out("docs/Trips/Untitled.md", 1_000_000);
+    assert_eq!(doc["name"], "Lisbon.docx", "{doc}");
+    // Word and Excel files are zips: "PK".
+    assert!(doc["base64"].as_str().unwrap().starts_with("UEs"));
+    let book = out("sheets/Budget/Sheet 1.csv", 1_000_000);
+    assert_eq!(book["name"], "Budget.xlsx", "{book}");
+    assert!(book["base64"].as_str().unwrap().starts_with("UEs"));
+    assert_eq!(out("cad/Parts/Bracket files/Bracket.png", 3), json!({ "ok": true, "name": "Bracket.png", "base64": "YWJj" }));
+    for (path, most) in [("cad/Parts/Bracket files/Bracket.png", 2), ("notes/Home/Diary.md", 1_000_000), ("../secret.txt", 9), ("docs", 9), ("docs/Trips/Untitled.md", 10)] {
+        assert_eq!(out(path, most)["ok"], false, "{path}");
+    }
+    assert!(!dir.path().join("workspace/Exports").exists());
+}
+
+#[test]
 fn notes_are_real_files_the_window_can_list_edit_and_search() {
     let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
     assert_eq!(call(&b, "notes", "list", json!([])), json!([]));

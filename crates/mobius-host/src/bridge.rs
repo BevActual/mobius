@@ -192,8 +192,8 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     // A verb is the whole name or its first word: "set" and "setViews", not "settle".
     let starts = |verb: &&str| method.strip_prefix(*verb).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_uppercase()));
     match (namespace, method) {
-        // The Trash's list only looks; a query may change rows, and says so only in its words.
-        ("files", "trashList") => false,
+        // The Trash's list only looks and a file handed on stays as it is; a query may change rows, and says so only in its words.
+        ("files", "trashList" | "copyOut") => false,
         ("databases", "query" | "linkNames" | "unlinkNames" | "linkBack") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
@@ -2363,6 +2363,28 @@ impl Bridge {
             // Recents and Search everywhere: across the whole workspace, newest first or by name.
             ("files", "recent") => Ok(self.workspace.recent(arg(0).as_u64().map_or(100, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
             ("files", "find") => Ok(self.workspace.find_named(arg(0).as_str().unwrap_or(""), arg(1).as_u64().map_or(200, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            // A file as other people and programs take it, for the person to attach, send or paste: a document or a note
+            // as Word, a workbook as Excel, a deck as PowerPoint (drawn by the window, in `deck`), anything else as it is.
+            ("files", "copyOut") => {
+                let path = arg(0).as_str().unwrap_or("").to_owned();
+                let most = arg(1).as_u64().unwrap_or(200 * 1024 * 1024).min(200 * 1024 * 1024);
+                let (top, inner) = path.split_once('/').unwrap_or(("", &path));
+                let made = match top {
+                    "docs" if inner.ends_with(".md") => self.docs.word_copy(inner),
+                    "notes" if inner.ends_with(".md") => self.notes.word_copy(inner),
+                    "sheets" if inner.ends_with(".csv") && inner.matches('/').count() == 1 => self.sheets.excel_copy(inner.split('/').next().unwrap_or("")),
+                    "slides" if inner.ends_with(".md") => match arg(2).as_str() {
+                        Some(deck) => self.slides.powerpoint_copy(inner, deck),
+                        None => Err("a deck has to be drawn first".to_owned()),
+                    },
+                    _ => self.workspace.file_copy(&path, most),
+                };
+                Ok(match made {
+                    Ok((name, bytes)) if bytes.len() as u64 <= most => json!({ "ok": true, "name": name, "base64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes) }),
+                    Ok(_) => json!({ "ok": false, "error": format!("it is bigger than {} MB", most / (1024 * 1024)) }),
+                    Err(error) => json!({ "ok": false, "error": error }),
+                })
+            }
             // The person's own: files from this computer added to a folder, and .zip archives made and unpacked.
             ("files", "addFile" | "compress" | "extract") => {
                 let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
@@ -2796,7 +2818,7 @@ mod edits_files_tests {
         for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "linkNames"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
             assert!(super::edits_files(app, method), "{app}.{method}");
         }
-        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
+        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("files", "copyOut"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
             assert!(!super::edits_files(app, method), "{app}.{method}");
         }
     }
