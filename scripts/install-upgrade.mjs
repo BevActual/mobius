@@ -142,7 +142,9 @@ try {
   if (job === 'make') {
     const count = async () => (await openWork(page)).tabs.length;
     const start = await count();
-    for (const app of ['Notes', 'Tasks', 'Calendar']) await go(page, app);
+    // Not Notes or another app of documents: from 0.1.46, one of those with nothing open in it is not open work, and its
+    // tab goes when another is shown.
+    for (const app of ['Files', 'Tasks', 'Calendar']) await go(page, app);
     await page.keyboard.press('Control+t');
     await page.waitForTimeout(1500);
     const made = await count();
