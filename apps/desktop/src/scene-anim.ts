@@ -6,6 +6,7 @@
  */
 import { posedCharacters, type Pose as BodyPose } from './scene-character';
 import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
+import { grownScene } from './scene-places';
 
 export interface Key { frame: number; at: Vec3; turn: Vec3; scale: Vec3; ease?: 'linear' }
 export interface Animation { fps: number; start: number; end: number }
@@ -108,14 +109,15 @@ export function posed<T extends SceneObject>(o: T, frame: number): T {
 /**
  * Every object where it is at `frame`, and every character as it holds itself there. `built` leaves the characters
  * standing as they were made (while their shapes are changed), and what falls where it starts; `held` shows one in a
- * pose being tried. What falls is where its run has it, when that is worked out, and else where it starts.
+ * pose being tried. What grows over the ground (scene-places.ts) is there in all its copies, unless `built`. What falls is where its run has it, when that is worked out, and else where it starts.
  */
 export function posedScene(doc: SceneDoc, frame: number, built = false, held: { name: string; pose: BodyPose } | null = null, falling = true): SceneDoc {
   // A character's things go with its bones, not by keys of their own.
   const bones = new Set((doc.characters ?? []).map((c) => c.name)), alone = (o: SceneObject) => !(o.group && bones.has(o.group));
   const keyed = doc.objects.some((o) => (o.keys?.length || o.falls) && alone(o))
     ? { ...doc, objects: doc.objects.map((o) => (!alone(o) ? o : o.falls ? (built || !falling ? o : fallenAt(o, doc.run, frame) ?? o) : posed(o, frame))) } : doc;
-  return built || !bones.size ? keyed : posedCharacters(keyed, frame, doc.animation ?? DEFAULT_ANIMATION, held);
+  if (built) return keyed;
+  return grownScene(bones.size ? posedCharacters(keyed, frame, doc.animation ?? DEFAULT_ANIMATION, held) : keyed);
 }
 
 /** The keys with one at `frame` holding `pose` (replacing one there, keeping its ease). */
