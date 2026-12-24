@@ -20,7 +20,7 @@ export interface Parts {
   launch: { find: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>; commands: LauncherCommand[]; openApp: (id: AppId) => void; activateTab: (id: string) => void; newTab: () => void; openRecent: (item: { app: AppId; ref: string; label: string; }) => void; places: { home: () => void; activity: () => void | undefined; changes: () => void | undefined; abilities: () => void | undefined; settings: () => void; }; openMobius: () => void; askAbout: (item: { app?: AppId; label: string; detail?: string; }) => void; ask: ((question: string) => void) | undefined; };
   showPage: (url: string) => void;
   togglePin: (fav: Favourite) => void;
-  openSettingsAt: (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => void;
+  openSettingsAt: (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers') => void;
   startsFor: (id: AppId) => Suggestion[];
   startWithMobius: (prompt: string) => void;
   openFavourite: (fav: Favourite) => void;

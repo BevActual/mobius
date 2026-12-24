@@ -244,7 +244,7 @@ export function useAsking(w: WithSidePanels) {
   // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
-  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // What Mobius remembers about the person: the facts to keep, change or forget.
   const openRemembered = () => openSettingHit({ section: 'memory', subpage: 'memory', row: 'remembered', label: 'What Mobius remembers', description: '', where: 'What Mobius remembers' });
   // Where who listens is chosen: a page of its own under Voice.

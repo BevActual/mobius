@@ -289,9 +289,22 @@ impl Bridge {
             "fill" => match (text(0), text(1), text(2), text(3).unwrap_or("")) {
                 (Some(picture), Some(mask), Some(marked), prompt) if prompt.len() <= 4000 => self
                     .image_model()
-                    .and_then(|(address, key, model)| crate::images::fill(&address, key.as_deref(), &model, picture, mask, marked, prompt))
+                    .and_then(|to| crate::images::fill(&to, picture, mask, marked, prompt))
                     .map(|data| json!({ "ok": true, "data": data })),
                 _ => Err("a picture, the part to fill and a short description are needed".to_owned()),
+            },
+            // Make pictures: one picture from words, and from the pictures given with them, with the image model chosen. It is
+            // kept in the album Made by Mobius as soon as it is made; the window asks once for each picture it wants.
+            "make" => match (text(0).map(str::trim), text(1).unwrap_or("square"), args.get(2).and_then(Value::as_array)) {
+                (Some(prompt), shape, references) if !prompt.is_empty() && prompt.len() <= 4000 => {
+                    let references: Vec<String> = references.into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+                    if references.iter().any(|r| !r.starts_with("data:image/")) {
+                        Err("a picture to work from could not be read".to_owned())
+                    } else {
+                        self.make_picture(prompt, None, shape, "Made by Mobius", &references, "person").map(|(path, cost)| json!({ "ok": true, "path": path, "cost": cost }))
+                    }
+                }
+                _ => Err("say what the picture shows, in up to 4000 characters".to_owned()),
             },
             "addLayer" => match (text(0), text(1), text(2)) {
                 (Some(album), Some(name), Some(data)) => p.add_layer(album, name, data),

@@ -52,6 +52,7 @@ export function mediaCalls(): MediaBridge {
       saveEdits: (path, text, base) => call('photos', 'saveEdits', [path, text, base], () => ({ ok: false as const, message: 'Photo is not available.' })),
       add: (album, name, data) => call('photos', 'add', [album, name, data], () => ({ ok: false as const, message: 'Photo is not available.' })),
       fill: (picture, mask, marked, prompt) => call('photos', 'fill', [picture, mask, marked, prompt], () => ({ ok: false as const, message: 'Photo is not available.' })),
+      make: (prompt, shape, from) => call('photos', 'make', [prompt, shape, from], () => ({ ok: false as const, message: 'Photo is not available.' })),
       addLayer: (album, name, data) => call('photos', 'addLayer', [album, name, data], () => ({ ok: false as const, message: 'Photo is not available.' })),
       deleteLayer: (path) => call('photos', 'deleteLayer', [path], () => ({ ok: false as const, message: 'Photo is not available.' })),
       faces: (rgb, width, height) => call('photos', 'faces', [rgb, width, height], () => ({ ok: false as const, message: 'Photo is not available.' })),

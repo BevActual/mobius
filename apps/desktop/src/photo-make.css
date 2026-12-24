@@ -1,0 +1,60 @@
+/* Make pictures (PhotoMake.tsx): the pictures as they come, the words at the foot, and what makes them at the right. */
+.photo-page .photo-takes { flex: 1; min-height: 0; container-type: size; }
+/* Rows as high as lets four pictures show at once, two beside each other at the least; more scroll. */
+.photo-page .photo-takes ul { box-sizing: border-box; max-height: 100%; overflow: auto; list-style: none; margin: 0; padding: var(--sp-2) var(--sp-4) var(--sp-3); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); }
+.photo-page .photo-take { --shape: 1; position: relative; flex: none; overflow: hidden; border-radius: var(--radius-panel); background: var(--sel); aspect-ratio: var(--shape); width: max(220px, min(50cqw - var(--sp-4) - var(--sp-3), (50cqh - var(--sp-4)) * var(--shape))); max-width: 100%; }
+.photo-page .photo-take[data-shape="wide"] { --shape: 1.5; }
+.photo-page .photo-take[data-shape="tall"] { --shape: 0.6667; }
+.photo-page .photo-take-open { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: var(--muted); }
+.photo-page .photo-take-open img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-page .photo-take:has(.photo-take-open:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.photo-page .photo-take-wait { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ink) 9%, transparent) 50%, transparent 70%) 0 0 / 250% 100%; animation: photo-take-wait var(--dur-loop) linear infinite; }
+@keyframes photo-take-wait { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .photo-page .photo-take-wait { animation: none; } }
+.photo-page .photo-take-failed { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); padding: var(--sp-4); text-align: center; color: var(--body); font-size: var(--fs-md); overflow: auto; }
+.photo-page .photo-take-failed p { margin: 0; overflow-wrap: anywhere; }
+.photo-page .photo-take-failed span { display: flex; gap: var(--sp-2); }
+/* What can be done to a picture, over its foot: while the pointer or the focus is on it, and always where nothing hovers. */
+.photo-page .photo-take-do.glass-over { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: fit-content; max-width: calc(100% - 2 * var(--sp-2)); height: auto; margin: 0 auto; padding: 3px; display: flex; flex-wrap: wrap; justify-content: center; opacity: 0; transition: opacity var(--dur-fast); }
+.photo-page .photo-take:is(:hover, :focus-within) .photo-take-do { opacity: 1; }
+@media (hover: none) { .photo-page .photo-take-do.glass-over { opacity: 1; } }
+.photo-page .photo-take-do :is(button, .photo-take-kept) { height: 28px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: none; color: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 28px; white-space: nowrap; }
+.photo-page .photo-take-do button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 14%, transparent); }
+.photo-page .photo-take-do button:disabled { opacity: 0.45; }
+.photo-page .photo-take-do button[data-kind="keep"] { background: var(--ink); color: var(--on-ink); }
+
+.photo-start-make { display: grid; place-items: center; width: 100%; height: 100%; color: var(--app-photo); }
+.photo-start-make svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.photo-info-words { max-height: 8lh; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; }
+
+.photo-page .photo-make-start { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-6) var(--sp-4); text-align: center; }
+.photo-page .photo-make-start h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--ink); }
+.photo-page .photo-make-start p { margin: 0; color: var(--muted); font-size: var(--fs-md); }
+.photo-page .photo-make-start ul { list-style: none; margin: var(--sp-4) 0 0; padding: 0; display: grid; gap: var(--sp-1); }
+.photo-page .photo-make-start li button { height: auto; padding: var(--sp-2) var(--sp-3); white-space: normal; font-weight: var(--fw-regular); }
+
+.photo-page .photo-make-box { flex: none; align-self: center; width: min(760px, calc(100% - 2 * var(--sp-4))); margin: var(--sp-2) 0 var(--sp-5); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-float); background: var(--paper); }
+.photo-page .photo-make-box:has(textarea:focus-visible) { border-color: var(--line-strong); }
+.photo-page .photo-make-box textarea:focus, .photo-page .photo-make-box textarea:focus-visible { outline: none; box-shadow: none; }
+.photo-page .photo-make-box textarea { width: 100%; padding: var(--sp-1); border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-lg); line-height: 1.45; field-sizing: content; max-height: 8lh; }
+.photo-page .photo-make-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.photo-page .photo-make-with { color: var(--muted); font-size: var(--fs-sm); }
+.photo-page .photo-make-why { margin: 0; padding: 0 var(--sp-1); color: var(--body); font-size: var(--fs-sm); }
+
+.photo-page .photo-panel h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.photo-page .photo-make-none p, .photo-page .photo-make-from p { margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.photo-page .photo-make-models { display: flex; flex-direction: column; gap: 2px; }
+.photo-page .photo-make-model { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-h); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-size: var(--fs-md); text-align: left; }
+.photo-page .photo-make-model:hover { background: color-mix(in srgb, var(--sel) 60%, transparent); }
+.photo-page .photo-make-model[aria-checked="true"] { background: var(--sel); font-weight: var(--fw-semibold); }
+.photo-page .photo-make-each { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-regular); white-space: nowrap; }
+.photo-page .photo-make-from { margin-top: var(--sp-2); }
+.photo-page .photo-make-from ul { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.photo-page .photo-make-from li { position: relative; width: 60px; height: 60px; }
+.photo-page .photo-make-from img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-control); display: block; }
+.photo-page .photo-make-from li > button:not(.photo-make-add) { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 75%, transparent); color: var(--on-ink); line-height: 1; }
+.photo-page .photo-make-add { width: 100%; height: 100%; border: 1px dashed var(--line); border-radius: var(--radius-control); background: none; color: var(--muted); font-size: var(--fs-xl); }
+.photo-page .photo-make-add:hover { color: var(--ink); background: var(--sel); }
+.photo-make-library { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; grid-template-columns: repeat(4, 56px); gap: var(--sp-1); }
+.photo-make-library button { width: 56px; height: 56px; padding: 0; border: 0; border-radius: var(--radius-small); overflow: hidden; background: var(--sel); }
+.photo-make-library img { width: 100%; height: 100%; object-fit: cover; display: block; }

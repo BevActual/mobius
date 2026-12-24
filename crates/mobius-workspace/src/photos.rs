@@ -281,9 +281,11 @@ fn with_adjustment(existing: Option<&str>, given: &Value) -> Res<String> {
     let keywords = Some(keywords_of(&raw)).filter(|k| !k.is_empty()).map(|k| format!(",\n  \"keywords\": {}", json!(k))).unwrap_or_default();
     let people = raw.get("people").and_then(Value::as_array).map(|list| format!(",\n  \"people\": [{}]", list.iter().map(|p| format!("\n    {p}")).collect::<Vec<_>>().join(",") + if list.is_empty() { "" } else { "\n  " })).unwrap_or_default();
     let rating = raw.get("rating").and_then(Value::as_u64).filter(|r| (1..=5).contains(r)).map(|r| format!(",\n  \"rating\": {r}")).unwrap_or_default();
+    // The words, model and price of a picture Mobius made.
+    let made = raw.get("made").filter(|m| m.is_object()).map(|m| format!(",\n  \"made\": {m}")).unwrap_or_default();
     let flag = raw.get("flag").and_then(Value::as_str).filter(|f| matches!(*f, "pick" | "reject")).map(|f| format!(",\n  \"flag\": \"{f}\"")).unwrap_or_default();
     let label = label_of(&raw).map(|l| format!(",\n  \"label\": \"{l}\"")).unwrap_or_default();
-    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{lens}{retouch}{images}{rating}{flag}{label}{keywords}{people}{snapshots}\n}}\n"))
+    Ok(format!("{{\n  \"version\": 1,\n  \"adjustments\": [{lines}]{geometry}{lens}{retouch}{images}{rating}{flag}{label}{keywords}{people}{snapshots}{made}\n}}\n"))
 }
 
 /// A photo's colour label (Lightroom's red, yellow, green, blue or purple), when its edits give a known one.
@@ -1330,6 +1332,8 @@ mod tests {
         let snap = r#"{"version":1,"adjustments":[],"snapshots":[{"name":"Before","at":1,"look":{"version":1,"adjustments":[]}}]}"#;
         let out: Value = serde_json::from_str(&with_adjustment(Some(snap), &json!({ "name": "Warm" })).unwrap()).unwrap();
         assert_eq!(out["snapshots"][0]["name"], "Before", "snapshots stay");
+        let made: Value = serde_json::from_str(&with_adjustment(Some(r#"{"version":1,"adjustments":[],"made":{"words":"a kite","cost":0.03}}"#), &json!({ "name": "Warm" })).unwrap()).unwrap();
+        assert_eq!(made["made"], json!({ "words": "a kite", "cost": 0.03 }), "what a picture was made from stays");
         let lensed = r#"{"version":1,"adjustments":[],"lens":{"distortion":20,"vignette":0,"midpoint":50,"vertical":0,"horizontal":0}}"#;
         assert!(marks_of(Some(lensed)).0, "lens corrections are edits");
         assert!(!marks_of(Some(r#"{"version":1,"adjustments":[],"lens":{"midpoint":80}}"#)).0);

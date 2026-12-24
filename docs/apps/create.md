@@ -222,7 +222,7 @@ Your pictures, with edits you can always take back.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
-  **Add** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
+  **Add**, **Make pictures** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
@@ -315,7 +315,17 @@ Your pictures, with edits you can always take back.
   take away what is there), and press **Fill**. The result is placed over the photo as a layer, dashed until you
   **Keep** it, **Discard** it or **Try another**. Only the painted part changes, and the photo itself never does. Each
   fill may cost money on your account.
-- Pictures made with your Images model are saved here.
+- **Make pictures** (over an album, or on Photo's first page) makes pictures from words: say what they show, choose the shape, how
+  many (up to four at once) and a style, and press **Enter**. The button says about what they will cost. On each picture:
+  **Keep in** the album you came from, **More like this**, **Change a part** (opens it with Fill) and **Discard**. **Made with**, at
+  the right, has the models of the services you have connected (OpenAI, OpenRouter and xAI make pictures) and what each
+  costs; under **Always the same person or thing**, add a picture or a few to have new ones keep to them. **Make
+  pictures like this…**, in a photo's menu, starts from that photo. Your words and the pictures you add go to the service you
+  chose, on your own account.
+- Every picture Mobius makes is kept in the album **Made by Mobius**, with its words, its model and what it cost. **Info**,
+  under the open picture, shows them.
+
+  ![Making pictures in Photo](../readme/apps/photo-make.png)
 
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
