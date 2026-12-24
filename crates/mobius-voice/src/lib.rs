@@ -1157,7 +1157,7 @@ mod tests {
             embeddings: at("nano-embeddings.f16"),
             language: at("nano-language.onnx"),
             before: at("nano-before.onnx"),
-            step: at("nano-step.onnx"),
+            step: at("nano-step-quick.onnx"),
             after: at("nano-after.onnx"),
             tokenizer: at("nano-tokenizer.json"),
             encoder: Some(at("nano-speech_encoder_q4f16.onnx")),
