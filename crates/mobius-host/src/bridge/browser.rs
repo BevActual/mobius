@@ -22,8 +22,11 @@ impl Bridge {
         lock(&self.browser_settings).clone()
     }
 
-    /// Keeps new settings, applies them everywhere they matter, and tells the windows.
-    pub(super) fn use_browser_settings(&self, next: crate::browser_settings::BrowserSettings) -> Value {
+    /// Changes the settings, one change at a time (two at once each keep what the other changed), applies them everywhere
+    /// they matter, and tells the windows.
+    pub(super) fn change_browser_settings(&self, change: impl FnOnce(crate::browser_settings::BrowserSettings) -> Result<crate::browser_settings::BrowserSettings, String>) -> Result<Value, String> {
+        let _turn = lock(&self.browser_settings_turn);
+        let next = change(self.browser_settings())?;
         next.save(&self.browser_settings_file);
         *lock(&self.browser_settings) = next.clone();
         self.apply_download_dir();
@@ -32,7 +35,7 @@ impl Bridge {
             (hooks.apply)(next.chromium_prefs());
         }
         (self.emit)("mobius:browser-settings-changed", json!(next));
-        json!(next)
+        Ok(json!(next))
     }
 
     /// Whether adverts and trackers are blocked at all: asked before anything about a request is worked out.
@@ -73,8 +76,7 @@ impl Bridge {
             if private {
                 self.ad_block.set_private(&site, !block);
             } else {
-                let next = lock(&self.browser_settings).clone().with_ads_on(&site, !block);
-                self.use_browser_settings(next);
+                let _ = self.change_browser_settings(|s| Ok(s.with_ads_on(&site, !block)));
             }
         }
         self.blocking_on(tab)

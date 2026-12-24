@@ -535,9 +535,12 @@ mod browser {
         assert_eq!(driver(first), json!(null), "a tab is the person's until a task uses it");
         b.host_request("host.tool", &json!({ "tool": "browser.read", "arguments": {}, "conversation": "c1" })).unwrap();
         assert_eq!(driver(first), json!("reading"));
-        // The page Mobius opens loads a moment later.
+        // The page Mobius opens loads a moment after its tab is there (on a busy machine the tab itself can take a while).
         let loader = br.clone();
         std::thread::spawn(move || {
+            while !loader.state()["tabs"].as_array().unwrap().iter().any(|t| t["id"] == "tab-2") {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
             std::thread::sleep(std::time::Duration::from_millis(300));
             loader.navigated("tab-2", "https://b.example/", false, false);
             loader.finished("tab-2");
@@ -1308,6 +1311,25 @@ fn tasks_are_real_files_the_window_and_the_agent_both_change() {
     events.lock().unwrap().clear();
     b.host_request("host.tool", &json!({ "tool": "tasks.list", "arguments": {} })).unwrap();
     assert!(!events.lock().unwrap().iter().any(|(name, _)| name == "mobius:tasks-changed"), "reading changes nothing");
+}
+
+#[test]
+fn two_browser_settings_changed_at_once_are_both_kept() {
+    let (b, _core) = bridge();
+    for on in [true, false].repeat(100) {
+        let together = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            for patch in [json!({ "blockAds": on }), json!({ "httpsOnly": on })] {
+                let (b, together) = (&b, &together);
+                s.spawn(move || {
+                    together.wait();
+                    call(b, "browserSettings", "set", json!([patch]));
+                });
+            }
+        });
+        let now = call(&b, "browserSettings", "get", json!([]));
+        assert_eq!((&now["blockAds"], &now["httpsOnly"]), (&json!(on), &json!(on)));
+    }
 }
 
 #[test]

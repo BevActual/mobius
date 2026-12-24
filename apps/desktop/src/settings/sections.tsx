@@ -857,7 +857,8 @@ function useBrowserSettings() {
   const change = useCallback((patch: Partial<BrowserSettings>) => {
     if (!api) return;
     setSettings((s) => (s ? { ...s, ...patch } : s));
-    void api.set(patch).then((s) => { setSettings(s); setProblem(null); }, (error: { message?: string }) => setProblem(error?.message ?? String(error)));
+    // What was kept comes with onChange, in order: this answer can be older than the change made after it.
+    void api.set(patch).then(() => setProblem(null), (error: { message?: string }) => setProblem(error?.message ?? String(error)));
   }, [api]);
   return { api, settings, change, problem };
 }

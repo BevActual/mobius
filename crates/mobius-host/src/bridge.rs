@@ -869,6 +869,8 @@ pub struct Bridge {
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
     browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
     browser_settings_file: PathBuf,
+    /// Held while they are changed and applied.
+    browser_settings_turn: Mutex<()>,
     /// Ads and trackers in the Browser's tabs, blocked when the person asks for it.
     ad_block: Arc<crate::ad_block::AdBlock>,
     /// The computer's Downloads folder, for when no folder of the person's is chosen.
@@ -1069,6 +1071,7 @@ impl Bridge {
             },
             browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
             browser_settings_file: data_dir.join("browser-settings.json"),
+            browser_settings_turn: Mutex::new(()),
             default_downloads_dir: Mutex::new(None),
             browser_hooks: OnceLock::new(),
             bookmarks,
@@ -1472,8 +1475,7 @@ impl Bridge {
             }
             ("browserSettings", "get") => Ok(json!(*lock(&self.browser_settings))),
             ("browserSettings", "set") => {
-                let next = lock(&self.browser_settings).patched(&arg(0)).map_err(BridgeError::Invalid)?;
-                Ok(self.use_browser_settings(next))
+                self.change_browser_settings(|s| s.patched(&arg(0))).map_err(BridgeError::Invalid)
             }
             // Ads and trackers on the page a tab shows, and allowing or blocking them on its site.
             ("browserSettings", "blocking") => Ok(self.blocking_on(arg(0).as_str().unwrap_or(""))),
