@@ -92,7 +92,10 @@ export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'setti
 
 export interface WindowState { maximized: boolean; fullScreen: boolean; focused: boolean; platform: string }
 
-/** What was chosen in the launcher's own window, for the main window to open. */
+/** What the floating Mobius shows: the field alone, or the conversation; `keys`: it has the keyboard. */
+export interface FloatShown { shows: 'field' | 'chat'; keys: boolean }
+
+/** What was chosen in the floating Mobius's field, for the main window to open. */
 export type LaunchChoice =
   | { kind: 'app'; app: string }
   | { kind: 'recent'; app: string; ref: string; label: string }
@@ -100,6 +103,8 @@ export type LaunchChoice =
   | { kind: 'tab'; id: string }
   | { kind: 'new-tab' }
   | { kind: 'mobius' }
+  /** Start Mobius Live, without the main window coming forward. */
+  | { kind: 'live' }
   | { kind: 'ask'; text: string }
   /** Start a task with these words: it runs in the background, and lands in the Inbox. */
   | { kind: 'task'; text: string }
@@ -254,6 +259,7 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
     case 'tab': { const id = text('id', 200); return id ? { kind: 'tab', id } : null; }
     case 'new-tab': return { kind: 'new-tab' };
     case 'mobius': return { kind: 'mobius' };
+    case 'live': return { kind: 'live' };
     case 'ask': { const t = text('text', 20000); return t !== null ? { kind: 'ask', text: t } : null; }
     case 'task': { const t = text('text', 20000); return t !== null && t.trim() ? { kind: 'task', text: t } : null; }
     case 'ask-about': {
@@ -369,18 +375,39 @@ export interface ShellBridge {
     get(): Promise<{ available: boolean; enabled: boolean }>;
     set(on: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
   };
-  /** Little Mobius: a small window, kept above other apps, with the conversation and nothing else. */
-  mini: {
+  /**
+   * The one floating Mobius over other programs: a field to ask, find or open with, which grows into the answer
+   * (docs/design/floating-mobius.md). Its window hides itself or hands what was chosen to the main window (`run`), which
+   * comes forward and hears it through `onLaunch`; a question is answered in the window itself (`chat`).
+   */
+  float: {
+    /** From the main window: the conversation, over other programs. */
     open(): Promise<void>;
+    /** Puts it away; the program it was opened over has the keyboard again. */
     close(): Promise<void>;
     isOpen(): Promise<boolean>;
-    /** Bring the full window forward. */
+    /** Says when the conversation opens or closes there. */
+    onChange(listener: (open: boolean) => void): () => void;
+    /** Bring the full window forward, and put this one away. */
     showMain(): Promise<void>;
     setOnTop(onTop: boolean): Promise<void>;
-    /** Says when Little Mobius opens or closes. */
-    onChange(listener: (open: boolean) => void): () => void;
-    /** In Little Mobius: it was brought forward by its key from anywhere, and the message box should take the keyboard. */
-    onKeys?(listener: () => void): () => void;
+    /** In its own window: what it was opened to show, and whether it has the keyboard. */
+    shows(): Promise<FloatShown>;
+    /** In its own window: it has just been opened again. */
+    onShown(listener: (shown: FloatShown) => void): () => void;
+    /** In its own window: a question was asked, so it holds the conversation now and stays when you click elsewhere. */
+    chat(): Promise<void>;
+    /** In its own window: how big it is as drawn, so the window is no bigger. */
+    fit(width: number, height: number): Promise<void>;
+    /** In its own window: the person dragged it, so it keeps its place until it is opened again. */
+    moved(): Promise<void>;
+    run(chosen: LaunchChoice): Promise<void>;
+    /** In the main window: something was chosen in the field. */
+    onLaunch(listener: (chosen: unknown) => void): () => void;
+    /** In its own window: ask the main window what it finds for the words (nothing typed: its commands). */
+    find(query: string): Promise<LauncherAnswer>;
+    /** In the main window: answer the field. */
+    onFind(answer: (query: string) => Promise<LauncherAnswer> | LauncherAnswer): () => void;
   };
   /**
    * Mobius Live over other programs: while Live is on and the Mobius window is not in front, the Live bar shows in a
@@ -392,35 +419,19 @@ export interface ShellBridge {
     hide(): Promise<void>;
     push(view: LiveBarView): Promise<void>;
     last(): Promise<LiveBarView | null>;
-    /** In the bar's window and in Little Mobius; null when Live ends or Mobius comes to the front. */
+    /** In the bar's window and in the floating Mobius; null when Live ends or Mobius comes to the front. */
     onState(listener: (view: LiveBarView | null) => void): () => void;
     /** `ask` is the request an answer is for (LiveAsk.id). */
     act(action: LiveBarAction, ask?: number): Promise<void>;
     onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
     /** From the bar's own window: how big the bar is as drawn, so its window is no bigger. `asking`: drawn with an ask. */
     fit?(width: number, height: number, asking: boolean): Promise<void>;
-    /** Little Mobius over the program the person is in, as Live's card, with the keyboard in it (the keyboard's way to the bar). */
+    /** The conversation over the program the person is in, with the keyboard in it (the keyboard's way to the bar). */
     card?(): Promise<void>;
     /** Mobius asking for, using or giving back the person's mouse or keyboard. */
     onBorrow?(listener: (notice: BorrowNotice | null) => void): () => void;
     /** The person's answer to that ask: not now, or skip this step. */
     answerBorrow?(answer: 'later' | 'skip'): Promise<void>;
-  };
-  /**
-   * The launcher from anywhere, in its own small window over other apps. That window hides itself or hands what was
-   * chosen to the main window (`run`), which comes forward and hears it through `onLaunch`.
-   */
-  launcherWindow?: {
-    hide(): Promise<void>;
-    run(chosen: LaunchChoice): Promise<void>;
-    /** In the launcher's window: it has just been shown again. */
-    onShown(listener: () => void): () => void;
-    /** In the main window: something was chosen in the launcher's window. */
-    onLaunch(listener: (chosen: unknown) => void): () => void;
-    /** In the launcher's window: ask the main window what it finds for the words (nothing typed: its commands). */
-    find?(query: string): Promise<LauncherAnswer>;
-    /** In the main window: answer the launcher's window. */
-    onFind?(answer: (query: string) => Promise<LauncherAnswer> | LauncherAnswer): () => void;
   };
   /**
    * Clipboard history for the launcher: text the person copied lately, anywhere on the computer, newest first. Nothing

@@ -98,26 +98,27 @@
    through it, so there it is solid, with the same shape and light; the shell rounds the window itself. */
 .live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
 .live-window .live-bar { position: relative; left: auto; bottom: auto; transform: none; max-width: 600px; }
-:is(.live-window, .mini-live) .live-glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+:is(.live-window, .float-live) .live-glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .live-window .live-bar[data-asking] { width: 420px; border-radius: 26px; }
 /* No shadow can fall outside that window, so a thin line keeps its edge clear over any program. */
 .live-window .live-glass, .live-window .live-mark { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
 /* At rest: the mark alone, a round button at the edge of the screen. */
-.live-window .live-mark { display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: 0; border-radius: 50%; background: var(--raised); cursor: pointer; }
+.live-window .live-mark { position: relative; display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: 0; border-radius: 50%; background: var(--raised); cursor: pointer; }
 .live-window .live-mark:hover, .live-window .live-mark:focus-visible { background: var(--soft); }
-.live-mark-trefoil { width: 34px; height: 34px; }
+.live-mark-trefoil { width: 30px; height: 30px; }
+.live-mark-mic { position: absolute; right: 4px; bottom: 4px; box-sizing: border-box; width: 18px; height: 18px; padding: 2px; border: 2px solid var(--raised); border-radius: 50%; background: var(--ink); fill: none; stroke: var(--on-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* At the top of the card (Little Mobius opened from the Live bar): part of the card, not a box in it. */
-.mini-live { flex: none; border-bottom: var(--hairline-w) solid var(--line); }
+/* At the top of the card (the floating Mobius opened from the Live bar): part of the card, not a box in it. */
+.float-live { flex: none; border-bottom: var(--hairline-w) solid var(--line); }
 /* The card is solid, not glass: its buttons take the panel's own fill, in dark too. */
-:root .mini-live .live-bar.live-bar { --live-fill: var(--fill); --live-hover: var(--fill-hover); }
-.mini-live .live-bar { position: relative; left: auto; bottom: auto; transform: none; flex-wrap: wrap; width: 100%; max-width: none; border-radius: 0; }
+:root .float-live .live-bar.live-bar { --live-fill: var(--fill); --live-hover: var(--fill-hover); }
+.float-live .live-bar { position: relative; left: auto; bottom: auto; transform: none; flex-wrap: wrap; width: 100%; max-width: none; border-radius: 0; }
 
 /* It is narrow: what Live is doing keeps the row with the icons, and the answers in words stand under it. */
-.mini-live .live-bar-actions { display: contents; }
-.mini-live .live-bar-text { flex: 1 1 40%; }
-.mini-live .live-bar-word { order: 1; flex: 1 0 40%; }
-.mini-live .live-light::before { inset: auto 0 0; height: 2px; padding: 0; border-radius: 0; -webkit-mask: none; mask: none; }
+.float-live .live-bar-actions { display: contents; }
+.float-live .live-bar-text { flex: 1 1 40%; }
+.float-live .live-bar-word { order: 1; flex: 1 0 40%; }
+.float-live .live-light::before { inset: auto 0 0; height: 2px; padding: 0; border-radius: 0; -webkit-mask: none; mask: none; }
 
 /* Solid for anyone who asks for less see-through, and where there is no graphics card. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .live-bar.live-bar { --live-glass: var(--raised); --live-blur: none; } }

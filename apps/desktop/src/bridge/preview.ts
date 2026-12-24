@@ -158,7 +158,11 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'profiles.list': () => ({ current: 'personal', list: [{ id: 'personal', name: 'Personal' }] }),
   'window.quickEntryActive': () => false,
   'window.launcherKeyActive': () => false,
-  'mini.isOpen': () => false,
+  'float.isOpen': () => false,
+  'float.shows': () => ({ shows: new URLSearchParams(window.location.search).get('shows') === 'chat' ? 'chat' : 'field', keys: true }),
+  'float.find': () => ({ items: [], commands: [] }),
+  // `?live=rest` is Live at rest, `?live=muted` the same with its microphone off.
+  'liveBar.last': () => { const live = new URLSearchParams(window.location.search).get('live'); return live ? { state: live === 'muted' ? 'Muted' : 'Listening', step: '', mode: live === 'muted' ? 'stopped' : 'listening', muted: live === 'muted', voice: 0, line: null, countdown: null, canTakeOver: false, canHandBack: false, canStop: false, rest: true } : null; },
   // Tasks are kept in memory for as long as the preview is open.
   ...PREVIEW_TASKS,
   ...PREVIEW_FILES,

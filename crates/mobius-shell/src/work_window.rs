@@ -40,7 +40,7 @@ fn place_file(app: &AppHandle, of: &str) -> Option<PathBuf> {
     if test || of.is_empty() || !of.bytes().all(|b| b.is_ascii_lowercase()) {
         return None;
     }
-    Some(app.state::<crate::Shell>().mini_place.parent()?.join(format!("window-{of}.json")))
+    Some(app.state::<crate::Shell>().ui_state.parent()?.join(format!("window-{of}.json")))
 }
 
 /// What a work window needs while it is open: its place kept, what was typed in it written before it goes, and the main

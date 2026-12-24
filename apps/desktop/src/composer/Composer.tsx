@@ -145,7 +145,7 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
-/** The main window, where Live listens (not Little Mobius or the Live bar's own window). */
+/** The main window, where Live listens (not the floating Mobius or the Live bar's own window). */
 function inMainWindow(): boolean {
   const label = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
   return label === undefined || label === 'main';

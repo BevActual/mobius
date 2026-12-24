@@ -1,0 +1,29 @@
+/* The one floating Mobius over other programs (FloatWindow.tsx; docs/design/floating-mobius.md). Its window is cut to
+   this shape and cannot blur what is behind it, so it is solid. */
+html.float-window, html.float-window body { overflow: hidden; background: var(--raised); }
+.float { position: fixed; top: 0; left: 0; display: flex; flex-direction: column; box-sizing: border-box; width: min(640px, 100vw); overflow: hidden; border-radius: 30px; background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.float-field { display: flex; flex-direction: column; min-height: 0; }
+.float .launcher[data-inline] { width: 100%; height: auto; min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html .float .launcher.launcher:is([data-inline], [data-alone]) { display: block; overflow: hidden; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.float .launcher .launcher-search { flex: none; gap: var(--sp-2); height: 60px; padding: 0 12px 0 16px; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.float .launcher .launcher-search input { font-size: 19px; }
+.float-mark { flex: none; width: 28px; height: 28px; }
+.float-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+.float-icon { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.float-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.float-icon:hover:not(:disabled) { background: var(--fill); }
+.float-icon[aria-pressed="true"] { background: var(--fill); }
+.float-icon[data-main] { background: var(--ink); color: var(--on-ink); }
+.float-icon[data-main]:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--raised)); }
+.float-icon:disabled { opacity: 0.35; cursor: default; }
+.float-icon:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.float-problem { margin: 0; padding: 0 20px 14px; color: var(--danger); font-size: var(--fs-sm); }
+
+.float-grip { position: absolute; z-index: 1; top: 0; left: 50%; width: 120px; height: 10px; transform: translateX(-50%); }
+.float > .chat { flex: 0 1 auto; padding: 6px 10px 10px; background: none; }
+.float > .chat .chat-scroll { flex: 0 1 auto; }
+.float-controls { display: inline-flex; align-items: center; gap: 2px; }
+/* The way to ask for more is one soft shape, not a box in a box. */
+html .float .chat .composer { border: 0; border-radius: 22px; background: var(--fill); box-shadow: none; }
+html .float .chat .composer:focus-within { box-shadow: none; }
+.float > .chat .chat-head .float-mark { width: 26px; height: 26px; margin-left: 4px; }

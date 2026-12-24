@@ -504,8 +504,10 @@ export interface ChatPanelProps {
   /** Take back the last exchange and send it again. Resolves with a reason when it could not be done. */
   /** What a finished tool call was asked and what it returned. */
   onDetails: (callId: string) => Promise<Details>;
-  /** The button that floats or attaches the panel. */
+  /** The buttons that float or attach the panel, or are the floating Mobius's own. */
   pin?: ReactNode;
+  /** What stands before the title: the logo, in the floating Mobius, whose title starts a new chat instead of a button. */
+  mark?: ReactNode;
   /** The desk: the Agent app's home, shown in place of the greeting of an empty conversation. It is given the slot where the suggestions go. */
   desk?: (starters: ReactNode) => ReactNode;
   /** The open app's own card above the conversation (Get to zero in Mail). */
@@ -516,7 +518,7 @@ export interface ChatPanelProps {
   place?: string;
   /** Put the panel away. */
   onHide?: () => void;
-  /** Little Mobius: the chat in a small window of its own. */
+  /** The floating Mobius: the chat in a small window of its own. */
   onPopOut?: () => void;
   /** Settings, Voice: where listening and speaking are chosen. */
   onOpenVoice?: (at?: 'listening') => void;
@@ -720,7 +722,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -989,7 +991,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     <TurnStepsContext.Provider value={turnSteps}>
     <Shell variant={variant} empty={state.items.length === 0}>
       <div className="chat-head" data-lead={lead || onPlace ? true : undefined}>
-        {lead}
+        {lead}{mark}
         {variant === 'full' && !needsSetup ? (
           <span className="chat-titles">
             <span className="chat-title">{conversations.find((c) => c.id === activeConversation)?.title ?? 'New chat'}</span>
@@ -1007,7 +1009,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         )}
         <div className="chat-head-actions">
           {/* New chat and Pop out; the title lists every chat, and the Mobius button shows and hides the panel. */}
-          {variant === 'panel' && !needsSetup && (
+          {variant === 'panel' && !needsSetup && !mark && (
             <button type="button" className="head-icon" aria-label="New chat" title="New chat" onClick={onNewConversation}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
             </button>

@@ -1,0 +1,49 @@
+# The floating Mobius
+
+One Mobius over other programs. It replaced three things that each had a place and a look of their own: Little Mobius
+(a chat window), the launcher's own window (Ctrl+Space), and the card opened from the Live bar. Andrew approved it from
+drawings on 24 December 2026 ("Yes, as drawn").
+
+## What it is
+
+One body at the top of the screen, in the middle, that grows and shrinks with what it holds.
+
+| It holds | Opened by | Size | Goes when |
+| --- | --- | --- | --- |
+| Nothing | At rest, with Live off | No window at all | |
+| A round logo with a small microphone | Live, after eight quiet seconds | 50 px, at the right edge, a third down | Something happens, or it is pressed |
+| The field: ask, find or open | Ctrl+Space in any program | 640 px wide, 60 px high, then as tall as what it finds | Esc, or a click elsewhere |
+| The answer, and the rest of that chat | A question asked in the field; the Live bar; Ctrl+Alt+O | 640 px wide, up to seven tenths of the screen | Esc with nothing typed, or its X. It stays when you go back to your program |
+| The Live bar | Live, while it does something | [As it was](mobius-live.md) | It rests |
+
+While the field or an answer shows, the Live bar steps aside and what Live is doing sits at the top of the answer. There
+is never more than one Mobius over your work.
+
+## Rules
+
+- **The keyboard comes back.** The field takes the keyboard, and closing it gives it to the program you were in. The
+  Live bar and its mark never take it, and an answer opened from them waits until you click in it.
+- **Choosing goes to Mobius, asking stays here.** An app, a page, a file or a command brings the main window forward with
+  it open. A question starts a new chat and is answered in the same place.
+- **Solid, not glass.** Its window can't blur the program behind it, so it is solid with one thin line around it.
+- **Little to press.** The field has three buttons: say it, talk with Live, ask. The answer has three: keep it above other
+  windows, open it in Mobius, close. A new chat is in the title's menu.
+- **It isn't cut off.** The page says how tall it is and the window is no taller, up to the screen's room; past that it
+  scrolls.
+
+## Where it lives
+
+- `crates/mobius-shell/src/float.rs`: the window, its place and size, and who gets the keyboard after.
+- `apps/desktop/src/FloatWindow.tsx` and `float.css`: what is drawn. The field is the launcher itself
+  (`Launcher.tsx`, `floating`), and the answer is the Mobius panel (`ChatPanel.tsx`).
+- `crates/mobius-shell/src/live_float.rs`: the Live bar and the round logo.
+
+Hidden, the window is kept for ten minutes so it opens at once, and then let go (about 120 MB).
+
+To see it in a browser with the preview: `?view=float`, `?view=float&shows=chat`, `?view=live-bar&live=rest`.
+
+## Next
+
+- A tag with what is selected in the program you were in, which you can remove.
+- Insert, which types an answer into the box you were in and never sends.
+- Dropping files and pictures on it.

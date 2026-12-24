@@ -178,7 +178,7 @@ export function App() {
             onPlace={openHub}
             menuItems={rightOpen ? [{ label: rightFloating ? 'Dock Mobius' : 'Float Mobius', onSelect: () => void appearance.set({ rightSidebar: rightFloating ? 'attached' : 'floating' }) }] : undefined}
             onHide={hideRight}
-            {...(window.mobius.mini ? { onPopOut: toggleMini } : {})}
+            {...(window.mobius.float ? { onPopOut: toggleMini } : {})}
             onOpenVoice={(at) => (at === 'listening' ? openListening() : openSettingsAt('voice'))}
             // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
             {...(spaceChat && spaceInfo ? { hint: askHint ? `${askHint}, in ${spaceInfo.name}` : `Message Mobius in ${spaceInfo.name}` } : askHint ? { hint: askHint } : {})}
