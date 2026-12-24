@@ -21,6 +21,9 @@ one, and they can differ ("plan it Monday, due Friday").
 - **On a row** the planned day shows as the day alone ("Today") and the deadline says it is one ("Due Thursday"),
   so the two never read alike. The tool row names its main tools: Task, Heading, Filter (the filter in use), Sort.
 - **Mobius** can set When too (`tasks.add` and `tasks.update` take `when`).
+- **A new task's day comes from words.** What the person said and what was read for them go with `tasks.add`, and
+  `said_days.rs` checks each day against them: a day that was named is set or put right, one that nobody gave is left
+  out. Words it can't work out ("in two weeks"), or that are not English, leave the day as the model gave it.
 
 ## The views
 

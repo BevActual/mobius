@@ -22,10 +22,10 @@ function script(id) {
     case 'answer': return [say('18% of 2,450 is 441.')];
     case 'note-find': return [[call('notes.search', { query: 'Northwind Packaging phone' })], say('Northwind Packaging: 0161 496 0732 (Ruth Okafor).')];
     case 'note-new': return [[call('files.write', { path: 'notes/Launch checklist.md', content: '# Launch checklist\n\n- Test on a clean machine\n- Write the store page\n- Set the price\n- Announce it\n- Watch the first reviews\n' })], say('Made the note Launch checklist.')];
-    case 'task-add': return [[call('tasks.add', { list: 'Inbox', tasks: [{ day_from: 'Friday', text: 'Call the bank', due: friday }] })], say(`Added "Call the bank", due Friday ${friday}.`)];
+    case 'task-add': return [[call('tasks.add', { list: 'Inbox', tasks: [{ day_from: 'Friday', text: 'Call the bank' }] })], say(`Added "Call the bank", due Friday ${friday}.`)];
     case 'tasks-from-note': return [
       [call('files.read', { path: 'notes/Work/Team sync.md' })],
-      [call('tasks.add', { list: 'Inbox', tasks: [{ text: 'Priya: send the budget to finance' }, { text: 'Order new chairs for the meeting room' }, { text: 'Book the venue for March' }] })],
+      [call('tasks.add', { list: 'Inbox', tasks: [{ day_from: 'today', text: 'Priya: send the budget to finance', due: 'today' }, { text: 'Order new chairs for the meeting room' }, { text: 'Book the venue for March' }] })],
       say('Added 3 tasks.'),
     ];
     case 'event-add': return [[call('calendar.add', { calendar: 'Calendar', title: 'Dentist', start: `${tuesday}T15:00` })], say(`Added Dentist on ${tuesday} at 15:00.`)];

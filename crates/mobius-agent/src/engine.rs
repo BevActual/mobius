@@ -127,6 +127,9 @@ pub struct TodoItem {
 /// The tools the engine itself answers. They change nothing outside the conversation, so they need no permission.
 pub const TODO_TOOL: &str = "todo.write";
 pub const ASK_TOOL: &str = "ask.person";
+/// How many messages before the turn, and how many characters in all, go with a call that is checked against them.
+const HEARD_BEFORE: usize = 4;
+const HEARD_CHARS: usize = 60_000;
 /// Offered when some kinds of tools are held back from the request: the model adds the kinds it needs, by name, and
 /// they are offered from its next step on, for the rest of the conversation.
 pub const MORE_TOOLS: &str = "tools.add";
@@ -632,6 +635,41 @@ impl Turn {
 
     pub fn messages(&self) -> &[Message] {
         &self.messages
+    }
+
+    /// The person's own words in this turn; and what tools read in it, with the messages just before it, newest first.
+    /// Not the clock: every date it gives is only today's. An application tool checks a detail the model gives against them, such as the day of a new task.
+    pub fn heard(&self, core: &Core) -> (String, String) {
+        let mut said = Vec::new();
+        let mut read = Vec::new();
+        for message in self.messages[self.began..].iter().rev() {
+            match message {
+                Message::User { text, .. } => {
+                    let (own, reads) = text.split_once(READS_OPEN).unwrap_or((text, ""));
+                    said.push(own);
+                    read.push(reads);
+                }
+                Message::Tool { name, content, is_error: false, .. } if name == ASK_TOOL || name != "clock.now" && core.capability_of(name).is_some_and(|c| is_reading(c.as_str())) => read.push(content),
+                _ => {}
+            }
+        }
+        // "Yes, do that" is about what was said before it.
+        read.extend(self.messages[..self.began].iter().rev().filter_map(|m| match m {
+            Message::User { text, .. } | Message::Assistant { text, .. } => Some(text.as_str()),
+            Message::Tool { .. } => None,
+        }).take(HEARD_BEFORE));
+        let mut left = HEARD_CHARS;
+        let mut together = |parts: Vec<&str>| {
+            let mut out = String::new();
+            for part in parts.into_iter().filter(|p| !p.is_empty()) {
+                let taken: String = part.chars().take(left).collect();
+                left -= taken.chars().count();
+                out.push_str(&taken);
+                out.push('\n');
+            }
+            out
+        };
+        (together(said), together(read))
     }
 
     pub fn into_messages(self) -> Vec<Message> {

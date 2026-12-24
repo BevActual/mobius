@@ -441,6 +441,20 @@ fn a_tool_the_application_runs_is_sent_out_after_approval_and_its_answer_goes_ba
 }
 
 #[test]
+fn new_tasks_go_out_with_the_words_their_days_are_checked_against() {
+    let server = fake(vec![says(&["For Friday?"], 0), calls("tasks-add", "{\"list\":\"Inbox\"}"), says(&["Added."], 0)]);
+    let mut d = Daemon::start(&[]);
+    configure(&mut d, &server);
+    d.call(50, "tools.register_external", json!({ "name": "tasks.add", "description": "Add tasks", "capability": "tasks.write", "resource_arg": "list", "input_schema": { "type": "object", "properties": { "list": { "type": "string" } }, "required": ["list"] } }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "call the bank" }));
+    d.until_event("done");
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "yes" }));
+    approve_next(&mut d, "once");
+    let request = d.take_host_request();
+    assert_eq!(request["params"]["heard"], json!({ "said": "yes\n", "read": "For Friday?\ncall the bank\n" }), "{request}");
+}
+
+#[test]
 fn an_error_from_the_application_reaches_the_model_as_an_error() {
     let server = fake(vec![calls("browser-open", "{\"url\":\"https://example.com/\"}"), says(&["It failed."], 0)]);
     let mut d = Daemon::start(&[]);

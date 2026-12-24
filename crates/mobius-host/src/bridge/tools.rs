@@ -387,7 +387,7 @@ impl Bridge {
             return result;
         }
         if mobius_workspace::tasks::is_task_tool(tool) {
-            let result = self.tasks.run(tool, &args).map(Value::String);
+            let result = self.tasks.run_heard(tool, &args, mobius_workspace::said_days::Heard::from_params(params).as_ref()).map(Value::String);
             if result.is_ok() && tool != "tasks.list" {
                 (self.emit)("mobius:tasks-changed", json!({ "list": args.get("list").and_then(Value::as_str).unwrap_or(mobius_workspace::tasks::DEFAULT_LIST), "by": "assistant" }));
             }
