@@ -429,22 +429,21 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const [pickedTime, setPickedTime] = useState<{ picked: PickedTime; source: TimeSource } | null>(null);
   const [pickedPhone, setPickedPhone] = useState<{ phone: string; x: number; y: number } | null>(null);
   useEffect(() => { setPickedTime(null); setPickedPhone(null); }, [path]);
-  const pickSaid = useRef<(view: Editor['view'], pos: number) => boolean>(() => false);
+  const pickSaid = useRef<(view: Editor['view'], pos: number) => void>(() => undefined);
   pickSaid.current = (view, pos) => {
     const said = saidAt(view.state, pos);
     const page = pathNow.current;
-    if (!said || !page) return false;
+    if (!said || !page) return;
     const where = () => { const a = view.coordsAtPos(said.from), b = view.coordsAtPos(said.to, -1); return new DOMRect(a.left, a.top, Math.max(1, a.top === b.top ? b.right - a.left : 1), a.bottom - a.top); };
     if (said.mark.kind === 'phone') {
       const at = where();
       setPickedPhone({ phone: said.mark.phone, x: at.left, y: at.bottom + 4 });
-      return true;
+      return;
     }
-    if (!window.mobius.calendar) return false;
+    if (!window.mobius.calendar) return;
     const title = liveTitle(textNow.current, notes.page?.title || 'Note');
     const name = eventNameIn(said.line, said.mark, title);
-    setPickedTime({ picked: { time: said.mark.time, where }, source: { name, about: name, with: { kind: 'note', id: page, title }, notes: `From the note “${title}”` } });
-    return true;
+    setPickedTime({ picked: { time: said.mark.time, text: said.line, where }, source: { name, about: name, with: { kind: 'note', id: page, title }, notes: `From the note “${title}”` } });
   };
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   // The page already read when the editor is made is its first content, parsed once: made empty and then filled, the
@@ -530,7 +529,11 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
         return true;
       },
       handleClick: (view, pos, event) => {
-        if ((event.target as HTMLElement | null)?.closest('.note-said') && pickSaid.current(view, pos)) return true;
+        if ((event.target as HTMLElement | null)?.closest('.note-said') && saidAt(view.state, pos)) {
+          // Once the press is over: the same press would count as one outside the card, and close it.
+          window.setTimeout(() => { if (!view.isDestroyed) pickSaid.current(view, pos); }, 0);
+          return true;
+        }
         const a = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
         const href = a?.getAttribute('href') ?? '';
         // A web link shows in the Browser, in its tab if it has one; with Ctrl it opens there and you stay here. (A link

@@ -84,6 +84,7 @@
 /* Pictures: as wide as the text at most; one that is missing says so. */
 .note-page .note-figure { margin: var(--sp-3) 0; }
 .note-page .note-figure img { display: block; max-width: 100%; max-height: 520px; border-radius: var(--radius-panel); }
+.note-page .note-figure[data-tall] img { max-height: none; }
 .note-page .note-figure img[hidden] { display: none; }
 .note-page .note-figure video { display: block; max-width: 100%; max-height: 520px; border-radius: var(--radius-panel); }
 .note-page .note-figure[data-film="voice"] video { width: 360px; height: 54px; }

@@ -41,10 +41,12 @@ export function timesInNote(text: string, now: Date, fresh: boolean): SaidTime[]
 /** A name for the event a line makes: the line without its time, or the note's title when nothing much is left. */
 export function eventNameIn(line: string, time: { from: number; to: number }, title: string): string {
   const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
+  // Someone's number is not part of the name (the same length, so the time stays where it is).
+  for (const p of phonesSaid(line)) line = line.slice(0, p.from) + ' '.repeat(p.to - p.from) + line.slice(p.to);
   const before = tidy(line.slice(0, time.from)).replace(/(?:^|\s)(?:on|at|by|from|for|is|@|the)$/i, '').replace(/[\s,;:(–-]+$/, '');
   // A stop right after the time ends its sentence.
   const rest = tidy(line.slice(time.to));
-  const after = /^[.!?]/.test(rest) ? '' : rest.replace(/^[\s,;:)–-]+/, '');
+  const after = /^[.!?]/.test(rest) ? '' : rest.replace(/^[\s,;:)–-]+/, '').replace(/[\s,;:(–-]+$/, '');
   // The sentence the time is in, not the ones around it.
   const name = tidy(`${before.split(/[.!?]\s+/).at(-1) ?? ''} ${after.split(/[.!?](?:\s|$)/)[0] ?? ''}`);
   return /\p{L}{2}/u.test(name) ? name.slice(0, 120) : title;
@@ -83,7 +85,8 @@ function draw(doc: PmNode, fresh: ReadonlySet<string>): DecorationSet {
     if (node.type.name === 'codeBlock') return false;
     if (!node.isTextblock) return true;
     for (const m of marksIn(node, now, fresh.size > 0 && fresh.has(node.textContent))) {
-      out.push(Decoration.inline(pos + 1 + m.from, pos + 1 + m.to, { class: `note-said note-said-${m.kind}`, title: m.kind === 'time' ? 'See your day' : 'Call or copy' }, { mark: m, block: pos }));
+      // No `title`: the tooltips take it off the element, and the editor would draw it again, and so on without end.
+      out.push(Decoration.inline(pos + 1 + m.from, pos + 1 + m.to, { class: `note-said note-said-${m.kind}` }, { mark: m, block: pos }));
     }
     return false;
   });

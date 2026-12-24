@@ -37,6 +37,7 @@ describe('eventNameIn', () => {
   const name = (line: string, said: string) => eventNameIn(line, { from: line.indexOf(said), to: line.indexOf(said) + said.length }, 'Porch');
   it('is the line without its time', () => {
     expect(name('Fitting on January 7 at 3pm with Ruth', 'January 7 at 3pm')).toBe('Fitting with Ruth');
+    expect(name('Fitting on Jan 7 at 3pm with Ruth, +44 7700 900123', 'Jan 7 at 3pm')).toBe('Fitting with Ruth');
     expect(name('Call Mia: Jan 7, 10:00', 'Jan 7, 10:00')).toBe('Call Mia');
     expect(name('It was nice. Dinner on Jan 7 at 7pm. Bring wine.', 'Jan 7 at 7pm')).toBe('Dinner');
     expect(name('Jan 7 at 7pm', 'Jan 7 at 7pm')).toBe('Porch');

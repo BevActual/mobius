@@ -24,7 +24,13 @@ Quick pages, saved as you type.
 - **History** (Notes menu › Version history…) lets you slide the note back through time, with what changed at each
   moment marked in it. **List** shows the versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
-- **Share** copies the page, exports it as a web page or Markdown, or prints it.
+- **Make a task**, in the bar over chosen words, makes a task of each line you chose, with the day and time it says ("Call
+  Ruth by January 7" is due that day). Lines already ticked are left out. The notice has **Open**, to see them in Tasks,
+  and **Undo**, which takes them all out again.
+- **Times and phone numbers** are underlined. A time ("January 7 at 3pm") shows that day in your calendar, with the event
+  ready to add; a number offers to call it or copy it. "Tomorrow" and "Friday" count only in a line you wrote since you
+  opened Mobius, as a note doesn't say when each of its lines was written.
+- **Share** copies the page, emails it as Word or PDF, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
