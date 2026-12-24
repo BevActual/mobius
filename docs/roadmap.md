@@ -18,7 +18,7 @@ promises or dates. Changes to it land in pull requests like any other doc.
 **Built and usable today**
 
 - **The workspace**: open work in tabs at the left, spaces that keep one piece of work together, panels, split view, the
-  launcher (Ctrl+K) from anywhere, the Mobius panel beside the work, and Little Mobius.
+  launcher (Ctrl+K) from anywhere, the Mobius panel beside the work, and the floating Mobius over other programs.
 - **The agent**: modes and permissions, Keep, Discard and Try another in every app, Rewind, plans, memory, skills,
   connectors (MCP), schedules and background agents. On Windows it can also use other programs, when you turn that on.
 - **Models**: plans you already pay for, API keys, local servers, and models that run on this computer, with a model for

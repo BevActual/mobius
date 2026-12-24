@@ -3,7 +3,7 @@
  * its camera at 1920 × 1080 on a canvas of its own,
  * and recorded as it plays, in real time, into a WebM or MP4; or, in the Rendered look, drawn frame by frame first.
  */
-import { newRecorder, recordFilm, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderReady, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, wholeFilm, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, framesHere, systemMp4 } from './system-mp4';
 import { posedScene, type Animation } from './scene-anim';
 import { PictureMaker, renderShape } from './scene-render';
@@ -112,6 +112,7 @@ export async function recordScene(
     const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
     const length = filmSeconds(anim);
     const watch = watchRecorder(recorder);
+    await recorderReady(recorder);
     watch.run(() => recorder.start(again ? 100 : 500));
     // The system's writer hands everything over at the end, so there is nothing to wait for.
     if (again && format.mime !== SYSTEM_MP4) await untilRecording(() => drawAt(anim.start), () => parts.length > 0 || watch.failed(), signal);
@@ -138,7 +139,7 @@ export async function recordScene(
     if (!watch.failed()) await stopped;
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
     watch.check();
-    return new Blob(parts, { type: format.mime.split(';')[0] });
+    return wholeFilm(new Blob(parts, { type: format.mime.split(';')[0] }), length);
   }
 }
 

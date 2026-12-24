@@ -38,6 +38,9 @@ impl Computer for SystemComputer {
     fn find(&self, window: u64, target: &Target) -> Result<Control, String> {
         crate::computer_act::find(window, target)
     }
+    fn find_field(&self, window: u64, target: &Target) -> Result<Control, String> {
+        crate::computer_act::find_field(window, target)
+    }
     fn act(&self, window: u64, action: &Action) -> Result<(), String> {
         crate::computer_act::act(window, action)
     }
@@ -55,6 +58,9 @@ impl Computer for SystemComputer {
     }
     fn focused(&self, window: u64) -> Option<Control> {
         crate::computer_act::focused(window)
+    }
+    fn keyboard(&self, window: u64) -> Option<Control> {
+        crate::computer_act::keyboard(window)
     }
     fn reveal(&self, window: u64, name: &str) -> Option<Control> {
         crate::computer_act::reveal(window, name)
@@ -78,7 +84,7 @@ pub(crate) mod win {
     use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
+        BringWindowToTop, EnumWindows, GA_PARENT, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
         IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW,
     };
     use windows::core::{BOOL, BSTR, HSTRING, PWSTR, w};
@@ -297,7 +303,7 @@ pub(crate) mod win {
             }
             let still = INPUT {
                 r#type: INPUT_MOUSE,
-                Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: 0 } },
+                Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: crate::computer_keys::mark(0) } },
             };
             SendInput(&[still], std::mem::size_of::<INPUT>() as i32);
             SetForegroundWindow(handle).as_bool() || GetForegroundWindow() == handle
@@ -377,10 +383,26 @@ pub(crate) mod win {
         // SAFETY: COM calls on objects this function owns.
         unsafe {
             let cache = automation.CreateCacheRequest()?;
-            for property in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId, UIA_IsOffscreenPropertyId] {
+            for property in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId, UIA_IsOffscreenPropertyId, UIA_NativeWindowHandlePropertyId] {
                 cache.AddProperty(property)?;
             }
             Ok(cache)
+        }
+    }
+
+    /// Whether an element is another program's window. A drop-down's list is a window of the desktop, so going on from
+    /// it to what comes next led to every other window there: Mobius's own was in a form's outline on the PC. What
+    /// another program shows inside this window (a Store app in its frame) is not on the desktop itself, and is read.
+    pub(crate) fn elsewhere(element: &IUIAutomationElement, pid: u32) -> bool {
+        // SAFETY: a cached property of a live element, and plain queries on a window handle.
+        unsafe {
+            let Ok(handle) = element.CachedNativeWindowHandle() else { return false };
+            if handle.is_invalid() || GetAncestor(handle, GA_PARENT) != GetDesktopWindow() {
+                return false;
+            }
+            let mut own = 0u32;
+            GetWindowThreadProcessId(handle, Some(&mut own));
+            own != 0 && own != pid
         }
     }
 
@@ -395,7 +417,7 @@ pub(crate) mod win {
     }
 
     /// An element as a control, whether or not Windows says it is in view.
-    fn described(element: &IUIAutomationElement, depth: u16) -> Control {
+    pub(crate) fn described(element: &IUIAutomationElement, depth: u16) -> Control {
         // SAFETY: COM calls on a live element; the properties read were cached with it.
         unsafe {
             let password = element.CachedIsPassword().is_ok_and(|p| p.as_bool());
@@ -534,6 +556,8 @@ pub(crate) mod win {
         unsafe {
             let walker = automation.ControlViewWalker().map_err(failed)?;
             let root = automation.ElementFromHandleBuildCache(handle, &cache).map_err(failed)?;
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(handle, Some(&mut pid));
             let mut out = Vec::new();
             // Depth-first, in the order a person would read the window, then each menu or window it has open.
             let mut stack: Vec<(IUIAutomationElement, u16)> = with_menus(handle).into_iter().skip(1).rev().filter_map(|menu| automation.ElementFromHandleBuildCache(menu, &cache).ok().map(|e| (e, 0))).collect();
@@ -555,7 +579,9 @@ pub(crate) mod win {
                         break;
                     }
                     child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
-                    children.push((c, depth + 1));
+                    if !elsewhere(&c, pid) {
+                        children.push((c, depth + 1));
+                    }
                 }
                 stack.extend(children.into_iter().rev());
             }

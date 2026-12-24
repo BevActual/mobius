@@ -165,7 +165,12 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'profiles.list': () => ({ current: 'personal', list: [{ id: 'personal', name: 'Personal' }] }),
   'window.quickEntryActive': () => false,
   'window.launcherKeyActive': () => false,
-  'mini.isOpen': () => false,
+  'float.isOpen': () => false,
+  // `?here=1`: opened over a program with words selected and a box to type in.
+  'float.shows': () => { const said = new URLSearchParams(window.location.search); return { shows: said.get('shows') === 'chat' ? 'chat' : 'field', keys: true, here: said.has('here') ? { app: 'Microsoft Edge', title: 'Your battery packs', selected: 'Can you take delivery on Monday at 8:40, and who will meet the truck?', writes: true } : null }; },
+  'float.find': () => ({ items: [], commands: [] }),
+  // `?live=rest` is Live at rest, `?live=muted` the same with its microphone off.
+  'liveBar.last': () => { const live = new URLSearchParams(window.location.search).get('live'); return live ? { state: live === 'muted' ? 'Muted' : 'Listening', step: '', mode: live === 'muted' ? 'stopped' : 'listening', muted: live === 'muted', voice: 0, line: null, countdown: null, canTakeOver: false, canHandBack: false, canStop: false, rest: true } : null; },
   // Tasks are kept in memory for as long as the preview is open.
   ...PREVIEW_TASKS,
   ...PREVIEW_FILES,

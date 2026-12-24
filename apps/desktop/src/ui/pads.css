@@ -10,7 +10,7 @@
   position: relative; display: flex; align-items: flex-end; width: var(--pad-cell); height: var(--pad-cell); padding: var(--sp-1);
   border: 0; border-radius: var(--radius-control); background: var(--sel); color: var(--ink); cursor: default; overflow: hidden;
   box-shadow: inset 0 calc(var(--edge-w)) 0 var(--swatch), inset 0 0 0 var(--hairline-w) var(--line);
-  transition: background-color 80ms ease-out, color 80ms ease-out; touch-action: none; user-select: none;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); touch-action: none; user-select: none;
 }
 .ui-pads .ui-pad-cell:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, var(--sel)); }
 .ui-pads .ui-pad-cell[data-chosen] { box-shadow: inset 0 calc(var(--edge-w)) 0 var(--swatch), inset 0 0 0 var(--focus-w) var(--ink); }

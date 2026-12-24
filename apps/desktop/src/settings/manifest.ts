@@ -110,6 +110,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('engine', 'Engine', 'The program that runs models: llama.cpp, in the build for your graphics card.', 'llama.cpp', 'llama-server', 'cuda', 'vulkan', 'install', 'update', 'gpu', 'runtime'),
         row('running', 'Running now', 'The model running here now.', 'llama', 'llama.cpp', 'stop', 'server', 'local', 'runtime'),
         row('context-size', 'Context size', 'How much text a local model keeps in view. More uses more graphics memory.', 'context length', 'context window', 'tokens', 'ctx', 'memory', 'vram'),
+        row('rest', 'Rest when unused', 'When a local model nobody uses frees the graphics memory. It loads again when you ask something.', 'unload', 'idle', 'keep loaded', 'vram', 'gpu', 'game', 'free memory'),
         row('local-models', 'On this computer', 'Models you have downloaded. Run one to use it for Mobius.', 'gguf', 'run', 'files', 'offline', 'private'),
         row('find-models', 'Find models', 'Search Hugging Face, or let Mobius suggest what will run well here, and download one.', 'download', 'search', 'recommend', 'suggest', 'huggingface', 'hugging face', 'gguf'),
       ] },
@@ -398,7 +399,7 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'Click a shortcut to change it.',
     subpages: [{ id: 'shortcuts', label: 'Shortcuts', rows: [
       row('shortcut-list', 'Keyboard shortcuts', 'Change the keys for each shortcut.', 'keys', 'hotkeys', 'keybindings', 'rebind', 'remap', 'ctrl', 'command', 'reset shortcuts'),
-      row('launcher-anywhere', 'Launcher from anywhere', 'Open the launcher over any app, even when Mobius is in the background.', 'ctrl+space', 'raycast', 'spotlight', 'alfred', 'command bar', 'system-wide', 'tray'),
+      row('launcher-anywhere', 'Mobius from anywhere', 'Ask, find or open something over any app, even when Mobius is in the background.', 'launcher', 'floating mobius', 'little mobius', 'ctrl+space', 'raycast', 'spotlight', 'alfred', 'command bar', 'system-wide', 'tray'),
       row('talk-anywhere', 'Talk from anywhere', 'Starts Talk mode while you are in another program.', 'voice', 'speak', 'microphone', 'hands free'),
       row('quick-entry', 'Quick entry from anywhere', 'A shortcut that works even when Mobius is in the background.', 'global shortcut', 'global hotkey', 'summon', 'bring up', 'wake', 'launch'),
     ] }],

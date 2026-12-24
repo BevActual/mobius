@@ -537,13 +537,13 @@ export const graphicsCardEncoder = (): void => {
 /** What is on the system clipboard. */
 export const clipboardText = (app: AppHandle): Promise<string> => testHook<string>(app, 'probe', ['clipboard']);
 
-/** The launcher's own window, opened (or put away) as its key does over another program. */
-export const toggleLauncherWindow = async (app: AppHandle): Promise<void> => {
+/** The floating Mobius, opened (or put away) as its key does over another program. */
+export const toggleFloatingMobius = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcher']);
 };
 
-/** Lets go of the launcher's hidden window, as happens when it has gone unused for a while. */
-export const letLauncherGo = async (app: AppHandle): Promise<void> => {
+/** Lets go of the floating Mobius's hidden window, as happens when it has gone unused for a while. */
+export const letFloatGo = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcherUnused']);
 };
 

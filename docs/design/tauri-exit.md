@@ -21,7 +21,7 @@ the way in three places:
 
 | Job | Tauri piece | Replacement |
 | --- | --- | --- |
-| Windows (main, work windows, Little Mobius, launcher, Live bar) | `WebviewWindowBuilder`, window events | `winit` (Apache/MIT) windows hosting CEF browsers, our own event loop |
+| Windows (main, work windows, floating Mobius, Live bar) | `WebviewWindowBuilder`, window events | `winit` (Apache/MIT) windows hosting CEF browsers, our own event loop |
 | Page ↔ Rust calls and events | `invoke`, `emit_to`, `listen` | `/__ipc/` on the `mobius://` scheme and `window.__mobiusEmit` (built: PR 1653) |
 | Serving the interface | asset protocol, `generate_context` | `UiIpc::asset` from files embedded with `include_dir` |
 | Tray | `tauri::tray`, `tauri::menu` | `tray-icon` + `muda` (MIT/Apache, the crates Tauri itself uses) |

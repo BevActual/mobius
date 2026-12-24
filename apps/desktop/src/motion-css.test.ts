@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { ACTION_ICONS, ACTION_LABELS } from './ContextMenu';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const sheets = fs.readdirSync(here).filter((f) => f.endsWith('.css') && f !== 'tokens.css');
+const sheets = ['.', 'ui'].flatMap((dir) => fs.readdirSync(path.join(here, dir)).filter((f) => f.endsWith('.css') && f !== 'tokens.css').map((f) => path.join(dir, f)));
 
 /** Every transition and animation declaration in the interface's style sheets, with where it is. */
 function motionDeclarations(): Array<{ where: string; value: string }> {

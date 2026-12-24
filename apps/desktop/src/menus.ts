@@ -150,7 +150,7 @@ export function buildMenus(c: MenuContext): Menu[] {
   ] };
   const window: Menu = { id: 'window', label: 'Window', items: [
     item('split', 'Split view', d.toggleSplit, { keys: keys.splitView, checked: s.split, disabled: !s.canSplit && !s.split }),
-    item('mini', 'Little Mobius', d.toggleMini, { keys: keys.littleMobius, checked: s.miniOpen }),
+    item('mini', 'Floating Mobius', d.toggleMini, { keys: keys.littleMobius, checked: s.miniOpen }),
     item('today-beside', 'Today beside the work', d.toggleTodayBeside, { checked: s.todayBeside }),
   ] };
   const help: Menu = { id: 'help', label: 'Help', items: [

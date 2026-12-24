@@ -10,6 +10,7 @@
 mod agent_rpc;
 mod ask_each;
 mod inbox;
+mod local_server;
 mod models_rpc;
 
 use std::io::{self, BufRead, Read, Write};
@@ -263,6 +264,7 @@ fn main() -> ExitCode {
     let windows = agent_rpc::KnownWindows::default();
     models.share_windows(windows.clone());
     agent.share_windows(windows);
+    agent.share_local(models.local_server());
 
     let stdout = io::stdout();
     let mut output = stdout.lock();

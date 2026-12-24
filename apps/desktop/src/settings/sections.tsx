@@ -1191,8 +1191,8 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
         {none ? <p className="srow-text" role="status">No shortcut matches “{filter.trim()}”.</p> : null}
         {changed ? <p className="shortcut-foot"><button type="button" className="btn" onClick={() => change(DEFAULT_KEYBINDINGS)}>Reset all shortcuts</button></p> : null}
       </Row>
-      <Row path={path('launcher-anywhere')} title="Launcher from anywhere" description="Opens the launcher over any app, even when Mobius is in the background, and closes back to where you were. In Mobius it opens the launcher there." highlight={highlight === 'launcher-anywhere'}>
-        <ul className="shortcut-list" aria-label="Launcher from anywhere">
+      <Row path={path('launcher-anywhere')} title="Mobius from anywhere" description="Ask, find or open something over any app, even when Mobius is in the background; Escape goes back to where you were. In Mobius it opens the launcher there." highlight={highlight === 'launcher-anywhere'}>
+        <ul className="shortcut-list" aria-label="Mobius from anywhere">
           <ShortcutRow action="launcherAnywhere" bindings={bindings} onChange={change} />
         </ul>
         {bindings.launcherAnywhere !== '' && launcherWorking === false ? <p role="status" className="srow-text" data-testid="launcher-key-taken">Another program is already using these keys, so this one is not working yet. Choose different keys.</p> : null}

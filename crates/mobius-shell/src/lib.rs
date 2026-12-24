@@ -17,6 +17,8 @@ mod computer_act;
 #[cfg(windows)]
 mod computer_behind;
 #[cfg(any(windows, test))]
+mod computer_keys;
+#[cfg(any(windows, test))]
 mod computer_rank;
 #[cfg(any(windows, test))]
 mod computer_scroll;
@@ -24,8 +26,9 @@ mod fonts;
 mod system;
 mod autostart;
 mod default_browser;
+mod float;
+mod float_here;
 mod front;
-mod launcher;
 mod live_float;
 mod recorder;
 #[cfg(windows)]
@@ -158,7 +161,7 @@ impl Dialogs for SystemDialogs {
     }
     fn show_launcher(&self) {
         if !self.keep_hidden {
-            launcher::toggle(&self.handle);
+            float::toggle(&self.handle);
         }
     }
     fn bring_forward(&self) {
@@ -248,8 +251,6 @@ fn percent_decode(s: &str) -> String {
 
 struct Shell {
     bridge: Arc<Bridge>,
-    /// Where Little Mobius keeps its place on the screen between openings.
-    mini_place: PathBuf,
     /// The interface's view state, copied out of the web view's storage so it carries over to another engine.
     ui_state: PathBuf,
     /// What the tray shows now, so a change only redraws what changed.
@@ -271,10 +272,6 @@ static WEB_DATA: OnceLock<PathBuf> = OnceLock::new();
 pub(crate) fn web_data() -> Option<PathBuf> {
     WEB_DATA.get().cloned()
 }
-
-/// Little Mobius: a small window that keeps the agent at hand over other apps. It shows the same interface, which sees
-/// the window's label and draws only the conversation.
-const MINI: &str = "mini";
 
 /// Where a window was last put, in logical pixels, if that spot is still on one of the screens. Its size is kept
 /// within `min` and a sensible largest size.
@@ -307,168 +304,6 @@ fn keep_window_place(window: &tauri::Window, file: &std::path::Path) {
     let (Ok(scale), Ok(at), Ok(size)) = (window.scale_factor(), window.outer_position(), window.inner_size()) else { return };
     let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
     mobius_store::file::write_json(file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height, "maximized": false }));
-}
-
-/// Shows a window without making it the one in front: the keyboard stays with the program the person is in, until
-/// they click in it.
-fn show_quietly(window: &tauri::Window) {
-    // On Windows, Tauri brings a window that is shown forward again with every change to how it may be used.
-    #[cfg(windows)]
-    front::show_behind(window);
-    #[cfg(not(windows))]
-    {
-        let _ = window.set_focusable(false);
-        let _ = window.show();
-        let _ = window.set_focusable(true);
-    }
-}
-
-/// The card is being opened beside the program the person is in: making its page must not bring it forward either
-/// (cef_engine/chromium/interface.rs).
-static CARD_BESIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-#[cfg(windows)]
-pub(crate) fn card_opens_beside() -> bool {
-    CARD_BESIDE.load(std::sync::atomic::Ordering::SeqCst)
-}
-
-/// Little Mobius opened from Mobius Live's bar over other programs (live_float.rs): beside the program the person is
-/// in, without taking the keyboard until they click in it.
-/// With `keys`, it comes to the front with the keyboard in it (asked for by its key, from anywhere).
-pub(crate) fn open_card(app: &tauri::AppHandle, keys: bool) -> Result<Value, Value> {
-    let Some(shell) = app.try_state::<Shell>() else { return Ok(Value::Null) };
-    let result = open_little_mobius(app, &shell.mini_place, true, keys);
-    if keys && let Some(card) = app.get_window(MINI) {
-        // Asked for by a key pressed in another program: Windows lets the program the person just used in bring a
-        // window forward only the supported ways.
-        #[cfg(windows)]
-        if let Ok(handle) = card.hwnd() {
-            let _ = computer::win::bring_forward(windows::Win32::Foundation::HWND(handle.0 as _));
-        }
-        let _ = card.set_focus();
-        if let Some(page) = surface::Surface::of(app, MINI) {
-            page.focus();
-        }
-        let _ = app.emit_to(MINI, "mobius:card-keys", ());
-    }
-    let _ = app.emit("mobius:mini", app.get_window(MINI).is_some());
-    result
-}
-
-/// Whether Little Mobius is on the screen: while it is, it stands in for Mobius Live's bar.
-pub(crate) fn card_showing(app: &tauri::AppHandle) -> bool {
-    app.get_window(MINI).is_some_and(|mini| mini.is_visible().unwrap_or(false) && !mini.is_minimized().unwrap_or(false))
-}
-
-pub(crate) const CARD: &str = MINI;
-
-/// Opened from Mobius Live, the card goes on the screen the person is working on: where it was last put if that is on
-/// this screen, else this screen's bottom-right corner, clear of the taskbar. In the screen's own pixels, so a screen
-/// with another scale gets it at the right place.
-fn card_to_work_screen(app: &tauri::AppHandle, card: &tauri::Window) {
-    let Some(screen) = live_float::work_monitor(app) else { return };
-    let same = |a: &tauri::Monitor, b: &tauri::Monitor| a.position() == b.position() && a.size() == b.size();
-    if card.current_monitor().ok().flatten().is_some_and(|on| same(&on, &screen)) {
-        return;
-    }
-    let (Ok(size), area, scale) = (card.outer_size(), screen.work_area(), screen.scale_factor()) else { return };
-    let margin = (24.0 * scale).round() as i32;
-    let (w, h) = (i32::try_from(size.width).unwrap_or(0), i32::try_from(size.height).unwrap_or(0));
-    let (across, down) = (i32::try_from(area.size.width).unwrap_or(0), i32::try_from(area.size.height).unwrap_or(0));
-    let x = (area.position.x + across - w - margin).max(area.position.x);
-    let y = (area.position.y + down - h - margin).max(area.position.y);
-    let _ = card.set_position(tauri::PhysicalPosition::new(x, y));
-}
-
-/// With `quiet` it opens beside the program the person is in, which keeps the keyboard; with `keys` too, the caller
-/// brings it to the front next.
-fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quiet: bool, keys: bool) -> Result<Value, Value> {
-    let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
-    // Closing it goes back to the program the person was in last.
-    front::follow(app);
-    if let Some(mini) = app.get_window(MINI) {
-        let _ = mini.unminimize();
-        if quiet {
-            card_to_work_screen(app, &mini);
-            show_quietly(&mini);
-        } else {
-            let _ = mini.show();
-            let _ = mini.set_focus();
-        }
-        return Ok(Value::Null);
-    }
-    let kept = kept_place(app, place_file, (320.0, 380.0));
-    let (width, height) = kept.map_or((380.0, 560.0), |(_, _, w, h)| (w, h));
-    // Where it was last put; the first time, the bottom-right corner of the screen Mobius is on, clear of the
-    // taskbar, like a chat that pops out.
-    let place = if let Some((x, y, _, _)) = kept {
-        Some((x, y))
-    } else if let Some(monitor) = app.get_window("main").and_then(|main| main.current_monitor().ok().flatten()) {
-        let scale = monitor.scale_factor();
-        let area = monitor.work_area();
-        let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
-        let (across, down) = (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale);
-        const MARGIN: f64 = 24.0;
-        // A title bar and frame sit outside the inner size; leave room for them.
-        const FRAME: f64 = 40.0;
-        let x = (left + across - width - MARGIN).max(left);
-        let y = (top + down - height - FRAME - MARGIN).max(top);
-        Some((x, y))
-    } else {
-        None
-    };
-    CARD_BESIDE.store(quiet && !keys, std::sync::atomic::Ordering::SeqCst);
-    let mini = surface::interface_window!(app, MINI, String::new(), |window| {
-        let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true).focused(!quiet);
-        match place {
-            Some((x, y)) => window.position(x, y),
-            None => window,
-        }
-    })
-    .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
-    if quiet {
-        card_to_work_screen(app, &mini);
-    }
-    // Its place is kept as it is moved or resized.
-    let (placed, file) = (mini.clone(), place_file.to_path_buf());
-    let handle = app.clone();
-    mini.on_window_event(move |event| {
-        // However it is closed (Escape, its X, back to the Live bar): the program the person was in has the keyboard again.
-        if let tauri::WindowEvent::CloseRequested { .. } = event {
-            front::back_from(&[MINI, live_float::LABEL].iter().filter_map(|label| handle.get_window(label)).collect::<Vec<_>>());
-        }
-        if !matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
-            return;
-        }
-        let (Ok(scale), Ok(at), Ok(size)) = (placed.scale_factor(), placed.outer_position(), placed.inner_size()) else { return };
-        let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
-        mobius_store::file::write_json(&file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height }));
-    });
-    Ok(Value::Null)
-}
-
-fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::Path) -> Result<Value, Value> {
-    match method {
-        "open" => open_little_mobius(app, place_file, false, true),
-        "close" => {
-            if let Some(mini) = app.get_window(MINI) {
-                let _ = mini.close();
-            }
-            Ok(Value::Null)
-        }
-        "isOpen" => Ok(Value::Bool(app.get_window(MINI).is_some())),
-        // From Little Mobius back to the full window.
-        "showMain" => {
-            if let Some(main) = app.get_window("main") {
-                let _ = main.unminimize();
-                let _ = main.show();
-                let _ = main.set_focus();
-            }
-            Ok(Value::Null)
-        }
-        "setOnTop" => Ok(Value::Null),
-        _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not a Little Mobius call." })),
-    }
 }
 
 /// The main window as the title row sees it.
@@ -643,8 +478,8 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
         let mut before = shell.tray.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         return tray::set(&app, &mut before, &args);
     }
-    if namespace == "launcher" {
-        return launcher::call(&app, &method, &args);
+    if namespace == "float" {
+        return float::call(&app, &method, &args);
     }
     if namespace == "liveBar" {
         return live_float::call(&app, &method, &args);
@@ -732,16 +567,6 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
             }
             _ => serde_json::json!({ "available": autostart::AVAILABLE, "enabled": autostart::enabled() }),
         });
-    }
-    if namespace == "mini" {
-        if method == "setOnTop" && let Some(mini) = app.get_window(MINI) {
-            let _ = mini.set_always_on_top(args.first().and_then(Value::as_bool).unwrap_or(true));
-        }
-        let result = little_mobius(&app, &method, &shell.mini_place);
-        if method == "open" || method == "close" {
-            let _ = app.emit("mobius:mini", app.get_window(MINI).is_some() && method == "open");
-        }
-        return result;
     }
     let bridge = Arc::clone(&shell.bridge);
     // Some calls wait for the core for a long time (a search, a download): they get a thread of their own.
@@ -965,7 +790,7 @@ pub fn run() {
                 let main = app.handle().clone();
                 hang_watch::start(move |work| { let _ = main.run_on_main_thread(work); }, &data_dir);
             }
-            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), ui_state: data_dir.join("ui-state.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
+            app.manage(Shell { bridge: bridge.clone(), ui_state: data_dir.join("ui-state.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
             // A choice in the macOS menu bar goes to the interface, which runs it.
             handle.on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));
             // The print in the menu bar or notification area; the app keeps it, found again by its id. Tests start and
@@ -1077,7 +902,7 @@ pub fn run() {
             // The interface follows the window's size.
             let (resized, resize_window) = (interface.clone(), window.clone());
             let focus_bridge = bridge.clone();
-            let mini_handle = handle.clone();
+            let window_handle = handle.clone();
             tell_window_state(&window);
             let (page, shown) = (interface.clone(), window.clone());
             front::watch(&window, move |front| {
@@ -1095,28 +920,25 @@ pub fn run() {
                     let _ = resize_window.hide();
                     return;
                 }
-                // Little Mobius belongs to the main window: it goes when the main window does.
-                if let WindowEvent::Destroyed = event && let Some(mini) = mini_handle.get_window(MINI) {
-                    let _ = mini.close();
+                // The floating Mobius, which is only ever hidden, goes with the main window: Mobius must not keep running
+                // behind it.
+                if let WindowEvent::Destroyed = event && let Some(floating) = window_handle.get_window(float::LABEL) {
+                    let _ = floating.destroy();
                 }
                 // And so are work windows.
                 if let WindowEvent::Destroyed = event {
-                    for (label, work) in mini_handle.windows() {
+                    for (label, work) in window_handle.windows() {
                         if work_window::is_work(&label) {
                             let _ = work.destroy();
                         }
                     }
                 }
-                // So is the launcher's window, which is only ever hidden: Mobius must not keep running behind it.
-                if let WindowEvent::Destroyed = event && let Some(launcher) = mini_handle.get_window(launcher::LABEL) {
-                    let _ = launcher.close();
-                }
                 // And Recorder's bar, with its listening to the mouse.
                 if let WindowEvent::Destroyed = event {
-                    recorder::over(&mini_handle);
+                    recorder::over(&window_handle);
                 }
                 // And the Live bar's window.
-                if let WindowEvent::Destroyed = event && let Some(bar) = mini_handle.get_window(live_float::LABEL) {
+                if let WindowEvent::Destroyed = event && let Some(bar) = window_handle.get_window(live_float::LABEL) {
                     let _ = bar.close();
                 }
                 // Minimise to the tray, if chosen: a minimised window leaves the taskbar, and the tray brings it back.
@@ -1179,12 +1001,12 @@ pub fn run() {
                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
                     // The launcher from anywhere, as its key opens it over another program.
                     "launcher" => {
-                        launcher::toggle(probe_window.app_handle());
+                        float::toggle(probe_window.app_handle());
                         serde_json::Value::Null
                     }
                     // What happens to its window once it has gone unused for a while.
                     "launcherUnused" => {
-                        launcher::unload(probe_window.app_handle());
+                        float::unload(probe_window.app_handle());
                         serde_json::Value::Null
                     }
                     // Mobius's windows by name: which are on the screen, and which is in front.

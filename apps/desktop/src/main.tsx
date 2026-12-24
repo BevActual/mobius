@@ -5,8 +5,7 @@ import { installTauriBridge } from './bridge/tauri';
 import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
 import { WindowBoundary } from './AppBoundary';
-import { MiniApp, isMiniWindow } from './MiniApp';
-import { LauncherWindow, isLauncherWindow } from './LauncherWindow';
+import { FloatWindow, isFloatWindow } from './FloatWindow';
 import { LiveWindow, isLiveBarWindow } from './LiveWindow';
 import { RecorderBar, isRecorderBarWindow } from './RecorderBar';
 import { MotionRoot } from './motion';
@@ -61,7 +60,7 @@ try {
 } catch { /* Not every web view reports long tasks. */ }
 
 // The main window: view state saved from another web engine comes back if this one starts empty, and a copy is kept.
-const mainWindow = !isMiniWindow() && !isLauncherWindow() && !isLiveBarWindow();
+const mainWindow = !isFloatWindow() && !isLiveBarWindow();
 if (mainWindow) await carryOverViewState();
 
 // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
@@ -91,7 +90,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <WindowBoundary>
     <MotionRoot>
-      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
+      {isFloatWindow() ? <FloatWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
     </MotionRoot>
     </WindowBoundary>
   </StrictMode>,

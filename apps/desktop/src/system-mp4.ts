@@ -134,11 +134,13 @@ class H264 {
   private failure: Error | null = null;
   private readonly keyEvery: number;
   sent = 0;
+  private trying = false;
 
   constructor(api: Mp4Api, id: number, config: VideoEncoderConfig, private readonly fps: number, private readonly onFail: (e: Error) => void = () => undefined) {
     this.keyEvery = Math.max(1, Math.round(fps * 2));
     this.encoder = new VideoEncoder({
       output: (chunk) => {
+        if (this.trying) return;
         const bytes = new Uint8Array(chunk.byteLength);
         chunk.copyTo(bytes);
         const key = chunk.type === 'key';
@@ -171,6 +173,21 @@ class H264 {
     const frame = new VideoFrame(source, { timestamp: Math.round(atUs), duration: Math.round(1_000_000 / this.fps) });
     try { this.encoder.encode(frame, { keyFrame: this.count % this.keyEvery === 0 }); } finally { frame.close(); }
     this.count++;
+  }
+
+  /**
+   * Until the card has encoded a picture (not in the film): it can take seconds to begin, and a film that plays
+   * meanwhile would lose what is shown.
+   */
+  async begun(source: CanvasImageSource): Promise<void> {
+    const frame = new VideoFrame(source, { timestamp: 0 });
+    this.trying = true;
+    try {
+      this.encoder.encode(frame, { keyFrame: true });
+      frame.close();
+      await inTime(this.encoder.flush(), PART_MS, 'its first picture');
+    } finally { this.trying = false; }
+    if (this.failure) throw this.failure;
   }
 
   /** Until it has taken fewer than `most` (or failed). */
@@ -209,6 +226,69 @@ export class SystemMp4Failed extends Error {
     super(message);
     this.name = 'SystemMp4Failed';
   }
+}
+
+/**
+ * How many pictures a finished MP4 holds and how long they play, read from its own index (moov: the picture track's
+ * mdhd and stts) or, as the window's recorder writes it, from its parts (moof); null when it cannot be read so.
+ */
+export function mp4Pictures(bytes: Uint8Array): { pictures: number; seconds: number } | null {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  type Box = { from: number; to: number };
+  const boxes = (within: Box, kind: string): Box[] => {
+    const found: Box[] = [];
+    for (let at = within.from; at + 8 <= within.to;) {
+      let size = v.getUint32(at), head = 8;
+      if (size === 1 && at + 16 <= within.to) { size = Number(v.getBigUint64(at + 8)); head = 16; }
+      if (size === 0) size = within.to - at;
+      if (size < head || at + size > within.to) break;
+      if (String.fromCharCode(...bytes.subarray(at + 4, at + 8)) === kind) found.push({ from: at + head, to: at + size });
+      at += size;
+    }
+    return found;
+  };
+  const inside = (box: Box, ...path: string[]): Box | null => path.reduce<Box | null>((b, kind) => (b ? boxes(b, kind)[0] ?? null : null), box);
+  try {
+    const moov = boxes({ from: 0, to: bytes.length }, 'moov')[0];
+    for (const trak of moov ? boxes(moov, 'trak') : []) {
+      const kind = inside(trak, 'mdia', 'hdlr'), clock = inside(trak, 'mdia', 'mdhd'), times = inside(trak, 'mdia', 'minf', 'stbl', 'stts');
+      if (!kind || !clock || !times || String.fromCharCode(...bytes.subarray(kind.from + 8, kind.from + 12)) !== 'vide') continue;
+      const rate = v.getUint32(clock.from + (v.getUint8(clock.from) === 1 ? 20 : 12));
+      let pictures = 0, length = 0;
+      for (let i = 0, n = v.getUint32(times.from + 4); i < n; i++) {
+        const count = v.getUint32(times.from + 8 + i * 8);
+        pictures += count;
+        length += count * v.getUint32(times.from + 12 + i * 8);
+      }
+      const head = boxes(trak, 'tkhd')[0];
+      const id = head ? v.getUint32(head.from + (v.getUint8(head.from) === 1 ? 20 : 12)) : 0;
+      // Written in parts: each has its own pictures, as long as they say, or as the part or the film says for all.
+      const extend = moov ? boxes(moov, 'mvex').flatMap((m) => boxes(m, 'trex')).find((t) => v.getUint32(t.from + 4) === id) : undefined;
+      const usual = extend ? v.getUint32(extend.from + 12) : 0;
+      for (const part of boxes({ from: 0, to: bytes.length }, 'moof').flatMap((m) => boxes(m, 'traf'))) {
+        const about = boxes(part, 'tfhd')[0];
+        if (!about || v.getUint32(about.from + 4) !== id) continue;
+        const has = v.getUint32(about.from) & 0xffffff;
+        const each = has & 0x8 ? v.getUint32(about.from + 8 + (has & 0x1 ? 8 : 0) + (has & 0x2 ? 4 : 0)) : usual;
+        for (const run of boxes(part, 'trun')) {
+          const flags = v.getUint32(run.from) & 0xffffff, count = v.getUint32(run.from + 4);
+          const step = [0x100, 0x200, 0x400, 0x800].filter((f) => flags & f).length * 4;
+          const first = run.from + 8 + (flags & 0x1 ? 4 : 0) + (flags & 0x4 ? 4 : 0);
+          pictures += count;
+          for (let i = 0; i < count; i++) length += flags & 0x100 ? v.getUint32(first + i * step) : each;
+        }
+      }
+      return rate > 0 ? { pictures, seconds: length / rate } : null;
+    }
+  } catch { /* cut short: not one that can be read */ }
+  return null;
+}
+
+/** Fails for a finished film that is shorter than it was meant to be: it is made another way, never called done. */
+export function mustLast(bytes: Uint8Array, seconds: number): { pictures: number; seconds: number } | null {
+  const got = mp4Pictures(bytes);
+  if (got && got.seconds < seconds - Math.max(0.5, seconds * 0.02)) throw new SystemMp4Failed(`The film came out ${got.seconds.toFixed(1)} seconds long instead of ${seconds.toFixed(1)}.`);
+  return got;
 }
 
 /**
@@ -259,6 +339,8 @@ export async function encodeFrames(
     if (coder) await coder.finish();
     const bytes = await inTime(api.finish(id), FINISH_MS, 'finish');
     done = true;
+    const got = mustLast(bytes, frames / fps);
+    if (got && got.pictures < frames * 0.98 - 1) throw new SystemMp4Failed(`The film holds ${got.pictures} pictures of ${frames}.`);
     say(`${frames} frames of ${width} \u00d7 ${height} made in ${Math.round(performance.now() - began)} ms (${bytes.length} bytes)`);
     return new Blob([bytes as BlobPart], { type: 'video/mp4' });
   } catch (e) {
@@ -276,6 +358,9 @@ export async function encodeFrames(
  * is read from the canvas the stream is captured from, `fps` times a second while recording, and encoded in the
  * window where it can be (else sent as a JPEG); the sound is read from the stream's audio track. Time spent paused is
  * left out of the film, as MediaRecorder leaves it out.
+ *
+ * The film is opened by `ready`, which must be over before `start`: the system's encoder can take seconds to begin, and
+ * what is drawn meanwhile would be missing from the film's beginning.
  */
 export class Mp4Recorder extends EventTarget {
   state: RecordingState = 'inactive';
@@ -296,11 +381,13 @@ export class Mp4Recorder extends EventTarget {
   private samples = 0;
   private failure: Error | null = null;
   private shape: Mp4Shape | null = null;
-  /** Whether the pictures are encoded here ('coded'), sent as pictures, or not known until the film is open. */
-  private mode: 'unknown' | 'coded' | 'whole';
+  /** Encodes the pictures here; null when they are sent whole. */
   private coder: H264 | null = null;
-  /** Pictures taken before the film was open, while it was not known how they go. */
-  private early: { frame: VideoFrame; at: number }[] = [];
+  private opened = false;
+  /** When the last picture taken is shown (ms into the film). */
+  private lastAt = -1;
+  /** Once the film is made: how many pictures it holds and how many its length asks for. */
+  made: { pictures: number; meant: number } | null = null;
 
   constructor(private readonly stream: MediaStream, private readonly fps = 30) {
     super();
@@ -308,7 +395,6 @@ export class Mp4Recorder extends EventTarget {
     const track = stream.getVideoTracks()[0] as (MediaStreamTrack & { canvas?: HTMLCanvasElement }) | undefined;
     if (!api || !track?.canvas) throw new SystemMp4Failed('MP4 films need the Windows app for now.');
     this.api = api;
-    this.mode = mayCode(api) ? 'unknown' : 'whole';
     this.canvas = track.canvas;
     const [w, h] = [encoderSize(this.canvas.width), encoderSize(this.canvas.height)];
     const own = w === this.canvas.width && h === this.canvas.height ? this.canvas.getContext('2d') : null;
@@ -326,10 +412,9 @@ export class Mp4Recorder extends EventTarget {
     return this.before + (this.state === 'recording' ? performance.now() - this.since : 0);
   }
 
-  /** Jobs go to the encoder one after another; a picture is left out while it is behind (the last one shows on). */
-  private send(job: (id: number) => Promise<unknown>, skippable: boolean): void {
+  /** Jobs go to the encoder one after another. */
+  private send(job: (id: number) => Promise<unknown>): void {
     if (this.failure || !this.id) return;
-    if (skippable && this.waiting > 2) return;
     const id = this.id;
     this.waiting++;
     this.chain = this.chain.then(async () => inTime(job(await id), PART_MS, 'a part of the film')).catch((e: unknown) => this.fail(e)).finally(() => { this.waiting--; });
@@ -342,8 +427,36 @@ export class Mp4Recorder extends EventTarget {
     this.dispatchEvent(Object.assign(new Event('error'), { error: this.failure }));
   }
 
+  /** Opens the film. Over when it takes pictures, or when it cannot be made (the `error` event says why). */
+  async ready(): Promise<void> {
+    if (this.id) { await this.id.catch(() => undefined); return; }
+    const shape: Mp4Shape = this.shape = { width: this.read.g?.canvas.width ?? encoderSize(this.canvas.width), height: this.read.g?.canvas.height ?? encoderSize(this.canvas.height), fps: this.fps, sampleRate: 48_000, channels: this.stream.getAudioTracks()[0] ? 2 : 0 };
+    const began = performance.now();
+    this.id = (async () => {
+      const config = await h264Here(this.api, shape.width, shape.height, this.fps);
+      if (config) this.shape = { ...shape, video: 'h264' };
+      const o = await inTime(this.api.open(this.shape!), PART_MS, 'open');
+      if (!o.ok) throw new SystemMp4Failed(o.message);
+      try {
+        if (config) {
+          this.coder = new H264(this.api, o.id, config, this.fps, (e) => this.fail(e));
+          await this.coder.begun(this.shown());
+        }
+      } catch (e) {
+        this.coder?.close();
+        await this.api.cancel(o.id).catch(() => undefined);
+        throw e;
+      }
+      say(`${this.coder ? 'encoding on the graphics card' : 'encoded by the shell'}, opened in ${Math.round(performance.now() - began)} ms`);
+      this.opened = true;
+      return o.id;
+    })();
+    await this.id.catch((e: unknown) => this.fail(e));
+  }
+
   start(): void {
     if (this.state !== 'inactive') throw new DOMException('Already recording', 'InvalidStateError');
+    if (!this.opened) throw new DOMException('The film is not open yet', 'InvalidStateError');
     const sound = this.stream.getAudioTracks()[0];
     if (sound) {
       // 48 kHz always, whatever the window mixes at: the encoder takes 44.1 or 48 kHz.
@@ -356,58 +469,40 @@ export class Mp4Recorder extends EventTarget {
         const at = (this.samples * 1_000_000) / audio.sampleRate;
         this.samples += left.length;
         const pcm = pcm16([left, right]);
-        this.send((id) => this.api.sound(id, at, pcm), false);
+        this.send((id) => this.api.sound(id, at, pcm));
       };
       audio.createMediaStreamSource(new MediaStream([sound])).connect(tap).connect(audio.destination);
       void audio.resume().catch(() => undefined);
       this.audio = audio;
       this.tap = tap;
     }
-    const shape: Mp4Shape = this.shape = { width: this.read.g?.canvas.width ?? encoderSize(this.canvas.width), height: this.read.g?.canvas.height ?? encoderSize(this.canvas.height), fps: this.fps, sampleRate: 48_000, channels: sound ? 2 : 0 };
-    this.id = (async () => {
-      const config = this.mode === 'unknown' ? await h264Here(this.api, shape.width, shape.height, this.fps) : null;
-      if (config) this.shape = { ...shape, video: 'h264' };
-      const o = await inTime(this.api.open(this.shape!), PART_MS, 'open');
-      if (!o.ok) throw new SystemMp4Failed(o.message);
-      if (config) {
-        const coder = this.coder = new H264(this.api, o.id, config, this.fps, (e) => this.fail(e));
-        for (const { frame, at } of this.early) {
-          try { coder.encode(frame, at); } catch (e) { this.fail(e); }
-          frame.close();
-        }
-        say('encoding on the graphics card');
-      } else for (const { frame } of this.early) frame.close();
-      this.early = [];
-      this.mode = config ? 'coded' : 'whole';
-      return o.id;
-    })();
-    this.id.catch((e: unknown) => this.fail(e));
     this.state = 'recording';
     this.since = performance.now();
-    // The picture as the encoder takes it (a copy of its size where the canvas is not).
-    const source = () => {
-      const g = this.read.g;
-      if (g && g.canvas !== this.canvas) g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
-      return g?.canvas ?? this.canvas;
-    };
-    const picture = () => {
-      if (this.state !== 'recording' || this.failure) return;
-      const at = this.now() * 1000;
-      if (this.mode === 'whole') {
-        if (this.waiting > 2) return;
-        const jpeg = jpegOf(source());
-        jpeg.catch(() => undefined);
-        this.send(async (id) => this.api.frame(id, at, await jpeg), true);
-        return;
-      }
-      try {
-        if (this.mode === 'unknown') { if (this.early.length < 4) this.early.push({ frame: new VideoFrame(source(), { timestamp: Math.round(at) }), at }); }
-        // A picture is left out while the encoder is behind (the last one shows on).
-        else if (this.coder && this.coder.behind <= 3) this.coder.encode(source(), at);
-      } catch (e) { this.fail(e); }
-    };
+    const picture = () => { if (this.state === 'recording') this.picture(this.now(), false); };
     picture();
     this.timer = setInterval(picture, 1000 / this.fps);
+  }
+
+  /** The picture as the encoder takes it (a copy of its size where the canvas is not). */
+  private shown(): HTMLCanvasElement {
+    const g = this.read.g;
+    if (g && g.canvas !== this.canvas) g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
+    return g?.canvas ?? this.canvas;
+  }
+
+  /** Takes the picture on the canvas for `ms` into the film; unless it `must` be in, it is left out while the encoder is behind (the last one shows on). */
+  private picture(ms: number, must: boolean): void {
+    if (this.failure || (!must && (this.coder ? this.coder.behind > 3 : this.waiting > 2))) return;
+    const source = this.shown();
+    this.lastAt = ms;
+    const at = ms * 1000;
+    if (this.coder) {
+      try { this.coder.encode(source, at); } catch (e) { this.fail(e); }
+      return;
+    }
+    const jpeg = jpegOf(source);
+    jpeg.catch(() => undefined);
+    this.send(async (id) => this.api.frame(id, at, await jpeg));
   }
 
   pause(): void {
@@ -428,6 +523,8 @@ export class Mp4Recorder extends EventTarget {
     if (this.state === 'inactive') return;
     if (this.state === 'recording') this.before = this.now();
     this.state = 'inactive';
+    // An encoder that was behind at the end still gets the last picture, so the film is as long as it was meant to be.
+    if (this.before - this.lastAt > 2000 / this.fps) this.picture(this.before, true);
     this.halt();
     const id = this.id;
     void this.chain.then(async () => {
@@ -438,7 +535,9 @@ export class Mp4Recorder extends EventTarget {
       this.coder?.close();
       if (this.failure) { await this.api.cancel(job).catch(() => undefined); return; }
       const bytes = await inTime(this.api.finish(job), FINISH_MS, 'finish');
-      say(`film of ${this.shape?.width} \u00d7 ${this.shape?.height} made (${bytes.length} bytes)`);
+      const seconds = this.before / 1000, got = mustLast(bytes, seconds);
+      if (got) this.made = { pictures: got.pictures, meant: Math.round(seconds * this.fps) };
+      say(`film of ${this.shape?.width} \u00d7 ${this.shape?.height} made (${bytes.length} bytes, ${got ? `${got.pictures} pictures in ${got.seconds.toFixed(2)} s` : 'not counted'}, meant ${seconds.toFixed(2)} s)`);
       this.ondataavailable?.({ data: new Blob([bytes as BlobPart], { type: 'video/mp4' }) });
     }).catch((e: unknown) => this.fail(e)).finally(() => this.onstop?.());
   }
@@ -450,7 +549,5 @@ export class Mp4Recorder extends EventTarget {
     this.tap = null;
     if (this.audio) void this.audio.close().catch(() => undefined);
     this.audio = null;
-    for (const { frame } of this.early) frame.close();
-    this.early = [];
   }
 }
