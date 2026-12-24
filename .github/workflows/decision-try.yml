@@ -1,5 +1,5 @@
 # A try, not part of Mobius: builds the runtime of SenseNova-Decision-4B for Windows, so the game bench can be timed on a
-# real graphics card. It runs only on this branch, is not signed or published, and goes away with the branch.
+# real NVIDIA card (its source has no Vulkan). It runs only on this branch, is not signed or published, and goes away with the branch.
 name: Decision model try
 on:
   push:
@@ -10,14 +10,9 @@ permissions:
 env:
   REPO: https://github.com/OpenSenseNova/SenseNova-Decision
   SHA: 757d60d89cd1759679ca64eee1ab281520644e58
-  VULKAN_VERSION: 1.4.313.2
   CUDA_VERSION: 12.4.1
 jobs:
   windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [vulkan, cuda]
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
@@ -28,13 +23,12 @@ jobs:
           git init -q src && cd src && git remote add origin "$REPO" && git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
           git apply --ignore-whitespace "$GITHUB_WORKSPACE/scripts/live-bench/decision/runtime.patch"
       - name: Install CUDA ${{ env.CUDA_VERSION }}
-        if: ${{ matrix.backend == 'cuda' }}
         shell: pwsh
         run: |
           $v = $env:CUDA_VERSION; $mm = ($v -split '\.')[0..1] -join '.'
           $installer = "$env:RUNNER_TEMP\cuda.exe"
           curl.exe -sSfL -o $installer "https://developer.download.nvidia.com/compute/cuda/$v/network_installers/cuda_${v}_windows_network.exe"
-          $parts = 'nvcc', 'cudart', 'cublas', 'cublas_dev', 'thrust', 'visual_studio_integration' | ForEach-Object { "${_}_$mm" }
+          $parts = 'nvcc', 'cudart', 'nvml_dev', 'cublas', 'cublas_dev', 'thrust', 'visual_studio_integration' | ForEach-Object { "${_}_$mm" }
           $p = Start-Process -FilePath $installer -ArgumentList (@('-s') + $parts) -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "The CUDA installer exited with $($p.ExitCode)" }
           $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v$mm"
@@ -44,27 +38,15 @@ jobs:
           "CUDA_PATH_V$($mm -replace '\.', '_')=$cuda" >> $env:GITHUB_ENV
           "CUDA_TOOLSET=cuda=$cuda" >> $env:GITHUB_ENV
           "$cuda\bin" >> $env:GITHUB_PATH
-      - name: Install the Vulkan SDK ${{ env.VULKAN_VERSION }}
-        if: ${{ matrix.backend == 'vulkan' }}
-        shell: pwsh
-        run: |
-          $v = $env:VULKAN_VERSION
-          $installer = "$env:RUNNER_TEMP\vulkan.exe"
-          curl.exe -sSfL -o $installer "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe"
-          & $installer --root "C:\VulkanSDK\$v" --accept-licenses --default-answer --confirm-command install
-          if (-not (Test-Path "C:\VulkanSDK\$v\Bin\glslc.exe")) { throw "glslc is not in C:\VulkanSDK\$v\Bin" }
-          "VULKAN_SDK=C:\VulkanSDK\$v" >> $env:GITHUB_ENV
-          "C:\VulkanSDK\$v\Bin" >> $env:GITHUB_PATH
       - name: Build
         shell: bash
         run: |
-          if [ "${{ matrix.backend }}" = cuda ]; then flags=(-T "$CUDA_TOOLSET" -DDECISION_CUDA=ON "-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler" -DCMAKE_CUDA_ARCHITECTURES=89); else flags=(-DDECISION_VULKAN=ON); fi
-          cmake -S src -B build -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF "${flags[@]}"
+          cmake -S src -B build -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -T "$CUDA_TOOLSET" -DDECISION_CUDA=ON "-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler" -DCMAKE_CUDA_ARCHITECTURES=89
           cmake --build build --config Release -j 4 --target sensenova-decision-infer
           exe=$(find build -name sensenova-decision-infer.exe | head -1); mkdir pack; cp "$exe" pack/; cp src/LICENSE pack/LICENSE-SenseNova-Decision.txt; cp src/src/llama.cpp/LICENSE pack/LICENSE-llama.cpp.txt
           sha256sum pack/*.exe
       - uses: actions/upload-artifact@v5
         with:
-          name: decision-windows-${{ matrix.backend }}
+          name: decision-windows-cuda
           path: pack
           retention-days: 7
