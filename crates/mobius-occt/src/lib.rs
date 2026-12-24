@@ -2,13 +2,24 @@
 //! (`shim/`, a few plain C calls) that is opened the first time CAD needs it. Open CASCADE is LGPL-2.1: it and the shim
 //! ship as their own libraries beside Mobius and are never linked into it, so Mobius stays MIT and builds without them.
 //!
+//! It runs in a program of its own, `mobius-cad` ([`engine`]), which Mobius asks over a pipe ([`link`], [`wire`]): a
+//! crash in it ends the build of one part, never Mobius, and the next build starts it again. A new call is an [`Op`],
+//! its line in `engine::answer`, and its method here.
+//!
 //! The calls are kept few on purpose (solids, place, join/cut/keep, round, hollow, STEP, triangles), so a kernel of
 //! Mobius's own can take them over one at a time, with this one as the check.
 //!
 //! Where the library is looked for: `MOBIUS_OCCT` (the library itself, or its folder), then an `occt` folder beside
 //! Mobius's program, then beside the program itself.
 
+pub mod engine;
 mod ffi;
+mod link;
+mod wire;
+
+use link::{Held, Link};
+pub use link::{PROGRAM, STOPPED};
+use wire::Op;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -19,7 +30,7 @@ pub const LIBRARY: &str = if cfg!(windows) { "mobius_occt.dll" } else if cfg!(ta
 /// What CAD says when the kernel is not there.
 pub const MISSING: &str = "This needs CAD’s exact kernel (Open CASCADE), which this copy of Mobius does not have yet.";
 
-pub struct Kernel { calls: ffi::Calls }
+pub struct Kernel { link: Link }
 
 /// An edge or a face as the kernel describes it, for choosing some by where they are rather than by number.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,7 +50,7 @@ impl From<[f64; 7]> for Piece {
 }
 
 /// A solid the kernel holds; let go when dropped.
-pub struct Solid<'k> { k: &'k Kernel, h: ffi::Handle<'k> }
+pub struct Solid<'k> { k: &'k Kernel, h: Held }
 
 /// The places the shim is looked for, in order.
 pub fn candidates() -> Vec<PathBuf> {
@@ -54,16 +65,17 @@ pub fn candidates() -> Vec<PathBuf> {
     out
 }
 
-/// The kernel, opened once; or why it cannot be (no library found, or one that would not open).
+/// The kernel, its program running; or why it cannot be (no library found, or one that would not open).
 pub fn kernel() -> Result<&'static Kernel, String> {
-    static KERNEL: OnceLock<Result<Kernel, String>> = OnceLock::new();
-    KERNEL
-        .get_or_init(|| {
-            let found = candidates().into_iter().find(|p| p.is_file()).ok_or_else(|| MISSING.to_owned())?;
-            Kernel::open(&found)
-        })
-        .as_ref()
-        .map_err(Clone::clone)
+    static KERNEL: OnceLock<Kernel> = OnceLock::new();
+    if KERNEL.get().is_none() {
+        let library = candidates().into_iter().find(|p| p.is_file()).ok_or_else(|| MISSING.to_owned())?;
+        let program = link::programs().into_iter().find(|p| p.is_file()).ok_or_else(|| format!("CAD’s engine ({PROGRAM}) is missing. Installing Mobius again may put it right."))?;
+        let _ = KERNEL.set(Kernel::new(program, library));
+    }
+    let kernel = KERNEL.get().ok_or_else(|| MISSING.to_owned())?;
+    kernel.link.ready()?;
+    Ok(kernel)
 }
 
 /// A 3 × 4 matrix, row by row, that turns about x, then y, then z (degrees), as CAD's shapes turn.
@@ -81,35 +93,38 @@ pub fn turn_matrix(rx: f64, ry: f64, rz: f64) -> [f64; 12] {
 
 impl Kernel {
     /// The shim at `path`, if it opens and is the version this Mobius speaks.
-    pub fn open(path: &Path) -> Result<Kernel, String> { Ok(Kernel { calls: ffi::Calls::open(path)? }) }
+    /// The kernel in `library`, run by `program`. Nothing starts until the first call.
+    pub fn new(program: PathBuf, library: PathBuf) -> Kernel { Kernel { link: Link::new(program, library) } }
 
-    fn solid<'a>(&'a self, h: Result<ffi::Handle<'a>, String>) -> Result<Solid<'a>, String> { h.map(move |h| Solid { k: self, h }) }
+    fn made(&self, op: Op, nums: Vec<f64>, ints: Vec<i32>, text: String) -> Result<Solid<'_>, String> {
+        Ok(Solid { k: self, h: self.link.make(op, &[], nums, ints, text)?.0 })
+    }
 
     /// A box centred on x and y, its base on z 0.
-    pub fn cuboid(&self, w: f64, d: f64, h: f64) -> Result<Solid<'_>, String> { self.solid(self.calls.call3(self.calls.boxed, w, d, h)) }
+    pub fn cuboid(&self, w: f64, d: f64, h: f64) -> Result<Solid<'_>, String> { self.made(Op::Box, vec![w, d, h], Vec::new(), String::new()) }
     /// A cylinder standing on z 0; a cone when `r2` (the top's radius) differs.
-    pub fn cylinder(&self, r: f64, r2: f64, h: f64) -> Result<Solid<'_>, String> { self.solid(self.calls.call3(self.calls.cylinder, r, r2, h)) }
-    pub fn sphere(&self, r: f64) -> Result<Solid<'_>, String> { self.solid(self.calls.sphere(r)) }
-    pub fn torus(&self, r: f64, tube: f64) -> Result<Solid<'_>, String> { self.solid(self.calls.torus(r, tube)) }
+    pub fn cylinder(&self, r: f64, r2: f64, h: f64) -> Result<Solid<'_>, String> { self.made(Op::Cylinder, vec![r, r2, h], Vec::new(), String::new()) }
+    pub fn sphere(&self, r: f64) -> Result<Solid<'_>, String> { self.made(Op::Sphere, vec![r], Vec::new(), String::new()) }
+    pub fn torus(&self, r: f64, tube: f64) -> Result<Solid<'_>, String> { self.made(Op::Torus, vec![r, tube], Vec::new(), String::new()) }
     /// An outline on z 0 pulled up `h`. `bulges` is empty (all straight) or one a point: edge i (point i to the next)
     /// is an exact arc, tan of a quarter of the angle it turns through, positive anticlockwise (as DXF's bulge).
     pub fn prism(&self, outline: &[[f64; 2]], bulges: &[f64], h: f64) -> Result<Solid<'_>, String> {
-        self.solid(self.calls.prism(&outline.iter().flatten().copied().collect::<Vec<_>>(), bulges, h))
+        let points = outline.iter().flatten().copied();
+        self.made(Op::Prism, points.chain([h]).chain(bulges.iter().copied()).collect(), vec![outline.len() as i32 * 2], String::new())
     }
     /// An outline of (r, z) points, with bulges as `prism`, turned a whole turn about z.
     pub fn revolve(&self, outline: &[[f64; 2]], bulges: &[f64]) -> Result<Solid<'_>, String> {
-        self.solid(self.calls.revolve(&outline.iter().flatten().copied().collect::<Vec<_>>(), bulges))
+        let points = outline.iter().flatten().copied();
+        self.made(Op::Revolve, points.chain(bulges.iter().copied()).collect(), vec![outline.len() as i32 * 2], String::new())
     }
     /// Solids kept side by side as they are, not joined, with a name each: a machine's components.
     pub fn together<'a>(&'a self, all: &[(&Solid<'a>, &str)]) -> Result<Solid<'a>, String> {
-        self.solid(self.calls.together(&all.iter().map(|(s, name)| (&s.h, *name)).collect::<Vec<_>>()))
+        let solids: Vec<&Held> = all.iter().map(|(s, _)| &s.h).collect();
+        // One name a solid, a nul after each.
+        let names = all.iter().flat_map(|(_, name)| [name.replace('\0', ""), "\0".into()]).collect();
+        Ok(Solid { k: self, h: self.link.make(Op::Together, &solids, Vec::new(), Vec::new(), names)?.0 })
     }
-    pub fn read_step(&self, path: &Path) -> Result<Solid<'_>, String> {
-        // OCCT's STEP reader keeps its settings in one place for the whole program: one file is read at a time.
-        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.solid(self.calls.read_step(path))
-    }
+    pub fn read_step(&self, path: &Path) -> Result<Solid<'_>, String> { self.made(Op::ReadStep, Vec::new(), Vec::new(), path.to_string_lossy().into_owned()) }
     /// A STEP file's solid, from its bytes.
     pub fn step_from(&self, bytes: &[u8]) -> Result<Solid<'_>, String> {
         let file = scratch("step")?;
@@ -120,6 +135,9 @@ impl Kernel {
     }
 }
 
+/// An answer with something missing: never, between two halves of one build.
+fn odd() -> String { "CAD’s engine gave an answer that makes no sense.".into() }
+
 /// A file name of our own in the system's temporary folder.
 fn scratch(ext: &str) -> Result<PathBuf, String> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -129,9 +147,14 @@ fn scratch(ext: &str) -> Result<PathBuf, String> {
 }
 
 impl<'k> Solid<'k> {
-    fn next(&self, h: Result<ffi::Handle<'k>, String>) -> Result<Solid<'k>, String> { h.map(|h| Solid { k: self.k, h }) }
+    fn next(&self, op: Op, with: Option<&Solid<'k>>, nums: Vec<f64>, ints: &[i32]) -> Result<Solid<'k>, String> {
+        let solids: Vec<&Held> = std::iter::once(&self.h).chain(with.map(|w| &w.h)).collect();
+        Ok(Solid { k: self.k, h: self.k.link.make(op, &solids, nums, ints.to_vec(), String::new())?.0 })
+    }
+    fn told(&self, op: Op, nums: Vec<f64>) -> Result<wire::Reply, String> { self.k.link.ask(op, &[&self.h], nums, Vec::new(), String::new()) }
+    fn pieces(&self, op: Op) -> Result<Vec<Piece>, String> { Ok(self.told(op, Vec::new())?.nums.chunks_exact(7).filter_map(|c| c.first_chunk::<7>()).map(|c| Piece::from(*c)).collect()) }
 
-    pub fn transformed(&self, m: &[f64; 12]) -> Result<Solid<'k>, String> { self.next(self.k.calls.transformed(&self.h, m)) }
+    pub fn transformed(&self, m: &[f64; 12]) -> Result<Solid<'k>, String> { self.next(Op::Transformed, None, m.to_vec(), &[]) }
     pub fn turned(&self, rx: f64, ry: f64, rz: f64) -> Result<Solid<'k>, String> { self.transformed(&turn_matrix(rx, ry, rz)) }
     pub fn moved(&self, x: f64, y: f64, z: f64) -> Result<Solid<'k>, String> {
         self.transformed(&[1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, y, 0.0, 0.0, 1.0, z])
@@ -141,31 +164,43 @@ impl<'k> Solid<'k> {
         let [a, b, c] = n;
         self.transformed(&[1.0 - 2.0 * a * a, -2.0 * a * b, -2.0 * a * c, 0.0, -2.0 * a * b, 1.0 - 2.0 * b * b, -2.0 * b * c, 0.0, -2.0 * a * c, -2.0 * b * c, 1.0 - 2.0 * c * c, 0.0])
     }
-    pub fn join(&self, other: &Solid<'k>) -> Result<Solid<'k>, String> { self.next(self.k.calls.boolean(&self.h, &other.h, 0)) }
-    pub fn cut(&self, other: &Solid<'k>) -> Result<Solid<'k>, String> { self.next(self.k.calls.boolean(&self.h, &other.h, 1)) }
-    pub fn keep(&self, other: &Solid<'k>) -> Result<Solid<'k>, String> { self.next(self.k.calls.boolean(&self.h, &other.h, 2)) }
+    pub fn join(&self, other: &Solid<'k>) -> Result<Solid<'k>, String> { self.next(Op::Boolean, Some(other), Vec::new(), &[0]) }
+    pub fn cut(&self, other: &Solid<'k>) -> Result<Solid<'k>, String> { self.next(Op::Boolean, Some(other), Vec::new(), &[1]) }
+    pub fn keep(&self, other: &Solid<'k>) -> Result<Solid<'k>, String> { self.next(Op::Boolean, Some(other), Vec::new(), &[2]) }
     /// Edges rounded at `r`: the edges listed (numbered from 0), or all of them when none are.
-    pub fn fillet(&self, r: f64, edges: &[i32]) -> Result<Solid<'k>, String> { self.next(self.k.calls.fillet(&self.h, r, edges)) }
+    pub fn fillet(&self, r: f64, edges: &[i32]) -> Result<Solid<'k>, String> { self.next(Op::Fillet, None, vec![r], edges) }
     /// Hollowed to walls `thickness` thick, open at the faces listed.
-    pub fn shell(&self, thickness: f64, open: &[i32]) -> Result<Solid<'k>, String> { self.next(self.k.calls.shell(&self.h, thickness, open)) }
+    pub fn shell(&self, thickness: f64, open: &[i32]) -> Result<Solid<'k>, String> { self.next(Op::Shell, None, vec![thickness], open) }
     /// Edges bevelled back `d`: the listed edges, or every edge when none are listed.
-    pub fn chamfer(&self, d: f64, edges: &[i32]) -> Result<Solid<'k>, String> { self.next(self.k.calls.chamfer(&self.h, d, edges)) }
+    pub fn chamfer(&self, d: f64, edges: &[i32]) -> Result<Solid<'k>, String> { self.next(Op::Chamfer, None, vec![d], edges) }
     /// Each edge, numbered as `fillet` and `chamfer` take them: its middle, the way it runs there, and what it is.
-    pub fn edges(&self) -> Result<Vec<Piece>, String> { Ok(self.k.calls.described(&self.h, false)?.into_iter().map(Piece::from).collect()) }
+    pub fn edges(&self) -> Result<Vec<Piece>, String> { self.pieces(Op::Edges) }
     /// Each face, numbered as `shell` takes them: its middle, the way it faces out (zero when curved), and what it is.
-    pub fn faces(&self) -> Result<Vec<Piece>, String> { Ok(self.k.calls.described(&self.h, true)?.into_iter().map(Piece::from).collect()) }
+    pub fn faces(&self) -> Result<Vec<Piece>, String> { self.pieces(Op::Faces) }
 
+    pub fn volume(&self) -> Result<f64, String> { self.told(Op::Volume, Vec::new())?.nums.first().copied().ok_or_else(odd) }
+    pub fn valid(&self) -> bool { self.told(Op::Valid, Vec::new()).is_ok_and(|r| r.ints == [1]) }
+    /// Whether the engine that held it has stopped since: nothing can be made from it any more.
+    pub fn gone(&self) -> bool { self.h.gone() }
     /// The solids in it, in order, each with its name (empty when it has none): what a STEP file holds.
     pub fn solids(&self) -> Result<Vec<(Solid<'k>, String)>, String> {
-        (0..self.k.calls.solids(&self.h)?).map(|i| self.k.calls.solid(&self.h, i).map(|(h, name)| (Solid { k: self.k, h }, name))).collect()
+        let count = self.told(Op::Solids, Vec::new())?.ints.first().copied().ok_or_else(odd)?;
+        (0..count as i32).map(|i| self.k.link.make(Op::Solid, &[&self.h], Vec::new(), vec![i], String::new()).map(|(h, said)| (Solid { k: self.k, h }, said.text))).collect()
     }
-
-    pub fn volume(&self) -> Result<f64, String> { self.k.calls.volume(&self.h) }
-    pub fn valid(&self) -> bool { self.k.calls.valid(&self.h) }
     /// How many faces and edges it has.
-    pub fn counts(&self) -> Result<(usize, usize), String> { self.k.calls.counts(&self.h) }
-    pub fn bounds(&self) -> Result<([f64; 3], [f64; 3]), String> { self.k.calls.bounds(&self.h) }
-    pub fn write_step(&self, path: &Path) -> Result<(), String> { self.k.calls.write_step(&self.h, path) }
+    pub fn counts(&self) -> Result<(usize, usize), String> {
+        match self.told(Op::Counts, Vec::new())?.ints[..] {
+            [faces, edges] => Ok((faces as usize, edges as usize)),
+            _ => Err(odd()),
+        }
+    }
+    pub fn bounds(&self) -> Result<([f64; 3], [f64; 3]), String> {
+        match self.told(Op::Bounds, Vec::new())?.nums[..] {
+            [a, b, c, d, e, f] => Ok(([a, b, c], [d, e, f])),
+            _ => Err(odd()),
+        }
+    }
+    pub fn write_step(&self, path: &Path) -> Result<(), String> { self.k.link.ask(Op::WriteStep, &[&self.h], Vec::new(), Vec::new(), path.to_string_lossy().into_owned()).map(|_| ()) }
     /// The solid as a STEP file's bytes (in millimetres).
     pub fn step(&self) -> Result<Vec<u8>, String> {
         let file = scratch("step")?;
@@ -174,11 +209,19 @@ impl<'k> Solid<'k> {
         let _ = std::fs::remove_file(&file);
         bytes
     }
-    /// Triangles for drawing, within `tolerance` of the true surface: corners, triangles and each triangle's face.
     /// The solid drawn with no perspective, looking along `look`, `right` the drawing's x (y is up the page): each
     /// line seen or hidden, as points on the page in mm.
-    pub fn drawing(&self, look: [f64; 3], right: [f64; 3], tolerance: f64) -> Result<Vec<(bool, Vec<[f64; 2]>)>, String> { self.k.calls.drawing(&self.h, look, right, tolerance) }
-    pub fn mesh(&self, tolerance: f64) -> Result<(Vec<f32>, Vec<u32>, Vec<u32>), String> { self.k.calls.mesh(&self.h, tolerance) }
+    pub fn drawing(&self, look: [f64; 3], right: [f64; 3], tolerance: f64) -> Result<Vec<(bool, Vec<[f64; 2]>)>, String> {
+        let reply = self.told(Op::Drawing, [look, right].concat().into_iter().chain([tolerance]).collect())?;
+        let mut points = reply.nums.chunks_exact(2).map(|p| [p[0], p[1]]);
+        Ok(reply.ints.chunks_exact(2).map(|line| (line[0] != 0, points.by_ref().take(line[1] as usize).collect())).collect())
+    }
+    /// Triangles for drawing, within `tolerance` of the true surface: corners, triangles and each triangle's face.
+    pub fn mesh(&self, tolerance: f64) -> Result<(Vec<f32>, Vec<u32>, Vec<u32>), String> {
+        let mut reply = self.told(Op::Mesh, vec![tolerance])?;
+        let faces = reply.ints.split_off(reply.ints.len() / 4 * 3);
+        Ok((reply.floats, reply.ints, faces))
+    }
 }
 
 #[cfg(test)]

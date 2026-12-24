@@ -391,7 +391,7 @@ fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, 
             let [x, y, z] = to_floor(lo, hi);
             Manifold::batch_union(&solids).translate(x, y, z)
         }
-        k if is_finish(k) => return Err(mobius_occt::MISSING.into()),
+        k if is_finish(k) => return Err(mobius_occt::kernel().err().unwrap_or_else(|| mobius_occt::MISSING.into())),
         "" => return Err("it has no kind".into()),
         other => return Err(format!("“{other}” is not a shape Model knows")),
     };
@@ -683,10 +683,12 @@ struct Exact<'k, 'a> {
     k: &'k mobius_occt::Kernel,
     load: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     files: std::cell::RefCell<std::collections::HashMap<String, StepRead<'k>>>,
+    /// How often the kernel stopped on a shape. Once may be another part's doing, built at the same time; twice is not.
+    stops: std::cell::RefCell<std::collections::HashMap<*const Value, i32>>,
 }
 type StepRead<'k> = std::rc::Rc<Vec<(mobius_occt::Solid<'k>, String)>>;
 impl<'k, 'a> Exact<'k, 'a> {
-    fn new(k: &'k mobius_occt::Kernel, load: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Self { Exact { k, load, files: Default::default() } }
+    fn new(k: &'k mobius_occt::Kernel, load: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Self { Exact { k, load, files: Default::default(), stops: Default::default() } }
     fn file(&self, v: &Value) -> Result<StepRead<'k>, String> {
         let name = v.get("file").and_then(Value::as_str).unwrap_or("").to_owned();
         if let Some(f) = self.files.borrow().get(&name) { return Ok(f.clone()) }
@@ -850,11 +852,24 @@ fn nothing(problems: &[(String, String)]) -> String {
 pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<(mobius_occt::Solid<'k>, Vec<(String, String)>), String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
     let e = Exact::new(k, load);
+    // When the kernel stops on one component, those made before it are gone too: all are made again, without what it
+    // stopped on.
+    for _ in 0..3 {
+        match exact_components(&e, &part) {
+            Err(why) if why == mobius_occt::STOPPED => e.files.borrow_mut().clear(),
+            made => return made,
+        }
+    }
+    Err(mobius_occt::STOPPED.into())
+}
+
+#[allow(clippy::type_complexity)]
+fn exact_components<'k>(e: &Exact<'k, '_>, part: &Value) -> Result<(mobius_occt::Solid<'k>, Vec<(String, String)>), String> {
     let mut all: Vec<(mobius_occt::Solid<'k>, String)> = Vec::new();
     let mut problems: Vec<(String, String)> = Vec::new();
-    for (c, shapes) in grouped(&part)? {
+    for (c, shapes) in grouped(part)? {
         if shapes.is_empty() || c.is_some_and(hidden) { continue }
-        let (body, left_out) = exact_shapes(&e, &shapes)?;
+        let (body, left_out) = exact_shapes(e, &shapes)?;
         for p in left_out { if !problems.contains(&p) { problems.push(p) } }
         let Some(mut body) = body else { continue };
         if let Some(c) = c {
@@ -868,23 +883,44 @@ pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str, load: &dyn Fn(&str
     let body = match all.len() {
         0 => return Err(nothing(&problems)),
         1 if all[0].1.is_empty() => all.remove(0).0,
-        _ => k.together(&all.iter().map(|(s, n)| (s, n.as_str())).collect::<Vec<_>>())?,
+        _ => e.k.together(&all.iter().map(|(s, n)| (s, n.as_str())).collect::<Vec<_>>())?,
     };
     Ok((body, problems))
 }
 
-/// Shapes as one exact solid (none when nothing adds), and the ones left out with why.
+/// Shapes as one exact solid (none when nothing adds), and the ones left out with why. A shape the kernel stops on (it
+/// runs in a program of its own) takes what was made so far with it: the rest is made again without that shape.
 #[allow(clippy::type_complexity)]
 fn exact_shapes<'k>(e: &Exact<'k, '_>, shapes: &[&Value]) -> Result<(Option<mobius_occt::Solid<'k>>, Vec<(String, String)>), String> {
+    loop {
+        match exact_shapes_but(e, shapes) {
+            Ok(made) => return Ok(made),
+            Err((shape, slow)) => {
+                e.files.borrow_mut().clear();
+                let mut stops = e.stops.borrow_mut();
+                *stops.entry(shape).or_default() += if slow { 2 } else { 1 };
+                if stops.values().sum::<i32>() > 12 { return Err(mobius_occt::STOPPED.into()) }
+            }
+        }
+    }
+}
+
+/// [`exact_shapes`] without those the kernel stopped on twice; or the shape it stops on now, and whether that was after
+/// so long that trying again is no use.
+#[allow(clippy::type_complexity)]
+fn exact_shapes_but<'k>(e: &Exact<'k, '_>, shapes: &[&Value]) -> Result<(Option<mobius_occt::Solid<'k>>, Vec<(String, String)>), (*const Value, bool)> {
     let mut body: Option<mobius_occt::Solid<'k>> = None;
     let mut problems = Vec::new();
-    for shape in shapes {
+    for &shape in shapes {
         let id = shape_id(shape);
         if hidden(shape) { continue }
+        if e.stops.borrow().get(&std::ptr::from_ref(shape)).is_some_and(|&n| n >= 2) { problems.push((id, "CAD’s engine stopped working on it, so it is left out: try other sizes".into())); continue }
+        let began = std::time::Instant::now();
+        let stopped = |body: &Option<mobius_occt::Solid<'k>>, why: &str| (why == mobius_occt::STOPPED || body.as_ref().is_some_and(mobius_occt::Solid::gone)).then(|| (std::ptr::from_ref(shape), began.elapsed().as_secs() > 60));
         if shape.get("kind").and_then(Value::as_str).is_some_and(is_finish) {
             match body.as_ref().map(|b| finish(b, shape)) {
                 Some(Ok(next)) => body = Some(next),
-                Some(Err(why)) => problems.push((id, why)),
+                Some(Err(why)) => match stopped(&body, &why) { Some(stop) => return Err(stop), None => problems.push((id, why)) },
                 None => problems.push((id, "there is nothing above it to finish".into())),
             }
             continue;
@@ -900,7 +936,7 @@ fn exact_shapes<'k>(e: &Exact<'k, '_>, shapes: &[&Value]) -> Result<(Option<mobi
         match made {
             Ok(Some(next)) => body = Some(next),
             Ok(None) => {}
-            Err(why) => problems.push((id, why)),
+            Err(why) => match stopped(&body, &why) { Some(stop) => return Err(stop), None => problems.push((id, why)) },
         }
     }
     Ok((body, problems))

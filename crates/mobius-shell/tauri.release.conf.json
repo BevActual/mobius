@@ -3,6 +3,7 @@
     "externalBin": [
       "binaries/mobius-cored",
       "binaries/mobius-inert-mcp",
+      "binaries/mobius-cad",
       "binaries/mobius-plugins"
     ],
     "createUpdaterArtifacts": true

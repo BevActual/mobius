@@ -69,7 +69,7 @@ jobs:
         shell: pwsh
         run: ./scripts/build-occt.ps1
 
-      # The programs first (the shell, the core, mobius-inert-mcp, mobius-plugins), so they are signed before the installer packs them.
+      # The programs first (the shell, the core, mobius-inert-mcp, mobius-cad, mobius-plugins), so they are signed before the installer packs them.
       # No updater key here, so package.mjs makes no updater files from the unsigned build.
       # The services' app ids (docs/reference/drive-sign-in.md). Empty until set: the build then says that service isn't set up.
       - name: Build the programs

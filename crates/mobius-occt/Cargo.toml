@@ -20,3 +20,8 @@ unsafe_code = "deny"
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
+
+# A kernel for the tests, with the shim's calls and none of Open CASCADE: it crashes when asked to (tests/crash.rs).
+[[example]]
+name = "stand_in_kernel"
+crate-type = ["cdylib"]
