@@ -24,6 +24,10 @@ one, and they can differ ("plan it Monday, due Friday").
 - **A new task's day comes from words.** What the person said and what was read for them go with `tasks.add`, and
   `said_days.rs` checks each day against them: a day that was named is set or put right, one that nobody gave is left
   out. Words it can't work out ("in two weeks"), or that are not English, leave the day as the model gave it.
+  - **One of several.** "4 steps, the first one due tomorrow" gives the day to the first step only, whatever the model
+    wrote. "The last one" works the same way. A sentence that also speaks of the others is left to the model.
+  - **Times.** A time is left out when the person spoke of none and it is not in what was read, in `tasks.add` and
+    `tasks.update`. Any time in their words, or words such as "this evening", leaves it as it is.
 
 ## The views
 

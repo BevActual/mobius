@@ -398,6 +398,12 @@ impl Host {
         self.active.get(&turn_id).map(|a| a.turn.heard(core))
     }
 
+    /// Whether a running turn's web search may also be answered from the person's notes.
+    #[must_use]
+    pub fn may_add_notes(&self, core: &Core, turn_id: u64, query: &Value) -> bool {
+        self.engine.as_ref().zip(self.active.get(&turn_id)).is_some_and(|(e, a)| e.may_add_notes(core, &a.turn, query))
+    }
+
     pub fn text(&mut self, turn_id: u64, text: &str) -> Vec<Out> {
         match self.active.get(&turn_id) {
             // A summary being written is not part of the answer.

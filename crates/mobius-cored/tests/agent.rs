@@ -455,6 +455,25 @@ fn new_tasks_go_out_with_the_words_their_days_are_checked_against() {
 }
 
 #[test]
+fn a_web_search_says_whether_the_notes_may_be_read_too() {
+    for (rule, notes) in [(true, json!(true)), (false, Value::Null)] {
+        let server = fake(vec![calls("web-search", "{\"query\":\"Northwind phone\"}"), says(&["Found it."], 0)]);
+        let mut d = Daemon::start(&[]);
+        configure(&mut d, &server);
+        for (i, (name, capability)) in [("web.search", "web.search"), ("notes.search", "notes.read")].into_iter().enumerate() {
+            d.call(50 + i as u64, "tools.register_external", json!({ "name": name, "description": "Search", "capability": capability, "input_schema": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] } }));
+        }
+        if rule {
+            d.call(60, "permissions.set_rules", json!({ "rules": [{ "capability": "notes.read", "effect": "allow" }] }));
+        }
+        d.call(2, "agent.send", json!({ "conversation": "c1", "text": "Northwind's phone number?" }));
+        approve_next(&mut d, "once");
+        let request = d.take_host_request();
+        assert_eq!((&request["params"]["tool"], &request["params"]["notes"]), (&json!("web.search"), &notes), "{request}");
+    }
+}
+
+#[test]
 fn an_error_from_the_application_reaches_the_model_as_an_error() {
     let server = fake(vec![calls("browser-open", "{\"url\":\"https://example.com/\"}"), says(&["It failed."], 0)]);
     let mut d = Daemon::start(&[]);
