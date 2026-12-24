@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { barShare, expectOnApp, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startMailServers, type MailFixture } from './mail-fixture';
 
@@ -61,6 +62,24 @@ async function choose(from: string, to: string): Promise<void> {
 }
 const makeTask = () => shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Make a task' }).click();
 const notice = () => shell().locator('.ui-undo').filter({ hasText: 'Added' });
+
+/** A plain grey picture of a size, as a PNG file. */
+function greyPng(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(zlib.crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8;
+  const rows = Buffer.alloc((width + 1) * height, 0x88);
+  for (let y = 0; y < height; y++) rows[y * (width + 1)] = 0;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
 
 const LIST = `# Porch\n\n- [ ] Print the invitation\n- [ ] Ask Mia to bring lights\n- [x] Buy paint\n- [ ] Call Ruth about the brackets by ${said}\n`;
 
@@ -154,11 +173,10 @@ test('Share emails a note as Word, on a new message', async () => {
 });
 
 test('a picture of a whole scrolled page keeps the width of the text; an ordinary one keeps to the screen', async () => {
-  const svg = (w: number, h: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#888"/></svg>`;
-  fs.mkdirSync(file('notes', 'Home', 'Porch.files'), { recursive: true });
-  fs.writeFileSync(file('notes', 'Home', 'Porch.files', 'page.svg'), svg(600, 6000));
-  fs.writeFileSync(file('notes', 'Home', 'Porch.files', 'door.svg'), svg(600, 900));
-  await start('# Porch\n\n![The page](Porch.files/page.svg)\n\n![The door](Porch.files/door.svg)\n');
+  fs.mkdirSync(file('notes', 'Home', 'Porch files'), { recursive: true });
+  fs.writeFileSync(file('notes', 'Home', 'Porch files', 'page.png'), greyPng(600, 6000));
+  fs.writeFileSync(file('notes', 'Home', 'Porch files', 'door.png'), greyPng(600, 900));
+  await start('# Porch\n\n![The page](Porch%20files/page.png)\n\n![The door](Porch%20files/door.png)\n');
   await openNote();
   const height = (name: string) => text().getByRole('img', { name }).evaluate((el) => Math.round(el.getBoundingClientRect().height));
   await expect.poll(() => height('The page')).toBeGreaterThan(4000);
