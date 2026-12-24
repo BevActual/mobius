@@ -40,8 +40,8 @@ fn pose(p: &[f64]) -> Pose {
 
 fn mesh(shape: &Ask, falls: bool) -> Option<SharedShape> {
     let corners: Vec<Vector> = shape.list("positions").as_chunks::<3>().0.iter().map(|&[x, y, z]| Vector::new(x, y, z)).collect();
-    let all: Vec<u32> = shape.list("indices").iter().map(|&i| i as u32).filter(|&i| (i as usize) < corners.len()).collect();
-    let triangles: Vec<[u32; 3]> = all.as_chunks::<3>().0.to_vec();
+    let known = |t: &[u32; 3]| t.iter().all(|&i| (i as usize) < corners.len());
+    let triangles: Vec<[u32; 3]> = shape.list("indices").as_chunks::<3>().0.iter().map(|t| t.map(|i| i as u32)).filter(known).collect();
     if triangles.is_empty() {
         return None;
     }
