@@ -769,6 +769,7 @@ impl Notes {
     /// Save what the person typed. Refused if the page changed on disk since `base` (its `modified` when read), so an
     /// edit the assistant made meanwhile is never overwritten silently.
     pub fn save(&self, path: &str, content: &str, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         // Designs, songs and boards are JSON and grow bigger than any page of writing: a big design holds thousands of layers.
         if content.len() > if self.ext == "md" { MAX_PAGE } else { MAX_FILE } {
             return Err("that page is too long".into());
@@ -832,6 +833,7 @@ impl Notes {
     /// The bytes of a file kept again, refused if it changed on disk since `base` (as `save` refuses). Written whole to
     /// a hidden file first and then put in place, so a reader never sees half of it.
     pub fn save_bytes(&self, path: &str, bytes: &[u8], base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         if bytes.len() > MAX_BINARY {
             return Err("that file is too big (200 MB at most)".into());
         }

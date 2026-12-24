@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { isNotesFailure, type PaintInfo, type VideoProject } from '@mobius/shared';
 import { onPaint, paintClip, paintOf, renamedIn } from './paint-link';
 import { mediaUrl, parseCut, writeCut, type Cut } from './cut-format';
+import { mergeFile } from './text-merge';
 import { setOpenFilm } from './film-maker';
 
 const LAST_KEY = 'mobius.video.last';
@@ -20,6 +22,8 @@ export function useVideo(active = true) {
   const [lengths, setLengths] = useState<Record<string, number>>({});
   const live = useRef({ project, cut, base, saved });
   live.current = { project, cut, base, saved };
+  /** The cut as its file has it: what a change made elsewhere and the one here are both measured from. */
+  const inFile = useRef('');
   const timer = useRef<number | undefined>(undefined);
   const url = useCallback((clip: string) => (project ? mediaUrl(project, clip, window.mobius.platform) : ''), [project]);
   // Linux's player does not read the media address itself, so there the clip is read through it once and played
@@ -46,7 +50,9 @@ export function useVideo(active = true) {
   const loadCut = useCallback(async (name: string) => {
     const got = await api?.readCut(name);
     if (!got || isNotesFailure(got)) { if (got) setMessage(got.message); return; }
-    setCut(parseCut(got.text));
+    const read = parseCut(got.text);
+    inFile.current = writeCut(read);
+    setCut(read);
     setBase(got.modified);
     setSaved(true);
   }, [api]);
@@ -81,10 +87,29 @@ export function useVideo(active = true) {
 
   const save = useCallback(async () => {
     window.clearTimeout(timer.current);
-    const now = live.current;
-    if (!api || !now.project) return;
-    const done = await api.saveCut(now.project, writeCut(now.cut), now.base);
+    let now = live.current;
+    const name = now.project;
+    if (!api || !name) return;
+    let text = writeCut(now.cut);
+    let done = await api.saveCut(name, text, now.base);
+    // Changed elsewhere (another computer, Mobius) since it was read: both are kept.
+    for (let tries = 0; tries < 3 && isNotesFailure(done) && done.conflict; tries++) {
+      const there = await api.readCut(name);
+      if (live.current.project !== name) return;
+      if (isNotesFailure(there)) break;
+      const theirs = writeCut(parseCut(there.text));
+      const both = mergeFile(inFile.current, writeCut(live.current.cut), theirs);
+      if (both === null) break;
+      now = { ...live.current, cut: parseCut(both), base: there.modified };
+      live.current = now;
+      inFile.current = theirs;
+      text = both;
+      flushSync(() => { setCut(now.cut); setBase(there.modified); });
+      done = await api.saveCut(name, text, there.modified);
+    }
     if (isNotesFailure(done)) { setMessage(done.conflict ? 'The cut changed elsewhere. Open the project again to see it.' : done.message); return; }
+    inFile.current = text;
+    setMessage('');
     setBase(done.modified);
     if (live.current.cut === now.cut) setSaved(true);
   }, [api]);

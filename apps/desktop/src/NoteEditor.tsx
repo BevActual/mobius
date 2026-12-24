@@ -8,7 +8,7 @@ import { newItemIn, startPage } from './NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useLanded } from './landed';
-import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useOneBar, useToolbarTabs } from './ui';
 import { NoteMarks, NotesBar } from './NotesBar';
@@ -28,6 +28,7 @@ import { BulletToTask } from './task-shortcut';
 import { CheckedLast } from './checked-last';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { cameFrom, textStep } from './live-text';
 import { KeptStates, keepLeft, loadIntoEditor, replaceAsEdit, replacedText, restoreKept } from './editor-load';
 import { useLiveLink } from './live-editor';
 
@@ -371,6 +372,20 @@ export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
 
 function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const markdownCaret = useRef<{ from: number; to: number } | null>(null);
+  // In Markdown, a change that came from elsewhere is put in as text: the caret stays in its words.
+  const asTyped = useRef(notes.text);
+  useLayoutEffect(() => {
+    const was = asTyped.current;
+    asTyped.current = notes.text;
+    const field = area.current;
+    if (!field || document.activeElement !== field || cameFrom(notes.text) !== was) return;
+    const step = textStep(was, notes.text);
+    const at = markdownCaret.current;
+    if (!step || !at) return;
+    const move = (n: number) => (n <= step.from ? n : n >= step.to ? n + step.insert.length - (step.to - step.from) : step.from);
+    field.setSelectionRange(move(at.from), move(at.to));
+  }, [notes.text]);
   const section = useRef<HTMLElement>(null);
   const path = notes.page?.path;
   const pageNow = pageKey(notes.page);
@@ -1385,10 +1400,10 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
             aria-label="Page text"
             spellCheck
             value={notes.text}
-            onChange={(e) => notes.edit(e.target.value)}
+            onSelect={(e) => { caret.current = e.currentTarget.selectionStart; markdownCaret.current = { from: e.currentTarget.selectionStart, to: e.currentTarget.selectionEnd }; }}
+            onChange={(e) => { markdownCaret.current = { from: e.target.selectionStart, to: e.target.selectionEnd }; notes.edit(e.target.value); }}
             onPaste={(e) => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); caret.current = e.currentTarget.selectionStart; void addFiles(files); } }}
             onDrop={(e) => { const files = [...e.dataTransfer.files]; if (files.length) { e.preventDefault(); void addFiles(files); } }}
-            onSelect={(e) => { caret.current = e.currentTarget.selectionStart; }}
             onPointerDown={(e) => { pointer.current = null; pressedAt.current = e.clientY; setSelection(null); }}
             onPointerUp={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; readSourceSelection(); }}
             onKeyUp={(e) => { if (e.key === 'Escape') { setSelection(null); return; } pointer.current = null; pressedAt.current = null; readSourceSelection(); }}

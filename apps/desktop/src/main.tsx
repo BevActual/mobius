@@ -15,6 +15,7 @@ import { preloadPreferences } from './usePreferences';
 import { settleOpenViewState } from './viewState';
 import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
 import { noteEngine } from './clip-play';
+import { followSync } from './apart-id';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -72,6 +73,9 @@ void window.mobius?.uiEngine?.get().then((state) => {
   noteEngine(state);
   if (state?.gpu === false) document.documentElement.dataset.drawing = 'software';
 }, () => undefined);
+
+// New things get ids of their own while other computers may add to the same files.
+followSync();
 
 // Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
 startKeepingEarlyKeys();

@@ -52,8 +52,8 @@ pub fn gather(changes: impl IntoIterator<Item = (String, String)>) -> BTreeMap<S
 }
 
 /// Folders to watch one by one where the system cannot watch a tree (Linux): the root, and every folder under it but
-/// the skipped ones.
-fn folders(root: &Path) -> Vec<PathBuf> {
+/// the skipped ones and those `within` turns down.
+fn folders(root: &Path, within: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut out = vec![root.to_path_buf()];
     let mut i = 0;
     while i < out.len() && out.len() < MOST_FOLDERS {
@@ -62,7 +62,7 @@ fn folders(root: &Path) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if SKIPPED.contains(&name.as_str()) || entry.file_type().map_or(true, |t| !t.is_dir()) {
+            if SKIPPED.contains(&name.as_str()) || entry.file_type().map_or(true, |t| !t.is_dir()) || !within(&entry.path()) {
                 continue;
             }
             out.push(entry.path());
@@ -88,13 +88,32 @@ pub fn watch_project(root: &Path, project: &str, changed: Changed) -> Option<Cod
 }
 
 fn watch_at(root: &Path, project: Option<String>, changed: Changed) -> Option<CodeWatch> {
+    let root = root.canonicalize().ok()?;
+    let top = root.clone();
+    let locate = move |path: &Path| match &project {
+        Some(name) => change_in_project(&top, name, path),
+        None => change_in(&top, path),
+    };
+    let locate = Arc::new(locate);
+    let within = Arc::clone(&locate);
+    watch_tree(&root, GATHER, move |dir| within(&dir.join("x")).is_some(), move |paths| {
+        // A folder is told of as changed when a file in it is (Windows does): the file is what changed.
+        for (project, file) in gather(paths.iter().filter(|p| !p.is_dir()).filter_map(|p| locate(p))) {
+            changed(&project, file.as_deref());
+        }
+    })
+}
+
+/// Watches every folder under `root` that `within` takes, until what it gives is dropped, telling `changed` the paths
+/// that changed, gathered for `wait` from the first. The system may tell of folders `within` turns down as well.
+pub fn watch_tree(root: &Path, wait: Duration, within: impl Fn(&Path) -> bool + Send + 'static, changed: impl Fn(&[PathBuf]) + Send + 'static) -> Option<CodeWatch> {
     use notify::Watcher;
     let root = root.canonicalize().ok()?;
     let (send, receive) = std::sync::mpsc::channel::<(PathBuf, bool)>();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         // Linux also tells of files only opened or read: a page reading its own script is not a change to reload it for.
         if let Some(event) = event.ok().filter(|e| !e.kind.is_access()) {
-            let made = matches!(event.kind, notify::EventKind::Create(_));
+            let made = matches!(event.kind, notify::EventKind::Create(_) | notify::EventKind::Modify(notify::event::ModifyKind::Name(_)));
             for path in event.paths {
                 let _ = send.send((path, made));
             }
@@ -103,7 +122,7 @@ fn watch_at(root: &Path, project: Option<String>, changed: Changed) -> Option<Co
     .ok()?;
     let linux = cfg!(target_os = "linux");
     if linux {
-        for dir in folders(&root) {
+        for dir in folders(&root, &within) {
             let _ = watcher.watch(&dir, notify::RecursiveMode::NonRecursive);
         }
     } else {
@@ -113,31 +132,25 @@ fn watch_at(root: &Path, project: Option<String>, changed: Changed) -> Option<Co
     // it takes its sender with it and the thread ends.
     let watcher = Arc::new(std::sync::Mutex::new(watcher));
     let inner = Arc::downgrade(&watcher);
-    let top = root.clone();
-    let locate = move |path: &Path| match &project {
-        Some(name) => change_in_project(&top, name, path),
-        None => change_in(&top, path),
-    };
     let _ = std::thread::Builder::new().name("mobius-code-watch".into()).spawn(move || {
         while let Ok(first) = receive.recv() {
             let mut seen = Vec::new();
             let mut note = |(path, made): (PathBuf, bool)| {
-                if linux && made && path.is_dir() && locate(&path.join("x")).is_some() {
+                if linux && made && path.is_dir() && within(&path) {
                     if let Some(w) = inner.upgrade() {
                         if let Ok(mut w) = w.lock() {
-                            for dir in folders(&path) {
+                            for dir in folders(&path, &within) {
                                 let _ = notify::Watcher::watch(&mut *w, &dir, notify::RecursiveMode::NonRecursive);
+                                // What was put in it before the watch began was told by nobody.
+                                seen.extend(std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()));
                             }
                         }
                     }
                 }
-                // A folder is told of as changed when a file in it is (Windows does): the file is what changed.
-                if let Some(change) = locate(&path).filter(|_| !path.is_dir()) {
-                    seen.push(change);
-                }
+                seen.push(path);
             };
             note(first);
-            let until = Instant::now() + GATHER;
+            let until = Instant::now() + wait;
             while let Some(left) = until.checked_duration_since(Instant::now()) {
                 match receive.recv_timeout(left) {
                     Ok(next) => note(next),
@@ -145,9 +158,7 @@ fn watch_at(root: &Path, project: Option<String>, changed: Changed) -> Option<Co
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                 }
             }
-            for (project, file) in gather(seen) {
-                changed(&project, file.as_deref());
-            }
+            changed(&seen);
         }
     });
     Some(CodeWatch(watcher))

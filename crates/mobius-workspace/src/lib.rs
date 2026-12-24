@@ -38,6 +38,7 @@ pub mod sheet_check;
 pub mod falls;
 pub mod solids;
 pub mod similar;
+pub mod saving;
 pub mod sheets;
 pub mod when;
 pub mod workbook;

@@ -138,6 +138,7 @@ impl Skills {
 
     /// Writes the skill; the version it replaces is kept first. `base` is the `modified` read; refused if it changed.
     pub fn save(&self, name: &str, text: &str, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         if text.len() > MAX_SKILL {
             return Err("that skill is too long".into());
         }

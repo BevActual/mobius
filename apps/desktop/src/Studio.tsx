@@ -98,6 +98,7 @@ import { onCommand } from './commands';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import './studio.css';
 import { afterPaint } from './ui/frame';
+import { apartId } from './apart-id';
 
 export const STUDIO_WORDS: SidebarWords = { app: 'Music', group: 'folder', groups: 'Folders', item: 'song', items: 'songs', about: 'Songs are kept as JSON files in your workspace: tracks of notes, which Mobius can read and write like a score, with recordings beside them.', defaultGroup: 'Songs' };
 
@@ -557,7 +558,7 @@ function ModBlock({ mod, at, choices, onChange, onRemove }: { mod: BuiltinModula
 }
 
 /** A new effect's id in a stack: the stack's id and a number, unique across its chains (and never a top-level fxN). */
-const freshInnerId = (s: StackEffect): string => { const used = new Set(s.chains.flatMap((c) => c.fx.map((e) => e.id))); let n = 1; while (used.has(`${s.id}-${n}`)) n++; return `${s.id}-${n}`; };
+const freshInnerId = (s: StackEffect): string => { const used = new Set(s.chains.flatMap((c) => c.fx.map((e) => e.id))); return apartId(`${s.id}-`, 1, used); };
 const dbText = (g: number) => (g <= 0.0001 ? '−∞ dB' : `${20 * Math.log10(g) > 0 ? '+' : ''}${(20 * Math.log10(g)).toFixed(1)} dB`);
 
 /**
@@ -1788,9 +1789,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
         const after = t.clips.reduce((m, c) => Math.max(m, c.start + c.length), 0);
         const start = Math.ceil(after / per - 1e-9) * per;
         const taken = new Set(t.clips.map((c) => c.id));
-        let n = t.clips.length + 1;
-        while (taken.has(`c${n}`)) n++;
-        t.clips = [...t.clips, { id: `c${n}`, start, length: bars * per, name, notes }];
+        const id = apartId('c', t.clips.length + 1, taken);
+        t.clips = [...t.clips, { id, start, length: bars * per, name, notes }];
         const end = Math.ceil((start + bars * per) / per - 1e-9);
         if (end > s.bars) s.bars = end;
       }, `slices:${Date.now()}`);
@@ -1831,8 +1831,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
         const t = s.tracks.find((x) => x.id === track.id);
         if (!t) return;
         const taken = new Set(t.clips.map((c) => c.id));
-        let n = t.clips.length + 1;
-        const nextId = () => { while (taken.has(`c${n}`)) n++; taken.add(`c${n}`); return `c${n}`; };
+        const count = t.clips.length + 1;
+        const nextId = () => { const id = apartId('c', count, taken); taken.add(id); return id; };
         const clip = { id: nextId(), start: from, length, name: t.name.slice(0, 60), notes: got.notes };
         t.clips = [...recordOver(t.clips, from, from + length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
         const end = Math.ceil((from + length) / per - 1e-9);
@@ -1948,8 +1948,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
       const t = s.tracks.find((x) => x.id === take.track);
       if (!t) return;
       const taken = new Set(t.clips.map((c) => c.id));
-      let n = t.clips.length + 1;
-      const nextId = () => { while (taken.has(`c${n}`)) n++; taken.add(`c${n}`); return `c${n}`; };
+      const count = t.clips.length + 1;
+      const nextId = () => { const id = apartId('c', count, taken); taken.add(id); return id; };
       const whole = takeClip(take, s.tempo, '');
       // What Main or another track played was made at the song's tempo, so it is warped to it from the start (as a
       // Session take is): it keeps to the beats when the tempo changes.
@@ -3453,8 +3453,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
       const t = s.tracks.find((x) => x.id === trackId);
       if (!t) return;
       const taken = new Set(t.clips.map((c) => c.id));
-      let n = t.clips.length + 1;
-      const nextId = () => { while (taken.has(`c${n}`)) n++; taken.add(`c${n}`); return `c${n}`; };
+      const count = t.clips.length + 1;
+      const nextId = () => { const id = apartId('c', count, taken); taken.add(id); return id; };
       const clip = takeClip({ track: trackId, file, start: at, offset: 0, seconds, lost: false }, s.tempo, nextId());
       t.clips = [...recordOver(t.clips, clip.start, clip.start + clip.length, s.tempo, nextId), clip].sort((a, b) => a.start - b.start);
       const end = Math.ceil((clip.start + clip.length) / barBeats(song) - 1e-9);

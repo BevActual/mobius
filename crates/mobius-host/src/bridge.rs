@@ -219,6 +219,8 @@ struct BrowserPages {
 }
 
 struct SyncHost {
+    /// What each finished turn still waiting for Keep changed, by the checkpoints around it.
+    ended_turns: Mutex<std::collections::HashMap<(String, String), Vec<String>>>,
     browser_pages: BrowserPages,
     data_dir: PathBuf,
     drives: Arc<crate::drives::Drives>,
@@ -351,6 +353,29 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn held(&self, folder: &str, since: u64) -> Result<std::collections::HashSet<String>, String> {
         crate::sync_pairs::SyncHost::held(self, folder, since)
+    }
+    /// Reads what each waiting turn changed once, not once for each folder: a round runs at every save.
+    fn held_everywhere(&self, since: u64) -> Result<std::collections::HashSet<String>, String> {
+        let workspace = self.workspace();
+        let waiting: Vec<crate::turn_history::Turn> = self.turn_history.waiting(since).into_iter().map(|(_, t)| t).collect();
+        let mut ended = lock(&self.ended_turns);
+        ended.retain(|(start, end), _| waiting.iter().any(|t| t.start == *start && t.end.as_ref() == Some(end)));
+        let mut held = std::collections::HashSet::new();
+        for turn in &waiting {
+            let files = match &turn.end {
+                // What a finished turn changed stays the same.
+                Some(end) => {
+                    let key = (turn.start.clone(), end.clone());
+                    if !ended.contains_key(&key) {
+                        ended.insert(key.clone(), workspace.changed_between(&turn.start, end)?);
+                    }
+                    ended[&key].clone()
+                }
+                None => workspace.changed_since(&turn.start)?,
+            };
+            held.extend(files.into_iter().map(|p| p.replace('\\', "/")).filter(|p| !turn.kept(p)));
+        }
+        Ok(held)
     }
     fn checkpoint(&self, reason: &str) -> Result<(), String> {
         crate::sync_pairs::SyncHost::checkpoint(self, reason)
@@ -1032,7 +1057,7 @@ impl Bridge {
         let history = Arc::new(Mutex::new(History::open(data_dir.join("history.json"), Box::new(now_ms))));
         let bookmarks = Arc::new(Mutex::new(Bookmarks::open(data_dir.join("bookmarks.json"), Box::new(now_ms))));
         let browser_slot: Arc<OnceLock<Arc<Browser>>> = Arc::new(OnceLock::new());
-        let sync_host = Arc::new(SyncHost { browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
+        let sync_host = Arc::new(SyncHost { ended_turns: Mutex::default(), browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let phone = crate::phone::PhoneLink::new(&data_dir, secrets.clone(), emit.clone());

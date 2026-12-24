@@ -41,6 +41,9 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
   2026-12-24, up to four on their way while the next is drawn. Before that they went as raw RGBA, 8.3 MB a 1080p
   frame: about 390 ms each on Andrew's PC, 334 ms of it in `mp4_part`, and 680 ms on a test machine with no
   graphics card, where a 15 s film would have taken five minutes.
+  The JPEGs are made in a worker (`film-jpeg.worker.ts`): the window's own `toBlob` waits until the window is idle, so
+  on a busy computer a film stood still for up to a second. Eight films of 1.2 s made four at a time on a test machine
+  with no graphics card got 2 to 6 pictures each before, and 15 to 30 since.
 - **Video** plays the cut through in real time, as before, because its clips and sound have to play. Where the
   system's writer is used, the recorder is `Mp4Recorder`, which works like the window's MediaRecorder. It reads the
   canvas 30 times a second, encodes it in the window (or sends it as a JPEG), and taps the mixed sound at 48 kHz stereo.

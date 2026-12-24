@@ -358,13 +358,13 @@ test('a change Mobius makes to the open page is marked as it lands, and its Keep
   await expect(shell().getByRole('group', { name: 'Words Mobius added' }).getByRole('button', { name: 'Keep this change' })).toBeVisible();
 });
 
-test('if the agent changes the page while the person is typing, nothing is lost and the person chooses', async () => {
+test('if the agent changes the page while the person is typing, in the same words, nothing is lost and the person chooses', async () => {
   fs.mkdirSync(file('Work'), { recursive: true });
-  fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n');
+  fs.writeFileSync(file('Work', 'Plan.md'), '# Trip plan\n');
   fs.writeFileSync(file('Work', 'Other.md'), '# Other\n');
   await start();
-  await side().getByRole('button', { name: 'Plan', exact: true }).click();
-  await expect(text().locator('h1')).toHaveText('Plan');
+  await side().getByRole('button', { name: 'Trip plan', exact: true }).click();
+  await expect(text().locator('h1')).toHaveText('Trip plan');
   // The window has not saved yet when the change lands: simulate by holding the save back.
   await shell().evaluate(() => {
     const notes = window.mobius.notes!;
@@ -374,22 +374,24 @@ test('if the agent changes the page while the person is typing, nothing is lost 
   });
   await text().locator('h1').click();
   await shell().keyboard.press('End');
-  await shell().keyboard.type(' mine');
-  fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\nfrom the agent\n');
+  await shell().keyboard.press('Control+ArrowLeft');
+  await shell().keyboard.type('mine ');
+  fs.writeFileSync(file('Work', 'Plan.md'), '# Journey\nfrom the agent\n');
   await mobius!.shell.evaluate(() => (window as unknown as { releaseSave: () => void }).releaseSave());
   // The disk change comes from outside Mobius here, so ask the editor to save; the stale save is refused.
+  await shell().keyboard.press('End');
   await shell().keyboard.type('!');
   await expect(shell().getByRole('alert')).toContainText('This note was changed somewhere else');
-  await expect(text().locator('h1')).toHaveText('Plan mine!');
-  expect(onDisk('Work', 'Plan.md')).toBe('# Plan\nfrom the agent\n');
+  await expect(text().locator('h1')).toHaveText('Trip mine plan!');
+  expect(onDisk('Work', 'Plan.md')).toBe('# Journey\nfrom the agent\n');
   // Another page waits until the person has chosen: leaving now would drop what they typed.
   await side().getByRole('button', { name: 'Other', exact: true }).click();
   await expect(status()).toHaveText('Choose Keep mine or Use that version first.');
-  await expect(text().locator('h1')).toHaveText('Plan mine!');
+  await expect(text().locator('h1')).toHaveText('Trip mine plan!');
   await shell().getByRole('button', { name: 'Keep mine' }).click();
   // Once saved, the status line says so again, not the earlier message.
   await expect(status()).toHaveText('Saved');
-  expect(onDisk('Work', 'Plan.md')).toBe('# Plan mine!\n');
+  expect(onDisk('Work', 'Plan.md')).toBe('# Trip mine plan!\n');
 });
 
 test('a note written again elsewhere with the same words asks nothing, and what you type is saved', async () => {
