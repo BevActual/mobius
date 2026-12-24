@@ -187,7 +187,7 @@ fn agent(seconds: u64) -> ureq::Agent {
         .max_redirects(0)
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_global(Some(Duration::from_secs(seconds)))
-        .user_agent(format!("Mobius/{}", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("Mobius/{}", mobius_core::VERSION))
         .build()
         .into()
 }
