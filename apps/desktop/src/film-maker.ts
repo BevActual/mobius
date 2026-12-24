@@ -149,8 +149,9 @@ async function makeParts(run: Run, means: FilmMeans): Promise<void> {
   lane(of('line'), async (p) => {
     const got = await window.mobius.voice?.speak?.(p.text ?? '');
     if (!got?.ok) throw new Error(got?.error || 'There is no voice to read it with.');
-    const audio = await (await fetch(got.audio)).blob();
-    const clip = await addTo(project, `${p.name.replace(/[^\p{L}\p{N} ]/gu, '').slice(0, 40).trim() || 'Line'}.${/mpeg|mp3/.test(audio.type) ? 'mp3' : 'wav'}`, audio);
+    // Read as it stands, not fetched: the window's own rules (connect-src in tauri.conf.json) don't allow a data address.
+    const [kind = '', audio = ''] = got.audio.split(',');
+    const clip = await addTo(project, `${p.name.replace(/[^\p{L}\p{N} ]/gu, '').slice(0, 40).trim() || 'Line'}.${/mpeg|mp3/.test(kind) ? 'mp3' : 'wav'}`, audio);
     const long = await lengthAt(await playFrom(project, clip));
     await changeFilm(project, (cut) => putSound(cut, p, clip, long));
     return { clip };
@@ -189,9 +190,9 @@ async function playFrom(project: string, clip: string): Promise<string> {
   if (window.mobius.platform !== 'linux') return direct;
   return fetch(direct).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => URL.createObjectURL(b)).catch(() => direct);
 }
-async function addTo(project: string, name: string, film: Blob): Promise<string> {
-  const { base64Of } = await import('./scene-film');
-  return (await need(window.mobius.video?.addClip(project, name.replace(/[\\/:*?"<>|]/g, ' '), await base64Of(film)), 'Video could not keep it.')).clip;
+async function addTo(project: string, name: string, film: Blob | string): Promise<string> {
+  const base64 = typeof film === 'string' ? film : await (await import('./scene-film')).base64Of(film);
+  return (await need(window.mobius.video?.addClip(project, name.replace(/[\\/:*?"<>|]/g, ' '), base64), 'Video could not keep it.')).clip;
 }
 
 /** Waits for a shot a service is making, told of each change. */
