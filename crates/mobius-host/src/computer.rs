@@ -1194,6 +1194,25 @@ fn described(c: &Control) -> String {
     if c.name.trim().is_empty() { c.role.clone() } else { format!("{} \"{}\"", c.role, cut(&c.name)) }
 }
 
+/// Said after typing with no field named, when the keyboard was on something that takes letters as a choice or not at
+/// all: on the PC a name typed at a list chose "Shed" in it, and the model said the Name field was filled in. A combo
+/// box can be one to type in, so it is told by what it holds afterwards.
+fn not_a_field(had: &Control, has: Option<&Control>, text: &str) -> Option<String> {
+    Some(match had.role.as_str() {
+        "combo box" => {
+            let held = has.filter(|c| c.role == had.role && c.name == had.name)?.value.as_deref()?;
+            if held.contains(text.trim()) {
+                return None;
+            }
+            format!(" It now holds \"{}\", not that text: it may be a list to choose from. To fill a field, name it in \"control\".", cut(held))
+        }
+        "list" | "list item" | "tree" | "tree item" | "button" | "split button" | "check box" | "radio button" | "slider" | "link" | "tab" | "menu item" => {
+            " That is not a text field: check that the text went where it should. To fill a field, name it in \"control\".".to_owned()
+        }
+        _ => return None,
+    })
+}
+
 fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, String> {
     let window = find_window(computer, args)?;
     let mut target = target_of(args)?;
@@ -1222,11 +1241,13 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
         Some(t) => Some(computer.find(window.id, t)?),
         None => None,
     };
-    let what = control.as_ref().map_or_else(|| "where the keyboard is".to_owned(), described);
+    // Typing with no field named goes to whatever has the keyboard: asked first, as it may be a password or a list.
+    let keyboard = if tool == TYPE && target.is_none() { computer.focused(window.id) } else { None };
+    let what = control.as_ref().or(keyboard.as_ref()).map_or_else(|| "where the keyboard is".to_owned(), described);
     let point = control.as_ref().map(center);
     match tool {
         TYPE => {
-            if control.as_ref().is_some_and(|c| c.password) {
+            if control.as_ref().or(keyboard.as_ref()).is_some_and(|c| c.password) {
                 return Err("That is a password field. Mobius never types passwords: ask the person to type it themselves.".into());
             }
             let text = args.get("text").and_then(Value::as_str).ok_or("text is needed")?;
@@ -1235,7 +1256,9 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             }
             computer.show(Some(&Mark { point, label: format!("Typing in {what}") , ..Mark::default() }));
             let before = act_watching(computer, &window, &Action::Type { target, text: text.to_owned() })?;
-            Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
+            let settled = settle(computer, &window, &before);
+            let missed = keyboard.as_ref().and_then(|k| not_a_field(k, computer.focused(window.id).as_ref(), text)).unwrap_or_default();
+            Ok(format!("Typed {} characters in {what} {in_app}.{missed}{settled}", text.chars().count()))
         }
         SCROLL => {
             let target = target.ok_or(r#"Nothing in that window scrolls by itself: say what to scroll over, {"control": "its name"}."#)?;
@@ -2388,6 +2411,27 @@ mod tests {
         assert!(done(&f).is_empty());
         let said = run(&f, TYPE, &json!({ "app": "excel", "window": 11, "control": "Amount", "text": "99" })).unwrap();
         assert!(said.starts_with("Typed 2 characters in edit \"Amount\" in excel. Nothing in the window changed"), "{said}");
+    }
+
+    #[test]
+    fn typing_with_no_field_named_says_what_had_the_keyboard() {
+        let mut f = fake();
+        let typed = |f: &Fake| run(f, TYPE, &json!({ "app": "excel", "window": 11, "text": "Moss" }));
+        let said = typed(&f).unwrap();
+        assert!(said.starts_with("Typed 4 characters in edit \"Amount\" in excel. Nothing"), "{said}");
+        // A list takes the letters as a choice; one that can be typed in holds them.
+        f.controls[0] = Control { role: "combo box".into(), name: "Garden part".into(), value: Some("Shed".into()), ..f.controls[0].clone() };
+        let said = typed(&f).unwrap();
+        assert!(said.starts_with("Typed 4 characters in combo box \"Garden part\" in excel. It now holds \"Shed\", not that text"), "{said}");
+        f.controls[0].value = Some("Moss".into());
+        assert!(!typed(&f).unwrap().contains("not that text"));
+        f.controls[0].role = "list item".into();
+        assert!(typed(&f).unwrap().contains("That is not a text field"));
+        // Never into a password that happens to have the keyboard.
+        f.controls[0].password = true;
+        let before = done(&f).len();
+        assert!(typed(&f).unwrap_err().contains("password"));
+        assert!(!done(&f)[before..].iter().any(|d| d.starts_with("act")));
     }
 
     #[test]

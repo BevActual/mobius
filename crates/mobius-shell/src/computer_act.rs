@@ -16,7 +16,7 @@
 //!   person's again ([`borrow`]). The person pauses Mobius by clicking or typing in the window it works in, or while it
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
-use crate::computer::win::{automation, cache_request, control_of, focus, hwnd, with_menus};
+use crate::computer::win::{automation, cache_request, control_of, elsewhere, focus, hwnd, with_menus};
 use mobius_host::computer::{Action, Button, Control, Hand, Mark, Person, Target};
 use mobius_host::watching::by_hand;
 use std::sync::mpsc::{Sender, channel};
@@ -93,6 +93,7 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
             // a person acts on are found by the exact name.
             let mut found = Vec::new();
             let mut sure = 0usize;
+            let pid = window_pid(window);
             // SAFETY: COM calls on objects owned here; the walk is bounded as reading is.
             unsafe {
                 let walker = automation.ControlViewWalker().map_err(failed)?;
@@ -122,7 +123,9 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
                     let mut child = walker.GetFirstChildElementBuildCache(&element, &cache).ok();
                     while let Some(c) = child {
                         child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
-                        children.push((c, depth + 1));
+                        if !elsewhere(&c, pid) {
+                            children.push((c, depth + 1));
+                        }
                     }
                     stack.extend(children.into_iter().rev());
                 }
@@ -394,7 +397,13 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                     }
                 }
             }
-            borrow(Needs::Keys, theirs, window, Duration::ZERO, || type_text(text))
+            borrow(Needs::Keys, theirs, window, Duration::ZERO, || {
+                // Brought forward only now, a window can turn out to have its keyboard in a password field.
+                if focused(window).is_some_and(|c| c.password) {
+                    return Err("That is a password field. Mobius never types passwords.".into());
+                }
+                type_text(text)
+            })
         }
         // Keys can open a menu (Alt, F10, Shift+F10): it is waited for as after a click.
         Action::Keys { keys } => borrow(Needs::Keys, theirs, window, MENU_WAIT, || press_keys(keys)),
@@ -1470,6 +1479,7 @@ pub fn reveal(window: u64, name: &str) -> Option<Control> {
         let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
         let mut found: Vec<IUIAutomationElement> = Vec::new();
         let mut lists: Vec<IUIAutomationElement> = Vec::new();
+        let pid = window_pid(window);
         let mut seen = 0usize;
         while let Some((element, depth)) = stack.pop() {
             seen += 1;
@@ -1492,7 +1502,9 @@ pub fn reveal(window: u64, name: &str) -> Option<Control> {
             let mut child = walker.GetFirstChildElementBuildCache(&element, &cache).ok();
             while let Some(c) = child {
                 child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
-                stack.push((c, depth + 1));
+                if !elsewhere(&c, pid) {
+                    stack.push((c, depth + 1));
+                }
             }
         }
         // Not made yet: a list that makes its rows as they show can still find one by name (exactly as written).
