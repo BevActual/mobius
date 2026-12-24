@@ -8,8 +8,10 @@ import {
 } from './code-notebook';
 import { RichText } from './RichText';
 import { cellsAfter, numberText, numbersOf, withNumber, type NbNumber } from './notebook-numbers';
-import { Chart } from './ui/Chart';
+import { CHART_ORDER, Chart } from './ui/Chart';
+import { Select } from './ui/Field';
 import { Menu, type MenuEntry } from './ui/Menu';
+import { Segmented } from './ui/Segmented';
 import { Slider } from './ui/Slider';
 import { useKeyboardClaim } from './ui/keyboardClaim';
 import type { CodeState } from './useCode';
@@ -347,10 +349,10 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
               <div className="nb-gutter">
                 {cell.type === 'code' && (
                   <button type="button" className="nb-run" disabled={busy && running !== cell.id} aria-label={running === cell.id ? 'Stop' : `Run cell ${i + 1}`} title={running === cell.id ? 'Stop' : 'Run (Shift+Enter)'} onClick={() => (running === cell.id ? stop() : void run([cell.id]))}>
-                    {running === cell.id ? '■' : '▶'}
+                    <svg viewBox="0 0 16 16" aria-hidden="true">{running === cell.id ? <rect x="4" y="4" width="8" height="8" rx="1.5" /> : <path d="M5 3.2v9.6a.6.6 0 0 0 .92.5l7.5-4.8a.6.6 0 0 0 0-1L5.92 2.700A.6.6 0 0 0 5 3.200z" />}</svg>
                   </button>
                 )}
-                {cell.type === 'code' && !hidden && <span className="nb-count" aria-label="Run number">{queued.includes(cell.id) ? '[*]' : running === cell.id ? '[*]' : cell.count !== null ? `[${cell.count}]` : '[ ]'}</span>}
+                {cell.type === 'code' && !hidden && <span className="nb-count" aria-label="Run number">{queued.includes(cell.id) || running === cell.id ? '…' : cell.count ?? ''}</span>}
                 {cell.type === 'code' && !hidden && took[cell.id] !== undefined && running !== cell.id && cell.count !== null && <span className="nb-took" title="How long its last run took">{tookWords(took[cell.id]!)}</span>}
                 {isSql && <span className="nb-kind" aria-hidden="true">SQL</span>}
               </div>
@@ -406,30 +408,42 @@ function TableOutput({ table, chart, n, onChart }: { table: NbTable; chart: NbCh
   const nums = useMemo(() => numberColumns(table), [table]);
   const data = useMemo(() => (chart ? chartData(table, chart) : null), [table, chart]);
   const more = table.total > table.rows.length ? `${table.rows.length.toLocaleString()} of ${table.total.toLocaleString()} rows` : `${table.rows.length.toLocaleString()} ${table.rows.length === 1 ? 'row' : 'rows'}`;
+  const others = nums.filter((c) => c !== chart?.x);
   return (
     <div className="nb-table-out">
-      <div className="nb-table-bar" role="group" aria-label={`Show cell ${n}'s table as`}>
-        <button type="button" aria-pressed={!chart} onClick={() => onChart(null)}>Table</button>
-        <button type="button" aria-pressed={!!chart} disabled={!guess && !chart} title={guess || chart ? 'Draw the numbers as a chart' : 'No column of numbers to draw'} onClick={() => { if (!chart && guess) onChart(guess); }}>Chart</button>
-        {chart && (
-          <>
-            <select aria-label="Chart kind" value={chart.kind} onChange={(e) => onChart({ ...chart, kind: e.target.value as NbChart['kind'] })}>
-              <option value="column">Columns</option><option value="line">Line</option><option value="area">Area</option>
-            </select>
-            <select aria-label="Along the bottom" value={chart.x} onChange={(e) => onChart({ ...chart, x: e.target.value, y: chart.y.filter((y) => y !== e.target.value) })}>
-              {table.columns.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <span className="nb-chart-ys" role="group" aria-label="Numbers drawn">
-              {nums.filter((c) => c !== chart.x).map((c) => (
-                <label key={c}><input type="checkbox" checked={chart.y.includes(c)} onChange={(e) => onChart({ ...chart, y: e.target.checked ? [...chart.y, c] : chart.y.filter((y) => y !== c) })} />{c}</label>
-              ))}
-            </span>
-          </>
+      <div className="nb-table-bar">
+        {(guess || chart) && (
+          <Segmented label={`Show cell ${n}'s table as`} value={chart ? 'chart' : 'table'} onChange={(v) => onChart(v === 'chart' ? chart ?? guess : null)}
+            choices={[{ value: 'table', label: 'Table' }, { value: 'chart', label: 'Chart' }]} />
         )}
-        <span className="nb-table-count">{more}</span>
+        {chart
+          ? (
+            <span className="nb-chart-of">
+              <Select label="Chart kind" hideLabel quiet value={chart.kind} onChange={(kind) => onChart({ ...chart, kind })} choices={[{ value: 'column', label: 'Columns' }, { value: 'line', label: 'Line' }, { value: 'area', label: 'Area' }]} />
+              <span aria-hidden="true">by</span>
+              <Select label="Along the bottom" hideLabel quiet value={chart.x} onChange={(x) => onChart({ ...chart, x, y: chart.y.filter((y) => y !== x) })} choices={table.columns.map((c) => ({ value: c, label: c }))} />
+            </span>
+          )
+          : <span className="nb-table-count">{more}</span>}
       </div>
       {chart && data && data.series.length
-        ? <Chart label={`Cell ${n}: ${chart.y.join(', ')} by ${chart.x}`} kind={chart.kind} categories={data.categories} series={data.series} height={260} />
+        ? (
+          <Chart label={`Cell ${n}: ${chart.y.join(', ')} by ${chart.x}`} kind={chart.kind} categories={data.categories} series={data.series} height={260}
+            legend={others.length > 1 && (
+              <div className="nb-chart-ys" role="group" aria-label="Numbers drawn">
+                {others.map((c) => {
+                  const at = chart.y.indexOf(c);
+                  // The last one drawn stays: a chart of nothing is no chart.
+                  return (
+                    <button key={c} type="button" aria-pressed={at >= 0} title={at < 0 ? 'Draw it too' : chart.y.length > 1 ? 'Leave it out' : undefined}
+                      onClick={() => { if (at < 0) onChart({ ...chart, y: [...chart.y, c] }); else if (chart.y.length > 1) onChart({ ...chart, y: chart.y.filter((y) => y !== c) }); }}>
+                      <span className="ui-chart-key" data-kind={chart.kind} data-color={at < 0 ? undefined : CHART_ORDER[at % CHART_ORDER.length]} />{c}
+                    </button>
+                  );
+                })}
+              </div>
+            )} />
+        )
         : (
           <div className="nb-table-wrap">
             <table className="nb-table" aria-label={`Table from cell ${n}`}>

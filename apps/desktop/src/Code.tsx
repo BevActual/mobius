@@ -10,7 +10,7 @@ import { onCommand, sendCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { IS_MAC, keyLabel, rankFiles } from './code-edit';
-import { applyGroups, changeGroups, codeOutline, conflictParts, gitMark, gitMarks, settleConflict, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
+import { applyGroups, changeGroups, codeOutline, colourLines, conflictParts, gitMark, gitMarks, settleConflict, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
 import { RowMark } from './RowMark';
 import { placeKey, placeOf } from './code-folders';
 import type { CodeFolder, CodeState, CodeTests } from './useCode';
@@ -32,7 +32,7 @@ import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { GuestList } from './GuestList';
 import type { Guest } from './guest-pages';
-import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { CodeBar, DebugOver } from './CodeBar';
 import { setCodePart, useCodePart, type CodeWay } from './code-part';
 import './code.css';
@@ -1096,10 +1096,6 @@ function ConsolePanel({ code, onGo, onTasks }: { code: CodeState; onGo?: (place:
   );
 }
 
-/**
- * What shows while no file is open, as Xcode's and Nova's start pages: the project, the files opened lately, and the
- * few things to do next with their shortcuts.
- */
 function OutlinePanel({ text, lang, onGo }: { text: string; lang: Lang; onGo: (line: number) => void }) {
   const entries = useMemo(() => codeOutline(text, lang), [text, lang]);
   if (!entries.length) return <p className="code-outline-empty muted">Nothing to outline in this file.</p>;
@@ -1118,9 +1114,35 @@ function OutlinePanel({ text, lang, onGo }: { text: string; lang: Lang; onGo: (l
   );
 }
 
+/** How many files the start page shows, and how many lines of each. */
+const START_FILES = 6, START_LINES = 18;
+
+/** The top of a file as a small page, in its own colors. */
+function FileFace({ path, text }: { path: string; text: string }) {
+  const rows = useMemo(() => { const lines = text.split('\n', START_LINES).map((l) => l.slice(0, 90)); return colourLines(lines, langOf(path)); }, [path, text]);
+  return <span className="code-none-face" aria-hidden="true">{rows.map((row, r) => <span key={r}>{row.map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}{'\n'}</span>)}</span>;
+}
+
+/** What shows while no file is open: the files worked on last as small pages, and the few things to do next. */
 function NoFileOpen({ code, onQuick }: { code: CodeState; onQuick: () => void }) {
   const files = code.entries.filter((e) => !e.folder);
   const changed = code.git.repo ? code.git.changes.length : 0;
+  // Opened lately, then changed, then what a project keeps at its top.
+  const shown = useMemo(() => {
+    const there = new Set(code.entries.filter((e) => !e.folder).map((e) => e.path));
+    const top = [...there].filter((p) => !p.includes('/')).sort((a, b) => Number(/^readme/i.test(b)) - Number(/^readme/i.test(a)));
+    return [...new Set([...code.recent, ...(code.git.repo ? code.git.changes.map((c) => c.path) : []), ...top, ...there])].filter((p) => there.has(p)).slice(0, START_FILES);
+  }, [code.entries, code.recent, code.git]);
+  const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map());
+  const key = shown.join('\n');
+  useEffect(() => {
+    const api = window.mobius.code, project = code.project;
+    if (!api || !project || !key) return;
+    let gone = false;
+    void Promise.all(key.split('\n').map((path) => api.read(project, path).then((got) => [path, isNotesFailure(got) ? '' : got.text ?? ''] as const, () => [path, ''] as const)))
+      .then((read) => { if (!gone) setTexts(new Map(read)); });
+    return () => { gone = true; };
+  }, [key, code.project]);
   return (
     <div className="code-none" role="region" aria-label="No file open">
       <div className="code-none-inner">
@@ -1128,39 +1150,28 @@ function NoFileOpen({ code, onQuick }: { code: CodeState; onQuick: () => void })
           <h2 className="code-none-title">{code.project}</h2>
           <p className="code-none-sub">{files.length === 1 ? '1 file' : `${files.length} files`}{code.git.repo ? ` · ${code.git.branch || 'no branch'}${changed ? ` · ${changed === 1 ? '1 change' : `${changed} changes`}` : ''}` : ''}</p>
         </div>
-        {code.recent.length > 0 && (
-          <section className="code-none-group" aria-label="Recent files">
-            <h3>Recent</h3>
-            <ul>
-              {code.recent.slice(0, 5).map((path) => {
-                const name = path.split('/').pop() ?? path;
-                const where = path.includes('/') ? path.slice(0, path.length - name.length - 1) : '';
-                return (
-                  <li key={path}>
-                    <button type="button" className="code-none-row" onClick={() => void code.openFile(path)}>
-                      <FileGlyph />
-                      <span className="code-none-name">{name}</span>
-                      {where && <span className="code-none-where">{where}</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+        <div className="code-none-do" role="group" aria-label="Start">
+          <button type="button" className="btn primary" title={`Open a file (${keyLabel('P')})`} onClick={onQuick}>Open a file…</button>
+          <button type="button" className="btn" title={`New file (${keyLabel('N')})`} onClick={() => sendCommand('new-file')}>New file…</button>
+          {code.tests.command && <button type="button" className="btn" title={code.tests.command} disabled={code.tests.running} onClick={() => void code.runTests()}>Run tests</button>}
+        </div>
+        {shown.length > 0 && (
+          <div className="starts-row" role="group" aria-label="Files">
+            {shown.map((path) => {
+              const name = path.split('/').pop() ?? path;
+              return (
+                <button key={path} type="button" className="starts-item" title={path} onClick={() => void code.openFile(path)}>
+                  <span className="starts-item-face"><FileFace path={path} text={texts.get(path) ?? ''} /></span>
+                  <span className="starts-item-name">{name}</span>
+                </button>
+              );
+            })}
+          </div>
         )}
-        <section className="code-none-group" aria-label="Start">
-          <h3>Start</h3>
-          <ul>
-            <li><button type="button" className="code-none-row" onClick={onQuick}><span className="code-none-name">Open a file…</span><KeyCaps keys={keyLabel('P')} /></button></li>
-            <li><button type="button" className="code-none-row" onClick={() => sendCommand('new-file')}><span className="code-none-name">New file…</span><KeyCaps keys={keyLabel('N')} /></button></li>
-            {code.tests.command && <li><button type="button" className="code-none-row" disabled={code.tests.running} onClick={() => void code.runTests()}><span className="code-none-name">Run tests</span><code className="code-none-where">{code.tests.command}</code></button></li>}
-          </ul>
-        </section>
       </div>
     </div>
   );
 }
-
 
 /** The open file: as Mobius changed it (to keep or discard) or as you type it, and the project's tests below. */
 /** Code's own tabs in the top bar (View is the shell's): Home, Run and Source; Debug comes while debugging. */

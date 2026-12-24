@@ -71,7 +71,7 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
   await runTool(shell(), 'Run all');
   await expect(output(2)).toContainText('3 months', { timeout: 30_000 });
   await expect(output(2)).toContainText('355');
-  await expect(cell(2).getByLabel('Run number')).toHaveText('[1]');
+  await expect(cell(2).getByLabel('Run number')).toHaveText('1');
   // A list of records is a table, and the file keeps it as a Jupyter table.
   const table = output(3).getByRole('table', { name: 'Table from cell 3' });
   await expect(table).toContainText('2026-02');
@@ -79,10 +79,11 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
   await expect.poll(() => Object.keys(saved().cells[2]!.outputs?.[0]?.data ?? {})).toContain('application/vnd.dataresource+json');
 
   // Chart: the months along the bottom, the totals drawn; kept in the cell.
-  await output(3).getByRole('button', { name: 'Chart', exact: true }).click();
+  await output(3).getByRole('radio', { name: 'Chart' }).click();
   await expect(output(3).locator('svg').first()).toBeVisible();
   await expect.poll(() => saved().cells[2]!.metadata.mobius?.chart).toEqual({ kind: 'line', x: 'month', y: ['total'] });
-  await output(3).getByLabel('Chart kind').selectOption('column');
+  await output(3).getByRole('combobox', { name: 'Chart kind' }).click();
+  await shell().getByRole('option', { name: 'Columns' }).click();
   await expect.poll(() => saved().cells[2]!.metadata.mobius?.chart?.kind).toBe('column');
   await shot('01-python-chart.png');
 
@@ -132,16 +133,16 @@ test('a cell of numbers shows them as sliders: drag one and what uses it runs ag
 
   await shell().getByRole('button', { name: /^Run all/ }).first().click();
   await expect(output(3).getByText('5 rows')).toBeVisible({ timeout: 20_000 });
-  await expect(cell(2).getByLabel('Run number')).toHaveText('[2]');
+  await expect(cell(2).getByLabel('Run number')).toHaveText('2');
   await rows.focus();
   for (let i = 0; i < 3; i++) await shell().keyboard.press('ArrowRight');
   await expect(output(3).getByText('8 rows')).toBeVisible();
-  await expect(cell(2).getByLabel('Run number')).toHaveText('[2]');
+  await expect(cell(2).getByLabel('Run number')).toHaveText('2');
   await expect.poll(() => saved().cells[0]!.source.join('')).toContain('size = 8 ');
   await shot('notebook-numbers.png');
 
   // A chart does not make the page scroll on past its end.
-  await output(3).getByRole('button', { name: 'Chart' }).click();
+  await output(3).getByRole('radio', { name: 'Chart' }).click();
   await expect(output(3).getByRole('figure').first()).toBeVisible();
   expect(await view().locator('.nb').evaluate((e) => e.scrollHeight - Math.max(e.clientHeight, e.querySelector('.nb-cells')!.getBoundingClientRect().height))).toBeLessThan(40);
 

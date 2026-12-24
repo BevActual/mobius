@@ -1060,14 +1060,21 @@ in [Video](#video), under its projects: New animation is beside New project, and
 - **The stage** in the middle at the animation's size (16:9, square, 9:16 or 720p), the **timeline** under it and the
   [inspector](../getting-started/tour.md#the-inspector) for the chosen layer.
 - **Layers:** draw a rectangle (R) or ellipse (E), click to write words (T), or add a **Picture…**. V picks; drag to
-  move, drag the corner to size; arrows nudge (Shift: 10); Delete removes. Layers are listed front first in the
-  timeline, each with a bar for when it shows: drag the bar to move it in time, or its ends to shorten it.
-- **Animate** a property (place, size, scale, rotation, opacity, colour) with its **stopwatch** in the inspector: from
-  then on each change sets a key at the playhead. ◇ adds a key where the playhead is, ◆ removes it. Open a layer in the
-  timeline to see its keys; drag a key to move it in time, or choose it to set its **ease**: Steady, In, Out, In‑out or
-  Hold.
-- **Ready-made moves** (the **Animate** menu, or the inspector): fade in or out, slide in from any side, pop, spin in,
-  half a second from the playhead.
+  move, drag the corner to size; arrows nudge (Shift: 10); Delete removes.
+- **How a layer moves:** choose it, then a picture under **Comes in** (fade, slide, pop, spin, grow), **Moves** (drift,
+  grow, beat, sway, turn) or **Goes out**. It plays once to show you. **Going** sets the way it goes; **Starts at** and
+  **Takes** set when. No move takes it away and leaves the layer where it was. On the stage, a sliding layer shows
+  faintly where it comes from.
+- **The timeline:** a colored strip for each layer, front first, with a line for how much of it is there and its moves
+  in words. Drag a strip to change when the layer shows, or its ends to shorten it. ˅ beside a name opens a lane for
+  each setting that moves: drag its points in time.
+- **Look:** the words, font, size and color, round corners, the layer's name and when it shows.
+- **All settings:** place, size, scale, turn, opacity and color, each with a ◇. Click it to make the setting move:
+  from then on each change sets a point at the time shown. Click again to add or remove a point there. Choose a point
+  in the timeline to set how the layer gets to it: Even, Speeds, Settles, Both or Holds. × beside a lane stops that
+  setting moving.
+- **Ready-made moves** (the **Animate** menu): fade in or out, slide in from any side, pop, spin in, half a second
+  from the playhead.
 - **Play** with Space; Home and End go to the start and the end, comma and full stop step a frame; click or drag the
   ruler to scrub.
 - **Settings…** sets the size, frames a second (24, 25, 30 or 60), the length and the background.
@@ -1416,24 +1423,28 @@ macOS and Linux. Sizes are font units, 1000 to the em by default. A new typeface
 H, O, n and o to build on. Typefaces are listed in [Design](#design), beside your designs: New typeface is beside New
 design.
 
-- **Glyphs**: every letter drawn so far, then faint tiles for the ones most fonts need that are not drawn yet; click
-  one to add it. **Glyph** in the toolbar adds glyphs for any characters you type.
+- **Letters**: a line of words set large in your typeface, then the whole alphabet. What is not drawn yet is faint, in
+  Mobius's own font; click a faint letter to draw it. Click the words to type others: they are set in the font itself,
+  compiled again as you draw, so they show what the exported font will do. The count at the bottom has **Draw the rest
+  in this style**, which asks Mobius. **Add glyphs** in the bar adds glyphs for any characters you type.
+- **One letter**: click it to open it large, between its neighbors, with lines for the capitals, small letters and
+  baseline. The other letters are along the foot; Esc or **All letters** goes back.
 - **Select**: drag points to move them (a point on the outline takes its handles with it), or drag round several.
   Arrows nudge by 1, Shift by 10; Delete removes points. Double-click a point to make it smooth or a corner.
 - **Pen**: click to place corners, drag to pull out a curve; click the first point or press Enter to close the
-  contour, Esc to stop. Outlines and holes are turned the right way round by themselves.
-- The editor shows the baseline, x-height, cap height, ascender and descender, and the glyph's width. Beside it, set
-  the glyph's **name**, the **characters** it draws, its **width** and its **left and right side bearings**.
-- **Kerning**: type a pair such as AV and set how much closer (negative) or further apart it sits.
-- **Info**: family and style names, and the ascender, cap height, x-height and descender.
-- **Test line**: under every view, set in the font itself, compiled again as you draw, so it shows what the exported
-  font will do. Type anything to try it.
-- **Parts** (beside the glyph): a glyph can draw other glyphs in, each moved by x and y, such as Ó drawn from O and
-  the acute accent. Change the O and the Ó changes with it. **Make parts into outlines** turns them into the glyph's
-  own contours.
+  contour, Esc to stop. Outlines and holes are turned the right way round by themselves. A letter with nothing in it
+  opens with the pen, over a faint letter to trace.
+- Beside the letter: its **Space** (left, right and width; or drag the numbers under it), **Compare with** (another
+  letter shown behind it), what it is **built from**, the characters it **draws** and its **name**.
+- **Spacing**: pairs that need more or less room between them, such as AV. Drag the large pair, use the arrow keys or
+  type the number. **Another pair** adds one, and **Space the rest with Mobius** asks Mobius for the common ones.
+- **About**: family and style names, and the heights: ascender, capitals, small letters and descender.
+- **Built from** (beside the letter): a glyph can draw other glyphs in, each moved across and up, such as Ó drawn from
+  O and the acute accent. Change the O and the Ó changes with it. **Make parts into outlines** turns them into the
+  glyph's own contours.
 - **Accented letters…** (the Type menu) builds the accented letters of Latin-1 and Latin Extended-A (é, ñ, ü, ç, ő,
   š… about 180) from their letter and accent, each accent centred over the letter (a cedilla under it, an ogonek at
-  its foot); move one under Parts. It lists the accents still to draw, and **Add these to draw** adds them. í and ì
+  its foot); move one under Built from. It lists the accents still to draw, and **Add these to draw** adds them. í and ì
   use dotless ı.
 - **Share**, at the end of the bar, holds what takes the font out. **Export font (.ttf)** writes `<family>.ttf` beside the
   typeface (TrueType, with kerning as GPOS and a kern table). **Export font (.otf)** writes OpenType with PostScript outlines, which keeps cubic curves exactly as drawn.

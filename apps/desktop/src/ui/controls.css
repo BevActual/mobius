@@ -395,3 +395,24 @@ button.ui-chip[aria-pressed="true"] { background: var(--sel); border-color: var(
 .over-menu[data-on] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-medium); }
 .over-menu:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 0; }
 .over-menu svg { width: 0.8em; height: 0.8em; fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+/* A setting in an inspector without a box: the name at the left, the value at the right, a soft fill once it is come to. */
+.ui-value { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: var(--button-h); font-size: var(--fs-md); }
+.ui-value-name { flex: none; color: var(--muted); user-select: none; }
+.ui-value-name[data-drag] { cursor: ew-resize; touch-action: none; }
+.ui-value-name[data-drag]:hover { color: var(--ink); }
+.ui-value-box {
+  display: flex; flex: 1; align-items: baseline; justify-content: flex-end; gap: var(--sp-1); min-width: 0; margin-right: calc(-1 * var(--sp-2));
+  padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-control);
+}
+.ui-value:hover .ui-value-box { background: var(--field); }
+.ui-value-box:focus-within { background: var(--field); box-shadow: inset 0 0 0 var(--hairline-w) var(--ink); }
+.ui-value-input {
+  flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit;
+  font-variant-numeric: tabular-nums; text-align: right; outline: none; appearance: textfield;
+}
+.ui-value-box .ui-value-input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.ui-value-input::-webkit-inner-spin-button { appearance: none; }
+.ui-value-input::placeholder { color: var(--faint); }
+.ui-value-input::selection { background: var(--sel); color: var(--ink); }
+.ui-value-unit { flex: none; color: var(--muted); }

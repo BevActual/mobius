@@ -199,11 +199,6 @@ export function takenWords(taken: string): string {
   const d = new Date(Number(taken.slice(0, 4)), Number(taken.slice(5, 7)) - 1, Number(taken.slice(8, 10)), Number(taken.slice(11, 13)), Number(taken.slice(14, 16)));
   return Number.isNaN(d.getTime()) ? taken : d.toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
-/** The day a photo was taken, short: "14 Jul 2025" (in the person's own way of writing dates). */
-export function takenDay(taken: string): string {
-  const d = new Date(Number(taken.slice(0, 4)), Number(taken.slice(5, 7)) - 1, Number(taken.slice(8, 10)));
-  return Number.isNaN(d.getTime()) ? taken.slice(0, 10) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}
 /** How a photo was taken, as cameras show it: "ƒ/2.8 · 1/250 s · ISO 200 · 35 mm"; empty when its EXIF says nothing. */
 export function settingsLine(info: { fNumber?: number; exposure?: number; iso?: number; focal?: number }): string {
   const out: string[] = [];

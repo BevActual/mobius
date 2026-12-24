@@ -135,11 +135,12 @@ test('a project is real files: typed and saved, and its tests run with the comma
   await expect(files().getByRole('treeitem', { name: 'src/types.js' })).toHaveAttribute('aria-selected', 'true');
   expect(fs.existsSync(path.join(project, 'src', 'types.js'))).toBe(true);
 
-  // With every tab closed, the start page offers the files opened lately, newest first (closing types.js showed budget.js).
+  // With every tab closed, the start page shows the files opened lately, newest first (closing types.js showed budget.js).
   await shell().getByRole('button', { name: 'Close src/types.js' }).click();
   await runTool(shell(), 'Close file');
-  const recent = shell().getByRole('region', { name: 'Recent files' });
-  await expect(recent.getByRole('button')).toHaveText([/budget\.js/, /types\.js/]);
+  const recent = shell().getByRole('region', { name: 'No file open' }).getByRole('group', { name: 'Files' });
+  await expect(recent.getByRole('button').nth(0)).toContainText('budget.js');
+  await expect(recent.getByRole('button').nth(1)).toContainText('types.js');
   await recent.getByRole('button', { name: /budget\.js/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Contents of src/budget.js' })).toBeVisible();
 });
@@ -2314,7 +2315,7 @@ test('a notebook opens as cells: Shift+Enter runs one in its own Python, values 
   await first.getByRole('textbox', { name: 'Code' }).click();
   await shell().keyboard.press('Shift+Enter');
   await expect(nb.getByLabel('Output of cell 2')).toHaveText('people: 7', { timeout: 20_000 });
-  await expect(first.getByLabel('Run number')).toHaveText('[1]');
+  await expect(first.getByLabel('Run number')).toHaveText('1');
   // The next cell has the focus, and sees what the first one defined.
   await expect(nb.getByRole('listitem', { name: 'Cell 3' }).getByRole('textbox', { name: 'Code' })).toBeFocused();
   await shell().keyboard.press('Control+Enter');

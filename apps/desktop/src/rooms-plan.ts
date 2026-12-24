@@ -598,10 +598,17 @@ export function toScene(home: Home, look: SceneLook = {}): SceneDoc {
 
 /** What the home holds, in a line: "3 rooms, 54.2 m² of floor · 12 walls, 4 doors, 6 windows". */
 export function summaryOf(home: Home): string {
+  const { area, counts } = totalsOf(home);
+  const [rooms, ...rest] = counts.split(' · ');
+  return `${rooms}, ${areaWords(area)} of floor · ${rest.join(' · ')}`;
+}
+
+/** A home's floor area, and what is in it. */
+export function totalsOf(home: Home): { area: number; counts: string } {
   const rooms = home.levels.flatMap((l) => roomsOf(home, l.id));
   const area = rooms.reduce((s, r) => s + r.area, 0);
   const doors = home.openings.filter((o) => o.kind === 'door').length, windows = home.openings.length - doors;
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   const pieces = home.furniture.length ? ` · ${n(home.furniture.length, 'piece', 'pieces')} of furniture` : '';
-  return `${n(rooms.length, 'room', 'rooms')}, ${areaWords(area)} of floor · ${n(home.walls.length, 'wall', 'walls')}, ${n(doors, 'door', 'doors')}, ${n(windows, 'window', 'windows')}${pieces}`;
+  return { area, counts: `${n(rooms.length, 'room', 'rooms')} · ${n(home.walls.length, 'wall', 'walls')}, ${n(doors, 'door', 'doors')}, ${n(windows, 'window', 'windows')}${pieces}` };
 }

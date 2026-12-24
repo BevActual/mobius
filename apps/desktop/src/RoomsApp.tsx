@@ -14,10 +14,10 @@ import { SvgPreview } from './StartChoices';
 import { HOME_STARTS } from './home-starts';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, ValueRow, type MenuEntry } from './ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Vec2, type Wall } from './rooms-format';
 import {
-  EPS, FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, toScene, wallOutline, wallsInTheWay, type Room,
+  EPS, FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, totalsOf, toScene, wallOutline, wallsInTheWay, type Room,
 } from './rooms-plan';
 import { FOV, VIEWS, framing, type Camera } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
@@ -153,11 +153,14 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo('rooms', path, notes.text, notes.edit);
-  const change = useCallback((fn: (h: Home) => void) => {
+  /** `live` shows the change without keeping it, while a number is dragged. */
+  const change = useCallback((fn: (h: Home) => void, live?: boolean) => {
     if (!home) return;
     const next = structuredClone(home);
     fn(next);
     dropTiny(next);
+    setDraft(live ? next : null);
+    if (live) return;
     const text = writeHome(next);
     if (text === notes.text) return;
     history.record(notes.text, text);
@@ -453,9 +456,9 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     else if (chosenRoom?.label) { const id = chosenRoom.label.id; change((h) => { h.rooms = h.rooms.filter((r) => r.id !== id); }); }
     setChosen(null);
   };
-  const editWall = (id: string, fn: (w: Wall, h: Home) => void) => change((h) => { const w = h.walls.find((x) => x.id === id); if (w) { fn(w, h); keepOpenings(h, id); } });
-  const editPiece = (id: string, fn: (f: Piece) => void) => change((h) => { const f = h.furniture.find((x) => x.id === id); if (f) fn(f); });
-  const editOpening = (id: string, fn: (o: Opening) => void) => change((h) => { const o = h.openings.find((x) => x.id === id); if (o) fn(o); keepOpenings(h, o?.wall ?? ''); });
+  const editWall = (id: string, fn: (w: Wall, h: Home) => void, live?: boolean) => change((h) => { const w = h.walls.find((x) => x.id === id); if (w) { fn(w, h); keepOpenings(h, id); } }, live);
+  const editPiece = (id: string, fn: (f: Piece) => void, live?: boolean) => change((h) => { const f = h.furniture.find((x) => x.id === id); if (f) fn(f); }, live);
+  const editOpening = (id: string, fn: (o: Opening) => void, live?: boolean) => change((h) => { const o = h.openings.find((x) => x.id === id); if (o) fn(o); keepOpenings(h, o?.wall ?? ''); }, live);
   /** The chosen room's name and floor, making its label if it has none. */
   const editRoom = (fn: (l: { name: string; floor?: string }) => void) => {
     if (!chosenRoom || !level) return;
@@ -730,12 +733,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
               })()}
             </svg>
             <div className="rooms-status" aria-live="polite">
-              <span>{home.levels.length > 1 ? `${level.name} · ` : ''}{summaryOf(shown)}</span>
+              {home.levels.length > 1 && <span>{level.name}</span>}
               {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
               {(tool === 'door' || tool === 'window') && <span className="rooms-tip" role="status">Click a wall to put a {tool} in it</span>}
               {tool === 'furniture' && <span className="rooms-tip" role="status">Click where the {FURNITURE[placing].name.toLowerCase()} goes: near a wall it stands back against it (Alt: just where you click)</span>}
             </div>
-            <p className="rooms-hint muted" aria-hidden="true">Drag the plan to move it · wheel to zoom · Alt to place off the grid · F to fit</p>
           </div>
         ) : (
           <Rooms3D home={home} doc={sceneDoc} geometry={geometry} look={look3d} onLook={setLook3d} seen={seen} paused={taking} onFail={(why) => { setLook3d({ rendered: false }); setNote(why); }} />
@@ -743,11 +745,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       </div>
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
-        {chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn) => editPiece(chosenPiece.id, fn)} onDelete={remove} />
-          : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn) => editWall(chosenWall.id, fn)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
-          : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn) => editOpening(chosenOpening.id, fn)} onDelete={remove} />
+        {chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
+          : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn, live) => editWall(chosenWall.id, fn, live)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
+          : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn, live) => editOpening(chosenOpening.id, fn, live)} onDelete={remove} />
           : chosenRoom ? <RoomInspector room={chosenRoom} onEdit={editRoom} onDelete={chosenRoom.label ? remove : undefined} />
-          : <HomeInspector home={home} level={level} onLevel={(fn) => change((h) => { const l = h.levels.find((x) => x.id === level.id); if (l) fn(l); })} onAddLevel={addLevel}
+          : <HomeInspector home={shown} level={level} rooms={roomList} onRoom={(at) => setChosen({ kind: 'room', at })} onLevel={(fn, live) => change((h) => { const l = h.levels.find((x) => x.id === level.id); if (l) fn(l); }, live)} onAddLevel={addLevel}
               onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); h.furniture = h.furniture.filter((f) => f.level !== level.id); }); setLevelId(null); } : undefined}
               />}
       </PanelTab>
@@ -862,56 +864,45 @@ function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFai
       <div className="rooms-day glass-over">
         <Slider label="Time of day" value={look.hour} min={FIRST_LIGHT} max={LAST_LIGHT} step={0.25} bigStep={1} reset={10} format={hourWords} onChange={(hour) => onLook({ hour })} />
       </div>
-      <p className="rooms-hint muted" aria-hidden="true">Drag to turn · Shift or right‑drag to move · wheel to zoom</p>
     </div>
   );
 }
 
-function Num({ label, value, onChange, step = 0.05, min = 0, max = 100, unit = 'm' }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string }) {
-  const [text, setText] = useState<string | null>(null);
-  // Lengths show in feet when Rooms is set to feet and inches; the file keeps metres.
+/** A size: feet when Rooms is set to feet and inches; the file keeps metres. */
+function Num({ label, value, onChange, step = 0.05, min = 0, max = 100, unit = 'm' }: { label: string; value: number; onChange: (v: number, live?: boolean) => void; step?: number; min?: number; max?: number; unit?: string }) {
   const feet = unit === 'm' && roomsUnits() === 'imperial';
   const k = feet ? 1 / FOOT : 1;
-  const shown = feet ? Math.round(value * k * 100) / 100 : r3(value);
   return (
-    <label className="rooms-field">
-      <span>{label}</span>
-      <span className="rooms-num">
-        <input type="number" aria-label={label} step={feet ? 0.1 : step} min={r3(min * k)} max={r3(max * k)} value={text ?? shown}
-          onChange={(e) => { setText(e.target.value); const n = Number(e.target.value) / k; if (e.target.value !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); }}
-          onBlur={() => setText(null)} />
-        <span className="muted">{feet ? 'ft' : unit}</span>
-      </span>
-    </label>
+    <ValueRow label={label} value={feet ? Math.round(value * k * 100) / 100 : r3(value)} unit={feet ? 'ft' : unit} step={feet ? 0.1 : step} min={r3(min * k)} max={r3(max * k)}
+      onChange={(n, live) => onChange(Math.min(max, Math.max(min, n / k)), live)} />
   );
 }
 
-function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; level: Level; onEdit: (fn: (w: Wall, h: Home) => void) => void; onThickness: (t: number) => void; onDelete: () => void }) {
+function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; level: Level; onEdit: (fn: (w: Wall, h: Home) => void, live?: boolean) => void; onThickness: (t: number) => void; onDelete: () => void }) {
   const len = wallLength(w);
   return (
     <div className="rooms-inspector" aria-label="This wall">
       <strong>Wall</strong>
-      <Num label="Length" value={len} min={0.05} max={200} onChange={(v) => onEdit((x) => { const f = frameOf(x); x.b = [r3(x.a[0] + f.d[0] * v), r3(x.a[1] + f.d[1] * v)]; })} />
-      <Num label="Thickness" value={w.thickness} step={0.01} min={0.02} max={2} onChange={(v) => { onThickness(v); onEdit((x) => { x.thickness = v; }); }} />
-      <Num label="Height" value={w.height ?? level.height} min={0.1} max={50} onChange={(v) => onEdit((x) => { if (Math.abs(v - level.height) < 1e-6) delete x.height; else x.height = v; })} />
-      <p className="muted">Drag the wall to move it, or its round ends to move its corners: walls that meet there move with it.</p>
+      <Num label="Length" value={len} min={0.05} max={200} onChange={(v, live) => onEdit((x) => { const f = frameOf(x); x.b = [r3(x.a[0] + f.d[0] * v), r3(x.a[1] + f.d[1] * v)]; }, live)} />
+      <Num label="Thickness" value={w.thickness} step={0.01} min={0.02} max={2} onChange={(v, live) => { onThickness(v); onEdit((x) => { x.thickness = v; }, live); }} />
+      <Num label="Height" value={w.height ?? level.height} min={0.1} max={50} onChange={(v, live) => onEdit((x) => { if (Math.abs(v - level.height) < 1e-6) delete x.height; else x.height = v; }, live)} />
       <div className="rooms-row"><Button danger onClick={onDelete}>Delete wall</Button></div>
     </div>
   );
 }
 
 const PIECE_COLOURS = ['#a0784f', '#6f4e37', '#d8cfc2', '#f2f2f2', '#7d8794', '#3f4a5a', '#8c5a4a', '#5b6b4f'];
-function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Piece) => void) => void; onDelete: () => void }) {
+function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Piece) => void, live?: boolean) => void; onDelete: () => void }) {
   const t = FURNITURE[f.kind];
   const colour = toneColour(f);
   return (
     <div className="rooms-inspector" aria-label={`This ${t.name.toLowerCase()}`}>
       <strong>{t.name}</strong>
-      <Num label="Width" value={f.w} min={0.05} max={20} onChange={(v) => onEdit((x) => { x.w = v; })} />
-      <Num label="Depth" value={f.d} min={0.05} max={20} onChange={(v) => onEdit((x) => { x.d = v; })} />
-      <Num label="Height" value={f.h} min={0.005} max={10} onChange={(v) => onEdit((x) => { x.h = v; })} />
-      <Num label="Turn" value={f.turn} step={15} min={-360} max={720} unit="°" onChange={(v) => onEdit((x) => { x.turn = turned(v, 0); })} />
-      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button><span className="muted">R; Shift+R turns back 15°</span></div>
+      <Num label="Width" value={f.w} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.w = v; }, live)} />
+      <Num label="Depth" value={f.d} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.d = v; }, live)} />
+      <Num label="Height" value={f.h} min={0.005} max={10} onChange={(v, live) => onEdit((x) => { x.h = v; }, live)} />
+      <Num label="Turn" value={f.turn} step={15} min={-360} max={720} unit="°" onChange={(v, live) => onEdit((x) => { x.turn = turned(v, 0); }, live)} />
+      <div className="rooms-row"><Button title="Turn a quarter (R)" onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button></div>
       <div className="rooms-group" role="group" aria-label="Color">
         <span className="muted">Color</span>
         <div className="rooms-swatches">
@@ -919,23 +910,22 @@ function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Pi
           <input type="color" aria-label="Furniture color" value={colour} onChange={(e) => onEdit((x) => { x.colour = e.target.value; })} />
         </div>
       </div>
-      <p className="muted">Drag it to move it: near a wall it stands back against it. Alt places it just where it is.</p>
       <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.w = t.w; x.d = t.d; x.h = t.h; delete x.colour; })}>Usual size and color</Button><Button danger onClick={onDelete}>Delete</Button></div>
     </div>
   );
 }
 
-function OpeningInspector({ o, wall, onEdit, onDelete }: { o: Opening; wall: Wall | undefined; onEdit: (fn: (o: Opening) => void) => void; onDelete: () => void }) {
+function OpeningInspector({ o, wall, onEdit, onDelete }: { o: Opening; wall: Wall | undefined; onEdit: (fn: (o: Opening) => void, live?: boolean) => void; onDelete: () => void }) {
   const len = wall ? wallLength(wall) : 10;
   const turn = () => onEdit((x) => { const next = (((x.swing ?? 0) + 1) % 4) as 0 | 1 | 2 | 3; if (next) x.swing = next; else delete x.swing; });
   return (
     <div className="rooms-inspector" aria-label={o.kind === 'door' ? 'This door' : 'This window'}>
       <strong>{o.kind === 'door' ? 'Door' : 'Window'}</strong>
-      <Num label="Width" value={o.width} min={0.1} max={len} onChange={(v) => onEdit((x) => { x.width = v; })} />
-      <Num label="Height" value={o.height} min={0.1} max={10} onChange={(v) => onEdit((x) => { x.height = v; })} />
-      {o.kind === 'window' && <Num label="Sill" value={o.sill} min={0} max={10} onChange={(v) => onEdit((x) => { x.sill = v; })} />}
-      <Num label="From the wall’s start" value={o.at - o.width / 2} min={0} max={Math.max(0, len - o.width)} onChange={(v) => onEdit((x) => { x.at = v + x.width / 2; })} />
-      {o.kind === 'door' && <div className="rooms-row"><Button onClick={turn}>Turn the door</Button><span className="muted">which side and end it opens from</span></div>}
+      <Num label="Width" value={o.width} min={0.1} max={len} onChange={(v, live) => onEdit((x) => { x.width = v; }, live)} />
+      <Num label="Height" value={o.height} min={0.1} max={10} onChange={(v, live) => onEdit((x) => { x.height = v; }, live)} />
+      {o.kind === 'window' && <Num label="Sill" value={o.sill} min={0} max={10} onChange={(v, live) => onEdit((x) => { x.sill = v; }, live)} />}
+      <Num label="From the wall’s start" value={o.at - o.width / 2} min={0} max={Math.max(0, len - o.width)} onChange={(v, live) => onEdit((x) => { x.at = v + x.width / 2; }, live)} />
+      {o.kind === 'door' && <div className="rooms-row"><Button title="Changes the side and the end it opens from" onClick={turn}>Turn the door</Button></div>}
       <div className="rooms-row"><Button danger onClick={onDelete}>Delete {o.kind}</Button></div>
     </div>
   );
@@ -949,7 +939,7 @@ function RoomInspector({ room, onEdit, onDelete }: { room: Room; onEdit: (fn: (l
   return (
     <div className="rooms-inspector" aria-label="This room">
       <strong>Room</strong>
-      <TextField label="Name" value={name} placeholder="Kitchen" maxLength={80} onChange={setName}
+      <TextRow label="Name" value={name} placeholder="Kitchen" maxLength={80} onChange={setName}
         onBlur={() => { if (name.trim() && name.trim() !== room.label?.name) onEdit((l) => { l.name = name.trim(); }); }}
         onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) onEdit((l) => { l.name = name.trim(); }); }} />
       <dl className="rooms-facts">
@@ -963,34 +953,37 @@ function RoomInspector({ room, onEdit, onDelete }: { room: Room; onEdit: (fn: (l
           <input type="color" aria-label="Floor color" value={floor} onChange={(e) => onEdit((l) => { l.floor = e.target.value; })} />
         </div>
       </div>
-      <p className="muted">Rooms are found from the walls round them: move a wall and the room follows. Drag the name to move it.</p>
       {onDelete && <div className="rooms-row"><Button onClick={onDelete}>Forget the name</Button></div>}
     </div>
   );
 }
 
-function HomeInspector({ home, level, onLevel, onAddLevel, onDeleteLevel }: {
-  home: Home; level: Level; onLevel: (fn: (l: Level) => void) => void; onAddLevel: () => void; onDeleteLevel?: () => void;
+function HomeInspector({ home, level, rooms, onRoom, onLevel, onAddLevel, onDeleteLevel }: {
+  home: Home; level: Level; rooms: readonly Room[]; onRoom: (at: Vec2) => void; onLevel: (fn: (l: Level) => void, live?: boolean) => void; onAddLevel: () => void; onDeleteLevel?: () => void;
 }) {
   const [name, setName] = useState(level.name);
   useEffect(() => { setName(level.name); }, [level.id, level.name]);
-  const rooms = roomsOf(home, level.id);
+  const { area, counts } = totalsOf(home);
   return (
     <div className="rooms-inspector" aria-label="This home">
-      <strong>This home</strong>
-      <p className="rooms-summary">{summaryOf(home)}</p>
-      <div className="rooms-group" role="group" aria-label="Level">
-        <TextField label="Level" value={name} maxLength={80} onChange={setName} onBlur={() => { if (name.trim()) onLevel((l) => { l.name = name.trim(); }); }} />
-        <Num label="Floor height above the ground" value={level.z} min={-100} max={1000} onChange={(v) => onLevel((l) => { l.z = v; })} />
-        <Num label="Wall height" value={level.height} min={0.5} max={50} onChange={(v) => onLevel((l) => { l.height = v; })} />
-        <div className="rooms-row"><Button onClick={onAddLevel}>Add a level</Button>{onDeleteLevel && <Button danger onClick={onDeleteLevel}>Delete this level</Button>}</div>
-      </div>
+      <div className="rooms-total"><strong>{areaWords(area)}</strong><span className="muted">{counts}</span></div>
       {rooms.length > 0 && (
-        <dl className="rooms-facts" aria-label="Rooms on this level">
-          {rooms.map((r, i) => <div key={i}><dt>{r.label?.name ?? 'Room'}</dt><dd>{areaWords(r.area)}</dd></div>)}
-        </dl>
+        <ul className="rooms-list" aria-label="Rooms on this level">
+          {rooms.map((r, i) => (
+            <li key={i}><button type="button" onClick={() => onRoom(r.at)}>
+              <span className="rooms-list-floor" style={{ background: r.label?.floor ?? FLOOR_DEFAULT }} aria-hidden="true" />
+              <span className="rooms-list-name">{r.label?.name ?? 'Room'}</span><span className="muted">{areaWords(r.area)}</span>
+            </button></li>
+          ))}
+        </ul>
       )}
-      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor. Share saves a plan, a picture or glTF, or opens the home in 3D.</p>
+      <div className="rooms-group" role="group" aria-label="Level">
+        <strong>Level</strong>
+        <TextRow label="Name" value={name} maxLength={80} onChange={setName} onBlur={() => { if (name.trim()) onLevel((l) => { l.name = name.trim(); }); }} />
+        <Num label="Above the ground" value={level.z} min={-100} max={1000} onChange={(v, live) => onLevel((l) => { l.z = v; }, live)} />
+        <Num label="Wall height" value={level.height} min={0.5} max={50} onChange={(v, live) => onLevel((l) => { l.height = v; }, live)} />
+      </div>
+      <div className="rooms-row"><Button onClick={onAddLevel}>Add a level</Button>{onDeleteLevel && <Button danger onClick={onDeleteLevel}>Delete this level</Button>}</div>
     </div>
   );
 }

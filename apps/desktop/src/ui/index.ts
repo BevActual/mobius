@@ -33,6 +33,7 @@ export { AppMenu, AppMenuProvider, useAppMenuHost, type AppMenuState } from './A
 export { TooltipLayer, KeyCaps, splitTitle, useTipOverPage } from './Tooltip';
 export { Button, IconButton, type ButtonKind, type ButtonProps, type IconButtonProps } from './Button';
 export { TextField, Select, type TextFieldProps, type SelectChoice } from './Field';
+export { ValueRow, TextRow, type ValueRowProps } from './ValueRow';
 export { Switch, Checkbox } from './Switch';
 export { Segmented, type SegmentChoice } from './Segmented';
 export { Slider, ParamCell, ParamGrid, Meter, Progress, logNudge, MOVED_WORDS, type SliderProps, type Moved } from './Slider';
