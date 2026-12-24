@@ -3,7 +3,7 @@ import { atHour, daylight, hourWords, sunTurn } from './rooms-day';
 import { starterHome, usualUnits } from './rooms-format';
 import { FURNITURE, FURNITURE_KINDS } from './rooms-furniture';
 import { modelOf } from './rooms-models';
-import { toScene, wallsInTheWay } from './rooms-plan';
+import { toScene, wallsInTheWay } from './rooms-scene';
 import { SURFACES, floorSurface, surfaceAt } from './rooms-surfaces';
 import { lookOf } from './scene-format';
 

@@ -3,7 +3,7 @@
 //! gave one, and names the day of another task but forgets to set it; both are settled here from the words themselves.
 //!
 //! It is careful with a day that may be real: words it can't work out ("in two weeks", "the 28th"), and words that are
-//! not English, leave the day as the model gave it.
+//! not English, leave the day as the model gave it. A time is left out only when nobody spoke of any time at all.
 
 use chrono::{Datelike, Duration, NaiveDate};
 use serde_json::{Value, json};
@@ -36,6 +36,14 @@ const SPANS: [&str; 26] = [
 /// Parts of a day: they say that there is one, and leave a day beside them as it is.
 const PARTS: [&str; 9] = ["morning", "afternoon", "evening", "night", "noon", "midnight", "hour", "hours", "later"];
 const SOMEDAY: [&str; 4] = ["someday", "sometime", "eventually", "later"];
+/// Words for a time that has no number to check, so any time a model gives may be meant.
+const TIMES: [&str; 34] = [
+    "morning", "mornings", "afternoon", "afternoons", "evening", "evenings", "night", "nights", "tonight", "noon", "midday", "midnight", "lunch", "lunchtime", "breakfast", "dinner", "bedtime", "hour", "hours", "hourly", "minute", "minutes", "min", "mins", "half", "quarter", "clock", "early", "late",
+    "later", "eod", "cob", "end", "start",
+];
+/// What comes before the hour of a day.
+const AT: [&str; 10] = ["at", "by", "before", "after", "around", "about", "until", "till", "from", "for"];
+const HOURS: [&str; 12] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /// Words that show a sentence is English, which is all that is understood here.
 const ENGLISH: [&str; 24] = ["the", "add", "my", "and", "to", "with", "for", "task", "tasks", "list", "note", "make", "put", "please", "create", "remind", "me", "need", "have", "of", "into", "this", "it", "yes"];
 
@@ -164,13 +172,131 @@ fn date(task: &Value, key: &str) -> Option<NaiveDate> {
     text(task, key).and_then(|d| d.parse().ok())
 }
 
+fn is_english(words: &[String]) -> bool {
+    words.iter().any(|w| ENGLISH.contains(&w.as_str()))
+}
+
+/// The hours and minutes that words name ("3 pm", "15:00", "at 9"), and whether they speak of a time in a way that
+/// can't be worked out here ("in the evening", "at nine"). An hour that may be either half of the day is both.
+fn times_in(text: &str) -> (Vec<(u32, u32)>, bool) {
+    let lower = text.to_lowercase().replace("a.m", "am").replace("p.m", "pm");
+    // "2026-12-24T09:00", as what was read writes it, is a day and a time.
+    let words: Vec<&str> = lower.split(|c: char| !(c.is_alphanumeric() || c == ':' || c == '.')).flat_map(|w| if w.contains(':') { w.trim_start_matches(|c: char| c.is_ascii_digit()).strip_prefix('t').unwrap_or(w) } else { w }.split(' ')).map(|w| w.trim_matches([':', '.'])).filter(|w| !w.is_empty()).collect();
+    let mut out = Vec::new();
+    let mut vague = false;
+    for (i, word) in words.iter().enumerate() {
+        let next = words.get(i + 1).copied().unwrap_or("");
+        let before = i.checked_sub(1).map_or("", |b| words[b]);
+        if TIMES.contains(word) || (*word == "first" && next == "thing") || (AT.contains(&before) && HOURS.contains(word)) {
+            vague = true;
+            continue;
+        }
+        let (number, half) = ["am", "pm"].iter().find_map(|h| word.strip_suffix(h).filter(|n| !n.is_empty()).map(|n| (n, *h))).unwrap_or((*word, if matches!(next, "am" | "pm") { next } else { "" }));
+        let mut parts = number.split([':', '.']);
+        let (Some(hour), minute) = (parts.next().and_then(|h| h.parse::<u32>().ok()).filter(|h| *h < 24), parts.next()) else { continue };
+        let minute = match minute {
+            // "12.50" is a price unless something says that it is a time.
+            Some(m) if m.len() == 2 && (number.contains(':') || !half.is_empty() || AT.contains(&before)) => match m.parse::<u32>() {
+                Ok(m) if m < 60 => m,
+                _ => continue,
+            },
+            Some(_) => continue,
+            // The "3" of "3-4 pm" and of "from 3 to 4 pm".
+            None if !half.is_empty() || AT.contains(&before) || next.ends_with("pm") || next.ends_with("am") || (next == "to" && words.get(i + 2).is_some_and(|w| w.starts_with(|c: char| c.is_ascii_digit()))) => 0,
+            None => continue,
+        };
+        match half {
+            "am" => out.push((hour % 12, minute)),
+            "pm" => out.push((hour % 12 + 12, minute)),
+            _ => {
+                out.push((hour, minute));
+                if (1..12).contains(&hour) {
+                    out.push((hour + 12, minute));
+                }
+            }
+        }
+    }
+    (out, vague)
+}
+
+/// Whether nobody gave this time: the person spoke of none, and it is not in what was read. In doubt, no.
+pub fn made_up_time(time: &str, heard: &Heard) -> bool {
+    let Some((hour, minute)) = time.trim().split_once(':').and_then(|(h, m)| Some((h.parse::<u32>().ok()?, m.parse::<u32>().ok()?))) else { return false };
+    if !is_english(&words_of(&heard.said)) {
+        return false;
+    }
+    let (said, vague) = times_in(&heard.said);
+    let (read, read_vague) = times_in(&heard.read);
+    said.is_empty() && !vague && !read_vague && !read.contains(&(hour, minute))
+}
+
+/// The one task of several that the person gave a day to ("the first one due tomorrow", "Friday for the last one"):
+/// whether it is the last rather than the first, and its day. None unless that is the only day they named.
+fn one_only(said: &[String], today: NaiveDate) -> Option<(bool, Named)> {
+    const ONE: [&str; 11] = ["one", "step", "task", "item", "due", "is", "deadline", "being", "by", "should", "must"];
+    const JOINS: [&str; 11] = ["on", "for", "be", "to", "do", "done", "date", "of", "them", "these", "start"];
+    const OTHERS: [&str; 11] = ["rest", "other", "others", "second", "third", "all", "each", "every", "both", "too", "everything"];
+    let [day] = named(said, today)[..] else { return None };
+    if said.iter().any(|w| OTHERS.contains(&w.as_str())) {
+        return None;
+    }
+    let at = |i: usize| said.get(i).map_or("", String::as_str);
+    let names_day = |i: usize| matches!(at(i), "today" | "tonight" | "next" | "this" | "the") || TOMORROW.contains(&at(i)) || weekday_of(at(i)).is_some() || month_of(at(i)).is_some() || month_day(at(i)).is_some();
+    (0..said.len()).filter(|i| matches!(at(*i), "first" | "last")).find_map(|i| {
+        let mut after = i + 1;
+        while ONE.contains(&at(after)) || JOINS.contains(&at(after)) {
+            after += 1;
+        }
+        // "The first Friday" is a day of its own, and "first thing tomorrow" is no task.
+        let then = said[i + 1..after].iter().any(|w| ONE.contains(&w.as_str())) && names_day(after) && named(&said[after..said.len().min(after + 5)], today).len() == 1;
+        let ahead = i >= 3 && at(i - 1) == "the" && at(i - 2) == "for" && names_day(i - 3) && (after == said.len() || ONE.contains(&at(i + 1)));
+        (then || ahead).then_some((at(i) == "last", day))
+    })
+}
+
+const NO_DAY: &str = "added without a day, because nobody gave this task one. That is right as it is: don't add one, and don't tell the person it has one";
+/// What the model is told of a time that was left out.
+pub const NO_TIME: &str = "left without a time, because nobody gave one. That is right as it is: don't add one, and don't tell the person it has one";
+
 /// Settles the days of the tasks of one call, whose `due` and `when` are dates already. Each answer is what the model
 /// should know about its task's day, if anything.
 pub fn settle(tasks: &mut [Value], heard: &Heard, today: NaiveDate) -> Vec<Option<String>> {
     let said = words_of(&heard.said);
     let mut notes = vec![None; tasks.len()];
-    if !said.iter().any(|w| ENGLISH.contains(&w.as_str())) {
+    if !is_english(&said) {
         return notes;
+    }
+    if tasks.len() > 1
+        && let Some((last, one)) = one_only(&said, today)
+    {
+        let its = if last { tasks.len() - 1 } else { 0 };
+        for (i, task) in tasks.iter_mut().enumerate() {
+            // A repeating task needs the day it starts from.
+            if text(task, "repeat").is_some() {
+                continue;
+            }
+            let has = ["due", "when"].map(|k| date(task, k).is_some_and(|d| one.is(d, today)));
+            let words = text(task, "day_from").map(words_of).unwrap_or_default();
+            let Some(fields) = task.as_object_mut() else { continue };
+            if i == its {
+                if has == [false, false] {
+                    fields.insert("due".into(), json!(one.date.to_string()));
+                }
+                continue;
+            }
+            for (key, has) in ["due", "when"].into_iter().zip(has) {
+                if has {
+                    fields.remove(key);
+                    notes[i] = Some(NO_DAY.into());
+                }
+            }
+            if !named(&words, today).is_empty() {
+                fields.remove("day_from");
+            }
+            if !fields.contains_key("due") {
+                fields.remove("time");
+            }
+        }
     }
     let all: Vec<String> = said.iter().cloned().chain(words_of(&heard.read)).collect();
     let known = named(&all, today);
@@ -238,6 +364,10 @@ pub fn settle(tasks: &mut [Value], heard: &Heard, today: NaiveDate) -> Vec<Optio
                 fields.remove(key);
             }
         }
+        // A time stands on the due day: without that it would be refused, and the task with it.
+        if due.is_some() && !fields.contains_key("due") {
+            fields.remove("time");
+        }
         if fields.contains_key("due") || fields.contains_key("when") {
             continue;
         }
@@ -247,7 +377,7 @@ pub fn settle(tasks: &mut [Value], heard: &Heard, today: NaiveDate) -> Vec<Optio
             continue;
         }
         fields.remove("time");
-        notes[i] = Some("added without a day, because nobody gave this task one. That is right as it is: don't add one, and don't tell the person it has one".into());
+        notes[i] = Some(NO_DAY.into());
     }
     notes
 }
@@ -349,5 +479,41 @@ mod tests {
         }
         // It repeats, so it needs a day to start from.
         assert_eq!(settled("Add watering the plants every week", "", json!([{ "day_from": "", "due": "2026-12-23", "repeat": "week" }])).0, vec![(json!("2026-12-23"), Value::Null)]);
+    }
+
+    #[test]
+    fn only_the_one_the_person_gave_a_day_has_it() {
+        let tomorrow = json!("2026-12-24");
+        let every = json!([{ "day_from": "the first one due tomorrow", "due": "2026-12-24" }, { "day_from": "the first one due tomorrow", "due": "2026-12-24", "time": "09:00" }, { "day_from": "tomorrow", "when": "2026-12-24" }, { "due": "2026-12-24" }]);
+        let first = [(tomorrow.clone(), Value::Null), (Value::Null, Value::Null), (Value::Null, Value::Null), (Value::Null, Value::Null)];
+        for say in ["Make a task list called Paint the fence with 4 steps, the first one due tomorrow.", "Add three steps for the fence, first step on tomorrow", "Add these 4 tasks with tomorrow for the first one", "Add four steps, and the first should be done by tomorrow"] {
+            let (days, notes) = settled(say, "", every.clone());
+            assert_eq!(days, first, "{say}");
+            assert!(notes[0].is_none() && notes[1..].iter().all(|n| n.as_deref() == Some(NO_DAY)), "{say}: {notes:?}");
+        }
+        // The one it was given to has it, whatever the model wrote.
+        assert_eq!(settled("Add 3 steps, the last one due Friday", "", json!([{ "due": "2026-12-25" }, { "due": "2026-12-24" }, { "day_from": "" }])).0, [(Value::Null, Value::Null), (Value::Null, Value::Null), (json!("2026-12-25"), Value::Null)]);
+        // These give the day to more than one, or name a day by "first".
+        for say in ["Add these steps for tomorrow, first thing", "Add the first four steps for tomorrow", "Add steps, the first due tomorrow and the rest too", "Add steps for tomorrow, the first one is sanding", "Add my first tasks for tomorrow"] {
+            assert_eq!(settled(say, "", json!(vec![json!({ "due": "2026-12-24" }); 4])).0, vec![(tomorrow.clone(), Value::Null); 4], "{say}");
+        }
+        assert_eq!(one_only(&words_of("Add the rent for the first Friday"), today()), None);
+    }
+
+    #[test]
+    fn a_time_nobody_gave_is_told_apart() {
+        let made_up = |time: &str, said: &str, read: &str| made_up_time(time, &Heard { said: said.into(), read: read.into() });
+        for said in ["Make a task list called Paint the fence with 4 steps, the first one due tomorrow.", "Add a task to call the bank on Friday.", "Add the 9 things in my list", "Add a task to pay the 12.50 invoice"] {
+            assert!(made_up("09:00", said, "{\"path\":\"notes/Fence.md\",\"content\":\"Stand-up 2026-12-24T10:30:00, 25 people\"}"), "{said}");
+        }
+        for (time, said) in [
+            ("15:00", "Add a task to call Sam at 3 pm"), ("15:00", "Remind me to call Sam at 3"), ("15:30", "Add calling Sam, 3:30pm tomorrow"), ("09:00", "Add a task for 9am"), ("09:00", "Remind me first thing tomorrow"),
+            ("18:00", "Remind me to call mum this evening"), ("09:00", "Remind me to call at nine"), ("14:00", "Add leaving an hour before my 3 pm train"), ("12:00", "Add a task for noon"), ("09:00", "Ajoute une tâche pour vendredi"), ("15:00", "Add shopping from 3-4pm"),
+        ] {
+            assert!(!made_up(time, said, ""), "{said}");
+        }
+        for read in ["2026-12-24T09:00", "Call at 9", "\"time\":\"09:00\"", "9 a.m. call Ruth", "call her in the morning"] {
+            assert!(!made_up("09:00", "Turn my note into tasks", read), "{read}");
+        }
     }
 }

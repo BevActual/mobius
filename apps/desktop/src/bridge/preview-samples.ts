@@ -260,6 +260,7 @@ function gardenFlat(): Home {
       { id: 'r4', level: L, name: 'Bathroom', at: [5.5, 5.5], floor: '#d9d6cf' },
       { id: 'r5', level: L, name: 'Second bedroom', at: [8.5, 5.5], floor: '#8c8f9a' },
     ],
+    stairs: [],
     furniture: [
       { id: 'f1', level: L, kind: 'sofa', at: [2.6, 0.6], w: 2, d: 0.9, h: 0.85, turn: 180 },
       { id: 'f2', level: L, kind: 'rug', at: [2.6, 1.9], w: 2, d: 1.4, h: 0.01, turn: 0 },

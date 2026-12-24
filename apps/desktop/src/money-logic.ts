@@ -3,7 +3,7 @@
  * short list of well-known names), the subscriptions hiding in repeats, a month's budget, account balances, and the
  * monthly totals the Reports charts draw. Nothing here reads or writes files.
  */
-import { csvLine, decimal, money, partsOf, type Book, type Category, type Goal, type Rule, type Txn } from './money-format';
+import { csvLine, decimal, money, partsOf, type Book, type Category, type Goal, type Rule, type Thing, type Txn } from './money-format';
 
 const NOISE = new Set(['pos', 'card', 'visa', 'debit', 'credit', 'purchase', 'payment', 'paypal', 'sq', 'tst', 'dd', 'so', 'fpi', 'contactless', 'recurring', 'online', 'www', 'com', 'the', 'ach', 'eft', 'from', 'to', 'ref', 'inc', 'ltd', 'llc']);
 
@@ -312,16 +312,27 @@ export function balances(book: Pick<Book, 'accounts'>, txns: readonly Txn[]): Ma
   return out;
 }
 
-/** What all the accounts held together at the end of each month, less what is owed on cards: from the first month with a transaction to the last. */
-export function worthByMonth(book: Pick<Book, 'accounts'>, txns: readonly Txn[], months: readonly string[]): { month: string; worth: number }[] {
+/** What a thing was last said to be worth by the end of a month, below zero when it is owed; null before the first time. */
+export function thingWorth(t: Thing, month: string): { on: string; amount: number } | null {
+  const last = t.worth.filter((w) => w.on.slice(0, 7) <= month).at(-1);
+  return last ? { on: last.on, amount: t.owe ? -last.amount : last.amount } : null;
+}
+
+/**
+ * What the accounts held together at the end of each of `months`, less what is owed on cards, with what the book's
+ * things were worth then: from the first month anything is known to the last one.
+ */
+export function worthByMonth(book: Pick<Book, 'accounts' | 'things'>, txns: readonly Txn[], months: readonly string[]): { month: string; worth: number }[] {
   const mine = new Set(book.accounts.map((a) => a.id));
+  const things = book.things ?? [];
   const list = txns.filter((t) => mine.has(t.account) && t.date).map((t) => ({ month: t.date.slice(0, 7), amount: t.amount })).sort((a, b) => a.month.localeCompare(b.month));
-  if (list.length === 0) return [];
-  const [first, last] = [list[0]!.month, list[list.length - 1]!.month];
-  let worth = book.accounts.reduce((n, a) => n + a.opening, 0), i = 0;
+  const known = [...list.map((t) => t.month), ...things.flatMap((t) => t.worth.map((w) => w.on.slice(0, 7)))].sort();
+  if (known.length === 0) return [];
+  const [first, last] = [known[0]!, known[known.length - 1]!];
+  let held = book.accounts.reduce((n, a) => n + a.opening, 0), i = 0;
   return [...months].sort().filter((m) => m >= first && m <= last).map((month) => {
-    for (; i < list.length && list[i]!.month <= month; i += 1) worth += list[i]!.amount;
-    return { month, worth };
+    for (; i < list.length && list[i]!.month <= month; i += 1) held += list[i]!.amount;
+    return { month, worth: things.reduce((n, t) => n + (thingWorth(t, month)?.amount ?? 0), held) };
   });
 }
 

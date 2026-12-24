@@ -62,7 +62,7 @@ export function paneContentOf(w: WithRequests) {
     setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
     cad, settings, coreStatus, shows, openRight, setFocusToken, scenes, homes, circuits, openTarget, nbooks, pw, media, recorder,
     decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code,
-    surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow,
+    surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, clipTarget, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
     setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity,
     taskProgress, launch, movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView,
@@ -84,7 +84,7 @@ export function paneContentOf(w: WithRequests) {
       case 'notes':
         return <NoteEditor notes={notes} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={notes.page && liveMarks.notes.has(notes.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'tasks':
-        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} tasks={tasks} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' && liveMarks.lists.has(tasks.view.name) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} tasks={tasks} onOpen={openTarget} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' && liveMarks.lists.has(tasks.view.name) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'docs':
         return <DocEditor docs={docs} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} inFrame autoFocus={app === 'docs'} review={docs.page && liveMarks.docs.has(docs.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
       case 'slides':
@@ -160,7 +160,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: circuits.page.path, title: circuits.page.title, text: circuits.text, folder: 'circuits' })]);
         }} />;
       case 'rooms':
-        return <RoomsView rooms={homes} onOpenScene={(path, title) => openTarget({ app: 'scene', path, title })} onAsk={(prompt) => {
+        return <RoomsView rooms={homes} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onOpenScene={(path, title) => openTarget({ app: 'scene', path, title })} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !homes.page) { startWithMobius(prompt); return; }
@@ -274,7 +274,7 @@ export function paneContentOf(w: WithRequests) {
       case 'mail':
         return <MailPage onOpen={openTarget} mail={mail} onDraftReply={onDraftReply} today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} />;
       case 'messages':
-        return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
+        return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} onOpen={openTarget} clipTo={clipTarget?.path ?? ''} />;
       case 'sheets':
         return <SheetGrid sheets={sheets} share={sheetShares} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':

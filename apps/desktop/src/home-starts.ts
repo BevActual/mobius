@@ -19,6 +19,7 @@ function home(level: string, walls: readonly Line[], gaps: readonly Gap[], rooms
     openings: gaps.map(([kind, wall, at, width, swing], i) => ({ id: `o${i + 1}`, wall: `w${wall}`, kind, at, ...(kind === 'door' ? DOOR : WINDOW), ...(width ? { width } : {}), ...(swing ? { swing } : {}) })),
     rooms: rooms.map(([name, at, floor], i) => ({ id: `r${i + 1}`, level: 'l1', name, at, floor })),
     furniture: pieces.map(([kind, x, y, back = 'north', width], i) => ({ id: `f${i + 1}`, level: 'l1', kind, at: [x, y], w: width ?? FURNITURE[kind].w, d: FURNITURE[kind].d, h: FURNITURE[kind].h, turn: TURN[back] })),
+    stairs: [],
   };
 }
 /** Four walls round a home `w` by `d`, from the south-west corner: south, east, north, west. */

@@ -13,7 +13,9 @@ Live tiles from your other apps, in Database (it was called Views). Find it with
   days), **Mail** (unread in the inbox), **Notes** (the newest, or one notebook's) and **Next** (schedules that run
   next). Click a row to open it in its app.
 - **Add tile** (+) in the bar adds a tile at the end, in the color of the app it reads. A tile's **…** menu (or a right-click)
-  makes it wide or small, changes what it shows, moves it, or removes it. **Edit**, beside it, shows a remove button
+  makes it wide or small, changes what it shows, moves it, or removes it. For a database tile, **Choose what it
+  shows…** picks the table, the column beside each row and the number on top: how many rows, or a column's total.
+  Worked-out columns can be picked like any other. **Edit**, beside it, shows a remove button
   on every tile and lets you drag tiles into a new order;
   **Alt+←/→** moves the focused tile. Removing a tile can be undone.
 - **Pin to Home**, in the bar, shows its tiles at the top of Home.

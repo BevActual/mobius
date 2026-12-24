@@ -78,3 +78,6 @@
 .home-view .views-grid { margin-top: var(--sp-2); padding: 0; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .home-view .view-tile { min-height: 0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .view-tile { background: color-mix(in srgb, var(--tile) 15%, var(--bg)); } }
+/* Choosing what a Table tile shows. */
+.view-choose { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
+.view-choose select { font: inherit; font-size: var(--fs-md); color: var(--ink); background: var(--field); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); height: var(--control-h); padding: 0 var(--sp-2); }

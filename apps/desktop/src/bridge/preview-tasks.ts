@@ -1,4 +1,4 @@
-import type { TaskAt, TaskChange, TaskItem, TaskRepeat } from '@mobius/shared';
+import type { TaskAt, TaskChange, TaskFrom, TaskItem, TaskRepeat } from '@mobius/shared';
 import { nextRepeat } from '../task-repeat';
 
 /**
@@ -22,7 +22,7 @@ function sample(): Record<string, Row[]> {
   const p2 = [
     row('Confirm the build week with everyone', day(0), { done: true }),
     row('Send Sam the load figures', day(1)),
-    row('Hold 8 packs at Veltro', day(1)),
+    row('Hold 8 packs at Veltro', day(1), { after: ['Pay the Veltro deposit'] }),
     sled,
     row('Check the trailer straps', null, { under: sled }),
     row('Bring the torque wrench', null, { under: sled, done: true }),
@@ -39,7 +39,8 @@ const ORDER = (): string[] => Object.keys(LISTS).sort((a, b) => (a === 'Inbox' ?
 const fail = (message: string, conflict = false) => ({ ok: false as const, message, ...(conflict ? { conflict } : {}) });
 
 function items(rows: Row[]): TaskItem[] {
-  return rows.map((r, line) => ({ line, text: r.text, done: r.done, due: r.due, time: r.time ?? null, repeat: r.repeat ?? null, flagged: r.flagged ?? false, notes: r.notes ?? '', parent: r.under ? rows.indexOf(r.under) : null }));
+  const waiting = (r: Row) => (r.done ? [] : (r.after ?? []).filter((a) => rows.some((x) => !x.done && x.text === a)));
+  return rows.map((r, line) => ({ ...(r.from ? { from: r.from } : {}), ...(r.after?.length ? { after: r.after } : {}), ...(waiting(r).length ? { waiting: waiting(r) } : {}), line, text: r.text, done: r.done, due: r.due, time: r.time ?? null, repeat: r.repeat ?? null, flagged: r.flagged ?? false, notes: r.notes ?? '', parent: r.under ? rows.indexOf(r.under) : null }));
 }
 const read = (list: string) => (LISTS[list] ? { list, tasks: items(LISTS[list]), version: 'preview' } : fail('that list is not there'));
 const at = (list: string, line: number, expect: string): Row | null => (LISTS[list]?.[line]?.text === expect ? LISTS[list]![line]! : null);
@@ -55,7 +56,7 @@ export const PREVIEW_TASKS: Record<string, (...args: never[]) => unknown> = {
     LISTS[chosen] = [];
     return { name: chosen };
   }) as never,
-  'tasks.add': ((list: string, text: string, due: string, options: { flagged?: boolean; under?: TaskAt; time?: string; repeat?: TaskRepeat } = {}) => {
+  'tasks.add': ((list: string, text: string, due: string, options: { flagged?: boolean; under?: TaskAt; time?: string; repeat?: TaskRepeat; from?: TaskFrom } = {}) => {
     const rows = (LISTS[list] ??= []);
     const words = text.split(/\s+/).filter(Boolean).join(' ');
     if (!words) return fail('a task needs some words');
@@ -64,13 +65,20 @@ export const PREVIEW_TASKS: Record<string, (...args: never[]) => unknown> = {
       if (!parent) return fail('changed elsewhere', true);
       const last = block(rows, parent).at(-1)!;
       rows.splice(rows.indexOf(last) + 1, 0, row(words, due || null, { under: parent, flagged: !!options.flagged }));
-    } else rows.push(row(words, due || null, { flagged: !!options.flagged, time: (due && options.time) || null, repeat: options.repeat ?? null }));
+    } else rows.push(row(words, due || null, { flagged: !!options.flagged, time: (due && options.time) || null, repeat: options.repeat ?? null, ...(options.from ? { from: options.from } : {}) }));
     return read(list);
   }) as never,
   'tasks.update': ((list: string, line: number, expect: string, change: TaskChange) => {
     const r = at(list, line, expect);
     if (!r) return fail('changed elsewhere', true);
-    if (change.text !== undefined) r.text = change.text.trim() || r.text;
+    if (change.after !== undefined) r.after = change.after;
+    if (change.from === null) delete r.from;
+    else if (change.from) r.from = change.from;
+    if (change.text !== undefined) {
+      const to = change.text.trim() || r.text;
+      for (const x of LISTS[list]!) if (x.after) x.after = x.after.map((a) => (a === r.text ? to : a));
+      r.text = to;
+    }
     if (change.due !== undefined) { r.due = change.due || null; if (!r.due) r.time = null; }
     if (change.time !== undefined) r.time = (r.due && change.time) || null;
     if (change.repeat !== undefined) r.repeat = change.repeat || null;
