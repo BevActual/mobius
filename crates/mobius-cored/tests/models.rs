@@ -156,6 +156,14 @@ impl Daemon {
             self.notes.push_back(serde_json::from_str(&line).unwrap());
         }
     }
+    /// Has the model rest, once whoever loaded or asked it has let go of it.
+    fn rest(&mut self, id: u64) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while self.call(id, "models.rest", json!({}))["result"]["resting"] != true {
+            assert!(Instant::now() < deadline, "it never rested");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
     fn wait_status(&mut self, id: u64, want: &str) -> Value {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
@@ -350,7 +358,7 @@ fn a_model_that_rests_frees_its_memory_and_loads_again_when_it_is_asked() {
     assert!(ready["result"]["runtime"]["needed"].as_u64().unwrap() > GIB);
     d.call(4, "agent.configure", json!({ "base_url": base, "model": "tiny-Q4_K_M" }));
 
-    assert_eq!(d.call(5, "models.rest", json!({}))["result"]["resting"], true);
+    d.rest(5);
     assert!(closes(port_of(&base)));
     assert!(!s.state.join("llama.pid").exists());
     let resting = d.call(6, "models.status", json!({}));
@@ -390,7 +398,7 @@ fn a_quick_model_that_rests_loads_while_the_chat_model_answers() {
     d.call(3, "agent.configure", json!({ "base_url": chat_base, "model": "chat", "quick": { "base_url": quick_base, "model": "quick", "here": true } }));
     let answered_by = |seen: &[Value]| seen.iter().find(|n| n["method"] == "agent.usage").map(|n| n["params"]["model"].clone()).unwrap();
     assert_eq!(answered_by(&d.ask(4, true)), "quick");
-    assert_eq!(d.call(5, "models.rest", json!({}))["result"]["resting"], true);
+    d.rest(5);
     assert_eq!(answered_by(&d.ask(6, true)), "chat", "the question does not wait");
     d.call(7, "models.room_made", json!({}));
     d.wait_status(8, "ready");
@@ -409,7 +417,7 @@ fn a_resting_model_asks_for_room_and_stays_resting_while_a_game_holds_the_card()
     let mut d = Daemon::on(&args(&s, "http://127.0.0.1:1"), computer.to_str().unwrap());
     let base = d.call(1, "models.start", json!({ "id": id }))["result"]["base_url"].as_str().unwrap().to_owned();
     d.wait_status(2, "ready");
-    d.call(3, "models.rest", json!({}));
+    d.rest(3);
     std::fs::write(&computer, card(1)).unwrap();
     d.call(4, "models.wake", json!({}));
     let wanted = d.wait_note("models.room_wanted");
@@ -428,7 +436,7 @@ fn a_resting_model_asks_for_room_and_stays_resting_while_a_game_holds_the_card()
 
     // A chat that has no other model is answered all the same.
     d.call(10, "agent.configure", json!({ "base_url": base, "model": "tiny" }));
-    d.call(11, "models.rest", json!({}));
+    d.rest(11);
     std::fs::write(&computer, card(1)).unwrap();
     let seen = d.ask(12, false);
     assert!(seen.iter().any(|n| n.to_string().contains("hello")), "{seen:?}");
