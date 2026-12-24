@@ -7,7 +7,7 @@ import { launch, removeTestData, runInPage, views, type Launched } from './harne
 let server: http.Server;
 let origin: string;
 let mobius: Launched | undefined;
-/** A real picture: one that can't be shown is asked for twice, by the page's look ahead and then by the page itself. */
+/** A real picture. */
 const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 /** What was asked for, in order. */
 const asked: string[] = [];

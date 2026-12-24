@@ -7,6 +7,7 @@
 //! comes from memory: while the lists are not ready yet, nothing is blocked. A page itself is never blocked, only what
 //! it loads.
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -83,9 +84,12 @@ pub struct AdBlock {
     looked: Mutex<Option<SystemTime>>,
     problem: Mutex<Option<String>>,
     sites: RwLock<Sites>,
-    /// How many requests each tab's page had blocked, with the page.
-    counts: Mutex<HashMap<String, (String, u32)>>,
+    /// What each tab's page had blocked, by a hash of its address, with the page's site.
+    counts: Mutex<HashMap<String, (String, HashSet<u64>)>>,
 }
+
+/// A page left open that keeps asking for new addresses is counted no further than this.
+const MOST_COUNTED: usize = 9_999;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -192,9 +196,15 @@ impl AdBlock {
             let mut counts = lock(&self.counts);
             let count = counts.entry(tab.to_owned()).or_default();
             if count.0 != site {
-                *count = (site, 0);
+                *count = (site, HashSet::new());
             }
-            count.1 = count.1.saturating_add(1);
+            // Asked for again, it is still one: Chromium asks for a blocked picture twice, as it looks ahead in the
+            // page and as it draws it, and a tracker may keep trying.
+            if count.1.len() < MOST_COUNTED {
+                let mut hasher = DefaultHasher::new();
+                url.hash(&mut hasher);
+                count.1.insert(hasher.finish());
+            }
         }
         blocked
     }
@@ -209,7 +219,7 @@ impl AdBlock {
     #[must_use]
     pub fn state(&self, tab: &str, private: bool, page: &str) -> Value {
         let site = site_of(page);
-        let blocked = lock(&self.counts).get(tab).filter(|c| Some(&c.0) == site.as_ref()).map_or(0, |c| c.1);
+        let blocked = lock(&self.counts).get(tab).filter(|c| Some(&c.0) == site.as_ref()).map_or(0, |c| c.1.len());
         json!({
             "on": self.is_on(),
             "site": site,
@@ -322,6 +332,8 @@ mod tests {
         assert!(!block.blocks("t1", false, PAGE, "https://ads.example/needed.js", Kind::Script), "the list's own exception");
         assert!(!block.blocks("t1", false, PAGE, "https://cdn.example/app.js", Kind::Script));
         assert_eq!(block.state("t1", false, PAGE)["blocked"], 4);
+        assert!(block.blocks("t1", false, PAGE, "https://cdn.example/banner/1.png", Kind::Image));
+        assert_eq!(block.state("t1", false, PAGE)["blocked"], 4, "asked for again, it is still one");
         assert_eq!(block.state("t2", false, PAGE)["blocked"], 0);
         // A page is never blocked, not even an address on a list; and its count starts again.
         assert!(!block.blocks("t1", false, "", "https://ads.example/", Kind::Page));
