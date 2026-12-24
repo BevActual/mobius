@@ -268,6 +268,8 @@ export interface MediaBridge {
     play(fromBeat?: number, loop?: { start: number; end: number } | null, click?: boolean): Promise<{ ok: true; beat: number } | NotesFailure>;
     /** Play the Session view from the first beat; `launches` (track id to slot, or null) start at once. */
     playSession?(click?: boolean, launches?: Record<string, number | null>): Promise<{ ok: true } | NotesFailure>;
+    /** What a hand does to everything heard: the pads held (`close`, `stutter`, `echo`, `out`, `slow`, `lift`) and where on Move it is (x darker -1 to brighter 1, y room 0 to 1). */
+    hand?(held: string[], x: number, y: number): Promise<{ ok: true } | { ok: false; message: string }>;
     /** Start a track's clip in `slot` (or stop it, with null) at the next bar line. */
     launch?(trackId: string, slot: number | null): Promise<{ ok: true } | NotesFailure>;
     /**

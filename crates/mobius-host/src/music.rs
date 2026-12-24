@@ -120,6 +120,8 @@ impl Music {
                 Some(track) => self.launch(track, arg(1)),
                 None => Err("a track is needed".to_owned()),
             },
+            // What a hand does to the whole song: the pads held by name, and where on Move it is.
+            "hand" => self.hand(arg(0), arg(1).as_f64().unwrap_or(0.0), arg(2).as_f64().unwrap_or(0.0)),
             "preview" => match (arg(0), arg(1).as_u64().and_then(|p| u8::try_from(p).ok()).filter(|p| *p < 128)) {
                 (Value::String(track), Some(pitch)) => self.preview(track, pitch, arg(2).as_f64().unwrap_or(0.8), arg(3).as_f64().unwrap_or(0.35)),
                 // A sound from the Library, on no track: `{ instrument, sound?, kit?, recorded? }`.
@@ -367,6 +369,16 @@ impl Music {
         let slot = slot_of(slot).ok_or("a slot or null is needed")?;
         let engine = lock(&self.engine).clone().ok_or("play the Session view first")?;
         engine.launch(track, slot)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The pads held and where on Move the hand is, played over everything heard until it says otherwise.
+    fn hand(&self, held: &Value, x: f64, y: f64) -> Result<Value, String> {
+        let mut hand = mobius_audio::perform::Hand { x: x.clamp(-1.0, 1.0), y: y.clamp(0.0, 1.0), ..Default::default() };
+        for pad in held.as_array().into_iter().flatten() {
+            hand.hold(serde_json::from_value(pad.clone()).map_err(|_| format!("{pad} is not a pad"))?, true);
+        }
+        lock(&self.engine).clone().ok_or("play the song first")?.hand(hand)?;
         Ok(json!({ "ok": true }))
     }
 

@@ -62,11 +62,14 @@ pub struct Main {
     pub auto: std::collections::BTreeMap<String, Vec<AutoPoint>>,
     #[serde(default)]
     pub auto_off: Vec<String>,
+    /// What was played with the whole song (perform.rs): pads held and paths over Move, heard in Arrange.
+    #[serde(default)]
+    pub moves: Vec<crate::perform::Move>,
 }
 
 impl Default for Main {
     fn default() -> Main {
-        Main { volume: main_volume(), fx: Vec::new(), auto: std::collections::BTreeMap::new(), auto_off: Vec::new() }
+        Main { volume: main_volume(), fx: Vec::new(), auto: std::collections::BTreeMap::new(), auto_off: Vec::new(), moves: Vec::new() }
     }
 }
 

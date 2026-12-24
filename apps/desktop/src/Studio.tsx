@@ -11,7 +11,7 @@ import { Sections, useSongShape } from './StudioSections';
 import { addSection, copySection, deleteSection, moveSection, sectionName, sectionsOf } from './studio-sections';
 import { takeWay, type Way } from './studio-start';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, instrumentName as playedName, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, MAX_UNLINKED, builtinDevice, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, freshEffectId, newEffect, type Effect, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, instrumentName as playedName, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, MAX_UNLINKED, builtinDevice, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, freshEffectId, newEffect, type Effect, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -27,8 +27,11 @@ import { addTake, compFrom, forEngine, keepNotesTake, keepTake, loopPasses, remo
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
-import { importSample, pressKey, soundInputs, chooseInput, armKeys, armInputs, countIn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
+import { importSample, pressKey, soundInputs, chooseInput, armKeys, armInputs, countIn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued, stoppedMeter } from './studio-engine';
 import { SessionGrid } from './StudioSession';
+import { PerformStrip } from './StudioPerform';
+import { AT_REST, dropMove, moveName, type MoveAt, type PadKind } from './studio-perform';
+import { ideaFor } from './studio-ideas';
 import { DeviceKnobs, MidiEffectsChain } from './StudioMidiEffects';
 import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip';
 import { SliceControls } from './StudioSlices';
@@ -1561,6 +1564,26 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const jam = useRef<Jam | null>(null);
   const [jamming, setJamming] = useState(false);
   const endJam = useRef<() => void>(() => {});
+  /** Everything played in Session since its Play, recording or not, so it can still be put in Arrange afterwards; and
+   *  whether it is there already. */
+  const whole = useRef<Jam | null>(null);
+  const [wholeEnd, setWholeEnd] = useState<number | null>(null);
+  const [wholeKept, setWholeKept] = useState(false);
+  const endWhole = useRef<() => void>(() => {});
+  /** The pads held and where a finger is on Move, told to the engine as they change. */
+  const hand = useRef<{ held: Set<PadKind>; at: MoveAt }>({ held: new Set(), at: AT_REST });
+  const tellHand = () => { void window.mobius.music?.hand?.([...hand.current.held], hand.current.at.x, hand.current.at.y)?.catch(() => { /* Nothing plays yet. */ }); };
+  const holdPad = (kind: PadKind, on: boolean) => {
+    if (on) hand.current.held.add(kind); else if (!hand.current.held.delete(kind)) return;
+    tellHand();
+    if (session.current) whole.current?.played.pad(kind, on, session.current.beat());
+  };
+  const moveOver = (at: MoveAt | null) => {
+    if (!at && hand.current.at === AT_REST) return;
+    hand.current.at = at ?? AT_REST;
+    tellHand();
+    if (session.current) whole.current?.played.move(at, session.current.beat());
+  };
   // A take going into a Session slot (Live 12, 19.3.2 and 19.3.3): a new clip recording, or an overdub of a playing one.
   const [sessionTake, setSessionTake] = useState<(SessionTake & { tag: string }) | null>(null);
   const takeNow = useRef<(SessionTake & { tag: string; audio?: true }) | null>(null);
@@ -1580,6 +1603,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   }, [beat]);
   const stop = useCallback(() => {
     endJam.current();
+    endWhole.current();
     endTake.current();
     counting.current?.stop(); counting.current = null;
     finishAll.current?.();
@@ -1597,6 +1621,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     player.current?.stop(); player.current = null;
     session.current?.stop();
     session.current = playSession(from, click, launches);
+    whole.current = startJam(from, {}, 0, Math.floor(arrangeBeat.current / barBeats(from) + 1e-9) * barBeats(from));
+    setWholeEnd(null);
+    setWholeKept(false);
     setBeat(0);
     setPlaying(true);
   }, [song, click]);
@@ -1616,7 +1643,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const arrangeBeat = useRef(0);
   useEffect(() => { if (view === 'arrange') arrangeBeat.current = beat; }, [view, beat]);
   // Each launch, start over and stop while a jam records.
-  useEffect(() => { if (jam.current && song) hearJam(jam.current, song, sessionNow.playing, beat); }, [sessionNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (song && session.current) for (const j of [jam.current, whole.current]) if (j) hearJam(j, song, sessionNow.playing, beat); }, [sessionNow]); // eslint-disable-line react-hooks/exhaustive-deps
   endJam.current = () => {
     const j = jam.current;
     if (!j || !song) return;
@@ -1625,6 +1652,22 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const at = session.current?.beat() ?? beat;
     hearJam(j, song, session.current?.playing() ?? {}, at);
     change((s) => { writeJam(s, j, at); });
+    if (whole.current && whole.current.from >= j.from - 1e-6) setWholeKept(true);
+  };
+  endWhole.current = () => {
+    const j = whole.current;
+    if (!j || !song || !session.current) return;
+    const at = session.current.beat();
+    hearJam(j, song, session.current.playing(), at);
+    for (const list of Object.values(j.parts)) for (const p of list) p.to ??= at;
+    setWholeEnd(at);
+  };
+  const keepWhole = () => {
+    const j = whole.current;
+    if (!j || wholeEnd === null) return;
+    change((s) => { writeJam(s, j, wholeEnd); });
+    setWholeKept(true);
+    setExported({ text: `What you played is in Arrange from bar ${Math.round(j.at / barBeats(song!)) + 1}.`, kind: 'note' });
   };
   /** Starts a take into slot `slot` of the armed track: a new clip there, launched (with the Session's clock started if
    *  need be), or an overdub of the clip it plays. The computer keyboard comes on to play it. */
@@ -1652,6 +1695,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     else setKeyboard(true);
     page.current?.focus();
   };
+  // Record in an empty place of another track: that track is chosen first, and the take begins once it is.
+  const recordNext = useRef<{ id: string; slot: number } | null>(null);
+  const recordSlot = (id: string, slot: number) => { if (track?.id === id) beginTake(slot, false); else { recordNext.current = { id, slot }; setSelected(id); } };
+  useEffect(() => { const next = recordNext.current; recordNext.current = null; if (next && next.id === selected) beginTake(next.slot, false); }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   endTake.current = () => {
     const take = takeNow.current;
     if (!take) return;
@@ -1770,7 +1817,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (jam.current) { endJam.current(); return; }
     if (!song) return;
     if (!session.current) startSession();
-    jam.current = startJam(song, session.current?.playing() ?? {}, session.current?.beat() ?? 0, Math.floor(arrangeBeat.current / barBeats(song) + 1e-9) * barBeats(song));
+    jam.current = startJam(song, session.current?.playing() ?? {}, session.current?.beat() ?? 0, Math.floor(arrangeBeat.current / barBeats(song) + 1e-9) * barBeats(song), whole.current?.played);
     setJamming(true);
   };
   const seek = useCallback((to: number) => {
@@ -1819,7 +1866,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   useEffect(() => {
     // The engine has the song before a track is armed.
     const now = song, path = songs.page?.path ?? null;
-    void engineReady().then(() => { if (now) loadSong(forEngine(now, hearing), path); armKeys(keysTarget); });
+    void engineReady().then(() => { if (now && !session.current) loadSong(forEngine(now, hearing), path); armKeys(keysTarget); });
   }, [keysTarget]); // eslint-disable-line react-hooks/exhaustive-deps
   // The armed audio tracks still in the song, and the channels each records: a change to either arms them again.
   const armedAudio = audioArms.filter((id) => song?.tracks.some((t) => t.id === id && t.kind === 'audio'));
@@ -1834,7 +1881,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (armedAudio.length === 0 && !song?.tracks.some((t) => t.kind === 'audio' && t.monitor === 'in')) setHeardInput(null);
     // The engine has the song first, so it knows the tracks; arming right after the window opens finds no input otherwise.
     const now = song, path = songs.page?.path ?? null;
-    void engineReady().then(() => { if (now) loadSong(forEngine(now, hearing), path); armInputs(armedAudio, setHeardInput); });
+    void engineReady().then(() => { if (now && !session.current) loadSong(forEngine(now, hearing), path); armInputs(armedAudio, setHeardInput); });
   }, [armedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Arms or disarms an audio track. Alone, arming one disarms the others (Live's Exclusive Arm); with Ctrl or Shift held
    *  it is armed beside them, so several record at once (19.1). */
@@ -2024,7 +2071,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const openPath = song ? songs.page?.path : undefined;
   useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
   useEffect(() => { hum.current(); });
-  const songShape = useSongShape(openPath, song, playing);
+  const songShape = useSongShape(openPath, song, playing || view === 'session');
   // A short while for the last song to open before the page says none is open.
   const [settled, setSettled] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 1500); return () => window.clearTimeout(id); }, []);
@@ -2304,6 +2351,26 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (session.current) for (const [id, at] of Object.entries(row)) session.current.launch(id, at);
     else startSession(Object.fromEntries(Object.entries(row).filter(([, at]) => at !== null)));
   };
+  /** An idea in an empty place, heard from the next bar (or at once, when nothing plays); pressed again from its menu,
+   *  another one. */
+  const putIdea = (id: string, slot: number) => {
+    const t = song.tracks.find((x) => x.id === id);
+    if (!t) return;
+    const next = structuredClone(song), n = next.tracks.find((x) => x.id === id)!;
+    const slots = [...(n.slots ?? [])];
+    while (slots.length <= slot) slots.push(null);
+    const made = ideaFor(song, t, slot, Math.floor(Math.random() * 1e6));
+    slots[slot] = { ...made, name: slots[slot]?.name || made.name };
+    n.slots = slots;
+    change((s) => { const x = s.tracks.find((k) => k.id === id); if (x) x.slots = structuredClone(slots); }, `idea:${id}:${slot}:${Date.now()}`);
+    setSelected(id);
+    if (session.current) { session.current.update(next); session.current.launch(id, slot); } else startSession({ [id]: slot }, next);
+  };
+  const sceneMenu = (slot: number, x: number, y: number, rename: () => void) => setMenu({ x, y, label: `Scene ${sceneName(song, slot)}`, items: [
+    { label: 'Launch', run: () => launchScene(slot) },
+    { label: 'Rename', separated: true, run: () => window.setTimeout(rename, 0) },
+    { label: sceneTempo ? 'Hide scene settings' : 'Tempo, time signature and what follows', run: () => setSceneTempo((v) => !v) },
+  ] });
   const stopAll = () => { sceneRun.current = null; for (const t of song.tracks) session.current?.launch(t.id, null); };
   fireScene.current = (slot) => {
     const follow = sceneSettingsOf(song, slot)?.follow;
@@ -2402,6 +2469,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const at = Math.floor(beat / perBar + 1e-9) * perBar;
     setMenu({ x, y, label: c.name, items: [
       { label: 'Launch', run: () => launch(id, slot) },
+      ...(!c.audio && !t?.frozen ? [{ label: 'Try another idea here', run: () => putIdea(id, slot) }] : []),
       { label: `Copy to Arrange at bar ${Math.round(at / perBar) + 1}`, separated: true, disabled: !!t?.frozen || !!c.audio !== (t?.kind === 'audio'), run: () => change((s) => { placeInArrange(s, id, c, at); }) },
       { label: 'Extract groove', separated: true, disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name, c.notes, c.bars * perBar) },
       { label: 'Duplicate', keys: 'Ctrl+D', separated: true, run: () => duplicateClip(id, slot) },
@@ -3401,7 +3469,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
       templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
-  const detailPanel: PanelSpec | null = editing && track ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: detail === 'notes' ? 340 : 440, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
+  const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && detail === 'notes') ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: detail === 'notes' ? 340 : 440, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
       <div className="studio-roll-bar" role="toolbar" aria-label={detail === 'notes' ? 'Notes' : 'Sound'}>
         <span className="studio-roll-title"><span className="studio-roll-mark" aria-hidden="true"><Mark kind={markOf(track)} /></span>{track.name}</span>
@@ -3570,8 +3638,6 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       onClip={(fn, tag) => editClips(track.id, (cs) => cs.map((x) => { if (x.id !== arrClip.id) return x; const y = { ...x }; fn(y); return y; }), tag)}
       onLayer={(kind, tune) => addVoiceLayer(track.id, arrClip.id, kind, tune)}
       onMelody={(instrument, notes) => addMelodyTrack(track.id, arrClip.id, instrument, notes)} />
-  ) : view === 'session' && !clip ? (
-    <p className="studio-dev-note studio-pick-clip">Pick a clip to see its notes, or click an empty slot to make one.</p>
   ) : drumView === 'steps' ? (() => {
     const rowLengthOf = (pitch: number): number | undefined => { const l = track.stepRows?.[String(pitch)]; return l && l < spanBars * stepsPerBar(perBar) ? l : undefined; };
     return (
@@ -3926,9 +3992,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
           {view === 'session' ? (<>
             <SessionGrid song={song} selected={track?.id ?? null} chosen={clipAt} playing={sessionNow.playing} queued={sessionNow.queued} beat={beat}
               onSelect={(id) => { setSelected(id); setClipAt(null); }} onChoose={chooseClip} onCreate={createClip} onLaunch={launch} onLaunchScene={launchScene} sceneTempo={sceneTempo} onSceneTempo={setSceneTempo} onSceneSetting={(slot, c) => change((s) => { setSceneSetting(s, slot, c); }, `scene-set:${slot}`)}
-              onStopAll={stopAll} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
+              onStopAll={stopAll} onSceneMenu={sceneMenu} onIdea={putIdea} onTrackMenu={trackMenu} onOpenSound={openDevice} onTrack={(id, fn, tag) => setTrack(id, fn, tag ? `${tag}:${id}` : '')} level={(id) => (playing ? session.current?.meter?.(id) : stoppedMeter(id)) ?? null} songPath={openPath} busy={playing} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
               onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
-              armed={track && (recordsNotes(track) || (recordsAudio(track) && armedAudio.includes(track.id))) ? track.id : null} armedInputs={armedAudio} onArm={(id, several) => { toggleArm(id, several); setClipAt(null); }} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
+              armed={track && (recordsNotes(track) || (recordsAudio(track) && armedAudio.includes(track.id))) ? track.id : null} armedInputs={armedAudio} onArm={(id, several) => { toggleArm(id, several); setClipAt(null); }} take={sessionTake} onRecord={recordSlot} dropDevice={deviceDrop} />
             {floatBar && <div className="studio-float">{floatBar}</div>}
           </>) : <>
           <div className="studio-ruler-row">
@@ -4094,6 +4160,20 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                 ))}
               </div>
             ); })())}
+            {/* What was played with the whole song in Session, on Main: each a block that can be taken out. */}
+            {!!song.main?.moves?.length && (
+              <div role="listitem" aria-label="Played on the whole song" className="studio-played-row">
+                <span className="studio-played-head">Played on the whole song</span>
+                <div className="studio-played-lane" style={{ width: total * bw }}>
+                  {song.main.moves.map((m, i) => (
+                    <button key={i} type="button" className="studio-played" style={{ left: m.start * bw, width: m.length * bw }} title={`${moveName(m)}: played in Session. Delete takes it out`} aria-label={`${moveName(m)} at ${position(m.start, song.tempo, meterOf(song)).bars}`}
+                      onClick={(e) => { e.currentTarget.focus(); seek(Math.floor(m.start)); }}
+                      onKeyDown={(e) => { if (e.key !== 'Delete' && e.key !== 'Backspace') return; e.preventDefault(); e.stopPropagation(); change((s) => { dropMove(s, i); }); }}
+                      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, label: moveName(m), items: [{ label: 'Delete', keys: 'Delete', run: () => change((s) => { dropMove(s, i); }) }, { label: 'Delete all of them', run: () => change((s) => { if (s.main) delete s.main.moves; }) }] }); }}>{moveName(m)}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="studio-add-row" {...deviceDrop(null)} title="Drop an instrument, sound or effect here for a new track">
               <Button kind="quiet" className="studio-add" icon={<Icon d="M10 4.5v11M4.5 10h11" />} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); soundsMenu(r.left, r.bottom); }}>Add track</Button>
               <input ref={midiPicker} type="file" accept=".mid,.midi,audio/midi" hidden aria-hidden="true" data-midi-file onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importMidi(f); }} />
@@ -4121,6 +4201,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
           {floatBar && <div className="studio-float" style={{ width: laneW + HEAD_W }}>{floatBar}</div>}
           </>}
         </div>
+        {view === 'session' && !detailPanel && song.tracks.length > 0 && <PerformStrip song={song} jam={whole.current} beat={wholeEnd ?? beat} recording={jamming} playing={playing} kept={wholeKept}
+          onHold={holdPad} onMove={moveOver} onKeep={keepWhole} onArrange={() => { seek(whole.current?.at ?? 0); setView('arrange'); }} />}
       </div>
       </PanelLayout>
       {exported && <UndoToast text={exported.text} progress={exported.progress}

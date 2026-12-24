@@ -207,6 +207,7 @@ export function mediaCalls(): MediaBridge {
       load: (song, path) => call('music', 'load', [song, path ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       play: (fromBeat, loop, click) => call('music', 'play', [fromBeat ?? null, loop ?? null, click ?? false], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       playSession: (click, launches) => call('music', 'playSession', [click ?? false, launches ?? {}], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      hand: (held, x, y) => call('music', 'hand', [held, x, y], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       launch: (trackId, slot) => call('music', 'launch', [trackId, slot], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       preview: (trackId, pitch, velocity, seconds) => call('music', 'preview', [trackId, pitch, velocity ?? 0.8, seconds ?? 0.35], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       countIn: (beats, tempo) => call('music', 'countIn', [beats, tempo ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),

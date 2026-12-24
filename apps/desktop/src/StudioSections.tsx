@@ -15,15 +15,15 @@ const QUIET = 2500;
 
 /** How loud the song is at each beat, 0 to 1 (studio-sections.ts `heights`): listened to in the background once it has
  *  not changed for a moment and is not playing. The last that was heard stays until then. */
-export function useSongShape(path: string | undefined, song: Song | null, busy: boolean): readonly number[] | null {
+export function useSongShape(path: string | undefined, song: Song | null, busy: boolean, file = path): readonly number[] | null {
   const [shape, setShape] = useState<{ path: string; at: readonly number[] } | null>(null);
   const last = useRef<Song | null>(null);
   useEffect(() => {
     const listen = window.mobius.music?.shape;
-    if (!path || !song || busy || !listen || !song.tracks.length || last.current === song) return undefined;
+    if (!path || !file || !song || busy || !listen || !song.tracks.length || last.current === song) return undefined;
     let gone = false;
     const id = window.setTimeout(() => {
-      void listen(path, song).then((got) => {
+      void listen(file, song).then((got) => {
         if (gone || !got.ok || !got.loudness) return;
         last.current = song;
         const at = heights(got.loudness);
@@ -32,12 +32,12 @@ export function useSongShape(path: string | undefined, song: Song | null, busy: 
       }, () => { /* Drawn without it. */ });
     }, heard.has(path) ? QUIET : 400);
     return () => { gone = true; window.clearTimeout(id); };
-  }, [path, song, busy]);
+  }, [path, file, song, busy]);
   return path ? (shape?.path === path ? shape.at : heard.get(path) ?? null) : null;
 }
 
 /** The part of `shape` from one beat to another as a filled line, 100 by 100. */
-function Loudness({ shape, from, to }: { shape: readonly number[]; from: number; to: number }) {
+export function Loudness({ shape, from, to }: { shape: readonly number[]; from: number; to: number }) {
   const at = (beat: number) => { const i = Math.floor(beat), a = shape[i] ?? 0, b = shape[i + 1] ?? a; return a + (b - a) * (beat - i); };
   const n = Math.max(2, Math.min(96, Math.round(to - from)));
   const points = Array.from({ length: n + 1 }, (_, i) => `${((i / n) * 100).toFixed(2)} ${(100 - 96 * at(Math.min(shape.length - 0.5, from + ((to - from) * i) / n))).toFixed(1)}`);

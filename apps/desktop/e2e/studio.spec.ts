@@ -1215,8 +1215,8 @@ test('Follow actions play the next clip once one has played, as set in the Clip 
   await start();
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
-  await grid.getByRole('button', { name: 'New clip on Keys, scene 2' }).click();
-  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click();
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 2' }).click({ position: { x: 6, y: 6 } });
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click({ position: { x: 6, y: 6 } });
   type Slot = { name: string; follow?: { a: string; b: string; chance: number; time?: number; times?: number } } | null;
   const slots = () => (saved().tracks[0] as { slots?: Slot[] }).slots;
   await expect.poll(() => slots()?.length).toBe(2);
@@ -1294,8 +1294,8 @@ test('a scene carries its own tempo and time signature, and the song takes them 
   await start();
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
-  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click();
-  await grid.getByRole('button', { name: 'New clip on Keys, scene 2' }).click();
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click({ position: { x: 6, y: 6 } });
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 2' }).click({ position: { x: 6, y: 6 } });
   type Saved = { tempo: number; signature?: number[]; sceneSettings?: ({ tempo?: number; signature?: number[] } | null)[] };
   const now = () => saved() as unknown as Saved;
   // Hidden until shown, as Live keeps them.
@@ -1330,8 +1330,8 @@ test('a scene follow action launches the next scene once the scene has played it
   await start();
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
-  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click();
-  await grid.getByRole('button', { name: 'New clip on Keys, scene 2' }).click();
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click({ position: { x: 6, y: 6 } });
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 2' }).click({ position: { x: 6, y: 6 } });
   type Saved = { sceneSettings?: ({ follow?: { a: string; time?: number; jump?: number } } | null)[] };
   const now = () => saved() as unknown as Saved;
   await grid.getByRole('button', { name: 'Scene settings' }).click();
@@ -1364,7 +1364,7 @@ test('the Session view has clips to launch in scenes, each with its own notes, k
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
   // A click on an empty slot makes a one-bar clip there and opens its notes in the bottom area.
-  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click();
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).click({ position: { x: 6, y: 6 } });
   await expect.poll(() => (saved().tracks[0] as { slots?: unknown[] }).slots).toEqual([{ name: 'Keys 1', bars: 1, notes: [] }]);
   await shell().getByRole('grid', { name: 'Notes of Keys' }).getByRole('gridcell', { name: 'E4 row' }).click({ position: { x: 5, y: 6 } });
   await expect.poll(() => (saved().tracks[0] as { slots?: { notes: unknown[] }[] }).slots?.[0]?.notes).toEqual([{ pitch: 64, start: 0, length: 1, velocity: 0.8 }]);
@@ -1374,7 +1374,7 @@ test('the Session view has clips to launch in scenes, each with its own notes, k
   await shell().getByRole('option', { name: '2 bars' }).click();
   await expect.poll(() => (saved().tracks[0] as { slots?: { bars: number }[] }).slots?.[0]?.bars).toBe(2);
   // A scene is named, and launching it plays its row.
-  await grid.getByRole('button', { name: 'New clip on Bass, scene 1' }).click();
+  await grid.getByRole('button', { name: 'New clip on Bass, scene 1' }).click({ position: { x: 6, y: 6 } });
   await grid.getByRole('textbox', { name: 'Scene 1 name' }).fill('Verse');
   await expect.poll(() => (saved() as { scenes?: string[] }).scenes).toEqual(['Verse']);
   await grid.getByRole('button', { name: 'Launch scene Verse' }).click();
@@ -1493,7 +1493,7 @@ test('clips go between Session and Arrange: dragged or copied either way, and lo
   // In Session, a clip dragged onto another slot moves there.
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
-  await grid.getByRole('button', { name: 'Bass, 4 bars' }).dragTo(grid.getByRole('button', { name: 'New clip on Keys, scene 3' }));
+  await grid.getByRole('button', { name: 'Bass, 4 bars' }).dragTo(grid.getByRole('button', { name: 'New clip on Keys, scene 3' }), { targetPosition: { x: 6, y: 6 } });
   await expect.poll(() => slots(0)).toEqual([null, null, 'Bass']);
   expect(slots(1)).toEqual(['Bass']);
   // Its menu copies it to Arrange at the playhead's bar, as a looped clip that replaces what it covers.
@@ -1540,6 +1540,49 @@ test('Record in Session lays what is launched into Arrange, each clip going roun
   await expect.poll(() => (saved().tracks[1]!.clips ?? []).some((c) => c.name === 'Riff')).toBe(false);
 });
 
+test('Session plays the whole song: a pad and Move are heard, drawn as they are played, and put in Arrange afterwards; Idea fills an empty place', async () => {
+  const riff = { name: 'Riff', bars: 1, notes: [{ pitch: 45, start: 0, length: 1, velocity: 0.9 }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tracks: [...SONG.tracks, { ...BASS, slots: [riff] }] }));
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().getByRole('radio', { name: 'Session' }).click();
+  const grid = shell().getByRole('grid', { name: 'Clips' }), strip = shell().getByRole('region', { name: 'Play the whole song' });
+  // An idea, in an empty place: a clip in the song's key, heard at once.
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 1' }).hover({ position: { x: 6, y: 6 } });
+  await grid.getByRole('button', { name: 'Idea for Keys, scene 1' }).click();
+  await expect(grid.getByRole('button', { name: 'Launch Idea, scene 1' })).toHaveAttribute('aria-pressed', 'true', { timeout: 6000 });
+  await expect.poll(() => (saved().tracks[0] as { slots?: { notes: unknown[] }[] }).slots?.[0]?.notes.length).toBeGreaterThan(3);
+  await grid.getByRole('button', { name: 'Launch scene 1' }).click();
+  // Held and let go.
+  const pad = strip.getByRole('button', { name: 'Drop out' });
+  await pad.hover();
+  await shell().mouse.down();
+  await expect(pad).toHaveAttribute('aria-pressed', 'true');
+  await shell().waitForTimeout(700);
+  await shell().mouse.up();
+  await expect(pad).toHaveAttribute('aria-pressed', 'false');
+  const move = strip.getByRole('slider', { name: 'Move' });
+  await move.hover({ position: { x: 30, y: 60 } });
+  await shell().mouse.down();
+  await expect(move).toHaveAttribute('aria-valuetext', /darker, .*more room/);
+  await shell().waitForTimeout(400);
+  await shell().mouse.up();
+  await expect(move).toHaveAttribute('aria-valuetext', 'As it is, 0% more room');
+  // Stopped without having pressed Record, it can still be kept.
+  await shell().getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(strip.getByText('Not in Arrange yet')).toBeVisible();
+  expect((saved() as { main?: { moves?: unknown } }).main?.moves).toBeUndefined();
+  await strip.getByRole('button', { name: 'Put it in Arrange' }).click();
+  await expect.poll(() => (saved() as { main?: { moves?: { kind: string }[] } }).main?.moves?.map((m) => m.kind)).toEqual(['out', 'path']);
+  await expect.poll(() => saved().tracks[0]!.clips.some((c) => c.name === 'Idea')).toBe(true);
+  // In Arrange, each is a block that can be taken out.
+  await strip.getByRole('button', { name: 'Show it' }).click();
+  const played = shell().getByRole('listitem', { name: 'Played on the whole song' });
+  await played.getByRole('button', { name: /^Drop out at/ }).focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => (saved() as { main?: { moves?: { kind: string }[] } }).main?.moves?.map((m) => m.kind)).toEqual(['path']);
+});
+
 test('an audio track records its input into Session slots once armed there, never overdubbing (Live 12, 19.3.2)', async () => {
   const VOX = { id: 't2', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [],
     slots: [{ name: 'Verse', bars: 1, notes: [], audio: { file: 'Samples/verse.wav' } }] };
@@ -1549,7 +1592,7 @@ test('an audio track records its input into Session slots once armed there, neve
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
   // Chosen but not armed: no Clip Record buttons. Its Arm button in the Session's head arms it (and chooses it).
-  await grid.getByRole('columnheader', { name: /Vox/ }).getByRole('button', { name: 'Vox', exact: true }).click();
+  await grid.getByRole('rowheader', { name: /Vox/ }).getByRole('button', { name: 'Vox', exact: true }).click();
   await expect(grid.getByRole('button', { name: /^Record into Vox/ })).toHaveCount(0);
   const arm = grid.getByRole('button', { name: 'Arm Vox' });
   await arm.click();
@@ -1559,6 +1602,7 @@ test('an audio track records its input into Session slots once armed there, neve
   await expect(record).toHaveAttribute('title', /Record its input/);
   await expect(grid.getByRole('button', { name: 'Record into Vox, scene 1' })).toHaveCount(0);
   // With no sound input to hear (as on a test machine), it says so rather than starting; with one, it records.
+  await grid.getByRole('button', { name: 'New clip on Vox, scene 2' }).hover({ position: { x: 6, y: 6 } });
   await record.click();
   // (What it did, named, so a machine that does something else says what.)
   const outcome = async () => {
@@ -1582,10 +1626,11 @@ test('Recording into Session slots: a Clip Record button, its Launch button loop
   await shell().getByRole('radio', { name: 'Session' }).click();
   const grid = shell().getByRole('grid', { name: 'Clips' });
   const slots = () => (saved().tracks[0] as { slots?: ({ bars: number; notes: { pitch: number; start: number }[] } | null)[] }).slots ?? [];
-  // The chosen MIDI track is armed: its empty slots carry Clip Record buttons; another track's do not.
-  await grid.getByRole('columnheader', { name: /Keys/ }).getByRole('button').click();
-  await expect(grid.getByRole('button', { name: 'Record into Bass, scene 1' })).toHaveCount(0);
+  // An empty place under the pointer says what can go in it: Record there chooses its track, whichever was chosen.
+  await grid.getByRole('rowheader', { name: /Bass/ }).getByRole('button', { name: 'Bass', exact: true }).click();
+  await grid.getByRole('button', { name: 'New clip on Keys, scene 2' }).hover({ position: { x: 6, y: 6 } });
   await grid.getByRole('button', { name: 'Record into Keys, scene 2' }).click();
+  await expect(grid.getByRole('rowheader', { name: /Keys/ })).toHaveAttribute('aria-current', 'true');
   // The clip records at once, its Launch button red, and the computer keyboard plays it.
   const launch = grid.getByRole('button', { name: 'Launch Keys, scene 2' });
   await expect(launch).toHaveAttribute('aria-pressed', 'true', { timeout: 6000 });

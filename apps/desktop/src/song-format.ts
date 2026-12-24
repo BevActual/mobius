@@ -1,6 +1,7 @@
 import { followKey, readMidiEffects, type MidiEffect } from './midi-effects';
 import { secondsAt } from './studio-tempo';
 import { bend, lineAt } from './ui/automation-line';
+import { readMoves, type Move } from './studio-perform';
 import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS, type Device, type DevicePart, type PartSetting } from './device-format';
 /**
  * A song is JSON, notes rather than sound, so the agent can read and write it like a score:
@@ -1098,7 +1099,7 @@ export interface Locator { beat: number; name: string }
 /** The most locators a song keeps. */
 export const MAX_LOCATORS = 128;
 /** The Main track: everything heard goes through its effects, then its volume (0 to 1). */
-export interface MainTrack { volume: number; fx?: Effect[]; /** Main's volume along the song. */ auto?: Automation; autoOff?: string[] }
+export interface MainTrack { volume: number; fx?: Effect[]; /** Main's volume along the song. */ auto?: Automation; autoOff?: string[]; /** What was played with the whole song in Session: pads held and paths over Move (studio-perform.ts). */ moves?: Move[] }
 /** A return track: what tracks send to it goes through its effects, its volume and pan, into Main. Its id never matches a track's. */
 export interface ReturnTrack { id: string; name?: string; volume: number; pan: number; muted?: boolean; fx?: Effect[] }
 export const MAX_RETURNS = 12;
@@ -1465,6 +1466,8 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     if (mainAuto) song.main.auto = mainAuto;
     const mainOff = readAutoOff(mo.autoOff);
     if (mainOff) song.main.autoOff = mainOff;
+    const moves = readMoves(mo.moves, bars * perBar);
+    if (moves) song.main.moves = moves;
   }
   if (returns.length > 0) song.returns = returns;
   if (groups.length > 0) song.groups = groups;

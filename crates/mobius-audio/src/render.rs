@@ -1345,6 +1345,9 @@ pub struct Renderer {
     unit: f64,
     /// In the Session view, every track's clips and launches (in song order).
     session: Option<Vec<SessionTrack>>,
+    /// What was played with the whole song, and what plays it again (none when nothing was, and in the Session view).
+    moves: Vec<crate::perform::Move>,
+    perform: Option<Box<crate::perform::Perform>>,
 }
 
 /// What to play: from a beat, round a loop or not, with the metronome or not.
@@ -1761,6 +1764,8 @@ impl Renderer {
             main_volume: song.main.volume.max(0.0),
             main_auto: if how.session { Vec::new() } else { song.main_auto_of("volume") },
             main_volumes: vec![0.0; MAX_BLOCK],
+            perform: (!how.session && !song.main.moves.is_empty()).then(|| Box::new(crate::perform::Perform::new(f64::from(sample_rate), song.tempo))),
+            moves: if how.session { Vec::new() } else { song.main.moves.clone() },
             metronome: song.metronome.volume.clamp(0.0, 1.0),
             bar: song.bar_beats(),
             unit: song.beat_unit(),
@@ -1971,6 +1976,9 @@ impl Renderer {
                 std::mem::swap(&mut group.chain, &mut was.chain);
             }
         }
+        if self.perform.is_some() && old.perform.is_some() {
+            std::mem::swap(&mut self.perform, &mut old.perform);
+        }
         if self.main_delay.len() == old.main_delay.len() {
             std::mem::swap(&mut self.main_delay, &mut old.main_delay);
         }
@@ -1988,6 +1996,12 @@ impl Renderer {
                 }
             }
         }
+    }
+
+    /// How fast it is playing now, in beats a minute.
+    #[must_use]
+    pub fn tempo(&self) -> f64 {
+        60.0 * self.clock.sample_rate * (self.clock.beat(self.sample + 1) - self.clock.beat(self.sample))
     }
 
     /// The beat the next sample is on.
@@ -2460,6 +2474,15 @@ impl Renderer {
         for ((l, r), v) in left.iter_mut().zip(right.iter_mut()).zip(&self.main_volumes) {
             *l *= v;
             *r *= v;
+        }
+        // What was played with the whole song, as it was played.
+        if let Some(perform) = &mut self.perform {
+            for (k, (l, r)) in left.chunks_mut(64).zip(right.chunks_mut(64)).enumerate() {
+                let at = from + 64 * k as u64;
+                let beat = clock.beat(at);
+                perform.tempo(60.0 * rate * (clock.beat(at + 1) - beat));
+                perform.run(&crate::perform::hand_at(&self.moves, beat), l, r);
+            }
         }
         // The metronome, on each beat in this piece (inside the song), straight to the master.
         if self.click {

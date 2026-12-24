@@ -54,6 +54,8 @@ pub(crate) enum Command {
     /// The drum pads with effects of their own that keys (true) or previews (false) play through. (Rare: the ones
     /// before are let go here.)
     Pads(bool, Vec<crate::render::KeyPad>),
+    /// What a hand is doing to the whole song (perform.rs).
+    Hand(crate::perform::Hand),
     /// A held key's note bent, slid or pressed (a keyboard's wheel, slide or pressure; one key's own on an MPE one).
     Express(u8, crate::voice::LiveExpression),
 }
@@ -205,6 +207,9 @@ pub(crate) struct AudioSide {
     trash: rtrb::Producer<Box<Renderer>>,
     shared: Arc<Shared>,
     playing: Option<Box<Renderer>>,
+    /// The pads and Move at the window, played over the song.
+    hand: crate::perform::Hand,
+    perform: crate::perform::Perform,
     oneshots: Oneshots,
     rate: f64,
     /// The `watch_turn` last seen.
@@ -249,6 +254,7 @@ impl AudioSide {
                         renderer.launch(track, slot);
                     }
                 }
+                Command::Hand(hand) => self.hand = hand,
                 Command::Oneshot(shot) => self.route(shot),
                 Command::Live(live, gains) => self.oneshots.play_on(live, gains),
                 Command::LiveGains(gains) => self.oneshots.live_gains(gains),
@@ -404,6 +410,8 @@ impl AudioSide {
                         }
                     }
                     renderer.render_fed(left, right, &feeds[..count]);
+                    self.perform.tempo(renderer.tempo());
+                    self.perform.run(&self.hand, left, right);
                 }
                 None => {
                     left.fill(0.0);
@@ -1217,7 +1225,7 @@ impl Engine {
         let (commands, consumer) = rtrb::RingBuffer::new(64);
         let (trash_in, trash) = rtrb::RingBuffer::new(64);
         let shared = Arc::new(Shared::new());
-        let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
+        let audio = AudioSide { commands: consumer, trash: trash_in, shared: Arc::clone(&shared), playing: None, hand: crate::perform::Hand::default(), perform: crate::perform::Perform::new(f64::from(sample_rate), 120.0), oneshots: Oneshots::default(), rate: f64::from(sample_rate), watch_turn: 0, left: vec![0.0; MAX_BLOCK], right: vec![0.0; MAX_BLOCK], input: None, in_channels: 0, ins: vec![vec![0.0; MAX_BLOCK]; MAX_INPUTS], monitor: Vec::new(), played: Oneshots::default(), keys: None, takes: Vec::new(), take_started: false, held: vec![(0.0, 0.0, 0.0); MAX_METERS + 1] };
         let keys = Keys { commands: Arc::new(Mutex::new(commands)), armed: Arc::new(Mutex::new(None)), pressed: Arc::new(Mutex::new(None)), controlled: Arc::new(Mutex::new(None)), noted: Arc::new(Mutex::new(None)), held: Arc::new(Mutex::new((std::collections::HashMap::new(), 0))), arp: Arc::new(Mutex::new(crate::midifx::LiveArp::default())), arp_keys: Arc::new(Mutex::new(std::collections::HashMap::new())), arp_running: Arc::new(std::sync::atomic::AtomicBool::new(false)), epoch: std::time::Instant::now(), tempo: Arc::new(AtomicU64::new(120f64.to_bits())), live: Arc::new(Mutex::new(None)), expressing: Arc::new(Mutex::new(Expressing::default())), expressed: Arc::new(Mutex::new(None)) };
         let engine = Engine { keys, midi: Mutex::new(None), trash: Mutex::new(trash), shared, tracks: Mutex::new(Vec::new()), session: Mutex::new(Vec::new()), how: Mutex::new(Playing::default()), watching: Mutex::new(None), metering: Mutex::new(None), heard: Mutex::new(None), preview_pads: Mutex::new(String::new()), sample_rate, device, _stream: None, input: Mutex::new(None), takes: Mutex::new(Vec::new()), resampled: Mutex::new(Vec::new()) };
         (engine, audio)
@@ -1337,6 +1345,14 @@ impl Engine {
     pub fn launch(&self, track: &str, slot: Option<usize>) -> Result<(), String> {
         let index = lock(&self.session).iter().position(|t| t == track).ok_or_else(|| format!("No track \"{track}\" is playing in Session."))?;
         self.send(Command::Launch(index, slot))
+    }
+
+    /// What a hand at the window does to the whole song from now on: the pads held, and where on Move it is.
+    ///
+    /// # Errors
+    /// As [`Engine::play`].
+    pub fn hand(&self, hand: crate::perform::Hand) -> Result<(), String> {
+        self.send(Command::Hand(hand))
     }
 
     /// Sounds a note of `track` at once, playing or not, as the window does when a key is pressed or a note is put on
@@ -2018,6 +2034,37 @@ mod device {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hand_on_the_whole_song_is_heard_and_let_go() {
+        let song = Song::parse(r#"{"version":2,"tempo":120,"key":"C major","bars":8,"tracks":[{"id":"t1","name":"T","instrument":"pad","volume":1,"clips":[{"id":"c","start":0,"length":32,"notes":[{"pitch":60,"start":0,"length":32,"velocity":1}]}]}]}"#).unwrap();
+        let (engine, mut audio) = Engine::pair(48_000, "test".into());
+        engine.play(&song, Playing::default()).unwrap();
+        let level = |audio: &mut AudioSide, blocks: usize| {
+            let mut block = [0f32; 1_024];
+            (0..blocks).fold(0f32, |most, _| {
+                audio.fill(&mut block, 2);
+                block.iter().fold(most, |m, v| m.max(v.abs()))
+            })
+        };
+        assert!(level(&mut audio, 100) > 0.01);
+        let mut hand = crate::perform::Hand::default();
+        hand.hold(crate::perform::Pad::Out, true);
+        engine.hand(hand).unwrap();
+        level(&mut audio, 2);
+        assert!(level(&mut audio, 20) < 1e-6);
+        engine.hand(crate::perform::Hand::default()).unwrap();
+        level(&mut audio, 2);
+        assert!(level(&mut audio, 20) > 0.01);
+        // The same kept in the song is heard in its render, on its beats and not outside them.
+        let mut kept = song.clone();
+        kept.main.moves = serde_json::from_str(r#"[{"kind":"out","start":4,"length":4}]"#).unwrap();
+        let (was, now) = (crate::render::render_song(&song, 48_000).0, crate::render::render_song(&kept, 48_000).0);
+        let at = |beat: f64| (beat * 24_000.0) as usize;
+        assert_eq!(was[..at(3.9)], now[..at(3.9)]);
+        assert!(now[at(4.1)..at(7.9)].iter().all(|v| v.abs() < 1e-6));
+        assert!(now[at(8.2)..at(12.0)].iter().any(|v| v.abs() > 0.01));
+    }
 
     #[test]
     fn the_audio_side_plays_what_it_is_given_and_reports_where_it_is() {
