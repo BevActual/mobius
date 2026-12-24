@@ -24,6 +24,9 @@ function remembered(): Place | null {
   return null;
 }
 
+/** A start's filled cells, as the changes that write them. */
+const cellsOf = (start: Pick<SheetStart, 'cells'>) => start.cells.flatMap((r, row) => r.flatMap((text, col) => (text ? [{ row, col, text }] : [])));
+
 /** The Sheets app's state: the workbooks, the open sheet as typed and worked out, and changes shown at once. */
 export function useSheets(active = true) {
   const api = window.mobius.sheets;
@@ -269,8 +272,7 @@ export function useSheets(active = true) {
     const made = await api.createWorkbook(freeName(start.name, workbooks));
     if (isNotesFailure(made)) { setMessage(made.message); return null; }
     const { name, sheet } = made;
-    const cells = start.cells.flatMap((r, row) => r.flatMap((text, col) => (text ? [{ row, col, text }] : [])));
-    const put = await api.set(name, sheet, cells, null);
+    const put = await api.set(name, sheet, cellsOf(start), null);
     if (isNotesFailure(put)) setMessage(put.message);
     await api.styles?.(name, sheet, start.styles);
     await api.view?.(name, sheet, start.view);
@@ -306,11 +308,19 @@ export function useSheets(active = true) {
     await open(name, list.find((w) => w.name === name)?.sheets[0] ?? 'Sheet 1');
   }, [justTrashed, refresh, open]);
 
-  const addSheet = useCallback(async (name: string) => {
+  /** A new sheet in the open workbook, opened: empty, or already holding cells and looking as it should (a pivot table). */
+  const addSheet = useCallback(async (name: string, start?: Pick<SheetStart, 'cells' | 'styles' | 'view'>) => {
     const d = live.current;
     if (!api || !d) return false;
     const made = await api.addSheet(d.workbook, name);
     if (isNotesFailure(made)) { setMessage(made.message); return false; }
+    if (start) {
+      const put = await api.set(made.workbook, made.sheet, cellsOf(start), null);
+      if (isNotesFailure(put)) setMessage(put.message);
+      const styled = await api.styles?.(made.workbook, made.sheet, start.styles);
+      if (styled && isNotesFailure(styled)) setMessage(styled.message);
+      await api.view?.(made.workbook, made.sheet, start.view);
+    }
     await refresh();
     return open(made.workbook, made.sheet);
   }, [api, refresh, open]);

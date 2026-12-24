@@ -213,6 +213,44 @@ impl Bridge {
                 (Some(n), Some(doc), base @ (Value::Null | Value::Number(_))) => p.save(n, doc, base.as_u64()),
                 _ => Err("that picture cannot be saved".to_owned()),
             },
+            // A sound to draw to, as it is heard: one just picked, sent whole, or one kept in a picture, given back too.
+            "hear" => match (text(0), text(1)) {
+                (Some(file), Some(data)) if data.len() <= 70 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That sound could not be read.".to_owned()).and_then(|bytes| paint_sound(&bytes, file))
+                }
+                (Some(_), Some(_)) => Err("A sound can be up to 50 MB.".to_owned()),
+                _ => Err("a sound is needed".to_owned()),
+            },
+            "sound" => match (text(0), text(1)) {
+                (Some(n), Some(id)) => p.sound(n, id).and_then(|(bytes, file)| {
+                    use base64::Engine;
+                    // `true` third: its bytes alone, for playing it in Video.
+                    let mut heard = if args.get(2) == Some(&json!(true)) { json!({ "ok": true }) } else { paint_sound(&bytes, &file)? };
+                    heard["data"] = json!(base64::engine::general_purpose::STANDARD.encode(&bytes));
+                    Ok(heard)
+                }),
+                _ => Err("a picture and a sound are needed".to_owned()),
+            },
+            // What is said in a voice under a picture's animation, as Video hears its clips: where someone speaks, then
+            // each stretch written down by the listener chosen in Settings.
+            "spoken" | "writeDown" => match (text(0), text(1), args.get(2).and_then(Value::as_f64), args.get(3).and_then(Value::as_f64)) {
+                (Some(n), Some(id), Some(from), Some(to)) => {
+                    let key = std::path::Path::new("paint:").join(n).join(id);
+                    let held = if self.clip_sound.holds(&key) { Ok(()) } else { p.sound(n, id).and_then(|(bytes, file)| self.clip_sound.hold(&key, &file, &bytes)) };
+                    held.and_then(|()| {
+                        if method == "spoken" {
+                            return Ok(json!({ "ok": true, "stretches": self.clip_sound.stretches(&key, n, from, to, true)? }));
+                        }
+                        Ok(self.listen(&self.clip_sound.wav(&key, n, from, to)?, "audio/wav", None))
+                    })
+                }
+                _ => Err("a picture, a sound and a part of it are needed".to_owned()),
+            },
+            "doneListening" => {
+                self.clip_sound.forget();
+                Ok(json!({ "ok": true }))
+            }
             "rename" => match (text(0), text(1)) {
                 (Some(n), Some(to)) => p.rename(n, to),
                 _ => Err("a picture and a name are needed".to_owned()),
@@ -365,5 +403,86 @@ impl Bridge {
             }
             Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
         }
+    }
+}
+
+/// How many heights a second a sound under Paint's timeline is drawn with: more than any animation has frames.
+const SOUND_HEIGHTS: f64 = 60.0;
+/// How much of a sound is listened to for its beat, in seconds.
+const SOUND_HEARD: f64 = 600.0;
+
+/// A sound as Paint's timeline draws it: how long it is, its loudness as heights 0 to 100 ([`SOUND_HEIGHTS`] a second),
+/// and where its beats fall, the first of each bar apart; none for a voice, or music without a steady one.
+fn paint_sound(bytes: &[u8], file: &str) -> Result<Value, String> {
+    use mobius_audio::hear::{decode, frames, rhythm, slice, voice};
+    let sound = decode::read(bytes, file)?.sound;
+    let seconds = sound.left.len() as f64 / sound.rate;
+    if seconds <= 0.0 {
+        return Err("There is no sound in that file.".to_owned());
+    }
+    let (_, points) = mobius_audio::sample::peaks(&sound, ((sound.rate / SOUND_HEIGHTS) as usize).max(1));
+    let heights: Vec<f32> = points.iter().map(|[lo, hi]| lo.abs().max(hi.abs())).collect();
+    let most = heights.iter().copied().fold(0.0_f32, f32::max).max(1e-6);
+    let heights: Vec<u32> = heights.iter().map(|h| (h / most * 100.0).round() as u32).collect();
+    let heard = frames::read(&frames::mono(&slice(&sound, 0.0, SOUND_HEARD.min(seconds))));
+    let rhythm = rhythm::find(&heard);
+    let kind = voice::kind(&heard, rhythm.confidence);
+    let steady = rhythm.bpm.is_some() && kind != "speech" && (kind == "music" || rhythm.confidence >= 0.35);
+    let beats: &[f64] = if steady { &rhythm.beats } else { &[] };
+    let first = rhythm.first_downbeat.and_then(|d| beats.iter().position(|b| (b - d).abs() < 0.03)).unwrap_or(0);
+    let bar = usize::from(rhythm.beats_per_bar.max(1));
+    let bars: Vec<f64> = beats.iter().enumerate().filter(|(i, _)| i % bar == first % bar).map(|(_, b)| *b).collect();
+    Ok(json!({ "ok": true, "seconds": seconds, "rate": SOUND_HEIGHTS, "heights": heights, "beats": beats, "bars": bars, "voice": kind == "speech" }))
+}
+
+#[cfg(test)]
+mod paint_sound_tests {
+    use super::paint_sound;
+
+    /// A 16-bit WAV, one channel, `rate` samples a second.
+    fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
+        let data = samples.len() as u32 * 2;
+        let mut out = Vec::new();
+        out.extend(b"RIFF");
+        out.extend((36 + data).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16u32.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(rate.to_le_bytes());
+        out.extend((rate * 2).to_le_bytes());
+        out.extend(2u16.to_le_bytes());
+        out.extend(16u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(data.to_le_bytes());
+        for s in samples {
+            out.extend(((s * 32_000.0) as i16).to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn a_drum_loop_is_heard_with_its_beats_where_they_fall() {
+        // A kick every half second (120 a minute), the first of four louder.
+        let rate = 44_100_u32;
+        let mut x = vec![0.0_f32; rate as usize * 8];
+        for beat in 0..16 {
+            let loud = if beat % 4 == 0 { 0.9 } else { 0.5 };
+            for i in 0..8_000 {
+                let t = i as f32 / rate as f32;
+                x[beat * rate as usize / 2 + i] = loud * (-t * 25.0).exp() * (t * 60.0 * std::f32::consts::TAU).sin();
+            }
+        }
+        let heard = paint_sound(&wav(&x, rate), "loop.wav").unwrap();
+        assert!((heard["seconds"].as_f64().unwrap() - 8.0).abs() < 0.01, "{heard}");
+        assert_eq!(heard["heights"].as_array().unwrap().len(), 480);
+        let beats: Vec<f64> = heard["beats"].as_array().unwrap().iter().map(|b| b.as_f64().unwrap()).collect();
+        assert!(beats.len() >= 13, "{beats:?}");
+        for b in &beats {
+            assert!((b * 2.0 - (b * 2.0).round()).abs() < 0.08, "off the beat at {b}: {beats:?}");
+        }
+        let bars = heard["bars"].as_array().unwrap();
+        assert!((3..=5).contains(&bars.len()), "{bars:?}");
+        assert!(paint_sound(b"not a sound", "x.wav").is_err());
     }
 }

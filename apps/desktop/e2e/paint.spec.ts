@@ -36,8 +36,8 @@ const entries = (file: string) => [...fs.readFileSync(file).toString('latin1').m
   return buf.subarray(at + 46, at + 46 + len).toString('utf8');
 });
 
-/** One file inside an OpenRaster zip, as text. */
-const entryText = (file: string, name: string) => {
+/** One file inside an OpenRaster zip; empty when it isn't there. */
+const entryBytes = (file: string, name: string): Buffer => {
   const buf = fs.readFileSync(file);
   for (let at = buf.indexOf('PK\x01\x02', 0, 'latin1'); at >= 0; at = buf.indexOf('PK\x01\x02', at + 4, 'latin1')) {
     const len = buf.readUInt16LE(at + 28);
@@ -45,10 +45,11 @@ const entryText = (file: string, name: string) => {
     const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), local = buf.readUInt32LE(at + 42);
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const data = buf.subarray(start, start + size);
-    return (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf8');
+    return method === 8 ? zlib.inflateRawSync(data) : data;
   }
-  return '';
+  return Buffer.alloc(0);
 };
+const entryText = (file: string, name: string) => entryBytes(file, name).toString('utf8');
 
 /** Where the picture is once it has stopped moving: a picture opening puts the list of pictures aside, and the picture takes that room. */
 async function still(screen: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -68,8 +69,8 @@ const holdTool = async (name: string) => {
   await runTool(shell(), name);
 };
 
-async function start(replies: ModelReply[] = [], env: Record<string, string> = {}, tabsAt?: 'top'): Promise<void> {
-  model = await startModel(replies);
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}, tabsAt?: 'top', options: Parameters<typeof startModel>[1] = {}): Promise<void> {
+  model = await startModel(replies, options);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(tabsAt ? { tabsAt } : {}) });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -299,7 +300,8 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
 
   // A mask: clearing a selection on it hides the layer there, and turning it off shows it all again.
   const layers = shell().getByRole('listbox', { name: 'Layers' });
-  await shell().getByRole('button', { name: 'Add mask' }).click();
+  await shell().getByRole('button', { name: 'Layer actions' }).click();
+  await shell().getByRole('menuitem', { name: 'Add mask' }).click();
   await expect(layers.getByRole('button', { name: "Paint on Layer 1's mask" })).toHaveAttribute('aria-pressed', 'true');
   await expect(shell().getByText("Painting on Layer 1's mask")).toBeVisible();
   await holdTool('Select');
@@ -1117,6 +1119,307 @@ test('the timeline: drawings held on frames, onion skin, painting on an empty fr
   await expect.poll(places).toHaveLength(3);
 });
 
+/** A drum loop: a kick every half second, the first of four louder, as a one-channel 16-bit WAV. */
+function drums(seconds: number, rate = 22_050): Buffer {
+  const n = Math.round(seconds * rate), out = Buffer.alloc(44 + n * 2);
+  out.write('RIFF', 0); out.writeUInt32LE(36 + n * 2, 4); out.write('WAVEfmt ', 8); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(rate, 24); out.writeUInt32LE(rate * 2, 28); out.writeUInt16LE(2, 32); out.writeUInt16LE(16, 34); out.write('data', 36); out.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) {
+    const beat = Math.floor((i / rate) * 2), t = i / rate - beat / 2;
+    out.writeInt16LE(Math.round((beat % 4 ? 0.5 : 0.9) * 32_000 * Math.exp(-t * 25) * Math.sin(t * 60 * Math.PI * 2)), 44 + i * 2);
+  }
+  return out;
+}
+
+test('a sound under the timeline: its beats on the frames, moved, muted, undone, kept in the picture, and played', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Dance');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name: 'Image', exact: true }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Animation', exact: true }).click();
+  const timeline = shell().getByRole('group', { name: 'Timeline' });
+  await shell().evaluate(() => {
+    const w = window as unknown as { began: number[] };
+    w.began = [];
+    const real = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when?: number, from?: number, long?: number) { w.began.push(Math.round((from ?? 0) * 100) / 100); return real.call(this, when, from, long); };
+  });
+  const began = () => shell().evaluate(() => (window as unknown as { began: number[] }).began);
+  const picking = shell().waitForEvent('filechooser');
+  await timeline.getByRole('button', { name: 'Sound', exact: true }).click();
+  await (await picking).setFiles({ name: 'drum_loop.wav', mimeType: 'audio/wav', buffer: drums(8) });
+  const block = timeline.getByRole('button', { name: /^drum loop, from frame/ });
+  await expect(block).toHaveAccessibleName('drum loop, from frame 1');
+  // 12 frames a second, a beat every half: a line every six frames.
+  const beats = () => timeline.locator('.paint-tl-beat').evaluateAll((all) => all.slice(0, 3).map((b) => (parseFloat((b as HTMLElement).style.left) - 168) / 20 + 1));
+  await expect.poll(async () => { const [a, b, c] = await beats(); return [b! - a!, c! - b!]; }).toEqual([6, 6]);
+  const first = (await beats())[0]!;
+  const file = path.join(paintDir(), 'Dance.ora');
+  const kept = () => JSON.parse((/mobius:sounds="([^"]*)"/.exec(entryText(file, 'stack.xml'))?.[1] ?? '[]').replaceAll('&quot;', '"')) as { at: number; from: number; muted: boolean }[];
+  await expect.poll(kept).toEqual([expect.objectContaining({ id: 'a1', name: 'drum loop', at: 1, from: 0 })]);
+
+  // Dragged three frames on, its beats go with it; undone, it is back; pulled before the start, it begins further in.
+  const drag = async (by: number) => { const b = (await block.boundingBox())!; await shell().mouse.move(b.x + 60, b.y + 10); await shell().mouse.down(); await shell().mouse.move(b.x + 60 + by / 2, b.y + 10, { steps: 3 }); await shell().mouse.move(b.x + 60 + by, b.y + 10); await shell().mouse.up(); };
+  // Reaching for the button at the foot moved the timeline along; back to its start.
+  await timeline.locator('.paint-tl-scroll').evaluate((el) => { el.scrollLeft = 0; });
+  await drag(60);
+  await expect(block).toHaveAccessibleName('drum loop, from frame 4');
+  expect((await beats())[0]).toBe(first + 3);
+  await expect.poll(kept).toEqual([expect.objectContaining({ at: 4 })]);
+  await shell().keyboard.press('Control+z');
+  await expect(block).toHaveAccessibleName('drum loop, from frame 1');
+  await drag(-120);
+  await expect(block).toHaveAccessibleName('drum loop, from frame 1, 0.5 seconds in');
+
+  // The animation made as long as it, played from the start: it sounds from where it begins. Muted, it does not.
+  await block.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'End the animation with it' }).click();
+  await expect(timeline.getByRole('button', { name: /^Frame/ })).toContainText('of 90');
+  await timeline.getByRole('slider', { name: 'Frame' }).press('Home');
+  await shell().evaluate(() => { (window as unknown as { began: number[] }).began = []; });
+  await timeline.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(began).toEqual([0.5]);
+  await timeline.getByRole('button', { name: 'Pause', exact: true }).click();
+  await timeline.getByRole('button', { name: 'Mute drum loop' }).click();
+  await expect.poll(() => kept()[0]?.muted).toBe(true);
+  await timeline.getByRole('button', { name: 'Play', exact: true }).click();
+  await shell().waitForTimeout(300);
+  await timeline.getByRole('button', { name: 'Pause', exact: true }).click();
+  expect((await began()).length).toBe(1);
+
+  // Taken away and brought back, it is still in the picture, whole.
+  await block.focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(kept).toEqual([]);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(kept).toEqual([expect.objectContaining({ id: 'a1', from: 0.5, muted: true })]);
+  expect(entryBytes(file, 'data/sound-a1.wav').equals(drums(8))).toBe(true);
+});
+
+test('Mobius draws the ones between two drawings: tried in the timeline, spaced and bent, then kept, undone and there again', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Hop');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const edit = shell().getByRole('radiogroup', { name: 'Edit' });
+  await edit.getByRole('radio', { name: 'Image', exact: true }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Animation', exact: true }).click();
+  const timeline = shell().getByRole('group', { name: 'Timeline' });
+  const cards = timeline.getByRole('listbox', { name: 'Layer 1' }).getByRole('option');
+  const places = () => cards.evaluateAll((all) => all.map((c) => (c.getAttribute('aria-label') ?? '').replace(/^.*?, /, '')));
+  await expect.poll(places).toEqual(['frame 1, held for 2 frames']);
+  await timeline.getByRole('combobox', { name: 'Drawings shown faint before this one' }).click();
+  await shell().getByRole('option', { name: '0', exact: true }).click();
+  await expect(shell().getByRole('option', { name: '0', exact: true })).toHaveCount(0);
+  await timeline.getByRole('combobox', { name: 'Drawings shown faint after this one' }).click();
+  await shell().getByRole('option', { name: '0', exact: true }).click();
+  const screen = shell().getByRole('img', { name: 'Hop, 400 × 300' });
+  const spot = async (x: number, y: number) => { const b = await still(screen); return { x: b.x + b.width / 2 - 200 + x, y: b.y + b.height / 2 - 150 + y }; };
+  /** What is drawn at a place in the picture: paper, the line or the fill. */
+  const seen = (x: number, y: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const k = c.width / c.clientWidth, d = c.getContext('2d')!.getImageData(Math.round(c.width / 2 + (p.x - 200) * k), Math.round(c.height / 2 + (p.y - 150) * k), 1, 1).data;
+    return d[0]! > 240 && d[1]! > 240 ? 'paper' : 'paint';
+  }, { x, y });
+  /** A box drawn round with the brush, then filled with the bucket. */
+  const box = async (x: number, y: number) => {
+    await shell().keyboard.press('b');
+    const at = await spot(x, y);
+    await shell().mouse.move(at.x - 30, at.y - 30);
+    await shell().mouse.down();
+    for (const [dx, dy] of [[30, -30], [30, 30], [-30, 30], [-30, -30]] as const) await shell().mouse.move(at.x + dx, at.y + dy, { steps: 6 });
+    await shell().mouse.up();
+    await shell().keyboard.press('f');
+    await shell().mouse.click(at.x, at.y);
+    await expect.poll(() => seen(x, y)).toBe('paint');
+  };
+  await box(80, 220);
+  // Nothing after it yet: there is nowhere for it to go.
+  await shell().keyboard.press('Shift+N');
+  await expect(shell().getByText('is the last drawing in its row')).toBeVisible();
+  for (let i = 0; i < 8; i++) await shell().keyboard.press('.');
+  await expect.poll(() => seen(80, 220)).toBe('paper');
+  await box(320, 220);
+  await expect.poll(places).toEqual(['frame 1, held for 2 frames', 'frame 9, held for 2 frames']);
+
+  // Three fit between, two frames each. The middle one shows, halfway there.
+  await cards.first().click();
+  await timeline.getByRole('button', { name: 'In-between drawings' }).click();
+  const bar = shell().getByRole('group', { name: 'In-between drawings' });
+  await expect(bar.getByRole('combobox', { name: 'How many between' })).toHaveText(/3 between/);
+  await expect.poll(places).toEqual([1, 3, 5, 7, 9].map((f) => `frame ${f}, held for 2 frames`));
+  await expect(timeline.locator('[data-between]')).toHaveCount(3);
+  await expect.poll(() => seen(210, 235)).toBe('paint');
+  expect(await seen(80, 235)).toBe('paper');
+  // It is not in the file while it is only being tried.
+  const file = path.join(paintDir(), 'Hop.ora');
+  const inFile = () => [...entryText(file, 'stack.xml').matchAll(/mobius:cel="([^"]+)"/g)].map((m) => m[1]).reverse();
+  await expect.poll(inFile).toEqual(['1 2', '9 2']);
+  expect(entryText(file, 'stack.xml')).toContain('mobius:marks=');
+
+  // Slow at the start: the middle one is nearer the first. Its dot dragged up bends the path, and it goes there.
+  await bar.getByRole('radio', { name: 'Slow at the start' }).click();
+  await expect.poll(() => seen(215, 235)).toBe('paper');
+  await bar.getByRole('radio', { name: 'Even' }).click();
+  await expect.poll(() => seen(215, 235)).toBe('paint');
+  const dot = await spot(200, 220);
+  await shell().mouse.move(dot.x, dot.y);
+  await shell().mouse.down();
+  await shell().mouse.move(dot.x, dot.y - 130, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => seen(210, 105)).toBe('paint');
+  await expect.poll(() => seen(210, 235)).toBe('paper');
+  await bar.getByRole('button', { name: 'Keep' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(timeline.locator('[data-between]')).toHaveCount(0);
+  await expect.poll(inFile).toEqual(['1 2', '3 2', '5 2', '7 2', '9 2']);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(inFile).toEqual(['1 2', '9 2']);
+
+  // Tried again, painting on one keeps them: a step for the drawings, and one for the line.
+  await shell().keyboard.press('Shift+N');
+  await expect.poll(() => seen(210, 235)).toBe('paint');
+  await shell().keyboard.press('b');
+  const p = await spot(100, 40);
+  await shell().mouse.move(p.x, p.y);
+  await shell().mouse.down();
+  await shell().mouse.move(p.x + 60, p.y, { steps: 6 });
+  await shell().mouse.up();
+  await expect(bar).toHaveCount(0);
+  await expect.poll(inFile).toHaveLength(5);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => seen(130, 40)).toBe('paper');
+  await expect.poll(inFile).toHaveLength(5);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(inFile).toHaveLength(2);
+
+  // Discarded, all is as it was.
+  await shell().keyboard.press('Shift+N');
+  await expect(cards).toHaveCount(5);
+  await shell().keyboard.press('Escape');
+  await expect(cards).toHaveCount(2);
+});
+
+/** Someone saying five words, near enough: a buzz as loud as speech, at these seconds. */
+function voice(rate = 16_000): Buffer {
+  const said = [[0.3, 0.7], [0.9, 1.5], [2, 2.35], [2.4, 2.65], [2.75, 3.4]], n = 4 * rate, out = Buffer.alloc(44 + n * 2);
+  out.write('RIFF', 0); out.writeUInt32LE(36 + n * 2, 4); out.write('WAVEfmt ', 8); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(rate, 24); out.writeUInt32LE(rate * 2, 28); out.writeUInt16LE(2, 32); out.writeUInt16LE(16, 34); out.write('data', 36); out.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, at = said.find(([a, b]) => t > a! && t < b!);
+    let v = 0;
+    if (at) for (let k = 1; k < 9; k++) v += Math.sin(t * 150 * k * Math.PI * 2) / k;
+    out.writeInt16LE(at ? Math.round(v * 9_000 * Math.sin((Math.PI * (t - at[0]!)) / (at[1]! - at[0]!)) ** 0.6) : 0, 44 + i * 2);
+  }
+  return out;
+}
+
+test('mouths that follow a voice: each drawn once, placed where the words are said, kept, and changed everywhere at once', async () => {
+  await start([], {}, undefined, { transcript: 'Oh hello' });
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Talk');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('400');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('300');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name: 'Image', exact: true }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Animation', exact: true }).click();
+  const timeline = shell().getByRole('group', { name: 'Timeline' });
+  const picking = shell().waitForEvent('filechooser');
+  await timeline.getByRole('button', { name: 'Sound', exact: true }).click();
+  await (await picking).setFiles({ name: 'fox.wav', mimeType: 'audio/wav', buffer: voice() });
+  await timeline.getByRole('button', { name: /^fox, from frame/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Mouths that follow it…' }).click();
+
+  // Two mouths: a closed one at the left of the picture, an open one at the right, so which shows is plain to see.
+  const screen = shell().getByRole('img', { name: 'Talk, 400 × 300' });
+  const line = async (x: number, y = 150) => {
+    const b = await still(screen), at = { x: b.x + b.width / 2 - 200 + x, y: b.y + b.height / 2 - 150 + y };
+    await shell().keyboard.press('b');
+    await shell().mouse.move(at.x - 30, at.y);
+    await shell().mouse.down();
+    await shell().mouse.move(at.x + 30, at.y, { steps: 6 });
+    await shell().mouse.up();
+  };
+  const seen = (x: number, y = 150) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
+    const k = c.width / c.clientWidth, d = c.getContext('2d')!.getImageData(Math.round(c.width / 2 + (p.x - 200) * k), Math.round(c.height / 2 + (p.y - 150) * k), 1, 1).data;
+    return d[0]! < 120;
+  }, { x, y });
+  const place = shell().getByRole('button', { name: 'Place the mouths' });
+  await expect(place).toBeDisabled();
+  await shell().getByRole('button', { name: /^Rest,.*not drawn yet/ }).click();
+  await line(80);
+  await shell().getByRole('button', { name: /^Ah,.*not drawn yet/ }).click();
+  await line(320);
+  await expect(shell().locator('.paint-foot')).toContainText('A mouth, not on any frame yet');
+  await expect(place).toBeEnabled();
+
+  // The words typed, they are placed: dashed, closed before anyone speaks and open where they do.
+  await shell().getByRole('textbox', { name: 'What is said' }).fill('Hey moon wait for me');
+  await place.click();
+  const bar = shell().getByRole('group', { name: 'Mouths Mobius placed' });
+  await expect(bar).toContainText(/Mobius placed \d+ mouths/);
+  const cards = timeline.getByRole('listbox', { name: 'Mouth' }).getByRole('option');
+  const places = () => cards.evaluateAll((all) => all.map((c) => (c.getAttribute('aria-label') ?? '')));
+  const placed = await places();
+  expect(placed.length).toBeGreaterThan(4);
+  expect(placed[0]).toMatch(/^Rest, frame 1,/);
+  expect(placed.filter((p) => p.startsWith('Ah')).length).toBeGreaterThan(2);
+  await expect(timeline.locator('.paint-tl-word')).toHaveText(['Hey', 'moon', 'wait', 'for', 'me']);
+  const file = path.join(paintDir(), 'Talk.ora');
+  const stack = () => entryText(file, 'stack.xml');
+  const inFile = () => [...stack().matchAll(/<layer [^>]*mobius:mouth="[^"]*"[^>]*>/g)].map((m) => m[0]);
+  await expect.poll(() => inFile().length).toBe(2);
+  await bar.getByRole('button', { name: 'Keep' }).click();
+  // In the file each mouth is one picture, however many frames it is on, and the words are with the sound.
+  await expect.poll(() => inFile().length).toBe(placed.length + 2);
+  expect(new Set(inFile().map((l) => /src="([^"]*)"/.exec(l)![1])).size).toBe(2);
+  expect(inFile().filter((l) => !l.includes('mobius:cel')).every((l) => l.includes('visibility="hidden"'))).toBe(true);
+  expect(stack()).toContain('moon');
+
+  // Drawn on where it shows, it changes wherever it is; made its own, it changes alone.
+  const open = cards.filter({ has: shell().locator('canvas') }).and(timeline.getByRole('option', { name: /^Ah,/ }));
+  await open.first().click();
+  await expect(shell().locator('.paint-foot')).toContainText('a change shows on all of them');
+  await line(200, 60);
+  await open.nth(1).click();
+  await expect.poll(() => seen(200, 60)).toBe(true);
+  await open.nth(1).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Make it its own drawing' }).click();
+  await line(200, 240);
+  await expect.poll(() => seen(200, 240)).toBe(true);
+  await open.first().click();
+  await expect.poll(() => seen(200, 240)).toBe(false);
+  await expect.poll(() => seen(200, 60)).toBe(true);
+
+  // Placed again, the one of its own stays.
+  await place.click();
+  await expect(cards.and(timeline.getByRole('option', { name: /^Ah here,/ }))).toHaveCount(1);
+  await bar.getByRole('button', { name: 'Discard' }).click();
+
+  // With no words, Mobius listens first, having said where the sound goes, and places what it heard.
+  await expect(shell().getByText('Listening sends the sound to your chat model’s server')).toBeVisible();
+  expect(model!.audio).toHaveLength(0);
+  const words = shell().getByRole('textbox', { name: 'What is said' });
+  await words.fill('');
+  await place.click();
+  await expect(bar).toBeVisible({ timeout: 15_000 });
+  await expect(words).toHaveValue(/^Oh hello/);
+  expect(model!.audio.length).toBeGreaterThan(0);
+  await bar.getByRole('button', { name: 'Discard' }).click();
+
+  // Undone, all of it is as before they were placed.
+  await timeline.getByRole('slider', { name: 'Frame' }).focus();
+  for (let i = 0; i < 4; i++) await shell().keyboard.press('Control+z');
+  await expect(cards).toHaveCount(0);
+});
+
 test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up', async () => {
   await start();
   await shell().getByRole('button', { name: 'New picture' }).first().click();
@@ -1329,7 +1632,14 @@ test('layer groups fold, hide and are kept as OpenRaster groups; the bucket fill
   const group = list.getByRole('option', { name: 'Group Group 1' });
   await expect(group).toBeVisible();
   await row('Layer 1').click();
-  await shell().getByRole('button', { name: 'Move layer up' }).click();
+  await shell().getByRole('button', { name: 'Layer actions' }).click();
+  await shell().getByRole('menuitem', { name: 'Move up' }).click();
+  await expect(row('Layer 1')).toHaveAttribute('data-in-group', 'true');
+  // Dragged out below everything, and back in under Layer 2.
+  await row('Layer 1').dragTo(row('Paper'), { targetPosition: { x: 80, y: 38 } });
+  await expect(list.getByRole('option')).toHaveText([/Group 1/, /Layer 2/, /Paper/, /Layer 1/]);
+  await row('Layer 1').dragTo(row('Layer 2'), { targetPosition: { x: 80, y: 38 } });
+  await expect(list.getByRole('option')).toHaveText([/Group 1/, /Layer 2/, /Layer 1/, /Paper/]);
   await expect(row('Layer 1')).toHaveAttribute('data-in-group', 'true');
   await shot('groups');
   // Kept as an OpenRaster group with both layers in it.

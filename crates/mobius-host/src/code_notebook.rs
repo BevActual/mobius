@@ -195,6 +195,28 @@ impl Lang {
     }
 }
 
+/// Why no kernel could be started, and the program that is missing (`python` or `node`) when that is why.
+struct NoKernel {
+    message: String,
+    missing: Option<&'static str>,
+}
+
+impl NoKernel {
+    fn missing(lang: Lang) -> Self {
+        let (missing, message) = match lang {
+            Lang::Python => ("python", "This notebook runs in Python, and Python isn't on this computer yet."),
+            Lang::JavaScript => ("node", "This notebook runs in Node.js, and Node.js isn't on this computer yet."),
+        };
+        Self { message: message.to_owned(), missing: Some(missing) }
+    }
+}
+
+impl From<String> for NoKernel {
+    fn from(message: String) -> Self {
+        Self { message, missing: None }
+    }
+}
+
 struct Kernel {
     lang: Lang,
     child: Arc<Mutex<Child>>,
@@ -213,29 +235,11 @@ fn kill(child: &Arc<Mutex<Child>>) {
     }
 }
 
-/// Why a kernel ended by itself, when that can be told: the exit code it gave, waited for briefly.
-fn ended_why(child: &Arc<Mutex<Child>>, lang: Lang) -> Option<String> {
-    for _ in 0..20 {
-        if let Some(status) = child.lock().ok()?.try_wait().ok()? {
-            return Some(why_ended(status.code(), lang));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    None
-}
-
-/// The words for a kernel that ended with `code`. Only the Store's shortcut is told apart: a kernel stopped by hand
-/// also ends with a code of its own on Windows.
-fn why_ended(code: Option<i32>, lang: Lang) -> String {
-    match (code, lang) {
-        (Some(9009), Lang::Python) => "Python is not installed: Windows only has the Microsoft Store's shortcut to it. Install Python from python.org (or the Store), or add a .venv beside the notebook.".to_owned(),
-        _ => "Stopped. The notebook's variables were cleared.".to_owned(),
-    }
-}
+const STOPPED: &str = "Stopped. The notebook's variables were cleared.";
 
 impl Notebooks {
-    fn kernel(&self, dir: &Path, key: &str, lang: Lang) -> Result<Arc<Kernel>, String> {
-        let mut all = self.kernels.lock().map_err(|_| "busy")?;
+    fn kernel(&self, dir: &Path, key: &str, lang: Lang) -> Result<Arc<Kernel>, NoKernel> {
+        let mut all = self.kernels.lock().map_err(|_| "busy".to_owned())?;
         if let Some(k) = all.get(key) {
             let alive = k.child.lock().map(|mut c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
             if alive && k.lang == lang {
@@ -248,13 +252,13 @@ impl Notebooks {
         let rows = TABLE_ROWS.to_string();
         let mut cmd = match lang {
             Lang::Python => {
-                let python = crate::code_debug::python(dir).ok_or("Python is not on this computer (install it from python.org, or add a .venv beside the notebook)")?;
+                let python = crate::code_debug::python(dir).ok_or_else(|| NoKernel::missing(lang))?;
                 let mut cmd = Command::new(python);
                 cmd.args(["-u", "-c", &DRIVER.replace("__ROWS__", &rows)]).env("MPLBACKEND", "Agg").env("PYTHONIOENCODING", "utf-8");
                 cmd
             }
             Lang::JavaScript => {
-                let node = crate::code_lsp::find_program(dir, "node").ok_or("Node.js is not on this computer (install it from nodejs.org)")?;
+                let node = crate::code_lsp::find_program(dir, "node").ok_or_else(|| NoKernel::missing(lang))?;
                 let mut cmd = Command::new(node);
                 cmd.args(["-e", &NODE_DRIVER.replace("__ROWS__", &rows)]);
                 cmd
@@ -268,7 +272,7 @@ impl Notebooks {
         }
         let name = if lang == Lang::Python { "Python" } else { "Node.js" };
         let mut child = cmd.spawn().map_err(|e| format!("{name} would not start: {e}"))?;
-        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else { return Err(format!("{name} would not start")) };
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else { return Err(format!("{name} would not start").into()) };
         let k = Arc::new(Kernel { lang, child: Arc::new(Mutex::new(child)), io: Arc::new(Mutex::new((input, BufReader::new(output)))) });
         all.insert(key.to_owned(), Arc::clone(&k));
         Ok(k)
@@ -283,14 +287,15 @@ impl Notebooks {
     pub fn run_in(&self, dir: &Path, key: &str, lang: Lang, code: &str) -> Value {
         let k = match self.kernel(dir, key, lang) {
             Ok(k) => k,
-            Err(e) => return json!({ "ok": false, "message": e }),
+            Err(NoKernel { message, missing: None }) => return json!({ "ok": false, "message": message }),
+            Err(NoKernel { message, missing }) => return json!({ "ok": false, "message": message, "missing": missing }),
         };
         let Ok(mut io) = k.io.lock() else { return json!({ "ok": false, "message": "busy" }) };
         let (input, output) = &mut *io;
         let mut line = json!({ "code": code }).to_string();
         line.push('\n');
         if input.write_all(line.as_bytes()).and_then(|()| input.flush()).is_err() {
-            return json!({ "ok": false, "message": "the kernel stopped" });
+            return json!({ "ok": false, "stopped": true, "message": STOPPED });
         }
         let mut answer = String::new();
         match output.read_line(&mut answer) {
@@ -301,10 +306,8 @@ impl Notebooks {
                 }
                 Err(_) => json!({ "ok": false, "message": "the kernel said something it should not" }),
             },
-            // Stopped (or it ended): its variables are gone, and the next run starts a new one. A kernel that ended by
-            // itself says why when it can: Windows' "python" with no Python installed is the Microsoft Store's
-            // shortcut, which ends at once with 9009.
-            _ => json!({ "ok": false, "stopped": true, "message": ended_why(&k.child, k.lang).unwrap_or_else(|| "Stopped. The notebook's variables were cleared.".to_owned()) }),
+            // Stopped (or it ended): its variables are gone, and the next run starts a new one.
+            _ => json!({ "ok": false, "stopped": true, "message": STOPPED }),
         }
     }
 
@@ -350,14 +353,15 @@ impl Drop for Notebooks {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_kernel_that_ends_by_itself_says_why() {
-        assert!(super::why_ended(Some(9009), super::Lang::Python).starts_with("Python is not installed"));
-        assert!(super::why_ended(Some(1), super::Lang::JavaScript).starts_with("Stopped."));
-        assert!(super::why_ended(None, super::Lang::Python).starts_with("Stopped."));
-    }
-
     use super::*;
+
+    #[test]
+    fn a_missing_language_is_named() {
+        let NoKernel { message, missing } = NoKernel::missing(Lang::Python);
+        assert_eq!(missing, Some("python"));
+        assert!(message.contains("Python isn't on this computer"));
+        assert_eq!(NoKernel::missing(Lang::JavaScript).missing, Some("node"));
+    }
 
     #[test]
     fn cells_share_a_kernel_and_give_back_output_values_and_errors() {

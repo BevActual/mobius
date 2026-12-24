@@ -145,6 +145,12 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
   await expect(cell('E5')).toHaveText('677.5');
   await expect(grid().locator('td[data-changed]')).toHaveCount(5);
   await expect(shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' })).toBeVisible();
+  // The bar is right under the cells it is about, over empty ones, and stays in sight when they are scrolled away.
+  const answer = shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' });
+  await expect.poll(async () => Math.round((await answer.boundingBox())!.y - ((await cell('E5').boundingBox())!.y + (await cell('E5').boundingBox())!.height))).toBeLessThan(12);
+  await grid().evaluate((g) => { (g.closest('.sheet-scroll') ?? g).scrollTop = 1500; });
+  await expect(answer).toBeInViewport({ ratio: 1 });
+  await grid().evaluate((g) => { (g.closest('.sheet-scroll') ?? g).scrollTop = 0; });
   await shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' }).getByRole('button', { name: 'Discard' }).click();
   await expect(cell('E5')).toHaveText('');
   expect(fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
@@ -273,7 +279,7 @@ test('Discard takes out only what Mobius changed, and what was typed since stays
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('button', { name: 'Allow once' }).first().click();
   await expect(log.locator('.msg.assistant')).toHaveText('Done.');
-  const bar = shell().getByRole('status').filter({ hasText: 'here in its last turn' });
+  const bar = shell().getByRole('status').filter({ hasText: /Mobius changed .* here/ });
   await expect(bar).toContainText('Mobius changed 3 cells');
   // Over one of Mobius's cells, beside another in the same row, and on a new row below.
   const type = async (at: string, text: string) => { await cell(at).click(); await shell().keyboard.type(text); await shell().keyboard.press('Enter'); await expect(cell(at)).toHaveText(text); };
@@ -453,6 +459,53 @@ test('a chart beside the grid never cuts off a column: it narrows, or goes under
   // Narrower: still never covered.
   await resizeWindow(mobius!.app, 1100, 900);
   await expect.poll(whole).toBe(true);
+});
+
+test('SUBTOTAL counts only the rows a filter leaves in view, and so do what looks at it, the sum button, copying and Delete', async () => {
+  fs.writeFileSync(file('Budget'), 'Item,Cost,,Weight\nPen,2,,1\nInk,5,,2\nPen,3,,3\n"=SUM(B2:B4)","=SUBTOTAL(9,B2:B4)",=B5*2\n');
+  await start();
+  await expect(cell('B5')).toHaveText('10');
+  await cell('A1').click();
+  await shell().keyboard.press('Control+Shift+L');
+  await grid().getByRole('button', { name: 'Filter Item' }).click();
+  const pop = shell().getByRole('dialog', { name: 'Filter Item' });
+  await pop.getByRole('checkbox', { name: 'Ink' }).uncheck();
+  await pop.getByRole('button', { name: 'OK' }).click();
+  await expect(cell('B5')).toHaveText('5');
+  await expect(cell('C5')).toHaveText('10');
+  await expect(cell('A5')).toHaveText('10');
+  // A number typed in a row in view reaches the total, still without the hidden one.
+  await cell('B2').click();
+  await shell().keyboard.type('4');
+  await shell().keyboard.press('Enter');
+  await expect(cell('B5')).toHaveText('7');
+  await expect(cell('C5')).toHaveText('14');
+  // Delete over the chosen rows leaves the hidden one as it is.
+  await cell('B2').click();
+  await cell('B4').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Ink,5');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Pen,,,3');
+  await shell().keyboard.press('Control+z');
+  await expect(cell('B5')).toHaveText('7');
+  // Copying takes the rows in view, one under the other.
+  await cell('B2').click();
+  await cell('B4').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Control+c');
+  await cell('F1').click();
+  await shell().keyboard.press('Control+v');
+  await expect(cell('F1')).toHaveText('4');
+  await expect(cell('F2')).toHaveText('3');
+  // The sum button puts in a total that follows the filter.
+  await cell('D2').click();
+  await cell('D4').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Alt+=');
+  await expect(cell('D5')).toHaveText('4');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('=SUBTOTAL(9,D2:D4)');
+  // Nothing of the filter is kept with the numbers: every row back, every number counted.
+  await shell().getByRole('button', { name: 'Clear filters' }).click();
+  await expect(cell('B5')).toHaveText('12');
+  await expect(cell('C5')).toHaveText('24');
 });
 
 test('filter on the header row, freeze the first column, and find and replace, as Excel', async () => {
@@ -802,6 +855,9 @@ test('Insert › PivotTable sums a table by two of its columns on a new sheet, a
   expect(await row(5)).toEqual(['North', '10', '6', '16']);
   expect(await row(6)).toEqual(['South', '0', '4', '4']);
   expect(await row(7)).toEqual(['Total', '13', '10', '23']);
+  // Its headings are the third row, not the title over them.
+  await expect(cell('B3')).toHaveCSS('font-weight', /^[67]00$/);
+  await expect.poll(() => fs.existsSync(path.join(book, '.styles.json')) ? fs.readFileSync(path.join(book, '.styles.json'), 'utf8') : '').toContain('"B3"');
   await cell('B5').click();
   await expect(shell().getByRole('textbox', { name: 'Cell contents' })).toHaveValue("=SUMIFS('Sales'!$C$2:$C$5,'Sales'!$A$2:$A$5,$A5,'Sales'!$B$2:$B$5,B$3)");
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-pivot.png') }); }

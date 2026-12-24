@@ -322,6 +322,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     selector: ({ editor: e }) => ({
       style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'code' : 'p',
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
+      undo: e.can().undo(), redo: e.can().redo(),
       highlight: e.isActive('highlight'), sup: e.isActive('superscript'), sub: e.isActive('subscript'),
       look: { color: (e.getAttributes('wordsLook').color as string | null) ?? null, font: (e.getAttributes('wordsLook').font as string | null) ?? null, size: (e.getAttributes('wordsLook').size as number | null) ?? null },
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
@@ -453,7 +454,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       ];
       const shares = extras.onShare ? shareRows(extras.onShare, extras.canEmail) : [];
       return (<>
-        {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />}
+        {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />}
         <OneBarEnd>
           {reading && <ListenButton id="docs" text={() => editor.getText({ blockSeparator: '\n\n' })} className="one-tool one-listen" startNow />}
           {extras.mode && extras.mode !== 'editing' && <button type="button" className="one-pill one-mode" title="Back to editing" onClick={() => extras.onMode?.('editing')}>{viewing ? 'Just reading' : 'Suggesting'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3.5 3.5 5 5M8.5 3.5l-5 5" /></svg></button>}
@@ -492,7 +493,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     return (<>
       <DocTabs />
       {/* Undo and Redo are the shell's, pinned at the tool row's start on every tab: they press the document's own. */}
-      {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />}
+      {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />}
       {extras.mode === 'suggesting' && <ToolbarMode><span>Suggesting</span></ToolbarMode>}
       <ToolbarControls label="Text">
         <div className="doc-toolbar doc-bar" data-frame data-flush={flush || undefined} data-mode={extras.mode} role="toolbar" aria-label="Format">

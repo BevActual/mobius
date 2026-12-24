@@ -204,13 +204,14 @@ pub fn target_of(notes: &[Note], lyrics: &[String], dictionary: &Dictionary) -> 
 }
 
 /// What to sing: `notes` (seconds from the clip's start) to `lyrics`, the new take named after `name`, `seed` picking
-/// one of the ways it could be sung.
+/// one of the ways it could be sung, by `singer` (a voice Mobius can speak in) or, with none, the example singer.
 #[derive(Debug, PartialEq)]
 pub struct Ask {
     pub notes: Vec<Note>,
     pub lyrics: String,
     pub name: String,
     pub seed: u32,
+    pub singer: Option<crate::singer::Voice>,
 }
 
 /// The longest part sung at once.
@@ -219,7 +220,7 @@ const MAX_SECONDS: f64 = 10.0 * 60.0;
 const RATE: f64 = 44_100.0;
 
 impl Ask {
-    /// From `{ notes: [{ start, length, pitch }], lyrics?, name?, seed? }`.
+    /// From `{ notes: [{ start, length, pitch }], lyrics?, name?, seed?, singer?: { voice, tune? } }`.
     ///
     /// # Errors
     /// When there are no notes to sing, or they run past ten minutes.
@@ -249,6 +250,7 @@ impl Ask {
             lyrics: v["lyrics"].as_str().unwrap_or("").chars().take(4000).collect(),
             name: if name.is_empty() { "Vocal".into() } else { name },
             seed: v["seed"].as_u64().map_or(42, |s| (s % u64::from(u32::MAX)) as u32),
+            singer: crate::singer::Voice::of(&v["singer"]),
         })
     }
 }
@@ -263,17 +265,29 @@ fn fresh(folder: &Path, name: &str) -> (PathBuf, String) {
         .unwrap_or_else(|| (base.join(format!("{name}.wav")), format!("Samples/Processed/Sing/{name}.wav")))
 }
 
-/// Sings the part `ask` names with the example singer set up beside the model: `{ ok, file }`, the new take in the
-/// song's folder, starting where the clip starts.
+/// Sings the part `ask` names: `{ ok, file, octaves }`, the new take in the song's folder, starting where the clip
+/// starts, and how many octaves it was moved to where its singer sings easily. `speak` has the singer's voice say a
+/// line, as a WAV; the example singer, set up beside the model, needs none.
 #[must_use]
-pub fn sing(device: &DeviceSound, folder: &Path, ask: &Ask) -> Value {
+pub fn sing(device: &DeviceSound, folder: &Path, ask: &Ask, speak: impl FnOnce(&crate::singer::Voice, &str) -> Result<Vec<u8>, String>) -> Value {
     let files = |name: &str| device.extra_path(name);
-    let done = singer_wav(&files("singer.mp3"), &files(SINGER_WAV)).and_then(|()| {
-        let dictionary = std::fs::read_to_string(files("cmudict.dict")).map(|t| Dictionary::parse(&t)).unwrap_or_default();
-        sing_with(folder, ask, &dictionary, |[target, out]| device.sing_part([target, &files(SINGER_WAV), &files("singer.json"), out], ask.seed))
-    });
+    let dictionary = || std::fs::read_to_string(files("cmudict.dict")).map(|t| Dictionary::parse(&t)).unwrap_or_default();
+    let done = match &ask.singer {
+        None => singer_wav(&files("singer.mp3"), &files(SINGER_WAV)).and_then(|()| {
+            sing_with(folder, ask, 0, &dictionary(), |[target, out]| device.sing_part([target, &files(SINGER_WAV), &files("singer.json"), out], ask.seed)).map(|file| (file, 0))
+        }),
+        // Said first: without the singing model there is nothing to make a singer for.
+        Some(_) if !device.can_sing() => Err("Singing needs the singer set up first.".into()),
+        Some(voice) => {
+            let dictionary = dictionary();
+            crate::singer::singer(&files("singers"), voice, &dictionary, |line| speak(voice, line)).and_then(|singer| {
+                let octaves = crate::singer::octaves(&ask.notes, singer.speaks_at);
+                sing_with(folder, ask, octaves, &dictionary, |[target, out]| device.sing_part([target, &singer.sound, &singer.notes, out], ask.seed)).map(|file| (file, octaves))
+            })
+        }
+    };
     match done {
-        Ok(file) => json!({ "ok": true, "file": file }),
+        Ok((file, octaves)) => json!({ "ok": true, "file": file, "octaves": octaves }),
         Err(message) => json!({ "ok": false, "message": message }),
     }
 }
@@ -295,12 +309,13 @@ fn singer_wav(mp3: &Path, wav: &Path) -> Result<(), String> {
     std::fs::write(wav, bytes).map_err(|e| format!("The singer could not be made ready: {e}"))
 }
 
-fn sing_with(folder: &Path, ask: &Ask, dictionary: &Dictionary, run: impl FnOnce([&Path; 2]) -> Result<(), String>) -> Result<String, String> {
+fn sing_with(folder: &Path, ask: &Ask, octaves: i32, dictionary: &Dictionary, run: impl FnOnce([&Path; 2]) -> Result<(), String>) -> Result<String, String> {
     let (out, rel) = fresh(folder, &ask.name);
     let dir = out.parent().unwrap_or(folder).to_path_buf();
     std::fs::create_dir_all(&dir).map_err(|e| format!("The singing folder could not be made: {e}"))?;
     let (target, made) = (dir.join(".target.json"), dir.join(".made.wav"));
-    let metadata = target_of(&ask.notes, &words(&ask.lyrics), dictionary);
+    let notes: Vec<Note> = ask.notes.iter().map(|n| Note { pitch: (i32::from(n.pitch) + 12 * octaves).clamp(0, 127) as u8, ..*n }).collect();
+    let metadata = target_of(&notes, &words(&ask.lyrics), dictionary);
     let done = std::fs::write(&target, metadata.to_string())
         .map_err(|e| format!("The part could not be made ready: {e}"))
         .and_then(|()| run([&target, &made]))
@@ -389,7 +404,7 @@ mod tests {
         assert_eq!(ask.name, "Lead 1");
         assert!(Ask::of(&json!({ "notes": [] })).is_err());
         let d = Dictionary::parse(DICT);
-        let file = sing_with(&folder, &ask, &d, |[target, out]| {
+        let file = sing_with(&folder, &ask, 0, &d, |[target, out]| {
             let meta: Value = serde_json::from_str(&std::fs::read_to_string(target).unwrap()).unwrap();
             assert_eq!(meta[0]["phoneme"], "<SP> en_HH-UW1 <SP>");
             let half = vec![0.25_f32; 12_000];
@@ -403,7 +418,7 @@ mod tests {
         assert!((kept.rate - 44_100.0).abs() < 1.0);
         assert!((kept.left.len() as f64 - 22_050.0).abs() < 64.0);
         assert!(!folder.join("Samples/Processed/Sing/.target.json").exists());
-        let failed = sing_with(&folder, &ask, &d, |_| Err("no".into()));
+        let failed = sing_with(&folder, &ask, 0, &d, |_| Err("no".into()));
         assert_eq!(failed, Err("no".into()));
         let _ = std::fs::remove_dir_all(&folder);
     }

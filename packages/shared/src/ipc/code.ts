@@ -16,6 +16,8 @@ export interface CodeEntry { path: string; folder: boolean; depth: number }
 export interface CodeCellResult { ok: true; stdout: string; result: string | null; images: string[]; error: { ename: string; evalue: string; traceback: string } | null;
   /** The value as a table, when it is one (a pandas DataFrame, a list of records): at most 500 rows, of `total`. */
   table?: { columns: string[]; rows: DbCell[][]; total: number } | null }
+/** Why a cell could not run: its kernel was stopped, or the language it is written in is not on this computer. */
+export type CodeCellFailure = NotesFailure & { stopped?: true; missing?: 'python' | 'node' };
 /** A Code project's own tool servers: the file they are listed in, whether the person allowed that file, and each one. */
 export interface CodeProjectServers { ok: true; file?: string; trusted?: boolean; servers: { name: string; what: string; running: boolean; error?: string | null }[]; skipped?: { name: string; why: string }[] }
 export interface CodeFile { project: string; path: string; text: string | null; why?: string; modified: number }
@@ -186,7 +188,7 @@ export interface CodeBridge {
     /** Replaces every match in `files` (all the project's when not given): how many, and the files changed. */
     replace?(project: string, query: CodeSearchQuery, replacement: string, files?: string[]): Promise<{ ok: true; count: number; files: string[] } | NotesFailure>;
     /** Runs a notebook cell's code in the notebook's own Python kernel: what it printed, its last value, figures (PNG, base64), an error. */
-    notebookRun?(project: string, path: string, code: string): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
+    notebookRun?(project: string, path: string, code: string): Promise<CodeCellResult | CodeCellFailure>;
     /** Stops the notebook's kernel (and a cell running); the next run starts a new one. */
     notebookStop?(project: string, path: string): Promise<unknown>;
     /** The project's open pull requests, through the person's own GitHub CLI (`missing` when gh is not installed). */

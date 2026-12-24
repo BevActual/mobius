@@ -229,7 +229,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'edit', label: 'Edit' }, { value: 'fill', label: 'Fill in' }, { value: 'answers', label: `Answers${table.rows.length ? ` ${table.rows.length}` : ''}` }]} />;
   return (
     <section className="forms-view" aria-label={`Forms: ${title}`}>
-      <ToolbarUndoFrom undo={() => { lastEdit.current = null; history.undo(); }} redo={() => { lastEdit.current = null; history.redo(); }} />
+      <ToolbarUndoFrom undo={() => { lastEdit.current = null; history.undo(); }} redo={() => { lastEdit.current = null; history.redo(); }} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one && <>
         <OneBarTools app="forms" add={kinds.map((k) => ({ ...k, run: () => { setView('edit'); k.run(); } }))} name={[
           { label: 'Bring in answers…', run: () => picker.current?.click() },
@@ -421,7 +421,7 @@ function Editor({ form, title, chosen, onChoose, onChange, onAdd }: { form: Form
       </ol>
       <div className="forms-add-row">
         <Menu label="Add a question" entries={KINDS.map((k) => ({ label: KIND_WORDS[k], run: () => onAdd(k), separated: k === 'section' }))}
-          trigger={<button type="button" className="forms-add">+ Add a question</button>} />
+          trigger={<button type="button" className="forms-add"><Icon><path d="M10 4v12M4 10h12" /></Icon>Add a question</button>} />
       </div>
     </div>
   );

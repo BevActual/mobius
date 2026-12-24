@@ -65,6 +65,27 @@ A saved voice is a folder in `Voices/` holding `voice.json` and `reference.wav`:
 - **Mobius** can use any saved voice when you ask it to. Making a voice from a sample is an action like any other:
   it goes through your Permission setting and shows the same warning.
 
+## Singers
+
+Tried for real on 2026-12-24, on a processor, with one tune of 15 notes: a voice that has only ever talked can sing.
+SoulX-Singer takes a recording of speech as its reference when it is also told the words, their times and their pitch.
+
+| How | In tune (middle of the notes, in cents off) | Sounds like the voice (CAM++, its talking against its singing) |
+| --- | --- | --- |
+| **Sung straight from the voice's speech** (Zoe, Rose, Victor, Ben) | 7, 10, 7, 12 | 0.61, 0.42, 0.42, 0.63 |
+| The same from Mobius's own spoken sample, its words placed as `singer.rs` does (Zoe, Victor) | 7, 7 | 0.49, 0.37 |
+| Sung by the example singer, then Change voice (Zoe; Victor, an octave down) | 24, 28 | 0.57, 0.48 |
+
+Every take was nearest its own voice among the four, and Whisper heard every word. So a singer is sung directly: one
+model instead of two, half the wait, and better in tune. Short notes that start on a consonant can begin a semitone or
+more low. How good it sounds is for a person to say; nobody had listened when this was written.
+
+- `singer.rs` has the voice say one line, finds each word from the pauses and how long its sounds take, reads its pitch,
+  and keeps both beside the model. Nothing else is downloaded, and a voice from a recording, from words or a blend works
+  the same way, because all of them can speak.
+- The recording is made evenly loud first: the part comes out as loud as its reference, and a loud one clipped.
+- A voice sings easily about six semitones above where it speaks. A part more than nine from there moves by octaves.
+
 ## Order to build
 
 1. **Voices folder and format**, the designer panel with words, controls and randomise, on MOSS-VoiceGenerator

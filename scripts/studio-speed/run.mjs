@@ -28,6 +28,8 @@ import { frames, sheet } from './numbers.mjs';
 const root = path.resolve(import.meta.dirname, '..', '..');
 const desktop = path.join(root, 'apps', 'desktop');
 const { chromium } = createRequire(path.join(desktop, 'package.json'))('@playwright/test');
+/** The usual keys (packages/shared/src/keys.ts), all of them or none count, without those that work from anywhere: the person's Ctrl+Space stays with their own Mobius. */
+const KEYS = { launcher: 'mod+k', address: 'mod+l', newTab: 'mod+t', closeTab: 'mod+w', settings: 'mod+,', find: 'mod+f', splitView: 'mod+shift+\\', littleMobius: '', quickEntry: '', holdToTalk: 'mod+shift+space', launcherAnywhere: '', talkAnywhere: '', liveAnywhere: '' };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function options(argv) {
@@ -113,7 +115,7 @@ async function main() {
   const o = options(process.argv.slice(2));
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-studio-speed-'));
   const put = (where, what) => { const file = path.join(data, 'workspace', ...where); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, what); };
-  fs.writeFileSync(path.join(data, 'preferences.json'), JSON.stringify({ setupDone: true, approvalMode: 'manual', morningBrief: false, checkInApps: false }));
+  fs.writeFileSync(path.join(data, 'preferences.json'), JSON.stringify({ setupDone: true, approvalMode: 'manual', morningBrief: false, checkInApps: false, keybindings: KEYS }));
   put(['scene', 'Scenes', 'Camera.json'], cameraFile(desktop));
   put(['rooms', 'Homes', 'House.json'], houseFile(desktop));
   put(['canvas', 'Bay.ora'], pictureFile(2400, 1600));
@@ -254,8 +256,8 @@ async function main() {
         const view = page.getByRole('region', { name: 'Notebook: Sunflower' }), out = view.getByLabel('Output of cell 3', { exact: true });
         await view.waitFor();
         const picture = () => out.locator('img, svg').first().evaluate((e) => (e.getAttribute('src') ?? e.outerHTML)).catch(() => '');
-        const drawn = (was) => async (patience) => { for (const end = Date.now() + patience; Date.now() < end; await sleep(15)) { const is = await picture(); if (is && is !== was) return; } throw new Error('no picture'); };
-        if (!(await until('Notebook', 'Run all, Python starting with it', () => page.getByRole('button', { name: /^Run all/ }).first().click(), drawn('')))) { missing.push(`Notebook: no chart (it said: ${(await out.innerText().catch(() => '')).trim().slice(-160) || 'nothing'})`); return; }
+        const drawn = (was) => async (patience) => { for (const end = Date.now() + patience; Date.now() < end; await sleep(15)) { const is = await picture(); if (is && is !== was) return; if (await view.locator('.nb-missing').count()) break; } throw new Error('no picture'); };
+        if (!(await until('Notebook', 'Run all, Python starting with it', () => page.getByRole('button', { name: /^Run all/ }).first().click(), drawn('')))) { missing.push(`Notebook: no chart (it said: ${(await view.locator('.nb-missing p, .nb-note').first().innerText({ timeout: 500 }).catch(() => '') || await out.innerText({ timeout: 500 }).catch(() => '')).trim().slice(-160) || 'nothing'})`); return; }
         const slider = view.getByRole('slider', { name: 'Degrees between seeds' });
         if (!(await slider.isVisible().catch(() => false))) { missing.push('Notebook: numbers as sliders'); return; }
         await slider.focus();

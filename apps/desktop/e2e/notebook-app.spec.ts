@@ -52,9 +52,9 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
+async function start(env: Record<string, string> = {}): Promise<void> {
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notebook');
@@ -117,6 +117,31 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
   await expect.poll(() => saved().cells.length).toBe(3);
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().cells.length).toBe(4);
+});
+
+test('with no Python on the computer, the cell says so at once and where to get it, and what it gave last time stays', async () => {
+  const before = structuredClone(STARTER) as unknown as Nb;
+  before.cells[1]!.outputs = [{ output_type: 'stream', text: ['3 months\n'], name: 'stdout' } as never];
+  fs.writeFileSync(file(), JSON.stringify(before, null, 1));
+  // The programs of this computer without its Python: folders that hold one are left out, or stood in for by links.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-no-python-'));
+  const isPython = (name: string) => /^(python|py)[\d.]*(\.exe|\.bat)?$/i.test(name);
+  const folders = (process.env.PATH ?? '').split(path.delimiter).filter((d) => { try { return !fs.readdirSync(d).some(isPython); } catch { return false; } });
+  if (process.platform !== 'win32') {
+    for (const name of ['sh', 'bash', 'env', 'git', 'ls', 'cat']) for (const d of ['/usr/bin', '/bin']) { if (fs.existsSync(path.join(d, name)) && !fs.existsSync(path.join(bin, name))) fs.symlinkSync(path.join(d, name), path.join(bin, name)); }
+  }
+  try {
+    await start({ PATH: [bin, ...folders].join(path.delimiter), LOCALAPPDATA: bin, ProgramFiles: bin });
+    await runTool(shell(), 'Run all');
+    const said = cell(2).getByRole('alert');
+    await expect(said).toContainText('Python isn\'t on this computer yet', { timeout: 5_000 });
+    await expect(said.getByRole('button', { name: 'Get Python' })).toBeVisible();
+    await expect(output(2)).toContainText('3 months');
+    await expect(cell(3).getByRole('alert')).toHaveCount(0);
+    await shot('notebook-no-python.png');
+    await said.getByRole('button', { name: 'Try again' }).click();
+    await expect(cell(2).getByRole('alert')).toBeVisible();
+  } finally { removeTestData(bin); }
 });
 
 test('a cell of numbers shows them as sliders: drag one and what uses it runs again, the rest is left alone', async () => {
