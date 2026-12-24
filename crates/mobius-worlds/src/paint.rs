@@ -44,7 +44,11 @@ impl Plan {
             for (i, pixel) in line.chunks_mut(4).enumerate() {
                 let (u, v) = ((i as f64 + 0.5) / side as f64 * cells, (1.0 - (j as f64 + 0.5) / side as f64) * cells);
                 let (z, steep) = sheet.at(u, v);
-                let c = self.cover_where((u - cells / 2.0) * sheet.step, (v - cells / 2.0) * sheet.step, z, steep);
+                let (x, y) = ((u - cells / 2.0) * sheet.step, (v - cells / 2.0) * sheet.step);
+                let mut c = self.cover_where(x, y, z, steep);
+                for h in self.houses_near(x, y) {
+                    c.path = c.path.max(h.walked(x, y));
+                }
                 // Speckled, as ground is close by.
                 let grain = 0.82 + 0.36 * f64::from(mix(&[i as i64, j as i64]) >> 24) / 255.0;
                 for k in 0..3 {

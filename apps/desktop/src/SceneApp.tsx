@@ -51,10 +51,11 @@ import { MODIFIER_TYPES, ReshapeLines, modifierEntries } from './SceneReshape';
 import { SurfaceBalls, SurfaceLines } from './SceneSurface';
 import { withSurface } from './scene-surface';
 import { FallInspector, FallPaths } from './SceneFalls';
-import { GROWN, GROUNDS, grownScene, groundFor, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
-import { LightAndMist, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
+import { GROWN, GROUNDS, grownScene, groundFor, newGrown, patterns, placePrompt, type Dab, type GroundLook, type Grown, type Place } from './scene-places';
+import { hourOf, setHour, setWeather } from './scene-weather';
+import { LightAndWeather, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
 import { PlaceRules, ThingLayer, brushWords, type Brushing } from './SceneWorld';
-import { groundAt, madeWorld, movedGround, newWorld, partsOfWorld, thingAt, worldProblem, type World } from './scene-worlds';
+import { groundAt, madeWorld, movedGround, newWorld, partsOfWorld, standsAt, thingAt, worldProblem, type World } from './scene-worlds';
 import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, onFalls, withFalls } from './scene-falls';
 import { FinishCompare, FinishShot } from './SceneFinish';
 import { SENT, useFinish } from './scene-finish';
@@ -1329,7 +1330,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     if (!saved || !doc) return;
     // Beside another place; round what is there when there is none.
     const box = saved.worlds?.length ? boxOf(doc.objects.filter((o) => shaped(o) && !o.hidden)) : null, w = newWorld(saved, box ? [round(box.max[0] + 70, 0.1), 0, 0] : [0, 0, 0]), parts = partsOfWorld(w);
-    change((d) => { d.worlds = [...(d.worlds ?? []), w]; d.objects.push(...parts); setTime(d, 'evening'); });
+    change((d) => { d.worlds = [...(d.worlds ?? []), w]; d.objects.push(...parts); setHour(d, 18); });
     setChosen(parts.map((o) => o.id));
     setRule(null);
     showLight();
@@ -1787,10 +1788,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const ruled = !person && !built && active?.place && sel.every((o) => o.group === active.group) ? saved?.worlds?.find((w) => w.name === active.place!.of) ?? null : null;
   worldNow.current = ruled;
   const worldMade = ruled && madeWorld(ruled, saved!.objects);
-  const spotNow = thing && worldMade ? [...worldMade.grown.values()].flatMap((g) => { const i = g.ids.indexOf(thing); return i < 0 ? [] : [g.spots[i]!]; })[0] ?? null : null;
+  const spotNow = thing && worldMade ? standsAt(worldMade, thing) : null;
   /** Where the pointer is on the place's ground, looking through what stands on it. */
   const onLand = (x: number, y: number): Vec3 | null => { const g = doc.objects.find((o) => o.place?.of === ruled?.name && o.place?.part === 'land'), ray = rayFor(x, y), t = g && hitObject(g, geometry(g), ray); return t ? add3(ray.o, scale3(ray.d, t)) : null; };
-  const light: Light = { time: timeOf(doc), mist: doc.world.mist ?? 0, onTime: (t: Time) => { change((d) => setTime(d, t)); showLight(); }, onMist: (v: number) => { change((d) => { if (v > 0) d.world.mist = v; else delete d.world.mist; }, 'mist'); showLight(); } };
+  const light: Light = {
+    world: doc.world, hour: hourOf(doc), onHour: (h) => { change((d) => setHour(d, h), 'hour'); showLight(); }, onWeather: (w) => { change((d) => setWeather(d, w)); showLight(); },
+    onHow: (what, v) => { change((d) => { if (what === 'falls') { if (d.world.falls) d.world.falls.much = v; } else if (v > 0) d.world[what] = v; else delete d.world[what]; }, what); showLight(); },
+  };
   const fallingNow = sel.some((o) => o.falls);
   const focusTarget = active && aim ? { name: aim.name, far: round(Math.max(0.01, lookOf(active).reduce((n, v, k) => n + v * (aim.at[k]! - active.at[k]!), 0)), 0.01) } : null;
   const canEdit = !!active && active.kind !== 'light' && active.kind !== 'camera';
@@ -1992,7 +1996,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
             }, drag)} onLeave={() => { setBrushing(null); keysToView(); }} />}
           {ruled && pathing && !modal && <LineDraw on={onLand} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)} onLeave={() => { setPathing(null); keysToView(); }}
             onDone={(points) => { const at = pathing.at, goes = points.map((p): [number, number] => [round(p[0] - ruled.at[0], 0.01), round(p[1] - ruled.at[1], 0.01)]); setPathing(null); keysToView(); changeWorld(ruled.name, (x) => { const had = at === null ? null : x.paths[at]; if (had) had.goes = goes; else x.paths.push({ goes, wide: 1.8 }); }); }} />}
-          {ruled && thing && spotNow && !brushing && !pathing && !modal && !filming && !taking && <ThingLayer key={thing} id={thing} at={[spotNow.x + ruled.at[0], spotNow.y + ruled.at[1], spotNow.z + ruled.at[2]]} ground={onLand} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
+          {ruled && thing && spotNow && !brushing && !pathing && !modal && !filming && !taking && <ThingLayer key={thing} id={thing} at={add3(spotNow, ruled.at)} ground={onLand} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
             onMove={(p) => changeWorld(ruled.name, (x) => { x.hand.moved[thing] = [p[0] - x.at[0], p[1] - x.at[1]]; })} onGone={takeThing} onLeave={() => setThing(null)} />}
           {!!lines.length && <svg className="scene-lines" aria-hidden="true">{lines.map((l) => {
             const a = toScreen(l.from, viewCam, w, h, viewFov), b = toScreen(l.to, viewCam, w, h, viewFov);
@@ -2048,7 +2052,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               {...(onAsk ? { onAsk: (words: string) => onAsk(movePrompt(words, person)) } : {})} onTake={() => { change((d) => { d.characters = d.characters?.filter((c) => c.name !== person.name); }); setNote(`${person.name} is a group of shapes again.`); }} />
           : ruled ? <PlaceRules key={ruled.name} world={ruled} doc={saved!} title={<GroupName group={{ name: ruled.name, names: groupsOf(doc.objects), rename: (name) => { change((d) => { for (const o of d.objects) if (o.place && o.place.of === ruled.name) { o.place.of = name; o.id = `${name}/${o.place.part}`; o.group = name; } for (const w of d.worlds ?? []) if (w.name === ruled.name) w.name = name; }, `group ${ruled.name}`); setChosen((ids) => ids.map((id) => (id.startsWith(`${ruled.name}/`) ? `${name}/${id.slice(ruled.name.length + 1)}` : id))); } }} />}
               open={rule} onOpen={(r) => { setRule(r); setBrushing(null); }} change={(fn, drag) => changeWorld(ruled.name, fn, drag)} light={light} brushing={brushing} onBrushing={(b) => { setBrushing(b); setPathing(null); setThing(null); if (b) keysToView(); }} brush={worldBrush} onBrush={setWorldBrush}
-              onDrawPath={(at) => { setBrushing(null); setPathing({ at }); keysToView(); }} onStand={(id) => standOn(ruled, id)} lost={worldMade?.lost ?? []} many={new Map([...(worldMade?.grown ?? [])].map(([k, g]) => [k, g.ids.length]))} problem={worldProblem(ruled, saved!.objects)}
+              onDrawPath={(at) => { setBrushing(null); setPathing({ at }); keysToView(); }} onStand={(id) => standOn(ruled, id)} lost={worldMade?.lost ?? []} many={new Map([...(worldMade?.grown ?? [])].map(([k, g]) => [k, g.ids.length]))} houses={worldMade?.houses.length ?? 0} problem={worldProblem(ruled, saved!.objects)}
               {...(onAsk ? { onAsk: (words: string) => onAsk(placePrompt(words, saved!, ruled)) } : {})} />
           : place ? <PlaceInspector key={place.name} place={place} doc={saved!} title={<GroupName group={{ name: place.name, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === place.name) o.group = name; for (const p of d.places ?? []) if (p.name === place.name) p.name = name; }, `group ${place.name}`) }} />}
               change={(fn, drag) => changePlace(place.name, fn, drag)} planting={planting} onPlant={(way) => { setPlanting(way); if (way) keysToView(); }} brush={plantSize} onBrush={setPlantSize} light={light}
@@ -2455,7 +2459,7 @@ function WorldInspector({ doc, light, onWorld }: { doc: SceneDoc; light: Light; 
           choices={[{ value: 'plain', label: 'Plain' }, { value: 'studio', label: 'Studio' }, { value: 'day', label: 'Sky' }]} />
         <p className="muted scene-empty-line">{{ plain: 'The same color from every side.', studio: 'Soft boxes all round, shown in what shines, before the color. In the Rendered look.', day: 'A blue day, or a red evening when the scene’s sun is low. In the Rendered look.' }[doc.world.sky ?? 'plain']}</p>
       </div>
-      <LightAndMist {...light} />
+      <LightAndWeather {...light} />
     </div>
   );
 }

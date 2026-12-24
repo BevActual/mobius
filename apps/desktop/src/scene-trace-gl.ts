@@ -8,6 +8,7 @@
  */
 import type { Vec3 } from './scene-format';
 import { surfaceGlsl } from './scene-surface';
+import { FALLING_GLSL, LAYERS } from './scene-falling';
 import { DEPTH, MAT, ROW, SKY, TOP, type Traced } from './scene-trace';
 
 /** Where the picture is taken from: the eye, the view's axes, half its height as a slope, and the lens. */
@@ -388,7 +389,8 @@ void main() {
 }`;
 /** The light and the surfaces' colors together again, as a photograph: exposed, with bright places eased towards white. */
 const SHOW_FS = `#version 300 es
-precision highp float; precision highp sampler2D; uniform sampler2D from, was1; uniform float n, exposure; uniform vec2 size; uniform bool upright, alone; out vec4 o;
+precision highp float; precision highp sampler2D; uniform sampler2D from, was1, was2; uniform float n, exposure, slope; uniform vec2 size; uniform bool alone; uniform vec3 right, up, look, white; out vec4 o;
+${FALLING_GLSL}
 vec3 film(vec3 c) {
   // Dark places a touch deeper, as film has them.
   c = c * (c + 0.02) / (c + 0.032);
@@ -398,6 +400,11 @@ vec3 film(vec3 c) {
 void main() {
   vec2 uv = gl_FragCoord.xy / size; vec3 c = texture(from, uv).rgb * max(texture(was1, uv).rgb / n, vec3(0.02));
   if (alone) c /= max(texture(was1, uv).a / n, 1e-3);
+  // Rain and snow, before what is further off than they are.
+  if (falls.y > 0.0) {
+    vec2 q = (uv * 2.0 - 1.0) * vec2(size.x / size.y, 1.0) * slope; vec3 d = normalize(look + right * q.x + up * q.y); float there = texture(was1, uv).a / n, far = there > 0.5 ? texture(was2, uv).w / n / there : 1e9;
+    for (int i = ${LAYERS - 1}; i >= 0; i--) if (1.1 * pow(1.56, float(i)) < far * length(d.xy)) c = mix(c, white, falling(d, float(i)));
+  }
   c = film(c * exposure);
   float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   o = vec4(c + g / 255.0, 1.0);
@@ -421,6 +428,8 @@ export class SceneTracer {
   private none: WebGLVertexArrayObject;
   private data = new Map<string, WebGLTexture>();
   private pictures: WebGLTexture | null = null;
+  /** Rain or snow over the picture, or none. */
+  falls: { numbers: [number, number, number, number]; light: Vec3 } | null = null;
   private counts = { triangles: 0, lights: 0, glows: 0, glow: 0, eps: 1e-4, glass: false };
   private sky = { kind: 0, backdrop: [0, 0, 0] as Vec3, mist: 0 };
   private films = new Map<string, Film>();
@@ -659,12 +668,15 @@ export class SceneTracer {
       draw(f.t.fb, f.w, f.h);
       [f.s, f.t] = [f.t, f.s];
     }
-    this.use(show, { from: f.s.tex[0]!, was1: f.a.tex[1]! });
+    this.use(show, { from: f.s.tex[0]!, was1: f.a.tex[1]!, was2: f.a.tex[2]! });
     // A rough, small film is shown larger, without steps.
     const fine = gl.getExtension('OES_texture_float_linear') !== null;
     gl.activeTexture(gl.TEXTURE0); this.quality(gl.LINEAR);
     if (fine) { gl.activeTexture(gl.TEXTURE1); this.quality(gl.LINEAR); }
     gl.uniform1f(show.u('n'), f.turns); gl.uniform1f(show.u('exposure'), this.eye.exposure); gl.uniform1i(show.u('alone'), this.alone ? 1 : 0); gl.uniform2f(show.u('size'), W, H);
+    const e = this.eye, r = this.alone ? null : this.falls;
+    gl.uniform4fv(show.u('falls'), r ? [r.numbers[0], r.numbers[1], r.numbers[2], e.eye[2]] : [0, 0, 0, 0]);
+    if (r) { gl.uniform3fv(show.u('white'), r.light); gl.uniform3fv(show.u('right'), e.right); gl.uniform3fv(show.u('up'), e.up); gl.uniform3fv(show.u('look'), e.look); gl.uniform1f(show.u('slope'), e.slope); gl.uniform1f(show.u('fine'), (2 * e.slope) / H); }
     draw(null, W, H);
     this.shown = this.fence !== null;
   }

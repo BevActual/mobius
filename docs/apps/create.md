@@ -1420,10 +1420,18 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   changes.
 - **Place** (in **Grow** and **Add**) is a whole place made by rules: land, still water, paths, and pines, trees, bushes,
   grass, flowers, reeds and rocks. At the right each rule is a line that says what it does: **Land** (one hill, hills, a
-  valley, a bay, an island or level; how high, rough, worn and wide; meadow, autumn, desert or snow), **Water**, each
+  valley, a bay, an island or level; how high, rough, worn and wide), **Water**, each
   **Path** (**Draw it** on the land yourself), each thing that grows (how thick, how far apart, in clumps, beside paths or
-  water), and **Light**. Open one to change it, and **Add** or take away others. You can also say what it should be in
+  water), and **Weather**. Open one to change it, and **Add** or take away others. You can also say what it should be in
   words. **Another like it** keeps the rules and leaves the rest to chance again.
+- **Village** (in the place's **Add**) builds houses along streets that find their own way out from the most level ground,
+  from a path or by the water. Each stands level, faces its street and is built differently; you choose how many, how far
+  apart, how much they differ and how wide the streets are. In the desert they have flat roofs, in winter snow on them, and
+  at night some windows are lit. Click a house to drag it elsewhere or take it away.
+- **Weather** is one line for the **time** of day (the sun, its color and the sky go with it, night to night), the
+  **season** (spring, summer, autumn, winter, or dry all year) and the weather: clear, clouds, rain or snow, how much, and
+  mist. Rain and snow fall as the scene plays, and are in pictures and films. Time and weather are in the scene's own
+  settings too, with nothing chosen.
 - **Large places** are up to a kilometer wide (**Land**, **Wide**), and everything that grows there is drawn. Each kind of
   tree is kept once and drawn wherever it stands, and what is far off is drawn more simply, in the view alone: a
   Rendered picture has every tree as it is. **Export glTF** writes each kind once too, with a place for every one of them.
@@ -1431,8 +1439,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   stone of the chosen place to drag it elsewhere or take it away. **Paint a clearing**, **Paint more** of something, and
   **Raise** or **Lower** the ground with a brush. **Stand on it** puts something of yours on the land, level under it, and it
   goes up and down with the ground. If what you moved ends up under water or beside the place, it says so.
-- **The ground** (meadow, rock, sand, snow), **the light** (morning, noon, evening, night: the sun and the sky together) and
-  **mist** are there too, and with nothing chosen. They show in Lit and Rendered. A character walks up and down the ground
+- **The ground** (meadow, rock, sand, snow), **time** and **weather** are there too. They show in Lit and Rendered. A character walks up and down the ground
   things grow on. Things that fall land on that ground, but go through what grows on it.
 - **Model from a picture** (in **Add**) turns a photo, a drawing or up to four sides of one thing into a shape with its
   colors. **Anything to change?** changes the picture first; **From words** makes one first, with what makes pictures in

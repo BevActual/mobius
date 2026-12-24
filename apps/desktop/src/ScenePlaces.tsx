@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { SceneDoc, Vec3 } from './scene-format';
-import { GROUNDS, TIMES, mistWords, patterns, type Dab, type GroundLook, type Place, type Time } from './scene-places';
+import { GROUNDS, mistWords, patterns, type Dab, type GroundLook, type Place } from './scene-places';
+import { timeLabel } from './dates';
+import { WEATHERS, cloudWords, fallsWords, hourWords, weatherOf, type Weather } from './scene-weather';
 import { Button, Segmented, Select, Slider, Switch } from './ui';
 
-export interface Light { time: Time | null; mist: number; onTime: (t: Time) => void; onMist: (v: number) => void }
-/** The time of day, which sets the sun and the sky, and how misty it is. */
-export function LightAndMist({ time, mist, onTime, onMist }: Light) {
+export interface Light {
+  world: SceneDoc['world']; /** The hour its sun and sky are set to; null when they are the person's own. */ hour: number | null;
+  onHour: (h: number) => void; onWeather: (w: Weather) => void; /** Clouds, mist, or how much falls. */ onHow: (what: 'clouds' | 'mist' | 'falls', v: number) => void;
+}
+/** What the time and the weather are, in a few words. */
+export const lightWords = ({ hour }: Light): string => (hour === null ? 'Your own light' : hourWords(hour));
+/** The time of day, which sets the sun and the sky, and the weather. `season` is a place's own. */
+export function LightAndWeather({ world, hour, onHour, onWeather, onHow, season }: Light & { season?: ReactNode }) {
   return (
-    <div className="scene-group scene-light" role="group" aria-label="The light">
-      <strong>The light</strong>
-      <Segmented<Time | ''> label="Time of day" wide value={time ?? ''} onChange={(t) => { if (t) onTime(t); }} choices={(Object.keys(TIMES) as Time[]).map((t) => ({ value: t, label: TIMES[t].label }))} />
-      <Slider label="Mist" value={mist} min={0} max={1} step={0.05} reset={0} format={mistWords} onChange={onMist} />
+    <div className="scene-group scene-light" role="group" aria-label="Time and weather">
+      {!season && <strong>Time and weather</strong>}
+      <Slider label="Time" value={hour ?? 12} min={0} max={23.75} step={0.25} format={(v) => (hour === null ? 'Your own' : timeLabel(new Date(2000, 0, 1, Math.floor(v), Math.round((v % 1) * 60))))} onChange={onHour} />
+      {season}
+      <Segmented<Weather> label="Weather" wide value={weatherOf(world)} onChange={onWeather} choices={(Object.keys(WEATHERS) as Weather[]).map((w) => ({ value: w, label: WEATHERS[w].label }))} />
+      {world.falls && <Slider label="How much" value={world.falls.much} min={0.05} max={1} step={0.05} format={(much) => fallsWords({ what: world.falls!.what, much })} onChange={(v) => onHow('falls', v)} />}
+      {weatherOf(world) !== 'clear' && <Slider label="Clouds" value={world.clouds ?? 0} min={0.05} max={1} step={0.05} format={cloudWords} onChange={(v) => onHow('clouds', v)} />}
+      <Slider label="Mist" value={world.mist ?? 0} min={0} max={1} step={0.05} reset={0} format={mistWords} onChange={(v) => onHow('mist', v)} />
     </div>
   );
 }
@@ -58,7 +69,7 @@ export function PlaceInspector({ place, doc, title, change, planting, onPlant, b
           {(Object.keys(LOOKS) as GroundLook[]).map((k) => <button key={k} type="button" aria-pressed={look === k} data-ground={k} onClick={() => onGround(k)}><i aria-hidden="true" />{LOOKS[k]}</button>)}
         </div>
       </div>
-      <LightAndMist {...light} />
+      <LightAndWeather {...light} />
       {onAsk && <label className="scene-words scene-group">
         <strong>Or ask for it</strong>
         <textarea rows={2} aria-label="Say what the place should be" value={words} maxLength={1000} placeholder="A pine forest on a hill with a path up it, low evening sun" onChange={(e) => setWords(e.target.value)}

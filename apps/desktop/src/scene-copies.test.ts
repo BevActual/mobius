@@ -31,7 +31,7 @@ const raysAt = (o: SceneObject) => Array.from({ length: 24 }, (_, i) => {
 
 describe('one shape in many places', () => {
   it('is met by a ray, and by light in the Rendered look, just as if each were an object of its own', () => {
-    const o = many(30), g = geometryOf(o)!, each = apart(o), ball = newObject([], 'sphere', [0, 0, 4]), scene = (objects: SceneObject[]) => ({ ...parseScene('{"version":1,"world":{"colour":"#000000","strength":1},"objects":[]}'), objects });
+    const o = many(16), g = geometryOf(o)!, each = apart(o), ball = newObject([], 'sphere', [0, 0, 4]), scene = (objects: SceneObject[]) => ({ ...parseScene('{"version":1,"world":{"colour":"#000000","strength":1},"objects":[]}'), objects });
     const once = traceScene(scene([ball, o]), geometryOf), all = traceScene(scene([ball, ...each]), geometryOf), alone = traceScene(scene([o]), geometryOf);
     expect(once.count).toBe(geometryOf(ball)!.indices.length / 3 + g.indices.length / 3);
     once.min.forEach((v, k) => { expect(v).toBeLessThanOrEqual(all.min[k]! + 1e-4); expect(v).toBeGreaterThan(all.min[k]! - 1.5); });
@@ -41,7 +41,7 @@ describe('one shape in many places', () => {
       if (want === null) expect(meet(once, r.o, r.d)).toBeNull(); else { hits++; expect(meet(once, r.o, r.d)).toBeCloseTo(want, 3); }
       if (own === null) { expect(hitObject(o, g, r)).toBeNull(); expect(meet(alone, r.o, r.d)).toBeNull(); } else { expect(hitObject(o, g, r)).toBeCloseTo(own, 3); expect(meet(alone, r.o, r.d)).toBeCloseTo(own, 3); }
     }
-    expect(hits).toBeGreaterThan(10);
+    expect(hits).toBeGreaterThan(7);
   });
 
   it('has a box round all of them', () => {

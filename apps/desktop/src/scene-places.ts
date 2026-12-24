@@ -410,34 +410,11 @@ export function newForest(doc: SceneDoc, at: [number, number] = [0, 0]): { objec
   return { objects, places };
 }
 
-// ---- The ground's look, the time of day and the mist. ----
+// ---- The ground's look and the mist. ----
 export type GroundLook = 'meadow' | 'rock' | 'sand' | 'snow';
 export const GROUNDS: Record<GroundLook, { colour: string; metal: number; rough: number }> = {
   meadow: { colour: '#6f9440', metal: 0, rough: 0.95 }, rock: { colour: '#85827c', metal: 0, rough: 0.9 }, sand: { colour: '#d9b577', metal: 0, rough: 0.95 }, snow: { colour: '#eef3f8', metal: 0, rough: 0.7 },
 };
-export type Time = 'morning' | 'noon' | 'evening' | 'night';
-export const TIMES: Record<Time, { label: string; sun: { turn: Vec3; power: number; colour: string }; world: SceneDoc['world'] }> = {
-  morning: { label: 'Morning', sun: { turn: [66, 0, 62], power: 4.5, colour: '#ffe2bd' }, world: { colour: '#b9d3e6', strength: 1.2, sky: 'day' } },
-  noon: { label: 'Noon', sun: { turn: [28, 0, 20], power: 3.6, colour: '#fffaf0' }, world: { colour: '#a8cdf0', strength: 1, sky: 'day' } },
-  evening: { label: 'Evening', sun: { turn: [66, 0, -58], power: 6, colour: '#ffc58a' }, world: { colour: '#a9bccf', strength: 1.8, sky: 'day' } },
-  night: { label: 'Night', sun: { turn: [48, 0, -35], power: 0.35, colour: '#a9c2ff' }, world: { colour: '#0e1730', strength: 0.6 } },
-};
-const isSun = (o: SceneObject) => o.kind === 'light' && o.light?.type === 'sun';
-/** The time of day a scene's light is set to, if it is one of these. */
-export function timeOf(doc: SceneDoc): Time | null {
-  const sun = doc.objects.find((o) => isSun(o) && !o.hidden);
-  return (Object.keys(TIMES) as Time[]).find((k) => { const t = TIMES[k]; return !!sun && sun.light!.colour === t.sun.colour && sun.light!.power === t.sun.power && sun.turn.every((v, i) => Math.abs(v - t.sun.turn[i]!) < 0.01) && doc.world.colour === t.world.colour && doc.world.sky === t.world.sky; }) ?? null;
-}
-/** Sets the scene's sun and sky to a time of day, making a sun where there is none. */
-export function setTime(doc: SceneDoc, time: Time): void {
-  const t = TIMES[time], mist = doc.world.mist;
-  doc.world = { ...t.world, ...(mist ? { mist } : {}) };
-  let sun = doc.objects.find((o) => isSun(o) && !o.hidden);
-  if (!sun) { sun = { id: freshId(doc.objects), name: freshName(doc.objects, 'Sun'), kind: 'light', at: [4, -4, 8], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'sun', power: 3, colour: '#ffffff' } }; doc.objects.push(sun); }
-  sun.turn = [...t.sun.turn];
-  sun.light = { ...sun.light!, power: t.sun.power, colour: t.sun.colour };
-  delete sun.keys;
-}
 /** How much of what is seen the mist hides, for each metre. */
 export const mistOf = (world: SceneDoc['world']): number => (world.mist ?? 0) ** 2 * 0.03;
 export const mistWords = (m: number): string => (m <= 0 ? 'None' : m < 0.45 ? 'Light' : m < 0.75 ? 'Some' : 'Thick');

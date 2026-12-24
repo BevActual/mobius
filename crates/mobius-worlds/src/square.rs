@@ -2,6 +2,7 @@
 use crate::chance::{far, noise, part, soft};
 use crate::plan::Plan;
 use crate::recipe::{Grows, Near};
+use crate::village::House;
 use serde::Serialize;
 
 /// Heights in metres, a row at a time from the low corner, both edges of the square included. Each cell is two flat
@@ -56,6 +57,8 @@ pub struct Crossing {
 pub struct Square {
     pub ground: Ground,
     pub things: Vec<Thing>,
+    /// The houses whose middle is in it.
+    pub houses: Vec<House>,
     pub water: Option<f64>,
     pub crossings: Vec<Crossing>,
 }
@@ -95,6 +98,9 @@ impl Plan {
         }
         let path = self.nearest(x, y).map_or(f64::MAX, |p| p.0);
         if path < g.off || self.recipe.hand.stands.iter().any(|s| far(x - s[0], y - s[1]) < s[2] + g.apart * 0.25) {
+            return -1.0;
+        }
+        if self.houses_near(x, y).any(|h| h.off(x, y) < 0.6 + (g.apart * 0.7).min(4.0)) {
             return -1.0;
         }
         let z = self.height(x, y);
@@ -194,7 +200,9 @@ impl Plan {
         let ground = Ground { from: [x0 as f64 * self.step, y0 as f64 * self.step], step: self.step, across: (x1 - x0 + 1) as usize, along: (y1 - y0 + 1) as usize, heights, holes: vec![] };
         // The very last edge of the place belongs to its last square.
         let past = |c: usize| if high[c] >= self.half { high[c] + self.step } else { high[c] };
-        Square { ground, things: self.things(low, [past(0), past(1)]), water: self.water(), crossings: self.crossings(low, high) }
+        let end = [past(0), past(1)];
+        let houses = self.houses.iter().filter(|h| (0..2).all(|c| h.at[c] >= low[c] && h.at[c] < end[c])).cloned().collect();
+        Square { ground, things: self.things(low, end), houses, water: self.water(), crossings: self.crossings(low, high) }
     }
     /// The numbers of the first and last squares that have any of the place in them.
     #[must_use]

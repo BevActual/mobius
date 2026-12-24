@@ -5,7 +5,7 @@ import { newFigure } from './scene-figure';
 import { fallAsk } from './scene-falls';
 import { newObject, parseScene, worldBox, writeScene, type SceneDoc, type SceneObject } from './scene-format';
 import { shapeOf } from './scene-modifiers';
-import { groundFor, grownScene, heightAt, newForest, newGrown, setTime, spotsOf, standing, timeOf, type Place } from './scene-places';
+import { groundFor, grownScene, heightAt, newForest, newGrown, spotsOf, standing, type Place } from './scene-places';
 
 const ground = (size = 10): SceneObject => ({ ...newObject([], 'plane'), id: 'ground', name: 'Ground', scale: [size, size, 1] });
 const post = (at: [number, number, number] = [30, 0, 1]): SceneObject => ({ ...newObject([], 'cube', at), id: 'post', name: 'Post', scale: [0.1, 0.1, 1], group: 'Posts' });
@@ -83,14 +83,5 @@ describe('places', () => {
     const flat = { ...doc, places: [] }, at = (d: SceneDoc, frame: number) => { const { joints: j } = characterAt(d, character, frame, anim); return { foot: Math.min(j.ankleL[2], j.ankleR[2]), ground: heightAt(doc, j.hips[0], j.hips[1])! }; };
     expect(at(doc, 230).ground).toBeGreaterThan(at(doc, 1).ground + 0.5);
     for (const f of [1, 60, 140, 230]) { const up = at(doc, f), level = at(flat, f); expect(up.foot - level.foot).toBeCloseTo(up.ground, 1); }
-  });
-
-  it('sets the time of day with the sun and the sky, and keeps the mist', () => {
-    const doc = scene();
-    doc.world.mist = 0.3;
-    expect(timeOf(doc)).toBeNull();
-    for (const t of ['morning', 'noon', 'evening', 'night'] as const) { setTime(doc, t); expect(timeOf(parseScene(writeScene(doc)))).toBe(t); }
-    expect(doc.world.mist).toBe(0.3);
-    expect(doc.objects.filter((o) => o.kind === 'light')).toHaveLength(1);
   });
 });

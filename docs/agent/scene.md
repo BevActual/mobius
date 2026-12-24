@@ -103,11 +103,13 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "chance": 7, "wide": 160, "look": "meadow", "land": {"form": "valley", "high": 18, "rough": 0.35, "worn": 0.4},
   "water": {"level": 2}, "paths": [{"goes": "top", "wide": 1.8}], "grows": ["pines", {"what": "reeds", "thick": 0.7}]}]`.
   `land` makes it one of these. `form` is hill, hills, valley, bay, island or flat; `high` metres; `rough` and `worn` 0 to 1;
-  `wide` 16 to 1000. `look` is meadow, autumn, desert or snow. A path `goes` top, across, along, or through points
+  `wide` 16 to 1000. `look` is the season: spring, meadow (summer), autumn, snow
+  (winter), or desert. `"village": {"houses": 24, "near": "water"}` adds houses along streets that find their own way (`near`
+  path or water, or leave it out; `at` its middle; `apart` metres, `street` how wide, `vary` 0 to 1): never build them. A path `goes` top, across, along, or through points
   `[[x, y], …]` from the place's middle. `grows` is pines, trees, bushes, grass, flowers, reeds and rocks, each a name or with
   `thick` 0 to 1, `apart` metres, `vary`, `clumps` 0 to 1, `lean` and `steep` degrees, `off` metres kept off paths, and
   `near` path or water `within` metres (`"near": null` for everywhere). Another `chance` is another place by the same rules.
-  Light it with a sun, `world.sky` and `world.mist`. To change a place change its rules, a few numbers at a time. `hand` is
+  Light it with `world.hour` and the weather (below). To change a place change its rules, a few numbers at a time. `hand` is
   what the person moved, cleared and raised: keep it as it is. To stand something of yours on the land, build it with its foot
   at height 0, and add `{"id": "<one object of it>", "r": <metres round it kept level>, "z": 0}` to `hand.yours`: it is lifted
   onto the ground, its group with it, and stays on it when the land changes. Characters walk on the land by themselves.
@@ -121,8 +123,10 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   lowest point, wherever it is built. Its shape is kept once and drawn in each place, so thousands of them are quick; under
   about 1,000 triangles is still best.
   A hill is a mesh of a grid of corners. Characters walk on the ground of a place by themselves.
-- **mist** in `world`, 0 to 1 (`"mist": 0.3` is light), hides what is far away. Evening light: a sun at turn [66, 0, -58],
-  power 6, colour `#ffc58a`, with `"sky": "day"`.
+- **Time and weather** in `world`: `"hour": 18` (0 to 24) sets the scene's sun and its sky for that time, evening light at 18,
+  night from 21; it is turned into a sun, `colour`, `strength` and `sky` once read. `"clouds": 0.5` (0 to 1), `"mist": 0.3`
+  (hides what is far away) and `"falls": {"what": "rain", "much": 0.6}` (or snow) go with any hour. For rain, clouds 0.95 and
+  mist 0.2. Rain and snow move as the scene plays.
 - **People** are characters with a `person` instead of shapes: `"characters": [{"name": "Ada", "at": [0, 0, 0], "turn": [0, 0,
   90], "person": {"sex": 0, "age": 34, "height": 1.68, "weight": 0.45, "muscle": 0.5, "tone": "dark", "eyes": "brown", "mood": "smile",
   "hair": {"style": "bob", "colour": "#2a1a12"}, "wear": [{"what": "tee", "colour": "#c8553d"}, "trousers", "trainers"]}, "moves": [...]}]`.

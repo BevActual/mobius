@@ -2,6 +2,7 @@
 //! this alone, a square at a time and in any order.
 use crate::chance::{far, layers, noise, soft};
 use crate::recipe::{Form, Goes, Recipe, Way};
+use crate::village::House;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -37,6 +38,9 @@ pub struct Plan {
     pieces: HashMap<(i64, i64), Vec<(u32, u32)>>,
     /// The height the ground is made level at for each thing of the person's own.
     stands: Vec<f64>,
+    /// The houses of its village, and which of them each square of 16 m is in reach of.
+    pub(crate) houses: Vec<House>,
+    pads: HashMap<(i64, i64), Vec<u32>>,
 }
 
 fn index(x: f64, half: f64, cell: f64, n: usize) -> usize {
@@ -56,11 +60,12 @@ impl Plan {
         let half = cells * step;
         let per = (half * 2.0 / COARSE / step).ceil().max(1.0);
         let n = (half * 2.0 / (per * step)).ceil() as usize + 1;
-        let mut plan = Self { cell: half * 2.0 / (n - 1) as f64, recipe, step, half, n, rough: vec![], tracks: vec![], pieces: HashMap::new(), stands: vec![] };
+        let mut plan = Self { cell: half * 2.0 / (n - 1) as f64, recipe, step, half, n, rough: vec![], tracks: vec![], pieces: HashMap::new(), stands: vec![], houses: vec![], pads: HashMap::new() };
         plan.rough = plan.lie();
         plan.wear();
         plan.stands = plan.recipe.hand.stands.iter().map(|s| plan.raw(s[0], s[1])).collect();
         plan.find_paths();
+        plan.settle();
         plan
     }
     pub fn recipe(&self) -> &Recipe {
@@ -69,6 +74,10 @@ impl Plan {
     /// The paths, found.
     pub fn tracks(&self) -> &[Track] {
         &self.tracks
+    }
+    /// The houses of its village, the middle ones first.
+    pub fn houses(&self) -> &[House] {
+        &self.houses
     }
     /// How high the water stands, where there is any.
     pub fn water(&self) -> Option<f64> {
@@ -160,7 +169,7 @@ impl Plan {
         curve([-1.0, 0.0, 1.0, 2.0].map(|b| curve([-1.0, 0.0, 1.0, 2.0].map(|a| at(i + a, j + b)), u - i)), v - j)
     }
     /// The ground with what was raised by hand and small unevenness, but no paths and nothing standing on it.
-    fn raw(&self, x: f64, y: f64) -> f64 {
+    pub(crate) fn raw(&self, x: f64, y: f64) -> f64 {
         let mut h = self.lay(x, y) + 0.05 * (0.4 + self.recipe.land.rough) * layers(x / 4.0, y / 4.0, self.recipe.chance ^ 0x61, 3, false) * (self.half / 40.0).min(1.0) * 2.0;
         for &[a, b, r, by] in &self.recipe.hand.raised {
             h += by * (1.0 - soft(0.0, 1.0, far(x - a, y - b) / r));
@@ -175,11 +184,32 @@ impl Plan {
             let on = 1.0 - soft(0.0, wide * 0.9 + 0.8, off.max(0.0));
             h = h * (1.0 - on) + (z - 0.06 * (1.0 - soft(-0.3, 0.1, off))) * on;
         }
+        for t in self.houses_near(x, y) {
+            let r = t.reach();
+            let on = 1.0 - soft(r, r + 3.5, far(x - t.at[0], y - t.at[1]));
+            h = h * (1.0 - on) + t.at[2] * on;
+        }
         for (&[a, b, r], z) in self.recipe.hand.stands.iter().zip(&self.stands) {
             let on = 1.0 - soft(r, r * 1.6 + 1.0, far(x - a, y - b));
             h = h * (1.0 - on) + z * on;
         }
         h
+    }
+    pub(crate) fn houses_near(&self, x: f64, y: f64) -> impl Iterator<Item = &House> {
+        self.pads.get(&((x / 16.0).floor() as i64, (y / 16.0).floor() as i64)).into_iter().flatten().map(|&n| &self.houses[n as usize])
+    }
+    /// The houses there are now, and where each is in reach.
+    pub(crate) fn build(&mut self, houses: Vec<House>) {
+        for (n, t) in houses.iter().enumerate() {
+            let r = t.reach() + 6.0;
+            let [lo, hi] = [-r, r].map(|r| [0, 1].map(|c| ((t.at[c] + r) / 16.0).floor() as i64));
+            for i in lo[0]..=hi[0] {
+                for j in lo[1]..=hi[1] {
+                    self.pads.entry((i, j)).or_default().push(n as u32);
+                }
+            }
+        }
+        self.houses = houses;
     }
     /// The nearest path in reach: metres from its edge (less than 0 on it), its height there, and how wide it is.
     pub fn nearest(&self, x: f64, y: f64) -> Option<(f64, f64, f64)> {
@@ -274,17 +304,26 @@ impl Plan {
             for q in &points {
                 worn[place(q[0], q[1])] = true;
             }
-            let line = smooth(points);
-            let mut z: Vec<f64> = line.iter().map(|q| self.raw(q[0], q[1])).collect();
-            // It cuts through small bumps rather than going over each.
-            for _ in 0..6 {
-                let was = z.clone();
-                for i in 1..z.len() - 1 {
-                    z[i] = (was[i - 1] + 2.0 * was[i] + was[i + 1]) / 4.0;
-                }
-            }
-            tracks.push(Track { wide: p.wide, points: line.iter().zip(z).map(|(q, z)| [q[0], q[1], z]).collect() });
+            tracks.push(self.track(points, p.wide));
         }
+        self.lay_tracks(tracks);
+    }
+    /// A way as a path on the ground.
+    fn track(&self, points: Vec<[f64; 2]>, wide: f64) -> Track {
+        let line = smooth(points);
+        let mut z: Vec<f64> = line.iter().map(|q| self.raw(q[0], q[1])).collect();
+        // It cuts through small bumps rather than going over each.
+        for _ in 0..6 {
+            let was = z.clone();
+            for i in 1..z.len() - 1 {
+                z[i] = (was[i - 1] + 2.0 * was[i] + was[i + 1]) / 4.0;
+            }
+        }
+        Track { wide, points: line.iter().zip(z).map(|(q, z)| [q[0], q[1], z]).collect() }
+    }
+    /// More paths, beside those there are.
+    fn lay_tracks(&mut self, tracks: Vec<Track>) {
+        let first = self.tracks.len();
         for (t, track) in tracks.iter().enumerate() {
             for (k, two) in track.points.windows(2).enumerate() {
                 let reach = REACH + track.wide;
@@ -292,12 +331,41 @@ impl Plan {
                 let hi = |c: usize| ((two[0][c].max(two[1][c]) + reach) / 16.0).floor() as i64;
                 for i in lo(0)..=hi(0) {
                     for j in lo(1)..=hi(1) {
-                        self.pieces.entry((i, j)).or_default().push((t as u32, k as u32));
+                        self.pieces.entry((i, j)).or_default().push(((first + t) as u32, k as u32));
                     }
                 }
             }
         }
-        self.tracks = tracks;
+        self.tracks.extend(tracks);
+    }
+    /// Streets from one place to each of the others, over dry ground: they go along what is a path already where they can.
+    pub(crate) fn streets(&mut self, from: [f64; 2], to: &[[f64; 2]], wide: f64) {
+        let n = self.n;
+        let water = self.water().unwrap_or(f64::MIN) + 0.35;
+        let raw: Vec<f64> = (0..n * n).map(|k| self.raw((k % n) as f64 * self.cell - self.half, (k / n) as f64 * self.cell - self.half)).collect();
+        let dry = |k: usize| raw[k] > water;
+        let place = |p: [f64; 2]| index(p[1], self.half, self.cell, n) * n + index(p[0], self.half, self.cell, n);
+        let mut worn = vec![false; n * n];
+        for p in self.tracks.iter().flat_map(|t| &t.points) {
+            worn[place([p[0], p[1]])] = true;
+        }
+        let mut made = vec![];
+        for q in to {
+            let (a, b) = (place(from), place(*q));
+            if a == b || !dry(a) || !dry(b) {
+                continue;
+            }
+            // Only the part that is not a path yet, from where it leaves one.
+            let Some(points) = self.way(&raw, &dry, &worn, a, b) else { continue };
+            let leaves = points.iter().rposition(|p| worn[place(*p)]).unwrap_or(0);
+            for p in &points {
+                worn[place(*p)] = true;
+            }
+            if points.len() - leaves > 2 {
+                made.push(self.track(points[leaves..].to_vec(), wide));
+            }
+        }
+        self.lay_tracks(made);
     }
     /// The easiest way over the ground: round what is steep rather than up it, and along paths that are there.
     fn way(&self, h: &[f64], dry: &dyn Fn(usize) -> bool, worn: &[bool], from: usize, to: usize) -> Option<Vec<[f64; 2]>> {

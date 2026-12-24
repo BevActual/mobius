@@ -7,10 +7,12 @@ mod paint;
 mod plan;
 mod recipe;
 mod square;
+mod village;
 
 pub use paint::{Paints, Sheet};
 pub use plan::{Cover, Plan, Track};
-pub use recipe::{Dab, Form, Goes, Grows, Hand, Land, Near, Path, Recipe, VERSION, WIDEST, Water, Way};
+pub use village::House;
+pub use recipe::{Dab, Form, Goes, Grows, Hand, Land, Near, Path, Recipe, VERSION, Village, WIDEST, Water, Way};
 pub use square::{Crossing, Edge, Ground, Lost, Square, Thing};
 
 #[cfg(test)]

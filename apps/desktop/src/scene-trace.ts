@@ -4,8 +4,9 @@
  * materials, the lights, the glowing triangles, and the sky as a picture of all directions.
  */
 import { geometryKey, hex, linear } from './scene-view';
+import { clouded, lightAround, sunThrough } from './scene-weather';
 import { surfaceNumber, surfacePlace } from './scene-surface';
-import { DEFAULT_MATERIAL, atCopy, fromCopy, lightSize, lookOf, matrixOf, withUvs, type Copies, type Geometry, type SceneDoc, type SceneObject, type SkyKind, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, atCopy, fromCopy, lightSize, lookOf, matrixOf, withUvs, type Copies, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 /** Four numbers a texel, laid out in rows of this many. */
 export const ROW = 2048;
@@ -288,7 +289,7 @@ export function traceLights(doc: SceneDoc): { lights: Float32Array; count: numbe
   const all = doc.objects.filter((o) => o.kind === 'light' && o.light && !o.hidden && o.light.power > 0);
   const lights = new Float32Array(Math.max(1, all.length) * 16);
   all.forEach((o, i) => {
-    const l = o.light!, c = linear(hex(l.colour)), size = lightSize(l);
+    const l = o.light!, through = l.type === 'sun' ? sunThrough(doc.world) : 1, c = linear(hex(l.colour)).map((v) => v * through) as Vec3, size = lightSize(l);
     const kind = { sun: 0, point: 1, spot: 2, area: 3 }[l.type];
     // As the Lit look has it: a lamp spreads its power over a sphere, an area light over the half in front of it.
     const k = kind === 0 ? l.power : l.power / (kind === 3 ? Math.PI : 4 * Math.PI);
@@ -320,7 +321,7 @@ function studioLight(d: Vec3): Vec3 {
 
 /**
  * The air's own light: the sun's scattered once by the air (blue most) and by haze (forward most), so a high sun gives
- * a blue day and a low one a red evening. Heights in kilometres; the ground below the edge is a dull gray.
+ * a blue day and a low one a red evening. Heights in kilometres; below the edge the air fades into ground of a dull gray.
  */
 export function dayLight(d: Vec3, sun: Vec3): Vec3 {
   const R = 6360, TOP = 6420, HR = 8, HM = 1.2, BR: Vec3 = [5.8e-3, 13.5e-3, 33.1e-3], BM = 6e-3, OZ: Vec3 = [0.65e-3, 1.88e-3, 0.085e-3];
@@ -344,7 +345,7 @@ export function dayLight(d: Vec3, sun: Vec3): Vec3 {
   // Light that has bounced more than once is left out by the sum above; a little is added back so evenings are not black.
   const sky = [0, 1, 2].map((c) => 20 * (sr[c]! * BR[c]! * pr * 1.25 + sm[c]! * BM * pm) + 0.004 + 0.02 * Math.max(0, sun[2])) as Vec3;
   if (d[2] >= 0) return sky;
-  const ground = 0.18 * (0.3 + 2.2 * Math.max(0, sun[2])), t = smooth(0, -0.08, d[2]);
+  const ground = 0.18 * (0.3 + 2.2 * Math.max(0, sun[2])), t = 0.6 * smooth(-0.02, -0.55, d[2]);
   return sky.map((v, c) => v * (1 - t) + ground * [1, 0.96, 0.9][c]! * t) as Vec3;
 }
 
@@ -356,18 +357,35 @@ export function sunOf(doc: SceneDoc): Vec3 {
   return [-d[0], -d[1], -d[2]];
 }
 
+const skies = new Map<string, Float32Array>();
 /** The light from every direction as a picture (across: round from +x; down: from straight up to straight down). */
-export function skyPicture(kind: SkyKind, colour: string, strength: number, sun: Vec3): Float32Array {
-  const tint = linear(hex(colour)).map((v) => v * strength) as Vec3;
+export function skyPicture(world: SceneDoc['world'], sun: Vec3): Float32Array {
+  const kind = world.sky ?? 'plain', { strength } = world, clouds = world.clouds ?? 0;
   // One color all round is one place, so it can change with every moment of a day.
-  if (kind === 'plain') return new Float32Array([...tint, 0]);
-  const [w, h] = SKY, out = new Float32Array(w * h * 4);
+  if (kind === 'plain') return new Float32Array([...lightAround(world), 0]);
+  const key = JSON.stringify([kind, strength, ...(kind === 'day' ? [clouds, sun] : [])]), had = skies.get(key);
+  if (had) return had;
+  const [w, h] = SKY, out = new Float32Array(w * h * 4), clear = kind === 'day' ? dayAll(sun) : null;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const a = ((x + 0.5) / w) * Math.PI * 2, b = ((y + 0.5) / h) * Math.PI, d: Vec3 = [Math.sin(b) * Math.cos(a), Math.sin(b) * Math.sin(a), Math.cos(b)];
-    const c = kind === 'studio' ? (studioLight(d).map((v) => v * strength) as Vec3) : (dayLight(d, sun).map((v) => v * strength) as Vec3);
-    out.set(c, (y * w + x) * 4);
+    const c = clear ? clouded(clear(y, a), d, sun, clouds) : studioLight(d);
+    out.set([c[0] * strength, c[1] * strength, c[2] * strength], (y * w + x) * 4);
   }
+  if (skies.size >= 4) skies.delete(skies.keys().next().value!);
+  skies.set(key, out);
   return out;
+}
+/** A day's clear sky by the picture's rows and the way round. It is the same on both sides of the sun, so it is worked out in few places, more of them near the sun, and read between those. */
+function dayAll(sun: Vec3): (row: number, round: number) => Vec3 {
+  const N = 28, h = SKY[1], way = Math.atan2(sun[1], sun[0]), at = new Float32Array(h * (N + 1) * 3);
+  // Further down than this it is all one color.
+  const last = Math.min(h - 1, Math.ceil(h / 2 + (h * 0.6) / Math.PI));
+  for (let y = 0; y <= last; y++) { const b = ((y + 0.5) / h) * Math.PI; for (let k = 0; k <= N; k++) { const a = way + Math.PI * (k / N) ** 1.6; at.set(dayLight([Math.sin(b) * Math.cos(a), Math.sin(b) * Math.sin(a), Math.cos(b)], sun), (y * (N + 1) + k) * 3); } }
+  return (row, round) => {
+    let off = Math.abs(round - way) % (Math.PI * 2); if (off > Math.PI) off = Math.PI * 2 - off;
+    const u = (off / Math.PI) ** (1 / 1.6) * N, k = Math.min(N - 1, Math.floor(u)), t = u - k, i = (Math.min(row, last) * (N + 1) + k) * 3;
+    return [0, 1, 2].map((c) => at[i + c]! * (1 - t) + at[i + 3 + c]! * t) as Vec3;
+  };
 }
 
 /** How far the camera is focused: as set, or on what stands in the middle of the picture. */

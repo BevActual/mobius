@@ -6,10 +6,13 @@
  */
 import { personKey } from './scene-people';
 import { mistOf } from './scene-places';
+import { FALLING_GLSL, LAYERS, layerAt } from './scene-falling';
+import { fallsNumbers, lightAround, lightOnFalls, sunThrough } from './scene-weather';
+import { SKY, skyPicture, sunOf } from './scene-trace';
 import { solidsVersion } from './scene-solids';
 import { surfaceGlsl, surfaceNumber, surfacePlace } from './scene-surface';
 import { cellsOf, reachOf, seen, simpler } from './scene-copies';
-import { FOV, eyeOf, program, times, viewProj, type Camera } from './cad-view';
+import { FOV, eyeOf, linear, program, rayAt, times, viewProj, type Camera } from './cad-view';
 import { DEFAULT_MATERIAL, IN_METRES, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Copies, type Geometry, type Mat4, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 /** Rendered (scene-trace.ts) follows the light itself: this view then draws only the lines and edges over it. */
@@ -20,7 +23,7 @@ export const MAX_LIGHTS = 8;
 const SPOT_HALF = 22.5;
 
 export const hex = (c: string): Vec3 => [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
-export const linear = (c: Vec3): Vec3 => c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as Vec3;
+export { linear };
 
 /** The shape of a Scene picture: 16:9, as Blender's 1920 × 1080. */
 export const PICTURE: [number, number] = [1920, 1080];
@@ -54,7 +57,7 @@ precision highp float;
 varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
 uniform sampler2D tex; uniform float textured; uniform float cut;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
-uniform vec3 sky; uniform int count; uniform float mist; uniform float soft;
+uniform vec3 sky; uniform int count; uniform float mist; uniform float soft; uniform sampler2D air; uniform float day;
 uniform vec3 other; uniform int skind; uniform vec3 sbig; uniform vec4 srow[3];
 uniform vec4 lpos[${MAX_LIGHTS}]; uniform vec3 lcol[${MAX_LIGHTS}]; uniform vec4 ldir[${MAX_LIGHTS}];
 const float PI = 3.14159265;
@@ -131,11 +134,22 @@ void main() {
   vec3 fr = f0 + (max(vec3(1.0 - rough_), f0) - f0) * pow(1.0 - nv, 5.0);
   sum += diffuse * around + seen * fr * (1.0 - rough_ * 0.7);
   sum += base * emit;
-  if (mist > 0.0) sum = mix(sky, sum, exp(-mist * length(eye - wp)));
+  if (mist > 0.0) {
+    // In front of a day's sky the mist has the light of the sky's edge, that way.
+    vec3 far = sky, to = wp - eye;
+    if (day > 0.5) { vec3 t = min(texture2D(air, vec2(atan(to.y, to.x) / (2.0 * PI), 0.49)).rgb, 0.98); t = pow(t, vec3(2.2)); far = t / (1.0 - t); }
+    sum = mix(far, sum, exp(-mist * length(to)));
+  }
   // Glass lets what is behind it through, less at its edges, where it shines.
   gl_FragColor = vec4(tone(sum) * light, mix(1.0, 0.22 + 0.6 * pow(1.0 - nv, 2.0), glass));
 }`;
 
+// A day's sky behind everything, and rain and snow in front of what is further off: over the whole picture, `far` off.
+const ALL_VS = `attribute vec3 p; uniform float far; uniform vec3 look; uniform vec3 right; uniform vec3 up; varying vec3 way; void main() { way = look + right * p.x + up * p.y; gl_Position = vec4(p.xy, far, 1.0); }`;
+const AIR_FS = `precision highp float; varying vec3 way; uniform sampler2D air;
+void main() { vec3 d = normalize(way); gl_FragColor = vec4(texture2D(air, vec2(atan(d.y, d.x) / 6.2831853, acos(clamp(d.z, -1.0, 1.0)) / 3.14159265)).rgb, 1.0); }`;
+const FALLS_FS = `precision highp float; varying vec3 way; uniform float layer; uniform vec3 white; ${FALLING_GLSL}
+void main() { gl_FragColor = vec4(white, falling(normalize(way), layer)); }`;
 // The edge round a chosen object: drawn fattened a few pixels, only where the object itself is not.
 const EDGE_VS = `${COPY_VS}
 attribute vec3 p; attribute vec3 n; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; uniform vec2 px;
@@ -240,6 +254,7 @@ export function gizmoLines(o: SceneObject): number[] {
   return out;
 }
 
+const lookingAlong = (cam: Camera): Vec3 => rayAt(cam, 1, 0, 0, FOV).d;
 interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; /** Made when it is first chosen. */ edge: WebGLBuffer | null; count: number; /** How far it goes from its own middle, worked out for what stands in many places. */ reach?: number }
 /** The copies of one shape, or of a tree's trunk and crown, that are in view, as they were last sent to the card. */
 interface Crowd { b: WebGLBuffer; counts: number[]; key: string }
@@ -280,6 +295,10 @@ export class SceneRenderer {
   private edge: WebGLProgram;
   private line: WebGLProgram;
   private over: WebGLProgram;
+  /** One triangle over the whole picture; the sky and what falls, prepared when a scene first has them. */
+  private all: WebGLBuffer;
+  private air: { p: WebGLProgram; tex: WebGLTexture; of: Float32Array | null } | null = null;
+  private rain: WebGLProgram | null = null;
   private geo = new Map<string, Upload>();
   private crowds = new Map<string, Crowd>();
   private many: ANGLE_instanced_arrays | null;
@@ -311,6 +330,9 @@ export class SceneRenderer {
     this.edge = program(gl, EDGE_VS, FLAT_FS);
     this.line = program(gl, LINE_VS, FLAT_FS);
     this.over = program(gl, OVER_VS, FLAT_FS);
+    this.all = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.all);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), gl.STATIC_DRAW);
     this.setReach(20);
   }
 
@@ -505,7 +527,7 @@ export class SceneRenderer {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     gl.viewport(0, 0, w, h);
     const lit = this.look !== 'solid', over = this.look === 'rendered';
-    const world = linear(hex(doc.world.colour)).map((x) => x * doc.world.strength) as Vec3;
+    const world = lightAround(doc.world), day = lit && doc.world.sky === 'day' ? this.airOf(doc) : null;
     if ((lit || this.clean) && !over) { const [r, g, b] = world.map((x) => (x / (1 + x)) ** (1 / 2.2)) as Vec3; gl.clearColor(r, g, b, 1); }
     else gl.clearColor(0, 0, 0, 0);
     gl.clearStencil(0);
@@ -516,6 +538,8 @@ export class SceneRenderer {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.prune(doc);
+    const all = this.allRound(cam, w / h, fov);
+    if (day && !over) { gl.disable(gl.DEPTH_TEST); all(day.p, 0, () => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, day.tex); gl.uniform1i(gl.getUniformLocation(day.p, 'air'), 0); }); gl.enable(gl.DEPTH_TEST); }
 
     // Lights, for the Lit look: suns by the way they point; points and spots by where they are, falling off with distance.
     const lights = doc.objects.filter((o) => o.kind === 'light' && o.light && !o.hidden).slice(0, MAX_LIGHTS);
@@ -524,7 +548,7 @@ export class SceneRenderer {
       const l = o.light!;
       const c = linear(hex(l.colour));
       // Watts as Blender gives them: a point or spot spreads its power over a sphere; a sun is already light on a square metre.
-      const k = l.type === 'sun' ? l.power : l.power / (l.type === 'area' ? Math.PI : 4 * Math.PI);
+      const k = l.type === 'sun' ? l.power * sunThrough(doc.world) : l.power / (l.type === 'area' ? Math.PI : 4 * Math.PI);
       lpos.set([o.at[0], o.at[1], o.at[2], l.type === 'sun' ? 0 : l.type === 'point' ? 1 : l.type === 'spot' ? 2 : 3], i * 4);
       lcol.set([c[0] * k, c[1] * k, c[2] * k], i * 3);
       ldir.set([...lookOf(o), Math.cos((SPOT_HALF * Math.PI) / 180)], i * 4);
@@ -541,6 +565,9 @@ export class SceneRenderer {
       gl.uniform1f(u('solid'), lit ? 0 : 1);
       gl.uniform3fv(u('sky'), world);
       gl.uniform1f(u('mist'), mistOf(doc.world));
+      gl.uniform1f(u('day'), day ? 1 : 0);
+      gl.uniform1i(u('air'), 1);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, day?.tex ?? null); gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(u('count'), lights.length);
       gl.uniform4fv(u('lpos'), lpos);
       gl.uniform3fv(u('lcol'), lcol);
@@ -592,6 +619,16 @@ export class SceneRenderer {
       this.drawMesh(s.p, crowdFor(o), near(o, g, geometryKey(o)), null);
     }
     gl.colorMask(true, true, true, true);
+    // Rain and snow, from the furthest to the nearest, each behind what is nearer. The Rendered look has its own.
+    if (lit && !over && doc.world.falls) {
+      const p = (this.rain ??= program(gl, ALL_VS, FALLS_FS)), white = lightOnFalls(doc.world).map((x) => (x / (1 + x)) ** (1 / 2.2)), look = lookingAlong(cam);
+      gl.depthMask(false);
+      for (let i = LAYERS - 1; i >= 0; i--) {
+        const r = layerAt(i), at = [0, 1, 2].map((k) => eye[k]! + look[k]! * r), z = vp[2]! * at[0]! + vp[6]! * at[1]! + vp[10]! * at[2]! + vp[14]!, c = vp[3]! * at[0]! + vp[7]! * at[1]! + vp[11]! * at[2]! + vp[15]!;
+        all(p, Math.min(0.9999, Math.max(-1, z / c)), () => { const u = (n: string) => gl.getUniformLocation(p, n); gl.uniform4fv(u('falls'), fallsNumbers(doc.world, eye[2])); gl.uniform1f(u('fine'), (2 * Math.tan(fov / 2)) / h); gl.uniform1f(u('layer'), i); gl.uniform3fv(u('white'), white); });
+      }
+      gl.depthMask(true);
+    }
     this.setReach(Math.max(20, Math.ceil((span * 1.5) / 10) * 10));
 
     if (!this.clean) {
@@ -657,8 +694,44 @@ export class SceneRenderer {
     }
   }
 
+  /** A day's sky as a picture to show behind everything, in the Lit look's own tones: the same sky the Rendered look has. */
+  private airOf(doc: SceneDoc) {
+    const gl = this.gl, sky = skyPicture(doc.world, sunOf(doc));
+    const air = (this.air ??= { p: program(gl, ALL_VS, AIR_FS), tex: gl.createTexture()!, of: null });
+    if (air.of !== sky) {
+      const bytes = new Uint8Array(sky.length);
+      for (let i = 0; i < sky.length; i++) bytes[i] = i % 4 === 3 ? 255 : Math.round((sky[i]! / (1 + sky[i]!)) ** (1 / 2.2) * 255);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, air.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SKY[0], SKY[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      air.of = sky;
+    }
+    return air;
+  }
+  /** Draws a program over the whole picture, `far` off (-1 near to 1 far), told which way each pixel looks. */
+  private allRound(cam: Camera, aspect: number, fov: number) {
+    const gl = this.gl, look = lookingAlong(cam), t = Math.tan(fov / 2), right: Vec3 = [-Math.sin(cam.yaw), Math.cos(cam.yaw), 0];
+    const up: Vec3 = [right[1] * look[2] - right[2] * look[1], right[2] * look[0] - right[0] * look[2], right[0] * look[1] - right[1] * look[0]];
+    return (p: WebGLProgram, far: number, told: () => void) => {
+      gl.useProgram(p);
+      gl.uniform1f(gl.getUniformLocation(p, 'far'), far);
+      gl.uniform3fv(gl.getUniformLocation(p, 'look'), look);
+      gl.uniform3fv(gl.getUniformLocation(p, 'right'), right.map((v) => v * t * aspect));
+      gl.uniform3fv(gl.getUniformLocation(p, 'up'), up.map((v) => v * t));
+      told();
+      const at = gl.getAttribLocation(p, 'p');
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.all);
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disableVertexAttribArray(at);
+    };
+  }
+
   dispose() {
     const gl = this.gl;
+    gl.deleteBuffer(this.all); if (this.air) { gl.deleteTexture(this.air.tex); gl.deleteProgram(this.air.p); } if (this.rain) gl.deleteProgram(this.rain);
     for (const u of this.geo.values()) { gl.deleteBuffer(u.vbo); gl.deleteBuffer(u.ebo); if (u.edge) gl.deleteBuffer(u.edge); }
     for (const { b } of [...this.lines.values(), ...this.crowds.values()]) gl.deleteBuffer(b);
     this.crowds.clear();

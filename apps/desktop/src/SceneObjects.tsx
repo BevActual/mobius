@@ -29,7 +29,7 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
   const shut = (name: string) => turned.includes(name) !== !!(doc.characters?.some((c) => c.name === name) || doc.worlds?.some((w) => w.name === name));
   const asked = query.trim().toLowerCase();
   // Of a place made by rule one row for each rule: what its trees are drawn from is not shown apart.
-  const first = new Set<string>(), parts = doc.objects.filter((o) => { if (!o.place) return true; const k = `${o.place.of} ${o.place.part}`; return o.place.part !== 'side' && !first.has(k) && !!first.add(k); }).map((o) => (o.place ? { ...o, name: GROWN[o.place.part as Grown]?.label ?? o.name, hidden: false } : o));
+  const first = new Set<string>(), parts = doc.objects.filter((o) => { if (!o.place) return true; const k = `${o.place.of} ${o.place.part}`; return o.place.part !== 'side' && !first.has(k) && !!first.add(k); }).map((o) => (o.place ? { ...o, name: o.place.part === 'houses' ? 'Village' : GROWN[o.place.part as Grown]?.label ?? o.name, hidden: false } : o));
   const found = parts.filter((o) => !asked || o.name.toLowerCase().includes(asked) || KIND_NAMES[o.kind].toLowerCase().includes(asked));
   const line = (o: SceneObject, count: number) => (
     <li key={o.id} className="scene-row" data-grouped={!!o.group || undefined} data-chosen={chosen.includes(o.id) || undefined} data-active={o.id === active || undefined} data-hidden={o.hidden || undefined}>

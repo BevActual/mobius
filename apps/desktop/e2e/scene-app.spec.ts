@@ -1394,7 +1394,7 @@ test('things that grow: a forest on a hill, fewer pines, painted and rubbed out,
   const doc = () => saved() as unknown as Doc, pines = () => doc().places?.find((p) => p.name === 'Pines');
   await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Pines', 'Rocks', 'Flowers', 'Grass']);
   await expect(inspector()).toContainText('4 kinds, scattered over “Hill”');
-  await expect(inspector().getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true');
+  await expect(inspector().getByRole('slider', { name: 'Time' })).toHaveValue('18');
   await shot('50-forest.png');
 
   // It stands where it grows: moving it does nothing, and says why.
@@ -1425,7 +1425,7 @@ test('things that grow: a forest on a hill, fewer pines, painted and rubbed out,
   await shell().mouse.click(x, y);
   await expect.poll(() => pines()?.paint?.map((d) => d[3])).toEqual([-1]);
 
-  await inspector().getByRole('radio', { name: 'Morning' }).click();
+  await inspector().getByRole('slider', { name: 'Time' }).fill('8');
   await inspector().getByRole('slider', { name: 'Mist' }).fill('0.5');
   await expect.poll(() => doc().world).toMatchObject({ mist: 0.5, sky: 'day' });
   await inspector().getByRole('button', { name: 'Snow' }).click();
@@ -1467,6 +1467,26 @@ test('a place made by rule: water, thicker pines, one tree moved, a clearing, a 
   await expect.poll(() => place()!.water?.level).toBeGreaterThan(0);
   await shot('61-water.png');
 
+  // A village, from Add, and the weather in one line of its own.
+  await inspector().getByRole('combobox', { name: 'Add' }).click();
+  await shell().getByRole('option', { name: 'Village' }).click();
+  await expect.poll(() => (place() as unknown as { village?: { houses: number } }).village?.houses).toBe(20);
+  await rule('Weather').click();
+  const world = () => (saved() as unknown as { world: { sky?: string; clouds?: number; falls?: { what: string } } }).world;
+  await inspector().getByRole('slider', { name: 'Time' }).fill('22');
+  await expect.poll(() => world().sky).toBeUndefined();
+  await expect(rule('Weather')).toContainText('Night');
+  await shot('61b-village-night.png');
+  await inspector().getByRole('slider', { name: 'Time' }).fill('15');
+  await inspector().getByRole('radio', { name: 'Rain' }).click();
+  await expect.poll(() => [world().sky, world().falls?.what]).toEqual(['day', 'rain']);
+  await inspector().getByRole('combobox', { name: 'Season' }).click();
+  await shell().getByRole('option', { name: 'Autumn' }).click();
+  await expect(rule('Weather')).toContainText('Afternoon, autumn, rain');
+  await shot('61c-village-rain.png');
+  await inspector().getByRole('radio', { name: 'Clear' }).click();
+  await expect.poll(() => world().falls).toBeUndefined();
+
   // A clearing painted with the brush, one step to take back; then painted again.
   await rule('By you').click();
   await inspector().getByRole('button', { name: 'Paint a clearing' }).click();
@@ -1487,7 +1507,9 @@ test('a place made by rule: water, thicker pines, one tree moved, a clearing, a 
   await inspector().getByRole('combobox', { name: 'Stand on it' }).click();
   await shell().getByRole('option', { name: 'Cube' }).click();
   await expect.poll(() => place()!.hand?.yours?.map((v) => v.id)).toEqual(['cube']);
-  const stood = object('Cube')!.at[2]!;
+  // A house gives way to it, and the ground there with the house: the cube comes to rest on it.
+  let stood = NaN;
+  await expect.poll(() => { const was = stood; stood = object('Cube')!.at[2]!; return stood === was; }, { intervals: [1500], timeout: 15_000 }).toBe(true);
   await rule('Land').click();
   await inspector().getByRole('slider', { name: 'Height' }).fill('40');
   await expect.poll(() => object('Cube')!.at[2]!, { timeout: 30_000 }).toBeGreaterThan(stood + 2);

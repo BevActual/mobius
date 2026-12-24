@@ -52,7 +52,7 @@ describe('light', () => {
     expect([l.lights[3], l.lights[7], l.lights[15]]).toEqual([3, 1, 0.5]);
   });
   it('picks places in the sky as often as they are bright', () => {
-    const sky = skyPicture('studio', '#000000', 1, [0, 0, 1]), table = pickTable(sky), n = SKY[0] * SKY[1];
+    const sky = skyPicture({ colour: '#000000', strength: 1, sky: 'studio' }, [0, 0, 1]), table = pickTable(sky), n = SKY[0] * SKY[1];
     let all = 0;
     for (let i = 0; i < n; i++) { expect(table[i * 4]).toBeGreaterThanOrEqual(-1e-6); all += (table[i * 4 + 2]! * 2 * Math.PI * Math.PI * Math.sin(((Math.floor(i / SKY[0]) + 0.5) / SKY[1]) * Math.PI)) / n; }
     expect(all).toBeCloseTo(1, 3);
@@ -78,7 +78,7 @@ describe('what is prepared again', () => {
     for (const emit of [0, 1, 3]) expect({ ...shapes, ...traceFinish(at(emit), shapes) }).toEqual(traceScene(at(emit), geometryOf));
   });
   it('keeps a plain sky as one color, the same all round', () => {
-    const plain = skyPicture('plain', '#ff0000', 2, [0, 0, 1]);
+    const plain = skyPicture({ colour: '#ff0000', strength: 2 }, [0, 0, 1]);
     expect(plain.length).toBe(4);
     expect(plain[0]).toBeGreaterThan(plain[1]!);
   });

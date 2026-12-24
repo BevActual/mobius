@@ -9,6 +9,7 @@
 import { readCharacters, writeCharacters, type Character } from './scene-character';
 import { bodyFor, partsOf, readPerson, writePerson, type Person, type Stands } from './scene-people';
 import { readPlaces, type Place } from './scene-places';
+import { readWeather, setHour, type Falls } from './scene-weather';
 import { partsOfWorld, readWorlds, writeWorld, type PlacePart, type World } from './scene-worlds';
 import { readSurface, type Surface } from './scene-surface';
 import { letterShapes, lineShapes } from './scene-letter-shapes';
@@ -150,7 +151,7 @@ export interface SceneObject {
 export interface SceneDoc {
   version: 1;
   /** The light all round: its colour and how strong (0 to 2). */
-  world: { colour: string; strength: number; sky?: SkyKind; /** Mist, from none (0, or missing) to thick (1): in the Lit and Rendered looks. */ mist?: number };
+  world: { colour: string; strength: number; sky?: SkyKind; /** Mist, from none (0, or missing) to thick (1): in the Lit and Rendered looks. */ mist?: number; /** How much of the sky is cloud, 0 to 1, and what falls from it (scene-weather.ts). */ clouds?: number; falls?: Falls; /** The second of the film it is, for what falls. Never in the file. */ second?: number };
   objects: SceneObject[];
   /** The camera a picture is taken through. */
   camera?: string;
@@ -351,7 +352,7 @@ export function parseScene(text: string): SceneDoc {
   const seen = new Set<string>();
   const objects = (Array.isArray(raw.objects) ? raw.objects : []).map((o) => readObject(o, seen)).filter((o): o is SceneObject => o !== null);
   objects.push(...peopleOf(raw.characters, objects, seen));
-  const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2), ...(w.sky === 'studio' || w.sky === 'day' ? { sky: w.sky } : {}), ...(num(w.mist, 0, 0, 1) ? { mist: num(w.mist, 0, 0, 1) } : {}) }, objects };
+  const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2), ...(w.sky === 'studio' || w.sky === 'day' ? { sky: w.sky } : {}), ...(num(w.mist, 0, 0, 1) ? { mist: num(w.mist, 0, 0, 1) } : {}), ...readWeather(w) }, objects };
   if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
   const animation = readAnimation(raw.animation);
   if (animation) doc.animation = animation;
@@ -361,6 +362,8 @@ export function parseScene(text: string): SceneDoc {
   if (worlds.length) { doc.worlds = worlds; for (const w of worlds) objects.push(...partsOfWorld(w)); }
   const places = readPlaces(raw.places, objects);
   if (places.length) doc.places = places;
+  // Written by an agent: the hour stands for its sun and sky, which the file has from then on.
+  if (typeof w.hour === 'number' && Number.isFinite(w.hour)) setHour(doc, w.hour);
   return doc;
 }
 
@@ -395,7 +398,7 @@ export function writeScene(doc: SceneDoc): string {
   };
   const own = doc.objects.filter((o) => !o.person && !o.place);
   const places = [...(doc.worlds ?? []).map((w) => writeWorld(w, doc.objects)), ...(doc.places ?? []).map((p) => ({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) }))];
-  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters, doc.objects).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${places.length ? `\n  "places": [\n    ${places.map((p) => JSON.stringify(p)).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
+  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify({ ...doc.world, second: undefined })},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters, doc.objects).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${places.length ? `\n  "places": [\n    ${places.map((p) => JSON.stringify(p)).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
   return `${head}${own.length ? `\n    ${own.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
 }
 

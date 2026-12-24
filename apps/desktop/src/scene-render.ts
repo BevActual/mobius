@@ -6,10 +6,11 @@ import { FOV, eyeOf, rayAt, type Camera } from './cad-view';
 import { fineGeometryOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { activeModifiers, shapeOf } from './scene-modifiers';
 import { mistOf } from './scene-places';
+import { fallsNumbers, lightAround, lightOnFalls } from './scene-weather';
 import { clearOf, focusOf, partsOf, skyPicture, sunOf, traceFinish, traceLights, traceScene, type Shapes, type Traced } from './scene-trace';
 import type { TraceAnswer, TraceAsk } from './scene-trace.worker';
 import { SceneTracer } from './scene-trace-gl';
-import { cameraFrame, geometryKey, hex, linear, throughCamera } from './scene-view';
+import { cameraFrame, geometryKey, throughCamera } from './scene-view';
 
 /** An object's shape for the Rendered look: round things rounder than the plain looks need them. */
 export const renderShape = (o: SceneObject): Geometry | null => (activeModifiers(o).length ? shapeOf(o) : fineGeometryOf(o));
@@ -96,11 +97,12 @@ export class SceneRender {
     else if (!settled) this.take(traceScene(doc, geometry), doc, shapes);
     else if (stuff !== k.stuff) { this.traced = { ...this.traced!, ...traceFinish(doc, this.traced!, this.only) }; T.setStuff(this.traced); this.keys.stuff = stuff; }
     if (lights !== k.lights) { const l = traceLights(doc); T.setLights(l.lights, l.count); this.keys.lights = lights; }
-    const kind = doc.world.sky ?? 'plain', sun = sunOf(doc), w = doc.world, sky = JSON.stringify([w, kind === 'day' ? sun : 0]);
+    const kind = doc.world.sky ?? 'plain', sun = sunOf(doc), w = doc.world, sky = JSON.stringify([{ ...w, falls: undefined, second: undefined }, kind === 'day' ? sun : 0]);
     if (sky !== k.sky) {
-      T.setSky(skyPicture(kind, w.colour, w.strength, sun), ({ plain: 0, studio: 1, day: 2 } as const)[kind], linear(hex(w.colour)).map((v) => v * w.strength) as Vec3, mistOf(w));
+      T.setSky(skyPicture(w, sun), ({ plain: 0, studio: 1, day: 2 } as const)[kind], lightAround(w), mistOf(w));
       this.keys.sky = sky;
     }
+    T.falls = w.falls ? { numbers: fallsNumbers(w, 0), light: lightOnFalls(w) } : null;
     if (!this.traced) return false;
     const images = this.traced.pictures.map(pictures), holes = this.traced.pictures.map((ref) => doc.objects.some((o) => o.material?.cut && o.material.texture === ref)), have = this.traced.pictures.map((ref, i) => `${ref}${images[i] ? 1 : 0}${holes[i] ? 1 : 0}`).join('\n');
     if (have !== k.pictures) { T.setPictures(images as (CanvasImageSource | null)[], holes); this.keys.pictures = have; }

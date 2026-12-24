@@ -112,7 +112,9 @@ export function posed<T extends SceneObject>(o: T, frame: number): T {
  * standing as they were made (while their shapes are changed), and what falls where it starts; `held` shows one in a
  * pose being tried. What grows over the ground (scene-places.ts) is there in all its copies, unless `built`. What falls is where its run has it, when that is worked out, and else where it starts.
  */
-export function posedScene(doc: SceneDoc, frame: number, built = false, held: { name: string; pose: BodyPose } | null = null, falling = true): SceneDoc {
+export function posedScene(at: SceneDoc, frame: number, built = false, held: { name: string; pose: BodyPose } | null = null, falling = true): SceneDoc {
+  // Rain and snow go by the film's own clock.
+  const doc = at.world.falls ? { ...at, world: { ...at.world, second: frame / (at.animation ?? DEFAULT_ANIMATION).fps } } : at;
   // A character's things go with its bones, not by keys of their own.
   const bones = new Set((doc.characters ?? []).map((c) => c.name)), alone = (o: SceneObject) => !(o.group && bones.has(o.group));
   const keyed = doc.objects.some((o) => (o.keys?.length || o.falls) && alone(o))

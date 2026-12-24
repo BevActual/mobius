@@ -209,6 +209,8 @@ export function program(gl: WebGLRenderingContext, vs: string, fs: string): WebG
   gl.linkProgram(prog);
   return prog;
 }
+/** A color's light, from how it is written (sRGB). */
+export const linear = (c: Vec3): Vec3 => c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as Vec3;
 export const hex = (c: string): Vec3 => [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
 
 /** Corners in the same place made one: each corner's number among the places (the exact kernel gives each face its own). */

@@ -12,9 +12,10 @@ const MOST: usize = 120_000;
 
 /**
  * The place's rules in (a recipe, with the ground's colours in `look`: `grass`, `dry`, `rock`, `sand`, `path`), and out:
- * `{ step, across, heights, picture, water?, grown, lost }`. `heights` are rows from the low corner of a square round
+ * `{ step, across, heights, picture, water?, grown, houses, lost }`. `heights` are rows from the low corner of a square round
  * 0, 0; `grown` has for each thing that grows its `ids` and `spots`, nine numbers each: x, y, z, turn, size, lean, the
- * way it leans, kind, and 1 when it was put there by hand.
+ * way it leans, kind, and 1 when it was put there by hand. `houses` has them the same way: x, y, z, turn, how wide and how
+ * deep it is, its floors, its own chance (a whole number, for how it looks), and 1 when put there by hand.
  */
 pub fn place(ask: &Value) -> Result<Value, String> {
     let recipe: Recipe = serde_json::from_value(ask.clone()).map_err(|e| format!("These rules do not make a place: {e}."))?;
@@ -48,7 +49,9 @@ pub fn place(ask: &Value) -> Result<Value, String> {
         left -= ids.len();
         json!({ "what": g.what, "ids": ids, "spots": spots })
     }).collect();
-    Ok(json!({ "step": step, "across": across, "heights": heights, "picture": picture(&plan, &Sheet { heights: &heights, across, step }, ask.get("look"))?, "water": plan.water(), "grown": grown, "lost": plan.lost() }))
+    let houses: Vec<f64> = plan.houses().iter().flat_map(|h| [h.at[0], h.at[1], h.at[2], h.turn, h.wide, h.deep, f64::from(h.floors), f64::from(h.chance), f64::from(u8::from(h.by_hand))]).map(|v| (v * 1e4).round() / 1e4).collect();
+    let houses = json!({ "ids": plan.houses().iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), "spots": houses });
+    Ok(json!({ "step": step, "across": across, "heights": heights, "picture": picture(&plan, &Sheet { heights: &heights, across, step }, ask.get("look"))?, "water": plan.water(), "grown": grown, "houses": houses, "lost": plan.lost() }))
 }
 
 /// What the ground looks like from above, as a PNG in an address; its first row is the far side (y at its most).
@@ -77,7 +80,7 @@ mod tests {
 
     #[test]
     fn a_place_comes_with_its_ground_its_picture_and_everything_on_it() {
-        let ask = json!({ "chance": 7, "wide": 160, "land": { "form": "hill", "high": 22 }, "water": { "level": 1 }, "paths": [{ "goes": "top" }], "grows": [{ "what": "pines", "apart": 4, "kinds": 4 }, { "what": "pines", "apart": 2, "near": "path" }], "look": { "grass": "#ffffff" } });
+        let ask = json!({ "chance": 7, "wide": 160, "land": { "form": "hill", "high": 22 }, "water": { "level": 1 }, "paths": [{ "goes": "top" }], "grows": [{ "what": "pines", "apart": 4, "kinds": 4 }, { "what": "pines", "apart": 2, "near": "path" }], "village": { "houses": 9 }, "look": { "grass": "#ffffff" } });
         let made = place(&ask).expect("a place");
         let across = made["across"].as_u64().unwrap() as usize;
         assert_eq!(made["heights"].as_array().unwrap().len(), across * across);
@@ -88,6 +91,8 @@ mod tests {
             assert!(many > 20, "{k}: {many}");
             assert_eq!(g["spots"].as_array().unwrap().len(), many * 9);
         }
+        assert!(made["houses"]["ids"].as_array().unwrap().len() > 5);
+        assert_eq!(made["houses"]["spots"].as_array().unwrap().len(), made["houses"]["ids"].as_array().unwrap().len() * 9);
         assert!(made["picture"].as_str().unwrap().starts_with("data:image/png;base64,iVBOR"));
         assert!(place(&json!({ "land": { "form": "moon" } })).is_err());
     }

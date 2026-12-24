@@ -131,6 +131,45 @@ fn every_form_of_land_has_dry_ground_and_the_height_asked_for() {
     }
 }
 
+#[test]
+fn a_village_stands_beside_its_streets_on_level_ground() {
+    for form in ["hill", "valley", "bay", "flat"] {
+        let mut r: Recipe = serde_json::from_value(serde_json::json!({ "land": { "form": form, "high": 20 }, "wide": 240, "water": { "level": if form == "flat" { -5 } else { 0 } }, "paths": [{ "goes": "along" }], "chance": 3, "village": { "houses": 30 }, "grows": [{ "what": "pines", "apart": 3 }] })).unwrap();
+        let plan = Plan::new(&r);
+        let houses = plan.houses().to_vec();
+        println!("{form}: {} houses", houses.len());
+        assert!(houses.len() >= 15, "{form}: {}", houses.len());
+        for (k, h) in houses.iter().enumerate() {
+            assert!(form == "flat" || h.at[2] > 0.5);
+            // Beside a street, facing it; its own ground level.
+            let front = [h.at[0] + (h.deep / 2.0 + 2.0) * h.turn.sin(), h.at[1] - (h.deep / 2.0 + 2.0) * h.turn.cos()];
+            assert!(plan.nearest(front[0], front[1]).unwrap().0 < 3.0, "{h:?}");
+            assert!((plan.height(h.at[0] + 1.0, h.at[1] - 1.0) - h.at[2]).abs() < 0.3);
+            for o in &houses[k + 1..] {
+                assert!((h.at[0] - o.at[0]).hypot(h.at[1] - o.at[1]) > 6.0);
+            }
+        }
+        // The same from its squares, and nothing grows through a house.
+        let [a, b] = plan.squares();
+        let mut parts: Vec<House> = (a..=b).flat_map(|j| (a..=b).map(move |i| (i, j))).flat_map(|(i, j)| plan.square(i, j).houses).collect();
+        let mut whole = houses.clone();
+        parts.sort_by(|a, b| a.id.cmp(&b.id));
+        whole.sort_by(|a, b| a.id.cmp(&b.id));
+        assert_eq!(parts, whole);
+        assert!(all(&plan).iter().all(|t| houses.iter().all(|h| h.off(t.at[0], t.at[1]) > 0.5)));
+        // One moved and one taken away: the others stay, and so do both when the land changes.
+        r.hand.moved = BTreeMap::from([(houses[2].id.clone(), [houses[2].at[0] + 1.0, houses[2].at[1]])]);
+        r.hand.gone = vec![houses[5].id.clone()];
+        let now = Plan::new(&r).houses().to_vec();
+        assert_eq!(now.len(), houses.len() - 1);
+        assert!(now.iter().any(|h| h.by_hand && h.id == houses[2].id && h.chance == houses[2].chance && h.wide == houses[2].wide));
+        assert!(houses.iter().enumerate().all(|(k, h)| k == 2 || k == 5 || now.contains(h)));
+        r.land.high = 24.0;
+        let high = Plan::new(&r).houses().to_vec();
+        assert!(high.iter().any(|h| h.by_hand) && !high.iter().any(|h| h.id == houses[5].id));
+    }
+}
+
 /// One square added up. The same on every computer: a different number on one of them is a sum that is not worked out
 /// the same way there. It changes when the rules do, and then [`VERSION`] has to as well, once places are in people's files.
 #[test]

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseScene, writeScene, type SceneDoc } from './scene-format';
 import { solidsReady } from './scene-solids';
-import { groundAt, handWords, madeWorld, movedGround, setWorldMaker, thingAt, worldProblem } from './scene-worlds';
+import { groundAt, handWords, madeWorld, madeWorlds, movedGround, setWorldMaker, standsAt, thingAt, worldProblem } from './scene-worlds';
+import { setHour } from './scene-weather';
 
 /** A stand-in for the library: a slope 10 m wide that rises `high` metres from left to right, with two pines on it. */
 let asked = 0;
@@ -26,6 +27,11 @@ describe('places made by rule', () => {
     expect(out.objects.map((o) => o.id)).toEqual(['hut']);
     expect(out.places).toHaveLength(1);
     expect(writeScene(read(writeScene(doc)))).toBe(writeScene(doc));
+  });
+
+  it('keep the names of what they are drawn from in every season', () => {
+    const ids = (look: string) => read(file({ look, grows: ['pines', 'trees', 'grass'], village: {} })).objects.map((o) => o.id);
+    for (const look of ['spring', 'autumn', 'snow', 'desert']) expect(ids(look)).toEqual(ids('meadow'));
   });
 
   it('go where their land is moved to', () => {
@@ -66,6 +72,23 @@ describe('places made by rule', () => {
     doc.worlds![0]!.hand.yours[0]!.z = 5;
     expect(movedGround(doc)).toEqual([]);
     expect(handWords({ ...doc.worlds![0]!.hand, gone: ['pines_1_1'], raised: [[0, 0, 2, 1]] }, doc.objects)).toEqual(expect.arrayContaining(['Hut', 'ground raised or lowered']));
+  });
+
+  it('have a village that is a rule too: its houses stand where the library puts them, and can be taken by a click', async () => {
+    setWorldMaker((async (ask: unknown) => ({ ...(await slope(ask)), houses: { ids: ['houses_1_1', 'houses_4_1'], spots: [-3, 2, 2, 0, 7, 5, 1, 4001, 0, 3, -2, 8, 1.5, 9, 6, 2, 77, 1] } })) as never);
+    const doc = read(file({ village: { houses: 2, near: 'water', vary: 9 } })), w = doc.worlds![0]!;
+    expect(w.village).toEqual({ houses: 2, apart: 3, street: 3.2, vary: 1, near: 'water' });
+    expect(writeScene(read(writeScene(doc)))).toBe(writeScene(doc));
+    await solidsReady(doc);
+    const m = madeWorld(w, doc.objects)!;
+    expect(thingAt(w, m, -3.5, 2.5)?.id).toBe('houses_1_1');
+    expect(standsAt(m, 'houses_4_1')).toEqual([3, -2, 8]);
+    const drawn = madeWorlds(doc).objects.filter((o) => o.place?.part === 'houses' && !o.hidden);
+    expect(drawn.map((o) => o.id)).toEqual(expect.arrayContaining(['Slope/stone', 'Slope/glass', 'Slope/wood']));
+    // Lamps are lit after dark, and in the daytime they are not.
+    const lit = (d: SceneDoc) => madeWorlds(d).objects.find((o) => o.id === 'Slope/lit')?.material?.emit ?? 0;
+    setHour(doc, 22); expect(lit(doc)).toBeGreaterThan(0);
+    setHour(doc, 12); expect(lit(doc)).toBe(0);
   });
 
   it('say so when they cannot be made', async () => {

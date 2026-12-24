@@ -106,6 +106,28 @@ impl Default for Grows {
         Self { what: String::new(), kinds: 1, thick: 0.6, apart: 4.0, vary: 0.35, lean: 3.0, steep: 38.0, clumps: 0.4, off: 1.0, near: None, within: 8.0 }
     }
 }
+/// Houses along streets. The streets find their own way, and the houses stand beside them on ground that is level enough.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Village {
+    /// How many houses, at most: fewer where there is no more room for them.
+    pub houses: u32,
+    /// Where its middle is; without it, where the ground suits it best.
+    pub at: Option<[f64; 2]>,
+    /// Beside a path that is there, or by the water; without it, wherever is most level.
+    pub near: Option<Near>,
+    /// Metres between two houses, at least.
+    pub apart: f64,
+    /// How wide its streets are.
+    pub street: f64,
+    /// How much the houses differ in size, 0 to 1.
+    pub vary: f64,
+}
+impl Default for Village {
+    fn default() -> Self {
+        Self { houses: 24, at: None, near: None, apart: 3.0, street: 3.2, vary: 0.5 }
+    }
+}
 /// A dab of a brush over what grows: `more` of it there, or none. Without `what` it is about everything.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -143,11 +165,13 @@ pub struct Recipe {
     pub water: Option<Water>,
     pub paths: Vec<Path>,
     pub grows: Vec<Grows>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub village: Option<Village>,
     pub hand: Hand,
 }
 impl Default for Recipe {
     fn default() -> Self {
-        Self { version: VERSION, chance: 1, wide: 160.0, square: 64.0, land: Land::default(), water: None, paths: vec![], grows: vec![], hand: Hand::default() }
+        Self { version: VERSION, chance: 1, wide: 160.0, square: 64.0, land: Land::default(), water: None, paths: vec![], grows: vec![], village: None, hand: Hand::default() }
     }
 }
 
@@ -165,6 +189,13 @@ impl Recipe {
         keep(&mut self.land.worn, 0.4, 0.0, 1.0);
         if let Some(w) = &mut self.water {
             keep(&mut w.level, 0.0, -400.0, 400.0);
+        }
+        if let Some(v) = &mut self.village {
+            v.houses = v.houses.min(400);
+            keep(&mut v.apart, 3.0, 0.5, 100.0);
+            keep(&mut v.street, 3.2, 0.5, 20.0);
+            keep(&mut v.vary, 0.5, 0.0, 1.0);
+            v.at = v.at.filter(|at| at.iter().all(|x| x.is_finite()));
         }
         self.paths.truncate(20);
         for p in &mut self.paths {
