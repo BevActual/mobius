@@ -363,6 +363,15 @@ impl NodeSession {
         }
     }
 
+    /// The inspector is switched off, then let go: cut while it still tells what the program does, Node itself crashed
+    /// about 1 time in 12 (Node 22, SIGSEGV), so a program that ran to its end had no exit code to show.
+    fn let_go_gently(&self) {
+        for method in ["Runtime.disable", "Debugger.disable"] {
+            let _ = self.ask(method, json!({}));
+        }
+        self.let_go();
+    }
+
     /// What is wrong with a breakpoint's condition or log, if anything: the inspector would only never stop there.
     fn unreadable(&self, condition: &str) -> Option<String> {
         let r = self.ask("Runtime.compileScript", json!({ "expression": condition, "sourceURL": "", "persistScript": false })).ok()?;
@@ -457,14 +466,12 @@ impl Live for NodeSession {
         self.last.lock().map(|l| l.clone()).unwrap_or(Value::Null)
     }
     fn kill(&self) {
-        // A program attached to runs on, so the inspector is switched off before the connection closes: cut while the
-        // program logs, Node itself crashed about 1 time in 12 (Node 22, SIGSEGV), and the person's program with it.
+        // A program attached to runs on, so it must not crash as the connection closes.
         if self.live() && self.child.lock().is_ok_and(|c| c.is_none()) {
-            for method in ["Runtime.disable", "Debugger.disable"] {
-                let _ = self.ask(method, json!({}));
-            }
+            self.let_go_gently();
+        } else {
+            self.let_go();
         }
-        self.let_go();
         if let Ok(mut child) = self.child.lock()
             && let Some(child) = child.as_mut()
         {
@@ -545,7 +552,7 @@ pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], fi
     std::thread::spawn(move || {
         for line in lines {
             if line.trim().starts_with("Waiting for the debugger to disconnect") {
-                s.let_go();
+                s.let_go_gently();
             } else if !inspector_says(&line) {
                 s.say("output", json!({ "category": "stderr", "text": format!("{line}\n") }));
             }
@@ -633,7 +640,11 @@ fn listen(session: &Arc<NodeSession>, reader: TcpStream) {
                     s.say("output", json!({ "category": category, "text": format!("{}\n", words.join(" ")) }));
                 }
                 // It ran to its end and waits for the inspector to let go.
-                "NodeRuntime.waitingForDisconnect" => s.let_go(),
+                // On another thread, as this one reads the answers.
+                "NodeRuntime.waitingForDisconnect" => {
+                    let s2 = Arc::clone(&s);
+                    std::thread::spawn(move || s2.let_go_gently());
+                }
                 "Debugger.resumed" => {
                     // Said once the program had stopped: the start's own resume, and steps between stops, are not.
                     let was_stopped = s.last.lock().map(|mut l| !std::mem::take(&mut *l).is_null()).unwrap_or(false);
