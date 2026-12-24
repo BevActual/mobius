@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../MobiusMark';
 import { Select } from '../ui';
-import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
+import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../site-permissions';
 import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
@@ -277,6 +277,7 @@ export function ModelSection({ subpage, highlight, settings, preferences, onPref
   if (subpage === 'tasks') return (
     <>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
+      <VideoModelRow path={rowPath('model', subpage, 'video-model')} highlight={highlight === 'video-model'} chosen={preferences.videoModel ?? ''} />
       <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
     </>
   );

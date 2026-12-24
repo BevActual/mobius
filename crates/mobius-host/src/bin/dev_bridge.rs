@@ -60,6 +60,7 @@ fn main() {
     if test_mode {
         mobius_host::start::ready_for_tests(&bridge, &core);
     }
+    bridge.resume_shots();
     let stopping = core.clone();
     let quit = Arc::new(move || {
         stopping.stop_shared();

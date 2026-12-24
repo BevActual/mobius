@@ -932,6 +932,7 @@ pub fn run() {
             if test_mode {
                 mobius_host::start::ready_for_tests(&bridge, &core);
             }
+            bridge.resume_shots();
             let quit_handle = handle.clone();
             bridge.set_quit(Arc::new(move || quit_handle.exit(0)));
             // Mobius using other programs (Settings > Safety > Let Mobius use this computer): Windows so far.

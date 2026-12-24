@@ -80,6 +80,7 @@ comments.list
 comments.reply
 comments.resolve
 images.generate
+video.make_shot
 video.clips
 drives.list
 drives.read

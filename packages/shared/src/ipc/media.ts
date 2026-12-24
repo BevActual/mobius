@@ -111,6 +111,10 @@ export interface PhotoContent { path: string; /** The picture; for a raw camera 
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Video project: its clips (footage, never changed) and whether it has a cut yet. */
 export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }
+/** What a shot is to be. `first` and `last` are the pictures it starts and ends on, as `data:` addresses. */
+export interface ShotAsk { words: string; seconds: number; shape: string; sound: boolean; first?: string; last?: string }
+/** A shot asked for: being made, made (its `clip` is with the footage) or failed. Costs are in US dollars; `cost` only when the service said. */
+export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; service: string; model: string; seconds: number; shape: string; sound: boolean; about: number; at: number; clip?: string; cost?: number | null; message?: string; /** Kept in the film, so no longer one to choose from. */ kept?: boolean }
 export interface VideoChanged { project: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
@@ -142,6 +146,14 @@ export interface MediaBridge {
     /** Refused with `conflict` when the cut changed since `base` (null: there was none). */
     saveCut(project: string, text: string, base: number | null): Promise<{ project: string; modified: number } | NotesFailure>;
     addClip(project: string, name: string, data: string): Promise<{ project: string; clip: string } | NotesFailure>;
+    /** Asks the video model chosen for a shot. It is made over a minute or more, also while Mobius is closed: `takes` and `onShots` say how it goes. */
+    makeShot?(project: string, ask: ShotAsk): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
+    /** The shots made for the project, the newest first. */
+    takes?(project: string): Promise<{ ok: true; takes: ShotTake[] } | NotesFailure>;
+    keepTake?(project: string, id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Takes one off the list, its clip out of the footage into the project's `Discarded` folder. */
+    forgetTake?(project: string, id: string): Promise<{ ok: true } | NotesFailure>;
+    onShots?(listener: (change: { project: string }) => void): () => void;
     showFolder(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A film made from the cut (base64 MP4 or WebM), saved in the project's `Exports` folder under a fresh name. */
     saveExport(project: string, name: string, data: string): Promise<{ project: string; file: string } | NotesFailure>;

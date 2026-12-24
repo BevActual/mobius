@@ -19,12 +19,15 @@ import { useCaptionWriter } from './useCaptionWriter';
 import { VideoBar, type VideoPart } from './VideoBar';
 import { Painted, VideoColour } from './VideoColour';
 import { VideoRange } from './VideoRange';
+import { MakeShot } from './VideoMake';
+import { draftOf, keepDraft, lengthAt, tryTake, useShots } from './video-shots';
+import { money } from './photo-make';
 import { drawOver } from './video-grade';
 import { BETWEENS, drawBetween } from './video-between';
 import { IN_SECONDS, TINTED, TITLE_COLOURS, TITLE_INS, TITLE_STYLES, drawTitle, titleFonts, TITLE_TINTS, type TitleIn } from './video-title';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
 import { cardSize, drawBars, drawCaption, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
-import { isNotesFailure } from '@mobius/shared';
+import { isNotesFailure, type ShotTake } from '@mobius/shared';
 import { movedTo, type Piece } from './film-cuts';
 import { closeUp, filmPlaces } from './film-motion';
 import { putBack, takeOutLines } from './film-words';
@@ -268,6 +271,7 @@ function ShotBlock({ shot, index, width, wave, selected, playing, proposed, fram
       data-sound={heard.length > 0 || undefined}
       data-muted={shot.volume === 0 || undefined}
       data-proposed={proposed || undefined}
+      data-draft={shot.draft || undefined}
       data-playing={playing || undefined}
       style={{ width }}
       draggable
@@ -292,7 +296,7 @@ function ShotBlock({ shot, index, width, wave, selected, playing, proposed, fram
 }
 
 /** The cut: a viewer that plays its shots in order, the shots as a timeline to trim, split and arrange, and the chosen shot's details. */
-export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { video: VideoState; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onServices }: { video: VideoState; /** Settings, AI services: where a service that makes shots is connected. */ onServices?: () => void; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const player = useRef<HTMLVideoElement>(null);
   const musicPlayer = useRef<HTMLAudioElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -353,8 +357,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   };
   const undo = () => { const got = undone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
   const redo = () => { const got = redone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
-  const live = useRef({ cut, undo, redo, index, cue: (_i: number, _c: number, _p: boolean) => undefined as void, paintBetween: () => undefined as void });
-  live.current = { cut, undo, redo, index, cue: (i, c, p) => cue(i, c, p), paintBetween: () => paintBetween() };
+  const live = useRef({ cut, project: video.project, undo, redo, index, cue: (_i: number, _c: number, _p: boolean) => undefined as void, paintBetween: () => undefined as void });
+  live.current = { cut, project: video.project, undo, redo, index, cue: (i, c, p) => cue(i, c, p), paintBetween: () => paintBetween() };
 
   // Show a shot at a time in its clip.
   // A title card has no clip to play: a clock runs it, from `from` seconds into it at `at` (performance time).
@@ -578,6 +582,24 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   };
   useEffect(() => { stopExport.current?.abort(); setExported(null); setExportError(''); }, [video.project]);
   const duplicate = (id: string) => { const got = duplicateShot(cut, id); if (got) { edit(got.cut); setSelected(got.id); } };
+  // Make a shot: one that arrives while the film is open is tried in it at once, unless another is being tried.
+  const shots = useShots(video.project, (take, place) => { video.refresh(); void tryIt(take, place.after, place.like, true); });
+  /** Make a shot is showing: choosing a shot then says where the new one goes, and leaves it open. */
+  const making = useRef(false);
+  const tryIt = async (take: ShotTake, after: string | null, like = false, arrived = false) => {
+    if (!take.clip) return;
+    const project = video.project, long = video.lengthOf(take.clip) || await video.playable(take.clip).then(lengthAt, () => 0);
+    // The film can have changed, or another take be tried, while the clip was opened.
+    const now = live.current.cut;
+    if (live.current.project !== project || (arrived && draftOf(now))) return;
+    const got = tryTake(now, take, after, like, long);
+    if (!got) return;
+    if (playing) { player.current?.pause(); setPlaying(false); }
+    edit(got.cut);
+    setSelected(got.id);
+    setT(shotStart(got.cut, got.cut.shots.findIndex((x) => x.id === got.id)) + 0.01);
+  };
+  const openMake = (from?: 'words' | 'join') => { if (from) shots.setForm({ from }); showTab('make-shot'); afterPaint(() => page.current?.ownerDocument.querySelector<HTMLTextAreaElement>('.video-make-words')?.focus()); };
   const nameIt = (id: string) => { setSelected(id); setPart('titles'); showTab('shot'); afterPaint(() => titleField.current?.focus()); };
   // Full screen: the viewer with its transport, as QuickTime and iMovie play.
   const fullScreen = () => {
@@ -600,6 +622,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       { label: 'Cut the pauses', disabled: isCard(s) || pauses.working !== null, run: () => { setExported(null); pauses.start(s.id); } },
       { action: 'rename', label: s.title ? 'Edit title' : 'Add title', run: () => nameIt(s.id) },
       { action: 'duplicate', keys: `${MOD()}D`, run: () => duplicate(s.id) },
+      { label: 'Make a shot after this…', disabled: s.draft === true, run: () => openMake('words') },
+      { label: 'Make a shot to the next…', disabled: s.draft === true || isCard(s) || !cut.shots[i + 1] || isCard(cut.shots[i + 1]!), run: () => openMake('join') },
       { label: 'Move earlier', disabled: i === 0, run: () => edit(moveShot(cut, s.id, i - 1)), separated: true },
       { label: 'Move later', disabled: i === cut.shots.length - 1, run: () => edit(moveShot(cut, s.id, i + 1)) },
       { action: 'delete', label: 'Remove shot', keys: 'Delete', danger: true, separated: true, run: () => remove(s.id) },
@@ -915,6 +939,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     if (img) { const k = Math.max(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * k, ih = img.naturalHeight * k; g.filter = lookFilter(s); g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih); g.filter = 'none'; }
     return c;
   };
+  const madeFrom = sel && !isCard(sel) ? shots.madeFrom(sel.clip) : undefined;
   const shotLabel = (i: number) => `Shot ${i + 1}`;
   const inspector = (
     <section className="video-inspector" aria-label="Shot">
@@ -936,6 +961,11 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             </section>
           )}
           {!isCard(sel) && <>
+          {inPart('cut') && madeFrom && <section className="video-group" aria-label="Made by Mobius">
+            <h3>Made by Mobius</h3>
+            {madeFrom.words && <p className="video-note">{madeFrom.words}</p>}
+            <p className="video-note">{`${madeFrom.label}${typeof madeFrom.cost === 'number' ? `, ${money(madeFrom.cost)}` : ''}`}</p>
+          </section>}
           {inPart('cut') && <section className="video-group" aria-label="Trim">
             <h3>Trim</h3>
             <div className="video-fields">
@@ -1199,7 +1229,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
         <div className="video-track" role="listbox" aria-label="Timeline" onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
           {cut.shots.map((s, i) => (
             <ShotBlock key={s.id} shot={s} index={i} wave={waves[s.clip]} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
-              onSelect={() => { setSelected(s.id); seek(shotStart(cut, i)); showTab('shot'); }}
+              onSelect={() => { setSelected(s.id); seek(shotStart(cut, i)); if (!making.current) showTab('shot'); }}
               onPoint={(at) => seekPoint(i, at)}
               onTrim={trimDown(s.id)}
               onDragStart={(e) => { e.dataTransfer.setData(SHOT_TYPE, s.id); e.dataTransfer.effectAllowed = 'move'; }}
@@ -1296,7 +1326,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
         onSplit={canSplit ? split : null} onStart={sel && playheadIn(sel.id) !== null ? () => trimHere('in') : null} onEnd={sel && playheadIn(sel.id) !== null ? () => trimHere('out') : null}
         onTitleCard={addCard} onCaption={captionHere} onWrite={cut.shots.length > 0 && writer.working === null ? () => { setPart('titles'); setSoundSel(null); setOverlaySel(null); showTab('shot'); writer.write(); } : null}
         footage={video.clips.map((c) => ({ label: c.name, run: () => { if (c.kind === 'audio') putSound(c.name); else edit(insertClip(cut, c.name, video.lengthOf(c.name))); } }))} onAddClips={() => clipsInput.current?.click()}
-        onWords={() => showTab('words')}
+        onWords={() => showTab('words')} onMake={() => openMake()}
         look={sel && (sel.look || sel.adjust || sel.grade) ? () => setShot(sel.id, 'look-reset', (s) => { delete s.look; delete s.adjust; delete s.grade; }) : null}
         sound={sel && !isCard(sel) ? { muted: sel.volume === 0, toggle: () => setShot(sel.id, 'mute', (s) => { if (s.volume === 0) delete s.volume; else s.volume = 0; }) } : null}
         onPauses={cut.shots.length > 0 && pauses.working === null && (!sel || !isCard(sel)) ? () => { setExported(null); pauses.start(sel?.id ?? null); } : null}
@@ -1369,7 +1399,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           </div>
           <audio ref={musicPlayer} src={musicSrc || undefined} loop preload="auto" aria-hidden="true" />
           {(cut.sounds ?? []).map((a) => <audio key={a.id} ref={(el) => { if (el) soundPlayers.current.set(a.id, el); else soundPlayers.current.delete(a.id); }} src={soundSrc[a.clip] || undefined} preload="auto" aria-hidden="true" data-sound={a.id} />)}
-          {cut.shots.length === 0 && <p className="video-empty">No shots yet. Drag a clip from Footage into the timeline.</p>}
+          {cut.shots.length === 0 && <p className="video-empty">No shots yet. Drag a clip from Footage into the timeline, or make a shot.</p>}
           {shot && !isCard(shot) && (unplayable || !windowPlays(shot.clip)) && (
             <div className="video-empty video-elsewhere" role="status">
               <p>{windowPlays(shot.clip) ? 'This clip cannot be played in this window. Its file is untouched, and the cut still works.' : ELSEWHERE_WORDS}</p>
@@ -1425,6 +1455,12 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       <input ref={clipsInput} type="file" accept="video/*,audio/*" multiple hidden aria-label="Clips to add" onChange={(e) => { const found = [...e.target.files ?? []]; e.target.value = ''; if (found.length) void video.addFiles(found); }} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
       <PanelTab id="shot" name="Shot">{inspector}</PanelTab>
+      <PanelTab id="make-shot" name="Make a shot">
+        <MakeShot showing={making} video={video} shots={shots} cut={cut} index={selIndex >= 0 ? selIndex : index} t={t} aspect={aspect} frame={frame} onServices={onServices}
+          onTry={(take) => void tryIt(take, cut.shots[selIndex >= 0 ? selIndex : index]?.id ?? null)}
+          onKeep={(take) => { edit(keepDraft(cut)); void shots.keep(take.id); }}
+          onDiscard={(take) => { const d = draftOf(cut); if (d) { edit({ ...cut, shots: cut.shots.filter((x) => x.id !== d.id) }); setSelected(null); } void shots.forget(take.id); }} />
+      </PanelTab>
       <PanelTab id="words" name="Words">
         <WordsPanel key={video.project} cut={cut} film={film} t={t} playing={playing} away={writer.away} onOpenVoice={onOpenVoice} onSeek={seek} onPlay={() => { if (!playing) toggle(); }}
           onTakeOut={(lines) => {

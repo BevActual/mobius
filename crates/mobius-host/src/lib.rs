@@ -20,6 +20,7 @@ pub mod comments;
 pub mod copilot_account;
 pub mod device_sign_in;
 pub mod images;
+pub mod shots;
 pub mod faces;
 pub mod subject;
 pub mod peek;

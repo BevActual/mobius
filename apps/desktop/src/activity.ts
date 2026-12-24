@@ -133,6 +133,7 @@ const LABELS: Record<string, string> = {
   'db.query': 'Reading a database',
   'db.execute': 'Changing a database',
   'images.generate': 'Making a picture',
+  'video.make_shot': 'Asking for a shot',
   'video.clips': 'Looking at the clips',
   'drives.list': 'Looking through a drive',
   'drives.read': 'Reading a file on a drive',

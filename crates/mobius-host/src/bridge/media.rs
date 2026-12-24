@@ -77,7 +77,34 @@ impl Bridge {
 
     /// The Video app: projects of clips in `video/`, and each project's cut.
     pub(super) fn video_call(&self, method: &str, args: &[Value]) -> Value {
-        self.film_call(&self.video, "mobius:video-changed", method, args)
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let result = match (method, text(0)) {
+            // Make a shot: asked for here, made by the service over a minute or more, then with the project's footage.
+            ("makeShot", Some(project)) => {
+                let ask = &args.get(1).cloned().unwrap_or(Value::Null);
+                let field = |k: &str| ask[k].as_str().filter(|t| !t.is_empty()).map(str::to_owned);
+                let ask = crate::shots::Ask {
+                    words: field("words").unwrap_or_default(),
+                    seconds: ask["seconds"].as_u64().and_then(|s| u32::try_from(s).ok()).unwrap_or(0),
+                    shape: field("shape").unwrap_or_else(|| "16:9".to_owned()),
+                    sound: ask["sound"].as_bool().unwrap_or(true),
+                    first: field("first"),
+                    last: field("last"),
+                };
+                self.make_shot(project, &ask, "person").map(|take| json!({ "ok": true, "take": take }))
+            }
+            ("takes", Some(project)) => self.shot_takes(project),
+            ("keepTake" | "forgetTake", Some(project)) => match text(1) {
+                Some(id) => (if method == "keepTake" { crate::shots::keep(&self.video, project, id) } else { crate::shots::forget(&self.video, project, id) }).map(|()| {
+                    (self.emit)("mobius:shots-changed", json!({ "project": project }));
+                    (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
+                    json!({ "ok": true })
+                }),
+                None => Err("which shot?".to_owned()),
+            },
+            _ => return self.film_call(&self.video, "mobius:video-changed", method, args),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
     /// Recorder (docs/design/recorder.md): what was recorded, in `recordings/`. A recording's film is kept as a Video

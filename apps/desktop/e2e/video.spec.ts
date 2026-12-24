@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { barTools, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
@@ -39,9 +41,9 @@ const timeline = (): Locator => shell().getByRole('listbox', { name: 'Timeline' 
 /** Goes to one of Video's ways to work on the film: Cut, Look, Titles or Sound. */
 const videoPart = (name: string) => shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click();
 
-async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>): Promise<void> {
+async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies, options);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -838,3 +840,73 @@ test('a film on a background keeps it through a transition, under the bars and a
   }
   if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(dir, name), path.join(process.env.MOBIUS_SCREENS, `film-on-background${path.extname(name)}`));
 });
+
+/** Make a shot, from Nothing connected to one kept, with a stand-in service; `join` starts and ends it on the shots beside it. */
+async function makeShots(join: boolean): Promise<void> {
+  // A stand-in for OpenRouter's videos: each is asked after once before it is done, and the film is five seconds of bars.
+  const asked: { model: string; prompt: string; duration: number; aspect_ratio: string; generate_audio: boolean; frame_images?: { frame_type: string; image_url: { url: string } }[] }[] = [];
+  const looks = new Map<string, number>();
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const job = /\/videos\/(job-\d+)/.exec(req.url ?? '')?.[1] ?? '';
+      if (req.method === 'POST') { asked.push(JSON.parse(Buffer.concat(parts).toString('utf8'))); return json(202, { id: `job-${asked.length}`, status: 'pending' }); }
+      if (req.url?.includes('/content')) return res.writeHead(200, { 'content-type': 'video/webm' }).end(BARS);
+      looks.set(job, (looks.get(job) ?? 0) + 1);
+      return json(200, looks.get(job)! > 1 ? { id: job, status: 'completed', usage: { cost: 0.4 } } : { id: job, status: 'in_progress' });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  try {
+    fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+    await start([], {}, undefined, { MOBIUS_TEST_PROVIDER: `openrouter=http://127.0.0.1:${(maker.address() as AddressInfo).port}/v1` });
+    await timeline().getByRole('option').first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: join ? 'Make a shot to the next…' : 'Make a shot after this…' }).click();
+    const panel = shell().getByRole('region', { name: 'Make a shot' });
+    // Nothing connected: it says so, with the way to Settings.
+    await expect(panel.getByRole('button', { name: 'Connect a service…' })).toBeVisible();
+    await shell().evaluate(async () => { await window.mobius.providers!.setKey('openrouter', 'sk-or-e2e-12345678'); });
+    await panel.getByRole('combobox', { name: 'Made with' }).click();
+    await shell().getByRole('option', { name: 'Veo 3.1 Fast' }).click();
+    await expect(panel.getByRole('radio', { name: join ? 'Join two shots' : 'Words' })).toBeChecked();
+    if (join) await expect(panel).toContainText('Starts on the last picture of sunset and ends on the first of terrace.');
+    await panel.getByRole('combobox', { name: 'Length' }).click();
+    await shell().getByRole('option', { name: '4 seconds' }).click();
+    await panel.getByRole('textbox', { name: 'What happens in the shot' }).fill('The camera glides over the water');
+    const make = panel.getByRole('button', { name: /^Make/ });
+    await expect(make).toHaveText('Make 2 shots · about $0.80');
+    await make.click();
+    // Both arrive, and the first is tried between the two, dashed and not kept yet.
+    const takes = panel.getByRole('region', { name: 'Takes' });
+    await expect(takes.getByRole('button', { name: /^Try / })).toHaveCount(2);
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toMatchObject({ model: 'google/veo-3.1-fast', prompt: 'The camera glides over the water', duration: 4, aspect_ratio: '16:9', generate_audio: true });
+    if (!join) expect(asked[0]!.frame_images).toBeUndefined();
+    else expect(asked[0]!.frame_images!.map((f) => [f.frame_type, f.image_url.url.startsWith('data:image/jpeg;base64,')])).toEqual([['first_frame', true], ['last_frame', true]]);
+    await expect(timeline().getByRole('option')).toHaveCount(3);
+    await expect(shell().locator('.video-shot[data-draft]')).toHaveCount(1);
+    const draft = () => (saved().shots as { id: string; clip: string; draft?: boolean }[]).findIndex((s) => s.draft);
+    await expect.poll(draft).toBe(1);
+    const first = saved().shots[1]!.clip;
+    // The other take goes in its place.
+    await takes.locator('button[aria-pressed="false"]').click();
+    await expect.poll(() => saved().shots[1]!.clip).not.toBe(first);
+    expect(saved().shots).toHaveLength(3);
+    const second = saved().shots[1]!.clip;
+    // Discarded: out of the film and the footage, kept aside. The first is then tried again and kept.
+    await takes.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => fs.existsSync(path.join(project(), 'Discarded', second))).toBe(true);
+    await expect(timeline().getByRole('option')).toHaveCount(2);
+    await timeline().getByRole('option').first().click();
+    await shell().getByRole('button', { name: `Try ${first} in the film` }).click();
+    await expect(takes).toContainText('Cost $0.40, with Veo 3.1 Fast.');
+    await takes.getByRole('button', { name: 'Keep in the film' }).click();
+    await expect(shell().locator('.video-shot[data-draft]')).toHaveCount(0);
+    await expect.poll(() => [saved().shots[1]!.clip, draft()]).toEqual([first, -1]);
+    expect(JSON.parse(fs.readFileSync(path.join(project(), 'made.json'), 'utf8')).takes).toMatchObject([{ clip: first, words: 'The camera glides over the water', cost: 0.4, kept: true }]);
+  } finally { maker.close(); }
+}
+test('Make a shot: two from words, tried in the film after the chosen shot, one kept and one discarded', () => makeShots(false));
+test('Make a shot: two that join two shots start and end on their pictures', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, () => makeShots(true));

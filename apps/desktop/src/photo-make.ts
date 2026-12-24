@@ -43,6 +43,26 @@ export function spent(takes: readonly Take[]): { usd: number; all: boolean } | n
 }
 export const modelKey = (m: Pick<ImageModelChoice, 'gateway' | 'model'>): string => `${m.gateway}|${m.model}`;
 
+/** The longest side of a picture given to work from: enough for a face or a thing to be known again. */
+const REFERENCE_MAX = 1024;
+/** A picture file as a `data:` address. */
+export const readPicture = (f: File) => new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error ?? new Error('That picture could not be read.')); r.readAsDataURL(f); });
+/** A picture made small enough to send. */
+export async function shrunk(dataUrl: string): Promise<string> {
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error('That picture could not be opened.')); img.src = dataUrl; });
+  const k = Math.min(1, REFERENCE_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k));
+  c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext('2d')!;
+  // See-through parts would turn black as a JPEG.
+  g.fillStyle = 'white';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
 let next = 1;
 
 /**
