@@ -46,7 +46,8 @@ replaces the small working pill in the title row.
 Closing the panel no longer ends Live. The panel is kept out of sight while Live is on, because it is what listens and
 speaks.
 
-The bar is shown without ever coming to the front, and closing Live's card (Escape with nothing typed, its X, or its mark)
+The bar is shown without ever coming to the front (Chromium brings a window forward when it makes its page, unless the
+window may not be: `never_in_front` in cef_engine/chromium/interface.rs), and closing Live's card (Escape with nothing typed, its X, or its mark)
 brings the program you were in back to the front, so what you type next goes there (`back_from` in front.rs,
 e2e/front.spec.ts). Escape closes Little Mobius with Live off too, except while Mobius works, when it is for Stop.
 

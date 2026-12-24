@@ -76,10 +76,14 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
     lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, dark, deaths: Vec::new(), ipc });
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
+    // As the window is now: Chromium makes the page a moment later.
+    let stays_behind = never_in_front(window);
     let make = move || {
         let Some(mut context) = lock(&shared.interface.context).clone() else { return };
         let (width, height) = client_size(window);
         let info = WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_child(sys::HWND(window as *mut _), &Rect { x: 0, y: 0, width, height });
+        // Chromium shows a new page by bringing its window to the front, unless told not to.
+        let info = if stays_behind { WindowInfo { ex_style: info.ex_style | windows::Win32::UI::WindowsAndMessaging::WS_EX_NOACTIVATE.0, ..info } } else { info };
         let mut client = InterfaceClient::new(shared.clone(), label);
         browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(format!("{ORIGIN}/").as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, Some(&mut context));
     };
@@ -188,6 +192,15 @@ pub fn theme(shared: &Arc<Shared>, dark: Option<bool>) {
 /// Whether Chromium draws the window `label`.
 pub fn drawn(shared: &Shared, label: &str) -> bool {
     lock(&shared.interface.pages).contains_key(label)
+}
+
+/// Whether the window may not come to the front, as a bar over other programs, or a card that is just opening there.
+fn never_in_front(window: isize) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, WS_EX_NOACTIVATE};
+    // SAFETY: only reads the style of a window of ours.
+    let style = unsafe { GetWindowLongPtrW(HWND(window as *mut _), GWL_EXSTYLE) };
+    style & WS_EX_NOACTIVATE.0 as isize != 0
 }
 
 fn client_size(window: isize) -> (i32, i32) {
