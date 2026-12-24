@@ -49,7 +49,7 @@ describe('places', () => {
 
   it('draws every copy as one shape standing on the ground, and leaves the file its pattern', () => {
     const doc = scene({ vary: 0 }), grown = grownScene(doc), o = grown.objects[1]!, box = worldBox(o, shapeOf(o));
-    expect(o.mesh!.indices).toHaveLength(60 * 36);
+    expect(o.mesh!.indices).toHaveLength(36); expect(o.copies!.count).toBe(60);
     expect(box.max[0]).toBeLessThan(10.2); expect(box.min[2]).toBeCloseTo(-0.04, 2); expect(box.max[2]).toBeCloseTo(1.96, 2);
     expect(doc.objects[1]).toEqual(post());
     // Playing does not work it out again; changing its corners shows the pattern.

@@ -54,7 +54,7 @@ import { FallInspector, FallPaths } from './SceneFalls';
 import { GROWN, GROUNDS, grownScene, groundFor, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
 import { LightAndMist, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
 import { PlaceRules, ThingLayer, brushWords, type Brushing } from './SceneWorld';
-import { groundAt, madeWorld, movedGround, newWorld, partsOfWorld, shareShown, thingAt, worldProblem, type World } from './scene-worlds';
+import { groundAt, madeWorld, movedGround, newWorld, partsOfWorld, thingAt, worldProblem, type World } from './scene-worlds';
 import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, onFalls, withFalls } from './scene-falls';
 import { FinishCompare, FinishShot } from './SceneFinish';
 import { SENT, useFinish } from './scene-finish';
@@ -2046,7 +2046,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               {...(onAsk ? { onAsk: (words: string) => onAsk(movePrompt(words, person)) } : {})} onTake={() => { change((d) => { d.characters = d.characters?.filter((c) => c.name !== person.name); }); setNote(`${person.name} is a group of shapes again.`); }} />
           : ruled ? <PlaceRules key={ruled.name} world={ruled} doc={saved!} title={<GroupName group={{ name: ruled.name, names: groupsOf(doc.objects), rename: (name) => { change((d) => { for (const o of d.objects) if (o.place && o.place.of === ruled.name) { o.place.of = name; o.id = `${name}/${o.place.part}`; o.group = name; } for (const w of d.worlds ?? []) if (w.name === ruled.name) w.name = name; }, `group ${ruled.name}`); setChosen((ids) => ids.map((id) => (id.startsWith(`${ruled.name}/`) ? `${name}/${id.slice(ruled.name.length + 1)}` : id))); } }} />}
               open={rule} onOpen={(r) => { setRule(r); setBrushing(null); }} change={(fn, drag) => changeWorld(ruled.name, fn, drag)} light={light} brushing={brushing} onBrushing={(b) => { setBrushing(b); setPathing(null); setThing(null); if (b) keysToView(); }} brush={worldBrush} onBrush={setWorldBrush}
-              onDrawPath={(at) => { setBrushing(null); setPathing({ at }); keysToView(); }} onStand={(id) => standOn(ruled, id)} lost={worldMade?.lost ?? []} many={new Map([...(worldMade?.grown ?? [])].map(([k, g]) => [k, g.ids.length]))} less={worldMade ? shareShown(ruled, worldMade) : 1} problem={worldProblem(ruled, saved!.objects)}
+              onDrawPath={(at) => { setBrushing(null); setPathing({ at }); keysToView(); }} onStand={(id) => standOn(ruled, id)} lost={worldMade?.lost ?? []} many={new Map([...(worldMade?.grown ?? [])].map(([k, g]) => [k, g.ids.length]))} problem={worldProblem(ruled, saved!.objects)}
               {...(onAsk ? { onAsk: (words: string) => onAsk(placePrompt(words, saved!, ruled)) } : {})} />
           : place ? <PlaceInspector key={place.name} place={place} doc={saved!} title={<GroupName group={{ name: place.name, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === place.name) o.group = name; for (const p of d.places ?? []) if (p.name === place.name) p.name = name; }, `group ${place.name}`) }} />}
               change={(fn, drag) => changePlace(place.name, fn, drag)} planting={planting} onPlant={(way) => { setPlanting(way); if (way) keysToView(); }} brush={plantSize} onBrush={setPlantSize} light={light}

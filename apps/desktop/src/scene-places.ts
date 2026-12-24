@@ -4,7 +4,8 @@
  * worked out when the scene is drawn, the same ones every time, so a forest is a few numbers in the file.
  */
 import { geometryKey } from './scene-view';
-import { KIND_NAMES, freshGroup, freshId, freshName, matrixOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { copiesAt } from './scene-copies';
+import { KIND_NAMES, freshGroup, freshId, freshName, matrixOf, type Copies, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { shapeOf } from './scene-modifiers';
 import { madeWorlds, worldHeight, type World } from './scene-worlds';
 
@@ -30,8 +31,6 @@ export interface Place {
   paint?: Dab[];
 }
 export const MOST = 20_000;
-/** Triangles one place may come to: past it, fewer copies are drawn. */
-const MOST_TRIANGLES = 400_000;
 const MAX_DABS = 2000;
 
 const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -162,34 +161,34 @@ export function footOf(parts: readonly SceneObject[]): Pattern {
   for (const o of parts) { const t = trianglesOf(o); for (let i = 0; i < t.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k]!, t[i]!); hi[k] = Math.max(hi[k]!, t[i]!); } }
   return lo[0] === Infinity ? { base: [0, 0, 0], tall: 0 } : { base: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]], tall: hi[2] - lo[2] };
 }
-export function copies(o: SceneObject, g: Geometry, { base, tall }: Pattern, spots: readonly Spot[]): NonNullable<SceneObject['mesh']> {
+/** One of its parts as it stands with its foot in the middle: the shape every copy of it is drawn as. */
+export function pattern(o: SceneObject, g: Geometry, { base }: Pattern): NonNullable<SceneObject['mesh']> {
   // Corners at the same place are one, so that the copies are light and shade as the object does.
-  const seen = new Map<string, number>(), at: number[] = [], own: number[] = [], m = matrixOf(o);
+  const seen = new Map<string, number>(), at: number[] = [], positions: number[] = [], m = matrixOf(o);
   for (let i = 0; i < g.positions.length; i += 3) {
     const [x, y, z] = [g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!], key = `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
     let n = seen.get(key);
-    if (n === undefined) { n = own.length / 3; seen.set(key, n); for (let c = 0; c < 3; c++) own.push(m[c]! * x + m[4 + c]! * y + m[8 + c]! * z + m[12 + c]! - base[c]!); }
+    if (n === undefined) { n = positions.length / 3; seen.set(key, n); for (let c = 0; c < 3; c++) positions.push(m[c]! * x + m[4 + c]! * y + m[8 + c]! * z + m[12 + c]! - base[c]!); }
     at.push(n);
   }
-  const n = own.length / 3, back = o.scale[0] * o.scale[1] * o.scale[2] < 0, tris = Array.from(g.indices, (i) => at[i]!);
-  if (back) for (let t = 0; t + 2 < tris.length; t += 3) [tris[t + 1], tris[t + 2]] = [tris[t + 2]!, tris[t + 1]!];
-  const positions = new Float32Array(spots.length * own.length), indices = new Uint32Array(spots.length * tris.length);
-  spots.forEach((s, k) => {
-    const c = Math.cos(s.turn), d = Math.sin(s.turn), ax = Math.cos(s.way), ay = Math.sin(s.way), cl = Math.cos(s.lean), sl = Math.sin(s.lean), sink = tall * 0.02 * s.size;
-    for (let i = 0; i < own.length; i += 3) {
-      const x = (own[i]! * c - own[i + 1]! * d) * s.size, y = (own[i]! * d + own[i + 1]! * c) * s.size, z = own[i + 2]! * s.size;
-      // Leaning: turned about the level line at right angles to its way.
-      const along = x * ax + y * ay, moved = along * cl + z * sl - along, w = k * own.length + i;
-      positions[w] = s.x + x + moved * ax; positions[w + 1] = s.y + y + moved * ay; positions[w + 2] = s.z + z * cl - along * sl - sink;
-    }
-    for (let i = 0; i < tris.length; i++) indices[k * tris.length + i] = tris[i]! + k * n;
-  });
-  // Read only, and never written to a file: typed lists do what the format's plain ones do.
-  return { positions: positions as unknown as number[], indices: indices as unknown as number[] };
+  const indices = Array.from(g.indices, (i) => at[i]!);
+  if (o.scale[0] * o.scale[1] * o.scale[2] < 0) for (let t = 0; t + 2 < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
+  return { positions, indices };
 }
+/** The spots as the places of copies: turned about its foot, then leaning, and a little into the ground. */
+export const standingAt = (spots: readonly Spot[], { tall }: Pattern): Copies => copiesAt(spots.length, (i, out, k) => {
+  const s = spots[i]!, c = Math.cos(s.turn / 2), d = Math.sin(s.turn / 2), l = Math.cos(s.lean / 2), n = Math.sin(s.lean / 2), x = -Math.sin(s.way) * n, y = Math.cos(s.way) * n;
+  out.set([x * c + y * d, y * c - x * d, l * d, l * c, s.x, s.y, s.z - tall * 0.02 * s.size, s.size], k);
+});
+/** A thing as it is drawn where it grows: `mesh` in each of the places. */
+export const asGrown = (o: SceneObject, { mesh, copies }: Growth, at: Vec3 = [0, 0, 0]): SceneObject => {
+  const { modifiers: _modifiers, keys: _keys, falls: _falls, ...rest } = o;
+  return { ...rest, kind: 'mesh', at, turn: [0, 0, 0], scale: [1, 1, 1], mesh, copies };
+};
+export interface Growth { mesh: NonNullable<SceneObject['mesh']>; copies: Copies }
 
 const placed = (o: SceneObject) => [geometryKey(o), o.at, o.turn, o.scale];
-const grownOnce = new Map<string, Map<string, SceneObject['mesh']>>(), spotsOnce = new Map<string, Spot[]>();
+const grownOnce = new Map<string, Map<string, Growth>>(), spotsOnce = new Map<string, Spot[]>();
 const keep = <T>(map: Map<string, T>, key: string, make: () => T, most = 24): T => {
   const had = map.get(key);
   if (had) { map.delete(key); map.set(key, had); return had; }
@@ -209,27 +208,30 @@ export function standing(doc: SceneDoc, p: Place): { key: string; spots: Spot[] 
 export function grownScene(from: SceneDoc): SceneDoc {
   const doc = madeWorlds(from);
   if (!doc.places?.length) return doc;
-  const grown = new Map<string, SceneObject['mesh'] | null>();
+  const grown = new Map<string, Growth | null>();
   for (const p of doc.places) {
     const got = standing(doc, p), parts = doc.objects.filter((o) => o.group === p.name && o.kind !== 'light' && o.kind !== 'camera');
     if (!got || !parts.length) continue;
     const key = JSON.stringify([got.key, parts.map((o) => [o.id, ...placed(o)])]);
     const meshes = keep(grownOnce, key, () => {
       const kinds = p.kinds?.length ? p.kinds.map((k) => parts.filter((o) => k.includes(o.id))) : [parts];
-      const shapes = new Map(parts.map((o) => [o.id, shapeOf(o)])), many = kinds.reduce((n, k) => n + k.reduce((m, o) => m + (shapes.get(o.id)?.indices.length ?? 0) / 3, 0), 0) / kinds.length;
-      const spots = got.spots.slice(0, Math.max(1, Math.floor(MOST_TRIANGLES / Math.max(1, many)))), out = new Map<string, SceneObject['mesh']>();
-      kinds.forEach((k, i) => { const foot = footOf(k), mine = spots.filter((s) => s.kind === i); for (const o of k) { const g = shapes.get(o.id); if (g && mine.length) out.set(o.id, copies(o, g, foot, mine)); } });
+      const out = new Map<string, Growth>();
+      kinds.forEach((k, i) => {
+        const foot = footOf(k), mine = got.spots.filter((s) => s.kind === i);
+        if (!mine.length) return;
+        const copies = standingAt(mine, foot);
+        for (const o of k) { const g = shapeOf(o); if (g) out.set(o.id, { mesh: pattern(o, g, foot), copies }); }
+      });
       return out;
     }, 12);
     for (const o of parts) grown.set(o.id, meshes.get(o.id) ?? null);
   }
   if (!grown.size) return doc;
   return { ...doc, objects: doc.objects.flatMap((o) => {
-    const mesh = grown.get(o.id);
-    if (mesh === undefined) return [o];
-    const { modifiers: _modifiers, keys: _keys, falls: _falls, ...rest } = o;
+    const growth = grown.get(o.id);
+    if (growth === undefined) return [o];
     // Nothing of it grows: it is not seen, but can still be chosen in the list.
-    return [mesh ? { ...rest, kind: 'mesh' as const, at: [0, 0, 0] as Vec3, turn: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3, mesh } : { ...o, hidden: true }];
+    return [growth ? asGrown(o, growth) : { ...o, hidden: true }];
   }) };
 }
 /** The groups that are patterns of places. */

@@ -1424,6 +1424,9 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   **Path** (**Draw it** on the land yourself), each thing that grows (how thick, how far apart, in clumps, beside paths or
   water), and **Light**. Open one to change it, and **Add** or take away others. You can also say what it should be in
   words. **Another like it** keeps the rules and leaves the rest to chance again.
+- **Large places** are up to a kilometer wide (**Land**, **Wide**), and everything that grows there is drawn. Each kind of
+  tree is kept once and drawn wherever it stands, and what is far off is drawn more simply, in the view alone: a
+  Rendered picture has every tree as it is. **Export glTF** writes each kind once too, with a place for every one of them.
 - **Your own changes stay** when a rule changes, and are listed under **By you**, each with **Take back**. Click a tree or a
   stone of the chosen place to drag it elsewhere or take it away. **Paint a clearing**, **Paint more** of something, and
   **Raise** or **Lower** the ground with a brush. **Stand on it** puts something of yours on the land, level under it, and it

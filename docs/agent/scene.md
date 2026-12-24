@@ -103,7 +103,7 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "chance": 7, "wide": 160, "look": "meadow", "land": {"form": "valley", "high": 18, "rough": 0.35, "worn": 0.4},
   "water": {"level": 2}, "paths": [{"goes": "top", "wide": 1.8}], "grows": ["pines", {"what": "reeds", "thick": 0.7}]}]`.
   `land` makes it one of these. `form` is hill, hills, valley, bay, island or flat; `high` metres; `rough` and `worn` 0 to 1;
-  `wide` 16 to 400. `look` is meadow, autumn, desert or snow. A path `goes` top, across, along, or through points
+  `wide` 16 to 1000. `look` is meadow, autumn, desert or snow. A path `goes` top, across, along, or through points
   `[[x, y], …]` from the place's middle. `grows` is pines, trees, bushes, grass, flowers, reeds and rocks, each a name or with
   `thick` 0 to 1, `apart` metres, `vary`, `clumps` 0 to 1, `lean` and `steep` degrees, `off` metres kept off paths, and
   `near` path or water `within` metres (`"near": null` for everywhere). Another `chance` is another place by the same rules.
@@ -118,7 +118,8 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `many` at most how many; `apart` metres between two at least; `vary` 0 to 0.9 how much their size differs; `lean` degrees;
   `flat` fewer on steep ground; `kinds` the ids that make one plant each, picked by chance (leave it out when the whole group
   is one plant); `seed` another number for other places; `paint` is the person's brush: leave it. The pattern stands on its
-  lowest point, wherever it is built; keep it under about 400 triangles, for all copies together are drawn up to 400,000.
+  lowest point, wherever it is built. Its shape is kept once and drawn in each place, so thousands of them are quick; under
+  about 1,000 triangles is still best.
   A hill is a mesh of a grid of corners. Characters walk on the ground of a place by themselves.
 - **mist** in `world`, 0 to 1 (`"mist": 0.3` is light), hides what is far away. Evening light: a sun at turn [66, 0, -58],
   power 6, colour `#ffc58a`, with `"sky": "day"`.

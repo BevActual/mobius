@@ -6,7 +6,7 @@
 import { isNotesFailure } from '@mobius/shared';
 import { freshGroup, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { fromRust } from './scene-solids';
-import { copies, footOf, newGrown, type Grown, type Spot } from './scene-places';
+import { asGrown, footOf, newGrown, pattern, standingAt, type Grown, type Growth, type Spot } from './scene-places';
 import { shapeOf } from './scene-modifiers';
 
 export type Form = 'hill' | 'hills' | 'valley' | 'bay' | 'island' | 'flat';
@@ -72,7 +72,7 @@ export const HABITS: Record<Grown, Omit<Grows, 'what'>> = {
   reeds: { thick: 0.9, apart: 0.7, vary: 0.35, lean: 8, steep: 35, clumps: 0.7, off: 0.2, near: 'water', within: 4 },
   rocks: { thick: 0.45, apart: 6, vary: 0.6, lean: 14, steep: 60, clumps: 0.5, off: 0.3 },
 };
-export const WIDEST = 400;
+export const WIDEST = 1000;
 const EMPTY: Hand = { moved: {}, gone: [], dabs: [], raised: [], yours: [] };
 
 const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -257,41 +257,40 @@ function waterMesh(m: Made, level: number): Mesh | null {
   return indices.length ? asMesh(new Float32Array(positions), indices) : null;
 }
 
-/** Triangles one place's plants may come to: past it fewer of them are drawn, the same share of each. */
-const MOST_TRIANGLES = 900_000;
-const drawnOnce = new Map<string, Map<string, Mesh | null>>();
-/** Whether less of what grows is shown than there is, as a share; 1 when it is all there. */
-export function shareShown(w: World, m: Made): number {
-  let all = 0;
-  for (const g of w.grows) { const p = patternOf(g.what, w.look), tris = p.kinds.map((k) => p.parts.filter((o) => k.includes(o.id)).reduce((n, o) => n + (shapeOf(o)?.indices.length ?? 0) / 3, 0)); for (const s of m.grown.get(g.what)?.spots ?? []) all += tris[s.kind] ?? 0; }
-  return Math.min(1, MOST_TRIANGLES / Math.max(1, all));
-}
-function meshesOf(w: World, m: Made): Map<string, Mesh | null> {
+/** One of a place's things as it is drawn: a sheet, or a shape and where it stands. */
+type Drawn = Mesh | Growth | null;
+const drawnOnce = new Map<string, Map<string, Drawn>>();
+function drawnOf(w: World, m: Made): Map<string, Drawn> {
   const key = `${m.key} ${w.look} ${w.water?.level ?? ''}`, had = drawnOnce.get(key);
   if (had) return had;
-  const out = new Map<string, Mesh | null>(Object.entries(landMesh(m))), share = shareShown(w, m);
+  const out = new Map<string, Drawn>(Object.entries(landMesh(m)));
   if (w.water) out.set('water', waterMesh(m, w.water.level));
   for (const g of w.grows) {
     const p = patternOf(g.what, w.look), all = m.grown.get(g.what)?.spots ?? [];
-    // Which are left out does not go by where they stand.
-    const spots = share < 1 ? all.filter((_, i) => ((i * 0.618034) % 1) < share) : all;
-    p.kinds.forEach((k, i) => { const own = p.parts.filter((o) => k.includes(o.id)), foot = footOf(own), mine = spots.filter((s) => s.kind === i); for (const o of own) { const shape = mine.length ? shapeOf(o) : null; out.set(o.id, shape ? copies(o, shape, foot, mine) : null); } });
+    p.kinds.forEach((k, i) => {
+      const own = p.parts.filter((o) => k.includes(o.id)), foot = footOf(own), mine = all.filter((s) => s.kind === i), copies = mine.length ? standingAt(mine, foot) : null;
+      for (const o of own) { const shape = copies && shapeOf(o); out.set(o.id, shape ? { mesh: patternOnce(`${w.look} ${o.id}`, () => pattern(o, shape, foot)), copies } : null); }
+    });
   }
   if (drawnOnce.size >= 6) drawnOnce.delete(drawnOnce.keys().next().value!);
   drawnOnce.set(key, out);
   return out;
 }
+const shapesOnce = new Map<string, Mesh>();
+/** Each ready thing's shape is made once, whatever place it stands in. */
+function patternOnce(key: string, make: () => Mesh): Mesh { let had = shapesOnce.get(key); if (!had) shapesOnce.set(key, had = make()); return had; }
 const SHEETS = ['land', 'side', 'water'];
 /** The scene with its places made: each one's things as they are drawn. */
 export function madeWorlds(doc: SceneDoc): SceneDoc {
   if (!doc.worlds?.length) return doc;
-  const made = new Map(doc.worlds.map((w) => { const m = madeWorld(w, doc.objects); return [w.name, m && { w, m, meshes: meshesOf(w, m) }] as const; }));
+  const made = new Map(doc.worlds.map((w) => { const m = madeWorld(w, doc.objects); return [w.name, m && { w, m, drawn: drawnOf(w, m) }] as const; }));
   return { ...doc, objects: doc.objects.map((o) => {
     const at = o.place && made.get(o.place.of);
     if (!o.place) return o;
-    const mesh = at ? at.meshes.get(SHEETS.includes(o.place.part) ? o.place.part : o.id.slice(o.place.of.length + 1)) : null;
-    if (!at || !mesh) return { ...o, hidden: true };
-    return { ...o, kind: 'mesh' as const, at: at.w.at, turn: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3, mesh, ...(o.place.part === 'land' ? { material: { ...o.material!, texture: at.m.picture } } : {}) };
+    const as = at ? at.drawn.get(SHEETS.includes(o.place.part) ? o.place.part : o.id.slice(o.place.of.length + 1)) : null;
+    if (!at || !as) return { ...o, hidden: true };
+    if ('copies' in as) return asGrown(o, as, at.w.at);
+    return { ...o, kind: 'mesh' as const, at: at.w.at, turn: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3, mesh: as, ...(o.place.part === 'land' ? { material: { ...o.material!, texture: at.m.picture } } : {}) };
   }) };
 }
 /** How high the ground of the scene's places is there; null beside them all. */

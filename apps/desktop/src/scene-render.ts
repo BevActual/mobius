@@ -17,7 +17,7 @@ export const renderShape = (o: SceneObject): Geometry | null => (activeModifiers
 const solid = (o: SceneObject) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera';
 /** What the shapes depend on: while this is the same, only colors, finishes and what glows can differ. */
 export const shapesKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter(solid).map((o) => {
-  return [o.id, geometryKey(o), o.at, o.turn, o.scale, clearOf(o)];
+  return [o.id, geometryKey(o), o.at, o.turn, o.scale, clearOf(o), o.copies?.key];
 }));
 const stuffKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter(solid).map((o) => o.material));
 const lightsKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter((o) => o.kind === 'light' && !o.hidden).map((o) => [o.at, o.turn, o.scale, o.light]));
@@ -34,8 +34,8 @@ class Beside {
     this.worker.onerror = (e) => { e.preventDefault(); this.answer({ problem: e.message }); };
   }
   ask(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null) {
-    const { parts, shapes } = partsOf(doc, geometry);
-    this.worker.postMessage({ parts, shapes: [...shapes].filter(([k]) => !this.sent.has(k)) } satisfies TraceAsk);
+    const { parts, shapes, crowds } = partsOf(doc, geometry);
+    this.worker.postMessage({ parts, crowds, shapes: [...shapes].filter(([k]) => !this.sent.has(k)) } satisfies TraceAsk);
     this.sent = new Set(shapes.keys());
   }
   stop() { this.worker.terminate(); }

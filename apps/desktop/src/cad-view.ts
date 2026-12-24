@@ -82,7 +82,7 @@ export function snug(min: Vec3, max: Vec3, view: { yaw: number; pitch: number },
 }
 
 /** Two matrices one after the other (`b` first), column by column. */
-function times(a: Float32Array, b: Float32Array): Float32Array {
+export function times(a: Float32Array, b: Float32Array): Float32Array {
   const out = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) out[c * 4 + r] = a[r]! * b[c * 4]! + a[4 + r]! * b[c * 4 + 1]! + a[8 + r]! * b[c * 4 + 2]! + a[12 + r]! * b[c * 4 + 3]!;
   return out;
@@ -204,6 +204,8 @@ export function program(gl: WebGLRenderingContext, vs: string, fs: string): WebG
     gl.compileShader(sh);
     gl.attachShader(prog, sh);
   }
+  // Corners first: a graphics card is slow where the first of its lists stands still.
+  gl.bindAttribLocation(prog, 0, 'p');
   gl.linkProgram(prog);
   return prog;
 }

@@ -8,7 +8,7 @@
  */
 import type { Vec3 } from './scene-format';
 import { surfaceGlsl } from './scene-surface';
-import { DEPTH, MAT, ROW, SKY, type Traced } from './scene-trace';
+import { DEPTH, MAT, ROW, SKY, TOP, type Traced } from './scene-trace';
 
 /** Where the picture is taken from: the eye, the view's axes, half its height as a slope, and the lens. */
 export interface Eye { eye: Vec3; right: Vec3; up: Vec3; look: Vec3; slope: number; /** The lens's opening, metres across; 0 has everything sharp. */ open: number; focus: number; exposure: number }
@@ -16,9 +16,10 @@ export interface Eye { eye: Vec3; right: Vec3; up: Vec3; look: Vec3; slope: numb
 const VS = `#version 300 es
 void main() { vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0); }`;
 
-const TRACE_FS = (kinds: Iterable<number>) => `#version 300 es
+/** `many`: some things stand in many places, their triangles kept once in their own space. */
+const TRACE_FS = (kinds: Iterable<number>, many: boolean) => `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
-uniform sampler2D boxes, places, shading, mats, lights, glows, sky, skyPick, was0, was1, was2;
+uniform sampler2D boxes, copies, places, shading, mats, lights, glows, sky, skyPick, was0, was1, was2;
 uniform sampler2DArray pictures;
 uniform vec3 eye, right, up, look, backdrop; uniform vec2 size; uniform float slope, open, focus, eps, glow, mist;
 uniform int turn, lightCount, glowCount, skyKind, bounces, triangles; uniform bool anyGlass, alone;
@@ -47,17 +48,32 @@ void frame(vec3 n, out vec3 t, out vec3 b) { float s = n.z >= 0.0 ? 1.0 : -1.0, 
 
 // What a ray meets.
 float enter(vec3 lo, vec3 hi, vec3 o, vec3 inv, float far) { vec3 a = (lo - o) * inv, b = (hi - o) * inv, n = min(a, b), f = max(a, b); float x = max(max(n.x, n.y), max(n.z, 0.0)), y = min(min(f.x, f.y), min(f.z, far)); return x <= y ? x : FAR; }
-int stack[${DEPTH + 4}];
-/** The nearest triangle: its number, how far, and where on it. A \`shadow\` asks how much light comes past: all or none, or with \`clear\` what glass on the way lets through, tinted. */
-bool meet(vec3 o, vec3 d, inout float far, out int tri, out vec2 uv, bool shadow, bool clear, out vec3 through) {
-  tri = -1; uv = vec2(0.0); through = vec3(1.0);
+int stack[${many ? DEPTH + TOP + 4 : DEPTH + 4}];
+/** A direction as a copy with this turn has it. */
+vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 invOf(vec3 d) { return 1.0 / (abs(d) + 1e-20) * mix(vec3(-1.0), vec3(1.0), greaterThanEqual(d, vec3(0.0))); }
+/** A triangle in the world, whichever copy of it was met. */
+void placed(int tri, int copy, out vec4 p, out vec3 e1, out vec3 e2) {
+  p = at(places, tri * 3); e1 = at(places, tri * 3 + 1).xyz; e2 = at(places, tri * 3 + 2).xyz;
+  ${many ? 'if (copy >= 0) { vec4 q = at(copies, copy * 2), c = at(copies, copy * 2 + 1); p.xyz = turned(q, p.xyz) * c.w + c.xyz; e1 = turned(q, e1) * c.w; e2 = turned(q, e2) * c.w; }' : ''}
+}
+vec3 faced(int copy, vec3 n) { return ${many ? 'copy >= 0 ? turned(at(copies, copy * 2), n) : n' : 'n'}; }
+/** The nearest triangle: its number, which copy of it (-1: it stands once), how far, and where on it. A \`shadow\` asks how much light comes past: all or none, or with \`clear\` what glass on the way lets through, tinted. */
+bool meet(vec3 o, vec3 d, inout float far, out int tri, out int copy, out vec2 uv, bool shadow, bool clear, out vec3 through) {
+  tri = -1; copy = -1; uv = vec2(0.0); through = vec3(1.0);
   if (triangles == 0) return false;
-  vec3 inv = 1.0 / (abs(d) + 1e-20) * mix(vec3(-1.0), vec3(1.0), greaterThanEqual(d, vec3(0.0)));
+  vec3 inv = invOf(d);${many ? ' vec3 from = o, way = d; int now = -1;' : ''}
   int top = 0, box = 0;
   for (int guard = 0; guard < 4096; guard++) {
     vec4 a = at(boxes, box * 2), b = at(boxes, box * 2 + 1);
     int first = int(a.w), n = int(b.w);
-    if (n > 0) {
+${many ? `    if (n < 0) {
+      // A whole thing: its own boxes next, with the ray as that copy sees it.
+      if (first >= 0) { vec4 q = at(copies, first * 2) * vec4(-1.0, -1.0, -1.0, 1.0), c = at(copies, first * 2 + 1); now = first; stack[top++] = -1; o = turned(q, from - c.xyz) / c.w; d = turned(q, way) / c.w; inv = invOf(d); }
+      box = -n;
+      continue;
+    }
+` : ''}    if (n > 0) {
       for (int t = first; t < first + n; t++) {
         vec4 p = at(places, t * 3), e1 = at(places, t * 3 + 1), e2 = at(places, t * 3 + 2);
         vec3 c = cross(d, e2.xyz); float det = dot(e1.xyz, c);
@@ -80,7 +96,7 @@ bool meet(vec3 o, vec3 d, inout float far, out int tri, out vec2 uv, bool shadow
           through *= sqrt(m0.rgb) * mix(0.0, 0.94, m1.z);
           continue;
         }
-        far = x; tri = t; uv = vec2(u, v);
+        far = x; tri = t; ${many ? 'copy = now; ' : ''}uv = vec2(u, v);
       }
     } else {
       vec4 la = at(boxes, first * 2), lb = at(boxes, first * 2 + 1), ra = at(boxes, first * 2 + 2), rb = at(boxes, first * 2 + 3);
@@ -93,10 +109,10 @@ bool meet(vec3 o, vec3 d, inout float far, out int tri, out vec2 uv, bool shadow
     }
     if (top == 0) break;
     box = stack[--top];
-  }
+${many ? '    if (box < 0) { o = from; d = way; inv = invOf(d); now = -1; if (top == 0) break; box = stack[--top]; }\n' : ''}  }
   return tri >= 0;
 }
-vec3 past(vec3 o, vec3 d, float far, bool clear) { int t; vec2 u; vec3 c; float f = far; meet(o, d, f, t, u, true, clear, c); return c; }
+vec3 past(vec3 o, vec3 d, float far, bool clear) { int t, w; vec2 u; vec3 c; float f = far; meet(o, d, f, t, w, u, true, clear, c); return c; }
 
 // The sky, as a picture of every direction, and how likely each of its places is picked.
 vec2 skyAt(vec3 d) { return vec2(fract(atan(d.y, d.x) / (2.0 * PI) + 1.0), acos(clamp(d.z, -1.0, 1.0)) / PI); }
@@ -197,8 +213,8 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
   albedo = vec3(1.0); face = vec4(0.0);
   int kinds = lightCount + (glowCount > 0 ? 1 : 0);
   for (int step_ = 0; step_ < bounces + 8; step_++) {
-    float far = FAR; int tri; vec2 uv; vec3 none;
-    bool hit = meet(o, d, far, tri, uv, false, false, none);
+    float far = FAR; int tri, copy; vec2 uv; vec3 none;
+    bool hit = meet(o, d, far, tri, copy, uv, false, false, none);
     // The lights themselves are not in the picture, only in what shows them.
     if (step_ > 0 && lightCount > 0) {
       float lp; vec3 l = hitLight(o, d, far, !hit, bent, lp);
@@ -210,10 +226,10 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
       if (!guide) face = vec4(0.0);
       break;
     }
-    vec4 p0 = at(places, tri * 3); vec3 e1 = at(places, tri * 3 + 1).xyz, e2 = at(places, tri * 3 + 2).xyz;
+    vec4 p0; vec3 e1, e2; placed(tri, copy, p0, e1, e2);
     vec4 n0 = at(shading, tri * 4), n1 = at(shading, tri * 4 + 1), n2 = at(shading, tri * 4 + 2), vs = at(shading, tri * 4 + 3);
     float w = 1.0 - uv.x - uv.y;
-    vec3 n = normalize(n0.xyz * w + n1.xyz * uv.x + n2.xyz * uv.y), ng = normalize(cross(e1, e2));
+    vec3 n = normalize(faced(copy, n0.xyz * w + n1.xyz * uv.x + n2.xyz * uv.y)), ng = normalize(cross(e1, e2));
     vec2 tuv = vec2(n0.w * w + n1.w * uv.x + n2.w * uv.y, vs.x * w + vs.y * uv.x + vs.z * uv.y);
     if (dot(ng, n) < 0.0) ng = -ng;
     bool inside = dot(d, ng) > 0.0;
@@ -238,7 +254,8 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
     if (!guide && (m.glass < 0.5 || step_ > 2)) { guide = true; albedo = mix(m.base, vec3(1.0), clamp(m.coat * 0.2, 0.0, 1.0)); face = vec4(n, step_ == 0 ? far : far + 1.0); }
     else if (step_ == 0) face = vec4(n, far);
     if (m1.y > 0.0) {
-      float lp = glow > 0.0 ? lum(m0.rgb) * m1.y / glow * far * far / max(abs(dot(ng, v)), 1e-4) / float(kinds) : 0.0;
+      // Of what stands in many places, no light is looked for: all that is met counts.
+      float lp = glow > 0.0 && copy < 0 ? lum(m0.rgb) * m1.y / glow * far * far / max(abs(dot(ng, v)), 1e-4) / float(kinds) : 0.0;
       vec3 add = carry * m.emit * (sharp || lp <= 0.0 ? 1.0 : heavier(was, lp));
       sum += deep > 0 ? min(add, vec3(24.0)) : add;
     }
@@ -263,11 +280,11 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
         vec3 wide = pow(m.base / max(most(m.base), 1e-4), vec3(1.4)) * m2.z * 0.022 + 1e-5; vec2 q = chance(), z = chance(); int ch = min(int(q.x * 3.0), 2); float r = -log(1.0 - min(q.y, 0.9999)) * wide[ch], th = 2.0 * PI * z.x, L = most(wide) * 4.0;
         carry *= m.base * (1.0 - m.metal) * (1.0 - 0.04 - 0.96 * p5(1.0 - max(dot(n, v), 0.0))) / share.z;
         if (r < L) {
-          float half_ = sqrt(L * L - r * r), f2 = 2.0 * half_; vec3 o2 = p + (t * cos(th) + b * sin(th)) * r + n * half_; int t2; vec2 u2; vec3 no;
-          if (meet(o2, -n, f2, t2, u2, false, false, no)) {
-            vec4 q0 = at(places, t2 * 3);
+          float half_ = sqrt(L * L - r * r), f2 = 2.0 * half_; vec3 o2 = p + (t * cos(th) + b * sin(th)) * r + n * half_; int t2, c2; vec2 u2; vec3 no;
+          if (meet(o2, -n, f2, t2, c2, u2, false, false, no)) {
+            vec4 q0; vec3 a1, a2; placed(t2, c2, q0, a1, a2);
             if (int(q0.w) == int(p0.w)) {
-              vec3 a1 = at(places, t2 * 3 + 1).xyz, a2 = at(places, t2 * 3 + 2).xyz, g2 = normalize(cross(a1, a2)), s2 = normalize(at(shading, t2 * 4).xyz * (1.0 - u2.x - u2.y) + at(shading, t2 * 4 + 1).xyz * u2.x + at(shading, t2 * 4 + 2).xyz * u2.y);
+              vec3 g2 = normalize(cross(a1, a2)), s2 = normalize(faced(c2, at(shading, t2 * 4).xyz * (1.0 - u2.x - u2.y) + at(shading, t2 * 4 + 1).xyz * u2.x + at(shading, t2 * 4 + 2).xyz * u2.y));
               if (dot(g2, s2) < 0.0) g2 = -g2;
               if (dot(g2, n) > 0.05) {
                 vec3 each = exp(-r / wide) / wide; carry *= min(each / max(dot(each, vec3(1.0 / 3.0)), 1e-9), vec3(3.0));
@@ -399,6 +416,7 @@ export class SceneTracer {
   private parts: Record<'ready' | 'smooth' | 'show', Making> | null = null;
   private trace: Making | null = null;
   private kinds: ReadonlySet<number> = new Set();
+  private many = false;
   private programs: (Record<'ready' | 'smooth' | 'show', Program> & { trace: Program | null }) | null = null;
   private none: WebGLVertexArrayObject;
   private data = new Map<string, WebGLTexture>();
@@ -458,13 +476,14 @@ export class SceneTracer {
     return true;
   }
   /** What follows light knows only the surfaces the scene has: another one, and it is prepared again with it. */
-  private knows(kinds: Iterable<number>) {
+  private knows(kinds: Iterable<number>, many: boolean) {
     const more = new Set([...this.kinds, ...kinds]);
-    if (more.size === this.kinds.size && (this.trace || this.programs?.trace)) return;
+    many ||= this.many;
+    if (more.size === this.kinds.size && many === this.many && (this.trace || this.programs?.trace)) return;
     if (this.trace) { this.gl.deleteProgram(this.trace.p); this.trace.shaders.forEach((s) => this.gl.deleteShader(s)); }
     if (this.programs?.trace) { this.gl.deleteProgram(this.programs.trace.p); this.programs.trace = null; }
-    this.kinds = more;
-    this.trace = this.make(TRACE_FS([...more].sort((a, b) => a - b)));
+    this.kinds = more; this.many = many;
+    this.trace = this.make(TRACE_FS([...more].sort((a, b) => a - b), many));
   }
 
   private table(name: string, data: Float32Array, w = ROW) {
@@ -486,16 +505,16 @@ export class SceneTracer {
 
   /** The scene's shapes. */
   setShapes(t: Traced) {
-    for (const k of ['boxes', 'places', 'shading'] as const) this.table(k, t[k]);
+    for (const k of ['boxes', 'copies', 'places', 'shading'] as const) this.table(k, t[k]);
     const span = t.count ? Math.hypot(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2]) : 1;
     this.counts = { ...this.counts, triangles: t.count, eps: span * 8e-6 };
     this.setStuff(t);
   }
   /** What the shapes are made of, and which of them glow. */
-  setStuff(t: Pick<Traced, 'materials' | 'glowing' | 'glow'>) {
+  setStuff(t: Pick<Traced, 'materials' | 'glowing' | 'glow' | 'copies'>) {
     const kinds = new Set<number>();
     for (let i = 15; i < t.materials.length; i += MAT * 4) if (t.materials[i]) kinds.add(t.materials[i]!);
-    this.knows(kinds);
+    this.knows(kinds, t.copies.length > 0);
     this.table('mats', t.materials); this.table('glows', t.glowing);
     this.counts = { ...this.counts, glows: t.glowing.length / 4, glow: t.glow };
     this.restart();
@@ -597,7 +616,7 @@ export class SceneTracer {
     if (!this.pictures) this.setPictures([]);
     const d = (k: string) => this.data.get(k) ?? null;
     if (!d('lights')) this.setLights(new Float32Array(16), 0);
-    this.use(p, { boxes: d('boxes'), places: d('places'), shading: d('shading'), mats: d('mats'), lights: d('lights'), glows: d('glows'), sky: d('sky'), skyPick: d('skyPick'), was0: f.a.tex[0]!, was1: f.a.tex[1]!, was2: f.a.tex[2]!, pictures: this.pictures });
+    this.use(p, { boxes: d('boxes'), copies: d('copies'), places: d('places'), shading: d('shading'), mats: d('mats'), lights: d('lights'), glows: d('glows'), sky: d('sky'), skyPick: d('skyPick'), was0: f.a.tex[0]!, was1: f.a.tex[1]!, was2: f.a.tex[2]!, pictures: this.pictures });
     for (const k of ['eye', 'right', 'up', 'look'] as const) gl.uniform3fv(p.u(k), e[k]);
     gl.uniform3fv(p.u('backdrop'), this.sky.backdrop);
     gl.uniform2f(p.u('size'), w, h);

@@ -5,12 +5,13 @@
  */
 import { geometryKey, hex, linear } from './scene-view';
 import { surfaceNumber, surfacePlace } from './scene-surface';
-import { DEFAULT_MATERIAL, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type SkyKind, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, atCopy, fromCopy, lightSize, lookOf, matrixOf, withUvs, type Copies, type Geometry, type SceneDoc, type SceneObject, type SkyKind, type Vec3 } from './scene-format';
 
 /** Four numbers a texel, laid out in rows of this many. */
 export const ROW = 2048;
-/** Boxes at most this deep: the shader's stack. */
+/** Boxes at most this deep: the shader's stack; and the boxes round whole copies, which stand over them. */
 export const DEPTH = 28;
+export const TOP = 24;
 /** Texels a material: its color and finish, then its surface, then the way from the world to the object it is on. */
 export const MAT = 8;
 const LEAF = 4;
@@ -26,6 +27,14 @@ export interface Triangles {
 export interface Shapes extends Triangles {
   /** Two texels a box: its low corner and first child or triangle, its high corner and how many triangles (0: two boxes). */
   boxes: Float32Array;
+  /**
+   * Where each copy of what stands in many places is, as `Copies` has it, two texels each; its triangles are kept once.
+   * With copies, the first boxes stand over whole things: one that holds less than no triangles is a copy (its number;
+   * -1 for all that stands once), and the first of its own boxes is that many below nought.
+   */
+  copies: Float32Array;
+  /** How many of the triangles, from the first, stand in the world; the rest are in their copies' own space. */
+  once: number;
   /** The box round everything. */
   min: Vec3;
   max: Vec3;
@@ -52,24 +61,28 @@ export interface Part {
   at: Float32Array;
   /** 1 where it is glass, 2 where its picture has holes. */
   clear: 0 | 1 | 2;
+  /** The places it stands in, by their key in `crowds`. */
+  copies?: string;
 }
 export type ShapeMap = ReadonlyMap<string, Geometry>;
+export type Crowds = ReadonlyMap<string, Copies>;
 
 const lum = (c: Vec3) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const solid = (o: SceneObject) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera';
 
 export const clearOf = (o: SceneObject): 0 | 1 | 2 => ((o.material?.glass ?? 0) > 0.5 ? 1 : o.material?.cut && o.material.texture ? 2 : 0);
 /** The shown objects, and each different shape among them once. */
-export function partsOf(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): { parts: Part[]; shapes: Map<string, Geometry> } {
-  const parts: Part[] = [], shapes = new Map<string, Geometry>();
+export function partsOf(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): { parts: Part[]; shapes: Map<string, Geometry>; crowds: Map<string, Copies> } {
+  const parts: Part[] = [], shapes = new Map<string, Geometry>(), crowds = new Map<string, Copies>();
   doc.objects.filter(solid).forEach((o, material) => {
     const g = geometry(o);
     if (!g?.indices.length) return;
     const shape = geometryKey(o);
     shapes.set(shape, g);
-    parts.push({ material, shape, at: matrixOf(o), clear: clearOf(o) });
+    if (o.copies) crowds.set(o.copies.key, o.copies);
+    parts.push({ material, shape, at: matrixOf(o), clear: clearOf(o), ...(o.copies ? { copies: o.copies.key } : {}) });
   });
-  return { parts, shapes };
+  return { parts, shapes, crowds };
 }
 
 /** The parts' triangles, in the world. */
@@ -111,12 +124,16 @@ function gather(list: readonly Part[], shapes: ShapeMap): Triangles {
  * triangles' new order. Box 0 holds everything; the two boxes in a box stand side by side.
  */
 export function buildBoxes(places: Float32Array, count: number): { boxes: Float32Array; order: Uint32Array } {
-  const order = Uint32Array.from({ length: count }, (_, i) => i);
-  const lo = new Float32Array(count * 3), hi = new Float32Array(count * 3), mid = new Float32Array(count * 3);
+  const lo = new Float32Array(count * 3), hi = new Float32Array(count * 3);
   for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) {
     const a = places[t * 12 + k]!, b = a + places[t * 12 + 4 + k]!, c = a + places[t * 12 + 8 + k]!;
-    lo[t * 3 + k] = Math.min(a, b, c); hi[t * 3 + k] = Math.max(a, b, c); mid[t * 3 + k] = (lo[t * 3 + k]! + hi[t * 3 + k]!) / 2;
+    lo[t * 3 + k] = Math.min(a, b, c); hi[t * 3 + k] = Math.max(a, b, c);
   }
+  return boxesOver(lo, hi, count, LEAF, DEPTH);
+}
+/** The same over anything by its own boxes: at most `LEAF` in the last ones (one, when that is 1), and `DEPTH` deep. */
+function boxesOver(lo: Float32Array, hi: Float32Array, count: number, LEAF: number, DEPTH: number): { boxes: Float32Array; order: Uint32Array } {
+  const order = Uint32Array.from({ length: count }, (_, i) => i), mid = lo.map((v, i) => (v + hi[i]!) / 2);
   const boxes = new Float32Array(Math.max(1, count * 2) * 8);
   let used = 1;
   const BINS = 16;
@@ -172,21 +189,62 @@ export function buildBoxes(places: Float32Array, count: number): { boxes: Float3
   return { boxes: boxes.slice(0, used * 8), order };
 }
 
-/** The parts' triangles with their tree of boxes: the long part of the work, a third of a second for a furnished home. */
-export function traceShapes(parts: readonly Part[], shapes: ShapeMap): Shapes {
-  const raw = gather(parts, shapes);
+/** Triangles with their own tree of boxes, in the order it has them. */
+function treeOf(raw: Triangles): Triangles & { boxes: Float32Array } {
   const { boxes, order } = buildBoxes(raw.places, raw.count);
   const places = new Float32Array(raw.places.length), shading = new Float32Array(raw.shading.length);
   order.forEach((from, to) => { places.set(raw.places.subarray(from * 12, from * 12 + 12), to * 12); shading.set(raw.shading.subarray(from * 16, from * 16 + 16), to * 16); });
-  return { count: raw.count, places, shading, boxes, min: [boxes[0]!, boxes[1]!, boxes[2]!], max: [boxes[4]!, boxes[5]!, boxes[6]!] };
+  return { count: raw.count, places, shading, boxes };
+}
+/**
+ * The parts' triangles with their tree of boxes: the long part of the work, a third of a second for a furnished home.
+ * What stands in many places has its triangles and their tree once, and another tree goes over the places.
+ */
+export function traceShapes(parts: readonly Part[], shapes: ShapeMap, crowds: Crowds = new Map()): Shapes {
+  const once = treeOf(gather(parts.filter((p) => !p.copies), shapes)), B = once.boxes;
+  // The parts of one plant are one shape, whatever each is made of.
+  const kinds = [...new Set(parts.flatMap((p) => (p.copies && crowds.get(p.copies)?.count ? [p.copies] : [])))].map((key) => {
+    const own = parts.filter((p) => p.copies === key), at = own[0]!.at, still = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    return { copies: crowds.get(key)!, at, tree: treeOf(gather(own.map((p) => ({ ...p, at: still })), shapes)) };
+  });
+  if (!kinds.length) return { count: once.count, once: once.count, places: once.places, shading: once.shading, boxes: B, copies: new Float32Array(0), min: [B[0]!, B[1]!, B[2]!], max: [B[4]!, B[5]!, B[6]!] };
+  const many = kinds.reduce((n, k) => n + k.copies.count, 0), copies = new Float32Array(many * 8), items = many + (once.count ? 1 : 0);
+  const lo = new Float32Array(items * 3), hi = new Float32Array(items * 3), kindOf = new Uint32Array(many);
+  let i = 0;
+  kinds.forEach(({ copies: c, at, tree }, kind) => {
+    const b = tree.boxes, ends = [b.subarray(0, 3), b.subarray(4, 7)];
+    copies.set(c.data, i * 8);
+    for (let n = 0; n < c.count; n++, i++) {
+      kindOf[i] = kind;
+      // The object's own place moves them all; it never turns or sizes them.
+      for (let k = 0; k < 3; k++) { copies[i * 8 + 4 + k]! += at[12 + k]!; lo[i * 3 + k] = Infinity; hi[i * 3 + k] = -Infinity; }
+      for (let e = 0; e < 8; e++) { const p = atCopy(c, n, [ends[e & 1]![0]!, ends[(e >> 1) & 1]![1]!, ends[e >> 2]![2]!]); for (let k = 0; k < 3; k++) { const v = p[k]! + at[12 + k]!; lo[i * 3 + k] = Math.min(lo[i * 3 + k]!, v); hi[i * 3 + k] = Math.max(hi[i * 3 + k]!, v); } }
+    }
+  });
+  if (once.count) for (let k = 0; k < 3; k++) { lo[many * 3 + k] = B[k]!; hi[many * 3 + k] = B[4 + k]!; }
+  const top = boxesOver(lo, hi, items, 1, TOP), trees = [once, ...kinds.map((k) => k.tree)];
+  // One after another: the boxes over the places, then each shape's own.
+  const firstBox: number[] = [], firstTriangle: number[] = [];
+  let box = top.boxes.length / 8, count = 0;
+  for (const t of trees) { firstBox.push(box); firstTriangle.push(count); box += t.boxes.length / 8; count += t.count; }
+  const boxes = new Float32Array(box * 8), places = new Float32Array(count * 12), shading = new Float32Array(count * 16);
+  boxes.set(top.boxes);
+  for (let b = 0; b < top.boxes.length; b += 8) if (boxes[b + 7]) { const n = top.order[boxes[b + 3]!]!; boxes[b + 3] = n === many ? -1 : n; boxes[b + 7] = -firstBox[n === many ? 0 : kindOf[n]! + 1]!; }
+  trees.forEach((t, n) => {
+    const from = firstBox[n]! * 8;
+    boxes.set(t.boxes, from); places.set(t.places, firstTriangle[n]! * 12); shading.set(t.shading, firstTriangle[n]! * 16);
+    for (let b = from; b < from + t.boxes.length; b += 8) boxes[b + 3]! += boxes[b + 7] ? firstTriangle[n]! : firstBox[n]!;
+  });
+  return { count, once: once.count, places, shading, boxes, copies, min: [boxes[0]!, boxes[1]!, boxes[2]!], max: [boxes[4]!, boxes[5]!, boxes[6]!] };
 }
 
 /** What `shapes`, traced from this scene, are made of; quick, so a lamp can be turned up without tracing them again. */
 export function traceFinish(doc: SceneDoc, shapes: Shapes, only: ReadonlySet<string> | null = null): Finish {
-  const { materials, pictures, shine } = traceMaterials(doc, only), { count, places } = shapes;
+  const { materials, pictures, shine } = traceMaterials(doc, only), { once, places } = shapes;
   const glowing: number[] = [];
   let glow = 0;
-  if (shine.some((v) => v > 0)) for (let t = 0; t < count; t++) {
+  if (shine.some((v) => v > 0)) for (let t = 0; t < once; t++) {
+    // What glows in many places lights things too, when light happens to meet it.
     const light = shine[places[t * 12 + 3]!]!;
     if (!light) continue;
     const a = places.subarray(t * 12 + 4, t * 12 + 7), b = places.subarray(t * 12 + 8, t * 12 + 11);
@@ -201,7 +259,7 @@ export function traceFinish(doc: SceneDoc, shapes: Shapes, only: ReadonlySet<str
 
 /** Everything about the scene that a ray meets. */
 export function traceScene(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): Traced {
-  const { parts, shapes } = partsOf(doc, geometry), traced = traceShapes(parts, shapes);
+  const { parts, shapes, crowds } = partsOf(doc, geometry), traced = traceShapes(parts, shapes, crowds);
   return { ...traced, ...traceFinish(doc, traced) };
 }
 
@@ -322,14 +380,17 @@ export function focusOf(camera: { focus?: number } | undefined, eye: Vec3, look:
 export function meet(t: Traced, o: Vec3, d: Vec3): number | null {
   if (!t.count) return null;
   let best = Infinity;
-  const stack = [0], B = t.boxes, P = t.places;
+  const stack = [0], B = t.boxes, P = t.places, from = o, way = d, C: Copies = { count: t.copies.length / 8, data: t.copies, key: '' };
   while (stack.length) {
     const b = stack.pop()! * 8;
+    // A copy is done with: the ray is the world's again.
+    if (b < 0) { o = from; d = way; continue; }
     let near = 0, far = best;
     for (let k = 0; k < 3; k++) { const i = 1 / (d[k] || 1e-20), x = (B[b + k]! - o[k]!) * i, y = (B[b + 4 + k]! - o[k]!) * i; near = Math.max(near, Math.min(x, y)); far = Math.min(far, Math.max(x, y)); }
     if (near > far) continue;
     const first = B[b + 3]!, n = B[b + 7]!;
     if (!n) { stack.push(first, first + 1); continue; }
+    if (n < 0) { if (first >= 0) { stack.push(-1); o = fromCopy(C, first, o); d = fromCopy(C, first, d, false); } stack.push(-n); continue; }
     for (let q = first; q < first + n; q++) {
       const p = q * 12, e1 = [P[p + 4]!, P[p + 5]!, P[p + 6]!] as Vec3, e2 = [P[p + 8]!, P[p + 9]!, P[p + 10]!] as Vec3;
       const c: Vec3 = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]], det = dot(e1, c);

@@ -23,13 +23,13 @@ function Rule({ name, says, open, onOpen, children }: { name: string; says: stri
 }
 
 /** A place made by rule: what it was asked to be, each rule as a line, and what the person changed on top of them. */
-export function PlaceRules({ world, doc, title, open, onOpen, change, light, brushing, onBrushing, brush, onBrush, onDrawPath, onStand, lost, many, less, problem, onAsk }: {
+export function PlaceRules({ world, doc, title, open, onOpen, change, light, brushing, onBrushing, brush, onBrush, onDrawPath, onStand, lost, many, problem, onAsk }: {
   world: World; doc: SceneDoc; title: ReactNode; /** The rule that is open. */ open: string | null; onOpen: (rule: string | null) => void;
   change: (fn: (w: World) => void, drag?: string) => void; light: Light;
   brushing: Brushing | null; onBrushing: (b: Brushing | null) => void; /** Metres from the brush's middle to its edge. */ brush: number; onBrush: (r: number) => void;
   /** Draws a path by hand: in place of this one, or one more. */ onDrawPath: (at: number | null) => void; /** Stands something of the scene on the ground. */ onStand: (id: string) => void;
   /** Changes made by hand that have no ground now. */ lost: readonly Lost[]; /** How many of each thing there are. */ many: ReadonlyMap<Grown, number>;
-  /** The share of what grows that is drawn, when it is not all. */ less: number; problem: string | null; onAsk?: (words: string) => void;
+  problem: string | null; onAsk?: (words: string) => void;
 }) {
   const [words, setWords] = useState('');
   const row = (id: string) => ({ open: open === id, onOpen: () => onOpen(open === id ? null : id) });
@@ -108,7 +108,6 @@ export function PlaceRules({ world, doc, title, open, onOpen, change, light, bru
           </ul>
         </Rule>
       </div>
-      {less < 0.995 && <p className="muted scene-many">{Math.round(less * 100)}% of what grows is drawn, so that it stays quick.</p>}
       <div className="scene-row">
         <Button title="The same rules, with what is left to chance another way" onClick={() => change((w) => { w.chance += 1; })}>Another like it</Button>
         <Select label="Add" hideLabel value="" onChange={(v) => {

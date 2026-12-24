@@ -4,10 +4,11 @@ use base64::Engine as _;
 use mobius_worlds::{Paints, Plan, Recipe, Sheet};
 use serde_json::{Value, json};
 
-/// The ground's picture, from side to side.
+/// The ground's picture, from side to side; twice that where the place is wider than `WIDE` metres, so that its paths stay clear.
 const PICTURE: u32 = 1024;
+const WIDE: f64 = 300.0;
 /// Most things one place shows.
-const MOST: usize = 20_000;
+const MOST: usize = 120_000;
 
 /**
  * The place's rules in (a recipe, with the ground's colours in `look`: `grass`, `dry`, `rock`, `sand`, `path`), and out:
@@ -54,7 +55,8 @@ pub fn place(ask: &Value) -> Result<Value, String> {
 fn picture(plan: &Plan, sheet: &Sheet, look: Option<&Value>) -> Result<String, String> {
     let of = |name: &str, or: [u8; 3]| look.and_then(|l| l.get(name)).and_then(Value::as_str).and_then(|s| s.strip_prefix('#')).filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()).map_or(or, |n| [(n >> 16) as u8, (n >> 8) as u8, n as u8]);
     let paints = Paints { grass: of("grass", [79, 125, 48]), dry: of("dry", [131, 150, 63]), rock: of("rock", [125, 122, 116]), sand: of("sand", [210, 178, 122]), path: of("path", [165, 127, 88]) };
-    let n = PICTURE as usize;
+    let side = if sheet.step * (sheet.across - 1) as f64 > WIDE { PICTURE * 2 } else { PICTURE };
+    let n = side as usize;
     // Rows shared between the cores there are: the picture is most of the work.
     let rows = n.div_ceil(std::thread::available_parallelism().map_or(4, usize::from).min(16));
     let mut pixels = vec![0_u8; n * n * 4];
@@ -64,7 +66,7 @@ fn picture(plan: &Plan, sheet: &Sheet, look: Option<&Value>) -> Result<String, S
             s.spawn(move || plan.paint(sheet, paints, n, k * rows, part));
         }
     });
-    let map = tiny_skia::Pixmap::from_vec(pixels, tiny_skia::IntSize::from_wh(PICTURE, PICTURE).ok_or("no size")?).ok_or("no picture")?;
+    let map = tiny_skia::Pixmap::from_vec(pixels, tiny_skia::IntSize::from_wh(side, side).ok_or("no size")?).ok_or("no picture")?;
     let png = map.encode_png().map_err(|e| e.to_string())?;
     Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }

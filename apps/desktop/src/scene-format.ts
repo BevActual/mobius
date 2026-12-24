@@ -108,6 +108,8 @@ export interface LinePoint { at: Vec3; sharp?: true; wide?: number }
 export interface Line { points: LinePoint[]; form: 'pipe' | 'ribbon' | 'turned' | 'flat'; thick: number; width?: number; /** It comes round to where it began. */ closed?: true }
 export const MAX_LINE_POINTS = 500;
 
+/** The places one shape stands in: eight numbers a copy, its turn (a quaternion, x y z w), its place and its size. `key` is another for every list made. */
+export interface Copies { count: number; data: Float32Array; key: string }
 export interface SceneObject {
   id: string;
   name: string;
@@ -129,6 +131,8 @@ export interface SceneObject {
   mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[] };
   /** One part of a person (scene-people.ts): the skin, the hair, a shirt. The file has the person on its character instead. */
   person?: { who: Person; part: string };
+  /** Where its shape stands, many times over (scene-copies.ts): each copy goes by its own place first, then by the object's. Never in the file. */
+  copies?: Copies;
   /** One of the things a place made by rule is drawn as (scene-worlds.ts). The file has the place's rules instead. */
   place?: PlacePart;
   /** The words of a `text` object (scene-letters.ts makes their shape). */
@@ -615,11 +619,39 @@ export function lookOf(o: Pick<SceneObject, 'turn'>): Vec3 {
   return [-m[8]!, -m[9]!, -m[10]!];
 }
 
-/** The corners of the object in the world, as its matrix puts them. */
+/** A point (or, without `place`, a direction) as copy number `i` has it. */
+export function atCopy(c: Copies, i: number, p: Vec3, place = true): Vec3 {
+  const D = c.data, k = i * 8, x = D[k]!, y = D[k + 1]!, z = D[k + 2]!, w = D[k + 3]!, s = place ? D[k + 7]! : 1;
+  const a = y * p[2] - z * p[1] + w * p[0], b = z * p[0] - x * p[2] + w * p[1], d = x * p[1] - y * p[0] + w * p[2];
+  const out: Vec3 = [(p[0] + 2 * (y * d - z * b)) * s, (p[1] + 2 * (z * a - x * d)) * s, (p[2] + 2 * (x * b - y * a)) * s];
+  return place ? [out[0] + D[k + 4]!, out[1] + D[k + 5]!, out[2] + D[k + 6]!] : out;
+}
+/** A point of the space the copies stand in as copy number `i` itself sees it; without `place`, a direction, which is as much longer as the copy is smaller. */
+export function fromCopy(c: Copies, i: number, p: Vec3, place = true): Vec3 {
+  const D = c.data, k = i * 8, s = 1 / D[k + 7]!, q: Vec3 = place ? [p[0] - D[k + 4]!, p[1] - D[k + 5]!, p[2] - D[k + 6]!] : p;
+  const x = -D[k]!, y = -D[k + 1]!, z = -D[k + 2]!, w = D[k + 3]!;
+  const a = y * q[2] - z * q[1] + w * q[0], b = z * q[0] - x * q[2] + w * q[1], d = x * q[1] - y * q[0] + w * q[2];
+  return [(q[0] + 2 * (y * d - z * b)) * s, (q[1] + 2 * (z * a - x * d)) * s, (q[2] + 2 * (x * b - y * a)) * s];
+}
+/** The box round a shape itself. */
+function boxOf(g: Geometry): { min: Vec3; max: Vec3 } {
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < g.positions.length; i++) { const k = i % 3, v = g.positions[i]!; if (v < min[k]!) min[k] = v; if (v > max[k]!) max[k] = v; }
+  return { min, max };
+}
+/** The corners of the object in the world, as its matrix puts them. Of copies, the box round each one's own box. */
 export function worldBox(o: SceneObject, g: Geometry | null): { min: Vec3; max: Vec3 } {
   if (!g) return { min: [o.at[0] - 0.3, o.at[1] - 0.3, o.at[2] - 0.3], max: [o.at[0] + 0.3, o.at[1] + 0.3, o.at[2] + 0.3] };
   const m = matrixOf(o);
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  if (o.copies) {
+    const b = boxOf(g), ends = [b.min, b.max];
+    for (let i = 0; i < o.copies.count; i++) for (let c = 0; c < 8; c++) {
+      const p = apply(m, atCopy(o.copies, i, [ends[c & 1]![0], ends[(c >> 1) & 1]![1], ends[c >> 2]![2]]));
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, p[k]!); max[k] = Math.max(max[k]!, p[k]!); }
+    }
+    return { min, max };
+  }
   for (let i = 0; i < g.positions.length; i += 3) {
     const p = apply(m, [g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!]);
     for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, p[k]!); max[k] = Math.max(max[k]!, p[k]!); }
@@ -634,6 +666,19 @@ export function hitObject(o: SceneObject, g: Geometry | null, ray: { o: Vec3; d:
     const t = v[0] * ray.d[0] + v[1] * ray.d[1] + v[2] * ray.d[2];
     const d2 = v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - t * t;
     return t > 0 && d2 < 0.3 * 0.3 ? t : null;
+  }
+  if (o.copies) {
+    // A ray that passes a copy's ball by does not meet it. Each copy is met as an object of its own, in its own space: lengths along the ray stay as they are.
+    const { copies, ...one } = o, b = boxOf(g), r = Math.hypot(...[0, 1, 2].map((k) => Math.max(Math.abs(b.min[k]!), Math.abs(b.max[k]!)))), D = copies.data;
+    const from: Vec3 = [ray.o[0] - o.at[0], ray.o[1] - o.at[1], ray.o[2] - o.at[2]], long = ray.d[0] ** 2 + ray.d[1] ** 2 + ray.d[2] ** 2, still = { ...one, at: [0, 0, 0] as Vec3, turn: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3 };
+    let near: number | null = null;
+    for (let i = 0; i < copies.count; i++) {
+      const k = i * 8, x = D[k + 4]! - from[0], y = D[k + 5]! - from[1], z = D[k + 6]! - from[2], t = (x * ray.d[0] + y * ray.d[1] + z * ray.d[2]) / long, big = r * D[k + 7]!;
+      if (x * x + y * y + z * z - t * t * long > big * big || (near !== null && t * Math.sqrt(long) - big > near * Math.sqrt(long))) continue;
+      const hit = hitObject(still, g, { o: fromCopy(copies, i, from), d: fromCopy(copies, i, ray.d, false) });
+      if (hit !== null && (near === null || hit < near)) near = hit;
+    }
+    return near;
   }
   const m = matrixOf(o);
   let best: number | null = null;

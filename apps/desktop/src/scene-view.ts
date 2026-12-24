@@ -8,8 +8,9 @@ import { personKey } from './scene-people';
 import { mistOf } from './scene-places';
 import { solidsVersion } from './scene-solids';
 import { surfaceGlsl, surfaceNumber, surfacePlace } from './scene-surface';
-import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
-import { DEFAULT_MATERIAL, IN_METRES, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { cellsOf, reachOf, seen, simpler } from './scene-copies';
+import { FOV, eyeOf, program, times, viewProj, type Camera } from './cad-view';
+import { DEFAULT_MATERIAL, IN_METRES, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Copies, type Geometry, type Mat4, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 /** Rendered (scene-trace.ts) follows the light itself: this view then draws only the lines and edges over it. */
 export type Look = 'solid' | 'lit' | 'rendered';
@@ -40,8 +41,13 @@ export function throughCamera(o: SceneObject, dist = 10): Camera {
   return { yaw: Math.atan2(-d[1], -d[0]), pitch: Math.asin(Math.max(-1, Math.min(1, -d[2]))), dist, target: [o.at[0] + d[0] * dist, o.at[1] + d[1] * dist, o.at[2] + d[2] * dist] };
 }
 
-const OBJECT_VS = `attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
-void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; light = min(1.0, length(n)); wn = nm * n; vuv = uv; gl_Position = vp * w; }`;
+/** Where a copy stands, its turn and its place and size, before the object's own place; of what stands once, no turn, no place and size 1. */
+const COPY_VS = `attribute vec4 cturn; attribute vec4 cat;
+vec3 turned(vec3 v) { return v + 2.0 * cross(cturn.xyz, cross(cturn.xyz, v) + cturn.w * v); }
+vec3 stood(vec3 v) { return turned(v) * cat.w + cat.xyz; }`;
+const OBJECT_VS = `${COPY_VS}
+attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
+void main() { vec4 w = model * vec4(stood(p), 1.0); wp = w.xyz; light = min(1.0, length(n)); wn = nm * turned(n); vuv = uv; gl_Position = vp * w; }`;
 
 const OBJECT_FS = (kind: number) => `#extension GL_OES_standard_derivatives : enable
 precision highp float;
@@ -131,10 +137,11 @@ void main() {
 }`;
 
 // The edge round a chosen object: drawn fattened a few pixels, only where the object itself is not.
-const EDGE_VS = `attribute vec3 p; attribute vec3 n; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; uniform vec2 px;
+const EDGE_VS = `${COPY_VS}
+attribute vec3 p; attribute vec3 n; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; uniform vec2 px;
 void main() {
-  vec4 c = vp * (model * vec4(p, 1.0));
-  vec4 cn = vp * vec4(nm * n, 0.0);
+  vec4 c = vp * (model * vec4(stood(p), 1.0));
+  vec4 cn = vp * vec4(nm * turned(n), 0.0);
   vec2 d = cn.xy; float l = length(d);
   if (l > 0.00001) c.xy += d / l * px * c.w;
   gl_Position = c;
@@ -233,7 +240,9 @@ export function gizmoLines(o: SceneObject): number[] {
   return out;
 }
 
-interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; /** Made when it is first chosen. */ edge: WebGLBuffer | null; count: number }
+interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; /** Made when it is first chosen. */ edge: WebGLBuffer | null; count: number; /** How far it goes from its own middle, worked out for what stands in many places. */ reach?: number }
+/** The copies of one shape, or of a tree's trunk and crown, that are in view, as they were last sent to the card. */
+interface Crowd { b: WebGLBuffer; counts: number[]; key: string }
 /**
  * One key per shape of geometry, so objects of the same kind share their buffers. A mesh's key is its id and a sum of
  * its numbers: the scene is read again from its text after every change, so the arrays themselves are new each time.
@@ -272,6 +281,8 @@ export class SceneRenderer {
   private line: WebGLProgram;
   private over: WebGLProgram;
   private geo = new Map<string, Upload>();
+  private crowds = new Map<string, Crowd>();
+  private many: ANGLE_instanced_arrays | null;
   private textures = new Map<string, { image: TexImageSource; tex: WebGLTexture }>();
   /** The pictures materials use, by their place among the scene's files, once they have loaded. */
   pictures: (ref: string) => TexImageSource | null = () => null;
@@ -295,6 +306,7 @@ export class SceneRenderer {
     gl.getExtension('OES_element_index_uint');
     gl.getExtension('OES_standard_derivatives');
     gl.getExtension('KHR_parallel_shader_compile');
+    this.many = gl.getExtension('ANGLE_instanced_arrays');
     this.shadeOf(0, true);
     this.edge = program(gl, EDGE_VS, FLAT_FS);
     this.line = program(gl, LINE_VS, FLAT_FS);
@@ -358,9 +370,13 @@ export class SceneRenderer {
   /** Buffers of meshes no longer in the scene are let go. */
   private prune(doc: SceneDoc) {
     const keep = new Set(doc.objects.map(geometryKey));
-    for (const [key, u] of this.geo) {
-      if ((key.startsWith('mesh') || key.startsWith('person') || key.startsWith('line') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(key); }
+    for (const [k, u] of this.geo) {
+      // Its simpler shapes go with it.
+      const key = k.replace(/~\d$/, '');
+      if ((key.startsWith('mesh') || key.startsWith('person') || key.startsWith('line') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(k); }
     }
+    const crowds = new Set(doc.objects.flatMap((o) => (o.copies ? [o.copies.key] : [])));
+    for (const [key, c] of this.crowds) if (!crowds.has(key)) { this.gl.deleteBuffer(c.b); this.crowds.delete(key); }
   }
   private putLines(name: string, data: Float32Array) {
     const gl = this.gl;
@@ -417,7 +433,37 @@ export class SceneRenderer {
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, stride, 0);
     gl.vertexAttribPointer(n, 3, gl.FLOAT, false, stride, 12);
     if (uv >= 0) { gl.enableVertexAttribArray(uv); gl.vertexAttribPointer(uv, 2, gl.FLOAT, false, stride, 24); }
+    gl.vertexAttrib4f(this.slot(prog, 'cturn'), 0, 0, 0, 1); gl.vertexAttrib4f(this.slot(prog, 'cat'), 0, 0, 0, 1);
     return () => { gl.disableVertexAttribArray(p); gl.disableVertexAttribArray(n); if (uv >= 0) gl.disableVertexAttribArray(uv); };
+  }
+  /**
+   * The copies of what stands in many places that are in view, sent to the card when the view or the place has changed.
+   * The parts of one plant go together: each step further off is for the whole of it.
+   */
+  private crowdOf(copies: Copies, parts: readonly Upload[], model: Mat4, vp: Float32Array, eye: Vec3, scale: number): Crowd {
+    const gl = this.gl, key = `${[...vp].join()} ${model[12]} ${model[13]} ${model[14]} ${scale} ${parts.map((p) => p.count).join()}`, had = this.crowds.get(copies.key);
+    if (had?.key === key) return had;
+    const shown = seen(cellsOf(copies), times(vp, model), [eye[0] - model[12]!, eye[1] - model[13]!, eye[2] - model[14]!], Math.max(...parts.map((p) => p.reach ?? 0)), parts.reduce((n, p) => n + p.count / 3, 0), scale);
+    const b = had?.b ?? gl.createBuffer()!, out = { b, counts: shown.counts, key };
+    gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, shown.data, gl.DYNAMIC_DRAW);
+    this.crowds.set(copies.key, out);
+    return out;
+  }
+  /** Draws a shape where it stands, or in each of the places it stands in; `upload` gives it with fewer triangles for further off. */
+  private drawMesh(prog: WebGLProgram, crowd: Crowd | null, upload: (step: number) => Upload, edge: ((step: number, up: Upload) => WebGLBuffer) | null) {
+    const gl = this.gl, { many } = this, turn = this.slot(prog, 'cturn'), at = this.slot(prog, 'cat');
+    const draw = (step: number, count: number, from: number) => {
+      const up = upload(step), off = edge ? this.bindMesh(prog, edge(step, up), up.ebo) : this.bindMesh(prog, up.vbo, up.ebo, 32);
+      if (!crowd || !many) { gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0); off(); return; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, crowd.b);
+      for (const [slot, by] of [[turn, 0], [at, 16]] as const) { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, 32, from * 32 + by); many.vertexAttribDivisorANGLE(slot, 1); }
+      many.drawElementsInstancedANGLE(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0, count);
+      for (const slot of [turn, at]) { many.vertexAttribDivisorANGLE(slot, 0); gl.disableVertexAttribArray(slot); }
+      off();
+    };
+    if (!crowd) { draw(0, 1, 0); return; }
+    let from = 0;
+    crowd.counts.forEach((count, step) => { if (count) draw(step, count, from); from += count; });
   }
   /**
    * The GL texture for a picture, made once for each picture loaded: drawn onto a square-ish power-of-two canvas (at
@@ -503,6 +549,18 @@ export class SceneRenderer {
     const solids = doc.objects.filter((o) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera');
     const chosen = new Set(this.clean ? [] : this.chosen);
     let span = 0;
+    // What stands in many places: which of them are in view, and how simply each may be drawn.
+    const scale = h / (2 * Math.tan(fov / 2)), crowds = new Map<string, Crowd>();
+    const near = (o: SceneObject, g: Geometry, key: string) => (step: number): Upload => {
+      if (!step) return this.upload(key, g);
+      const had = this.geo.get(`${key}~${step}`);
+      return had ?? this.upload(`${key}~${step}`, simpler(g, step, !!o.smooth));
+    };
+    for (const o of solids) if (o.copies && !crowds.has(o.copies.key)) {
+      const parts = solids.flatMap((p) => { const g = p.copies === o.copies ? geometry(p) : null; if (!g) return []; const up = this.upload(geometryKey(p), g); up.reach ??= reachOf(g); return [up]; });
+      if (parts.length) crowds.set(o.copies.key, this.crowdOf(o.copies, parts, matrixOf(o), vp, eye, scale));
+    }
+    const crowdFor = (o: SceneObject) => (o.copies ? crowds.get(o.copies.key) ?? null : null);
     // The Rendered look's picture lies under this one: the shapes only hide what is behind them.
     if (over) gl.colorMask(false, false, false, false);
     // Glass last, over what stands behind it.
@@ -510,7 +568,6 @@ export class SceneRenderer {
     for (const o of [...solids].sort((a, b) => clear(a) - clear(b))) {
       const g = geometry(o);
       if (!g) continue;
-      const up = this.upload(geometryKey(o), g);
       const model = matrixOf(o);
       span = Math.max(span, Math.abs(o.at[0]) + Math.max(...o.scale.map(Math.abs)), Math.abs(o.at[1]) + Math.max(...o.scale.map(Math.abs)));
       const mat = o.material ?? DEFAULT_MATERIAL;
@@ -532,9 +589,7 @@ export class SceneRenderer {
       gl.uniform1i(u('skind'), surfaceNumber(mat));
       if (mat.surface) { const place = surfacePlace(o); gl.uniform3fv(u('other'), linear(hex(mat.surface.colour))); gl.uniform3fv(u('sbig'), place.slice(0, 3)); gl.uniform4fv(u('srow'), place.slice(4)); }
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
-      const off = this.bindMesh(s.p, up.vbo, up.ebo, 32);
-      gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0);
-      off();
+      this.drawMesh(s.p, crowdFor(o), near(o, g, geometryKey(o)), null);
     }
     gl.colorMask(true, true, true, true);
     this.setReach(Math.max(20, Math.ceil((span * 1.5) / 10) * 10));
@@ -588,14 +643,11 @@ export class SceneRenderer {
             if (!chosen.has(o.id)) continue;
             const g = geometry(o);
             if (!g) continue;
-            const up = this.upload(geometryKey(o), g);
             const model = matrixOf(o);
             gl.uniformMatrix4fv(e('model'), false, model);
             gl.uniformMatrix3fv(e('nm'), false, normalMatrix(model));
             gl.uniform4fv(e('c'), o.id === active ? [1, 0.67, 0.25, 1] : [0.94, 0.48, 0.13, 1]);
-            const off = this.bindMesh(this.edge, this.edgeOf(up, g), up.ebo);
-            gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0);
-            off();
+            this.drawMesh(this.edge, crowdFor(o), near(o, g, geometryKey(o)), (step, up) => this.edgeOf(up, step ? simpler(g, step, !!o.smooth) : g));
           }
         }
         gl.colorMask(true, true, true, true);
@@ -608,7 +660,8 @@ export class SceneRenderer {
   dispose() {
     const gl = this.gl;
     for (const u of this.geo.values()) { gl.deleteBuffer(u.vbo); gl.deleteBuffer(u.ebo); if (u.edge) gl.deleteBuffer(u.edge); }
-    for (const { b } of this.lines.values()) gl.deleteBuffer(b);
+    for (const { b } of [...this.lines.values(), ...this.crowds.values()]) gl.deleteBuffer(b);
+    this.crowds.clear();
     this.geo.clear(); this.lines.clear();
     for (const t of this.textures.values()) gl.deleteTexture(t.tex);
     this.textures.clear();

@@ -265,7 +265,12 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         mesh = meshes.length - 1;
         meshOf.set(g, mesh);
       }
-      node.mesh = mesh;
+      if (o.copies) {
+        // What stands in many places is one mesh, with a node for each place: every app that reads glTF knows that.
+        const D = o.copies.data, first = nodes.length;
+        for (let i = 0; i < o.copies.count; i++) { const [x, y, z, t, a, b, c, size] = D.subarray(i * 8, i * 8 + 8) as unknown as number[]; nodes.push({ mesh, translation: toGl([a!, b!, c!]).map(short), rotation: [x!, z!, -y!, t!].map(short), scale: [size!, size!, size!].map(short) }); }
+        node.children = Array.from({ length: o.copies.count }, (_, i) => first + i);
+      } else node.mesh = mesh;
       if (person && rig && 'holds' in rig) node.skin = person.skin;
       node.rotation = m3ToQuat(r);
       node.scale = [sx, sz, sy];
@@ -441,6 +446,10 @@ function onTheWay(a: Key, k: Key, b: Key): boolean {
   return near(a.at, k.at, b.at, 1e-4) && near(a.turn, k.turn, b.turn, 0.01) && near(a.scale, k.scale, b.scale, 1e-4);
 }
 
+/** A number of a copy's place as the file has it: a tenth of a millimetre is enough. */
+const short = (v: number) => Math.round(v * 1e4) / 1e4;
+/** Most things a file may bring in: a forest's every tree would be an object of its own. */
+const MOST_THINGS = 4000;
 /** Keys at every frame thinned to those a straight line between them does not already give, at most MAX_KEYS. */
 export function thinKeys(keys: Key[]): Key[] {
   if (keys.length < 3) return keys;
@@ -576,9 +585,11 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
     }
     return out;
   };
+  let over = false;
   const visit = (index: number, parent: M4, depth: number) => {
     const n = json.nodes?.[index];
     if (!n || depth > 64) return;
+    if (made.length >= MOST_THINGS) { over ||= !!skipped.push(`all after the first ${MOST_THINGS.toLocaleString()} things`); return; }
     const track = tracks.get(index);
     const m = mul4(parent, trs(n));
     // An animated node's mesh keeps its own corners, moved by its keys; any other's has its place baked in.
