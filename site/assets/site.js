@@ -208,6 +208,9 @@ async function show(tab) {
   $('.app-more', line).textContent = tab.dataset.line;
   sound?.pause();
   sound = null;
+  const go = $('.app-go a', line);
+  go.href = tab.dataset.page;
+  go.textContent = `More about ${name}`;
   if ('listen' in tab.dataset) $('.app-more', line).append(listenTo(id));
   line.classList.remove('in');
   void line.offsetWidth;

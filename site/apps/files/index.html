@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Files: See what’s inside before you open it | Mobius</title>
+  <meta name="description" content="Your whole workspace as a drive you can see into.">
+  <link rel="canonical" href="https://mobiusworkspace.com/apps/files/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Files: See what’s inside before you open it | Mobius">
+  <meta property="og:description" content="Your whole workspace as a drive you can see into.">
+  <meta property="og:url" content="https://mobiusworkspace.com/apps/files/">
+  <meta property="og:image" content="https://mobiusworkspace.com/assets/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-mail" viewBox="0 0 20 20"><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="m3.5 6 6.5 5 6.5-5" /></symbol>
+  <symbol id="i-calendar" viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="12" rx="2" /><path d="M3.5 8.5h13M7 3v3M13 3v3M7 11.5h2M11 11.5h2M7 14h2" /></symbol>
+  <symbol id="i-messages" viewBox="0 0 20 20"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h0A1.5 1.5 0 0 1 4 11.5z" /><path d="M7 7.5h6M7 10h4" /></symbol>
+  <symbol id="i-contacts" viewBox="0 0 20 20"><circle cx="10" cy="7.5" r="3" /><path d="M4.5 16.5c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5" /></symbol>
+  <symbol id="i-tasks" viewBox="0 0 20 20"><rect x="3.5" y="4" width="5" height="5" rx="1" /><path d="m4.8 6.5 1 1 1.6-2M11 6.5h5.5M11 13.5h5.5" /><rect x="3.5" y="11" width="5" height="5" rx="1" /></symbol>
+  <symbol id="i-notes" viewBox="0 0 20 20"><rect x="4.5" y="4" width="11" height="13" rx="1.5" /><path d="M7.5 2.5v3M10 2.5v3M12.5 2.5v3M7.5 9.5h5M7.5 12.5h3.5" /></symbol>
+  <symbol id="i-files" viewBox="0 0 20 20"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5h5.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z" /></symbol>
+  <symbol id="i-browser" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" /><path d="m12.8 7.2-1.6 4-4 1.6 1.6-4z" /></symbol>
+  <symbol id="i-passwords" viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /><path d="M10 12.5v1.5" /></symbol>
+  <symbol id="i-media" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="10" rx="1.5" /><path d="M8.5 7v4l3.5-2Z" /><path d="M7 17h6" /></symbol>
+  <symbol id="i-docs" viewBox="0 0 20 20"><path d="M5.5 3h6l3 3v11h-9z" /><path d="M11.5 3v3h3M7.5 9.5h5M7.5 12h5M7.5 14.5h3" /></symbol>
+  <symbol id="i-sheets" viewBox="0 0 20 20"><rect x="3.5" y="4" width="13" height="12" rx="2" /><path d="M3.5 8h13M3.5 12h13M8 4v12" /></symbol>
+  <symbol id="i-slides" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="9.5" rx="1.5" /><path d="M10 13.5V16M7 16.5h6M8.5 7l3 1.8-3 1.8z" /></symbol>
+  <symbol id="i-database" viewBox="0 0 20 20"><ellipse cx="10" cy="5.5" rx="6" ry="2.5" /><path d="M4 5.5v9c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-9M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" /></symbol>
+  <symbol id="i-board" viewBox="0 0 20 20"><rect x="3" y="3.5" width="6" height="6" rx="1" /><rect x="11" y="10.5" width="6" height="6" rx="1" /><path d="M9 6.5h3.5a1.5 1.5 0 0 1 1.5 1.5v2.5" /></symbol>
+  <symbol id="i-money" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="1.5" /><circle cx="10" cy="10" r="2.2" /><path d="M5 8v4M15 8v4" /></symbol>
+  <symbol id="i-photo" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="11" rx="2" /><path d="m3.5 13.5 4-4 3 3 2-2 4 4" /><circle cx="13" cy="8" r="1.3" /></symbol>
+  <symbol id="i-canvas" viewBox="0 0 20 20"><path d="M15.8 3.6a1.4 1.4 0 0 1 0 2l-6.3 6.3-2-2 6.3-6.3a1.4 1.4 0 0 1 2 0z" /><path d="M7.5 9.9c-1.6-.4-3 .7-3 2.4 0 1.5-.7 2.4-1.5 2.9 2.2.9 5.5.5 6.3-1.6.4-1 .1-2.1-.6-2.7" /></symbol>
+  <symbol id="i-design" viewBox="0 0 20 20"><path d="M4 16l1-4 8.5-8.5a2.1 2.1 0 0 1 3 3L8 15z" /><path d="M12 5l3 3M4 16h5" /></symbol>
+  <symbol id="i-video" viewBox="0 0 20 20"><rect x="3" y="5" width="10.5" height="10" rx="2" /><path d="m13.5 8.5 3.5-2v7l-3.5-2" /></symbol>
+  <symbol id="i-music" viewBox="0 0 20 20"><path d="M8 15.5V5l8-1.5V14" /><circle cx="6" cy="15.5" r="2" /><circle cx="14" cy="14" r="2" /></symbol>
+  <symbol id="i-scene" viewBox="0 0 20 20"><circle cx="8" cy="11.5" r="4.5" /><path d="M12.5 4.5h5v5h-5z" /><path d="M2.5 17.5h15" /></symbol>
+  <symbol id="i-cad" viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z" /><path d="M3.5 6 10 9.5 16.5 6M10 9.5v8" /></symbol>
+  <symbol id="i-rooms" viewBox="0 0 20 20"><path d="M3 17V8.5L10 3l7 5.5V17z" /><path d="M10 17v-5h4v5M3 11h7" /></symbol>
+  <symbol id="i-code" viewBox="0 0 20 20"><path d="m7 6-4 4 4 4M13 6l4 4-4 4M11 4.5l-2 11" /></symbol>
+  <clipPath id="band-1"><path d="M25.64 17.20 C26.05 17.74 26.37 18.33 26.57 18.93 C26.77 19.54 26.84 20.17 26.80 20.78 C26.75 21.40 26.57 22.01 26.29 22.56 C26.00 23.12 25.60 23.62 25.13 24.01 C24.65 24.41 24.10 24.71 23.49 24.89 C22.89 25.08 22.24 25.15 21.57 25.11 C20.90 25.08 20.22 24.94 19.55 24.71 C18.88 24.48 18.22 24.17 17.60 23.79 C16.97 23.42 16.37 22.98 15.81 22.49 C15.25 21.99 14.72 21.45 14.24 20.87 C13.76 20.29 13.32 19.67 12.93 19.03 C12.54 18.38 12.19 17.70 11.90 17.01 A1.59 1.59 0 0 0 8.96 18.24 C9.31 19.09 9.73 19.90 10.20 20.68 C10.68 21.46 11.21 22.21 11.79 22.91 C12.37 23.61 13.01 24.28 13.71 24.88 C14.40 25.49 15.15 26.05 15.95 26.53 C16.76 27.01 17.62 27.42 18.53 27.73 C19.44 28.04 20.40 28.24 21.40 28.30 C22.40 28.35 23.43 28.25 24.42 27.94 C25.42 27.64 26.37 27.13 27.17 26.46 C27.98 25.79 28.64 24.96 29.12 24.03 C29.60 23.10 29.89 22.08 29.98 21.03 C30.06 19.98 29.92 18.92 29.60 17.94 C29.28 16.96 28.78 16.07 28.19 15.28 A1.59 1.59 0 0 0 25.64 17.20 Z"/></clipPath><clipPath id="band-2"><path d="M11.46 8.37 C11.72 7.74 12.07 7.17 12.50 6.70 C12.92 6.22 13.42 5.84 13.98 5.58 C14.54 5.31 15.16 5.16 15.78 5.13 C16.41 5.10 17.04 5.20 17.62 5.41 C18.20 5.62 18.73 5.95 19.19 6.38 C19.65 6.81 20.04 7.34 20.34 7.94 C20.65 8.54 20.87 9.20 21.01 9.89 C21.15 10.58 21.20 11.31 21.19 12.04 C21.18 12.77 21.10 13.51 20.95 14.24 C20.81 14.97 20.60 15.70 20.34 16.40 C20.08 17.11 19.76 17.80 19.40 18.46 C19.03 19.13 18.62 19.76 18.16 20.36 A1.59 1.59 0 0 0 20.70 22.29 C21.25 21.56 21.75 20.80 22.19 20.00 C22.63 19.20 23.01 18.37 23.33 17.51 C23.65 16.65 23.90 15.77 24.08 14.86 C24.26 13.96 24.36 13.03 24.38 12.09 C24.40 11.16 24.32 10.21 24.13 9.26 C23.94 8.32 23.64 7.38 23.19 6.49 C22.73 5.60 22.13 4.76 21.37 4.05 C20.61 3.34 19.70 2.77 18.71 2.41 C17.73 2.05 16.68 1.89 15.63 1.94 C14.59 1.99 13.55 2.25 12.61 2.70 C11.66 3.15 10.81 3.80 10.12 4.57 C9.43 5.34 8.90 6.21 8.52 7.13 A1.59 1.59 0 0 0 11.46 8.37 Z"/></clipPath><clipPath id="band-3"><path d="M10.90 25.07 C10.23 25.15 9.56 25.13 8.94 25.00 C8.31 24.87 7.73 24.63 7.22 24.28 C6.71 23.93 6.27 23.47 5.93 22.94 C5.60 22.42 5.36 21.82 5.26 21.21 C5.15 20.60 5.17 19.98 5.31 19.36 C5.45 18.75 5.72 18.15 6.08 17.59 C6.45 17.03 6.91 16.50 7.44 16.04 C7.98 15.57 8.57 15.16 9.21 14.80 C9.85 14.45 10.53 14.15 11.24 13.91 C11.95 13.67 12.68 13.49 13.42 13.36 C14.16 13.23 14.92 13.16 15.67 13.15 C16.43 13.13 17.19 13.17 17.94 13.26 A1.59 1.59 0 0 0 18.34 10.10 C17.43 9.99 16.52 9.94 15.61 9.96 C14.69 9.98 13.78 10.06 12.88 10.22 C11.98 10.37 11.09 10.59 10.21 10.89 C9.34 11.19 8.48 11.56 7.67 12.01 C6.85 12.47 6.06 13.01 5.34 13.64 C4.62 14.28 3.96 15.01 3.41 15.85 C2.87 16.69 2.44 17.63 2.21 18.64 C1.97 19.65 1.94 20.73 2.12 21.76 C2.30 22.80 2.69 23.79 3.25 24.66 C3.81 25.54 4.55 26.31 5.42 26.91 C6.28 27.50 7.27 27.91 8.28 28.12 C9.29 28.34 10.31 28.36 11.29 28.23 A1.59 1.59 0 0 0 10.90 25.07 Z"/></clipPath>
+</defs></svg>
+<header class="nav">
+  <nav aria-label="Main">
+    <a class="brand" href="/"><svg class="mark" viewBox="1.6 -.5 28.8 28.8" aria-hidden="true"><path class="b1" d="M25.64 17.20 C26.05 17.74 26.37 18.33 26.57 18.93 C26.77 19.54 26.84 20.17 26.80 20.78 C26.75 21.40 26.57 22.01 26.29 22.56 C26.00 23.12 25.60 23.62 25.13 24.01 C24.65 24.41 24.10 24.71 23.49 24.89 C22.89 25.08 22.24 25.15 21.57 25.11 C20.90 25.08 20.22 24.94 19.55 24.71 C18.88 24.48 18.22 24.17 17.60 23.79 C16.97 23.42 16.37 22.98 15.81 22.49 C15.25 21.99 14.72 21.45 14.24 20.87 C13.76 20.29 13.32 19.67 12.93 19.03 C12.54 18.38 12.19 17.70 11.90 17.01 A1.59 1.59 0 0 0 8.96 18.24 C9.31 19.09 9.73 19.90 10.20 20.68 C10.68 21.46 11.21 22.21 11.79 22.91 C12.37 23.61 13.01 24.28 13.71 24.88 C14.40 25.49 15.15 26.05 15.95 26.53 C16.76 27.01 17.62 27.42 18.53 27.73 C19.44 28.04 20.40 28.24 21.40 28.30 C22.40 28.35 23.43 28.25 24.42 27.94 C25.42 27.64 26.37 27.13 27.17 26.46 C27.98 25.79 28.64 24.96 29.12 24.03 C29.60 23.10 29.89 22.08 29.98 21.03 C30.06 19.98 29.92 18.92 29.60 17.94 C29.28 16.96 28.78 16.07 28.19 15.28 A1.59 1.59 0 0 0 25.64 17.20 Z"/><path class="b2" d="M11.46 8.37 C11.72 7.74 12.07 7.17 12.50 6.70 C12.92 6.22 13.42 5.84 13.98 5.58 C14.54 5.31 15.16 5.16 15.78 5.13 C16.41 5.10 17.04 5.20 17.62 5.41 C18.20 5.62 18.73 5.95 19.19 6.38 C19.65 6.81 20.04 7.34 20.34 7.94 C20.65 8.54 20.87 9.20 21.01 9.89 C21.15 10.58 21.20 11.31 21.19 12.04 C21.18 12.77 21.10 13.51 20.95 14.24 C20.81 14.97 20.60 15.70 20.34 16.40 C20.08 17.11 19.76 17.80 19.40 18.46 C19.03 19.13 18.62 19.76 18.16 20.36 A1.59 1.59 0 0 0 20.70 22.29 C21.25 21.56 21.75 20.80 22.19 20.00 C22.63 19.20 23.01 18.37 23.33 17.51 C23.65 16.65 23.90 15.77 24.08 14.86 C24.26 13.96 24.36 13.03 24.38 12.09 C24.40 11.16 24.32 10.21 24.13 9.26 C23.94 8.32 23.64 7.38 23.19 6.49 C22.73 5.60 22.13 4.76 21.37 4.05 C20.61 3.34 19.70 2.77 18.71 2.41 C17.73 2.05 16.68 1.89 15.63 1.94 C14.59 1.99 13.55 2.25 12.61 2.70 C11.66 3.15 10.81 3.80 10.12 4.57 C9.43 5.34 8.90 6.21 8.52 7.13 A1.59 1.59 0 0 0 11.46 8.37 Z"/><path class="b3" d="M10.90 25.07 C10.23 25.15 9.56 25.13 8.94 25.00 C8.31 24.87 7.73 24.63 7.22 24.28 C6.71 23.93 6.27 23.47 5.93 22.94 C5.60 22.42 5.36 21.82 5.26 21.21 C5.15 20.60 5.17 19.98 5.31 19.36 C5.45 18.75 5.72 18.15 6.08 17.59 C6.45 17.03 6.91 16.50 7.44 16.04 C7.98 15.57 8.57 15.16 9.21 14.80 C9.85 14.45 10.53 14.15 11.24 13.91 C11.95 13.67 12.68 13.49 13.42 13.36 C14.16 13.23 14.92 13.16 15.67 13.15 C16.43 13.13 17.19 13.17 17.94 13.26 A1.59 1.59 0 0 0 18.34 10.10 C17.43 9.99 16.52 9.94 15.61 9.96 C14.69 9.98 13.78 10.06 12.88 10.22 C11.98 10.37 11.09 10.59 10.21 10.89 C9.34 11.19 8.48 11.56 7.67 12.01 C6.85 12.47 6.06 13.01 5.34 13.64 C4.62 14.28 3.96 15.01 3.41 15.85 C2.87 16.69 2.44 17.63 2.21 18.64 C1.97 19.65 1.94 20.73 2.12 21.76 C2.30 22.80 2.69 23.79 3.25 24.66 C3.81 25.54 4.55 26.31 5.42 26.91 C6.28 27.50 7.27 27.91 8.28 28.12 C9.29 28.34 10.31 28.36 11.29 28.23 A1.59 1.59 0 0 0 10.90 25.07 Z"/></svg><span>Mobius</span></a>
+    <a class="nav-link" href="/">Overview</a>
+    <a class="nav-link key" href="/features/">Features</a>
+    <a class="nav-link key" href="/apps/" aria-current=true>Apps</a>
+    <a class="nav-link" href="/privacy/">Privacy</a>
+    <a class="nav-link" href="https://github.com/BevActual/mobius">GitHub</a>
+    <a class="btn small" href="https://github.com/BevActual/mobius/releases/latest">Download</a>
+  </nav>
+</header>
+<main class="app-page">
+
+  <section class="app-hero">
+    <span class="tile" data-app="files"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-files"/></svg></span>
+    <p class="app-name">Files</p>
+    <h1>See what’s inside before you open it.</h1>
+    <p class="sub">Your whole workspace as a drive you can see into.</p>
+    <div class="acts"><a class="btn" href="https://github.com/BevActual/mobius/releases/latest">Download for Windows</a><a class="more" href="/apps/">All apps</a></div>
+    <div class="app-shot" data-of="files"><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/files-dark.webp"><img class="window" src="/assets/shots/files.webp" width="2160" height="1350" alt="Files in Mobius"></picture></div>
+  </section>
+
+  <section class="big" aria-label="What Files does best">
+    <ul>
+      <li><picture class="crop" style="--x:0.17;--y:0.12;--w:0.52"><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/files-dark.webp"><img class="" src="/assets/shots/files.webp" width="2160" height="1350" alt="" loading="lazy" decoding="async"></picture><div><h3>See it before you open it.</h3><p>Your photos show themselves, large enough to pick by eye.</p></div></li>
+      <li><picture class="crop" style="--x:0;--y:0.14;--w:0.34"><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/files-dark.webp"><img class="" src="/assets/shots/files.webp" width="2160" height="1350" alt="" loading="lazy" decoding="async"></picture><div><h3>Your places, one list.</h3><p>Folders, drives, tags, and everything Mobius made for you.</p></div></li>
+      <li><picture class="crop" style="--x:0.5;--y:0.3;--w:0.4"><source media="(prefers-color-scheme: dark)" srcset="/assets/shots/files-dark.webp"><img class="" src="/assets/shots/files.webp" width="2160" height="1350" alt="" loading="lazy" decoding="async"></picture><div><h3>Press Space to look closer.</h3><p>A quick look without opening anything. Space again and it’s gone.</p></div></li>
+    </ul>
+  </section>
+  <section class="ask" aria-labelledby="ask-h">
+    <h2 id="ask-h">Or just ask.</h2>
+    <ul><li>Find the quote from Veltro.</li><li>Tidy this folder by month.</li><li>What’s new here since Friday?</li></ul>
+    <p class="sub">Mobius works in Files the way you do, and marks what it changes until you keep it.</p>
+  </section>
+
+  <section class="also" aria-labelledby="also-h">
+    <h2 id="also-h">And there’s more.</h2>
+    <dl><div><dt>Bring your drives</dt><dd>Nextcloud, a NAS, Amazon S3, Backblaze and any WebDAV server.</dd></div><div><dt>Sync a folder</dt><dd>Keep one folder the same here and on a drive. If both changed, you keep both.</dd></div><div><dt>Share a folder</dt><dd>With people on your own Mobius server.</dd></div><div><dt>Always undo</dt><dd>Rename, move, copy or delete, then take it back.</dd></div><div><dt>Tags</dt><dd>Seven colors, across every folder.</dd></div><div><dt>Made by Mobius</dt><dd>Everything it created, in one place, waiting for your yes.</dd></div></dl>
+    <p class="keeps">It’s an ordinary folder on your computer, so everything in it opens in your other programs too.</p>
+  </section>
+
+  <section class="with" aria-labelledby="with-h">
+    <h2 id="with-h">Better together.</h2>
+    <ul><li><a href="/apps/photo/"><span class="tile" data-app="photo"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-photo"/></svg></span><h3>Photo</h3><p>Open a picture and start editing.</p></a></li><li><a href="/apps/docs/"><span class="tile" data-app="docs"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-docs"/></svg></span><h3>Docs</h3><p>Word and PDF files open here.</p></a></li><li><a href="/apps/mail/"><span class="tile" data-app="mail"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-mail"/></svg></span><h3>Mail</h3><p>Send a file without looking for it twice.</p></a></li></ul>
+  </section>
+
+  <section class="last">
+    <h2>Files is one of twenty-five.</h2>
+    <div class="acts"><a class="btn" href="https://github.com/BevActual/mobius/releases/latest">Download for Windows</a><a class="more" href="/apps/browser/">Next: Browser</a></div>
+    <p class="fine">Free and open source. Windows 10 and 11.</p>
+  </section>
+</main>
+<footer class="foot">
+  <span>Mobius Workspace</span>
+  <a href="/features/">Features</a>
+  <a href="/apps/">Apps</a>
+  <a href="https://github.com/BevActual/mobius/releases">What’s new</a>
+  <a href="https://github.com/BevActual/mobius/tree/main/docs">Docs</a>
+  <a href="https://github.com/BevActual/mobius">GitHub</a>
+  <a href="/privacy/">Privacy policy</a>
+  <a href="mailto:hello@mobiusworkspace.com">hello@mobiusworkspace.com</a>
+</footer>
+</body>
+</html>

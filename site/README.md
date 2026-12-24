@@ -40,6 +40,16 @@ The privacy policy covers only what Mobius does today. Any paid service or accou
 
 Plain HTML, one stylesheet and one script, with no build step. To look at it: `cd site && python3 -m http.server 8000`.
 
+## The pages
+
+- `/` is the overview, `/features/` what Mobius does in every app, `/apps/` the list, and `/apps/<name>/` a page for each app
+  (Paint, Whiteboard and 3D under the names people see). An app's page has its picture, three parts of it shown large, a film
+  where there is one, what to ask Mobius, what else is there, the files it opens and three apps it works with.
+- **Parts of a picture** (`.crop`) are cut from the same `assets/shots/` picture by `--x`, `--y` and `--w`. When an app's
+  picture is taken again, look at its page: the parts may have moved.
+- **Films** are in `assets/clips/`, silent, with a still to start from. `assets/page.js` plays them only while they can be seen,
+  and never by itself for people who ask for less motion.
+
 ## The home page
 
 It looks and speaks the way the app does ([guide](../docs/design/guide.md)): big type, few words, real pictures, color only
