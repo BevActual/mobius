@@ -45,12 +45,70 @@ pub struct Component {
     pub max: [f64; 3],
 }
 
-/// What a printer would make of a part: faces that hang down steeper than 45° above the floor (they need supports),
-/// and how much of it sits flat on the floor, both in mm².
+/// How far a printer lays plastic across nothing, from one side to the other: over a window in a wall, say. In mm.
+const BRIDGE: f64 = 10.0;
+
+/// The undersides that are bridges, flat or arched like the top of a round hole: held up at two sides across from one
+/// another, no further apart than [`BRIDGE`]. Given each triangle that hangs over, says which of them are.
+fn bridges(b: &Built, hangs: &[usize]) -> std::collections::HashSet<usize> {
+    use std::collections::{HashMap, HashSet};
+    type Point = [i64; 3];
+    /// An edge the wall goes down from: which way it faces, how far out it is, and where along itself it starts and ends.
+    struct Held { way: [f64; 2], out: f64, from: f64, to: f64 }
+    // Beyond this it is no window: a texture, or a mesh brought in.
+    if hangs.is_empty() || hangs.len() > 20_000 { return HashSet::new() }
+    let key = |i: u32| -> Point { corner(b, i).map(|x| (f64::from(x) * 1e3).round() as i64) };
+    let points = |t: usize| [0, 1, 2].map(|i| key(b.triangles[t * 3 + i]));
+    let edges = |t: usize| { let k = points(t); [(k[0], k[1]), (k[1], k[2]), (k[2], k[0])] };
+    let levels: HashSet<i64> = hangs.iter().flat_map(|&t| points(t).map(|p| p[2])).collect();
+    let owner: HashMap<(Point, Point), usize> = hangs.iter().enumerate().flat_map(|(n, &t)| edges(t).map(|e| (e, n))).collect();
+    // Triangles that share an edge are one underside.
+    let mut root: Vec<usize> = (0..hangs.len()).collect();
+    fn top(root: &mut [usize], mut i: usize) -> usize { while root[i] != i { root[i] = root[root[i]]; i = root[i]; } i }
+    for (&(p, q), &n) in &owner { if let Some(&m) = owner.get(&(q, p)) { let (x, y) = (top(&mut root, n), top(&mut root, m)); root[x] = y; } }
+    // Only what hangs over less holds the rest up.
+    let over: HashSet<usize> = hangs.iter().copied().collect();
+    let mut held: HashMap<usize, Vec<Held>> = HashMap::new();
+    for t in 0..b.triangles.len() / 3 {
+        let k = points(t);
+        if over.contains(&t) || !k.iter().any(|p| levels.contains(&p[2])) { continue }
+        for i in 0..3 {
+            let (p, q, other) = (k[i], k[(i + 1) % 3], k[(i + 2) % 3]);
+            if other[2] >= p[2] || p[2] != q[2] { continue }
+            let Some(&n) = owner.get(&(q, p)) else { continue };
+            // Seen from below the underside runs anticlockwise, so its outside is at the left of (q, p) seen from above.
+            let (dx, dy) = ((p[0] - q[0]) as f64 / 1e3, (p[1] - q[1]) as f64 / 1e3);
+            let l = dx.hypot(dy);
+            if l < 1e-6 { continue }
+            let way = [-dy / l, dx / l];
+            let along = |c: Point| (way[0] * c[1] as f64 - way[1] * c[0] as f64) / 1e3;
+            let out = (way[0] * p[0] as f64 + way[1] * p[1] as f64) / 1e3;
+            held.entry(top(&mut root, n)).or_default().push(Held { way, out, from: along(p).min(along(q)), to: along(p).max(along(q)) });
+        }
+    }
+    // Whether a place lies between two such edges: a wide ceiling is no bridge for a narrow spot somewhere in it.
+    let between = |sides: &[Held], [x, y]: [f64; 2]| {
+        let near: Vec<(&Held, f64)> = sides.iter().filter_map(|s| {
+            let (off, along) = (s.out - s.way[0] * x - s.way[1] * y, s.way[0] * y - s.way[1] * x);
+            ((-0.01..=BRIDGE + 0.01).contains(&off) && (s.from - 0.01..=s.to + 0.01).contains(&along)).then_some((s, off))
+        }).collect();
+        near.iter().any(|(a, i)| near.iter().any(|(c, j)| a.way[0] * c.way[0] + a.way[1] * c.way[1] < -0.99 && i + j <= BRIDGE + 0.01))
+    };
+    (0..hangs.len()).filter(|&n| {
+        let Some(sides) = held.get(&top(&mut root, n)).filter(|s| s.len() < 2_000) else { return false };
+        let k = points(hangs[n]).map(|p| [p[0] as f64 / 1e3, p[1] as f64 / 1e3]);
+        let mid = [0, 1].map(|i| (k[0][i] + k[1][i] + k[2][i]) / 3.0);
+        between(sides, mid) && k.iter().all(|p| between(sides, [0, 1].map(|i| p[i] * 0.98 + mid[i] * 0.02)))
+    }).map(|n| hangs[n]).collect()
+}
+
+/// What a printer would make of a part: faces that hang down steeper than 45° above the floor (they need supports; a
+/// short bridge from one side to the other does not), and how much of it sits flat on the floor, both in mm².
 pub fn print_areas(b: &Built) -> (f64, f64) {
     let floor = b.min[2];
     let (mut overhang, mut base) = (0.0, 0.0);
-    for t in b.triangles.chunks(3) {
+    let mut hangs: Vec<(usize, f64)> = Vec::new();
+    for (i, t) in b.triangles.chunks(3).enumerate() {
         let (p, q, r) = (corner(b, t[0]), corner(b, t[1]), corner(b, t[2]));
         let u = [(q[0] - p[0]) as f64, (q[1] - p[1]) as f64, (q[2] - p[2]) as f64];
         let v = [(r[0] - p[0]) as f64, (r[1] - p[1]) as f64, (r[2] - p[2]) as f64];
@@ -59,8 +117,10 @@ pub fn print_areas(b: &Built) -> (f64, f64) {
         if twice == 0.0 { continue }
         let (area, nz) = (twice / 2.0, n[2] / twice);
         let on_floor = [p, q, r].iter().all(|c| (c[2] as f64 - floor).abs() < 0.01);
-        if on_floor && nz < -0.999 { base += area } else if nz < -std::f64::consts::FRAC_1_SQRT_2 { overhang += area }
+        if on_floor && nz < -0.999 { base += area } else if nz < -std::f64::consts::FRAC_1_SQRT_2 { overhang += area; hangs.push((i, area)) }
     }
+    let bridged = bridges(b, &hangs.iter().map(|f| f.0).collect::<Vec<_>>());
+    overhang -= hangs.iter().filter(|(i, _)| bridged.contains(i)).map(|(_, area)| area).sum::<f64>();
     (overhang, base)
 }
 
@@ -300,14 +360,30 @@ impl Teeth {
     fn twist(&self) -> f64 { (self.h * self.slant.to_radians().tan() / self.gear.pitch()).to_degrees() }
 }
 
+/// Whether a box is rounded only at its four upright edges, as a case or a plate is: its top and bottom stay flat.
+fn upright(v: &Value) -> bool { v.get("edges").and_then(Value::as_str) == Some("upright") }
+/// How round a box's edges are: at most half its shortest side (its height does not matter to upright ones).
+fn rounding(v: &Value, w: f64, d: f64, h: f64) -> f64 {
+    let least = if upright(v) { w.min(d) } else { w.min(d).min(h) };
+    num(v, "round").unwrap_or(0.0).clamp(0.0, (least / 2.0 - 0.001).max(0.0))
+}
+/// A rectangle with round corners as an outline and its bulges: a quarter of a circle at each corner.
+fn rounded(w: f64, d: f64, r: f64) -> (Vec<[f64; 2]>, Vec<f64>) {
+    let (x, y, quarter) = (w / 2.0, d / 2.0, (PI / 8.0).tan());
+    (vec![[-x + r, -y], [x - r, -y], [x, -y + r], [x, y - r], [x - r, y], [-x + r, y], [-x, y - r], [-x, -y + r]], vec![0.0, quarter, 0.0, quarter, 0.0, quarter, 0.0, quarter])
+}
+
 /// One shape, its base centre at the origin, before it is turned and placed. `load` reads a file the part brought in.
 fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, String> {
     let kind = v.get("kind").and_then(Value::as_str).unwrap_or("");
     let m = match kind {
         "box" => {
             let [w, d, h] = triple(v, "size", [20.0, 20.0, 20.0], 0.01, MAX_LEN);
-            let round = num(v, "round").unwrap_or(0.0).clamp(0.0, (w.min(d).min(h) / 2.0 - 0.001).max(0.0));
-            if round > 0.005 {
+            let round = rounding(v, w, d, h);
+            if round > 0.005 && upright(v) {
+                let (pts, bulges) = rounded(w, d, round);
+                Manifold::extrude(&CrossSection::from_simple_polygon(&expand(&pts, &bulges)), h)
+            } else if round > 0.005 {
                 // Rounded: the hull of a ball in each corner.
                 let ball = Manifold::sphere(round, sides(v, round).min(48));
                 let (x, y) = (w / 2.0 - round, d / 2.0 - round);
@@ -568,6 +644,12 @@ fn build_value(part: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>, section: Op
     Ok(all)
 }
 
+/// How much of two built parts is in the same place, in mm³.
+#[cfg(test)]
+pub fn overlap(a: &Built, b: &Built) -> f64 {
+    match (as_manifold(a), as_manifold(b)) { (Some(a), Some(b)) => a.intersection(&b).volume(), _ => f64::NAN }
+}
+
 /// A solid's triangles, size and pieces.
 fn meshed(body: &Manifold, problems: Vec<(String, String)>) -> Result<Built, String> {
     body.status().map_err(|e| format!("the part could not be built: {e:?}"))?;
@@ -649,17 +731,103 @@ pub fn obj(b: &Built, name: &str) -> Vec<u8> {
     out.into_bytes()
 }
 
+/// One thing to print: a part of one piece, or one of an assembly's components.
+pub struct Print {
+    /// The components it stands for: the first, and those that are the same again. None in a part of one piece.
+    pub ids: Vec<String>,
+    pub name: String,
+    /// Lying as it is printed, on z 0 and in the middle.
+    pub built: Built,
+}
+
+/// What there is to print. A part of one piece is as it was drawn. An assembly's components come each by itself, once
+/// for all that are `like` it, turned over where that needs less support; those only there to see the fit (`fit`) and
+/// hidden ones are left out.
+pub fn prints(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<Print>, String> {
+    let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    let whole = build_value(&without_fit(part.clone()), load, None)?;
+    if grouped(&part)?.len() == 1 { return Ok(vec![Print { ids: Vec::new(), name: String::new(), built: whole }]) }
+    let listed = part.get("components").and_then(Value::as_array);
+    let about = |id: &str, key: &str| listed.and_then(|l| l.iter().find(|c| c.get("id").and_then(Value::as_str) == Some(id))).and_then(|c| c.get(key)).and_then(Value::as_str).map(str::to_owned);
+    let mut out: Vec<(String, Print)> = Vec::new();
+    for c in &whole.components {
+        let root = about(&c.id, "like").unwrap_or_else(|| c.id.clone());
+        if let Some((_, p)) = out.iter_mut().find(|(r, _)| *r == root) { p.ids.push(c.id.clone()); continue }
+        let problems = if out.is_empty() { whole.problems.clone() } else { Vec::new() };
+        out.push((root, Print { ids: vec![c.id.clone()], name: about(&c.id, "name").unwrap_or_default(), built: laid(&whole, c, problems) }));
+    }
+    if out.is_empty() { return Err("there is nothing to print: every component is hidden or only there to see the fit".into()) }
+    Ok(out.into_iter().map(|(_, p)| p).collect())
+}
+/// The part without the components that are only there to see the fit.
+fn without_fit(mut part: Value) -> Value {
+    for c in part.get_mut("components").and_then(Value::as_array_mut).into_iter().flatten() {
+        if c.get("fit").and_then(Value::as_bool) == Some(true) { c["hidden"] = json!(true); }
+    }
+    part
+}
+/// A component by itself, on the floor: as it stands in the assembly, or on another side where that hangs over less.
+fn laid(b: &Built, c: &Component, problems: Vec<(String, String)>) -> Built {
+    // Which way each axis goes: as it is, over, and on each of its four sides.
+    const SIDES: [[[f32; 3]; 3]; 6] = [
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
+        [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]], [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]],
+    ];
+    let own = &b.triangles[c.first * 3..(c.first + c.count) * 3];
+    let from = own.iter().min().copied().unwrap_or(0);
+    let to = own.iter().max().map_or(from, |m| m + 1);
+    let triangles: Vec<u32> = own.iter().map(|i| i - from).collect();
+    let stood = |m: &[[f32; 3]; 3]| {
+        let mut positions: Vec<f32> = b.positions[from as usize * 3..to as usize * 3].chunks(3).flat_map(|p| [0, 1, 2].map(|k| m[k][0] * p[0] + m[k][1] * p[1] + m[k][2] * p[2])).collect();
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for p in positions.chunks(3) { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); } }
+        let by = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, lo[2]];
+        for p in positions.chunks_mut(3) { for k in 0..3 { p[k] -= by[k]; } }
+        Built { positions, triangles: triangles.clone(), volume: c.volume, min: [0, 1, 2].map(|k| f64::from(lo[k] - by[k])), max: [0, 1, 2].map(|k| f64::from(hi[k] - by[k])), problems: Vec::new(), pieces: 1, components: Vec::new() }
+    };
+    // Hardly standing on anything is as bad as a good deal of support.
+    let cost = |b: &Built| { let (over, base) = print_areas(b); over + if base < 10.0 { 500.0 } else { 0.0 } };
+    let mut best = stood(&SIDES[0]);
+    let mut least = cost(&best);
+    for m in &SIDES[1..] {
+        if least < 5.0 { break }
+        let next = stood(m);
+        let costs = cost(&next);
+        if costs < least - 5.0 { (best, least) = (next, costs) }
+    }
+    best.problems = problems;
+    best.pieces = as_manifold(&best).map_or(1, |m| m.decompose().len().max(1));
+    best
+}
+
 /// 3MF, which slicers open with its units: a zip of the model's XML and the two files that say what it is.
-pub fn three_mf(b: &Built, name: &str) -> Result<Vec<u8>, String> {
-    let mut model = String::with_capacity(b.positions.len() * 12 + b.triangles.len() * 12 + 600);
-    let title = name.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+pub fn three_mf(b: &Built, name: &str) -> Result<Vec<u8>, String> { three_mf_of(&[(b, name, 1)], name) }
+
+/// Several things in one 3MF, each an object with its name and as many of it as there are, side by side on the plate.
+pub fn three_mf_plate(prints: &[Print], name: &str) -> Result<Vec<u8>, String> {
+    three_mf_of(&prints.iter().map(|p| (&p.built, if p.name.is_empty() { name } else { p.name.as_str() }, p.ids.len().max(1))).collect::<Vec<_>>(), name)
+}
+
+fn three_mf_of(things: &[(&Built, &str, usize)], name: &str) -> Result<Vec<u8>, String> {
+    let written = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let b_size: usize = things.iter().map(|(b, _, _)| b.positions.len() + b.triangles.len()).sum();
+    let mut model = String::with_capacity(b_size * 12 + 600);
+    let title = written(name);
     model.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n");
-    model.push_str(&format!(" <metadata name=\"Title\">{title}</metadata>\n <metadata name=\"Application\">Mobius Model</metadata>\n"));
-    model.push_str(" <resources>\n  <object id=\"1\" type=\"model\">\n   <mesh>\n    <vertices>\n");
-    for v in b.positions.chunks(3) { model.push_str(&format!("     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>\n", v[0], v[1], v[2])) }
-    model.push_str("    </vertices>\n    <triangles>\n");
-    for t in b.triangles.chunks(3) { model.push_str(&format!("     <triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>\n", t[0], t[1], t[2])) }
-    model.push_str("    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build>\n  <item objectid=\"1\"/>\n </build>\n</model>\n");
+    model.push_str(&format!(" <metadata name=\"Title\">{title}</metadata>\n <metadata name=\"Application\">Mobius Model</metadata>\n <resources>\n"));
+    for (i, (b, name, _)) in things.iter().enumerate() {
+        model.push_str(&format!("  <object id=\"{}\" type=\"model\" name=\"{}\">\n   <mesh>\n    <vertices>\n", i + 1, written(name)));
+        for v in b.positions.chunks(3) { model.push_str(&format!("     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>\n", v[0], v[1], v[2])) }
+        model.push_str("    </vertices>\n    <triangles>\n");
+        for t in b.triangles.chunks(3) { model.push_str(&format!("     <triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>\n", t[0], t[1], t[2])) }
+        model.push_str("    </triangles>\n   </mesh>\n  </object>\n");
+    }
+    model.push_str(" </resources>\n <build>\n");
+    for (i, [x, y]) in side_by_side(things) {
+        if x == 0.0 && y == 0.0 { model.push_str(&format!("  <item objectid=\"{}\"/>\n", i + 1)) } else { model.push_str(&format!("  <item objectid=\"{}\" transform=\"1 0 0 0 1 0 0 0 1 {x:.3} {y:.3} 0\"/>\n", i + 1)) }
+    }
+    model.push_str(" </build>\n</model>\n");
     let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>\n";
     let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>\n";
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -669,6 +837,27 @@ pub fn three_mf(b: &Built, name: &str) -> Result<Vec<u8>, String> {
         zip.write_all(body).map_err(|e| e.to_string())?;
     }
     Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
+/// Where each thing goes on the plate, every copy of it: in rows about as long as they are deep, the deepest first, 5 mm
+/// between them. One thing alone stays where it is.
+fn side_by_side(things: &[(&Built, &str, usize)]) -> Vec<(usize, [f64; 2])> {
+    const GAP: f64 = 5.0;
+    let mut all: Vec<usize> = things.iter().enumerate().flat_map(|(i, t)| std::iter::repeat_n(i, t.2)).collect();
+    if all.len() < 2 { return all.into_iter().map(|i| (i, [0.0; 2])).collect() }
+    let size = |i: usize, k: usize| things[i].0.max[k] - things[i].0.min[k];
+    all.sort_by(|a, b| size(*b, 1).total_cmp(&size(*a, 1)));
+    let area: f64 = all.iter().map(|&i| (size(i, 0) + GAP) * (size(i, 1) + GAP)).sum();
+    let long = all.iter().map(|&i| size(i, 0)).fold(area.sqrt() * 1.15, f64::max);
+    let (mut x, mut y, mut deep) = (0.0, 0.0, 0.0f64);
+    all.into_iter().map(|i| {
+        let (w, d, min) = (size(i, 0), size(i, 1), things[i].0.min);
+        if x > 0.0 && x + w > long + 1e-6 { x = 0.0; y += deep + GAP; deep = 0.0; }
+        let at = [x - min[0], y - min[1]];
+        x += w + GAP;
+        deep = deep.max(d);
+        (i, at)
+    }).collect()
 }
 
 /// What a new part holds: nothing yet.
@@ -705,9 +894,11 @@ fn exact<'k>(e: &Exact<'k, '_>, v: &Value) -> Result<mobius_occt::Solid<'k>, Str
     let s = match kind {
         "box" => {
             let [w, d, h] = triple(v, "size", [20.0, 20.0, 20.0], 0.01, MAX_LEN);
-            let b = k.cuboid(w, d, h)?;
-            let round = num(v, "round").unwrap_or(0.0).clamp(0.0, (w.min(d).min(h) / 2.0 - 0.001).max(0.0));
-            if round > 0.005 { b.fillet(round, &[])? } else { b }
+            let round = rounding(v, w, d, h);
+            if round > 0.005 && upright(v) { let (pts, bulges) = rounded(w, d, round); k.prism(&pts, &bulges, h)? } else {
+                let b = k.cuboid(w, d, h)?;
+                if round > 0.005 { b.fillet(round, &[])? } else { b }
+            }
         }
         "cylinder" => {
             let r = len(v, "r", 10.0);
@@ -1374,5 +1565,82 @@ mod tests {
         std::io::Read::read_to_string(&mut read.by_name("3D/3dmodel.model").expect("model"), &mut model).expect("read");
         assert!(model.contains("unit=\"millimeter\"") && model.contains("Cube &amp; co") && model.matches("<triangle ").count() == 12);
         assert!(read.by_name("[Content_Types].xml").is_ok() && read.by_name("_rels/.rels").is_ok());
+    }
+
+    /// A base, a tray lying upside down as a lid does, two of the same pin, and a block only there to see the fit.
+    fn kit() -> String {
+        json!({ "version": 1,
+            "components": [{ "id": "a", "name": "Base" }, { "id": "b", "name": "Lid" }, { "id": "c", "name": "Pin" }, { "id": "d", "name": "Pin 2", "like": "c", "at": [10, 0, 0] }, { "id": "e", "name": "Board", "fit": true }],
+            "shapes": [
+                { "id": "s1", "kind": "box", "size": [40, 30, 5], "in": "a" },
+                { "id": "s2", "kind": "box", "size": [40, 30, 6], "at": [0, 0, 20], "in": "b" }, { "id": "s3", "kind": "box", "size": [36, 26, 4], "at": [0, 0, 20], "op": "cut", "in": "b" },
+                { "id": "s4", "kind": "cylinder", "r": 2, "h": 9, "at": [0, 0, 6], "in": "c" },
+                { "id": "s5", "kind": "box", "size": [30, 20, 2], "at": [0, 0, 10], "in": "e" }
+            ] }).to_string()
+    }
+
+    #[test]
+    fn an_assembly_is_printed_as_its_components_each_lying_where_it_hangs_over_least() {
+        let all = prints(&kit(), &|_| None).unwrap();
+        assert_eq!(all.iter().map(|p| (p.name.as_str(), p.ids.len())).collect::<Vec<_>>(), [("Base", 1), ("Lid", 1), ("Pin", 2)]);
+        for p in &all {
+            assert!(p.built.min[2].abs() < 1e-3 && (p.built.min[0] + p.built.max[0]).abs() < 1e-3, "{}", p.name);
+            assert!(print_areas(&p.built).0 < 1.0, "{} needs no supports", p.name);
+        }
+        assert!((print_areas(&all[1].built).1 - 1200.0).abs() < 1.0, "the lid lies on its top");
+        // Turned over, not turned inside out.
+        assert!((as_manifold(&all[1].built).unwrap().volume() - all[1].built.volume).abs() < 0.5);
+        // A part of one piece stays as it was drawn, wherever that is.
+        let one = prints(&json!({ "shapes": [{ "id": "s1", "kind": "box", "at": [50, 0, 7] }] }).to_string(), &|_| None).unwrap();
+        assert!(one.len() == 1 && one[0].ids.is_empty() && (one[0].built.min[2] - 7.0).abs() < 1e-6);
+        assert!(prints(&json!({ "components": [{ "id": "a", "fit": true }], "shapes": [{ "id": "s1", "kind": "box", "in": "a" }] }).to_string(), &|_| None).is_err());
+    }
+
+    #[test]
+    fn a_plate_of_several_things_has_each_by_name_and_none_on_another() {
+        use std::io::Read;
+        let bytes = three_mf_plate(&prints(&kit(), &|_| None).unwrap(), "Kit").unwrap();
+        let mut xml = String::new();
+        zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap().by_name("3D/3dmodel.model").unwrap().read_to_string(&mut xml).unwrap();
+        for name in ["Base", "Lid", "Pin"] { assert!(xml.contains(&format!("name=\"{name}\"")), "{name}"); }
+        assert_eq!((xml.matches("<object ").count(), xml.matches("<item ").count()), (3, 4));
+        let all = prints(&kit(), &|_| None).unwrap();
+        let things: Vec<(&Built, &str, usize)> = all.iter().map(|p| (&p.built, p.name.as_str(), p.ids.len())).collect();
+        let boxes: Vec<[f64; 4]> = side_by_side(&things).into_iter().map(|(i, [x, y])| { let b = things[i].0; [b.min[0] + x, b.min[1] + y, b.max[0] + x, b.max[1] + y] }).collect();
+        for (i, a) in boxes.iter().enumerate() { for b in &boxes[i + 1..] { assert!(a[2] + 4.9 < b[0] || b[2] + 4.9 < a[0] || a[3] + 4.9 < b[1] || b[3] + 4.9 < a[1], "{a:?} {b:?}"); } }
+    }
+
+    #[test]
+    fn a_window_a_printer_can_bridge_needs_no_supports_and_a_shelf_does() {
+        let over = |cut: Value| print_areas(&build(&json!({ "shapes": [{ "id": "s1", "kind": "box", "size": [60, 3, 30] }, cut] }).to_string()).unwrap()).0;
+        assert!(over(json!({ "id": "s2", "kind": "box", "size": [9, 3, 8], "at": [0, 0, 10], "op": "cut" })) < 0.01, "a narrow window");
+        assert!((over(json!({ "id": "s2", "kind": "box", "size": [25, 3, 8], "at": [0, 0, 10], "op": "cut" })) - 75.0).abs() < 0.1, "a wide one");
+        // As narrow, but held at one side only.
+        assert!((over(json!({ "id": "s2", "kind": "box", "size": [9, 8, 4], "at": [0, 5.5, 10] })) - 72.0).abs() < 0.1, "a shelf");
+        // Round: its top is an arch, too wide for one at the larger size.
+        assert!(over(json!({ "id": "s2", "kind": "cylinder", "r": 4, "h": 5, "at": [0, 2.5, 15], "turn": [90, 0, 0], "op": "cut" })) < 0.01, "a round window");
+        let wide = over(json!({ "id": "s2", "kind": "cylinder", "r": 12, "h": 5, "at": [0, 2.5, 15], "turn": [90, 0, 0], "op": "cut" }));
+        assert!(wide > 50.0, "a wide round one: {wide}");
+    }
+
+    #[test]
+    fn a_wide_ceiling_with_a_narrow_place_in_it_still_needs_supports() {
+        // A 40 mm room under a roof, with a wall in it 5 mm from one side.
+        let shapes = json!([{ "id": "s1", "kind": "box", "size": [44, 30, 12] }, { "id": "s2", "kind": "box", "size": [40, 32, 10], "op": "cut" }, { "id": "s3", "kind": "box", "size": [2, 30, 10], "at": [-14, 0, 0] }]);
+        let hangs = print_areas(&build(&json!({ "shapes": shapes }).to_string()).unwrap()).0;
+        assert!(hangs > 33.0 * 30.0 - 1.0, "{hangs}");
+    }
+
+    #[test]
+    fn a_box_can_be_round_at_its_upright_corners_alone() {
+        let text = json!({ "shapes": [{ "id": "s1", "kind": "box", "size": [40, 30, 4], "round": 5, "edges": "upright" }] }).to_string();
+        let area = 40.0 * 30.0 - (4.0 - PI) * 25.0;
+        let b = build(&text).unwrap();
+        // More than half its height, which rounding all its edges could not be.
+        assert!((b.volume - area * 4.0).abs() < 5.0, "{}", b.volume);
+        assert!((print_areas(&b).1 - area).abs() < 2.0);
+        let Ok(k) = mobius_occt::kernel() else { return };
+        let (exact, _) = exact_part(k, &text, &|_| None).unwrap();
+        assert!((exact.volume().unwrap() - area * 4.0).abs() < 1e-6);
     }
 }

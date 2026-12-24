@@ -200,6 +200,7 @@ export function mediaCalls(): MediaBridge {
     cad: {
       mesh: (text, path) => call('cad', 'mesh', path ? [text, path] : [text], () => ({ ok: false as const, message: 'CAD is not available.' })),
       export: (path, kind, text) => call('cad', 'export', [path, kind, text], () => ({ ok: false as const, message: 'CAD is not available.' })),
+      prints: (text, path) => call('cad', 'prints', [text, path], () => ({ ok: false as const, message: 'CAD is not available.' })),
       stepSolids: (path, file) => call('cad', 'stepSolids', [path, file], () => ({ ok: false as const, message: 'CAD is not available.' })),
       stress: (text, path) => call('cad', 'stress', path ? [text, path] : [text], () => ({ ok: false as const, message: 'CAD is not available.' })),
       toolpaths: (text, path) => call('cad', 'toolpaths', path ? [text, path] : [text], () => ({ ok: false as const, message: 'CAD is not available.' })),
