@@ -71,6 +71,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
 | `crates/mobius-sync` | Device sync: the vault key, sealing, merging, and the sync round |
 | `crates/mobius-server` | The server people run themselves for sync and teams ([Mobius server](mobius-server.md)) |
+| `crates/mobius-phone` | The computer's side of Mobius on a phone: letting one in, and answering it ([plan](../design/phone.md)). Not in the app yet |
 | `crates/mobius-runtime` | Local models: finding and ranking them, downloads, supervising `llama-server` |
 | `crates/mobius-host` | What the window may ask for: validation, the bridge, services (mail, calendar accounts, voice, images, projects, schedules, memory, MCP, updates, secrets) |
 | `crates/mobius-store` | Small JSON stores (settings, history, bookmarks, bots), written atomically and read defensively |
