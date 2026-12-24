@@ -1406,8 +1406,10 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Light**: a point, a sun, a spot or a **soft box** (a square that shines, as large as you say), each with its
   softness. All round it is one color, a photographer's **studio** for shiny things to show, or a day's **sky**, blue
   or red by how high the scene's sun stands.
-- **The Inspector** has the chosen object's name and size; fifteen **materials** to pick at a click (gold, chrome, lacquer and glass among them), or a color of your own; its
-  **finish** (rough, metal, glass, a shiny coat, glow) and its turn and size as sliders, with place, turn and scale to type under **Exact numbers**;
+- **The Inspector** has the chosen object's name and size; fifteen **materials** to pick at a click (gold, chrome, lacquer and glass among them), or a color of your own; thirteen **surfaces** under them (wood, boards,
+  marble, rock, concrete, brick, tiles, cloth, leather, brushed and rusty metal, ripples, checks) with their second color, size,
+  depth and the way the grain runs, which need no picture and stay sharp close by; its
+  **finish** (rough, metal, glass, soft light as in skin and wax, a shiny coat, glow) and its turn and size as sliders, with place, turn and scale to type under **Exact numbers**;
   a **picture** over it (Add a picture…: a PNG, JPEG or WebP kept with the scene's files, tinted by the color;
   each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
   smooth shading; a light's kind, power and color; a camera's lens. With nothing chosen it sets the
@@ -1418,7 +1420,8 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   scene's files (a new picture replaces the last). In the Rendered look it takes a rendered one, and says how far it is;
   **Export** has it at 3840 × 2160 too. A film is rendered as well when the view is, frame by frame, however long each takes.
 - **glTF** (in **Export**, at the bar's end): **Export glTF (.glb)** saves the scene as one glTF file
-  with its files, for Blender, a game engine or the web (meshes, materials, lights in Blender's units, cameras);
+  with its files, for Blender, a game engine or the web (meshes, materials with their surfaces painted
+  into pictures, lights in Blender's units, cameras);
   exporting again replaces it. **Bring in glTF…** (in **Add**) adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its
   data inside) beside what is there, each mesh where it was, with the pictures on their materials (PNG or JPEG base color)
   and any animation as keys.

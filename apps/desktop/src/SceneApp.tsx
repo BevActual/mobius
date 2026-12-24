@@ -42,6 +42,8 @@ import { characterAt, cornersOf, freshCharacter, guessFor, joinedTo, jointsIn, p
 import { newFigure } from './scene-figure';
 import { asPng, newPerson, ourPicture, partId, peopleVersion, withPerson, type Person } from './scene-people';
 import { PersonInspector } from './ScenePerson';
+import { SurfaceBalls, SurfaceLines } from './SceneSurface';
+import { withSurface } from './scene-surface';
 import { FallInspector, FallPaths } from './SceneFalls';
 import { GROWN, GROUNDS, grownScene, groundFor, newForest, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
 import { LightAndMist, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
@@ -1461,7 +1463,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     const got = await api.attach(path, file.name || 'Picture.png', data.slice(data.indexOf(',') + 1));
     if (isNotesFailure(got)) { setNote(got.message); return; }
     const ids = chosen;
-    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.material) { if (!o.material.texture && o.material.colour === DEFAULT_MATERIAL.colour) o.material.colour = '#ffffff'; o.material.texture = got.ref; } });
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.material) { if (!o.material.texture && o.material.colour === DEFAULT_MATERIAL.colour) o.material.colour = '#ffffff'; o.material.texture = got.ref; delete o.material.surface; } });
   };
   /**
    * A film of the animation through the scene's camera (Ctrl+F12): recorded as it plays, then kept with the scene's
@@ -1548,7 +1550,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
     }
     // Characters go out as they were built, with their bones, their weights and every frame of what they do.
-    const bytes = toGlb(grownScene(posedScene(keptAsKeys(await fallen(saved!)), frameNo, true)), geometry, scene.page.title, (ref) => kept.get(ref) ?? null);
+    const goes = grownScene(posedScene(keptAsKeys(await fallen(saved!)), frameNo, true));
+    // Wood, brick and the rest become pictures, so they look the same there.
+    const { bakeSurfaces } = await import('./scene-bake');
+    const bytes = toGlb(goes, geometry, scene.page.title, (ref) => kept.get(ref) ?? null, await bakeSurfaces(goes, geometry));
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const got = await api.keep(path, `${scene.page.title}.glb`, btoa(bin));
@@ -1837,7 +1842,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} name={active.group} person={active.person.who} things={sel} title={<GroupName key={active.group} group={{ name: active.group, names: groupsOf(doc.objects), rename: (name) => change((d) => { const was = active.group!; for (const o of d.objects) if (o.group === was) { o.group = name; if (o.person) o.id = partId(name, o.person.part); } for (const c of d.characters ?? []) if (c.name === was) c.name = name; }, 'group') }} />}
               onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
           : active ? <ObjectInspector key={active.id} o={asBuilt(active)} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
-              size={shaped(active) ? sizeWords(boxOf([active])!) : null} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
+              size={shaped(active) ? sizeWords(boxOf([active])!) : null} sidesOf={(x) => { const b = boxOf([{ ...x, at: [0, 0, 0], turn: [0, 0, 0] }]); return b ? (b.max.map((v, i) => v - b.min[i]!) as Vec3) : x.scale; }} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
               falls={shaped(active) && (!one || part === 'animate') ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
                 drawing={!!pushing} onDraw={() => { setPlaying(false); setFrameNo(anim.start); setPushing((p) => (p ? null : active.id)); }} onPlay={playAgain} onKeep={() => void keepFalls()} sideways={[round(-Math.sin(viewCam.yaw), 0.001), round(Math.cos(viewCam.yaw), 0.001), 0]} /> : null}
@@ -1889,8 +1894,8 @@ const NUMBERS = 'mobius.scene.numbers';
 const numbersOpen = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch { return false; } };
 
 /** What is chosen, short: its name and size, what it is made of, how it stands; exact numbers under one heading. */
-function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls }: {
-  /** What it does when the scene plays, while animating. */ falls: ReactNode;
+function ObjectInspector({ o, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls }: {
+  /** What it does when the scene plays, while animating. */ falls: ReactNode; /** How large one is along its own x, y and z. */ sidesOf: (o: SceneObject) => Vec3;
   /** Every part of one group is chosen: its name, and how to let its parts go. */ group: { name: string; names: string[]; rename: (name: string) => void; ungroup: () => void } | null;
   /** A part of a join or a cut back as a shape of its own. */ onTakeOut: (mod: number, part: number) => void; /** Why its joins and cuts cannot be done. */ problem: string | null;
   o: SceneObject; count: number; size: string | null; isCamera: boolean; animate: boolean; edit: (fn: (o: SceneObject) => void, drag?: string) => void; editOne: (fn: (o: SceneObject) => void, drag?: string) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
@@ -1917,9 +1922,14 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
           <div className="scene-swatches">
             {SCENE_MATERIALS.map((m) => (
               <button key={m.name} type="button" className="scene-swatch" aria-label={m.name} title={m.name} aria-pressed={isMaterial(mat, m)} data-metal={m.metal > 0.5 || undefined} data-glass={m.glass ? true : undefined} style={{ '--ball': m.colour } as CSSProperties}
-                onClick={() => edit((x) => { if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; if (m.glass) x.material.glass = m.glass; else delete x.material.glass; if (m.coat) x.material.coat = m.coat; else delete x.material.coat; } })} />
+                onClick={() => edit((x) => { if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; if (m.glass) x.material.glass = m.glass; else delete x.material.glass; if (m.coat) x.material.coat = m.coat; else delete x.material.coat; delete x.material.surface; delete x.material.soft; } })} />
             ))}
           </div>
+          <SurfaceBalls now={mat.surface?.kind} onPick={(kind) => edit((x) => {
+            if (!x.material) return;
+            x.material = withSurface(x.material, kind, sidesOf(x));
+          })} />
+          {mat.surface && <SurfaceLines surface={mat.surface} onSurface={(to, drag) => edit((x) => { if (x.material?.surface) x.material.surface = { ...x.material.surface, ...to }; }, drag)} />}
           <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>
           <div className="scene-line"><span>Picture</span>
             {mat.texture ? <span className="scene-picture">
@@ -1928,6 +1938,7 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
               <Button kind="quiet" onClick={() => edit((x) => { if (x.material) delete x.material.texture; })}>Remove picture</Button>
             </span> : <Button kind="quiet" onClick={onPicture} title="A picture over its surface, tinted by its color">Add a picture…</Button>}
           </div>
+          {mat.texture && !mat.surface && finish('Relief', mat.relief ?? 0, 1, (m, v) => { if (v > 0) m.relief = v; else delete m.relief; })}
         </div>
       )}
       {o.material && (
@@ -1936,6 +1947,7 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
           {finish('Rough', mat.rough, 1, (m, v) => { m.rough = v; })}
           {finish('Metal', mat.metal, 1, (m, v) => { m.metal = v; })}
           {finish('Glass', mat.glass ?? 0, 1, (m, v) => { if (v > 0) m.glass = v; else delete m.glass; })}
+          {finish('Soft', mat.soft ?? 0, 1, (m, v) => { if (v > 0) m.soft = v; else delete m.soft; })}
           {finish('Coat', mat.coat ?? 0, 1, (m, v) => { if (v > 0) m.coat = v; else delete m.coat; })}
           {finish('Glow', mat.emit ?? 0, 10, (m, v) => { if (v > 0) m.emit = v; else delete m.emit; })}
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />

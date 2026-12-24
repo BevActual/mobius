@@ -9,6 +9,7 @@
  * stands, with bones here where its own are.
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
+import type { Baked } from './scene-bake';
 import { BONE_NAMES, BONE_ON, characterAt, jointsNamed, rigOf, type Character } from './scene-character';
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
@@ -170,7 +171,7 @@ function bonesInGl(doc: SceneDoc, c: Character, frame: number | null): { t: Vec3
 }
 
 /** The scene as one binary glTF file. Characters stand in it as they were built. Hidden objects are left out. */
-export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene', pictures: (ref: string) => PictureBytes | null = () => null): Uint8Array {
+export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene', pictures: (ref: string) => PictureBytes | null = () => null, /** Surfaces painted into pictures (scene-bake.ts), by the object's id. */ baked: ReadonlyMap<string, Baked> = new Map()): Uint8Array {
   const w: Writer = { bin: [], offset: 0, bufferViews: [], accessors: [] };
   // Pictures on materials go inside the file, each once.
   const images: unknown[] = [], textures: unknown[] = [];
@@ -187,6 +188,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
     textureOf.set(ref, index);
     return index;
   };
+  const painted = (name: string, bytes: Uint8Array): number => { images.push({ name, mimeType: bytes[0] === 0xff ? 'image/jpeg' : 'image/png', bufferView: addBytes(w, bytes) }); textures.push({ sampler: 0, source: images.length - 1 }); return textures.length - 1; };
   const meshes: unknown[] = [], materials: unknown[] = [], nodes: unknown[] = [], cameras: unknown[] = [], lights: unknown[] = [];
   const meshOf = new Map<Geometry, number>(), materialOf = new Map<string, number>();
   const animated: { o: SceneObject; node: number }[] = [];
@@ -227,15 +229,16 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       node.rotation = m3ToQuat(mul(r, LOOK));
       node.camera = cameras.length - 1;
     } else {
-      const g = geometry(o);
+      const paint = baked.get(o.id), g = paint?.geometry ?? geometry(o);
       if (!g) continue;
       let mesh = meshOf.get(g);
       const mat = o.material ?? DEFAULT_MATERIAL;
-      const key = JSON.stringify(mat);
+      const key = JSON.stringify(mat) + (paint ? o.id : '');
       let material = materialOf.get(key);
       const texture = mat.texture ? textureFor(mat.texture) : null;
       if (material === undefined) {
-        materials.push({ name: `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true } : {}), pbrMetallicRoughness: { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
+        materials.push({ name: `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true } : {}), ...(paint?.normal ? { normalTexture: { index: painted(`${o.name} relief`, paint.normal) } } : {}),
+          pbrMetallicRoughness: paint ? { baseColorTexture: { index: painted(`${o.name} color`, paint.colour) }, metallicRoughnessTexture: { index: painted(`${o.name} finish`, paint.finish) } } : { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
           ...(mat.emit ? { KHR_materials_emissive_strength: { emissiveStrength: mat.emit } } : {}),
           ...(mat.glass ? { KHR_materials_transmission: { transmissionFactor: mat.glass }, KHR_materials_volume: { thicknessFactor: 1 } } : {}),
           ...(mat.coat ? { KHR_materials_clearcoat: { clearcoatFactor: mat.coat, clearcoatRoughnessFactor: 0.1 } } : {}),
@@ -251,7 +254,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         }
         const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, Uint32Array.from(g.indices), 'SCALAR', 34963);
         const attributes: Record<string, number> = { POSITION: pos, NORMAL: nor };
-        if (texture !== null) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
+        if (texture !== null || paint) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
         if (rig && 'holds' in rig) {
           const js: number[] = [], ws: number[] = [];
           for (let i = 0; i < g.positions.length; i += 3) { const h = rig.holds(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!); js.push(...h.bones); ws.push(...h.holds); }

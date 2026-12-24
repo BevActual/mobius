@@ -9,6 +9,7 @@
 import { readCharacters, writeCharacters, type Character } from './scene-character';
 import { bodyFor, partsOf, readPerson, writePerson, type Person, type Stands } from './scene-people';
 import { readPlaces, type Place } from './scene-places';
+import { readSurface, type Surface } from './scene-surface';
 import { letterShapes } from './scene-letter-shapes';
 import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
 
@@ -34,6 +35,12 @@ export interface Material {
   texture?: string;
   /** What is see-through in its picture is not there: a leaf, a lock of hair. */
   cut?: true;
+  /** What it is like close by: grain, joints, threads (scene-surface.ts). */
+  surface?: Surface;
+  /** How far light goes into it and comes out again beside where it went in, 0 to 1: skin, wax, marble. */
+  soft?: number;
+  /** How deep its picture is felt: bright parts stand higher, 0 to 1. */
+  relief?: number;
 }
 
 /**
@@ -192,8 +199,9 @@ export function freshName(objects: readonly { name: string }[], base: string): s
 }
 
 function readMaterial(v: unknown): Material {
-  const m = (v ?? {}) as Record<string, unknown>;
-  return { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}), ...(m.cut === true ? { cut: true as const } : {}) };
+  const m = (v ?? {}) as Record<string, unknown>, surface = readSurface(m.surface);
+  return { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}), ...(m.cut === true ? { cut: true as const } : {}),
+    ...(surface ? { surface } : {}), ...(num(m.soft, 0) > 0 ? { soft: num(m.soft, 0, 0, 1) } : {}), ...(num(m.relief, 0) > 0 ? { relief: num(m.relief, 0, 0, 1) } : {}) };
 }
 function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null {
   if (!o || typeof o !== 'object') return null;
@@ -258,7 +266,7 @@ function peopleOf(v: unknown, objects: readonly SceneObject[], seen: Set<string>
     if (!who) return [];
     names.add(name);
     const stands: Stands = { at: vec(c!.at, [0, 0, 0]), turn: vec(c!.turn, [0, 0, 0]), scale: vec(c!.scale, [1, 1, 1]), ...(c!.hidden === true ? { hidden: true } : {}) }, looks = (c!.looks ?? {}) as Record<string, unknown>;
-    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...o.material!, ...readMaterial(looks[o.person!.part]), texture: o.material!.texture!, ...(o.material!.cut ? { cut: true as const } : {}) } } : o));
+    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...readMaterial(looks[o.person!.part]), texture: o.material!.texture!, ...(o.material!.cut ? { cut: true as const } : {}) } } : o));
   });
 }
 /** The person among a character's things, as the file has it, with where it stands; nothing for a character that is not one. */

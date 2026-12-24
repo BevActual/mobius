@@ -228,11 +228,11 @@ export function partsOf(p: Person, name: string, stands: Stands, taken: Set<stri
 /** What a part is made of when nobody has changed it. */
 function lookOfPart(p: Person, part: string): Material {
   const kind = WORN[part]?.kind, look = (rough: number, colour = AS_MADE, texture = part, cut = false): Material => ({ colour, metal: 0, rough, texture: `people:${texture}`, ...(cut ? { cut: true as const } : {}) });
-  if (part === 'body') return look(0.55, AS_MADE, skinOf(p));
+  if (part === 'body') return { ...look(0.5, AS_MADE, skinOf(p)), soft: 0.2, relief: 0.3 };
   if (kind === 'eyes') return look(0.1, AS_MADE, `eyes-${p.eyes}`, true);
   if (kind === 'lashes') return look(0.8, '#1c1512', part, true);
   if (kind === 'brows' || kind === 'hair') return look(kind === 'hair' ? 0.7 : 0.8, p.hair?.colour ?? '#4a3527', part, true);
-  return look(kind === 'shoes' ? 0.5 : 0.85, p.wear.find((w) => w.what === part)?.colour ?? asMade(part));
+  return { ...look(kind === 'shoes' ? 0.5 : 0.85, p.wear.find((w) => w.what === part)?.colour ?? asMade(part)), relief: kind === 'shoes' ? 0.2 : 0.4 };
 }
 const asMade = (part: string) => WORN[part]?.colour ?? AS_MADE;
 

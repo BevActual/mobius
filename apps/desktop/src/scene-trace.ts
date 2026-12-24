@@ -4,12 +4,15 @@
  * materials, the lights, the glowing triangles, and the sky as a picture of all directions.
  */
 import { hex, linear } from './scene-view';
+import { surfaceNumber, surfacePlace } from './scene-surface';
 import { DEFAULT_MATERIAL, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type SkyKind, type Vec3 } from './scene-format';
 
 /** Four numbers a texel, laid out in rows of this many. */
 export const ROW = 2048;
 /** Boxes at most this deep: the shader's stack. */
 export const DEPTH = 28;
+/** Texels a material: its color and finish, then its surface, then the way from the world to the object it is on. */
+export const MAT = 8;
 const LEAF = 4;
 
 export interface Triangles {
@@ -22,7 +25,7 @@ export interface Triangles {
 export interface Traced extends Triangles {
   /** Two texels a box: its low corner and first child or triangle, its high corner and how many triangles (0: two boxes). */
   boxes: Float32Array;
-  /** Three texels a material. */
+  /** `MAT` texels a material. */
   materials: Float32Array;
   /** The pictures materials show, by their number less one. */
   pictures: string[];
@@ -166,12 +169,13 @@ export function traceScene(doc: SceneDoc, geometry: (o: SceneObject) => Geometry
 /** The materials in the order of the shown objects, and how bright each glows. */
 export function traceMaterials(doc: SceneDoc): { materials: Float32Array; pictures: string[]; shine: number[] } {
   const objects = doc.objects.filter(solid);
-  const materials = new Float32Array(Math.max(1, objects.length) * 12), pictures: string[] = [], shine: number[] = [];
+  const materials = new Float32Array(Math.max(1, objects.length) * MAT * 4), pictures: string[] = [], shine: number[] = [];
   objects.forEach((o, i) => {
     const m = o.material ?? DEFAULT_MATERIAL, c = linear(hex(m.colour)), emit = m.emit ?? 0;
     let picture = 0;
     if (m.texture) { if (!pictures.includes(m.texture)) pictures.push(m.texture); picture = pictures.indexOf(m.texture) + 1; }
-    materials.set([...c, m.metal, m.rough, emit, m.glass ?? 0, m.coat ?? 0, picture, m.cut ? 1 : 0, 0, 0], i * 12);
+    materials.set([...c, m.metal, m.rough, emit, m.glass ?? 0, m.coat ?? 0, picture, m.cut ? 1 : 0, m.soft ?? 0, m.relief ?? 0], i * MAT * 4);
+    if (m.surface) materials.set([...linear(hex(m.surface.colour)), surfaceNumber(m), ...surfacePlace(o)], (i * MAT + 3) * 4);
     shine.push(lum(c) * emit);
   });
   return { materials, pictures, shine };

@@ -992,6 +992,32 @@ test('Mobius sees the scene it built as a picture, holes and all', async () => {
 interface Person { name: string; moves?: { move: string; start: number; end: number; speed?: number }[]; poses?: { frame: number; pose: { limbs: Record<string, number[]> } }[]; path?: number[][]; watch?: boolean; joints: Record<string, number[]> }
 const people = () => (saved() as unknown as { characters?: Person[] }).characters ?? [];
 
+test('a surface: wood, brick and the rest over a shape, with their own color, size and depth', async () => {
+  await start();
+  const cube = () => (saved().objects.find((o) => o.name === 'Cube') as unknown as { material: { colour: string; rough: number; soft?: number; surface?: { kind: string; colour: string; size: number; depth: number } } }).material;
+  await view().getByText('Cube', { exact: true }).first().click();
+  const material = inspector().getByRole('group', { name: 'Material' });
+  await material.getByRole('button', { name: 'Brick', exact: true }).click();
+  await expect.poll(() => cube().surface?.kind).toBe('brick');
+  await expect(material.getByRole('button', { name: 'Brick', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await material.getByRole('slider', { name: 'Depth' }).focus();
+  await shell().keyboard.press('Home');
+  await expect.poll(() => cube().surface?.depth).toBe(0);
+  await material.getByLabel('Second color').fill('#224466');
+  await expect.poll(() => cube().surface?.colour).toBe('#224466');
+  await inspector().getByRole('group', { name: 'Finish' }).getByRole('slider', { name: 'Soft' }).focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => cube().soft).toBe(1);
+  await part('Look');
+  await shell().waitForTimeout(800);
+  await shot('46-brick.png');
+  // A plain color takes it off again.
+  await part('Build');
+  await material.getByRole('button', { name: 'Gold', exact: true }).click();
+  await expect.poll(() => cube().surface).toBeUndefined();
+  expect(cube().soft).toBeUndefined();
+});
+
 test('a person: any age and build, dressed, moving with every finger, and only a few numbers in the file', async () => {
   await start();
   await tool('Add').click();

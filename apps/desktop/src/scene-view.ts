@@ -7,6 +7,7 @@
 import { personKey } from './scene-people';
 import { mistOf } from './scene-places';
 import { solidsVersion } from './scene-solids';
+import { SURFACE_GLSL, surfaceNumber, surfacePlace } from './scene-surface';
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
 import { DEFAULT_MATERIAL, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
@@ -42,16 +43,19 @@ export function throughCamera(o: SceneObject, dist = 10): Camera {
 const OBJECT_VS = `attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv;
 void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; wn = nm * n; vuv = uv; gl_Position = vp * w; }`;
 
-const OBJECT_FS = `precision highp float;
+const OBJECT_FS = `#extension GL_OES_standard_derivatives : enable
+precision highp float;
 varying vec3 wp; varying vec3 wn; varying vec2 vuv;
 uniform sampler2D tex; uniform float textured; uniform float cut;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
-uniform vec3 sky; uniform int count; uniform float mist;
+uniform vec3 sky; uniform int count; uniform float mist; uniform float soft;
+uniform vec3 other; uniform int skind; uniform vec3 sbig; uniform vec4 srow[3];
 uniform vec4 lpos[${MAX_LIGHTS}]; uniform vec3 lcol[${MAX_LIGHTS}]; uniform vec4 ldir[${MAX_LIGHTS}];
 const float PI = 3.14159265;
 vec3 tone(vec3 c) { c = c / (1.0 + c); return pow(c, vec3(1.0 / 2.2)); }
 float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float smith(float nv, float nl, float a) { float k = (a + 1.0) * (a + 1.0) / 8.0; return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k)); }
+${SURFACE_GLSL}
 void main() {
   // A picture's colors are sRGB: made linear, then tinted by the material's color.
   vec4 shown = texture2D(tex, vuv);
@@ -62,6 +66,13 @@ void main() {
   // Smooth shading may lean a normal a little away from the eye near an outline: it is brought back to the edge. Further, it is the inside.
   float lean = dot(n, v);
   if (lean < -0.2) n = -n; else if (lean < 0.02) n = normalize(n - v * (lean - 0.02));
+  float rough_ = rough, metal_ = metal;
+  if (skind > 0) {
+    vec3 q = vec3(dot(srow[0].xyz, wp) + srow[0].w, dot(srow[1].xyz, wp) + srow[1].w, dot(srow[2].xyz, wp) + srow[2].w) / sbig.x, face = normalize(cross(dFdx(wp), dFdy(wp))), up_ = vec3(0.0);
+    vec3 g = vec3(dot(srow[0].xyz, face), dot(srow[1].xyz, face), dot(srow[2].xyz, face)), ln = vec3(dot(srow[0].xyz, n), dot(srow[1].xyz, n), dot(srow[2].xyz, n));
+    s_round = sbig.z; float reach = length(fwidth(q)) * 0.6; surface(skind, q, g, other, base, rough_, metal_, up_.x);
+    ln = s_felt(skind, q, g, ln, sbig.y * (1.0 - smoothstep(0.1, 0.6, reach)), reach); n = normalize(srow[0].xyz * ln.x + srow[1].xyz * ln.y + srow[2].xyz * ln.z);
+  }
   if (solid > 0.5) {
     float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.75))), 0.0);
     float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.25))), 0.0);
@@ -69,9 +80,9 @@ void main() {
     gl_FragColor = vec4(pow(base, vec3(1.0 / 2.2)) * (0.3 + 0.5 * key + 0.16 * fill + 0.16 * head), 1.0);
     return;
   }
-  float a = max(0.03, rough * rough);
-  vec3 f0 = mix(vec3(0.04), base, metal);
-  vec3 diffuse = base * (1.0 - metal);
+  float a = max(0.03, rough_ * rough_);
+  vec3 f0 = mix(vec3(0.04), base, metal_);
+  vec3 diffuse = base * (1.0 - metal_);
   float nv = max(dot(n, v), 0.001);
   vec3 sum = vec3(0.0);
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
@@ -84,7 +95,9 @@ void main() {
       if (lpos[i].w > 2.5) fall *= max(dot(-l, ldir[i].xyz), 0.0);
       else if (lpos[i].w > 1.5) { float c = dot(-l, ldir[i].xyz); fall *= smoothstep(ldir[i].w, ldir[i].w + 0.05, c); }
     }
-    float nl = max(dot(n, l), 0.0);
+    // Light that goes in comes out round the edge of the shade, as red as what it goes through.
+    float bare = dot(n, l), nl = max(bare, 0.0);
+    if (soft > 0.0) { vec3 w = soft * 0.4 * pow(base / max(max(base.r, max(base.g, base.b)), 0.0001), vec3(1.4)); sum += diffuse / PI * 0.96 * lcol[i] * fall * (max((bare + w) / (1.0 + w), 0.0) - nl); }
     if (nl <= 0.0) continue;
     vec3 h = normalize(l + v);
     float nh = max(dot(n, h), 0.0);
@@ -98,8 +111,8 @@ void main() {
   // A soft studio sky is added to what shiny things show, so metal reads as metal even in a dark world.
   vec3 around = (sky + 0.03) * mix(0.35, 1.0, up);
   vec3 seen = (sky + 0.22) * mix(0.15, 1.3, smoothstep(-0.4, 0.6, r.z));
-  vec3 fr = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
-  sum += diffuse * around + seen * fr * (1.0 - rough * 0.7);
+  vec3 fr = f0 + (max(vec3(1.0 - rough_), f0) - f0) * pow(1.0 - nv, 5.0);
+  sum += diffuse * around + seen * fr * (1.0 - rough_ * 0.7);
   sum += base * emit;
   if (mist > 0.0) sum = mix(sky, sum, exp(-mist * length(eye - wp)));
   // Glass lets what is behind it through, less at its edges, where it shines.
@@ -265,6 +278,7 @@ export class SceneRenderer {
     if (!gl) throw new Error('WebGL is not available');
     this.gl = gl;
     gl.getExtension('OES_element_index_uint');
+    gl.getExtension('OES_standard_derivatives');
     this.shade = program(gl, OBJECT_VS, OBJECT_FS);
     this.edge = program(gl, EDGE_VS, FLAT_FS);
     this.line = program(gl, LINE_VS, FLAT_FS);
@@ -461,6 +475,9 @@ export class SceneRenderer {
       gl.uniform1f(u('metal'), mat.metal);
       gl.uniform1f(u('rough'), mat.rough);
       gl.uniform1f(u('glass'), clear(o));
+      gl.uniform1f(u('soft'), mat.soft ?? 0);
+      gl.uniform1i(u('skind'), surfaceNumber(mat));
+      if (mat.surface) { const place = surfacePlace(o); gl.uniform3fv(u('other'), linear(hex(mat.surface.colour))); gl.uniform3fv(u('sbig'), place.slice(0, 3)); gl.uniform4fv(u('srow'), place.slice(4)); }
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
       const off = this.bindMesh(this.shade, up.vbo, up.ebo, 32);
       gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0);

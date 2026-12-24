@@ -36,6 +36,15 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   its turn matters), `spot` (watts, a 45° cone) or `area` (a soft box: watts, about 300; it shines the way it looks,
   down at turn [0, 0, 0]). `size` is how large the light is, in metres (a sun's in degrees): the larger, the softer its
   shadows.
+- **surface** on a material makes it a real stuff rather than one color, with no picture needed: `"surface": {"kind": "wood",
+  "colour": "#70431f", "size": 0.05, "depth": 0.25, "along": "x"}`. Kinds: `wood`, `planks` (floor boards), `marble`, `stone`,
+  `concrete`, `brick`, `tiles`, `cloth`, `leather`, `brushed` (metal), `worn` (rusty metal), `ripples` (water, dimpled glass),
+  `checks`. The material's `colour` is the brick, board or tile; the surface's is the mortar, the dark grain, the veins, the
+  rust. `size` is one of it in real metres (a brick 0.22, a board 0.14, a tile 0.15, a thread 0.004), `depth` 0 to 1 how
+  deep it is felt, `along` the object's axis its grain runs. Set `metal` and `rough` too: polished marble 0.12, brick 0.85,
+  brushed metal `metal` 1 and 0.32. Prefer a surface to a plain color for floors, walls, furniture and cloth.
+- **soft** 0 to 1 on a material lets light into it: skin 0.2, wax 0.6, marble 0.3, milk 0.8. **relief** 0 to 1 raises the
+  bright parts of its picture.
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.
   `fstop` (e.g. 2.8) blurs what is out of focus, more the smaller it is; `focus` is how far away is sharp, in metres
   (left out: what is in the middle). `exposure` brightens (1 is twice as bright) or darkens the picture.

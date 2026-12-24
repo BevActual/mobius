@@ -119,6 +119,7 @@ input.scene-name:hover { background: var(--soft); }
 .scene-swatch[data-metal] { background: linear-gradient(165deg, color-mix(in srgb, var(--ball) 40%, #fff) 12%, var(--ball) 40%, color-mix(in srgb, var(--ball) 55%, #000) 62%, color-mix(in srgb, var(--ball) 70%, #fff) 88%); }
 /* Glass: what is behind shows through, darker at its rim, with a light in it. */
 .scene-swatch[data-glass] { background: radial-gradient(circle at 34% 26%, #fff 0 7%, transparent 16%), radial-gradient(circle at 50% 50%, transparent 42%, color-mix(in srgb, var(--ink) 34%, transparent) 72%), linear-gradient(160deg, color-mix(in srgb, var(--ink) 16%, transparent), color-mix(in srgb, #fff 60%, transparent)); }
+.scene-swatch.scene-surface { background: center / cover no-repeat; }
 .scene-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .scene-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .scene-line > span:first-child { color: var(--ink); }

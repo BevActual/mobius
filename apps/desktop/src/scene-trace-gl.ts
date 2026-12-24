@@ -7,7 +7,8 @@
  * tiles wait until the card is done with the last ones and are sized to take a few milliseconds.
  */
 import type { Vec3 } from './scene-format';
-import { DEPTH, ROW, SKY, type Traced } from './scene-trace';
+import { SURFACE_GLSL } from './scene-surface';
+import { DEPTH, MAT, ROW, SKY, type Traced } from './scene-trace';
 
 /** Where the picture is taken from: the eye, the view's axes, half its height as a slope, and the lens. */
 export interface Eye { eye: Vec3; right: Vec3; up: Vec3; look: Vec3; slope: number; /** The lens's opening, metres across; 0 has everything sharp. */ open: number; focus: number; exposure: number }
@@ -68,14 +69,14 @@ bool meet(vec3 o, vec3 d, inout float far, out int tri, out vec2 uv, bool shadow
         float x = dot(e2.xyz, r) * id;
         if (x <= 0.0 || x >= far) continue;
         if (e1.w > 1.5) {
-          // What is see-through in its picture is not there.
+          // What is see-through in its picture is not there; half see-through, not there half of the time, which leaves hair a soft edge.
           vec4 n0 = at(shading, t * 4), n1 = at(shading, t * 4 + 1), n2 = at(shading, t * 4 + 2), vs = at(shading, t * 4 + 3); float w = 1.0 - u - v;
           vec2 q = vec2(n0.w * w + n1.w * u + n2.w * v, vs.x * w + vs.y * u + vs.z * v);
-          if (textureLod(pictures, vec3(q, at(mats, int(p.w) * 3 + 2).x - 1.0), 0.0).a < 0.5) continue;
+          if (textureLod(pictures, vec3(q, at(mats, int(p.w) * ${MAT} + 2).x - 1.0), 0.0).a < 0.15 + 0.7 * float(mix32(seed ^ uint(turn * 7919 + t)) >> 8) / 16777216.0) continue;
         }
         if (shadow) {
           if (e1.w != 1.0 || !clear) { through = vec3(0.0); return true; }
-          vec4 m0 = at(mats, int(p.w) * 3), m1 = at(mats, int(p.w) * 3 + 1);
+          vec4 m0 = at(mats, int(p.w) * ${MAT}), m1 = at(mats, int(p.w) * ${MAT} + 1);
           through *= sqrt(m0.rgb) * mix(0.0, 0.94, m1.z);
           continue;
         }
@@ -103,7 +104,8 @@ vec3 skyLight(vec3 d) { return texture(sky, skyAt(d)).rgb; }
 float skyChance(vec3 d) { if (skyKind == 0) return 0.0; vec2 q = skyAt(d) * vec2(${SKY[0]}.0, ${SKY[1]}.0); return texelFetch(skyPick, min(ivec2(q), ivec2(${SKY[0] - 1}, ${SKY[1] - 1})), 0).z; }
 
 // A surface: a clear coat over metal or a plain body, or glass.
-struct Stuff { vec3 base; float metal, a, glass, coat; vec3 emit; };
+struct Stuff { vec3 base; float metal, a, glass, coat; vec3 emit; float body, shine; };
+${SURFACE_GLSL}
 vec3 f0Of(Stuff m) { return mix(vec3(0.04), m.base, m.metal); }
 float D(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float L1(float nx, float a) { float a2 = a * a, c2 = nx * nx; return 0.5 * (sqrt(1.0 + a2 * (1.0 - c2) / max(c2, 1e-8)) - 1.0); }
@@ -112,8 +114,8 @@ float G2(float nv, float nl, float a) { return 1.0 / (1.0 + L1(nv, a) + L1(nl, a
 const float COAT = 0.012;
 /** How the choice between coat, shine and body falls for this view. */
 vec3 shares(Stuff m, float nv) {
-  float c = m.coat * (0.04 + 0.96 * p5(1.0 - nv)), s = most(f0Of(m) + (1.0 - f0Of(m)) * p5(1.0 - nv)) * (1.0 - c), d = lum(m.base) * (1.0 - m.metal) * (1.0 - c);
-  d = m.metal > 0.999 ? 0.0 : max(d, 0.05);
+  float c = m.shine * m.coat * (0.04 + 0.96 * p5(1.0 - nv)), s = m.shine * most(f0Of(m) + (1.0 - f0Of(m)) * p5(1.0 - nv)) * (1.0 - c), d = lum(m.base) * (1.0 - m.metal) * (1.0 - c);
+  d = m.metal > 0.999 || m.body < 0.5 ? 0.0 : max(d, 0.05);
   return vec3(c, s, d) / (c + s + d);
 }
 /** How much of the light from l goes to v (the angle counted in), and how likely l would be picked. */
@@ -124,9 +126,9 @@ vec3 passed(Stuff m, vec3 n, vec3 v, vec3 l, vec3 share, out float pdf) {
   vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
   vec3 f = f0Of(m) + (1.0 - f0Of(m)) * p5(1.0 - vh);
   float d = D(nh, m.a), body = (1.0 - (0.04 + 0.96 * p5(1.0 - nv))) * (1.0 - (0.04 + 0.96 * p5(1.0 - nl))) * 1.05;
-  vec3 under = f * d * G2(nv, nl, m.a) / (4.0 * nv) + m.base * (1.0 - m.metal) * body * nl / PI;
+  vec3 under = m.shine * f * d * G2(nv, nl, m.a) / (4.0 * nv) + m.body * m.base * (1.0 - m.metal) * body * nl / PI;
   pdf = share.y * d * G1(nv, m.a) / (4.0 * nv) + share.z * nl / PI;
-  if (m.coat > 0.0) {
+  if (m.coat * m.shine > 0.0) {
     float cf = m.coat * (0.04 + 0.96 * p5(1.0 - vh)), dc = D(nh, COAT);
     under = under * (1.0 - m.coat * (0.04 + 0.96 * p5(1.0 - nv))) + cf * dc * G2(nv, nl, COAT) / (4.0 * nv);
     pdf += share.x * dc * G1(nv, COAT) / (4.0 * nv);
@@ -180,6 +182,16 @@ float heavier(float a, float b) { return a * a / max(a * a + b * b, 1e-30); }
 
 vec3 pictureOf(vec4 m2, vec2 uv) { if (m2.x < 0.5) return vec3(1.0); vec3 c = textureLod(pictures, vec3(uv, m2.x - 1.0), 0.0).rgb; return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 
+/** A picture felt: where it is brighter it stands higher, by \`relief\` times a hundredth of its own width. */
+vec3 feltPicture(vec4 m2, vec2 uv, vec4 us, vec3 vs, vec3 e1, vec3 e2, vec3 n) {
+  vec2 a = vec2(us.y - us.x, vs.y - vs.x), b = vec2(us.z - us.x, vs.z - vs.x); float det = a.x * b.y - a.y * b.x;
+  if (abs(det) < 1e-12) return n;
+  vec3 tu = (e1 * b.y - e2 * a.y) / det, tv = (e2 * a.x - e1 * b.x) / det; float s = 1.0 / float(textureSize(pictures, 0).x), z = m2.x - 1.0;
+  float du = lum(textureLod(pictures, vec3(uv + vec2(s, 0.0), z), 0.0).rgb) - lum(textureLod(pictures, vec3(uv - vec2(s, 0.0), z), 0.0).rgb), dv = lum(textureLod(pictures, vec3(uv + vec2(0.0, s), z), 0.0).rgb) - lum(textureLod(pictures, vec3(uv - vec2(0.0, s), z), 0.0).rgb);
+  float deep = m2.w * 0.01 / (2.0 * s); vec3 g = du * tu / dot(tu, tu) * length(tu) + dv * tv / dot(tv, tv) * length(tv);
+  return normalize(n - deep * (g - dot(g, n) * n));
+}
+
 vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
   vec3 sum = vec3(0.0), carry = vec3(1.0); float was = -1.0; bool sharp = true, guide = false, soft = false, bent = false; int deep = 0;
   albedo = vec3(1.0); face = vec4(0.0);
@@ -205,10 +217,20 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
     vec2 tuv = vec2(n0.w * w + n1.w * uv.x + n2.w * uv.y, vs.x * w + vs.y * uv.x + vs.z * uv.y);
     if (dot(ng, n) < 0.0) ng = -ng;
     bool inside = dot(d, ng) > 0.0;
-    int mi = int(p0.w) * 3; vec4 m0 = at(mats, mi), m1 = at(mats, mi + 1), m2 = at(mats, mi + 2);
-    Stuff m; m.base = m0.rgb * pictureOf(m2, tuv); m.metal = m0.w; m.a = max(m1.x * m1.x, 0.0016); m.glass = m1.z; m.coat = m1.w; m.emit = m.base * m1.y;
+    int mi = int(p0.w) * ${MAT}; vec4 m0 = at(mats, mi), m1 = at(mats, mi + 1), m2 = at(mats, mi + 2);
+    Stuff m; m.base = m0.rgb * pictureOf(m2, tuv); m.metal = m0.w; m.a = max(m1.x * m1.x, 0.0016); m.glass = m1.z; m.coat = m1.w; m.body = 1.0; m.shine = 1.0;
     vec3 v = -d, p = p0.xyz + e1 * uv.x + e2 * uv.y;
     if (inside) { ng = -ng; n = -n; }
+    vec4 m3 = at(mats, mi + 3);
+    if (m3.w > 0.5) {
+      vec4 k = at(mats, mi + 4), r0 = at(mats, mi + 5), r1 = at(mats, mi + 6), r2 = at(mats, mi + 7); mat3 R = transpose(mat3(r0.xyz, r1.xyz, r2.xyz));
+      vec3 q = vec3(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w) / k.x, g = R * ng; float rough_ = m1.x, up_;
+      s_round = k.z; int kind = int(m3.w + 0.5); surface(kind, q, g, m3.rgb, m.base, rough_, m.metal, up_); m.a = max(rough_ * rough_, 0.0016);
+      // What is smaller than a pixel is not felt; seen off something else, only what is large.
+      float reach = (step_ == 0 ? far * slope * 2.0 / size.y : far * 0.01) / k.x;
+      n = normalize(s_felt(kind, q, g, R * n, deep > 0 ? 0.0 : k.y * (1.0 - smoothstep(0.1, 0.6, reach)), reach) * R);
+    } else if (m2.w > 0.0 && m2.x > 0.5) n = feltPicture(m2, tuv, vec4(n0.w, n1.w, n2.w, 0.0), vs.xyz, e1, e2, n);
+    m.emit = m.base * m1.y;
     // A normal bent away from the eye by smooth shading is brought back to its edge.
     float back_ = dot(n, v); if (back_ < 0.001) n = normalize(n - v * (back_ - 0.001) * 1.001);
     if (!guide && (m.glass < 0.5 || step_ > 2)) { guide = true; albedo = mix(m.base, vec3(1.0), clamp(m.coat * 0.2, 0.0, 1.0)); face = vec4(n, step_ == 0 ? far : far + 1.0); }
@@ -231,7 +253,32 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
       d = l; sharp = true; bent = soft; if (step_ > 6) deep++;
       continue;
     }
-    vec3 share = shares(m, max(dot(n, v), 1e-4)); vec3 from = p + ng * eps;
+    vec3 share = shares(m, max(dot(n, v), 1e-4));
+    if (m2.z > 0.0 && deep < 2 && !inside && share.z > 0.0) {
+      // Light goes in and comes out again a little way off, red the furthest: its body then shines from there. Its shine stays where it is.
+      if (chance().x >= share.z) { carry /= 1.0 - share.z; m.body = 0.0; }
+      else {
+        vec3 wide = pow(m.base / max(most(m.base), 1e-4), vec3(1.4)) * m2.z * 0.022 + 1e-5; vec2 q = chance(), z = chance(); int ch = min(int(q.x * 3.0), 2); float r = -log(1.0 - min(q.y, 0.9999)) * wide[ch], th = 2.0 * PI * z.x, L = most(wide) * 4.0;
+        carry *= m.base * (1.0 - m.metal) * (1.0 - 0.04 - 0.96 * p5(1.0 - max(dot(n, v), 0.0))) / share.z;
+        if (r < L) {
+          float half_ = sqrt(L * L - r * r), f2 = 2.0 * half_; vec3 o2 = p + (t * cos(th) + b * sin(th)) * r + n * half_; int t2; vec2 u2; vec3 no;
+          if (meet(o2, -n, f2, t2, u2, false, false, no)) {
+            vec4 q0 = at(places, t2 * 3);
+            if (int(q0.w) == int(p0.w)) {
+              vec3 a1 = at(places, t2 * 3 + 1).xyz, a2 = at(places, t2 * 3 + 2).xyz, g2 = normalize(cross(a1, a2)), s2 = normalize(at(shading, t2 * 4).xyz * (1.0 - u2.x - u2.y) + at(shading, t2 * 4 + 1).xyz * u2.x + at(shading, t2 * 4 + 2).xyz * u2.y);
+              if (dot(g2, s2) < 0.0) g2 = -g2;
+              if (dot(g2, n) > 0.05) {
+                vec3 each = exp(-r / wide) / wide; carry *= min(each / max(dot(each, vec3(1.0 / 3.0)), 1e-9), vec3(3.0));
+                p = q0.xyz + a1 * u2.x + a2 * u2.y; ng = g2; n = s2;
+              }
+            }
+          }
+        }
+        m.base = vec3(1.0); m.metal = 0.0; m.coat = 0.0; m.shine = 0.0; v = n; frame(n, t, b);
+      }
+      share = shares(m, max(dot(n, v), 1e-4));
+    }
+    vec3 from = p + ng * eps;
     // Small lights shine straight through glass, tinted; what a large one or the sky throws through it, the rays find.
     // One light picked by chance, and one place in the sky; each shares the count with rays that find it by themselves.
     if (kinds > 0) {
@@ -241,7 +288,7 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
         float x = k - float(i); int lo = 0, hi = glowCount - 1; for (int s = 0; s < 24 && lo < hi; s++) { int c = (lo + hi) >> 1; if (at(glows, c).x < x) lo = c + 1; else hi = c; }
         int g = int(at(glows, lo).y); vec4 a0 = at(places, g * 3); vec3 a1 = at(places, g * 3 + 1).xyz, a2 = at(places, g * 3 + 2).xyz; vec2 y = chance(); if (y.x + y.y > 1.0) y = 1.0 - y;
         vec3 to = a0.xyz + a1 * y.x + a2 * y.y - p; float d2 = dot(to, to), d1 = sqrt(d2); vec3 gn = normalize(cross(a1, a2)), dir = to / d1; float cs = abs(dot(gn, dir));
-        vec4 g0 = at(mats, int(a0.w) * 3), g1 = at(mats, int(a0.w) * 3 + 1), g2 = at(mats, int(a0.w) * 3 + 2), s0 = at(shading, g * 4), s1 = at(shading, g * 4 + 1), s2 = at(shading, g * 4 + 2), sv = at(shading, g * 4 + 3);
+        vec4 g0 = at(mats, int(a0.w) * ${MAT}), g1 = at(mats, int(a0.w) * ${MAT} + 1), g2 = at(mats, int(a0.w) * ${MAT} + 2), s0 = at(shading, g * 4), s1 = at(shading, g * 4 + 1), s2 = at(shading, g * 4 + 2), sv = at(shading, g * 4 + 3);
         vec2 tu = vec2(dot(vec3(s0.w, s1.w, s2.w), vec3(1.0 - y.x - y.y, y)), dot(sv.xyz, vec3(1.0 - y.x - y.y, y)));
         r = Ray(dir, d1 - 2.0 * eps, g0.rgb * pictureOf(g2, tu) * g1.y, cs > 1e-4 ? lum(g0.rgb) * g1.y / glow * d2 / cs : 0.0);
       }
