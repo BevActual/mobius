@@ -3,6 +3,7 @@
  * without asking Mobius. A wrong offer is worse than a missing one, so it has to stand after their own name.
  */
 import type { Contact, ContactValue } from '@mobius/shared';
+import { samePhone } from './add-person';
 
 const digits = (s: string) => s.replace(/\D/g, '');
 const NUMBER = /(?:\+|\(|\b)\d[\d ().\-/]{6,}\d/g;
@@ -19,11 +20,8 @@ function own(text: string): string[] {
   return (end < 0 ? lines : lines.slice(0, end)).map((l) => l.trim()).filter(Boolean);
 }
 
-/** The same phone, however it is written: +44 7700 900123 and 07700 900123. */
-const samePhone = (a: string, b: string) => { const x = digits(a), y = digits(b); return x === y || (Math.min(x.length, y.length) >= 9 && x.slice(-9) === y.slice(-9)); };
-
 /** The first number in the signature of `text` that is not on the card, with what kind it is, or null. */
-export function newNumber(text: string, card: Contact): ContactValue | null {
+export function newNumber(text: string, card: Pick<Contact, 'name' | 'phones'>): ContactValue | null {
   const lines = own(text);
   const names = card.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !/^(?:dr|mrs?|ms|prof)\.?$/.test(w));
   // Their name by itself near the end, not in a greeting or a sentence.

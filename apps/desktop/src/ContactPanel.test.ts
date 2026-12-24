@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MailMessage } from '@mobius/shared';
+import type { Contact, MailMessage } from '@mobius/shared';
 import { recentFrom, meetingsWith } from './ContactPanel';
 
 const msg = (id: string, email: string, dateMs: number): MailMessage => ({ id, account: 'a', box: 'inbox', uid: 1, from: { name: '', email }, to: [], cc: [], subject: id, dateMs, seen: true, flagged: false, preview: '', category: 'primary', attachments: [] });
@@ -20,6 +20,16 @@ describe('address fields', () => {
     expect(lastAddress('Sam <s@x.com>, pri')).toEqual({ before: 'Sam <s@x.com>, ', typing: 'pri' });
     expect(addressOf('Priya Shah', 'priya@x.com')).toBe('Priya Shah <priya@x.com>');
     expect(addressOf('', 'priya@x.com')).toBe('priya@x.com');
+  });
+});
+
+describe('addressesFor', () => {
+  it('offers Contacts first, then people written to who are on no card found, each once', async () => {
+    const { addressesFor } = await import('./ContactPanel');
+    const ruth = { name: 'Ruth Ellis', emails: [{ value: 'Ruth@x.com', label: '' }] } as Contact;
+    const wrote = [{ name: 'Ruth E', email: 'ruth@x.com' }, { name: 'Ruth Moss', email: 'moss@y.com' }, { name: 'Sam', email: 'sam@y.com' }];
+    expect(addressesFor('ruth', [ruth], wrote)).toEqual(['Ruth Ellis <Ruth@x.com>', 'Ruth Moss <moss@y.com>']);
+    expect(addressesFor('moss ru', [], wrote)).toEqual(['Ruth Moss <moss@y.com>']);
   });
 });
 
