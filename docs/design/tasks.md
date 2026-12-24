@@ -24,6 +24,10 @@ one, and they can differ ("plan it Monday, due Friday").
 - **A new task's day comes from words.** What the person said and what was read for them go with `tasks.add`, and
   `said_days.rs` checks each day against them: a day that was named is set or put right, one that nobody gave is left
   out. Words it can't work out ("in two weeks"), or that are not English, leave the day as the model gave it.
+  - **One of several.** "4 steps, the first one due tomorrow" gives the day to the first step only, whatever the model
+    wrote. "The last one" works the same way. A sentence that also speaks of the others is left to the model.
+  - **Times.** A time is left out when the person spoke of none and it is not in what was read, in `tasks.add` and
+    `tasks.update`. Any time in their words, or words such as "this evening", leaves it as it is.
 
 ## The views
 
@@ -43,6 +47,41 @@ The Lists panel's views across every list, in Things' order, then Flagged:
 The views keep their old ids, so tiles in Views and the menus still open them. **Your day** in the Mobius panel counts
 Overdue, the rest of Today, and Flagged.
 
+## Tasks that wait for others
+
+A task can wait for others in its list: "Send invites" for "Book the hall".
+
+- **Kept in the list file** by the other task's words, `(after "Book the hall")`, once for each. The quotes keep words such
+  as "Walk (after lunch)" as words. Rewording the other task rewords it here too.
+- **It waits while one of them is open.** One that is done, deleted or in another list holds nothing up, and undoing any
+  of those makes it wait again. Ticking off a repeating task frees what waited for it, though the task itself comes back.
+- **Nothing is blocked**: a waiting task can still be ticked off. Two tasks can't wait for each other, straight or through
+  others, nor can a task and its subtask.
+- **On a row** the words step back to grey and "Waits for Book the hall" (or "Waits for 2 tasks") comes first at the right.
+- **Anytime** leaves it out until it can start. Today and Upcoming keep it, so a day is never missed.
+- **Set in Details** (Waits for) or from the right-click menu (Wait for another task…). Ticking off the last one it waits
+  for says so: "Completed “Book the hall”. “Send invites” can start".
+- **On a CalDAV list** it is `RELATED-TO;RELTYPE=DEPENDS-ON` (RFC 9253). One that names a task Mobius doesn't have is kept.
+- **Mobius** sets it with `after` in `tasks.add` and `tasks.update`; `tasks.list` gives `after`, and `waiting` for those
+  still open. The host works out `waiting` (`tasks_of` in tasks.rs), so the window and Mobius always agree.
+
+## Tasks made in other apps
+
+Any app makes tasks from words through the same few files in `apps/desktop/src`, so a day is read the same everywhere:
+
+- **Reading them**: `tasksSaid(text, now)` (said-tasks.ts) gives a task for each line, for a note or several stickies.
+  `taskSaid(text, sentOn)` (days-said.ts) gives one for a message, or one for each line of a list in it, with "Tuesday"
+  counted from the day it was sent. `daysSaid` finds the deadlines in running text ("by Tuesday", "due Jan 6"), to
+  underline them; only a day after by, due, needed or before counts, and "before Friday" is Thursday.
+- **Making them**: `offerUndo(await makeTasks(said, { from }))` (make-tasks.ts) adds them to Inbox or `list`, says so in one
+  line with the day it read, and offers one Undo for all of them. `TaskOffer` is the same as a small pop-up at the words,
+  with the name and the deadline to change first.
+- **The way back**: a task keeps what it was made from, `(from [Open day](note:Work/Open%20day.md))` in the list file, and
+  Details shows it as a row that opens it (`targetOf` in goes-with.ts). The kinds are mail, note, doc, page, message, board
+  and event (`TaskFrom` in packages/shared says what each id is). A note or document moved in Mobius is followed; one
+  renamed outside it is not. On a CalDAV list it is `X-MOBIUS-FROM`, which other apps ignore.
+- **Pasting several lines** into the empty add row makes a task of each, as in Things. One line goes in the field.
+
 ## Setting them
 
 - **A row** shows its When in grey beside the deadline ("Fri", "Someday") in lists, Anytime and Flagged; Today, Upcoming
@@ -51,6 +90,8 @@ Overdue, the rest of Today, and Flagged.
   (the date field, its time and repeat, and No deadline).
 - **Right-click** a task: Do today, Do tomorrow, Do next week, Someday, Anytime; then Deadline today, tomorrow, next week
   and No deadline.
+- **Set aside time…** in the same menu opens a new event in Calendar with the task's words and the task under Goes with
+  this, on the day it is planned for if that is to come. Nothing is saved until the event is added.
 - **Keyboard** on a selected task, as in Things: Ctrl+T (⌘T) Today, Ctrl+R Anytime, Ctrl+O Someday, Ctrl+Shift+D the
   deadline, Ctrl+↑ and Ctrl+↓ move it within its list (with its subtasks). Space, Enter, Ctrl+I and Delete are as before.
 - **Ticking off** shows "Completed “…”" with Undo, as before; Ctrl+Z works too.

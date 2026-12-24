@@ -44,7 +44,8 @@ the functions listed there, so none of it is run as SQL a person wrote.
 
 ## How the app still speaks SQL
 
-Database asks for everything in SQL, and so does Mobius (`db.query`, `db.execute`). So each device keeps a SQLite
+Database asks for everything in SQL, and so does Mobius (`db.query`, `db.execute`, and
+`db.column` for worked-out columns and links). So each device keeps a SQLite
 copy of a list in `databases/.lists/` (a dot folder, which never syncs) and the code in
 `crates/mobius-host/src/db_lists.rs` keeps the two the same:
 
@@ -52,7 +53,7 @@ copy of a list in `databases/.lists/` (a dot folder, which never syncs) and the 
 - After a statement changed the copy, what that statement changed is carried into the file. If the file moved in
   between, only the statement's own changes are laid over what arrived.
 - A row's rowid is each device's own number. A link column holds a rowid, so the file names the linked row by its id
-  and each device turns that back into its own number.
+  and each device turns that back into its own number. A name that has no row to link to is kept as the word it is.
 - A table's numbered key (`INTEGER PRIMARY KEY`) is the rowid itself. It is kept in the file so every device shows
   the same numbers; two rows that were given one number on two devices are renumbered the same way everywhere (the
   file's order decides).

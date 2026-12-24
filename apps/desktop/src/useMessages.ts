@@ -5,7 +5,7 @@ import { conversationKey, messagesPrefs } from './messages-prefs';
 import { answers, asksMobius, type Asked } from './messages-mobius';
 import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatFile, type ChatMessage } from '@mobius/shared';
 
-export interface OpenChannel { account: string; channel: string; thread?: string }
+export interface OpenChannel { account: string; channel: string; thread?: string; /** The message to show, when it was opened for one. */ message?: string }
 
 /** The conversation last open, so Messages opens on it again rather than on an empty page. Only its ids are kept. */
 const LAST_KEY = 'mobius.messages.last';
@@ -26,6 +26,8 @@ export function useMessages(active = true) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // The open thread, beside its channel: the message it hangs from and its replies.
   const [thread, setThread] = useState<string | null>(null);
+  // The message the conversation was opened for (a link to it from somewhere else), brought into view.
+  const [pointed, setPointed] = useState<string | null>(null);
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const threadNow = useRef(thread);
   threadNow.current = thread;
@@ -138,6 +140,7 @@ export function useMessages(active = true) {
     if (!same) { setMessages([]); setMore(false); setUnreadAtOpen(0); counted.current = ''; setOpen(to ? { account: to.account, channel: to.channel } : null); }
     restored.current = true;
     keepLast(to);
+    setPointed(to?.message ?? null);
     setReplies([]);
     setThread(to?.thread ?? null);
   }, []);
@@ -179,22 +182,31 @@ export function useMessages(active = true) {
   };
 
   /** Sends a file the person chose (Matrix rooms). Only ever called from their own choice of a file. */
-  const sendFile = useCallback(async (file: File, inThread = false): Promise<boolean> => {
-    const to = openNow.current;
-    const id = inThread ? threadNow.current : null;
-    if (!api?.sendFile || !to || (inThread && !id)) return false;
+  const sendFile = useCallback(async (file: File, to: OpenChannel, id: string | null): Promise<boolean> => {
+    if (!api?.sendFile) return false;
     if (file.size > MAX_FILE) { setMessage(`“${file.name}” is too large to send (50 MB at most).`); return false; }
     const data = await base64Of(file).catch(() => null);
     if (data === null) { setMessage(`“${file.name}” could not be read.`); return false; }
     const sent = await api.sendFile(to.account, to.channel, { name: file.name, mime: file.type, data, ...(id ? { thread: id } : {}) });
     if (isNotesFailure(sent)) { setMessage(sent.message); return false; }
+    // Another conversation or thread may be open by now: it is shown only where it went.
+    const now = openNow.current;
+    if (now?.account !== to.account || now.channel !== to.channel) return true;
     const add = (list: ChatMessage[]) => (list.some((m) => m.id === sent.id) ? list : [...list, sent]);
     if (id) {
-      setReplies(add);
+      if (threadNow.current === id) setReplies(add);
       setMessages((list) => list.map((m) => (m.id === id ? { ...m, replies: (m.replies ?? 0) + 1 } : m)));
     } else setMessages(add);
     return true;
   }, [api]);
+
+  /** Several, one after another, all to the conversation (or thread) open when they were chosen. Stops at one that can't go. */
+  const sendFiles = useCallback(async (files: readonly File[], inThread = false): Promise<void> => {
+    const to = openNow.current;
+    const id = inThread ? threadNow.current : null;
+    if (!to || (inThread && !id)) return;
+    for (const f of files) if (!(await sendFile(f, to, id))) break;
+  }, [sendFile]);
 
   /** An attachment's bytes (base64), or null with the reason shown. */
   const fileData = useCallback(async (file: ChatFile): Promise<string | null> => {
@@ -203,6 +215,15 @@ export function useMessages(active = true) {
     const got = await api.file(to.account, file);
     if (isNotesFailure(got)) { setMessage(got.message); return null; }
     return got.data;
+  }, [api]);
+
+  /** Saves an attachment where the Browser's downloads go, or answers null with the reason shown. */
+  const saveFile = useCallback(async (file: ChatFile) => {
+    const to = openNow.current;
+    if (!api?.saveFile || !to) return null;
+    const got = await api.saveFile(to.account, file);
+    if (!got.ok) { setMessage(got.message); return null; }
+    return got;
   }, [api]);
 
   /** Reads the page of messages before the oldest shown, and puts it above them. */
@@ -313,7 +334,7 @@ export function useMessages(active = true) {
     // Sending and opening files: Matrix's for now.
     files: api?.sendFile !== undefined && account?.service === 'matrix',
   };
-  return { available: api !== undefined, asked, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
+  return { available: api !== undefined, asked, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFiles, fileData, saveFile, pointed, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
 }
 
 export type MessagesState = ReturnType<typeof useMessages>;

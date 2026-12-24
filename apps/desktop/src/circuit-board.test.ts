@@ -6,7 +6,7 @@ import { rename } from './circuit-route';
 
 type Placed = CircuitBoardLook['parts'][number];
 const pad = (x: number, net: string | null, name: string) => ({ at: [x, 0], size: [1, 1.4], round: false, drill: 0, net, name }) as Placed['pads'][number];
-const placed = (id: string, at: [number, number], nets: [string | null, string | null], turn: Placed['turn'] = 0): Placed => ({ id, at, turn, package: '0805', words: '0805', flat: true, round: false, body: [[-1, -0.6], [1, 0.6]], packages: [], pads: [pad(-1, nets[0], '1'), pad(1, nets[1], '2')], print: [] });
+const placed = (id: string, at: [number, number], nets: [string | null, string | null], turn: Placed['turn'] = 0): Placed => ({ id, at, turn, package: '0805', words: '0805', flat: true, round: false, body: [[-1, -0.6], [1, 0.6]], packages: [], pads: [pad(-1, nets[0], '1'), pad(1, nets[1], '2')], print: [], marks: 0, title: null });
 
 describe('a circuit’s board', () => {
   it('turns places clockwise and knows a part’s room as it stands', () => {

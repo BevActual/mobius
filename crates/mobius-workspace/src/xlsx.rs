@@ -25,7 +25,10 @@ const MAX_SHEET_NAME: usize = 31;
 const MAX_LOOKS: usize = 20_000;
 
 /// Functions Excel files keep under `_xlfn.`, since they came after Excel 2007.
-const NEWER: [&str; 10] = ["IFS", "SWITCH", "TEXTJOIN", "XLOOKUP", "IFNA", "DAYS", "XOR", "CONCAT", "MAXIFS", "MINIFS"];
+const NEWER: [&str; 27] = [
+    "IFS", "SWITCH", "TEXTJOIN", "XLOOKUP", "IFNA", "DAYS", "XOR", "CONCAT", "MAXIFS", "MINIFS", "ISOWEEKNUM", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "PERCENTILE.INC", "QUARTILE.INC", "T.TEST", "F.TEST",
+    "CHISQ.TEST", "CONFIDENCE.T", "BETA.INV", "T.DIST.2T", "T.DIST.RT", "T.INV.2T", "F.DIST.RT", "CHISQ.DIST.RT",
+];
 
 const RELS_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
 
@@ -2487,6 +2490,8 @@ mod tests {
         assert_eq!(moved("\"A1\"&'My A1'!A1&LOG10(A1)", 1, 0), "\"A1\"&'My A1'!A2&LOG10(A2)");
         assert_eq!(moved("\"café\"&A1", 1, 0), "\"café\"&A2");
         assert_eq!(formula_out("=TEXTJOIN(\",\",TRUE,A1:A3)&IF(1,\"IFS(\")"), "_xlfn.TEXTJOIN(\",\",TRUE,A1:A3)&IF(1,\"IFS(\")");
+        assert_eq!(formula_out("=T.TEST(A1:A3,B1:B3,2,3)+T.DIST.2T(1,2)"), "_xlfn.T.TEST(A1:A3,B1:B3,2,3)+_xlfn.T.DIST.2T(1,2)");
+        assert_eq!(formula_in("_xlfn.STDEV.S(A1:A3)"), "=STDEV.S(A1:A3)");
         let mut taken = vec![];
         assert_eq!(excel_name("a/b", &mut taken), "a b");
         assert_eq!(excel_name("A B", &mut taken), "A B 2");

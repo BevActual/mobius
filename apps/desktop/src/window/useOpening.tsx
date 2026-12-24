@@ -14,6 +14,7 @@ import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
 import { bringIn, type OpenFile, OPEN_FILE_EVENT } from '../open-file';
+import { takeFilePastes } from '../file-paste';
 import { OPEN_SOURCE_EVENT } from '../second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
@@ -25,7 +26,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
     publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
-    setAskingResearch, research, songs, photos, video, recorder, calendar, contacts, setShowEvent, turnMarks, liveMarks, app, split, panes,
+    setAskingResearch, research, songs, photos, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
     following, setFocused, windowForward, setToast,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
@@ -179,6 +180,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'calendar') { openApp('calendar'); if (target.date) { const day = new Date(`${target.date}T12:00:00`); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); if (target.event) { const id = target.event, date = target.date; setShowEvent((was) => ({ id, date, n: (was?.n ?? 0) + 1 })); } } }
     // Among everyone, so the list beside the card holds them whatever was picked or searched for there before.
     else if (target.app === 'contacts') { openApp('contacts'); contacts.setPlace('all'); contacts.setQuery(''); contacts.setChosen(target.person); }
+    else if (target.app === 'messages') { openApp('messages'); chat.choose({ account: target.account, channel: target.channel, ...(target.message ? { message: target.message } : {}) }); }
     else if (target.app === 'open') openApp(target.id);
     else showPage(target.url);
   };
@@ -212,8 +214,15 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Email from Share: the file is on a new message, for the person to write and send.
   const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
-  emailNow.current = async ({ file, title }) => {
-    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email in Share again.'); return; }
+  emailNow.current = async ({ file, title, files }) => {
+    if (files?.length && mail.accounts.length > 0) {
+      const problem = await mail.composeWithWork(files);
+      later.current.closeSettings();
+      if (problem) { setToast(problem); return; }
+      openApp('mail');
+      return;
+    }
+    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email again.'); return; }
     const problem = await mail.composeWith(file, title);
     later.current.closeSettings();
     openApp('mail');
@@ -239,6 +248,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(OPEN_FILE_EVENT, on);
     return () => window.removeEventListener(OPEN_FILE_EVENT, on);
   }, []);
+  // A file copied in Files is pasted into any app as the file itself (file-paste.ts).
+  useEffect(() => takeFilePastes(setToast), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Second look opens the place that says something else.
   useEffect(() => {
     const on = (e: Event) => openTarget((e as CustomEvent<HubTarget>).detail);

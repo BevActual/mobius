@@ -261,3 +261,103 @@ test('lengths and areas show in feet and inches when asked, while the file keeps
   await runTool(shell(), 'Show meters');
   await expect(plan()).toContainText('3.05 m');
 });
+
+/** Two floors: an L below with a lean-to at its end, a smaller floor above, doors and windows round them. */
+function twoFloors() {
+  const ring = (level: string, pts: number[][], first: number) => pts.map((a, i) => ({ id: `w${first + i}`, level, a, b: pts[(i + 1) % pts.length]!, thickness: 0.2 }));
+  const window = (id: string, wall: string, at: number, width = 1.4) => ({ id, wall, kind: 'window', at, width, height: 1.3, sill: 0.9 });
+  const door = (id: string, wall: string, at: number, swing?: number) => ({ id, wall, kind: 'door', at, width: 0.9, height: 2.1, sill: 0, ...(swing ? { swing } : {}) });
+  return {
+    version: 1,
+    levels: [{ id: 'l1', name: 'Ground floor', z: 0, height: 2.7 }, { id: 'l2', name: 'First floor', z: 3, height: 2.5 }],
+    walls: [
+      ...ring('l1', [[0, 0], [9, 0], [9, 4], [5, 4], [5, 8], [0, 8]], 1), { id: 'w7', level: 'l1', a: [5, 0], b: [5, 4], thickness: 0.12 },
+      ...ring('l1', [[9, 0], [12, 0], [12, 4], [9, 4]], 8).filter((w) => w.id !== 'w11'),
+      ...ring('l2', [[0, 0], [9, 0], [9, 4], [5, 4], [5, 8], [0, 8]], 12), { id: 'w18', level: 'l2', a: [5, 0], b: [5, 4], thickness: 0.12 },
+    ],
+    openings: [
+      door('o1', 'w1', 3.2), door('o2', 'w7', 2, 1), window('o3', 'w1', 1.4), window('o4', 'w1', 7, 2), window('o5', 'w5', 2.5), window('o6', 'w6', 2), window('o7', 'w6', 6), door('o8', 'w2', 2), window('o9', 'w8', 1.5),
+      window('o10', 'w12', 1.4), window('o11', 'w12', 3.4), window('o12', 'w12', 7, 2), window('o13', 'w17', 2), window('o14', 'w17', 6), door('o15', 'w18', 2), window('o16', 'w16', 2.5),
+    ],
+    rooms: [
+      { id: 'r1', level: 'l1', name: 'Living room', at: [3.4, 6], floor: '#b98a5a' }, { id: 'r2', level: 'l1', name: 'Kitchen', at: [7, 2], floor: '#d9d6cf' }, { id: 'r3', level: 'l1', name: 'Garden room', at: [10.5, 2], floor: '#5c6066' },
+      { id: 'r4', level: 'l2', name: 'Landing', at: [3.4, 6], floor: '#b98a5a' }, { id: 'r5', level: 'l2', name: 'Bedroom', at: [7, 2], floor: '#8c8f9a' },
+    ],
+  };
+}
+
+test('stairs join two floors, a roof goes over them, and the doors and windows open as a list in Sheets', async () => {
+  fs.writeFileSync(file(), JSON.stringify(twoFloors()));
+  type Built = { stairs?: { id: string; shape: string; at: number[]; turn: number; width: number; mirror?: boolean }[]; roof?: { kind: string; pitch: number; colour: string } };
+  const built = () => saved() as Home & Built;
+  await start();
+  await shot('30-two-floors.png');
+
+  // S, then a click near the west wall: the stairs stand against it, chosen, up to the first floor.
+  await at(-0.6, -0.6);
+  await shell().keyboard.press('s');
+  await expect(view().getByRole('status').filter({ hasText: 'Click where the stairs go' })).toBeVisible();
+  await at(0.7, 4);
+  await expect.poll(() => built().stairs?.map((s) => [s.shape, s.at[0], s.at[1]])).toEqual([['straight', 0.55, 4]]);
+  await expect(inspector()).toHaveAttribute('aria-label', 'These stairs');
+  await expect(inspector()).toContainText('First floor');
+  await expect(inspector()).toContainText('16, each 18.8 cm high');
+  await shot('31-stairs.png');
+  // Another shape and the other way round; R turns them; Undo goes back.
+  await inspector().getByRole('radio', { name: 'U', exact: true }).click();
+  await expect.poll(() => built().stairs?.[0]?.shape).toBe('u');
+  await inspector().getByRole('button', { name: 'Mirror' }).click();
+  await expect.poll(() => built().stairs?.[0]?.mirror).toBe(true);
+  await plan().focus();
+  await shell().keyboard.press('r');
+  await expect.poll(() => built().stairs?.[0]?.turn).toBe(90);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => built().stairs?.[0]?.turn).toBe(0);
+  // Dragged into the corner, they lie against both walls.
+  const [vx, vy, k] = (await plan().getAttribute('data-view'))!.split(' ').map(Number) as [number, number, number];
+  const box = (await plan().boundingBox())!, from = built().stairs![0]!.at as [number, number];
+  const px = (x: number, y: number) => [box.x + vx + x * k, box.y + vy - y * k] as const;
+  await shell().mouse.move(...px(from[0] + 0.5, from[1] - 0.5));
+  await shell().mouse.down();
+  await shell().mouse.move(...px(1.6, 6.05), { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => built().stairs?.[0]?.at).toEqual([1.05, 6.575]);
+  await shot('32-stairs-u.png');
+
+  // The level above shows where they come up.
+  await shell().keyboard.press('Escape');
+  await barTools(shell()).getByRole('button', { name: /^Level/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'First floor' }).click();
+  await expect(plan().locator('.rooms-stairs')).toHaveCount(1);
+  await expect(plan().locator('.rooms-stairs[data-up]')).toHaveCount(0);
+
+  // A roof, from the home's Inspector: its edge is dashed on the plan.
+  await expect(plan().locator('.rooms-eaves')).toHaveCount(0);
+  await inspector().getByRole('button', { name: 'Add a roof' }).click();
+  await expect.poll(() => built().roof).toMatchObject({ kind: 'gable', pitch: 35 });
+  await expect(plan().locator('.rooms-eaves')).toHaveCount(1);
+  await shot('33-first-floor.png');
+  await inspector().getByRole('button', { name: 'Clay' }).click();
+  await inspector().getByLabel('Pitch').fill('40');
+  await expect.poll(() => built().roof).toMatchObject({ pitch: 40, colour: '#8e4632' });
+
+  // In 3D it is on the whole house, and off to see inside, down to the level chosen.
+  await shell().getByRole('radio', { name: '3D', exact: true }).click();
+  const inside = shell().getByRole('button', { name: 'See inside', exact: true });
+  await expect(barTools(shell()).getByRole('button', { name: /^Level/ })).toBeVisible();
+  await shot('34-inside-first.png');
+  await inspector().getByRole('radio', { name: 'Hip' }).click();
+  await expect(inside).toHaveAttribute('aria-pressed', 'false');
+  await expect(barTools(shell()).getByRole('button', { name: /^Level/ })).toHaveCount(0);
+  await expect.poll(() => built().roof?.kind).toBe('hip');
+  await shot('35-hip.png');
+  await inspector().getByRole('radio', { name: 'Gable' }).click();
+  await shot('36-gable.png');
+
+  // Share: the list of doors and windows, in Sheets.
+  await make('Doors and windows in Sheets');
+  await expect(shell().getByText('Kitchen and Garden room')).toBeVisible();
+  await shot('37-list.png');
+  const books = path.join(userData, 'workspace', 'sheets');
+  await expect.poll(() => fs.existsSync(books) && fs.readdirSync(books).some((f) => f.startsWith('Flat doors and windows'))).toBe(true);
+});

@@ -89,6 +89,26 @@ fn a_moved_day_is_found_in_every_app_and_what_is_about_something_else_is_left() 
     assert_eq!(found[0]["told"].as_array().unwrap().len(), 1);
 }
 
+/// Found on Andrew's PC: every row of a sheet called "Shed budget" went with the shed raising.
+#[test]
+fn a_row_is_judged_by_its_own_words_not_by_the_name_of_what_it_is_in() {
+    let d = Desk::new();
+    let before = "# Barn weekend\n\nThe shed raising is on Thursday, January 14.\n";
+    d.put("sheets/Shed budget/Costs.csv", "Item,When,Cost\nPaint,Jan 14,38\nShed raising lunch,Jan 14,90\n,Jan 14,\n");
+    d.put("docs/Barn/Shed budget.md", "# Shed budget\n\nPaint arrives Jan 14\n\nJan 14\n\n## Shed raising\n\nBring ladders, Jan 14\n");
+    d.tasks.create_list("Shed").unwrap();
+    d.tasks.add("Shed", "Buy paint", Some("2027-01-14")).unwrap();
+    d.tasks.add("Shed", "Ask who comes to the raising", Some("2027-01-14")).unwrap();
+    d.calendar.create("Shed").unwrap();
+    d.calendar.add("Shed", &crate::calendar::Draft { title: Some("Dentist".into()), start: Some("2027-01-14T13:00".into()), end: Some("2027-01-14T14:00".into()), ..Default::default() }).unwrap();
+    let drafts = [Letter { id: "d1".into(), subject: "Shed".into(), to: vec![], body: "The paint comes on Jan 14.\n".into(), day: None }];
+    let found = d.find("docs/Barn/Weekend.md", before, &before.replace("Thursday, January 14", "Friday, January 15"), &drafts, &[]);
+    let texts = |key: &str| found[0][key].as_array().unwrap().iter().map(|p| p["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert_eq!(texts("places"), ["Jan 14", "Bring ladders, Jan 14", "Shed raising lunch: Jan 14", "Jan 14", "Shed"], "{found}");
+    assert_eq!(found[0]["places"][4]["title"], "Ask who comes to the raising");
+    assert!(texts("left").contains(&"Paint: Jan 14".to_owned()), "still offered under Left alone: {found}");
+}
+
 #[test]
 fn each_place_is_written_where_it_lives_and_undo_puts_it_back() {
     let d = Desk::new();

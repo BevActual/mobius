@@ -73,6 +73,10 @@ scripts/            repo scripts: type generation, packaging
 | `MOBIUS_SLOW_MS` | Logs a `[slow]` line to `shell.log` for any checkpoint, tool wait or change lookup slower than this (default 1000 ms; `0` logs all) |
 | `MOBIUS_E2E_ANY_BUILD=1` | Lets the end-to-end tests run against a shell build older than the interface build |
 
+Mobius writes such lines to its error output. An installed Mobius on Windows has no console, so it keeps them in
+`mobius.log` in its data folder (`mobius.old.log` is the part before, once the file passes 2 MB). It stays on the
+computer, and Remove all data takes it too.
+
 ## Working with an AI agent
 
 Mobius is built with AI agents that also use Mobius. To let Claude Code launch and drive your build, see

@@ -108,6 +108,13 @@ function moment(day: Date, mins: number, zone: string | null): Date {
   return new Date(wall - ahead(zone, wall - ahead(zone, wall) * 60_000) * 60_000);
 }
 
+/** Whether a place in an email is in what it quotes, or the line before that ("On Mon, Dec 21, at 9:40 PM Sam wrote:"):
+ *  those say nothing new. */
+export function quotedIn(text: string): (at: number) => boolean {
+  const quoted = [...text.matchAll(/^(?:>.*|.*\bwrote:\s*|(?:Sent|Date):.*)$/gm)].map((q) => [q.index, q.index + q[0].length] as const);
+  return (at) => quoted.some(([a, b]) => at >= a && at < b);
+}
+
 /**
  * The times said in `text`, written at `said`, that are still to come at `now`. The day and the time stand side by side
  * ("tomorrow, 3pm", "10:00 on Friday"), or the day came shortly before ("Wednesday works. Does 10:00 suit?").
@@ -115,9 +122,7 @@ function moment(day: Date, mins: number, zone: string | null): Date {
 export function saidTimes(text: string, said: Date, now: Date = new Date()): SaidTime[] {
   const days = daysIn(text, said);
   if (days.length === 0) return [];
-  // The line before a quoted email ("On Mon, Dec 21, at 9:40 PM Sam wrote:") and what is quoted say nothing new.
-  const quoted = [...text.matchAll(/^(?:>.*|.*\bwrote:\s*|(?:Sent|Date):.*)$/gm)].map((q) => [q.index, q.index + q[0].length] as const);
-  const inQuote = (at: number) => quoted.some(([a, b]) => at >= a && at < b);
+  const inQuote = quotedIn(text);
   const out: SaidTime[] = [];
   const clocks = clocksIn(text, days);
   const ends = new Set<Clock>();
@@ -161,3 +166,10 @@ export function eventNameFrom(subject: string, person: string): string {
   return first && !/@/.test(first) && name.length <= 32 && !name.toLowerCase().includes(first.toLowerCase()) ? `${name} with ${first}` : name;
 }
 
+/** A subject that already names something to go to. */
+const OCCASION = /\b(?:meet(?:ing|up)?|call|review|lunch|dinner|breakfast|coffee|drinks|visit|interview|sync|demo|workshop|session|trip|flight|appointment|catch[ -]?up|chat|party|stand-?up|kick-?off|training|class|tour|webinar|planning|booking|reservation|check-?in)\b/i;
+/** The same, by what the email says it is (`kind`, "Meeting") when its subject is about something else ("Brackets and boards"). */
+export function eventNameFor(subject: string, person: string, kind: string | null): string {
+  const first = person.trim().split(/\s+/)[0] ?? '';
+  return kind && first && !/@/.test(first) && !OCCASION.test(subject) ? `${kind} with ${first}` : eventNameFrom(subject, person);
+}

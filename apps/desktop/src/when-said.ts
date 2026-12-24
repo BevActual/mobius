@@ -24,7 +24,7 @@ const MONTH_NAME = Object.keys(MONTH).join('|');
 const NTH = '\\d{1,2}(?:st|nd|rd|th)?';
 // "Friday, January 8, 2027": the day's name before the date, and the year after it, are part of it.
 const DATE = `(?:today|tomorrow|tmrw|tmr|(?:next\\s+|this\\s+)?(?:${DAY_NAME})`
-  + `|(?:(?:${DAY_NAME}),?\\s+)?(?:(?:${NTH}\\s+(?:${MONTH_NAME})|(?:${MONTH_NAME})\\s+${NTH})(?:,?\\s+20\\d{2})?|\\d{1,2}/\\d{1,2}(?:/(?:20)?\\d{2})?|20\\d{2}-\\d{2}-\\d{2}))`;
+  + `|(?:(?:${DAY_NAME}),?\\s+)?(?:(?:${NTH}\\s+(?:${MONTH_NAME})\\.?|(?:${MONTH_NAME})\\.?\\s+${NTH})(?:,?\\s+20\\d{2})?|\\d{1,2}/\\d{1,2}(?:/(?:20)?\\d{2})?|20\\d{2}-\\d{2}-\\d{2}))`;
 const NAMED_DAY = Object.keys(NAMED).join('|').replaceAll('’', "['’]?");
 const PHRASE = new RegExp(
   `(?:^|\\s)(?:(due|by|on|for|at)\\s+)?(${DATE}|tonight|next week|next month|this weekend|the weekend|weekend`
@@ -103,7 +103,7 @@ function dayOf(phrase: string, now: Date): Date | null {
     return date.getMonth() === a - 1 ? date : null;
   }
   const num = Number(/\d+/.exec(said)?.[0]);
-  const month = MONTH[said.split(/[ ,]+/).find((w) => w in MONTH) ?? ''];
+  const month = MONTH[said.split(/[ ,.]+/).find((w) => w in MONTH) ?? ''];
   if (month === undefined || !num) return null;
   const year = / (20\d{2})$/.exec(said)?.[1];
   if (!year) return coming(now, month, num);

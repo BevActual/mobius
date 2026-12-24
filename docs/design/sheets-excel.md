@@ -29,8 +29,28 @@ a negative time instead of `####`.
 
 SUBTOTAL leaves out other subtotals and the rows a filter hides, for 1 to 11 and 101 to 111 alike, as in Excel. A filter
 is one window's, so what it changes is worked out beside the kept workbook (`Workbook::filtered`) and laid over the
-sheet in that window (`sheets-filtered.ts`). Everything else that reads the workbook, another sheet, an export or the
-agent, sees every row counted.
+sheet in that window (`sheets-filtered.ts`). The window also sends the filters it keeps for the workbook's other sheets,
+so a sheet that counts a filtered one counts the rows in view, as in Excel. An export, SQL and the agent see every row
+counted.
+
+## Formulas follow rows, columns and names
+
+Putting in or taking out a row or column moves the references of every formula in the workbook that names that sheet
+(`sheet_refs.rs`), and with them the kept names, conditional formatting and charts. As in Excel, a range grows with a row
+put in inside it, not with one put in just after it; a cell taken out reads `#REF!`. A new name for a sheet goes into the
+formulas that name it, in quotes where it needs them. What taking a row out broke can't be told from what is left, so
+the core answers it as `lost`; the window keeps it with the step and hands it back on Undo, which restores it only where
+nothing else has changed since.
+
+## Comparing groups
+
+Add, Compare groups makes a sheet that says whether the averages of two or more groups really differ
+(`sheets-compare.ts`): in words first, then each group's average with its 95% interval, the test and its p value, and
+under them what each was worked out from. All of it is formulas Excel has, so it follows the data and works there too.
+Two groups take Welch's t-test, or a paired one when each row is one thing measured twice; more take a one-way analysis
+of variance. The formulas (`T.TEST`, `F.TEST`, `CHISQ.TEST`, `CONFIDENCE.T` and the rest) and Mobius's own `compare` in
+`sheets.analyze` and `db.analyze` share one set of sums, `crates/mobius-workspace/src/stats.rs`, checked against SciPy.
+Rows added past the table's end are not in the comparison, as with a pivot table; a new group is not either.
 
 ## How a sheet is shown is kept with the workbook
 

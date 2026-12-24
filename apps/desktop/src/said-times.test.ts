@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
-import { eventNameFrom, saidTimes } from './said-times';
+import { eventNameFor, eventNameFrom, saidTimes } from './said-times';
 
 // Monday, 21 December 2026.
 const said = new Date(2026, 11, 21, 21, 40);
@@ -51,6 +51,12 @@ describe('the event an email makes', () => {
     expect(eventNameFrom('Tomorrow?', 'Elena Costa')).toBe('Tomorrow with Elena');
     expect(eventNameFrom('Your trip confirmation: SEA to SFO, Jan 12', '')).toBe('SEA to SFO');
     expect(eventNameFrom('Sales plan for March', '')).toBe('Sales plan for March');
+  });
+  it('is named for the meeting when the subject is about something else', () => {
+    expect(eventNameFor('Brackets and boards for the new cafe', 'Jonas Weber', 'Meeting')).toBe('Meeting with Jonas');
+    expect(eventNameFor('Design review', 'Priya Nair', 'Meeting')).toBe('Design review with Priya');
+    expect(eventNameFor('Quote', 'sales@veltro.example', 'Call')).toBe('Quote');
+    expect(eventNameFor('Quote', 'Sam Okafor', null)).toBe('Quote with Sam');
   });
   it('a flight lasts until it arrives', () => {
     expect(found('Flight UA 1187, Tuesday, January 12, 2027. Departs Seattle 7:05 AM, arrives San Francisco 9:20 AM. Seat 14C.')).toEqual([['7:05 AM', '2027-01-12T07:05', '09:20']]);

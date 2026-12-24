@@ -28,7 +28,8 @@ Presentations, played as Keynote plays them.
   mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
 - **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**. Tables and
   charts stay tables and charts both ways, so their numbers can still be changed.
-- **Pictures:** add one with **Picture** in the bar, or paste or drop it on the slide. It sits beside the words, or
+- **Pictures:** add one with **Picture** in the bar, from this computer or from Mobius (a part saved as a picture in
+  CAD, a photo, a drawing), or paste or drop it on the slide. It sits beside the words, or
   fills a slide that has none, and is kept in a `<deck> files` folder beside the deck. A second one is a box you can
   move, size and **Crop** (double-click it); **Show all of it** takes the crop off, and the file never changes.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
@@ -305,8 +306,12 @@ Your pictures, with edits you can always take back.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
-  to the photo. It asks for the export settings first: format, size, quality, and a text **Watermark** (such as
-  © Your name) with its place, size and opacity; leave the watermark empty for none.
+  to the photo, or in a folder on your computer you choose under **Save in**, which it remembers. It asks for the export
+  settings first: format, size, quality, and a text **Watermark** (such as © Your name) with its place, size and
+  opacity; leave the watermark empty for none.
+- **Copy photo** (**Ctrl+C**, or right-click it) copies the photo with its edits, to paste in a slide, a document or
+  another program, at up to 2560 pixels on its long side. **Email…**, in the same menu, puts it on a new message in Mail,
+  made as Export would make it. Nothing is sent until you send it.
 - **Edit in Paint**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Paint for
   layers, painting and retouching. There, **Save back to Photo** (**Ctrl+S**), under the picture's name, keeps the result beside the photo
   as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
@@ -1072,7 +1077,8 @@ A board for thinking out loud. (It was called Board before.)
 - **Timer** for a workshop round: pick 1 to 15 minutes, pause or stop it, and it chimes at zero.
 - **Present** steps through the board's sections in order, top to bottom and left to right, each filling the view. Use the
   arrow keys to move and Esc to stop.
-- **Export**, at the right, saves the board as a picture (PNG) or a drawing (SVG).
+- **Export**, at the right, saves the board as a picture (PNG) or a drawing (SVG). **Email as picture** puts it on a
+  new message in Mail instead, for you to write and send.
 - Mobius's additions are dashed until kept, and the change bar says what it added and took away.
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
@@ -1264,7 +1270,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
   y and z. Points near a corner snap to it. Escape stops measuring.
 - **Check for printing** (in Check) checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
-  need supports) and stands on a flat base.
+  need supports; a gap of up to 10 mm held at both sides, like the top of a window, does not) and stands on a flat base.
+  A part made of components is checked piece by piece, each lying the way it is exported.
 - **Stress check** (in Check) says whether a part holds what it has to carry. Choose what it is made of, click the faces
   it is held at, then the faces that are pushed or pulled, with how hard (in newtons, with the weight that is) and which way.
   **Check it** takes a few seconds and colors the part by how stressed it is, with the highest stress, how many times the
@@ -1284,7 +1291,10 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
   and roundings are true curves rather than flat sides; a machine's components stay solids of their own with their
-  names. A brought-in mesh is left out of it.
+  names. A brought-in mesh is left out of it. A part made of components comes out in pieces to print: an STL for each, or
+  one 3MF with them side by side, each turned the way it prints best.
+- **Only to see the fit**: a component can be there just to check that the rest fits round it, like a circuit board in
+  its case. It is not printed, weighed or listed.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 
@@ -1466,7 +1476,13 @@ board you can have made.
 - **Save for a board maker**, in Board, once everything there is ticked: one zip with the files board makers ask for
   (Gerber and drill files, a parts list, where each part goes). Parts with one name can have their legs in another
   order, so check their data sheets before you order.
-- **Share:** a picture (PNG or SVG), or a parts list in Sheets.
+- **Make a case in CAD**, in Board: a base and a lid to print, with posts for the screws and holes for the wires, lights and
+  buttons. It opens in CAD as a part like any other, so you can make the walls thicker or move a hole. Measure tall
+  parts before you print.
+- **Share:** a picture (PNG or SVG), a parts list in Sheets, or **Save for KiCad**: the schematic and the board as a KiCad
+  project. In KiCad's board window, press B to fill in the ground.
+- **Open a KiCad schematic…** (under the circuit's name): a `.kicad_sch` file becomes a new circuit. Parts Circuits
+  does not know come in as plain chips, and it tells you which.
 - **Circuits with Mobius…** (under the circuit's name): say what it should do or ask how it works. Mobius draws it, checks
   it and runs it before it says it is done; you keep or discard what it changed.
 - **Keys:** 1, 2 and 3 switch between Circuit, Try it and Board, F fits it in the window, Shift+drag chooses several, Ctrl+D makes
@@ -1499,7 +1515,13 @@ with a door and a window.
   puts it just where you click. Drag it to move it, **R** turns it a quarter (Shift+R back 15°), and the Inspector
   sets its size, turn and colour. Furniture shows from above on the plan and in 3D, and goes with the home into the
   plan, the picture, glTF and 3D.
-- **Select** (V): click a wall, door, window or room. Drag a wall to move it (walls that meet it follow), or the round
+- **Stairs** (S): click where they go; near a wall they lie against it, and **R** turns them. The Inspector makes them
+  straight, L, U or spiral, and says how many steps they need to reach the level above. Their hole in the floor above and
+  their rails are made for you, and the level above shows where they arrive.
+- **Roof**: with nothing chosen, **Add a roof** in the Inspector puts one over the whole home, whatever the shape of its
+  walls: gable, hip, one slope (shed) or flat, with its pitch, overhang and color. A lower part beside a taller one gets
+  a roof that leans on it. The plan shows its edge as a dashed line.
+- **Select** (V): click a wall, door, window, stairs or room. Drag a wall to move it (walls that meet it follow), or the round
   ends of a chosen wall to move its corners. The Inspector sets a wall's length, thickness and height, and a door or
   window's width, height, sill and place along its wall. Delete removes what is chosen.
 - **Levels**: the toolbar's level menu shows another floor (the one below is drawn faintly to trace over) or adds one.
@@ -1510,16 +1532,17 @@ with a door and a window.
 - **Time of day** (under the 3D view): drag from 6 AM to 9 PM. The sun rises in the east and sets in the west (north is
   up the plan), and the home's lamps come on in the evening.
 - **See inside** cuts down the walls between you and the rooms, and follows as you turn. Switch it off for the whole
-  house. **Rendered** follows the light ray by ray, so the sun falls in through the windows and lamps glow on the walls;
+  house, with its roof. In a home with several levels, the level menu says which is the highest you see. **Rendered** follows the light ray by ray, so the sun falls in through the windows and lamps glow on the walls;
   it starts grainy and grows cleaner while you look.
 - **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the 3D view as
   it looks now, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
-  the home to furnish, light and render.
+  the home to furnish, light and render. **Doors and windows in Sheets** lists them all, marked D1, W1 and so on, with
+  the rooms they are between, their sizes and areas, and a column for prices.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom apartment with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
-  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (roofs and stairs, IFC) is in
+  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (IFC) is in
   [new-apps.md](../design/new-apps.md).
 
 ## Type

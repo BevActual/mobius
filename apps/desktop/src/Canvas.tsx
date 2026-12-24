@@ -20,6 +20,7 @@ import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
 import { MOST_NOTES, addNotes, notesIn } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from './paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
 
 export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
@@ -111,7 +112,7 @@ export function reviewText(changed: number, removed: number): string {
   return `Mobius changed ${n(changed)} here, dashed, and took away ${removed === 1 ? 'one' : removed}.`;
 }
 
-type BoardProps = { boards: NotesState; review?: { conversation: string } | null; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void };
+type BoardProps = { boards: NotesState; review?: { conversation: string } | null; /** Mail has an account to send from. */ canEmail?: boolean; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void };
 
 /** One board: stickies, shapes, text, arrows between them and pen lines, on a canvas to pan and zoom. Mobius's changes dashed. */
 export function CanvasBoard(props: BoardProps) {
@@ -127,7 +128,7 @@ export function CanvasBoard(props: BoardProps) {
   );
 }
 
-function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every board there is, on the wall. */ onAll: () => void }) {
+function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProps & { /** Every board there is, on the wall. */ onAll: () => void }) {
   const onBar = useOneBar();
   const parsed = useMemo(() => (boards.page ? parseBoard(boards.text) : null), [boards.page, boards.text]);
   const board = parsed && 'board' in parsed ? parsed.board : null;
@@ -510,8 +511,8 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     for (const k of kinds) window.addEventListener(k, on);
     return () => { for (const k of kinds) window.removeEventListener(k, on); };
   }, []);
-  /** The board saved as a picture (PNG) or drawing (SVG) into Exports, where Files shows it. */
-  const exportAs = useCallback(async (kind: 'png' | 'svg') => {
+  /** The board saved as a picture (PNG) or drawing (SVG) into Exports, where Files shows it. With `email` it goes on a new message instead. */
+  const exportAs = useCallback(async (kind: 'png' | 'svg', email = false) => {
     if (!board || !boards.page) return;
     const path = boards.page.path;
     const pictures = new Map<string, string>();
@@ -521,7 +522,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
       if (got) pictures.set(it.src, got);
     }
     const svg = boardSvg(board, pictures);
-    if (!svg) { setNote('There is nothing on the board to export.'); return; }
+    if (!svg) { setNote(`There is nothing on the board to ${email ? 'email' : 'export'}.`); return; }
     let data: string;
     if (kind === 'svg') data = btoa(unescape(encodeURIComponent(svg)));
     else {
@@ -534,6 +535,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     await files.newFolder?.('', 'Exports').catch(() => null);
     const name = `${path.split('/').pop()!.replace(/\.json$/i, '')}.${kind}`;
     const done = await files.addFile('Exports', name, data).catch(() => null);
+    if (email && done?.ok) { emailFile({ file: done.path, title: boards.page.title }); return; }
     setNote(done && done.ok ? `Saved to Files, ${done.path.replace('/', ' › ')}` : `It could not be saved${done && !done.ok ? `: ${done.error}` : ''}.`);
   }, [board, boards.page]);
   const insertTemplate = useCallback((id: CanvasTemplate) => {
@@ -627,7 +629,10 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
       { label: 'Ask something else…', separated: true, run: () => onAsk(`About ${which} on this board: `, false) },
     ];
   };
-  const exports: MenuEntry[] = [{ label: 'PNG picture', run: () => void exportAs('png') }, { label: 'SVG drawing', run: () => void exportAs('svg') }];
+  const exports: MenuEntry[] = [
+    canEmail ? { label: 'Email as picture', run: () => void exportAs('png', true) } : EMAIL_NEEDS_ACCOUNT,
+    { label: 'PNG picture', separated: true, run: () => void exportAs('png') }, { label: 'SVG drawing', run: () => void exportAs('svg') },
+  ];
   const templates: MenuEntry[] = CANVAS_TEMPLATES.map((t) => ({ label: t.name, detail: t.line, run: () => insertTemplate(t.id) }));
   const beside = chosen();
 
@@ -844,10 +849,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addPictures(files, centre()); }} />
       {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={arrangeEntries()} />}
       {templatesAt && <PointMenu x={templatesAt.x} y={templatesAt.y} label="Templates" onClose={() => setTemplatesAt(null)} entries={templates} />}
-      {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={[
-        { label: 'PNG picture', run: () => { setExportAt(null); void exportAs('png'); } },
-        { label: 'SVG drawing', run: () => { setExportAt(null); void exportAs('svg'); } },
-      ]} />}
+      {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={exports} />}
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown={false}>
         <CanvasInspector board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />

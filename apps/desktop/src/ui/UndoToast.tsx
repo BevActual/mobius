@@ -19,9 +19,11 @@ export const sameAgain = (before: Press | null, now: Press): boolean =>
  * stays where they were and Ctrl+Z there still works. Undo and × are ordinary buttons, reachable with Tab. Screen readers
  * hear the line once, as a status.
  */
-export function UndoToast({ text, onUndo, onDismiss, undoLabel = 'Undo', progress }: {
+export function UndoToast({ text, onOpen, onUndo, onDismiss, undoLabel = 'Undo', progress }: {
   /** One line on what changed, such as `Deleted “Groceries”`. Long lines are cut with an ellipsis. */
   text: string;
+  /** Goes to what was just made somewhere else (“Added 3 tasks to Inbox”): a quiet Open before Undo. */
+  onOpen?: (() => void) | undefined;
   /** Leave out for a line with no action (a finished or failed job): it shows only the text and ×. */
   onUndo?: () => void;
   onDismiss: () => void;
@@ -43,6 +45,7 @@ export function UndoToast({ text, onUndo, onDismiss, undoLabel = 'Undo', progres
           <span className="ui-undo-bar" role="progressbar" aria-label={text} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} style={{ '--p': share / 100 } as CSSProperties} />
         </>
       )}
+      {onOpen && <button type="button" className="ui-undo-btn ui-undo-open" onClick={meant(onOpen)}>Open</button>}
       {onUndo && <button type="button" className="ui-undo-btn" onClick={meant(onUndo)}>{undoLabel}</button>}
       <button type="button" className="ui-undo-x" aria-label="Dismiss" onClick={meant(onDismiss)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>

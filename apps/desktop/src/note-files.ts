@@ -71,6 +71,8 @@ export function noteImage(page: () => string | undefined, kind: 'notes' | 'docs'
         dom.className = 'note-figure';
         const img = document.createElement('img');
         img.draggable = false;
+        // A whole scrolled page as one picture: kept as wide as the text, or its words are too small to read.
+        img.onload = () => { dom.toggleAttribute('data-tall', img.naturalHeight > img.naturalWidth * 2.5); };
         dom.append(img);
         let film: HTMLVideoElement | null = null;
         const noFilm = () => { if (film?.src) URL.revokeObjectURL(film.src); film?.remove(); film = null; img.hidden = false; };

@@ -7,7 +7,7 @@ import { HOME_STARTS } from './home-starts';
 import { NOTEBOOK_STARTS } from './notebook-starts';
 import { parseHome, writeHome } from './rooms-format';
 import { onPiece } from './rooms-furniture';
-import { roomsOf } from './rooms-plan';
+import { roomsOf } from './rooms-walls';
 import { fillTemplate } from './docs-view';
 
 describe('what a first one can start from', () => {
@@ -49,11 +49,12 @@ describe('what a first one can start from', () => {
   });
 
   it('draws each workbook with its sums worked out', () => {
-    const last = (id: string) => workedOut(SHEET_STARTS.find((s) => s.id === id)!.cells).at(-1);
+    const worked = (id: string) => workedOut(SHEET_STARTS.find((s) => s.id === id)!.cells);
+    const last = (id: string) => worked(id).at(-1);
     expect(last('budget')).toEqual(['Total', '2,320', '2,190', '130']);
     expect(last('plan')).toEqual(['Total days', '', '', '14', '2']);
-    expect(last('invoice')).toEqual(['', '', 'To pay', '220']);
-    for (const s of SHEET_STARTS) for (const cell of workedOut(s.cells).flat()) expect(cell).not.toMatch(/^=|NaN/);
+    expect(worked('invoice')[11]).toEqual(['', '', 'To pay', '220']);
+    for (const s of SHEET_STARTS) for (const cell of workedOut(s.cells).flat()) expect(cell).not.toMatch(/^=|NaN|\{\{/);
   });
 
   it('makes card decks that study whole: every card has an answer or a blank', () => {

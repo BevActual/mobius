@@ -192,9 +192,9 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     // A verb is the whole name or its first word: "set" and "setViews", not "settle".
     let starts = |verb: &&str| method.strip_prefix(*verb).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_uppercase()));
     match (namespace, method) {
-        // The Trash's list only looks; a query may change rows, and says so only in its words.
-        ("files", "trashList") => false,
-        ("databases", "query") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
+        // The Trash's list only looks and a file handed on stays as it is; a query may change rows, and says so only in its words.
+        ("files", "trashList" | "copyOut") => false,
+        ("databases", "query" | "linkNames" | "unlinkNames" | "linkBack") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
 }
@@ -935,7 +935,8 @@ impl Bridge {
         // keeps every app it had.
         // The end-to-end tests start fresh every time and use every app, unless one asks for a new install's.
         let testing = std::env::var_os("MOBIUS_TEST").is_some() && std::env::var_os("MOBIUS_TEST_NEW_INSTALL").is_none();
-        let fresh = !testing && !data_dir.join("preferences.json").exists() && !data_dir.join("workspace").exists();
+        let nothing_chosen = !data_dir.join("preferences.json").exists();
+        let fresh = !testing && nothing_chosen && !data_dir.join("workspace").exists();
         let chatgpt = Arc::new(Mutex::new(Arc::new(crate::chatgpt::ChatGpt::new(crate::chatgpt::ISSUER, crate::chatgpt::API, secrets.clone()))));
         let calendar_accounts = Arc::new(crate::calendar_accounts::Accounts::new(&data_dir, secrets.clone()));
         let agent = AgentService::new(core.clone(), data_dir.join("agent-settings.json"), secrets.clone());
@@ -1020,7 +1021,7 @@ impl Bridge {
                 if let Some(page) = path.replace('\\', "/").strip_prefix("wiki/") {
                     notes_emit("mobius:wiki-changed", json!({ "path": page, "by": "another app" }));
                 }
-                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").filter(|p| !p.split('/').any(|part| part.starts_with('.'))).and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").or(n.strip_suffix(".list.json")).unwrap_or(n).to_owned())) {
+                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").filter(|p| !p.split('/').any(|part| part.starts_with('.'))).and_then(|p| p.split(".sqlite").next().map(|n| [".choices.json", ".links.json", ".works.json", ".views.json", ".list.json"].iter().find_map(|s| n.strip_suffix(s)).unwrap_or(n).to_owned())) {
                     notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
                 }
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
@@ -1270,6 +1271,12 @@ impl Bridge {
         // computer), and until then with the chat model's server, as before. One already in use keeps what it had.
         if fresh {
             lock(&bridge.preferences).set(&first_preferences(crate::voice_local::available()));
+        } else if !testing {
+            let address = bridge.agent.settings()["baseUrl"].as_str().unwrap_or("").to_owned();
+            let mut preferences = lock(&bridge.preferences);
+            if let Some(better) = listening_that_works(&preferences.get(), nothing_chosen, &address, crate::voice_local::available()) {
+                preferences.set(&better);
+            }
         }
         let _ = bridge.restore_quick();
         // A Mobius update can bring a newer voice program: it is fetched now, so voice keeps working as it was.
@@ -1777,6 +1784,20 @@ impl Bridge {
             // and what a board maker takes, in one zip.
             ("circuits", "board") => Ok(circuit_said(mobius_circuit::board::look(args.first().and_then(Value::as_str).unwrap_or_default(), crate::circuit_tools::again(arg(1).as_str())))),
             ("circuits", "make") => Ok(circuit_said(crate::circuit_tools::make(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1).as_str().unwrap_or("Board"), arg(2)))),
+            ("circuits", "pack") => Ok(circuit_said(crate::circuit_tools::pack(arg(0)))),
+            // A case for it: a new part in CAD, in a folder of cases, never in the place of one the person has changed.
+            ("circuits", "case") => {
+                let title = arg(1).as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Board").to_owned();
+                let made = crate::circuit_tools::case(args.first().and_then(Value::as_str).unwrap_or_default(), &title)
+                    .and_then(|part| self.cad.create_page_text(&self.cad.ensure_notebook(crate::circuit_tools::CASES)?, &format!("{title} case"), &part));
+                Ok(match made {
+                    Ok(page) => {
+                        (self.emit)("mobius:cad-changed", json!({ "path": page["path"], "by": "person" }));
+                        json!({ "ok": true, "path": page["path"] })
+                    }
+                    Err(message) => json!({ "ok": false, "message": message }),
+                })
+            }
             ("circuits", _) => Ok(self.notes_call(&self.circuits, "mobius:circuits-changed", method, args)),
             ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
             // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.
@@ -1975,6 +1996,13 @@ impl Bridge {
                     let load = self.cad_files(args.get(1).and_then(Value::as_str));
                     mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
                 }
+                None => cad_failed("a part is needed"),
+            }),
+            // What there is to print: an assembly's components each by itself, lying as the export for a printer has them.
+            ("cad", "prints") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::prints(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |all| {
+                    json!({ "ok": true, "prints": all.iter().map(|p| json!({ "ids": p.ids, "name": p.name, "mesh": mobius_workspace::cad::mesh_json(&p.built) })).collect::<Vec<_>>() })
+                }),
                 None => cad_failed("a part is needed"),
             }),
             // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
@@ -2349,6 +2377,28 @@ impl Bridge {
             // Recents and Search everywhere: across the whole workspace, newest first or by name.
             ("files", "recent") => Ok(self.workspace.recent(arg(0).as_u64().map_or(100, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
             ("files", "find") => Ok(self.workspace.find_named(arg(0).as_str().unwrap_or(""), arg(1).as_u64().map_or(200, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            // A file as other people and programs take it, for the person to attach, send or paste: a document or a note
+            // as Word, a workbook as Excel, a deck as PowerPoint (drawn by the window, in `deck`), anything else as it is.
+            ("files", "copyOut") => {
+                let path = arg(0).as_str().unwrap_or("").to_owned();
+                let most = arg(1).as_u64().unwrap_or(200 * 1024 * 1024).min(200 * 1024 * 1024);
+                let (top, inner) = path.split_once('/').unwrap_or(("", &path));
+                let made = match top {
+                    "docs" if inner.ends_with(".md") => self.docs.word_copy(inner),
+                    "notes" if inner.ends_with(".md") => self.notes.word_copy(inner),
+                    "sheets" if inner.ends_with(".csv") && inner.matches('/').count() == 1 => self.sheets.excel_copy(inner.split('/').next().unwrap_or("")),
+                    "slides" if inner.ends_with(".md") => match arg(2).as_str() {
+                        Some(deck) => self.slides.powerpoint_copy(inner, deck),
+                        None => Err("a deck has to be drawn first".to_owned()),
+                    },
+                    _ => self.workspace.file_copy(&path, most),
+                };
+                Ok(match made {
+                    Ok((name, bytes)) if bytes.len() as u64 <= most => json!({ "ok": true, "name": name, "base64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes) }),
+                    Ok(_) => json!({ "ok": false, "error": format!("it is bigger than {} MB", most / (1024 * 1024)) }),
+                    Err(error) => json!({ "ok": false, "error": error }),
+                })
+            }
             // The person's own: files from this computer added to a folder, and .zip archives made and unpacked.
             ("files", "addFile" | "compress" | "extract") => {
                 let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
@@ -2696,6 +2746,16 @@ pub fn first_preferences(on_device: bool) -> Value {
     start
 }
 
+/// Listening for someone who never chose who listens, whose computer can do it while their chat model's server can't
+/// (or none is set up): on this computer, as a new install starts, with the chat's server still next in case one that
+/// can is added. A server that may listen is kept, and so is anything but the old starting choice. Nothing is
+/// downloaded: listening here still waits for its Set up.
+#[must_use]
+pub fn listening_that_works(preferences: &Value, nothing_chosen: bool, chat_address: &str, on_device: bool) -> Option<Value> {
+    let as_it_was = preferences["listenWith"] == "chat" && preferences["listenFallback"] == "off";
+    (on_device && as_it_was && (nothing_chosen || !crate::voice::chat_may_listen(chat_address))).then(|| json!({ "listenWith": "device", "listenFallback": "chat" }))
+}
+
 /// Writes `body` to `Exports/<name>.<ext>` in the workspace, numbering the name when one is already there; returns
 /// the path inside the workspace.
 fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) -> Result<String, String> {
@@ -2769,10 +2829,10 @@ mod tool_schema_tests {
 mod edits_files_tests {
     #[test]
     fn a_change_to_a_file_is_told_from_a_look_at_one() {
-        for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
+        for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "linkNames"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
             assert!(super::edits_files(app, method), "{app}.{method}");
         }
-        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
+        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("files", "copyOut"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
             assert!(!super::edits_files(app, method), "{app}.{method}");
         }
     }

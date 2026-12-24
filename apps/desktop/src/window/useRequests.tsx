@@ -1,6 +1,6 @@
 // The main window, part 15: what the apps ask Mobius for, meetings to record, and reminders.
 import { useMemo, useState, useRef, useEffect } from 'react';
-import { conversationIdFor, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
+import { conversationIdFor, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent, isNotesFailure } from '@mobius/shared';
 import { meetingNote, MEETINGS_NOTEBOOK } from '../note-insert';
 import { appName } from '../apps';
 import { hereOf, withSelection, suggestionsFor, isStarter, noteContext } from '../surface';
@@ -18,8 +18,14 @@ import { findTools, oneBarNow } from '../ui';
 import type { SelectionAction } from '../NoteEditor';
 import { liveTitle } from '../notes-state';
 import type { ClipPage, WebSelectionAction } from '../SelectionMenu';
+import { taskSaid } from '../days-said';
+import { makeTasks, offerUndo } from '../make-tasks';
 import { clipToNotes } from '../clip';
+import { addedIn, madeWords, tasksSaid, type SaidTask } from '../said-tasks';
 import { WORK_WINDOW, ALONE } from './parts';
+
+/** How long the notice of new tasks offers Open and Undo. */
+const MADE_SHOWN_MS = 8000;
 import type { WithMenus } from './useMenus';
 
 export function useRequests(w: WithMenus) {
@@ -53,9 +59,8 @@ export function useRequests(w: WithMenus) {
     if (action === 'task') {
       const list = tasks.lists[0]?.name;
       if (!list) { setNotice('Make a task list first, in Tasks.'); return; }
-      const words = item.text.replace(/\s+/g, ' ').trim().slice(0, 200);
-      const ok = await tasks.add(list, words, null);
-      setNotice(ok ? `Added to ${list}` : 'The task could not be added.');
+      const page = /^https?:\/\//i.test(item.source ?? '') ? item.source : null;
+      offerUndo(await makeTasks(taskSaid(item.text, new Date()), { list, ...(page ? { from: { kind: 'page' as const, id: page, title: item.title } } : {}) }));
       return;
     }
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
@@ -239,6 +244,34 @@ export function useRequests(w: WithMenus) {
     const timer = window.setTimeout(() => setAlerting(null), OFFER_SHOWN_MS);
     return () => window.clearTimeout(timer);
   }, [alerting]);
+  // What Make a task just put in Tasks, for the notice's Open and Undo.
+  const [tasksMade, setTasksMade] = useState<{ list: string; added: readonly SaidTask[]; text: string } | null>(null);
+  useEffect(() => {
+    if (!tasksMade) return;
+    const timer = window.setTimeout(() => setTasksMade(null), MADE_SHOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [tasksMade]);
+  const openTasksMade = () => {
+    if (!tasksMade) return;
+    openApp('tasks');
+    tasks.setView({ kind: 'list', name: tasksMade.list });
+    setTasksMade(null);
+  };
+  const undoTasksMade = async () => {
+    const made = tasksMade;
+    const api = window.mobius.tasks;
+    if (!made || !api) return;
+    setTasksMade(null);
+    const now = await api.read(made.list).catch(() => null);
+    const there = now && !isNotesFailure(now) ? addedIn(now.tasks, made.added) : [];
+    let gone = 0;
+    for (const t of there) {
+      const done = await api.remove(made.list, t.line, t.text).catch(() => null);
+      if (done && !isNotesFailure(done)) gone += 1;
+    }
+    await tasks.refresh();
+    if (gone < made.added.length) setToast(gone === 0 ? 'Changed since, so nothing was taken out.' : `${made.added.length - gone} changed since, and ${made.added.length - gone === 1 ? 'was' : 'were'} left in ${made.list}.`);
+  };
   const onNoteSelection = (action: SelectionAction, text: string) => {
     const page = notes.page;
     if (!page) return;
@@ -247,8 +280,19 @@ export function useRequests(w: WithMenus) {
     if (action === 'task') {
       const list = tasks.lists[0]?.name;
       if (!list) { setToast('Make a task list first, in Tasks.'); return; }
-      const words = text.replace(/\s+/g, ' ').trim().slice(0, 200);
-      void tasks.add(list, words, null).then((ok) => setToast(ok ? `Added to ${list}` : 'The task could not be added.'));
+      const said = tasksSaid(text, new Date());
+      if (said.length === 0) { setToast('Nothing left to do in those lines.'); return; }
+      void (async () => {
+        const added: SaidTask[] = [];
+        // One after another, so they stand in the list in the note's order.
+        for (const t of said) {
+          const options = { ...(t.time ? { time: t.time } : {}), ...(t.repeat ? { repeat: t.repeat } : {}) };
+          if (!(await tasks.add(list, t.text, t.due, Object.keys(options).length ? options : undefined))) break;
+          added.push(t);
+        }
+        if (added.length === 0) { setToast('The task could not be added.'); return; }
+        setTasksMade({ list, added, text: madeWords(list, added, said.length, new Date()) });
+      })();
       return;
     }
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
@@ -264,6 +308,7 @@ export function useRequests(w: WithMenus) {
     clipPages, clipTarget, clipToPage, webSelection, threadIn, onOneBar, findTool, askFromBox, askOffers,
     onWritingTool, onSlidesTool, onDraftReply, askWiki, onResearch, meetingToken, recordMeeting, starting, setStarting,
     alerting, setAlerting, reminding, setReminding, onNoteSelection,
+    tasksMade, setTasksMade, openTasksMade, undoTasksMade,
   };
 }
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '@mobius/shared';
 import { setLocaleForTests } from './dates';
-import { answerWord, answeredAs, myInvite, inviteText, parseInvitees, sameInvitees, calendarGlance, dayLabel, parseDayText, parseTimeText, allDayOn, changedSince, clock, hourLabel, daysFor, dragged, draftEnd, movedByDays, eventsInFile, eventsOn, heading, meetingLink, rangeLabel, scoped, searchEvents, isoDay, isoWeek, localDate, parseEventWords, placeDay, snapMinutes, step, weekStart, setCalendarPrefs, readCalendarPrefs, weekColumns, zoneLead, zoneHours } from './calendar-view';
+import { guestsOf, prepareWords, answerWord, answeredAs, myInvite, inviteText, parseInvitees, sameInvitees, calendarGlance, dayLabel, parseDayText, parseTimeText, allDayOn, changedSince, clock, hourLabel, daysFor, dragged, draftEnd, movedByDays, eventsInFile, eventsOn, heading, meetingLink, rangeLabel, scoped, searchEvents, isoDay, isoWeek, localDate, parseEventWords, placeDay, snapMinutes, step, weekStart, setCalendarPrefs, readCalendarPrefs, weekColumns, zoneLead, zoneHours } from './calendar-view';
 import { parseWhen } from './tasks-view';
 
 const ev = (title: string, start: string, end: string, allDay = false): CalendarEvent => ({ id: title, calendar: 'Calendar', title, start, end, allDay, location: '', notes: '', repeats: false });
@@ -368,4 +368,14 @@ describe('new events and working hours', () => {
     const p = { workStart: 540, workEnd: 1020, workDays: [1, 2, 3, 4, 5] };
     expect([offHours(1, 539, p), offHours(1, 540, p), offHours(1, 1019, p), offHours(1, 1020, p), offHours(0, 700, p)]).toEqual([true, false, false, true, true]);
   });
+});
+
+describe('an event\'s menu', () => {
+  it('emails everyone else on it, once each', () => {
+    const rui = { name: 'Rui', email: 'rui@example.com', status: 'accepted' as const };
+    const ana = { name: 'Ana', email: 'ana@example.com', status: 'needs-action' as const };
+    expect(guestsOf({ attendees: [ana, rui, { ...rui, email: 'RUI@example.com' }], organizer: rui }, ['Ana@example.com'])).toEqual([rui]);
+    expect(guestsOf({}, [])).toEqual([]);
+  });
+  it('names the task to prepare', () => expect(prepareWords(' Budget  review ')).toBe('Prepare for Budget review'));
 });

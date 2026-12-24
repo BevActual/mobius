@@ -16,6 +16,8 @@ export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'bl
 export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
 export interface SheetData { /** When it was read from the other way being tried, not the real one (ipc/ways.ts). */ way?: WayHere; workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
+/** References broken by taking out a row or column, only for handing back to the core. */
+export type SheetLost = Record<string, unknown>;
 /** What setting cells came to, for a window that has the rest: the sheet's size after it, and each cell worked out again as shown, `[row, column, shown]`. */
 export interface SheetReached { workbook: string; sheet: string; version: string; rows: number; cols: number; values: [number, number, string][] }
 /** A named cell or range of a workbook: "Rate" is B2 of "Budget". Formulas use it as `=Rate*12`. */
@@ -47,6 +49,9 @@ export interface DbWork {
 export interface DbColumn { /** A column that works itself out, which the table does not keep: what it does, and its SQL, or why it does not work out any more. */ works?: DbWork & { sql?: string; error?: string }; name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[]; /** A link column: the table whose rows it points at by rowid (older cores send none). */ link?: string }
 /** A row another table can link to: its rowid and the text that names it. */
 export interface DbLinkRow { rowid: number; label: string }
+/** What linking a column of names found: how many different names, how many are one row's, those no row has, and those several rows have. `by`: the column they were found in, when it is not the one that names the rows. */
+export interface DbLinked { ok: true; names: number; found: number; missing: string[]; missingCount: number; twice: string[]; by?: string; /** Once linked: what the changed cells held, and the rows added. */ was?: [number, DbCell][]; added?: number[] }
+export interface DbLinkBack { was: [number, DbCell][]; to: string | null; from?: string; added?: number[] }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
 /** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
 export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
@@ -54,6 +59,7 @@ export interface DbInfo { name: string; modified: number; tables: DbTable[]; lis
 export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
+export type DbTableRead = Extract<DbResult, { ok: true }> & { count: number; total?: number | null };
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 export interface CellChange { row: number; col: number; text: string }
 
@@ -66,15 +72,16 @@ export interface SheetsBridge {
     /** Refused with `conflict` when the sheet changed since `version`. With `part`, the answer may be only what the change reached. */
     set(workbook: string, sheet: string, cells: CellChange[], version: string | null, part?: false): Promise<SheetData | NotesFailure>;
     set(workbook: string, sheet: string, cells: CellChange[], version: string | null, part: true): Promise<SheetData | SheetReached | NotesFailure>;
-    shift(workbook: string, sheet: string, what: 'row' | 'column', at: number, insert: boolean): Promise<SheetData | NotesFailure>;
+    /** Puts a row or column in or takes one out; formulas, names, rules and charts of the workbook go on pointing at the same cells. What taking one out broke is told as `lost`: hand it back when putting it in again (Undo). */
+    shift(workbook: string, sheet: string, what: 'row' | 'column', at: number, insert: boolean, lost?: SheetLost): Promise<(SheetData & { lost?: SheetLost }) | NotesFailure>;
     createWorkbook(name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
     /** Refused when another workbook has that name. `sheet` is its first sheet. */
     renameWorkbook?(workbook: string, name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
-    /** What the cells that differ come to while a filter hides `hidden` (rows, first and last of each run): SUBTOTAL and what looks at one. Writes nothing. */
-    filtered?(workbook: string, sheet: string, hidden: readonly (readonly [number, number])[]): Promise<{ version: string; values: [number, number, string][] } | NotesFailure>;
+    /** What the cells that differ come to while a filter hides `hidden` (rows, first and last of each run), and the workbook's other sheets have `others` (by sheet, each filtered column with the values it hides): SUBTOTAL and what looks at one. Writes nothing. */
+    filtered?(workbook: string, sheet: string, hidden: readonly (readonly [number, number])[], others: Record<string, Record<number, string[]>>): Promise<{ version: string; values: [number, number, string][] } | NotesFailure>;
     /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
     goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */
@@ -140,6 +147,19 @@ export interface SheetsBridge {
     covers?(name: string, table: string, column: string, rowids: number[]): Promise<{ ok: true; covers: Record<string, string> } | NotesFailure>;
     /** Make a column point at another table's rows ('' = plain column again). */
     setLink?(name: string, table: string, column: string, to: string): Promise<{ ok: true } | NotesFailure>;
+    /**
+     * Makes a column point at another table's rows, its names becoming the rows they name; `add` gives a name no row has
+     * a row of its own. Without `keep` nothing changes: it only says what would be found.
+     */
+    linkNames?(name: string, table: string, column: string, to: string, add: boolean, keep: boolean): Promise<DbLinked | NotesFailure>;
+    /** Makes a link column plain again; one of words holds the rows' names once more. */
+    unlinkNames?(name: string, table: string, column: string): Promise<{ ok: true; was: [number, DbCell][]; to: string | null } | NotesFailure>;
+    /** Takes back a linkNames or an unlinkNames: what the cells held, the rows added to `from`, and the table it linked to. */
+    linkBack?(name: string, table: string, column: string, back: DbLinkBack): Promise<{ ok: true } | NotesFailure>;
+    /** The rows of a table these names name, by name: only those that one row has. */
+    rowsNamed?(name: string, table: string, names: string[]): Promise<{ ok: true; rows: Record<string, number> } | NotesFailure>;
+    /** A table for a dashboard: its first rows with what works itself out, links by name, how many rows, and `total` added up over them all. */
+    readTable?(name: string, table: string, rows: number, total: string | null): Promise<DbTableRead | NotesFailure>;
     /** Adds a column that works itself out, changes the one called `was`, or takes it away (null). Refused with why when it does not work out. */
     setWork?(name: string, table: string, was: string, work: DbWork | null): Promise<{ ok: true; name?: string } | NotesFailure>;
     /** What one would come to for the first rows: each row's name and its value. Keeps nothing. */

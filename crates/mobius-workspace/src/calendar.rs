@@ -180,13 +180,34 @@ fn person_line(property: &str, p: &Person) -> String {
     format!("{line}:mailto:{}", p.email)
 }
 
-/// An answer for the agent: events without their attendees and organizer, as before they were read.
+/// One event looked for by name, with what moving it takes. Told that a 3 to 4 pm appointment
+/// is now at 4 pm, a small model asked whether that is its start or its end, so the answer is beside the times it reads.
+/// The last sentence is needed: without it the model dropped an end the person did give.
+fn with_length(mut found: Value) -> Value {
+    if let Some([event]) = found.as_array_mut().map(Vec::as_mut_slice)
+        && event["readOnly"] != true
+        && let (Some(When::At(start)), Some(When::At(end))) = (event["start"].as_str().and_then(When::parse), event["end"].as_str().and_then(When::parse))
+        && end > start
+    {
+        let long = (end - start).num_minutes();
+        event["if_moved"] = json!(format!("With only a new time given, that is the new start: give calendar.update the start alone and it stays {long} minutes long, so there is nothing to ask. When the words also say when it ends or how long it lasts, give the end as well."));
+    }
+    found
+}
+
+/// An answer for the agent: events without their attendees and organizer, as before they were read, and with their
+/// `weekday`, which a small model counts wrong ("your dentist appointment on Monday" of one on a Tuesday).
 fn without_people(mut v: Value) -> Value {
     match &mut v {
         Value::Array(list) => *list = std::mem::take(list).into_iter().map(without_people).collect(),
         Value::Object(map) => {
             map.remove("attendees");
             map.remove("organizer");
+            if !map.contains_key("day")
+                && let Some(start) = map.get("start").and_then(Value::as_str).and_then(When::parse)
+            {
+                map.insert("weekday".into(), json!(start.date().format("%A").to_string()));
+            }
         }
         _ => {}
     }
@@ -1106,10 +1127,10 @@ fn tool_list() -> Vec<Value> {
                 "dayStart": { "type": "string", "description": "When the working day starts, HH:MM. Defaults to 09:00." },
                 "dayEnd": { "type": "string", "description": "When it ends, HH:MM. Defaults to 17:30." } } } }),
         json!({ "name": "calendar.update", "capability": "calendar.write", "resource_arg": "calendar",
-            "description": "Change an event in the Calendar app, found by the id calendar.list gave: its title, times, place, notes or how it repeats. For a repeating event, a new start moves the whole series to start there.",
+            "description": "Change an event in the Calendar app, found by the id calendar.list gave: its title, times, place, notes or how it repeats. Give only what changes: with a new start and no end it lasts as long as it did, so there is nothing to ask. For a repeating event, a new start moves the whole series to start there.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string" }, "id": { "type": "string" }, "title": { "type": "string" },
-                "weekday": weekday, "start": { "type": "string", "description": when }, "end": { "type": "string", "description": when },
+                "weekday": weekday, "start": { "type": "string", "description": when }, "end": { "type": "string", "description": "Only when the person says when it ends or how long it lasts now." },
                 "location": { "type": "string" }, "notes": { "type": "string" }, "with": with,
                 "repeat": { "type": "string", "description": format!("How it repeats: one of {}; a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10; or never.", REPEATS.join(", ")) },
                 "occurrence": { "type": "string", "description": "For a repeating event, the start of the one time meant, as calendar.list gave it." },
@@ -1943,6 +1964,8 @@ impl Calendar {
                 if found.as_array().is_some_and(Vec::is_empty) && !anywhere {
                     let next: Vec<Value> = titled(self.events(&day(0), &day(60))?).as_array().into_iter().flatten().take(8).cloned().collect();
                     json!({ "events": [], "note": format!("nothing from {from} to {to}; `next` is what comes in the 60 days from today"), "next": without_people(Value::Array(next)) })
+                } else if find.is_some() {
+                    with_length(found)
                 } else {
                     found
                 }
@@ -2674,6 +2697,10 @@ mod tests {
         assert_eq!((today["events"].clone(), today["next"][0]["title"].clone()), (json!([]), json!("Dentist")));
         assert_eq!(run("calendar.list", json!({ "find": "dentist appointment" }))[0]["title"], "Dentist");
         assert_eq!(run("calendar.list", json!({ "find": "haircut" })), json!([]));
+        // Found alone by name, it says how it is moved; read by its day, or one of several, it doesn't.
+        assert!(run("calendar.list", json!({ "find": "dentist" }))[0]["if_moved"].as_str().unwrap().contains("stays 60 minutes long"));
+        assert!(run("calendar.list", json!({ "from": day(12), "to": day(12) }))[0].get("if_moved").is_none());
+        assert_eq!(today["next"][0]["weekday"], json!((Local::now().date_naive() + Duration::days(12)).format("%A").to_string()));
 
         let lunch = run("calendar.add", json!({ "calendar": "Calendar", "title": "Lunch", "start": format!("{}T15:30", day(12)) }));
         assert_eq!(lunch["clashes"][0]["title"], "Dentist");

@@ -1,6 +1,8 @@
 import type { HubTarget } from './search-hub';
 import { dayLabel } from './dates';
+import type { DbWork } from '@mobius/shared';
 import { databaseOfFile } from './db-view';
+import { saysOf } from './db-works';
 
 /** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */
 const byPattern = (from: unknown): boolean => typeof from === 'string' && /[*?]/.test(from);
@@ -36,6 +38,11 @@ export function previewArguments(name: string, args: unknown): { label: string; 
       return words.length > 1 ? { label: 'The tasks', text: cut(words.join('\n')), mono: false } : null;
     }
     case 'files.rename': return s('name') ? { label: 'The new names', text: `${s('match') || 'Every file'} → ${s('name')}`, mono: true } : null;
+    case 'db.column': {
+      if (s('kind') === 'link') return a.add_missing === true ? { label: 'What it does', text: `Names that ${s('to')} does not have are added to it as new rows.`, mono: false } : null;
+      const { kind, formula, link, column, how, where } = a as unknown as DbWork;
+      return kind === 'work' || kind === 'look' || kind === 'add' ? { label: 'How it works out', text: saysOf({ name: s('name'), kind, formula, link, column, how, table: s('from'), where }), mono: false } : null;
+    }
     case 'db.query': case 'db.execute': case 'db.analyze': case 'db.chart': case 'sheets.analyze': case 'sheets.chart': return s('sql') ? { label: 'The statement', text: s('sql'), mono: true } : null;
     case 'code.run': case 'code.start': return s('command') ? { label: 'The command', text: s('command'), mono: true } : null;
     case 'web.search': return s('query') ? { label: 'Searching for', text: s('query'), mono: false } : null;
@@ -149,6 +156,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
     case 'circuit.check': return s('path') ? `check the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a circuit';
     case 'circuit.run': return s('path') ? `try out the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'try out a circuit';
+    case 'circuit.case': return s('path') ? `make a case for ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'make a case for a board';
     case 'circuit.board': return s('path') ? `lay out the board of ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'lay out a board';
     case 'cad.check': return s('path') ? `check the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a part';
     case 'pdf.fill': return s('path') ? `fill in the form ${quote(s('path').split('/').pop()!.replace(/\.pdf$/i, ''))}` : 'fill in a form';
@@ -194,6 +202,10 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'db.query': return `read from the database ${quote(s('database') || 'one of yours')}`;
     case 'db.analyze': return `work out numbers from the database ${quote(s('database') || 'one of yours')}`;
     case 'db.chart': return `chart data from the database ${quote(s('database') || 'one of yours')}`;
+    case 'db.column': {
+      const [name, table, db] = [quote(s('name') || 'a column'), s('table'), quote(s('database') || 'one of your databases')];
+      return s('kind') === 'link' ? `link ${name} in ${table} to ${s('to') || 'another table'}, in ${db}` : s('kind') === 'remove' ? `take away the worked-out column or link ${name} from ${table} in ${db}` : `put the worked-out column ${name} in ${table} in ${db}`;
+    }
     case 'db.execute': return `change the database ${quote(s('database') || 'one of yours')}`;
     case 'code.test': return `run the tests of ${quote(s('project') || 'a project')}`;
     case 'code.run': return s('command') ? `run ${quote(s('command'), 60)} in ${quote(s('project') || 'a project')}` : 'run a command';

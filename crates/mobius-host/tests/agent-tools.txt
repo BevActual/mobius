@@ -73,6 +73,7 @@ show.doc
 show.point
 db.list
 db.query
+db.column
 db.execute
 sheets.analyze
 sheets.chart
@@ -104,6 +105,7 @@ cad.export
 circuit.check
 circuit.run
 circuit.board
+circuit.case
 scene.check
 scene.look
 pdf.fill

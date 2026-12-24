@@ -13,7 +13,7 @@ export type HubTarget =
   | { app: 'mail'; id: string }
   | { app: 'tasks'; list: string; /** The task's words, to focus it once the list shows. */ task?: string }
   | { app: 'design'; path: string; title: string }
-  | { app: 'board'; path: string; title: string }
+  | { app: 'board'; path: string; title: string; /** One thing on it, by its id, to choose and bring into view. */ item?: string }
   | { app: 'publish'; path: string; title: string }
   | { app: 'motion'; path: string; title: string }
   | { app: 'cad'; path: string; title: string }
@@ -39,6 +39,8 @@ export type HubTarget =
   | { app: 'calendar'; date?: string; event?: string }
   /** Someone's card, by its place in the address book (`book/id`). */
   | { app: 'contacts'; person: string }
+  /** A conversation, at one of its messages when given. */
+  | { app: 'messages'; account: string; channel: string; message?: string; /** The conversation's name. */ title: string }
   /** An app by itself, as it was last left. */
   | { app: 'open'; id: AppId };
 
@@ -211,7 +213,7 @@ export function launcherFind(sources: LauncherSources, query: string): HubResult
 
 /** The app a target opens in, or null for one that is an app itself rather than a thing in it. */
 export function targetApp(target: HubTarget): AppId | null {
-  if (target.app === 'open' || target.app === 'calendar' || target.app === 'contacts') return null;
+  if (target.app === 'open' || target.app === 'calendar' || target.app === 'contacts' || target.app === 'messages') return null;
   return target.app;
 }
 

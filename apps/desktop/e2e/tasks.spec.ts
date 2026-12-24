@@ -872,3 +872,82 @@ test('with a menu open, a press on another menu’s button opens that one, and a
   await shell().mouse.click(900, 700);
   await expect(menus).toHaveCount(0);
 });
+
+test('a task waits for another: chosen in Details, said on its row, kept in the file, and free once the other is done', async () => {
+  await start();
+  await lists().getByRole('button', { name: /^Inbox/ }).click();
+  const field = page().getByRole('textbox', { name: 'New task', exact: true });
+  for (const words of ['Book the hall', 'Send invites']) { await field.fill(words); await field.press('Enter'); }
+  const invites = page().locator('.task-line[aria-label="Send invites"]');
+  await expect(invites).toBeVisible();
+  await invites.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Wait for another task…' }).click();
+  await choose(details(), 'Waits for', 'Book the hall');
+  await expect(invites.locator('.task-waits')).toHaveText('Waits for Book the hall');
+  await expect.poll(() => fs.readFileSync(file('Inbox'), 'utf8')).toContain('- [ ] Send invites (after "Book the hall")\n');
+  // New words for the other are followed.
+  await page().getByRole('button', { name: 'Book the hall', exact: true }).click();
+  await page().getByRole('textbox', { name: 'Edit Book the hall' }).fill('Book the barn');
+  await page().getByRole('textbox', { name: 'Edit Book the hall' }).press('Enter');
+  await expect(invites.locator('.task-waits')).toHaveText('Waits for Book the barn');
+  // Anytime holds what can be done now.
+  await lists().getByRole('button', { name: /^Anytime/ }).click();
+  await expect(page().locator('.task-line')).toHaveCount(1);
+  await page().getByRole('checkbox', { name: 'Book the barn' }).click();
+  await expect(shell().getByText('Completed “Book the barn”. “Send invites” can start')).toBeVisible();
+  await expect(invites).toBeVisible();
+  await expect(invites.locator('.task-waits')).toHaveCount(0);
+});
+
+test('several lines pasted are a task each with one Undo, and a task made from a note opens it from Details', async () => {
+  const notes = path.join(userData, 'workspace', 'notes', 'Work');
+  fs.mkdirSync(notes, { recursive: true });
+  fs.writeFileSync(path.join(notes, 'Open day.md'), '# Open day\n\nCall Ruth about the brackets\n');
+  fs.mkdirSync(path.dirname(file('Inbox')), { recursive: true });
+  fs.writeFileSync(file('Inbox'), '# Inbox\n\n- [ ] Call Ruth (flagged) (from [Open day](note:Work/Open%20day.md))\n');
+  await start();
+  await lists().getByRole('button', { name: /^Inbox/ }).click();
+  const before = fs.readFileSync(file('Inbox'), 'utf8');
+  const field = page().getByRole('textbox', { name: 'New task', exact: true });
+  await field.click();
+  const paste = (text: string) => field.evaluate((el, words) => { const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', words); return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })); }, text);
+  // One line is the field's own to take.
+  expect(await paste('Print the invitation')).toBe(true);
+  expect(await paste('- [ ] Print the invitation\n- [x] Book the hall\n- Order plates by 2030-01-07\nAsk Mia')).toBe(false);
+  await expect.poll(() => fs.readFileSync(file('Inbox'), 'utf8')).toBe(`${before}- [ ] Print the invitation\n- [ ] Order plates (due 2030-01-07)\n- [ ] Ask Mia\n`);
+  const said = shell().locator('.ui-undo', { hasText: '3 tasks added to Inbox' });
+  await expect(todo().getByRole('checkbox', { name: 'Ask Mia' })).toBeVisible();
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFileSync(file('Inbox'), 'utf8')).toBe(before);
+  await expect(todo().getByRole('checkbox')).toHaveCount(1);
+  await expect(said).toHaveCount(0);
+
+
+  await page().getByRole('button', { name: 'Call Ruth', exact: true }).hover();
+  await page().getByRole('button', { name: 'Details for Call Ruth' }).click();
+  const from = details().getByRole('region', { name: 'From' });
+  await expect(from).toContainText('Open day');
+  await from.getByRole('button', { name: /Open day/ }).click();
+  await expect(page()).toBeHidden();
+  await expect(shell().getByRole('textbox', { name: 'Note text' })).toContainText('Call Ruth about the brackets');
+});
+
+test('Set aside time opens a new event for the task on its planned day, and keeps it only once added', async () => {
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  fs.mkdirSync(path.dirname(file('Inbox')), { recursive: true });
+  fs.writeFileSync(file('Inbox'), `# Inbox\n\n- [ ] Send invoice Friday (when ${tomorrow})\n`);
+  const calendars = path.join(userData, 'workspace', 'calendar');
+  const kept = () => (fs.existsSync(calendars) ? fs.readdirSync(calendars).filter((f) => f.endsWith('.ics')).map((f) => fs.readFileSync(path.join(calendars, f), 'utf8')).join('\n') : '').replace(/\r?\n /g, '');
+  await start();
+  await lists().getByRole('button', { name: /^Inbox/ }).click();
+  await page().locator('.task-line[aria-label="Send invoice Friday"]').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Set aside time…' }).click();
+  const goes = shell().getByRole('region', { name: 'Goes with this' });
+  await expect(goes).toContainText('Send invoice Friday');
+  expect(kept()).not.toContain('Send invoice Friday');
+  await shell().getByRole('button', { name: /^(Add|Save|Add event)$/ }).click();
+  await expect.poll(kept).toContain('SUMMARY:Send invoice Friday');
+  expect(kept()).toContain('X-MOBIUS-WITH:task Inbox/Send%20invoice%20Friday Send invoice Friday');
+  expect(kept()).toMatch(new RegExp(`DTSTART[^\\n]*:${tomorrow.replaceAll('-', '')}T`));
+});

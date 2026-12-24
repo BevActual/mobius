@@ -1,6 +1,7 @@
 import type { AppId } from './apps';
 import type { ConversationState, Item } from './conversation';
 import { programName } from './actions';
+import { withoutMarks } from './markdown';
 
 /** What the agent is doing right now, in a few words, for the composer while it works and for the app rail. */
 export interface Activity {
@@ -72,6 +73,7 @@ const LABELS: Record<string, string> = {
   'circuit.check': 'Checking a circuit',
   'circuit.run': 'Trying a circuit out',
   'circuit.board': 'Laying out a board',
+  'circuit.case': 'Making a case',
   'scene.look': 'Looking at a scene',
   'scene.check': 'Checking a scene',
   'publish.check': 'Checking a publication',
@@ -133,6 +135,7 @@ const LABELS: Record<string, string> = {
   'web.read': 'Reading a web page',
   'db.list': 'Looking at your databases',
   'db.query': 'Reading a database',
+  'db.column': 'Making a column',
   'db.execute': 'Changing a database',
   'images.generate': 'Making a picture',
   'video.make_shot': 'Asking for a shot',
@@ -238,4 +241,12 @@ export function appOfTurn(state: ConversationState): AppId | null {
 function isReply(args: unknown): boolean {
   const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
   return ['replyTo', 'reply_to', 'in_reply_to'].some((k) => typeof a[k] === 'string' && (a[k] as string).trim() !== '');
+}
+
+/**
+ * What Mobius says aloud, or writes in the Live bar, of a turn's `items`: its words, and why when it couldn't go or
+ * stopped. The chat with the error in it is usually closed while you talk, so the reason has to be said.
+ */
+export function sayOfTurn(items: readonly Item[]): string {
+  return items.flatMap((i) => (i.kind === 'assistant' && i.text.trim() ? [withoutMarks(i.text)] : i.kind === 'error' ? [i.text] : [])).join('\n\n');
 }

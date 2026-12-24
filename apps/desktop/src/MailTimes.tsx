@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { isNotesFailure, type CalendarEvent, type MailContent } from '@mobius/shared';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { isNotesFailure, type CalendarEvent, type CalendarSource, type CalendarWith, type MailContent } from '@mobius/shared';
 import { calendarColor, clock, eventsOn, isoDay, localDate } from './calendar-view';
 import { DaySlice } from './DaySlice';
 import { formatWith, longDateLabel } from './dates';
-import { eventNameFrom, saidTimes, type SaidTime } from './said-times';
+import { eventNameFor, eventNameFrom, saidTimes, type SaidTime } from './said-times';
+import { meetingSaid, placeFor } from './said-places';
 import { AnchoredPopover, Button } from './ui';
 import './mail-times.css';
 
-/** A time in the open email that was picked, and where its words stand on screen now. */
-export interface PickedTime { time: SaidTime; where: () => DOMRect }
+/** A time in the open email that was picked, the text it stands in, and where its words are on screen now. */
+export interface PickedTime { time: SaidTime; text: string; where: () => DOMRect }
 type Pick = (picked: PickedTime) => void;
 
 const title = (t: SaidTime) => `${formatWith(localDate(t.start), { weekday: 'long', month: 'long', day: 'numeric' })}, ${clock(t.start)}: see your day`;
@@ -22,7 +23,7 @@ export function TimedText({ text, sent, onPick }: { text: string; sent: number; 
       {times.map((t) => {
         const before = text.slice(at, t.from);
         at = t.to;
-        return <span key={t.from}>{before}<button type="button" className="mail-time" title={title(t)} onClick={(e) => { const el = e.currentTarget; onPick({ time: t, where: () => el.getBoundingClientRect() }); }}>{text.slice(t.from, t.to)}</button></span>;
+        return <span key={t.from}>{before}<button type="button" className="mail-time" title={title(t)} onClick={(e) => { const el = e.currentTarget; onPick({ time: t, text, where: () => el.getBoundingClientRect() }); }}>{text.slice(t.from, t.to)}</button></span>;
       })}
       {text.slice(at)}
     </pre>
@@ -68,7 +69,7 @@ export function underlineTimes(d: Document, frame: HTMLIFrameElement, sent: numb
     }
     const first = spans[0];
     if (!first) continue;
-    const pick = () => onPick({ time, where: () => { const f = frame.getBoundingClientRect(), r = first.getBoundingClientRect(); return new DOMRect(f.left + r.left, f.top + r.top, r.width, r.height); } });
+    const pick = () => onPick({ time, text, where: () => { const f = frame.getBoundingClientRect(), r = first.getBoundingClientRect(); return new DOMRect(f.left + r.left, f.top + r.top, r.width, r.height); } });
     first.setAttribute('role', 'button');
     first.tabIndex = 0;
     first.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pick(); } });
@@ -78,14 +79,49 @@ export function underlineTimes(d: Document, frame: HTMLIFrameElement, sent: numb
 
 const lap = (e: CalendarEvent, t: { start: string; end: string }) => !e.allDay && e.start < t.end && e.end > t.start;
 
+/** What a picked time's event is made with: from an email here, from a note in Notes. */
+export interface TimeSource {
+  /** The event's name to start with. */
+  name: string;
+  /** What the event goes with, which also tells that it is already there. */
+  with: CalendarWith;
+  notes: string;
+  /** What it is about: an event at that time sharing one of these words is taken for the same one. */
+  about: string;
+  /** Someone to offer as a guest; `likely` when they would expect to be on it. */
+  guest?: { name: string; email: string; likely: boolean };
+}
+
+/** The same for an open email: named after it, going with it, and who wrote it as a guest. */
+export function timeInMail(content: MailContent, { time, text }: PickedTime): TimeSource {
+  const { from } = content;
+  const subject = content.subject || '(no subject)';
+  return {
+    name: eventNameFor(content.subject, from.name, meetingSaid(text, time.from, time.to)),
+    with: { kind: 'mail', id: content.id, title: subject },
+    notes: `From ${from.name || from.email}’s email “${subject}”`,
+    about: eventNameFrom(content.subject, ''),
+    ...(from.email.includes('@') && !NOBODY.test(from.email) ? { guest: { name: from.name, email: from.email, likely: (content.category ?? 'primary') === 'primary' } } : {}),
+  };
+}
+
+/** Addresses nobody reads: a booking's or a shop's, never a guest. */
+const NOBODY = /^(?:no-?reply|do-?not-?reply|notifications?|mailer-daemon|bounces?)\b/i;
+
 /** The day a time falls on, as it stands in Calendar, with the new event already in its place. Add keeps it there. */
-export function TimeGlance({ picked, content, onClose, onEvent }: { picked: PickedTime; content: MailContent; onClose: () => void; onEvent?: ((e: CalendarEvent) => void) | undefined }) {
-  const { time, where } = picked;
+export function TimeGlance({ picked, source, onClose, onEvent }: { picked: PickedTime; source: TimeSource; onClose: () => void; onEvent?: ((e: CalendarEvent) => void) | undefined }) {
+  const { time, text, where } = picked;
   const api = window.mobius.calendar;
   const day = localDate(time.start.slice(0, 10));
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
-  const [calendars, setCalendars] = useState<string[]>([]);
-  const [name, setName] = useState(() => eventNameFrom(content.subject, content.from.name));
+  const [calendars, setCalendars] = useState<CalendarSource[]>([]);
+  const [name, setName] = useState(source.name);
+  const [place, setPlace] = useState(() => placeFor(text, time.from, time.to));
+  // Who wrote is offered as a guest, unless it is the person themselves or an address nobody reads. `guest` is null until
+  // the box is touched: ticked for a calendar kept here, where nothing is sent, and not for an account's, whose server
+  // may email an invitation on its own.
+  const [own, setOwn] = useState<string[] | null>(null);
+  const [guest, setGuest] = useState<boolean | null>(null);
   const [added, setAdded] = useState<CalendarEvent | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -97,26 +133,31 @@ export function TimeGlance({ picked, content, onClose, onEvent }: { picked: Pick
     void Promise.all([api.events(on, on), api.sources()]).then(([list, from]) => {
       if (!live.current) return;
       setEvents(isNotesFailure(list) ? [] : eventsOn(list, day));
-      if (!isNotesFailure(from)) setCalendars(from.filter((c) => !c.readOnly).map((c) => c.name));
+      if (!isNotesFailure(from)) setCalendars(from.filter((c) => !c.readOnly));
     }).catch(() => { if (live.current) setEvents([]); });
+    void window.mobius.mail?.accounts().then((list) => { if (live.current && !isNotesFailure(list)) setOwn(list.map((a) => a.email.toLowerCase())); }).catch(() => undefined);
   }, [time.start]); // eslint-disable-line react-hooks/exhaustive-deps
-  // It is there already when an event was made from this email that day, or starts just then and shares a word with
-  // the email's subject.
-  const words = eventNameFrom(content.subject, '').toLowerCase().split(/\W+/).filter((w) => w.length > 3);
-  const there = added ?? events?.find((e) => e.with?.some((w) => w.kind === 'mail' && w.id === content.id) && e.start === time.start) ?? events?.find((e) => e.start === time.start && words.some((w) => e.title.toLowerCase().includes(w))) ?? null;
+  const into = calendars[0];
+  const offered = source.guest && own !== null && !own.includes(source.guest.email.toLowerCase()) ? source.guest : null;
+  const invited = offered !== null && (guest ?? (into !== undefined && into.account === null && offered.likely));
+  // It is there already when an event was made from the same thing that day, or starts just then and shares a word with
+  // what it is about.
+  const words = source.about.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+  const there = added ?? events?.find((e) => e.with?.some((w) => w.kind === source.with.kind && w.id === source.with.id) && e.start === time.start) ?? events?.find((e) => e.start === time.start && words.some((w) => e.title.toLowerCase().includes(w))) ?? null;
   const others = (events ?? []).filter((e) => e.id !== there?.id);
   const clash = others.filter((e) => lap(e, time));
-  const mine: CalendarEvent = there ?? { id: 'new', calendar: calendars[0] ?? 'Calendar', title: name || 'Meeting', start: time.start, end: time.end, allDay: false, location: '', notes: '', repeats: false };
+  const mine: CalendarEvent = there ?? { id: 'new', calendar: into?.name ?? 'Calendar', title: name || 'Meeting', start: time.start, end: time.end, allDay: false, location: '', notes: '', repeats: false };
   const add = async () => {
     if (!api || busy) return;
     setBusy(true);
     setProblem(null);
-    const made = await api.add(calendars[0] ?? 'Calendar', { title: name.trim() || 'Meeting', start: time.start, end: time.end, with: [{ kind: 'mail', id: content.id, title: content.subject || '(no subject)' }], notes: `From ${content.from.name || content.from.email}’s email “${content.subject || '(no subject)'}”` }).catch(() => null);
+    const made = await api.add(into?.name ?? 'Calendar', { title: name.trim() || 'Meeting', start: time.start, end: time.end, ...(place.trim() ? { location: place.trim() } : {}), ...(invited ? { attendees: [{ ...(offered.name ? { name: offered.name } : {}), email: offered.email }] } : {}), with: [source.with], notes: source.notes }).catch(() => null);
     if (!live.current) return;
     setBusy(false);
     if (!made || isNotesFailure(made)) { setProblem(made ? made.message : 'The event could not be added.'); return; }
     setAdded(made);
   };
+  const onEnter = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } };
   const undo = async () => {
     if (!added || !api) return;
     const done = await api.remove(added.calendar, added.id).catch(() => null);
@@ -131,8 +172,19 @@ export function TimeGlance({ picked, content, onClose, onEvent }: { picked: Pick
         <b>{formatWith(day, { weekday: 'long', month: 'long', day: 'numeric' })}</b>
         <span role="status" data-clash={(!there && clash.length > 0) || undefined}>{free}</span>
       </div>
-      <DaySlice day={day} mine={mine} others={others} color={(e) => calendarColor(calendars, e.calendar)} ready={events !== null} />
-      {!there && <input className="mail-glance-name" aria-label="Event name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />}
+      <DaySlice day={day} mine={mine} others={others} color={(e) => calendarColor(calendars.map((c) => c.name), e.calendar)} ready={events !== null} />
+      {!there && (
+        <div className="mail-glance-fields">
+          <input className="mail-glance-name" aria-label="Event name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} />
+          <input className="mail-glance-name" aria-label="Place" placeholder="Place" value={place} maxLength={200} onChange={(e) => setPlace(e.target.value)} onKeyDown={onEnter} />
+          {offered && (
+            <label className="mail-glance-guest">
+              <input type="checkbox" checked={invited} onChange={(e) => setGuest(e.target.checked)} />
+              <span>Add {offered.name || offered.email} as a guest<small>{into?.account ? 'Your calendar’s server may email them an invitation' : 'Kept on the event; nothing is sent'}</small></span>
+            </label>
+          )}
+        </div>
+      )}
       {problem && <p className="mail-glance-problem" role="alert">{problem}</p>}
       <div className="mail-glance-acts">
         {there

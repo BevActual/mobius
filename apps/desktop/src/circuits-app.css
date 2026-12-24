@@ -133,3 +133,4 @@
 .circ-words { display: grid; gap: 6px; }
 .circ-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 .circ-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.circ-brought { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }

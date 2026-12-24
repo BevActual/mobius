@@ -1,0 +1,8 @@
+/* A task offered from an email or a message (TaskOffer.tsx), beside mail-times.css's day. */
+.ui-popover.task-offer { width: 340px; max-width: calc(100vw - 16px); box-sizing: border-box; gap: 12px; padding: 16px; border-radius: 18px; }
+.task-offer-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.task-offer-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); }
+.task-offer-head span { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+.task-offer-name { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; }
+.task-offer-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+.task-offer-acts { display: flex; gap: var(--sp-2); }

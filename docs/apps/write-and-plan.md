@@ -24,7 +24,13 @@ Quick pages, saved as you type.
 - **History** (Notes menu › Version history…) lets you slide the note back through time, with what changed at each
   moment marked in it. **List** shows the versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
-- **Share** copies the page, exports it as a web page or Markdown, or prints it.
+- **Make a task**, in the bar over chosen words, makes a task of each line you chose, with the day and time it says ("Call
+  Ruth by January 7" is due that day). Lines already ticked are left out. The notice has **Open**, to see them in Tasks,
+  and **Undo**, which takes them all out again.
+- **Times and phone numbers** are underlined. A time ("January 7 at 3pm") shows that day in your calendar, with the event
+  ready to add; a number offers to call it or copy it. "Tomorrow" and "Friday" count only in a line you wrote since you
+  opened Mobius, as a note doesn't say when each of its lines was written.
+- **Share** copies the page, emails it as Word or PDF, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
@@ -136,6 +142,12 @@ unless it is overdue.
   the selected task, Enter renames it, Ctrl+I (⌘I on a Mac) shows its details and Delete deletes it. As in Things,
   Ctrl+T plans it for today, Ctrl+R makes it Anytime, Ctrl+O puts it off to Someday, Ctrl+Shift+D sets its deadline, and
   Ctrl+↑ and Ctrl+↓ move it within its list.
+- **Tasks that wait for others**: in Details, **Waits for** picks the tasks in the same list that must be done first. The
+  row says what it waits for, Anytime leaves it out until it can start, and ticking off the last one tells you it can.
+- **Several lines at once**: paste them into the add row and each becomes a task, with its day read and list marks left
+  out. **Undo** takes them all back.
+- **Where a task came from**: one made from a note, an email or a web page shows it in Details; click it to go back there.
+- **Set aside time…** (right-click a task) opens a new event in Calendar for it, ready to add.
 - **Completing a task** fills its check and leaves the row for a moment, so a second click takes it back. Completed
   tasks fold away under the list; **Clear N completed** in the fold's ⋯ menu (or the window's ⋯ menu) removes them. A list with nothing in it shows one plain line under the add row.
 - **Deleting** a task or a list shows **Undo** at the bottom of the page (Ctrl+Z works too).
@@ -151,7 +163,7 @@ unless it is overdue.
   The lists are read again with the account's calendars. Lists kept on a server are renamed and deleted there.
 
 **Kept in:** `workspace/tasks/`, each list a Markdown file of checkbox lines, such as
-`- [ ] Stand-up (due 2026-11-16 09:30) (every weekday) (flagged)`; a planned day is `(when 2026-11-14)` or
+`- [ ] Stand-up (due 2026-11-16 09:30) (every weekday) (flagged)`; a task that waits has `(after "Book the hall")`; a planned day is `(when 2026-11-14)` or
 `(when someday)`, and a ticked task keeps `(done 2026-11-15)`. A list kept on a CalDAV server is mirrored in
 `calendar-accounts/<account>/tasks-<n>.md` in Mobius's data folder, outside the workspace.
 
@@ -182,6 +194,11 @@ Your calendars by day, week or month.
   then keeps a change, and Escape takes it back. **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
   once it is kept, and Done closes it). A repeating event keeps a Save button there, as each change asks which times
   it is for.
+- **From an email:** press an underlined time to see your day with the event in its place. Its name, the place the email
+  says and who wrote are filled in; change or untick any of them, then **Add to Calendar**. A guest on a calendar kept
+  on this computer is sent nothing; on an account's calendar the box starts unticked, as its server may email them.
+- **Right-click an event** to email its guests (it starts the email, and you send it) or to **Make a task to prepare**,
+  due that day.
 - **Goes with this** on an event lists the email it came from and the task and document made for it. Each opens where it
   lives. It is kept in the calendar's own file; a Microsoft calendar does not keep it, and an invitation does not carry it.
 - **Alert** in an event's details: none, at the time, or minutes, an hour or a day before (an all-day event: 9:00 on
@@ -326,6 +343,12 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
   the first rows come to before you add it. An ƒ marks these columns: they sort, filter and add up like any other, but
   take no typing. Double-click a cell to change how its column works out. Renaming a column they use does not break
   them, and the values are never stored, so nothing goes out of date.
+- **Link to a table…** (a column's menu) makes each cell point at a row of another table. A column that already holds
+  names is matched to the rows they name, whatever their capitals or spaces: the dialog picks the table that fits, says
+  how many names it found and which it did not, and can add the missing ones as new rows. A name with no row stays as it
+  is, outlined in dashes. Pasting names into a linked column links them too. **Undo** or **Unlink column** brings the names back.
+- **Ask Mobius for a column**: "Show what I spent with each supplier" adds a worked-out column, or links two tables,
+  after showing you how it will work. Mobius can read worked-out columns in its answers too.
 - **Fill in a form…** (in the table's name) is a form with a field for each column.
 - **Work in SQL…** (in the table's name) runs any statement and shows what it gave. **History** brings back an earlier one, and **Copy as CSV** copies
   the result. **How … was made** under it has the statement that made the table.
@@ -434,9 +457,10 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   yearly, with what each costs a year, when the next is due, and which **went up** or **look stopped**. **Coming up**
   looks 30 days, 3 months or 12 months ahead: what your everyday accounts may hold, counting the charges and the pay
   that repeat and your usual other spending, and the day they are lowest.
-- **Reports**: money in and spent for the last 12 months, what you have at the end of each month (all accounts, less
-  what is owed on cards), and where it went by group. Press the period at the top
-  to pick a year, for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
+- **Reports**: money in and spent for the last 12 months, your net worth at the end of each month, and where the money
+  went by group. **Net worth** is all your accounts less what is owed on cards; **+ Something you own or owe** adds a
+  house, a car, a pension or a loan. Press one to say what it is worth now, and its earlier worths stay in the line. Press
+  the period at the top for **All years**, or pick a year, for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
   with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
 - **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
@@ -447,7 +471,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals), with each year's
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe), with each year's
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 

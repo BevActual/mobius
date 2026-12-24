@@ -1216,6 +1216,33 @@ fn a_notes_comments_are_kept_beside_it_and_an_export_lands_in_exports() {
 }
 
 #[test]
+fn a_file_goes_out_as_others_open_it_and_leaves_nothing_behind() {
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let write = |file: &str, text: &str| {
+        let at = dir.path().join("workspace").join(file);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, text).unwrap();
+    };
+    write("docs/Trips/Untitled.md", "# Lisbon\n\nDay one\n");
+    write("notes/Home/Diary.md", "# Diary\n\n<!-- mobius-locked: {\"v\":1,\"iter\":600000,\"salt\":\"a\",\"iv\":\"b\",\"data\":\"c\"} -->\n");
+    write("sheets/Budget/Sheet 1.csv", "Item,Cost\nTrain,40\n");
+    write("cad/Parts/Bracket files/Bracket.png", "abc");
+    let out = |path: &str, most: u64| call(&b, "files", "copyOut", json!([path, most]));
+    let doc = out("docs/Trips/Untitled.md", 1_000_000);
+    assert_eq!(doc["name"], "Lisbon.docx", "{doc}");
+    // Word and Excel files are zips: "PK".
+    assert!(doc["base64"].as_str().unwrap().starts_with("UEs"));
+    let book = out("sheets/Budget/Sheet 1.csv", 1_000_000);
+    assert_eq!(book["name"], "Budget.xlsx", "{book}");
+    assert!(book["base64"].as_str().unwrap().starts_with("UEs"));
+    assert_eq!(out("cad/Parts/Bracket files/Bracket.png", 3), json!({ "ok": true, "name": "Bracket.png", "base64": "YWJj" }));
+    for (path, most) in [("cad/Parts/Bracket files/Bracket.png", 2), ("notes/Home/Diary.md", 1_000_000), ("../secret.txt", 9), ("docs", 9), ("docs/Trips/Untitled.md", 10)] {
+        assert_eq!(out(path, most)["ok"], false, "{path}");
+    }
+    assert!(!dir.path().join("workspace/Exports").exists());
+}
+
+#[test]
 fn notes_are_real_files_the_window_can_list_edit_and_search() {
     let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
     assert_eq!(call(&b, "notes", "list", json!([])), json!([]));
@@ -2893,6 +2920,22 @@ fn a_new_install_listens_and_speaks_on_this_computer_where_it_can() {
     let elsewhere = mobius_host::bridge::first_preferences(false);
     assert!(elsewhere.get("speakWith").is_none() && elsewhere.get("listenWith").is_none());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn listening_that_was_never_chosen_and_cannot_work_moves_to_this_computer() {
+    use mobius_host::bridge::listening_that_works as better;
+    let prefs = |with: &str, next: &str| json!({ "listenWith": with, "listenFallback": next });
+    let here = Some(json!({ "listenWith": "device", "listenFallback": "chat" }));
+    for address in ["", "claude-code://subscription", "https://api.anthropic.com/v1"] {
+        assert_eq!(better(&prefs("chat", "off"), false, address, true), here, "{address}");
+    }
+    assert_eq!(better(&prefs("chat", "off"), true, "https://api.openai.com/v1", true), here, "no preferences yet: as a new install");
+    assert_eq!(better(&prefs("chat", "off"), false, "https://api.openai.com/v1", true), None, "a server that may listen is kept");
+    assert_eq!(better(&prefs("chat", "off"), false, "", false), None, "there is no voice program for this computer");
+    for (with, next) in [("off", "off"), ("local", "off"), ("elevenlabs", "chat"), ("chat", "elevenlabs"), ("device", "off")] {
+        assert_eq!(better(&prefs(with, next), false, "", true), None, "{with}, then {next}, was chosen");
+    }
 }
 
 #[test]
