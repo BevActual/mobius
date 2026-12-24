@@ -76,7 +76,7 @@ export function useMenus(w: WithAsking) {
       zoom: (zoom) => void appearance.set({ zoom }),
       open: (id) => { closeSettings(); openApp(id); },
       allApps: openHub,
-      launcher: openLauncher,
+      launcher: () => openLauncher(),
       browser: {
         back: () => { if (active) window.mobius.browser.back(active.id); },
         forward: () => { if (active) window.mobius.browser.forward(active.id); },

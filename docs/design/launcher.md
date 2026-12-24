@@ -136,6 +136,7 @@ Later, if it earns its place: a preview of the selected item to the right of the
 The screens are in `/mnt/project-files/design/mockups/launcher/` (Andrew, 19 November 2026: "go harder with competing with Raycast"). Built so far:
 
 - **Centred** in the window, from Go and Ctrl+K alike.
+- **By its key it is the field alone** (Andrew chose it, 24 December 2026), with All apps, Home and Activity as round buttons beside it. The down arrow brings the day, what waits and the pinned apps; Go opens with them. Nothing is chosen while nothing shows, so Enter waits. The launcher's own window (Ctrl+Space) opens whole.
 - **A preview beside the list.** A found item can carry `preview` (`title`, `meta`, `body`, `rows`), shown to the right of the list for the chosen row; hidden below 900 px. Mail and Calendar results have one.
 - **Commands that read the rest of the line.** A found item can carry `fields` (`label`, `value`): what it read, shown as named parts under the field so a wrong reading shows before Enter, and it comes before anything else found. "task call Maya tomorrow 3pm" and "event lunch with Sam fri 1pm" work this way.
 
