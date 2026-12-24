@@ -287,7 +287,7 @@ function swung(w: Swing, m: Skin, c: Coat, fps: number, stiff: number, long: num
       // What it lies on is under way too.
       const lx = bx - end[0]!, ly = by - end[1]!, lz = bz - end[2]!;
       for (let s = 0; s < STEPS; s++) {
-        const q = at + s * 3, k = s * 3 + 3, pull = stiff / (1 + s * 0.9) + (FALL * STEPS) / (long * (s + 1)), slow = Math.exp(-9 * dt), air = Math.exp(-2 * dt), x0 = w.p[q]!, y0 = w.p[q + 1]!, z0 = w.p[q + 2]!;
+        const q = at + s * 3, k = s * 3 + 3, pull = stiff / (1 + s * 0.9) + (FALL * STEPS) / (long * (s + 1)), slow = Math.exp(-9 * dt), air = Math.exp(-4 * dt), x0 = w.p[q]!, y0 = w.p[q + 1]!, z0 = w.p[q + 2]!;
         for (let d = 0; d < 3; d++) { w.v[q + d] = (go[d]! + (w.v[q + d]! - go[d]! + ((goal[k + d]! - w.p[q + d]!) * pull + tip[d]!) * dt) * slow) * air; w.p[q + d]! += w.v[q + d]! * dt; }
         // As long as it is, and not through what it grows on.
         const l = Math.hypot(goal[k]! - goal[k - 3]!, goal[k + 1]! - goal[k - 2]!, goal[k + 2]! - goal[k - 1]!);
