@@ -22,6 +22,10 @@ import { layerTrack, type LayerKind } from './studio-pitch';
 import { CONVERSIONS, converted, type Conversion } from './studio-convert';
 import { addStemTracks, stretchOf, type MadeStem } from './studio-stems';
 import { StudioStems } from './StudioStems';
+import type { MadeSong } from '@mobius/shared';
+import { SongCard, SongForm, SongWords, useSongMaker, type SongAsk } from './StudioSung';
+import { isEmpty, partAt, partSpanOf, putSong, putSungAgain } from './song-made';
+import { openAtSong } from './StudioMake';
 import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
 import { addSungTrack, singNotes } from './studio-sing';
@@ -1228,7 +1232,7 @@ type Gesture =
   | { kind: 'paint'; row: number; erase: boolean; done: Set<number>; tag: string };
 
 /** One song: transport, tracks laid out by bar, and the chosen track's notes on a piano roll to draw, move and stretch. */
-export function StudioEditor({ songs, review, working = false, listPanels = [] }: { songs: NotesState; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean }) {
+export function StudioEditor({ songs, review, working = false, listPanels = [], onServices }: { /** Settings, AI services. */ onServices?: () => void; songs: NotesState; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
   const parsed = useMemo(() => (songs.page ? parseSong(songs.text) : null), [songs.page, songs.text]);
   const song = parsed && 'song' in parsed ? parsed.song : null;
@@ -1335,7 +1339,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
   const [transforming, setTransforming] = useState(false);
-  const [made, setMade] = useState<{ before: string; who: string; tracks: string[] } | null>(null);
+  const [made, setMade] = useState<{ before: string; who: string; tracks: string[]; /** A whole song, with every take made of it. */ song?: { takes: MadeSong[]; at: number; ask: SongAsk; bar: number } } | null>(null);
+  const [wordsReveal, setWordsReveal] = useState(0);
+  const [makeReveal, setMakeReveal] = useState(0);
   // Automation (A): a line under each track in the Arrange view, drawn with points.
   const [showAuto, setShowAuto] = useState(false);
   // The setting each track's automation lane shows, by track id (Volume when not chosen).
@@ -2082,6 +2088,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [humming, setHumming] = useState<{ track: string; at: 'arming' | 'singing' } | null>(null);
   const hum = useRef<() => void>(() => {});
   const openPath = song ? songs.page?.path : undefined;
+  // A whole song from words: made while anything else is done here, then opened as tracks (song-made.ts).
+  const songIn = useRef<(made: MadeSong, ask: SongAsk) => void>(() => undefined);
+  // An empty song takes the made one's tempo and key; one with music in it asks for its own.
+  const making = useSongMaker(openPath ?? null, () => (song && (made?.song ? made.song.bar > 0 : !isEmpty(song)) ? { tempo: song.tempo, key: song.key, signature: meterOf(song) } : {}), (got, ask) => songIn.current(got, ask));
   useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
   useEffect(() => { hum.current(); });
   // Sections are drawn with how loud the song is through them, and with a change to look over, how loud it was.
@@ -2912,17 +2922,51 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       onPlay={() => { if (playing) stop(); else if (view === 'session') startSession(); else startAt(hearFrom.beat); }}
       onEdit={marks.length ? editChange : undefined} onKeep={keep} onDiscard={discard} />
   ) : null;
+  /** The song as it was before Make, with take `at` of the made song in it; without one, as it was. */
+  const showTake = (before: string, takes: MadeSong[], at: number, bar: number): string[] => {
+    const was = parseSong(before);
+    if (!('song' in was)) return [];
+    let ids: string[] = [];
+    change((s) => {
+      for (const k of Object.keys(s)) delete (s as unknown as Record<string, unknown>)[k];
+      Object.assign(s, was.song);
+      if (takes[at]) ids = putSong(s, takes[at], bar);
+    }, `song:${Date.now()}`);
+    return ids;
+  };
+  songIn.current = (got, ask) => {
+    const last = made?.song, before = last ? made.before : songs.text;
+    const takes = [...(last?.takes ?? []), got], bar = last?.bar ?? (isEmpty(song) ? 0 : beat);
+    const ids = showTake(before, takes, takes.length - 1, bar);
+    stop();
+    seek(0);
+    setMade({ before, who: `“${got.name}”`, tracks: ids, song: { takes, at: takes.length - 1, ask, bar } });
+    setView('arrange');
+    setSelected(ids[0] ?? null);
+    // The whole song is what there is to look at now, not one track's notes or sound.
+    setEditing(false);
+    if (got.sections.some((p) => p.words)) setWordsReveal((n) => n + 1);
+  };
+  const madeSong = made?.song;
+  const songCard = madeSong && !proposal ? (
+    <SongCard takes={madeSong.takes} at={madeSong.at} ask={madeSong.ask} making={making} maker={making.who?.makers.find((m) => m.with === madeSong.ask.with)} playing={playing}
+      onPlay={() => { if (playing) stop(); else startAt(song.sung?.start ?? 0); }}
+      onTake={(i) => { stop(); const ids = showTake(made.before, madeSong.takes, i, madeSong.bar); setMade({ ...made, tracks: ids, song: { ...madeSong, at: i } }); }}
+      onWords={() => setWordsReveal((n) => n + 1)} onAnother={() => void making.make(madeSong.ask)}
+      onSplit={() => { const of = madeSong.takes[madeSong.at]!; void making.split(of, (stems) => { const takes = madeSong.takes.map((t) => (t === of ? { ...t, stems, splits: true } : t)); const ids = showTake(made.before, takes, madeSong.at, madeSong.bar); setMade({ ...made, tracks: ids, song: { ...madeSong, takes } }); }); }}
+      onKeep={() => setMade(null)} onDiscard={() => { stop(); showTake(made.before, [], 0, 0); setMade(null); }} />
+  ) : null;
   // What Make put in the arrangement (studio-make.ts): dashed with Keep and Discard, as Mobius's changes are, until one
   // is chosen. Discard puts the tracks back as they were before the first of them.
-  const madeBar = made && !proposal ? (
+  const madeBar = songCard ?? (made && !proposal ? (
     <ChangeBar floating who={`Mobius made ${made.who}`} why={<span>Made on this computer with ACE-Step from your words; the take is kept in the song’s Samples, under Made.</span>}
       onKeep={() => setMade(null)}
       onDiscard={() => {
         const was = parseSong(made.before);
-        if ('song' in was) change((s) => { s.tracks = was.song.tracks; s.bars = was.song.bars; }, 'make:discard');
+        if ('song' in was) change((s) => { s.tracks = was.song.tracks; s.bars = was.song.bars; if (was.song.sung) s.sung = was.song.sung; else delete s.sung; }, 'make:discard');
         setMade(null);
       }} />
-  ) : null;
+  ) : null);
   const floatBar = proposal ?? madeBar;
   const stopOrRewind = () => { if (playing || counting.current) stop(); else seek(0); };
   // Capture hears notes on the chosen track, placed by the clock that is playing.
@@ -3045,6 +3089,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     void bar.done.then(() => { if (counting.current !== bar) return; counting.current = null; go(); });
   };
   onWay.current = (way) => {
+    if (way.kind === 'song') { openAtSong(); setMakeReveal((n) => n + 1); return; }
     if (way.kind === 'keys') { askToAddTrack('piano'); setKeyboard(true); page.current?.focus({ preventScroll: true }); return; }
     if (way.kind === 'sound' && /\.midi?$/i.test(way.file.name)) { void importMidi(way.file); return; }
     const id = freshTrackId(song);
@@ -3501,11 +3546,27 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
-  const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
-    <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange}
+  const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', reveal: makeReveal, render: () => (
+    <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
       templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
+  const sung = song.sung;
+  const wordsPanel: PanelSpec | null = sung ? { id: 'words', name: 'Words', dock: 'right', shown: true, size: 320, reveal: wordsReveal, render: () => (
+    <SongWords sung={sung} now={partAt(sung, song.tempo, beat)} making={making} onGo={(i) => seek(sung.start + (partSpanOf(sung, i).from * song.tempo) / 60)}
+      onSing={(i, words) => void making.sing(sung, i, words, { tempo: song.tempo, key: song.key, signature: meterOf(song) }, (got) => {
+        // Shown dashed like any change Mobius made. A song not kept yet takes it as part of what is being tried.
+        const name = sung.parts[i]!.name;
+        if (made?.song) {
+          const m = made.song;
+          let ids: string[] = [];
+          change((s) => { ids = putSungAgain(s, got, i, words); }, `sing:${got.file}`);
+          setMade({ ...made, tracks: [...new Set([...made.tracks, ...ids])], song: { ...m, takes: m.takes.map((t, k) => (k === m.at ? { ...t, file: got.file, stems: got.stems.length ? got.stems : t.stems, sections: t.sections.map((p) => (p.name === name && p.words === sung.parts[i]!.words ? { ...p, words } : p)) } : t)) } });
+          return;
+        }
+        tryMade(`${name} sung again`, (s) => putSungAgain(s, got, i, words)[0] ?? null);
+      })} />
+  ) } : null;
   const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && detail === 'notes') ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: detail === 'notes' ? 340 : 440, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
       <div className="studio-roll-bar" role="toolbar" aria-label={detail === 'notes' ? 'Notes' : 'Sound'}>
@@ -4008,7 +4069,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {keysAt}
       </ToolbarControls>
       </>}
-      <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel, midiMapPanel]}>
+      <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel, midiMapPanel, ...(wordsPanel ? [wordsPanel] : [])]}>
       <div className="studio-main">
         {(one || (view === 'arrange' && song.tracks.length > 0)) && (
           <header className="studio-arrange-head" data-over={one || undefined}>
@@ -4032,7 +4093,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onStopAll={stopAll} onSceneMenu={sceneMenu} onIdea={putIdea} onTrackMenu={trackMenu} onOpenSound={openDevice} onTrack={(id, fn, tag) => setTrack(id, fn, tag ? `${tag}:${id}` : '')} level={(id) => (playing ? session.current?.meter?.(id) : stoppedMeter(id)) ?? null} songPath={openPath} busy={playing} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
               onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
               armed={track && (recordsNotes(track) || (recordsAudio(track) && armedAudio.includes(track.id))) ? track.id : null} armedInputs={armedAudio} onArm={(id, several) => { toggleArm(id, several); setClipAt(null); }} take={sessionTake} onRecord={recordSlot} dropDevice={deviceDrop} />
-            {floatBar && <div className="studio-float" data-card={!!proposal || undefined}>{floatBar}</div>}
+            {floatBar && <div className="studio-float" data-card={!!proposal || !!songCard || undefined}>{floatBar}</div>}
           </>) : <>
           <div className="studio-ruler-row">
             <div className="studio-ruler-head" />
@@ -4236,7 +4297,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="studio-playhead" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
           </div>
           {/* Under the tracks, outside them so the playhead never crosses it, centred on what is in view. */}
-          {floatBar && <div className="studio-float" data-card={!!proposal || undefined} style={{ width: laneW + HEAD_W }}>{floatBar}</div>}
+          {floatBar && <div className="studio-float" data-card={!!proposal || !!songCard || undefined} style={proposal || songCard ? undefined : { width: laneW + HEAD_W }}>{floatBar}</div>}
           </>}
         </div>
         {view === 'session' && !detailPanel && song.tracks.length > 0 && <PerformStrip song={song} jam={whole.current} beat={wholeEnd ?? beat} recording={jamming} playing={playing} kept={wholeKept}

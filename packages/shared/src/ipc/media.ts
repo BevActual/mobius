@@ -115,6 +115,48 @@ export interface PhotoContent { path: string; /** The picture; for a raw camera 
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Video project: its clips (footage, never changed) and whether it has a cut yet. */
 export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }
+/** What a shot is to be. `first` and `last` are the pictures it starts and ends on, as `data:` addresses. */
+export interface ShotAsk { words: string; seconds: number; shape: string; sound: boolean; first?: string; last?: string }
+/** A shot asked for: being made, made (its `clip` is with the footage) or failed. Costs are in US dollars; `cost` only when the service said. */
+export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; service: string; model: string; seconds: number; shape: string; sound: boolean; about: number; at: number; clip?: string; cost?: number | null; message?: string; /** Kept in the film, so no longer one to choose from. */ kept?: boolean; /** The 3D scene it was made from, and the camera's id there. */ from?: { scene: string; camera: string } }
+/**
+ * A whole film from one ask: what each part would be, for the person to look over before anything is made or spent
+ * (crates/mobius-host/src/film_plan.rs). Shots come in the film's order, then the song, what is read and the sounds.
+ */
+export interface FilmPlan {
+  version: 1;
+  /** When it was planned, in milliseconds. */
+  at: number;
+  state: 'plan' | 'making' | 'made' | 'left';
+  says: string;
+  shape?: '16:9' | '9:16' | '1:1';
+  parts: FilmPart[];
+  /** The cut as it was before the film was put in its place, to go back to. Null when there was none. */
+  before?: string | null;
+}
+export interface FilmPart {
+  id: string;
+  kind: 'footage' | 'title' | 'new' | 'scene' | 'animation' | 'picture' | 'song' | 'line' | 'sound';
+  name: string;
+  /** How long it lasts in the film; left out for a scene or an animation, which last as long as they are. */
+  seconds?: number;
+  clip?: string; in?: number; title?: string; color?: string; words?: string; joins?: boolean;
+  /** A scene, animation or picture, by its path in the workspace. */
+  file?: string;
+  /** A scene made real by a video model rather than shown as it is. */
+  real?: boolean;
+  lyrics?: string; text?: string;
+  /** Where in the film a line or a sound starts, in seconds. */
+  at?: number;
+  /** Left out by the person. */
+  out?: boolean;
+  state?: 'waiting' | 'making' | 'made' | 'failed';
+  /** The shot being made for it (`takes`), so it is found again after Mobius was closed. */
+  take?: string;
+  cost?: number; message?: string;
+  /** The song in Music it is, by its page. */
+  song?: string;
+}
 export interface VideoChanged { project: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
@@ -146,6 +188,22 @@ export interface MediaBridge {
     /** Refused with `conflict` when the cut changed since `base` (null: there was none). */
     saveCut(project: string, text: string, base: number | null): Promise<{ project: string; modified: number } | NotesFailure>;
     addClip(project: string, name: string, data: string): Promise<{ project: string; clip: string } | NotesFailure>;
+    /** Asks the video model chosen for a shot. It is made over a minute or more, also while Mobius is closed: `takes` and `onShots` say how it goes. */
+    makeShot?(project: string, ask: ShotAsk): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
+    /** The shots made for the project, the newest first. */
+    takes?(project: string): Promise<{ ok: true; takes: ShotTake[] } | NotesFailure>;
+    keepTake?(project: string, id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Takes one off the list, its clip out of the footage into the project's `Discarded` folder. */
+    forgetTake?(project: string, id: string): Promise<{ ok: true } | NotesFailure>;
+    onShots?(listener: (change: { project: string }) => void): () => void;
+    /** The film Mobius planned for the project, if any, and the person's changes to it. */
+    plan?(project: string): Promise<{ ok: true; plan: FilmPlan | null } | NotesFailure>;
+    savePlan?(project: string, plan: FilmPlan): Promise<{ ok: true } | NotesFailure>;
+    onPlan?(listener: (change: { project: string }) => void): () => void;
+    /** A sound made on this computer from words, put with the footage. */
+    makeSound?(project: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; clip: string } | NotesFailure>;
+    /** A sound of a Music song (`file` as in its Samples), copied to the footage. */
+    bringSong?(project: string, song: string, file: string): Promise<{ ok: true; clip: string } | NotesFailure>;
     showFolder(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A film made from the cut (base64 MP4 or WebM), saved in the project's `Exports` folder under a fresh name. */
     saveExport(project: string, name: string, data: string): Promise<{ project: string; file: string } | NotesFailure>;
@@ -386,6 +444,16 @@ export interface MediaBridge {
     makeLoop?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; bars: number; takes: number; seed: number; /** A part for the arrangement: made once through rather than as a loop (up to 64 bars). */ part?: boolean }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
     /** Make, on an audio clip: seconds `from` to `to` of its WAV made again from words (Repaint), or carried on past its end when `to` is past it (Extend), saved whole in Samples/Made. */
     reworkClip?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; file: string; from: number; to: number; seed: number }): Promise<{ ok: true; file: string; seconds: number; extended: boolean } | { ok: false; message: string; setup?: boolean }>;
+    /** Who can make whole songs with singing: this computer (`here`), and connected services with what a song costs in US dollars. */
+    songMakers?(): Promise<{ ok: true; here: boolean; makers: SongMaker[] }>;
+    /** A whole song with singing from words, kept in the song's Samples/Made and split into its voice, drums, bass and the rest where the
+     *  splitter is set up. `with` is `device` or a maker's. Empty `words` are written for it; left out, tempo, key and signature are as it suits. */
+    makeSong?(path: string, ask: { with: string; prompt: string; words?: string; seconds?: number; tempo?: number; key?: string; signature?: readonly [number, number]; seed?: number }): Promise<MadeSong | { ok: false; message: string; setup?: boolean }>;
+    /** One part of a made song sung again with other words, on this computer: all its `words`, and where the part is in seconds. The rest of
+     *  the sound, and of each of its `stems`, stays as it was. */
+    singAgain?(path: string, ask: { file: string; prompt: string; words: string; from: number; to: number; tempo: number; key: string; signature: readonly [number, number]; seed: number; stems: Partial<Record<SongStem, string>> }): Promise<{ ok: true; file: string; from: number; to: number; stems: { stem: SongStem; file: string }[] } | { ok: false; message: string; setup?: boolean }>;
+    /** How far a song being made is. */
+    onSongMaking?(listener: (now: { path: string; step: 'making' | 'splitting' | 'listening' }) => void): () => void;
     /** Making sounds on this computer: whether the sound program and model are here, and their download. */
     soundStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
     /** Downloads the sound program and model, checked against their pinned SHA-256s; progress comes through `onSound`. */
@@ -485,6 +553,16 @@ export interface MediaBridge {
     looked?(id: string, seen: { picture: string; notes: string[] } | { message: string }): Promise<unknown>;
     /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+    /** Sends a film of the scene to a model (`gateway|model`) that keeps its camera, shapes and timing and makes the look. Costs money. Answers as soon as it is being made. */
+    finish?(path: string, model: string, ask: { words: string; /** `data:video/mp4;base64,…` */ film: string; seconds: number; camera: string; pictures: string[] }): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
+    /** The scene's finished shots, the newest first. They are kept with its files. */
+    takes?(path: string): Promise<{ ok: true; takes: ShotTake[] } | NotesFailure>;
+    forgetTake?(path: string, id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Copies one into a Video project's footage; the take as it is there. */
+    takeTo?(path: string, id: string, project: string): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
+    onShots?(listener: (change: { path: string }) => void): () => void;
+    /** Where one plays from, when it is not the `media` address (the preview). */
+    clipUrl?(path: string, clip: string): Promise<string | null>;
   };
   /** The Media app: the person's films, shows, music, podcasts and audiobooks, in folders they added. Only the Tauri shell has it. */
   media?: {
@@ -549,4 +627,31 @@ export interface MediaBridge {
     /** A drawing laid out on its sheet, saved in the part's files folder as `<name> drawing.dxf` or `.svg`. */
     saveDrawing(path: string, kind: 'dxf' | 'svg', content: string): Promise<NoteAttachment | NotesFailure>;
   };
+}
+
+/** A service that makes whole songs, and what one costs in US dollars. */
+export interface SongMaker { with: string; label: string; service: string; song: number }
+export type SongStem = 'vocals' | 'drums' | 'bass' | 'other';
+/** A song Mobius made: its sound, its time, and where each verse and chorus starts, in seconds. */
+export interface MadeSong {
+  ok: true;
+  file: string;
+  name: string;
+  prompt: string;
+  seconds: number;
+  tempo: number;
+  key: string;
+  signature: [number, number];
+  /** Where beat one of its first bar is, in seconds. */
+  downbeat: number;
+  sections: { name: string; words: string; from: number }[];
+  /** Whether every part's place was heard or told; otherwise some are worked out from how long they are. */
+  placed: boolean;
+  stems: { stem: SongStem; file: string }[];
+  /** Whether the splitter is set up. */
+  splits: boolean;
+  /** Who made it, in words, and the `with` it was asked for with. */
+  by: string;
+  with: string;
+  cost: number | null;
 }

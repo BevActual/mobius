@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { barTools, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
@@ -39,9 +41,9 @@ const timeline = (): Locator => shell().getByRole('listbox', { name: 'Timeline' 
 /** Goes to one of Video's ways to work on the film: Cut, Look, Titles or Sound. */
 const videoPart = (name: string) => shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click();
 
-async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>, before?: () => Promise<void>): Promise<void> {
+async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>, before?: (() => Promise<void>) | null, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies, options);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -1038,4 +1040,269 @@ test('a film on a background keeps it through a transition, under the bars and a
     expect(Math.abs(picture![2]! - beside![2]!) + Math.abs(picture![0]! - beside![0]!), JSON.stringify(seen)).toBeGreaterThan(40);
   }
   if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(dir, name), path.join(process.env.MOBIUS_SCREENS, `film-on-background${path.extname(name)}`));
+});
+
+/** Make a shot, from Nothing connected to one kept, with a stand-in service; `join` starts and ends it on the shots beside it. */
+async function makeShots(join: boolean): Promise<void> {
+  // A stand-in for OpenRouter's videos: each is asked after once before it is done, and the film is five seconds of bars.
+  const asked: { model: string; prompt: string; duration: number; aspect_ratio: string; generate_audio: boolean; frame_images?: { frame_type: string; image_url: { url: string } }[] }[] = [];
+  const looks = new Map<string, number>();
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const job = /\/videos\/(job-\d+)/.exec(req.url ?? '')?.[1] ?? '';
+      if (req.method === 'POST') { asked.push(JSON.parse(Buffer.concat(parts).toString('utf8'))); return json(202, { id: `job-${asked.length}`, status: 'pending' }); }
+      if (req.url?.includes('/content')) return res.writeHead(200, { 'content-type': 'video/webm' }).end(BARS);
+      looks.set(job, (looks.get(job) ?? 0) + 1);
+      return json(200, looks.get(job)! > 1 ? { id: job, status: 'completed', usage: { cost: 0.4 } } : { id: job, status: 'in_progress' });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  try {
+    fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+    await start([], {}, undefined, null, { MOBIUS_TEST_PROVIDER: `openrouter=http://127.0.0.1:${(maker.address() as AddressInfo).port}/v1` });
+    await timeline().getByRole('option').first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: join ? 'Make a shot to the next…' : 'Make a shot after this…' }).click();
+    const panel = shell().getByRole('region', { name: 'Make a shot' });
+    // Nothing connected: it says so, with the way to Settings.
+    await expect(panel.getByRole('button', { name: 'Connect a service…' })).toBeVisible();
+    await shell().evaluate(async () => { await window.mobius.providers!.setKey('openrouter', 'sk-or-e2e-12345678'); });
+    await panel.getByRole('combobox', { name: 'Made with' }).click();
+    await shell().getByRole('option', { name: 'Veo 3.1 Fast' }).click();
+    await expect(panel.getByRole('radio', { name: join ? 'Join two shots' : 'Words' })).toBeChecked();
+    if (join) await expect(panel).toContainText('Starts on the last picture of sunset and ends on the first of terrace.');
+    await panel.getByRole('combobox', { name: 'Length' }).click();
+    await shell().getByRole('option', { name: '4 seconds' }).click();
+    await panel.getByRole('textbox', { name: 'What happens in the shot' }).fill('The camera glides over the water');
+    const make = panel.getByRole('button', { name: /^Make/ });
+    await expect(make).toHaveText('Make 2 shots · about $0.80');
+    await make.click();
+    // Both arrive, and the first is tried between the two, dashed and not kept yet.
+    const takes = panel.getByRole('region', { name: 'Takes' });
+    await expect(takes.getByRole('button', { name: /^Try / })).toHaveCount(2);
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toMatchObject({ model: 'google/veo-3.1-fast', prompt: 'The camera glides over the water', duration: 4, aspect_ratio: '16:9', generate_audio: true });
+    if (!join) expect(asked[0]!.frame_images).toBeUndefined();
+    else expect(asked[0]!.frame_images!.map((f) => [f.frame_type, f.image_url.url.startsWith('data:image/jpeg;base64,')])).toEqual([['first_frame', true], ['last_frame', true]]);
+    await expect(timeline().getByRole('option')).toHaveCount(3);
+    await expect(shell().locator('.video-shot[data-draft]')).toHaveCount(1);
+    const draft = () => (saved().shots as { id: string; clip: string; draft?: boolean }[]).findIndex((s) => s.draft);
+    await expect.poll(draft).toBe(1);
+    const first = saved().shots[1]!.clip;
+    // The other take goes in its place.
+    await takes.locator('button[aria-pressed="false"]').click();
+    await expect.poll(() => saved().shots[1]!.clip).not.toBe(first);
+    expect(saved().shots).toHaveLength(3);
+    const second = saved().shots[1]!.clip;
+    // Discarded: out of the film and the footage, kept aside. The first is then tried again and kept.
+    await takes.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => fs.existsSync(path.join(project(), 'Discarded', second))).toBe(true);
+    await expect(timeline().getByRole('option')).toHaveCount(2);
+    await timeline().getByRole('option').first().click();
+    await shell().getByRole('button', { name: `Try ${first} in the film` }).click();
+    await expect(takes).toContainText('Cost $0.40, with Veo 3.1 Fast.');
+    await takes.getByRole('button', { name: 'Keep in the film' }).click();
+    await expect(shell().locator('.video-shot[data-draft]')).toHaveCount(0);
+    await expect.poll(() => [saved().shots[1]!.clip, draft()]).toEqual([first, -1]);
+    expect(JSON.parse(fs.readFileSync(path.join(project(), 'made.json'), 'utf8')).takes).toMatchObject([{ clip: first, words: 'The camera glides over the water', cost: 0.4, kept: true }]);
+  } finally { maker.close(); }
+}
+test('Make a shot: two from words, tried in the film after the chosen shot, one kept and one discarded', () => makeShots(false));
+test('Make a shot: two that join two shots start and end on their pictures', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, () => makeShots(true));
+test('Make a shot on this computer: from words, for nothing and without sound; one it could not make says why', async () => {
+  // A stand-in for the program that makes them: the second one runs out of memory.
+  const asked: { prompt: string; video_frames: number; width: number }[] = [], looks = new Map<string, number>();
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.method === 'POST') { asked.push(JSON.parse(Buffer.concat(parts).toString('utf8'))); return json(202, { id: `job-${asked.length}`, status: 'queued' }); }
+      const job = /job-\d+/.exec(req.url ?? '')?.[0] ?? '';
+      looks.set(job, (looks.get(job) ?? 0) + 1);
+      if (looks.get(job)! < 2) return json(200, { status: 'generating' });
+      return json(200, job === 'job-2' ? { status: 'failed', error: { code: 'x', message: 'ggml: failed to allocate buffer' } } : { status: 'completed', result: { b64_json: BARS.toString('base64'), mime_type: 'video/webm' } });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  try {
+    fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+    const shot = async (name: string) => {
+      if (!process.env.MOBIUS_SCREENS) return;
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await shell().emulateMedia({ colorScheme });
+        await shell().waitForTimeout(400);
+        await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `${name}-${colorScheme}.png`) });
+      }
+      await shell().emulateMedia({ colorScheme: 'light' });
+    };
+    await start([], {}, undefined, null, { MOBIUS_CLIP_URL: `http://127.0.0.1:${(maker.address() as AddressInfo).port}` });
+    await timeline().getByRole('option').first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: 'Make a shot after this…' }).click();
+    const panel = shell().getByRole('region', { name: 'Make a shot' });
+    await expect(panel.getByRole('combobox', { name: 'Made with' })).toHaveText(/FastWan 2\.2/);
+    await expect(panel).toContainText('Free, and nothing is sent anywhere. These shots have no sound.');
+    await expect(panel.getByRole('switch', { name: 'With its own sound' })).toHaveCount(0);
+    await panel.getByRole('textbox', { name: 'What happens in the shot' }).fill('Fog rolls over the harbor');
+    const make = panel.getByRole('button', { name: /^Make/ });
+    await expect(make).toHaveText('Make 2 shots');
+    await make.click();
+    const takes = panel.getByRole('region', { name: 'Takes' });
+    await expect(takes.getByRole('button', { name: /^Try / })).toHaveCount(1);
+    await expect(takes.getByRole('alert')).toContainText('the graphics card ran out of memory');
+    await expect(takes).toContainText('Free, with FastWan 2.2.');
+    expect(asked[0]).toMatchObject({ prompt: 'Fog rolls over the harbor', video_frames: 81, width: 832 });
+    await shot('video-here');
+    await takes.getByRole('button', { name: 'Keep in the film' }).click();
+    await expect.poll(() => (saved().shots as { clip: string }[]).map((s) => s.clip)[1]).toMatch(/\.webm$/);
+  } finally { maker.close(); }
+});
+
+/** Every service a film's parts are made by, standing in: shots (OpenRouter), songs (ace-server), sounds and a voice. `refuse` says no to the first of the shots. */
+async function studioOfStandIns(refuse = false) {
+  const shots: { prompt: string; duration: number; aspect_ratio: string; generate_audio: boolean; frame_images?: unknown[] }[] = [], songs: Record<string, unknown>[] = [], sounds: { prompt: string }[] = [], read: string[] = [];
+  let no = refuse;
+  const server = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const url = req.url ?? '', body = () => JSON.parse(Buffer.concat(parts).toString('utf8'));
+      const json = (status: number, v: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(v));
+      const sound = (s: number) => res.writeHead(200, { 'content-type': 'audio/wav' }).end(wav(s));
+      if (req.method === 'POST' && url.endsWith('/videos')) {
+        if (no) { no = false; return json(402, { error: { message: 'Your account is out of credit.' } }); }
+        shots.push(body());
+        return json(202, { id: `job-${shots.length}`, status: 'pending' });
+      }
+      if (url.includes('/content')) return res.writeHead(200, { 'content-type': 'video/webm' }).end(BARS);
+      if (url.includes('/videos/job-')) return json(200, { id: 'job', status: 'completed', usage: { cost: 0.4 } });
+      if (url === '/lm') { songs.push(body()); return json(200, { id: 'l1' }); }
+      if (url === '/job?id=l1&result=1') return json(200, [{ bpm: 90, keyscale: 'G major', timesignature: '4', duration: 45, ...songs.at(-1), audio_codes: '1' }]);
+      if (url === '/synth') return json(200, { id: 's1' });
+      if (url === '/job?id=s1&result=1') return sound(45);
+      if (url.startsWith('/job?id=')) return json(200, { status: 'done' });
+      if (url === '/sfx') { sounds.push(body()); return sound(3); }
+      if (url === '/v1/audio/speech') { read.push(body().input); return sound(2); }
+      return res.writeHead(404).end('no');
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { url, shots, songs, sounds, read, close: () => server.close() };
+}
+const PLAN = {
+  project: 'Offsite recap', says: 'Two shots come from your footage. For the rest I would use what suits each one.', shape: '16:9',
+  shots: [
+    { kind: 'title', name: 'Title', title: 'The Last Cape', seconds: 2, color: '#16323a' },
+    { kind: 'footage', name: 'Sunset', clip: 'sunset.webm', in: 1, seconds: 2 },
+    { kind: 'new', name: 'Bay to headland', joins: true, words: 'The camera glides along the coast', seconds: 4 },
+    { kind: 'footage', name: 'Terrace', clip: 'terrace.webm', seconds: 2 },
+    { kind: 'animation', name: 'The route', file: 'motion/Trip/Route.json' },
+  ],
+  music: { words: 'Slow, warm guitar' },
+  lines: [{ at: 1, text: 'We drove south until the road ran out.' }],
+  sounds: [{ at: 0, seconds: 3, words: 'waves on a beach' }],
+};
+type FilmCut = { shots: { clip?: string; card?: string; title?: string; in: number; out: number; making?: string }[]; sounds?: { clip: string; at: number }[]; music?: { clip: string; volume: number } };
+const filmCut = () => saved() as unknown as FilmCut;
+const plan = () => JSON.parse(fs.readFileSync(path.join(project(), '.film-plan.json'), 'utf8')) as { state: string; before?: string | null; parts: { name: string; kind: string; state?: string; out?: boolean; message?: string; take?: string }[] };
+
+async function planFilm(services: { url: string }, more: object[] = []): Promise<Locator> {
+  fs.mkdirSync(path.join(userData, 'workspace', 'motion', 'Trip'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'motion', 'Trip', 'Route.json'), JSON.stringify({ version: 1, stage: { w: 320, h: 180, fps: 15, duration: 1, background: '#efe6cf' }, layers: [] }));
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, soundUrl: services.url, speakWith: 'local', speakUrl: `${services.url}/v1` }));
+  await start([callsTool('video-plan_film', { ...PLAN, shots: [...PLAN.shots, ...more] }), says(['The new shot is the only one that costs money.'])], {}, { 'terrace.webm': BARS, 'sunset.webm': BARS },
+    null, { MOBIUS_TEST_PROVIDER: `openrouter=${services.url}/v1`, MOBIUS_LOOP_URL: services.url });
+  await shell().evaluate(async () => { await window.mobius.providers!.setKey('openrouter', 'sk-or-e2e-12345678'); await window.mobius.providers!.useVideo!('openrouter', 'google/veo-3.1-fast'); });
+  const say = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await say.fill('Make a short film of the Cape trip, with music and a few words');
+  await say.press('Enter');
+  const card = shell().getByRole('region', { name: 'The film planned for Offsite recap' });
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  return card;
+}
+
+test('a whole film from one ask: the plan with its prices, nothing made before Make it, then every part in the film', async () => {
+  test.setTimeout(120_000);
+  const services = await studioOfStandIns();
+  try {
+    const card = await planFilm(services), row = (name: string | RegExp) => card.getByRole('listitem').filter({ hasText: name });
+    await expect(card).toContainText('Two shots come from your footage.');
+    await expect(row('2 shots')).toContainText('Cut from your footage');
+    await expect(row('2 shots')).toContainText('Free');
+    await expect(row('Bay to headland, 4 s')).toContainText('$0.32');
+    await expect(row('A song')).toContainText('Slow, warm guitar. Opens in Music');
+    await expect(row('Your words, read')).toContainText('1 line');
+    await expect(card.locator('.film-total')).toHaveText('About$0.32');
+    // In Video the plan stands over the film there is, which has not changed; nothing was asked of any service.
+    await expect(shell().getByRole('list', { name: 'Planned shots' }).getByRole('listitem')).toHaveText(['Title', 'Sunset', 'Bay to headland', 'Terrace', 'The route']);
+    await expect(shell().getByRole('status', { name: 'A planned film' })).toContainText('Nothing has been made or spent yet.');
+    expect([services.shots.length, services.songs.length, services.sounds.length, services.read.length, JSON.stringify(saved())]).toEqual([0, 0, 0, 0, JSON.stringify(ROUGH)]);
+    for (const scheme of process.env.MOBIUS_SCREENS ? ['light', 'dark'] as const : []) { await shell().emulateMedia({ colorScheme: scheme }); await shell().waitForTimeout(1200); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS!, `film-plan-${scheme}.png`) }); }
+    // The new shot left out, and put back.
+    await card.getByRole('button', { name: 'Skip the new shot' }).click();
+    await expect(card.locator('.film-total')).toHaveText('AboutFree');
+    await expect(row('Bay to headland')).toContainText('Left out');
+    await card.getByRole('button', { name: 'Put the paid ones back' }).click();
+    await expect(card.locator('.film-total')).toHaveText('About$0.32');
+    // A row opens to what is in it.
+    await row('Your words, read').getByRole('button').first().click();
+    await expect(card).toContainText('“We drove south until the road ran out.”');
+
+    await card.getByRole('button', { name: 'Make it', exact: true }).click();
+    await expect(card).toContainText('The film is made. It cost $0.40.', { timeout: 90_000 });
+    // The shot started on the last picture before it and ended on the first after.
+    expect(services.shots).toHaveLength(1);
+    expect(services.shots[0]).toMatchObject({ prompt: 'The camera glides along the coast', duration: 4, aspect_ratio: '16:9', generate_audio: false });
+    expect(services.shots[0]!.frame_images).toHaveLength(2);
+    expect(services.songs[0]).toMatchObject({ caption: 'Slow, warm guitar', lyrics: '[Instrumental]' });
+    expect([services.sounds.map((s) => s.prompt), services.read]).toEqual([['waves on a beach'], ['We drove south until the road ran out.']]);
+    await expect.poll(() => filmCut().shots.map((s) => s.making ?? '')).toEqual(['', '', '', '', '']);
+    await expect.poll(() => filmCut().music?.clip).toBeTruthy();
+    const film = filmCut();
+    expect(film.shots[0]).toMatchObject({ card: '#16323a', title: 'The Last Cape' });
+    expect(film.shots.slice(1).map((s) => s.clip!.replace(/\.\w+$/, ''))).toEqual(['sunset', expect.stringContaining('The camera glides'), 'terrace', 'The route']);
+    expect(film.sounds!.map((s) => s.at).sort()).toEqual([0, 1]);
+    expect(film.music!.volume).toBe(0.3);
+    for (const clip of [...film.shots.slice(1).map((s) => s.clip!), ...film.sounds!.map((s) => s.clip), film.music!.clip]) expect(fs.existsSync(path.join(project(), clip)), clip).toBe(true);
+    // The song is one of its own in Music.
+    expect(JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'studio', 'Songs', 'Offsite recap.json'), 'utf8')).sung.prompt).toBe('Slow, warm guitar');
+    expect(plan().state).toBe('made');
+    if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(800); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'film-made.png') }); }
+    // And the film there was before comes back.
+    await card.getByRole('button', { name: 'Put the old film back' }).click();
+    await expect.poll(() => filmCut().shots.map((s) => s.clip)).toEqual(['sunset.webm', 'terrace.webm']);
+  } finally { services.close(); }
+});
+
+test('a film whose new shot is refused keeps its place, says why, and makes only that one again', async () => {
+  test.setTimeout(120_000);
+  const services = await studioOfStandIns(true);
+  try {
+    // A 3D scene and a photo are in this one as well.
+    const work = path.join(userData, 'workspace');
+    fs.mkdirSync(path.join(work, 'scene', 'Trip'), { recursive: true });
+    fs.writeFileSync(path.join(work, 'scene', 'Trip', 'Camera.json'), JSON.stringify({ version: 1, world: { colour: '#c0562f', strength: 1 }, camera: 'camera', animation: { fps: 12, start: 1, end: 12 }, objects: [
+      { id: 'cube', name: 'Cube', kind: 'cube', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1] },
+      { id: 'camera', name: 'Camera', kind: 'camera', at: [7.4, -6.9, 5], turn: [68.4, 0, 47], scale: [1, 1, 1], camera: { lens: 50 } }] }));
+    fs.mkdirSync(path.join(work, 'photos', 'Cape'), { recursive: true });
+    fs.writeFileSync(path.join(work, 'photos', 'Cape', 'Dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+    const card = await planFilm(services, [{ kind: 'scene', name: 'The camera', file: 'scene/Trip/Camera.json' }, { kind: 'picture', name: 'The dot', file: 'photos/Cape/Dot.png', seconds: 1 }]);
+    // Made from Video this time.
+    await shell().getByRole('status', { name: 'A planned film' }).getByRole('button', { name: 'Make it, about $0.32' }).click();
+    await expect(card).toContainText('One part is not made. The rest is in the film.', { timeout: 90_000 });
+    const row = card.getByRole('listitem').filter({ hasText: 'Bay to headland' });
+    await expect(row).toContainText('Not made');
+    await expect(row).toContainText('out of credit');
+    await expect.poll(() => filmCut().shots.slice(-2).map((s) => [s.clip?.replace(/\.\w+$/, ''), s.out])).toEqual([['The camera', 1], ['The dot', 1]]);
+    await expect.poll(() => filmCut().shots.filter((s) => s.making).length).toBe(1);
+    await expect(timeline().getByRole('option', { name: /^Shot 3: to make/ })).toBeVisible();
+    await card.getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(card).toContainText('The film is made.', { timeout: 60_000 });
+    await expect.poll(() => filmCut().shots.filter((s) => s.making).length).toBe(0);
+    expect([services.shots.length, services.songs.length, services.sounds.length, services.read.length]).toEqual([1, 1, 1, 1]);
+  } finally { services.close(); }
 });

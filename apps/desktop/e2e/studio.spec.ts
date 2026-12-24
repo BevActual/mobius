@@ -4024,6 +4024,103 @@ test('Make makes a loop in the song’s tempo, key and signature, cut to exactly
   }
 });
 
+test('Make a song: words become a song on tracks of its own with its parts and words, kept or taken back, and one part is sung again', async () => {
+  // A stand-in ace-server: the plan writes the words when none are given and chooses the tempo and key; the song is a
+  // tone as long as the plan says; a part sung again comes back as the whole song, from a form with the old one in it.
+  const LYRICS = '[Intro]\n\n[Verse]\nI came down where the grey sea turned\nTwo waters met and neither gave\n\n[Chorus]\nHold me where the oceans meet\nWhere warm runs in and cold runs deep';
+  const planned: Record<string, unknown>[] = [];
+  const rendered: Record<string, unknown>[] = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const url = req.url ?? '';
+      const body = Buffer.concat(chunks).toString('latin1');
+      const json = (v: unknown) => { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(v)); };
+      if (req.method === 'POST' && url === '/lm') { planned.push(JSON.parse(body) as Record<string, unknown>); json({ id: `l${planned.length}` }); return; }
+      if (url.startsWith('/job?id=l') && url.endsWith('&result=1')) { const ask = planned.at(-1)!; json([{ bpm: 90, keyscale: 'G major', timesignature: '4', duration: 45, ...ask, lyrics: ask.lyrics || LYRICS, audio_codes: '1' }]); return; }
+      if (req.method === 'POST' && url === '/synth') {
+        const form = /name="request"[^]*?\r\n\r\n(\{[^]*?\})\r\n--/.exec(body);
+        rendered.push({ ...(form ? JSON.parse(form[1]!) : JSON.parse(body)) as Record<string, unknown>, form: !!form });
+        json({ id: `s${rendered.length}` });
+        return;
+      }
+      if (url.startsWith('/job?id=s') && url.endsWith('&result=1')) { res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wav(45)); return; }
+      if (url.startsWith('/job?id=')) { json({ status: 'done' }); return; }
+      res.writeHead(404).end('no');
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const splitter = path.join(userData, 'split.js');
+  fs.writeFileSync(splitter, `const fs = require('fs'), path = require('path');
+const [input, out] = process.argv.slice(2);
+for (const s of ['vocals', 'drums', 'bass', 'other']) fs.copyFileSync(input, path.join(out, s + '.wav'));`);
+  moreEnv = { MOBIUS_LOOP_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}`, MOBIUS_STEMS_PROGRAM: process.execPath, MOBIUS_STEMS_MODEL: splitter };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, version: 2, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', clips: [{ id: 'c1', start: 0, length: 4, notes: [] }] }] }));
+  try {
+    await start();
+    type Made = { tempo: number; key: string; tracks: { name: string; kind?: string; clips: { name?: string; audio?: { file: string } }[] }[]; locators?: { beat: number; name: string }[]; sung?: { file: string; parts: { name: string; words: string; from: number }[]; stems: Record<string, string> } };
+    const now = () => saved() as unknown as Made;
+    const lib = shell().locator('.studio-library');
+    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Song' }).click();
+    const form = lib.getByRole('form', { name: 'Make a song' });
+    await form.getByRole('textbox', { name: 'What it is' }).fill('A warm folk song about where two oceans meet');
+    await form.getByRole('combobox', { name: 'Voice' }).click();
+    await shell().getByRole('option', { name: 'A woman' }).click();
+    await form.getByRole('button', { name: 'Make it' }).click();
+    const card = shell().getByRole('group', { name: 'The song Mobius made' });
+    await expect(card).toContainText('It came out in G major at 90 bpm. It is split into four tracks', { timeout: 60_000 });
+    await expect(card).toContainText('Made on this computer, free');
+    // An empty song asks for no tempo or key: the made one's become its own.
+    expect([planned[0]!.caption, planned[0]!.lyrics, planned[0]!.bpm, planned[0]!.keyscale]).toEqual(['A warm folk song about where two oceans meet, a woman singing', '', undefined, undefined]);
+    await expect.poll(() => now().tracks.map((t) => t.name)).toEqual(['Voice', 'Drums', 'Bass', 'Guitar, keys']);
+    expect([now().tempo, now().key]).toEqual([90, 'G major']);
+    expect(now().locators!.map((l) => l.name)).toEqual(['Intro', 'Verse', 'Chorus']);
+    // Its words stand beside the tracks; pressing a part's name goes there.
+    const words = shell().locator('.studio-words');
+    await expect(words.getByRole('region', { name: 'Chorus' })).toContainText('Hold me where the oceans meet');
+    await words.getByRole('button', { name: 'Chorus', exact: true }).click();
+    await expect(words.getByRole('region', { name: 'Chorus' })).toHaveAttribute('aria-current', 'true');
+    // Discard takes all of it back, the tempo too; made again, in two takes, and the second kept.
+    await card.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => [now().tracks.length, now().tempo, !!now().sung]).toEqual([1, SONG.tempo, false]);
+    await expect(words).toBeHidden();
+    await form.getByRole('button', { name: 'Make it' }).click();
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    await expect.poll(() => now().sung?.file).toBeTruthy();
+    const first = now().sung!.file;
+    await card.getByRole('button', { name: 'Try another' }).click();
+    const takes = card.getByRole('radiogroup', { name: 'Take' });
+    await expect(takes.getByRole('radio', { name: 'Take 2' })).toBeChecked({ timeout: 60_000 });
+    await expect.poll(() => now().sung!.file).not.toBe(first);
+    expect(now().tracks).toHaveLength(4);
+    await takes.getByRole('radio', { name: 'Take 1' }).click();
+    await expect.poll(() => now().sung!.file).toBe(first);
+    await card.getByRole('button', { name: 'Keep' }).click();
+    await expect(card).toBeHidden();
+    // One line changed: only the chorus is asked for again, and it is a change to keep.
+    const chorus = words.getByRole('region', { name: 'Chorus' });
+    await chorus.getByRole('button', { name: 'Change the words of Chorus' }).click();
+    await expect(chorus.getByRole('button', { name: 'Sing it again' })).toBeDisabled();
+    await chorus.getByRole('textbox').fill('Hold me where the rivers meet\nWhere warm runs in and cold runs deep');
+    await chorus.getByRole('button', { name: 'Sing it again' }).click();
+    const bar = shell().getByRole('group', { name: 'A change Mobius made' });
+    await expect(bar).toContainText('Chorus sung again', { timeout: 60_000 });
+    const asked = rendered.at(-1)!;
+    expect([asked.form, asked.task_type]).toEqual([true, 'repaint']);
+    expect(asked.repainting_start as number).toBeCloseTo(now().sung!.parts[2]!.from, 1);
+    expect(String(asked.lyrics)).toContain('Hold me where the rivers meet');
+    await expect.poll(() => now().sung!.parts[2]!.words).toContain('rivers');
+    expect(now().tracks[0]!.clips.at(-1)!.audio!.file).toBe(now().sung!.stems.vocals);
+    await bar.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => [now().sung!.file, now().sung!.parts[2]!.words.includes('oceans')]).toEqual([first, true]);
+    await expect(chorus).toContainText('Hold me where the oceans meet');
+  } finally {
+    server.close();
+  }
+});
+
 test('Make puts a part in the arrangement for Keep or Discard, and carries an audio clip on (Extend)', async () => {
   // A stand-in ace-server: a part is planned (/lm) then rendered (/synth); Extend sends the clip's sound with a repaint
   // request as a form, and gets the whole sound back, as long as the stretch reaches.

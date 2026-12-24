@@ -136,6 +136,9 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'comments.reply': return 'reply to a comment';
     case 'comments.resolve': return 'mark a comment as resolved';
     case 'images.generate': return 'make a picture';
+    case 'music.make_song': return 'have a song made, on this computer when it can, else on your account for about $0.10';
+    case 'video.plan_film': return s('project') ? `plan the film ${quote(s('project'))}` : 'plan a film';
+    case 'video.make_shot': return s('project') ? `have a shot made for ${quote(s('project'))}, on your account` : 'have a shot made, on your account';
     case 'studio.bass_and_pad': return 'add a bass and a pad to the song';
     case 'terminal.read': return 'read what the terminal shows';
     case 'tasks.add': return newTasks.length > 1 ? `add ${newTasks.length} tasks to ${s('list') || 'Inbox'} in Tasks` : newTasks[0] ? `add ${quote(newTasks[0])} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
