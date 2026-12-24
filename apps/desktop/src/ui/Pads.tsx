@@ -17,6 +17,8 @@ export interface Pad {
   key?: string;
   /** No sound loaded. */
   empty?: boolean;
+  /** Its hit drawn as bars, each 0 to 1. */
+  shape?: readonly number[];
   /** Mobius changed this pad's sound and it waits for Keep. */
   proposed?: boolean;
 }
@@ -99,6 +101,11 @@ export function PadGrid({ label, pads, chosen, onChoose, onPlay, onRelease, lit 
             onKeyUp={keyUp}
           >
             {pad.key && <span className="ui-pad-key" aria-hidden="true">{pad.key}</span>}
+            {pad.shape && !pad.empty && (
+              <svg className="ui-pad-shape" viewBox={`0 0 ${pad.shape.length * 5} 40`} preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+                <path d={pad.shape.map((v, j) => `M${j * 5 + 2} ${20 - v * 18}v${Math.max(0.1, v * 36)}`).join('')} />
+              </svg>
+            )}
             <span className="ui-pad-name">{pad.empty ? 'Empty' : pad.name}</span>
           </button>
         ))}

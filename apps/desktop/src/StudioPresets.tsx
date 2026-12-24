@@ -18,7 +18,6 @@ function setOwnPresets(next: OwnPresets) {
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-const PRESET_ICON = 'M5 4.5h10M5 8.5h10M5 12.5h6M14.5 11.5v5M12 14h5';
 const CHECK = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>;
 
 /**
@@ -43,7 +42,6 @@ export function PresetPicker({ name, device, factory, current, onApply, children
   const [saving, setSaving] = useState('');
   const defaults = defaultsOf(device);
   const chosen = [...factory, ...mine].find((p) => matches(current, p, defaults));
-  const icon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d={PRESET_ICON} /></svg>;
   const row = (p: Preset) => {
     const on = matches(current, p, defaults);
     return (
@@ -62,9 +60,11 @@ export function PresetPicker({ name, device, factory, current, onApply, children
   };
   return (
     <Popover label={`${name} presets`} open={open} onOpenChange={setOpen} align="end" className="studio-presets"
-      trigger={chosen
-        ? <Button kind="quiet" className="studio-preset-trigger" icon={icon} aria-label={`${name} presets: ${chosen.name}`} title={`${name} presets: ${chosen.name}`}><span className="studio-preset-name">{chosen.name}</span></Button>
-        : <IconButton label={`${name} presets`} icon={icon} />}>
+      trigger={(
+        <button type="button" className="studio-preset-trigger" aria-label={chosen ? `${name} presets: ${chosen.name}` : `${name} presets`} title={chosen ? `${name} presets: ${chosen.name}` : `${name} presets`}>
+          <span className="studio-preset-name">{chosen?.name ?? 'Presets'}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
+        </button>
+      )}>
       <PopoverTitle>{name} presets</PopoverTitle>
       <ul className="studio-preset-list" aria-label={`${name} factory presets`}>{factory.map(row)}</ul>
       {mine.length > 0 && <>

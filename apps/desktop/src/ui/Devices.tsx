@@ -96,15 +96,18 @@ export function DeviceFrame({ title, help, index, on, onToggle, collapsed, onCol
   const hints = [chain?.dragOut && `Drag ${title} by its title onto another track to move it there (Ctrl copies)`, onCollapse && 'Double-click to fold', onRemove && 'Delete to remove', onEdit && 'Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes after it, Ctrl+D duplicates', entries.length > 0 && 'Right-click for more'].filter(Boolean).join('. ');
   const target = useRef(index);
   // Where the pointer would drop it: past the middle of a neighbour (across, or down in a stacked chain) moves it there.
-  const slot = (at: number) => {
+  const slot = (x: number, y: number) => {
     const row = chain?.row();
     if (!row) return index;
     const items = Array.from(row.children) as HTMLElement[];
+    const boxes = items.map((el) => el.getBoundingClientRect());
+    // A tall panel stacks devices in columns, one column after the other.
+    const columns = !chain?.vertical && boxes.some((b, i) => i > 0 && Math.abs(b.left - boxes[i - 1]!.left) < 1);
     let to = 0;
-    items.forEach((el, i) => {
-      const box = el.getBoundingClientRect();
-      const middle = chain?.vertical ? box.top + box.height / 2 : box.left + box.width / 2;
-      if (i !== index && at > middle) to = i < index ? i + 1 : i;
+    boxes.forEach((box, i) => {
+      const under = y > box.top + box.height / 2;
+      const past = chain?.vertical ? under : columns ? x > box.right || (x >= box.left && under) : x > box.left + box.width / 2;
+      if (i !== index && past) to = i < index ? i + 1 : i;
     });
     return clamp(to, 0, items.length - 1);
   };
@@ -114,7 +117,7 @@ export function DeviceFrame({ title, help, index, on, onToggle, collapsed, onCol
     target.current = index;
     setDragging(true);
   };
-  const move = (e: PointerEvent<HTMLButtonElement>) => { if (dragging) target.current = slot(chain?.vertical ? e.clientY : e.clientX); };
+  const move = (e: PointerEvent<HTMLButtonElement>) => { if (dragging) target.current = slot(e.clientX, e.clientY); };
   const up = () => {
     if (!dragging) return;
     setDragging(false);

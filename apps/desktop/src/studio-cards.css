@@ -1,0 +1,129 @@
+/*
+ * Music's instruments and effects as cards (StudioCard.tsx, StudioFaces.tsx; docs/design/looks 96-music): a picture in the
+ * track's color, a few big rings, and the rest one press deeper.
+ */
+
+.studio-device .ui-device {
+  --ring: var(--tc); --ring-size: 56px;
+  border-color: transparent; border-radius: var(--radius-float); background: linear-gradient(color-mix(in srgb, var(--ink) 5%, var(--paper)), color-mix(in srgb, var(--ink) 2%, var(--paper)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.studio-device .studio-instrument { --ring-size: 62px; }
+.studio-device .ui-device-head { border-bottom: 0; padding: var(--sp-1) var(--sp-3) 0; height: auto; min-height: var(--row-list); }
+.studio-device .ui-device-title { font-size: var(--fs-md); }
+.studio-device .studio-instrument .ui-device-title { font-size: var(--fs-lg); }
+.studio-device .ui-device-body { padding: 0 var(--sp-3) var(--sp-2); }
+
+.studio-card { display: flex; align-items: stretch; gap: var(--sp-5); height: 100%; min-height: 0; }
+.studio-card-front { position: relative; flex: none; display: flex; flex-direction: column; gap: var(--sp-2); width: 272px; min-height: 0; }
+.studio-instrument .studio-card-front { width: 372px; }
+.studio-card-kinds { flex: none; align-self: flex-start; }
+.studio-card-kinds .ui-select { margin-left: calc(var(--sp-2) * -1); padding: 0 var(--sp-2); width: auto; border-color: transparent; background: transparent; color: var(--muted); }
+.studio-card-kinds .ui-select:hover { background: var(--sel); color: var(--ink); }
+.studio-card-rings { flex: none; display: flex; justify-content: space-around; }
+.studio-card-rings .ui-knob { flex: 1 1 0; }
+.studio-card-more { flex: none; align-self: stretch; display: grid; place-items: center; height: var(--sp-4); margin-top: auto; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); }
+.studio-card-more svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: rotate var(--dur-med) var(--ease); }
+.studio-card-more:hover { background: var(--sel); color: var(--ink); }
+.studio-card-more:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
+.studio-card-more[aria-expanded="true"] svg { rotate: 180deg; }
+
+/* Everything else: beside the front, in columns as tall as the panel. Upright rows that wrap, since a wrapping column does
+   not make its card as wide as its columns. */
+.studio-card-rest { flex: none; display: flex; flex-flow: row wrap; align-content: flex-start; writing-mode: vertical-lr; gap: var(--sp-6) var(--sp-4); height: 100%; min-height: 0; padding: var(--sp-1) var(--sp-2) var(--sp-2) 0; animation: studio-card-in var(--dur-med) var(--ease); }
+@keyframes studio-card-in { from { opacity: 0; translate: calc(var(--sp-3) * -1) 0; } }
+.studio-card-group { flex: none; writing-mode: horizontal-tb; display: grid; align-content: start; gap: var(--sp-2); width: 208px; }
+.studio-card-group[data-wide] { width: 300px; }
+.studio-card-group h4 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); }
+
+/* The picture. */
+.studio-face { flex: 1 1 0; min-height: 88px; }
+.studio-face-plot { position: relative; height: 100%; touch-action: none; }
+.studio-face-draw { position: absolute; inset: 0; }
+.studio-face-plot .studio-face-draw svg { display: block; overflow: visible; fill: none; stroke: none; stroke-width: 0; }
+.studio-face-line { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.studio-face-line[data-thick] { stroke-width: 4; }
+.studio-face-ghost { fill: none; stroke: var(--ink); stroke-opacity: 0.28; stroke-width: 1.4; stroke-linejoin: round; }
+.studio-face-trail { fill: none; stroke: var(--tc); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.studio-face-bar { fill: var(--tc); }
+.studio-face-axis { fill: none; stroke: var(--ink); stroke-opacity: 0.16; stroke-width: 1; }
+.studio-face-post { fill: var(--ink); opacity: 0.85; }
+.studio-face-bow { fill: none; stroke: var(--ink); stroke-opacity: 0.5; stroke-width: 3; stroke-linecap: round; }
+.studio-face-stick { fill: none; stroke: var(--ink); stroke-opacity: 0.4; stroke-width: 3; stroke-linecap: round; }
+.studio-face-join { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.studio-face-wood { fill: color-mix(in srgb, var(--tc) 9%, transparent); stroke: var(--tc); stroke-opacity: 0.4; stroke-width: 1.2; }
+.studio-face-breath { fill: var(--ink); opacity: 0.35; }
+.studio-face-low { fill: var(--tc); opacity: 0.22; }
+.studio-face-beat { fill: var(--tc); }
+.studio-face-word { fill: var(--faint); font-size: 11px; }
+/* A handle: a white dot with a thin ring round it. */
+.studio-face-plot .ui-graph-handle { --handle-size: 14px; background: var(--ink); box-shadow: 0 0 0 4px transparent, 0 0 0 5.5px color-mix(in srgb, var(--ink) 26%, transparent); transition: box-shadow var(--dur-fast) var(--ease); }
+.studio-face-plot .ui-graph-handle:hover, .studio-face-plot .ui-graph-handle[data-held] { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ink) 14%, transparent), 0 0 0 7.5px color-mix(in srgb, var(--ink) 40%, transparent); }
+.studio-face-plot .ui-graph-handle[data-proposed] { outline: var(--hairline-w) dashed var(--mobius); outline-offset: var(--sp-1); }
+
+/* The cards fill the panel, whatever its height. */
+.studio-instrument .studio-dev-cols:has(> .studio-card) { align-items: stretch; height: 100%; }
+.studio-instrument .ui-pads { width: 100%; }
+
+/* The preset a device has, by name, at the end of its head. */
+.studio-preset-trigger { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: default; }
+.studio-preset-trigger svg { width: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.studio-preset-trigger:hover, .studio-preset-trigger[aria-expanded="true"] { background: var(--sel); color: var(--ink); }
+.studio-preset-trigger:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
+
+/* The editor's bar: the track's own mark, and in Sound its devices in the order the sound goes through them. */
+.studio-roll-mark { display: grid; place-items: center; width: var(--sp-6); height: var(--sp-6); border-radius: var(--radius-control); background: var(--tc); color: var(--on-content); }
+.studio-roll-mark .studio-mark { width: 14px; height: 14px; }
+.studio-roll-chips { flex: 1; min-width: 0; }
+.studio-roll-chips .studio-dev-overview { padding: 0; border: 0; background: transparent; }
+
+/* A kit's pads fill the picture, each with the shape of its hit. */
+.studio-card .studio-pads { flex: 1 1 0; width: 100%; min-height: 0; }
+.studio-card .studio-pads .ui-pads { height: 100%; }
+.studio-card .studio-pads .ui-pads-grid { grid-template-columns: repeat(var(--pad-columns), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--sp-2); height: 100%; }
+.studio-card .studio-pads .ui-pads .ui-pad-cell { width: auto; height: auto; min-height: 0; aspect-ratio: auto; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-control); box-shadow: none; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.studio-card .studio-pads .ui-pads .ui-pad-cell:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.studio-card .studio-pads .ui-pads .ui-pad-cell[data-chosen] { background: var(--tc); color: var(--on-content); }
+.studio-card .studio-pads .ui-pads .ui-pad-cell[data-lit] { background: var(--ink); color: var(--paper); }
+.studio-card .studio-pads .ui-pad-name { -webkit-line-clamp: 1; }
+.studio-card .studio-pads .ui-pad-shape { color: var(--tc); }
+.studio-card .studio-pads :is([data-chosen], [data-lit]) .ui-pad-shape { color: inherit; }
+
+/* Wide enough for an EQ's bands. */
+.studio-card-front:has(> .ui-eq, > .studio-card-shaper) { width: 420px; }
+.studio-card-front > .ui-eq { flex: 1 1 0; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.studio-card-front > .ui-eq .ui-graph-surface { height: 100%; }
+.studio-card-shaper { flex: 1 1 0; display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; }
+.studio-page .studio-card-shaper .studio-shaper-lane { flex: 1 1 0; min-height: 72px; height: auto; }
+.studio-card-shaper .studio-shaper-row { flex-wrap: wrap; align-items: center; }
+/* The letter for its two states stands level with the name. */
+.studio-device .studio-ab-switch { display: inline-grid; align-self: center; border-color: transparent; line-height: 1; }
+
+/* A shape drawn among the rest (how a note swells): the picture's own colors, with no box round it. */
+.studio-card-group .ui-graph-surface { border: 0; background: transparent; }
+.studio-card-group .ui-graph-area { fill: color-mix(in srgb, var(--tc) 26%, transparent); }
+.studio-card-group .ui-graph-handle { background: var(--ink); }
+
+/* A panel pulled tall (docs/design/looks 96-music, 4-open): the instrument's big controls stand beside its picture with
+   the rest under them, and the effects stack three to a column, a picture and its rings each. */
+.studio-device { container: studio-sound / size; }
+@container studio-sound (height >= 480px) {
+  .studio-instrument .studio-card { flex-direction: column; width: 620px; }
+  .studio-instrument .studio-card[data-open] { width: 780px; }
+  .studio-instrument .studio-card-front { flex: 1 1 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 220px; gap: var(--sp-2) var(--sp-5); width: 100%; min-height: 220px; }
+  .studio-instrument .studio-card-front > .studio-card-rings { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: var(--sp-4) var(--sp-2); }
+  .studio-instrument .studio-card-kinds { grid-area: 1 / 1; justify-self: start; }
+  .studio-instrument .studio-card-front > :is(.studio-face, .studio-pads) { grid-area: 2 / 1; height: 100%; }
+  .studio-instrument .studio-card-more { grid-area: 3 / 1 / auto / 3; }
+  .studio-instrument .studio-card-rest { flex: 0 1 auto; flex-flow: row wrap; writing-mode: horizontal-tb; height: auto; overflow: hidden auto; gap: var(--sp-4) var(--sp-6); }
+
+  .studio-fx-chain > .ui-chain:not([data-orientation='vertical']) { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, minmax(0, 1fr)); grid-auto-columns: max-content; }
+  .studio-fx-chain > .ui-chain > .ui-device { min-width: 392px; }
+  .studio-fx-chain > .ui-chain > .ui-device:has(.studio-card[data-open], .ui-eq, .studio-card-shaper), .studio-fx-chain > .ui-chain > .ui-device:not(:has(.studio-card)) { grid-row: span 3; }
+  .studio-fx-chain > .ui-chain > .ui-device[data-collapsed] { grid-row: auto; min-width: 0; }
+  .studio-fx .studio-card:not([data-open]) > .studio-card-front:not(:has(> .ui-eq, > .studio-card-shaper)) { --ring-size: 38px; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 140px; gap: 0 var(--sp-3); width: 368px; }
+  .studio-fx .studio-card:not([data-open]) > .studio-card-front:not(:has(> .ui-eq, > .studio-card-shaper)) > .studio-card-rings { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 2px var(--sp-1); }
+  .studio-fx .studio-card:not([data-open]) > .studio-card-front > .studio-card-kinds { grid-area: 1 / 1; justify-self: start; }
+  .studio-fx .studio-card:not([data-open]) > .studio-card-front > .studio-face { grid-area: 2 / 1; min-height: 0; }
+  .studio-fx .studio-card:not([data-open]) > .studio-card-front > .studio-card-more { grid-area: 3 / 1 / auto / 3; }
+}

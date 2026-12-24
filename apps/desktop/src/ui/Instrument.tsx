@@ -43,16 +43,20 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /* ------------------------------------------------------------------------------------------------------------ Knob */
 
-export type KnobProps = Omit<SliderProps, 'ends' | 'hideLabel' | 'hideValue' | 'remake'> & { unit?: string };
+export type KnobProps = Omit<SliderProps, 'ends' | 'hideLabel' | 'hideValue' | 'remake'> & {
+  unit?: string;
+  /** `ring`: the big control for a device's few main settings. Its value stands inside an arc with a white dot at its end, its name under it. */
+  face?: 'dial' | 'ring';
+};
 
 const KNOB_TRAVEL = 200; // pixels of vertical drag from one end to the other
 const SWEEP = 270;
 
-function arc(from: number, to: number) {
-  // Angles in degrees, 0 at the top, clockwise; a circle of radius 12 around (16, 16).
-  const at = (deg: number) => { const r = ((deg - 90) * Math.PI) / 180; return `${16 + 12 * Math.cos(r)} ${16 + 12 * Math.sin(r)}`; };
+function arc(from: number, to: number, radius = 12) {
+  // Angles in degrees, 0 at the top, clockwise; a circle around (16, 16).
+  const at = (deg: number) => { const r = ((deg - 90) * Math.PI) / 180; return `${16 + radius * Math.cos(r)} ${16 + radius * Math.sin(r)}`; };
   const large = to - from > 180 ? 1 : 0;
-  return `M ${at(from)} A 12 12 0 ${large} 1 ${at(to)}`;
+  return `M ${at(from)} A ${radius} ${radius} 0 ${large} 1 ${at(to)}`;
 }
 
 /**
@@ -60,7 +64,7 @@ function arc(from: number, to: number) {
  * filled in ink from the origin (zero, or the lowest value) to the value. Drag up or down to turn it (Shift for fine),
  * arrows nudge, Home and End go to the ends, double-click resets.
  */
-export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 100, step = 1, bigStep, origin, reset, scale = 'linear', format, unit, proposed, disabled, className, help, moved }: KnobProps) {
+export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 100, step = 1, bigStep, origin, reset, scale = 'linear', format, unit, proposed, disabled, className, help, moved, face = 'dial' }: KnobProps) {
   const id = useId();
   const zero = origin ?? (min < 0 && max > 0 ? 0 : min);
   const back = reset ?? zero;
@@ -105,9 +109,10 @@ export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 
   };
   const a0 = -SWEEP / 2, lo = a0 + SWEEP * Math.min(drawn, from), hi = a0 + SWEEP * Math.max(drawn, from), now = a0 + SWEEP * drawn;
   const r = ((now - 90) * Math.PI) / 180;
+  const ring = face === 'ring', radius = ring ? 14 : 12;
   return (
     <div className={className ? `ui-knob ${className}` : 'ui-knob'} data-changed={value !== zero || undefined} data-proposed={proposed || undefined} data-disabled={disabled || undefined}
-      data-info={label} data-help={help} data-moved={moved}>
+      data-info={label} data-help={help} data-moved={moved} data-face={ring ? 'ring' : undefined}>
       <span className="ui-knob-name" id={`${id}-name`}>{label}</span>
       {(moved || help) && <span id={`${id}-about`} className="ui-hidden">{about(moved, help)}</span>}
       <div
@@ -133,12 +138,13 @@ export function Knob({ label, value, onChange: change, onCommit, min = 0, max = 
       >
         <svg viewBox="0 0 32 32" aria-hidden="true">
           {moved && <circle className="ui-knob-ring" cx="16" cy="16" r="15.5" />}
-          <path className="ui-knob-track" d={arc(a0, a0 + SWEEP)} />
-          {hi - lo > 0.5 && <path className="ui-knob-fill" d={arc(lo, hi)} />}
-          <line className="ui-knob-tick" x1={16 + 5 * Math.cos(r)} y1={16 + 5 * Math.sin(r)} x2={16 + 11 * Math.cos(r)} y2={16 + 11 * Math.sin(r)} />
+          <path className="ui-knob-track" d={arc(a0, a0 + SWEEP, radius)} />
+          {hi - lo > 0.5 && <path className="ui-knob-fill" d={arc(lo, hi, radius)} />}
+          {ring ? <circle className="ui-knob-dot" cx={16 + radius * Math.cos(r)} cy={16 + radius * Math.sin(r)} r="2.2" />
+            : <line className="ui-knob-tick" x1={16 + 5 * Math.cos(r)} y1={16 + 5 * Math.sin(r)} x2={16 + 11 * Math.cos(r)} y2={16 + 11 * Math.sin(r)} />}
         </svg>
       </div>
-      <output className="ui-knob-value">{shown}{unit && <span className="ui-param-unit">{unit}</span>}</output>
+      <output className="ui-knob-value" data-long={(`${shown}${unit ?? ''}`.length > 6) || undefined}>{shown}{unit && <span className="ui-param-unit">{unit}</span>}</output>
     </div>
   );
 }

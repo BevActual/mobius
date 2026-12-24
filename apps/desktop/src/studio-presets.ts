@@ -2,7 +2,7 @@ import { LIBRARY } from './studio-library';
 import { READY_CURVES } from './studio-shaper';
 import {
   ANALOG_DEFAULTS, ANALOG_RANGE, ANALOG_WAVES, EFFECT_CURVES, EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
-  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readCurves, readFm, fmOf, isSynth, newEffect,
+  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, WOODS, SECOND_BODIES, BREATH_DEFAULTS, BREATH_RANGE, PIPES, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readCurves, readFm, fmOf, isSynth, newEffect,
   type Effect, type EffectKind, type ShaperCurves, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
@@ -142,13 +142,29 @@ const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
     fx('Steel Guitar', { exciter: 'pluck', decay: 4, damping: 0.25, position: 0.12, tone: 0.8 }),
     fx('Dulcimer', { exciter: 'hammer', decay: 5, damping: 0.3, position: 0.1, tone: 0.7 }),
     fx('Bowed Cello', { exciter: 'bow', decay: 6, damping: 0.5, position: 0.12, tone: 0.5 }),
+    fx('Solo Cello', { exciter: 'bow', decay: 6, damping: 0.35, position: 0.1, tone: 0.5, grip: 0.85, body: 'cello', bodyAmount: 0.7, vibrato: 0.4, slide: 0.07, shape: 0.65, vary: 0.4 }),
+    fx('Solo Violin', { exciter: 'bow', decay: 5, damping: 0.25, position: 0.1, tone: 0.6, grip: 0.85, body: 'violin', bodyAmount: 0.7, vibrato: 0.45, slide: 0.05, shape: 0.6, vary: 0.4 }),
+    fx('Parlor Guitar', { exciter: 'pluck', decay: 3.5, damping: 0.35, position: 0.13, tone: 0.6, body: 'guitar', bodyAmount: 0.65, vary: 0.35 }),
+    fx('Twelve String', { exciter: 'pluck', decay: 4, damping: 0.2, position: 0.1, tone: 0.8, pair: 9, body: 'guitar', bodyAmount: 0.5, vary: 0.35 }),
+    fx('Old Upright', { exciter: 'hammer', decay: 6, damping: 0.4, position: 0.12, tone: 0.5, pair: 5, body: 'piano', bodyAmount: 0.6, vary: 0.25 }),
   ],
   mallet: [
     fx('Marimba', { resonator: 'marimba', decay: 1.2, material: 0.7, hardness: 0.45, position: 0.2 }),
     fx('Vibes', { resonator: 'beam', decay: 3, material: 0.15, hardness: 0.5, position: 0.25 }),
     fx('Tuned Drum', { resonator: 'membrane', decay: 0.8, material: 0.8, hardness: 0.3, position: 0.3 }),
     fx('Glass Bell', { resonator: 'bell', decay: 6, material: 0, hardness: 0.8, position: 0.15 }),
+    fx('Kalimba', { resonator: 'beam', decay: 1.4, material: 0.55, hardness: 0.35, position: 0.12, second: 'plate', tune: -12, secondDecay: 0.6, secondMaterial: 0.8, join: 0.35, balance: 0.25, vary: 0.3 }),
+    fx('Skin and Tube', { resonator: 'membrane', decay: 0.7, material: 0.6, hardness: 0.35, position: 0.35, second: 'pipe', tune: 0, secondDecay: 1.6, secondMaterial: 0.35, join: 0.6, balance: 0.6, vary: 0.35 }),
+    fx('Rubbed Bowl', { resonator: 'bell', decay: 9, material: 0.05, hardness: 0.1, position: 0.2, second: 'plate', tune: 7, secondDecay: 6, secondMaterial: 0.1, join: 0.3, balance: 0.35, noise: 0.7, noiseTone: 0.25, noiseLength: 3, vary: 0.4 }),
     fx('Steel Plate', { resonator: 'plate', decay: 4, material: 0.1, hardness: 0.7, position: 0.35 }),
+  ],
+  breath: [
+    fx('Warm Clarinet', { pipe: 'clarinet', blow: 0.45, bright: 0.35, air: 0.15, vibrato: 0.1, shape: 0.55 }),
+    fx('Night Saxophone', { pipe: 'saxophone', blow: 0.5, bright: 0.45, air: 0.45, vibrato: 0.4, vibratoRate: 4.8, scoop: 0.45, attack: 0.07, slide: 0.08, shape: 0.75, vary: 0.5 }),
+    fx('Honking Saxophone', { pipe: 'saxophone', blow: 0.85, bright: 0.8, air: 0.2, vibrato: 0.2, scoop: 0.25, growl: 0.6, attack: 0.02, shape: 0.35 }),
+    fx('Breathy Flute', { pipe: 'flute', blow: 0.45, bright: 0.45, air: 0.6, vibrato: 0.45, vibratoRate: 5, shape: 0.65, vary: 0.5 }),
+    fx('Far Horn', { pipe: 'horn', blow: 0.35, bright: 0.3, air: 0.1, vibrato: 0.05, attack: 0.12, release: 0.3, shape: 0.6 }),
+    fx('Bold Brass', { pipe: 'horn', blow: 0.8, bright: 0.8, air: 0.1, vibrato: 0.15, attack: 0.03, shape: 0.35 }),
   ],
   recorded: [
     fx('Orchestra Strings', { name: 'strings', attack: 0, release: 0.5, tone: 1, dynamics: 0.8 }),
@@ -280,6 +296,7 @@ export function instrumentSettings(t: Track): Settings | null {
   if (isSynth(t.instrument)) return { ...SOUND_DEFAULTS[t.instrument], ...t.sound };
   if (t.instrument === 'string') return { ...STRING_DEFAULTS, ...t.string };
   if (t.instrument === 'mallet') return { ...MALLET_DEFAULTS, ...t.mallet };
+  if (t.instrument === 'breath') return { ...BREATH_DEFAULTS, ...t.breath };
   if (t.instrument === 'electric') return { ...ELECTRIC_DEFAULTS, ...t.electric };
   if (t.instrument === 'wavetable') return { ...WAVETABLE_DEFAULTS, ...t.wavetable };
   if (t.instrument === 'analog') return { ...ANALOG_DEFAULTS, ...t.analog };
@@ -292,8 +309,9 @@ type Shape = Record<string, { lo: number; hi: number } | readonly string[] | 'fl
 const range = (r: Record<string, { lo: number; hi: number }>, words: Record<string, readonly string[]> = {}): Shape => ({ ...r, ...words });
 const SOUND_SHAPE: Shape = { ...SOUND_RANGE };
 const INSTRUMENT_SHAPES: Partial<Record<Instrument, Shape>> = {
-  string: range(STRING_RANGE, { exciter: EXCITERS }),
-  mallet: range(MALLET_RANGE, { resonator: RESONATORS }),
+  string: range(STRING_RANGE, { exciter: EXCITERS, body: WOODS }),
+  mallet: { ...range(MALLET_RANGE, { resonator: RESONATORS, second: SECOND_BODIES }), both: 'flag' },
+  breath: range(BREATH_RANGE, { pipe: PIPES }),
   electric: range(ELECTRIC_RANGE, { fork: FORKS }),
   analog: { ...range(ANALOG_RANGE, { wave1: ANALOG_WAVES, wave2: ANALOG_WAVES }), mono: 'flag' },
   recorded: range(RECORDED_RANGE, { name: RECORDED }),
@@ -357,6 +375,7 @@ export function applyInstrumentPreset(t: Track, settings: Settings): void {
   if (isSynth(t.instrument)) t.sound = { ...SOUND_DEFAULTS[t.instrument], ...read };
   else if (t.instrument === 'string') t.string = { ...STRING_DEFAULTS, ...read };
   else if (t.instrument === 'mallet') t.mallet = { ...MALLET_DEFAULTS, ...read };
+  else if (t.instrument === 'breath') t.breath = { ...BREATH_DEFAULTS, ...read };
   else if (t.instrument === 'recorded') t.recorded = { ...RECORDED_DEFAULTS, ...read };
   else if (t.instrument === 'electric') t.electric = { ...ELECTRIC_DEFAULTS, ...read };
   else if (t.instrument === 'wavetable') t.wavetable = { ...WAVETABLE_DEFAULTS, ...read };
@@ -387,7 +406,7 @@ export function defaultsOf(device: string): Settings {
   }
   const inst = device.slice(11) as Instrument;
   if (isSynth(inst)) return { ...SOUND_DEFAULTS[inst] };
-  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS, analog: ANALOG_DEFAULTS, recorded: { ...RECORDED_DEFAULTS, release: RECORDED_RELEASE.strings } };
+  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, breath: BREATH_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS, analog: ANALOG_DEFAULTS, recorded: { ...RECORDED_DEFAULTS, release: RECORDED_RELEASE.strings } };
   return { ...(modelled[inst] as Settings | undefined) };
 }
 

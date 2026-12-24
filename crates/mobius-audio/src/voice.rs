@@ -9,7 +9,8 @@ use crate::electric::{ElectricSound, Tines};
 use crate::fm::{FmNote, FmSound};
 use crate::wavetable::{Wavetable, WavetableSound};
 use crate::mallet::{MalletSound, Modes};
-use crate::string::{Exciter, Strand, StringSound};
+use crate::breath::{shaped, BreathSound, Tube};
+use crate::string::{Exciter, Played, StringSound, Stroke};
 use crate::patch::{PatchSynth, PatchVoice};
 use std::f64::consts::{PI, SQRT_2, TAU};
 use std::sync::Arc;
@@ -24,6 +25,7 @@ pub fn peak_of(instrument: Instrument) -> f64 {
         Instrument::Piano | Instrument::Drums => 0.3,
         Instrument::String => 0.5,
         Instrument::Mallet => 0.4,
+        Instrument::Breath => 0.35,
         Instrument::Electric => 0.45,
         Instrument::Wavetable | Instrument::Fm | Instrument::Analog | Instrument::Device | Instrument::Recorded => 0.3,
     }
@@ -40,6 +42,7 @@ pub struct Models<'a> {
     pub user_table: Option<&'a Arc<crate::wavetable::Frames>>,
     pub fm: Option<&'a FmSound>,
     pub analog: Option<&'a AnalogSound>,
+    pub breath: Option<&'a BreathSound>,
     /// What makes this note unlike the next, on an instrument that drifts.
     pub seed: u32,
     pub patch: Option<&'a Arc<PatchSynth>>,
@@ -130,6 +133,8 @@ pub struct Voice {
     fm: Option<FmNote>,
     /// Analog's oscillators and filter in place of the plain ones.
     analog: Option<Box<AnalogNote>>,
+    /// A blown tube in place of the oscillators: its settings, and the tube once made.
+    breath: Option<Box<BreathNote>>,
     /// An instrument device in place of the oscillators: the device, its parts once made, and when the key lifts.
     patch: Option<PatchNote>,
     /// Automation or a modulator moving the track's filter (Live 12 lets them reach an instrument's settings): its
@@ -211,6 +216,24 @@ impl Clone for WavetableNote {
     }
 }
 
+/// A note on a blown tube: when it stops being blown, whether it is joined to the note before, and the pitch it slides
+/// from as a ratio of its own.
+#[derive(Debug, Clone)]
+struct BreathNote {
+    sound: BreathSound,
+    velocity: f64,
+    seed: u32,
+    lift: f64,
+    joined: bool,
+    from: f64,
+    tube: Option<Tube>,
+}
+
+/// How far a slide from `from` (a ratio) has still to go `time` seconds in, when most of it is over in `slide`.
+fn sliding(from: f64, slide: f64, time: f64) -> f64 {
+    if from == 1.0 || slide <= 0.0 { 1.0 } else { from.powf((-3.0 * time / slide).exp()) }
+}
+
 /// A note on the analog synth: its oscillators and filter, its filter's envelope (0 to 1), and the slide from the note
 /// before it.
 #[derive(Clone)]
@@ -249,6 +272,7 @@ struct ElectricNote {
 struct MalletNote {
     sound: MalletSound,
     velocity: f64,
+    seed: u32,
     modes: Option<Box<Modes>>,
 }
 
@@ -261,7 +285,10 @@ struct StringNote {
     seed: u32,
     /// When the bow lifts (the note's end).
     lift: f64,
-    strand: Option<Box<Strand>>,
+    /// Whether a bowed note is joined to the one before, and the pitch it slides from.
+    joined: bool,
+    from: f64,
+    strand: Option<Box<Played>>,
 }
 
 impl Voice {
@@ -319,6 +346,7 @@ impl Voice {
             wavetable: None,
             fm: None,
             analog: None,
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
@@ -330,9 +358,10 @@ impl Voice {
     #[must_use]
     pub fn for_note(instrument: Instrument, sound: Option<&Sound>, models: Models, pitch: u8, seconds: f64, velocity: f64) -> Voice {
         match (instrument, sound) {
-            (Instrument::String, _) => Voice::string(&models.string.copied().unwrap_or_default(), pitch, seconds, velocity),
-            (Instrument::Mallet, _) => Voice::mallet(&models.mallet.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::String, _) => Voice::string(&models.string.copied().unwrap_or_default(), pitch, seconds, velocity, models.seed),
+            (Instrument::Mallet, _) => Voice::mallet(&models.mallet.copied().unwrap_or_default(), pitch, seconds, velocity, models.seed),
             (Instrument::Electric, _) => Voice::electric(&models.electric.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::Breath, _) => Voice::breath(&models.breath.copied().unwrap_or_default(), pitch, seconds, velocity, models.seed),
             (Instrument::Analog, _) => Voice::analog(&models.analog.copied().unwrap_or_default(), pitch, seconds, velocity, models.seed),
             (Instrument::Fm, _) => Voice::fm(&models.fm.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), models.user_table.cloned(), pitch, seconds, velocity),
@@ -368,7 +397,7 @@ impl Voice {
             Instrument::Bass => &[osc(Wave::Saw, 1.0, 0.0)],
             Instrument::Pad => &[osc(Wave::Saw, 1.0, -7.0), osc(Wave::Saw, 1.0, 7.0)],
             Instrument::Lead => &[osc(Wave::Square, 1.0, 0.0)],
-            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Analog | Instrument::Device | Instrument::Recorded => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
+            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Analog | Instrument::Breath | Instrument::Device | Instrument::Recorded => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
         };
         oscs[..list.len()].copy_from_slice(list);
         let cutoff = match instrument {
@@ -399,6 +428,7 @@ impl Voice {
             wavetable: None,
             fm: None,
             analog: None,
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
@@ -408,7 +438,7 @@ impl Voice {
     /// A note of `pitch` on a modelled string (Live 12's Tension), held for `seconds`. A pluck or a hammer
     /// rings by itself for as long as its decay; a bow plays for as long as the note is held.
     #[must_use]
-    pub fn string(sound: &StringSound, pitch: u8, seconds: f64, velocity: f64) -> Voice {
+    pub fn string(sound: &StringSound, pitch: u8, seconds: f64, velocity: f64, seed: u32) -> Voice {
         let s = sound.clamped();
         let release = if s.exciter == Exciter::Bow { 0.25 } else { 0.12 };
         let held = seconds.max(0.01);
@@ -431,13 +461,14 @@ impl Voice {
             time: 0.0,
             release,
             fade: None,
-            // The same note sounds the same each time it is rendered.
-            string: Some(StringNote { sound: s, velocity: velocity.clamp(0.0, 1.0), seed: 0x9e37_79b9 ^ u32::from(pitch).wrapping_mul(2_654_435_761), lift: held, strand: None }),
+            // The same note sounds the same each time it is rendered; with some variation, no two in a song do.
+            string: Some(StringNote { sound: s, velocity: velocity.clamp(0.0, 1.0), seed: 0x9e37_79b9 ^ u32::from(pitch).wrapping_mul(2_654_435_761) ^ if s.vary > 0.0 { seed } else { 0 }, lift: held, joined: false, from: 1.0, strand: None }),
             mallet: None,
             electric: None,
             wavetable: None,
             fm: None,
             analog: None,
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
@@ -447,10 +478,10 @@ impl Voice {
     /// A note on a struck resonator (Live 12's Collision): it rings by itself for as long as its decay, and lifting the
     /// key damps it, as a hand on a bar does.
     #[must_use]
-    pub fn mallet(sound: &MalletSound, pitch: u8, seconds: f64, velocity: f64) -> Voice {
+    pub fn mallet(sound: &MalletSound, pitch: u8, seconds: f64, velocity: f64, seed: u32) -> Voice {
         let s = sound.clamped();
         let release = 0.08;
-        let rings = seconds.max(0.01).min(s.decay * 1.5);
+        let rings = seconds.max(0.01).min(s.rings());
         let peak = peak_of(Instrument::Mallet);
         let gain = Param::new(peak).set(peak, 0.0).target(0.0001, rings, release / 4.0);
         Voice {
@@ -470,11 +501,12 @@ impl Voice {
             release,
             fade: None,
             string: None,
-            mallet: Some(MalletNote { sound: s, velocity: velocity.clamp(0.0, 1.0), modes: None }),
+            mallet: Some(MalletNote { sound: s, velocity: velocity.clamp(0.0, 1.0), seed, modes: None }),
             electric: None,
             wavetable: None,
             fm: None,
             analog: None,
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
@@ -518,6 +550,7 @@ impl Voice {
             wavetable: Some(WavetableNote { sound: s, user, oscs: None }),
             fm: None,
             analog: None,
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
@@ -560,26 +593,91 @@ impl Voice {
             wavetable: None,
             fm: None,
             analog: Some(Box::new(AnalogNote { synth, sound: s, env, from: 1.0 })),
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
         }
     }
 
+    /// A note on a blown tube (breath.rs), blown for `seconds`.
+    #[must_use]
+    pub fn breath(sound: &BreathSound, pitch: u8, seconds: f64, velocity: f64, seed: u32) -> Voice {
+        let s = sound.clamped();
+        let held = seconds.max(0.03);
+        let peak = peak_of(Instrument::Breath);
+        Voice {
+            oscs: [SILENT; 5],
+            count: 0,
+            base: hz(f64::from(pitch)),
+            gain: Param::new(peak).set(peak, 0.0).target(0.0001, held, s.release / 3.0),
+            cutoff: Param::new(18_000.0),
+            q_db: 0.0,
+            drive: 0.0,
+            vibrato: 0.0,
+            rate: 5.0,
+            lfo: 0.0,
+            filter: LowPass::default(),
+            end: held + s.release * 1.8 + 0.05,
+            time: 0.0,
+            release: s.release,
+            fade: None,
+            string: None,
+            mallet: None,
+            electric: None,
+            wavetable: None,
+            fm: None,
+            analog: None,
+            breath: Some(Box::new(BreathNote { sound: s, velocity: velocity.clamp(0.0, 1.0), seed, lift: held, joined: false, from: 1.0, tube: None })),
+            patch: None,
+            moved: None,
+            expr: None,
+        }
+    }
+
+    /// How a blown or bowed note is held: its slide, when it is let go, and the pitch it is at now.
+    fn line(&self) -> Option<(f64, f64, f64)> {
+        let (slide, lift, from) = match (&self.breath, &self.string) {
+            (Some(b), _) => (b.sound.slide, b.lift, b.from),
+            (_, Some(s)) if s.sound.exciter == Exciter::Bow && s.sound.grip > 0.0 => (s.sound.slide, s.lift, s.from),
+            _ => return None,
+        };
+        Some((slide, self.fade.map_or(lift, |(at, _)| at.min(lift)), self.base * sliding(from, slide, self.time)))
+    }
+
+    /// Ends it within a few milliseconds, from wherever it is.
+    fn cut(&mut self, within: f64) {
+        let level = self.level();
+        self.fade = Some((self.time, level));
+        self.release = within;
+        self.end = self.end.min(self.time + within * 1.7);
+    }
+
     /// Follows on from the `last` note of its track: with Analog's glide it slides from there, and one at a time it cuts
     /// that one off.
     pub fn take_over(&mut self, last: &mut Voice) {
+        // Blown and bowed notes that touch are one breath, or one bow: the pitch slides, and nothing starts again. Notes
+        // begun together are a chord, each its own player.
+        if let (Some((slide, ..)), Some((_, lift, at))) = (self.line(), last.line()) {
+            if slide > 0.0 && last.time > 0.05 && last.time < lift + 0.03 && (at / self.base - 1.0).abs() > 0.001 {
+                let from = at / self.base;
+                if let Some(b) = &mut self.breath {
+                    (b.joined, b.from) = (true, from);
+                }
+                if let Some(s) = &mut self.string {
+                    (s.joined, s.from) = (true, from);
+                }
+                last.cut(0.03);
+            }
+            return;
+        }
         let Some(note) = self.analog.as_mut().filter(|_| !last.done()) else { return };
         if note.sound.glide > 0.0 {
             let was = last.base * last.analog.as_ref().map_or(1.0, |n| n.slid(last.time));
             note.from = was / self.base;
         }
         if note.sound.mono {
-            // Gone in a few milliseconds, from wherever it is.
-            let level = last.level();
-            last.fade = Some((last.time, level));
-            last.release = 0.012;
-            last.end = last.end.min(last.time + 0.02);
+            last.cut(0.012);
         }
     }
 
@@ -621,6 +719,7 @@ impl Voice {
             wavetable: None,
             fm: Some(FmNote::new(s, velocity, held)),
             analog: None,
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
@@ -658,6 +757,7 @@ impl Voice {
             wavetable: None,
             fm: None,
             analog: None,
+            breath: None,
             patch: None,
             moved: None,
             expr: None,
@@ -692,6 +792,7 @@ impl Voice {
             wavetable: None,
             fm: None,
             analog: None,
+            breath: None,
             patch: Some(PatchNote { synth: Arc::clone(synth), state: None, off: held, seed: u32::from(pitch).wrapping_mul(2_654_435_761) }),
             moved: None,
             expr: None,
@@ -793,16 +894,24 @@ impl Voice {
             let (bend, slide, press) = self.expr.as_ref().map_or((1.0, 1.0, 1.0), |e| e.now);
             let mut x = 0.0;
             if let Some(note) = &mut self.string {
-                let (sound, velocity, seed, base) = (note.sound, note.velocity, note.seed, self.base);
-                let made = note.strand.get_or_insert_with(|| Box::new(Strand::new(sound, base, rate, velocity, seed)));
-                if self.time >= note.lift {
+                let (sound, base) = (note.sound, self.base);
+                let stroke = Stroke { velocity: note.velocity, held: note.lift, joined: note.joined, seed: note.seed };
+                let made = note.strand.get_or_insert_with(|| Box::new(Played::new(sound, base, rate, stroke)));
+                let on = self.time < note.lift && self.fade.is_none();
+                if !on {
                     made.lift();
                 }
-                x = made.sample();
+                x = made.sample(base * bend * sliding(note.from, sound.slide, self.time), on, press, rate);
+            }
+            if let Some(note) = &mut self.breath {
+                let (sound, base, velocity, seed, joined) = (note.sound, self.base, note.velocity, note.seed, note.joined);
+                let tube = note.tube.get_or_insert_with(|| Tube::new(sound, base * 0.24, rate, velocity, seed, joined));
+                let on = self.time < note.lift && self.fade.is_none();
+                x = tube.sample(base * bend * sliding(note.from, sound.slide, self.time), on, press * shaped(sound.shape, self.time, note.lift));
             }
             if let Some(note) = &mut self.mallet {
-                let (sound, velocity, base) = (note.sound, note.velocity, self.base);
-                x = note.modes.get_or_insert_with(|| Box::new(Modes::new(sound, base, rate, velocity))).sample();
+                let (sound, velocity, seed, base) = (note.sound, note.velocity, note.seed, self.base);
+                x = note.modes.get_or_insert_with(|| Box::new(Modes::new(sound, base, rate, velocity, seed))).sample();
             }
             if let Some(note) = &mut self.electric {
                 let (sound, velocity, base) = (note.sound, note.velocity, self.base);

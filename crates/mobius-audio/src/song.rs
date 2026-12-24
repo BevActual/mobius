@@ -148,6 +148,8 @@ pub enum Instrument {
     Wavetable,
     /// An FM synth (after Live 12's Operator): its `fm` settings.
     Fm,
+    /// Blown instruments, modelled (breath.rs): its `breath` settings.
+    Breath,
     /// Ours, a synth as the old ones were (analog.rs): its `analog` settings.
     Analog,
     /// An instrument device built in the Workbench (Live's Max Instrument): its `device`.
@@ -242,6 +244,9 @@ pub struct Track {
     /// An FM track's settings (`instrument` "fm"); none plays its own.
     #[serde(default)]
     pub fm: Option<crate::fm::FmSound>,
+    /// A blown track's settings (`instrument` "breath"); none plays the clarinet.
+    #[serde(default)]
+    pub breath: Option<crate::breath::BreathSound>,
     /// An analog track's settings (`instrument` "analog"); none plays its own.
     #[serde(default)]
     pub analog: Option<crate::analog::AnalogSound>,
@@ -876,7 +881,7 @@ impl Sound {
             Instrument::Bass => Some(s(1.0, 0.0, 700.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
             Instrument::Pad => Some(s(1.0, 14.0, 1800.0, 0.1, 0.3, 1.0, 0.25, 0.5)),
             Instrument::Lead => Some(s(0.7, 0.0, 5000.0, 0.1, 0.3, 1.0, 0.005, 0.08)),
-            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Analog | Instrument::Device | Instrument::Recorded => None,
+            Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Analog | Instrument::Breath | Instrument::Device | Instrument::Recorded => None,
         }
     }
 }

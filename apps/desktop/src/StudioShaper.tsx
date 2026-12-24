@@ -43,14 +43,18 @@ export function ShaperPanel({ effect, onChange }: { effect: Shaper; onChange: (f
   const round = ROUNDS.some((r) => Number(r.value) === effect.rate) ? ROUNDS : [...ROUNDS, { value: String(effect.rate), label: `${Number(effect.rate.toFixed(2))}/16` }];
   return <>
     <Segmented label="Moves" value={lane} choices={SHAPER_LANES.map((l) => ({ value: l, label: SHAPER_NAMES[l], icon: effect.curves[l] ? <span className="studio-shaper-dot" /> : undefined }))} onChange={setLane} />
-    <AutomationLane className="studio-shaper-lane" label={`${SHAPER_NAMES[lane]} curve`} points={points} beats={SPAN} pxPerBeat={96} grid={0.25} beatsPerBar={1} head={false}
+    <AutomationLane className="studio-shaper-lane" label={`${SHAPER_NAMES[lane]} curve`} points={points} beats={SPAN} pxPerBeat={105} grid={0.25} beatsPerBar={1} head={false}
       empty={lane === 'time' ? 0 : SHAPER_REST[lane]} draw={draw} format={(v) => words(lane, v)} onChange={move} />
     <div className="studio-shaper-row">
+      <Select label="Goes round every" value={String(effect.rate)} choices={round} onChange={(v) => onChange((e) => { (e as Shaper).rate = Number(v); }, 'fx:rate')} />
       <Menu label="Ready curves" entries={Object.entries(READY_CURVES[lane]).map(([name, curve]) => ({ label: name, run: () => put(curve, 'preset') }))} trigger={<Button kind="quiet">Ready curves</Button>} />
       <Button kind="quiet" pressed={draw} onClick={() => setDraw(!draw)}>Draw steps</Button>
       <Button kind="quiet" disabled={!drawn} onClick={() => put(undefined, 'preset')}>Clear</Button>
     </div>
-    <Select label="Goes round every" value={String(effect.rate)} choices={round} onChange={(v) => onChange((e) => { (e as Shaper).rate = Number(v); }, 'fx:rate')} />
-    <Segmented label="Part of the sound" value={effect.band} choices={BANDS} onChange={(v) => onChange((e) => { (e as Shaper).band = v; }, 'fx:band')} />
   </>;
+}
+
+/** Which part of the sound the curves act on: all of it, or only its lows, middle or highs. */
+export function ShaperBand({ effect, onChange }: { effect: Shaper; onChange: (fn: (e: Effect) => void, tag?: string) => void }) {
+  return <Segmented label="Part of the sound" value={effect.band} choices={BANDS} onChange={(v) => onChange((e) => { (e as Shaper).band = v; }, 'fx:band')} />;
 }

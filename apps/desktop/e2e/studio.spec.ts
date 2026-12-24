@@ -80,9 +80,16 @@ async function openNotes(name: string): Promise<void> {
 /** Opens a track's devices in the bottom area, with a double-click on its header. */
 async function openDevice(name: string): Promise<Locator> {
   await tracks().getByRole('listitem', { name }).locator('.studio-track-no').dblclick();
-  const device = shell().getByRole('region', { name: 'Devices' });
+  const device = shell().getByRole('region', { name: 'Sound' });
   await expect(device).toBeVisible();
+  await openCards(device);
   return device;
+}
+
+/** Shows everything each card has: its arrow opens what lies under its big controls. */
+async function openCards(device: Locator): Promise<void> {
+  const more = device.getByRole('button', { name: /^More of / });
+  for (let left = await more.count(); left > 0; left -= 1) await more.first().click();
 }
 
 /** Starts Mobius on Music's Night Drive, with the notes of `track` open. */
@@ -122,7 +129,7 @@ test('a song is tracks of notes: added by clicking, with tracks to add, mute and
   // The chosen track's devices set how it sounds, kept in the song. Shift+Tab switches the bottom area to them.
   await tracks().getByRole('listitem', { name: 'Keys' }).click({ position: { x: 6, y: 6 } });
   await shell().keyboard.press('Shift+Tab');
-  const cutoff = shell().getByRole('region', { name: 'Devices' }).getByRole('slider', { name: 'Cutoff and resonance' });
+  const cutoff = shell().getByRole('region', { name: 'Sound' }).getByRole('slider', { name: 'Cutoff and resonance' });
   await cutoff.focus();
   await shell().keyboard.press('ArrowLeft');
   await expect.poll(() => (saved().tracks[0] as { sound?: { cutoff: number } }).sound?.cutoff).toBeLessThan(5000);
@@ -217,10 +224,10 @@ test('a sound from Mobius opens the track’s devices and says what moved, kept 
   const change = shell().getByRole('group', { name: 'A change Mobius made' });
   await expect(change).toContainText('Mobius changed Keys: drive 0% → 15%, cutoff 5.0 kHz → 1.2 kHz');
   // The track's devices open, so the knobs Mobius moved are in view; its notes are not marked as changed.
-  await expect(shell().getByRole('region', { name: 'Devices' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Sound' })).toBeVisible();
   await expect(shell().getByRole('slider', { name: 'Cutoff and resonance' })).toHaveAttribute('aria-valuetext', /Cutoff 1\.2 kHz/);
   // The moved knob is marked as Mobius's until it is kept or put back; one Mobius didn't touch is not.
-  const devices = shell().getByRole('region', { name: 'Devices' });
+  const devices = shell().getByRole('region', { name: 'Sound' });
   await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Drive' }) })).toHaveCount(1);
   await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Shape' }) })).toHaveCount(0);
   await change.getByRole('button', { name: 'Discard' }).click();
@@ -276,7 +283,7 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
   // Only the pad's sound changed, so its clip is not dashed.
   await expect(tracks().getByRole('listitem', { name: 'Pad' }).getByRole('button', { name: 'Pad, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true');
   // The pad's devices open with the moved knobs marked, and the song never stopped.
-  const devices = shell().getByRole('region', { name: 'Devices' });
+  const devices = shell().getByRole('region', { name: 'Sound' });
   await expect(devices.getByRole('slider', { name: 'Cutoff and resonance' })).toHaveAttribute('aria-valuetext', /Cutoff 1\.9 kHz/);
   await expect(devices.locator('.ui-knob[data-proposed]').filter({ has: shell().getByRole('slider', { name: 'Drive' }) })).toHaveCount(1);
   await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
@@ -944,7 +951,7 @@ test('the Workbench opens an effect up as its parts and cables, with the level o
   await expect(levelled).toHaveCount(0);
   // Back (or Escape) returns to the track's devices, the song as it was.
   await bench.getByRole('button', { name: 'Back to devices' }).click();
-  await expect(shell().getByRole('region', { name: 'Devices' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Sound' })).toBeVisible();
   await expect.poll(() => (saved().tracks[0] as { fx?: { kind: string }[] }).fx?.map((e) => e.kind)).toEqual(['delay']);
 });
 
@@ -2238,7 +2245,7 @@ test('Devices and the Mixer are panels of their own; Browser items and devices d
   await shell().keyboard.press('Control+Alt+3');
   await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes' })).toHaveAttribute('aria-checked', 'true');
   await shell().keyboard.press('Control+Alt+4');
-  await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Devices' })).toHaveAttribute('aria-checked', 'true');
+  await expect(shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Sound' })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a return track gets a Send knob on every track, and Main has its own fader (Live\'s Mixer)', async () => {

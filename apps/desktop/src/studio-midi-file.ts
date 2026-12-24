@@ -30,6 +30,8 @@ export function instrumentFor(program: number | undefined, drums: boolean): Inst
   if (program < 32) return 'string';
   if (program < 40) return 'bass';
   if (program < 56) return 'pad';
+  // Trumpet to tuba (not the synth brass), then reeds and pipes.
+  if ((program >= 56 && program < 62) || (program >= 64 && program < 80)) return 'breath';
   if (program < 88) return 'lead';
   if (program < 96) return 'pad';
   return 'lead';
@@ -37,7 +39,7 @@ export function instrumentFor(program: number | undefined, drums: boolean): Inst
 
 /** A General MIDI program for an instrument, so another app picks a like sound. */
 export function programFor(instrument: Instrument): number {
-  return ({ piano: 0, electric: 4, mallet: 12, pad: 89, string: 25, bass: 33, lead: 81, wavetable: 81, fm: 4, analog: 81, drums: 0, device: 0, recorded: 48 } as Record<Instrument, number>)[instrument];
+  return ({ piano: 0, electric: 4, mallet: 12, breath: 71, pad: 89, string: 25, bass: 33, lead: 81, wavetable: 81, fm: 4, analog: 81, drums: 0, device: 0, recorded: 48 } as Record<Instrument, number>)[instrument];
 }
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;

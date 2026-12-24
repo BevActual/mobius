@@ -676,7 +676,7 @@ fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitc
                 .collect(),
         )
     } else {
-        Note::Voices(vec![(crate::voice::Voice::for_note(track.instrument, track.sound.as_ref(), crate::voice::Models { string: track.string.as_ref(), mallet: track.mallet.as_ref(), electric: track.electric.as_ref(), wavetable: track.wavetable.as_ref(), user_table: track.user_frames.as_ref(), fm: track.fm.as_ref(), analog: track.analog.as_ref(), seed: KEYS.fetch_add(2_654_435_761, std::sync::atomic::Ordering::Relaxed), patch: track.patch.as_ref() }, pitch, seconds, velocity), gains)])
+        Note::Voices(vec![(crate::voice::Voice::for_note(track.instrument, track.sound.as_ref(), crate::voice::Models { string: track.string.as_ref(), mallet: track.mallet.as_ref(), electric: track.electric.as_ref(), wavetable: track.wavetable.as_ref(), user_table: track.user_frames.as_ref(), fm: track.fm.as_ref(), analog: track.analog.as_ref(), breath: track.breath.as_ref(), seed: KEYS.fetch_add(2_654_435_761, std::sync::atomic::Ordering::Relaxed), patch: track.patch.as_ref() }, pitch, seconds, velocity), gains)])
     }
 }
 

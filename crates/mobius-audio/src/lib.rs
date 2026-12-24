@@ -14,6 +14,7 @@
 //! retired (22 November 2026: the test song 0.23 dB apart on average every 100 ms; drums about 1 dB, from their noise).
 
 pub mod analog;
+pub mod breath;
 pub mod buss;
 pub mod clock;
 pub mod control;

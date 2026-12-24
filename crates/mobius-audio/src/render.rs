@@ -40,6 +40,7 @@ struct Lane {
     electric: Option<crate::electric::ElectricSound>,
     /// An analog track's settings.
     analog: Option<crate::analog::AnalogSound>,
+    breath: Option<crate::breath::BreathSound>,
     /// A wavetable track's settings.
     wavetable: Option<crate::wavetable::WavetableSound>,
     /// A wavetable track's own table.
@@ -842,7 +843,7 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), analog: self.analog.as_ref(), seed: note_seed(note.pitch, note.start), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), analog: self.analog.as_ref(), breath: self.breath.as_ref(), seed: note_seed(note.pitch, note.start), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
         if let Some((scale, q)) = self.filter_move {
             voice.move_filter(scale, q);
         }
@@ -1636,6 +1637,7 @@ impl Renderer {
                     user_table: t.user_frames.clone(),
                     fm: t.fm,
                     analog: t.analog,
+                    breath: t.breath,
                     patch: t.patch.clone(),
                     instrument: t.instrument,
                     chains: if is_frozen { Vec::new() } else { t.chains().to_vec() },
@@ -3018,6 +3020,17 @@ mod tests {
         // A synth it can't read leaves the pad's kit snare.
         assert!(rms(&ds[24_000..26_400]) > 0.01);
         assert!(ds.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+    }
+
+    #[test]
+    fn blown_notes_that_touch_are_one_breath_and_ones_apart_are_not() {
+        let play = |second: f64| render_song(&song(&format!(r#"{{"id":"t","instrument":"breath","breath":{{"pipe":"horn","vary":0,"vibrato":0,"scoop":0,"air":0,"slide":0.3,"shape":0,"attack":0.3}},"notes":[{{"pitch":57,"start":0,"length":2,"velocity":0.8}},{{"pitch":64,"start":{second},"length":2,"velocity":0.8}}]}}"#)), 48_000).0;
+        let level = |x: &[f32], from: f64| { let a = (from * 48_000.0) as usize; (x[a..a + 2_400].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / 2_400.0).sqrt() };
+        // At 120 beats a minute the second note starts at 1 s joined, 1.5 s apart.
+        let (joined, apart) = (play(2.0), play(3.0));
+        assert!(level(&joined, 1.06) > 0.5 * level(&joined, 0.8), "{} {}", level(&joined, 1.06), level(&joined, 0.8));
+        assert!(level(&apart, 1.52) < 0.5 * level(&apart, 0.8), "{} {}", level(&apart, 1.52), level(&apart, 0.8));
+        assert_eq!(play(2.0), play(2.0));
     }
 
     #[test]

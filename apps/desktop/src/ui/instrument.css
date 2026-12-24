@@ -31,6 +31,16 @@
 }
 .ui-knob[data-changed] .ui-knob-value { color: var(--ink); }
 
+/* The ring: a big control in the sound's own color (`--ring`), its value inside and its name under it. */
+.ui-knob[data-face="ring"] { --knob-size: var(--ring-size); grid-template-areas: 'dial' 'name'; gap: var(--sp-1); min-width: 0; color: var(--ink); }
+.ui-knob[data-face="ring"] > .ui-knob-name { grid-area: name; color: var(--muted); white-space: nowrap; }
+.ui-knob[data-face="ring"] > .ui-knob-dial { grid-area: dial; }
+.ui-knob[data-face="ring"] > .ui-knob-value { grid-area: dial; align-self: center; gap: 0; color: var(--ink); font-family: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
+.ui-knob[data-face="ring"] > .ui-knob-value[data-long] { font-size: var(--fs-xs); letter-spacing: -0.02em; }
+.ui-knob[data-face="ring"] .ui-knob-track { stroke: color-mix(in srgb, var(--ink) 12%, transparent); stroke-width: 2; }
+.ui-knob[data-face="ring"] .ui-knob-fill { stroke: var(--ring, var(--ink)); stroke-width: 2; }
+.ui-knob-dot { fill: var(--ink); }
+
 /* Graphs: a framed surface with the shape in ink over a faint fill, handles on its corners, values underneath. */
 .ui-graph { display: grid; gap: var(--sp-2); min-width: 0; }
 .ui-graph[data-disabled] { opacity: 0.45; pointer-events: none; }
