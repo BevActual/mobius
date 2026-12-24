@@ -1715,6 +1715,20 @@ impl Bridge {
             // and what a board maker takes, in one zip.
             ("circuits", "board") => Ok(circuit_said(mobius_circuit::board::look(args.first().and_then(Value::as_str).unwrap_or_default(), crate::circuit_tools::again(arg(1).as_str())))),
             ("circuits", "make") => Ok(circuit_said(crate::circuit_tools::make(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1).as_str().unwrap_or("Board"), arg(2)))),
+            ("circuits", "pack") => Ok(circuit_said(crate::circuit_tools::pack(arg(0)))),
+            // A case for it: a new part in CAD, in a folder of cases, never in the place of one the person has changed.
+            ("circuits", "case") => {
+                let title = arg(1).as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Board").to_owned();
+                let made = crate::circuit_tools::case(args.first().and_then(Value::as_str).unwrap_or_default(), &title)
+                    .and_then(|part| self.cad.create_page_text(&self.cad.ensure_notebook(crate::circuit_tools::CASES)?, &format!("{title} case"), &part));
+                Ok(match made {
+                    Ok(page) => {
+                        (self.emit)("mobius:cad-changed", json!({ "path": page["path"], "by": "person" }));
+                        json!({ "ok": true, "path": page["path"] })
+                    }
+                    Err(message) => json!({ "ok": false, "message": message }),
+                })
+            }
             ("circuits", _) => Ok(self.notes_call(&self.circuits, "mobius:circuits-changed", method, args)),
             ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
             // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.

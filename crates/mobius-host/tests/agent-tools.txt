@@ -99,6 +99,7 @@ cad.export
 circuit.check
 circuit.run
 circuit.board
+circuit.case
 scene.check
 scene.look
 pdf.fill

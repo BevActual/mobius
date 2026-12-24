@@ -358,6 +358,15 @@ impl Bridge {
         if crate::circuit_tools::is_circuit_tool(tool) {
             let path = crate::circuit_tools::circuit_path(&args)?;
             let text = self.circuits.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
+            if tool == crate::circuit_tools::CASE {
+                let to = args.get("to").and_then(Value::as_str).ok_or("Say which part to make: cad/Cases/<name> case.json.")?;
+                let part = crate::cad_tools::part_path(&json!({ "path": to }))?;
+                if self.cad.read(&part).is_ok() { return Err(format!("cad/{part} is there already: give the case another name.")); }
+                let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".json");
+                self.workspace.run("files.write", &json!({ "path": format!("cad/{part}"), "content": crate::circuit_tools::case(&text, name)? }))?;
+                (self.emit)("mobius:cad-changed", json!({ "path": part, "by": "assistant" }));
+                return Ok(Value::String(json!({ "made": format!("cad/{part}") }).to_string()));
+            }
             return crate::circuit_tools::answer(tool, &text, &args).map(|v| Value::String(v.to_string()));
         }
         if crate::publish_tools::is_publish_tool(tool) || crate::motion_tools::is_motion_tool(tool) {

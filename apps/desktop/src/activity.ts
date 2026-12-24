@@ -70,6 +70,7 @@ const LABELS: Record<string, string> = {
   'circuit.check': 'Checking a circuit',
   'circuit.run': 'Trying a circuit out',
   'circuit.board': 'Laying out a board',
+  'circuit.case': 'Making a case',
   'scene.look': 'Looking at a scene',
   'scene.check': 'Checking a scene',
   'publish.check': 'Checking a publication',

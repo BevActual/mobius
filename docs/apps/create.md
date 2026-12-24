@@ -1413,7 +1413,13 @@ board you can have made.
 - **Save for a board maker**, in Board, once everything there is ticked: one zip with the files board makers ask for
   (Gerber and drill files, a parts list, where each part goes). Parts with one name can have their legs in another
   order, so check their data sheets before you order.
-- **Share:** a picture (PNG or SVG), or a parts list in Sheets.
+- **Make a case in CAD**, in Board: a base and a lid to print, with posts for the screws and holes for the wires, lights and
+  buttons. It opens in CAD as a part like any other, so you can make the walls thicker or move a hole. Measure tall
+  parts before you print.
+- **Share:** a picture (PNG or SVG), a parts list in Sheets, or **Save for KiCad**: the schematic and the board as a KiCad
+  project. In KiCad's board window, press B to fill in the ground.
+- **Open a KiCad schematic…** (under the circuit's name): a `.kicad_sch` file becomes a new circuit. Parts Circuits
+  does not know come in as plain chips, and it tells you which.
 - **Circuits with Mobius…** (under the circuit's name): say what it should do or ask how it works. Mobius draws it, checks
   it and runs it before it says it is done; you keep or discard what it changed.
 - **Keys:** 1, 2 and 3 switch between Circuit, Try it and Board, F fits it in the window, Shift+drag chooses several, Ctrl+D makes
