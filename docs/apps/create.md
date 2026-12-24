@@ -459,6 +459,13 @@ library and for adjusting photos.
     at the start or the end, drag a dot on the path to bend it, then **Keep** or **Discard** them. Painting on one keeps
     them all. It follows lines made with the brush and the eraser and areas filled with the paint bucket, and works best
     when the two poses are near each other and drawn with the same lines. Nothing is sent anywhere.
+  - **Mouths…** (under **Add**, or right-click a voice under the timeline): mouths that follow a voice. In the Mouths panel
+    draw each mouth once, over the face; two are enough to start, and blinks and raised brows can be drawn too. Under
+    **What is said**, type the words or press **Listen**, then **Place the mouths**: Mobius puts each on the frames it is
+    said on, dashed, to **Keep** or **Discard**. A mouth is one drawing wherever it shows, so a change to it shows
+    everywhere; right-click one in the timeline and choose **Make it its own drawing** to change it alone. Listening uses
+    the listener chosen in Settings, and the panel says so when that sends the sound away from this computer. Words are
+    read as English, and where each falls is worked out from how loud the voice is, so move a mouth where it is off.
   - Right-click a drawing to duplicate it, hold every drawing in its row alike, or show it on every frame.
     Right-click a still layer's name to make it a drawing.
   - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.

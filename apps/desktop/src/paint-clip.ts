@@ -1,7 +1,7 @@
 import { isNotesFailure, type PaintSoundData } from '@mobius/shared';
 import { frameOf, type ClipPicture, type ClipSound, type Still } from './clip-picture';
 import { startOf } from './paint-sound';
-import { layersAt, lengthOf, rowsOf, runsOf, type CelLayer } from './paint-timeline';
+import { isMaster, layersAt, lengthOf, rowsOf, runsOf, type CelLayer } from './paint-timeline';
 import { blankCanvas, composite, readLayers, type PaintLayer } from './usePaint';
 
 /**
@@ -84,7 +84,7 @@ export async function paintPicture(name: string, whole = false): Promise<ClipPic
   if (isNotesFailure(got)) throw new Error(got.message);
   const { layers, animation } = await readLayers(got);
   // Layers Mobius offers are not in the picture until they are kept.
-  const all = layers.filter((l) => !l.proposed);
+  const all = layers.filter((l) => !l.proposed && !isMaster(l));
   const moving = movingLayers(all);
   const shown: PaintLayer[] = whole || !moving.length ? all : moving;
   const fps = animation?.fps ?? 12, length = lengthOf(all, animation?.length);

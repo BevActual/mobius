@@ -12,6 +12,8 @@ export interface PaintSound {
   volume: number; muted?: boolean;
   /** False: no lines on its beats. */
   beats?: boolean;
+  /** What is said in it, a phrase at a time: seconds from, to, and the words. None when nobody has listened yet. */
+  said?: [from: number, to: number, words: string][] | null;
 }
 /** A sound as it was heard: its loudness as heights (0 to 100, `rate` a second), and the seconds its beats fall on. */
 export interface Heard { seconds: number; rate: number; heights: number[]; beats: number[]; bars: number[]; voice: boolean }
@@ -63,6 +65,11 @@ export function heardFrom(s: PaintSound, seconds: number, fps: number, t: number
   const into = s.from + Math.max(0, late);
   return into < seconds ? { wait: Math.max(0, -late), into } : null;
 }
+
+export const saidOf = (s: PaintSound) => (s.said ?? []).map(([from, to, text]) => ({ from, to, text }));
+/** `sounds` with what `known` says is said in each. */
+export const withSaid = (sounds: readonly PaintSound[], known: readonly PaintSound[]): PaintSound[] =>
+  sounds.map((s) => { const k = known.find((x) => x.id === s.id); return k && k.said !== s.said ? { ...s, said: k.said } : s; });
 
 export function freshSoundId(sounds: readonly PaintSound[]): string {
   let n = 1;

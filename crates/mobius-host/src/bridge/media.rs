@@ -232,6 +232,25 @@ impl Bridge {
                 }),
                 _ => Err("a picture and a sound are needed".to_owned()),
             },
+            // What is said in a voice under a picture's animation, as Video hears its clips: where someone speaks, then
+            // each stretch written down by the listener chosen in Settings.
+            "spoken" | "writeDown" => match (text(0), text(1), args.get(2).and_then(Value::as_f64), args.get(3).and_then(Value::as_f64)) {
+                (Some(n), Some(id), Some(from), Some(to)) => {
+                    let key = std::path::Path::new("paint:").join(n).join(id);
+                    let held = if self.clip_sound.holds(&key) { Ok(()) } else { p.sound(n, id).and_then(|(bytes, file)| self.clip_sound.hold(&key, &file, &bytes)) };
+                    held.and_then(|()| {
+                        if method == "spoken" {
+                            return Ok(json!({ "ok": true, "stretches": self.clip_sound.stretches(&key, n, from, to, true)? }));
+                        }
+                        Ok(self.listen(&self.clip_sound.wav(&key, n, from, to)?, "audio/wav", None))
+                    })
+                }
+                _ => Err("a picture, a sound and a part of it are needed".to_owned()),
+            },
+            "doneListening" => {
+                self.clip_sound.forget();
+                Ok(json!({ "ok": true }))
+            }
             "rename" => match (text(0), text(1)) {
                 (Some(n), Some(to)) => p.rename(n, to),
                 _ => Err("a picture and a name are needed".to_owned()),

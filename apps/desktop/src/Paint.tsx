@@ -9,10 +9,12 @@ import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
 import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
-import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
+import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab, roomIn } from './paint-doc';
 import { moved, simplify, traceOf, type LineMark, type Mark, type MarkPoint } from './paint-marks';
 import { along as howFar, onPath } from './paint-between';
-import { PaintBetween } from './PaintBetween';
+import { PaintBetween, PaintPlaced } from './PaintBetween';
+import { PaintMouths } from './PaintMouths';
+import { useVoiceWords } from './useVoiceWords';
 import { beginMedia, loadBrush, runMedia, stampDabs, widthAt, type LoadedBrush, type MediaRun } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { PaintBar, type PaintPart } from './PaintBar';
@@ -32,7 +34,7 @@ import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
 import { canvasLayers, readPsdFile } from './paint-psd';
 import { ONION_TINT, onionAlpha } from './paint-animation';
-import { covers, drawingsOf, layersAt, lengthOf, onionOf, rowOf, runsOf } from './paint-timeline';
+import { covers, drawingsOf, isMaster, layersAt, lengthOf, onionOf, rowOf, runsOf } from './paint-timeline';
 import { useFrame, usePlaying } from './paint-playhead';
 import { PaintTimeline } from './PaintTimeline';
 import { FILL_MAX } from './photo-edit';
@@ -312,16 +314,25 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
   );
 }
 
+/** What drawing on a mouth changes besides the one seen. */
+function usedOn(layers: readonly PaintLayer[], canvas: HTMLCanvasElement): string {
+  const n = layers.filter((l) => l.cel && l.canvas === canvas).length;
+  return n === 0 ? 'A mouth, not on any frame yet' : n === 1 ? 'Used once' : `Used ${n} times: a change shows on all of them`;
+}
+
 /** The open picture, with the Pictures and Layers panels, and the timeline under it when it is an animation. With none open there are no layers, so no Layers panel. */
-export function PaintEditor({ paint, toVideo, listPanels }: { paint: PaintState; toVideo?: ToVideo; listPanels: readonly PanelSpec[] }) {
+export function PaintEditor({ paint, toVideo, listPanels, onOpenVoice }: { /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; paint: PaintState; toVideo?: ToVideo; listPanels: readonly PanelSpec[] }) {
   const animated = !!paint.open?.animation;
   const timeline: PanelSpec = useMemo(() => ({ id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 236, min: { height: 150 }, reveal: paint.revealTimeline, render: () => <PaintTimeline paint={paint} /> }), [paint]);
-  const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} /> }), [paint]);
+  const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} />, ...(animated ? { group: 'paint-side' } : {}) }), [paint, animated]);
+  const voice = useVoiceWords(paint);
+  const { reveal } = paint.mouthsPanel;
+  const mouths: PanelSpec = useMemo(() => ({ id: 'mouths', name: 'Mouths', dock: 'right', size: 280, group: 'paint-side', reveal, render: () => <PaintMouths paint={paint} voice={voice} onOpenVoice={onOpenVoice} /> }), [paint, voice, onOpenVoice, reveal]);
   // A picture open is Paint's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
   const aside = useListAside(listPanels);
   // In the new look the list stays: the left panel is there anyway, with the open work.
   const one = useOneBar();
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : []), ...(animated ? [timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} /></PanelLayout>;
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : []), ...(animated ? [mouths, timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} /></PanelLayout>;
 }
 
 /** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
@@ -569,11 +580,19 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
   const playing = usePlaying(paint.playhead);
   const starts = useMemo(() => (anim && playing ? runsOf(paint.layers, lengthOf(paint.layers, anim.length)).map((r) => r.at) : []), [anim, playing, paint.layers]);
   const frameNow = useFrame(paint.playhead, (f) => (starts.length ? starts.reduce((was, at) => (at <= f ? at : was), 1) : f));
-  const onionOn = !!anim && !playing && !!layer?.cel && anim.before + anim.after > 0;
+  // A mouth being drawn shows on the frame in place of its row's own, over another one, faint.
+  const posing = !playing && layer?.pose && !layer.cel ? layer : null;
+  const onionOn = !!anim && !playing && (!!layer?.cel || !!posing) && anim.before + anim.after > 0;
   const viewLayers = useMemo(() => {
-    if (!anim) return paint.layers;
-    const now = layersAt(paint.layers, frameNow);
+    if (!anim) return paint.layers.filter((l) => !isMaster(l));
+    const now = layersAt(paint.layers, frameNow, posing?.id);
     if (!onionOn || !layer) return now;
+    if (posing) {
+      const others = paint.layers.filter((l) => isMaster(l) && l !== posing && rowOf(l) === rowOf(posing) && paint.isDrawn(l.canvas));
+      const other = others.find((l) => l.pose === 'rest') ?? others[others.length - 1];
+      const at = now.indexOf(posing);
+      return other ? [...now.slice(0, at + 1), { ...other, canvas: tinted(other.canvas, -1, paint.stampOf(other.canvas)), opacity: onionAlpha(1), clip: false }, ...now.slice(at + 1)] : now;
+    }
     const row = rowOf(layer);
     const ghosts = onionOf(paint.layers, row, frameNow, anim.before, anim.after).sort((a, b) => a.away - b.away)
       .map(({ layer: l, side, away }): PaintLayer => ({ ...l, canvas: tinted(l.canvas, side, paint.stampOf(l.canvas)), opacity: l.opacity * onionAlpha(away), blend: 'source-over', style: null, adjust: null, clip: false }));
@@ -583,7 +602,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
     return [...now.slice(0, at + 1), ...ghosts, ...now.slice(at + 1)];
   }, [anim, frameNow, onionOn, layer, paint.layers, paint.version]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The picture without onion skin, for what reads its colors: only what is really on this frame counts. */
-  const asKept = () => (onionOn ? composite(layersAt(paint.layers, frameNow), open.width, open.height, undefined, undefined, paint.version) : flat.current);
+  const asKept = () => (onionOn ? composite(layersAt(paint.layers, frameNow, posing?.id), open.width, open.height, undefined, undefined, paint.version) : flat.current);
   const toggleAnimation = () => { if (anim) paint.stopAnimation(); else paint.startAnimation(); };
 
   // Drawing: the picture flattened (again only when its pixels change), then put on screen at the view.
@@ -712,7 +731,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       g.restore();
     }
     // The path the in-between drawings go along, a dot for each: drag one to bend it.
-    const B = paint.between;
+    const B = paint.between?.kind === 'between' ? paint.between : null;
     if (B && !paint.playhead.playing) {
       const at = (u: number) => { const [x, y] = onPath(B.motion, B.mid, u); return scr(x, y); };
       g.save();
@@ -820,7 +839,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
   /** The in-between drawing (from 1) whose dot on the path is under a place on the screen; 0 for none. */
   const bending = useRef(0);
   const betweenDot = (sx: number, sy: number): number => {
-    const B = paint.between, v = viewRef.current;
+    const B = paint.between?.kind === 'between' ? paint.between : null, v = viewRef.current;
     if (!B) return 0;
     for (let i = 1; i <= B.count; i++) {
       const [x, y] = onPath(B.motion, B.mid, howFar(i, B.count, B.ease));
@@ -1471,7 +1490,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
   };
   // Another picture opened, or Paint left: the painting stops with it.
   useEffect(() => () => { painting.current?.stop(); painting.current = null; }, [open.name]);
-  const paintingRow: MenuEntry = { label: 'Turn into a painting…', disabled: !!filt || !!repaint || paint.layers.length >= MAX_LAYERS, run: () => setRepaint({ style: 'oil', detail: 0.6, progress: null }) };
+  const paintingRow: MenuEntry = { label: 'Turn into a painting…', disabled: !!filt || !!repaint || !roomIn(paint.layers), run: () => setRepaint({ style: 'oil', detail: 0.6, progress: null }) };
   const filterCmd = {
     cancel: () => { if (!filt) return; filt.layer.canvas.getContext('2d')!.putImageData(filt.before, 0, 0); setFilt(null); redraw(); },
     apply: () => {
@@ -1714,7 +1733,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       {one ? <>
         <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
           tool={(id) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.name, title: `${t.name} (${t.key})`, icon: <Icon d={t.icon} />, pressed: tool === id, run: () => hold(t.id) }; }}
-          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: paint.layers.length >= MAX_LAYERS, run: () => { paint.addDrawing(); } }, { label: 'In-between drawings', keys: 'Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: () => paint.startBetween() }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
+          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: !roomIn(paint.layers), run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: !roomIn(paint.layers), run: () => { paint.addDrawing(); } }, { label: 'In-between drawings', keys: 'Shift+N', disabled: !roomIn(paint.layers), run: () => paint.startBetween() }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }, { label: 'Mouths…', run: () => paint.showMouths() }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
             ...(anim ? [{ label: 'Export animation to Photo', separated: true, run: () => void paint.exportAnimation() }, ...videoRow] : [])]}
@@ -1722,7 +1741,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
           filters={[...FILTERS.map((f) => ({ label: `${f.name}…`, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })), { ...paintingRow, separated: true }]}
           act={{ all: { run: selectCmd.all }, none: { run: selectCmd.none, off: !sel }, again: { run: selectCmd.again, off: !!sel || !lastSel.current }, invert: { run: selectCmd.invert },
             fill: { run: selectCmd.fill }, clear: { run: selectCmd.clear, off: !sel }, describe: { run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, off: !sel || fillBusy }, copy: { run: selectCmd.copyToLayer }, crop: { run: selectCmd.crop, off: !sel },
-            adjust: { run: selectCmd.adjust, off: paint.layers.length >= MAX_LAYERS }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
+            adjust: { run: selectCmd.adjust, off: !roomIn(paint.layers) }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
             transform: { run: selectCmd.transform }, flipH: { run: selectCmd.flipH }, flipV: { run: selectCmd.flipV }, right: { run: () => selectCmd.turn(1) }, left: { run: () => selectCmd.turn(-1) },
             canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, grid: { run: () => setGrid(!grid) }, animate: { run: toggleAnimation } }} />
         <div className="paint-over" role="toolbar" aria-label="Tool settings">
@@ -1767,7 +1786,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
         {FILTERS.map((f) => <Fragment key={f.kind}>{barText(`${f.name}…`, `${f.name} the layer${sel ? ', inside the selection' : ''}`, () => startFilter(f.kind), !!filt || !layer || !!layer.adjust)}</Fragment>)}
       </ToolbarControls>
       <ToolbarControls label="Layers" tab="adjust">
-        {barText('Adjustment layer', 'A new adjustment layer: levels, color and more, changeable later', selectCmd.adjust, paint.layers.length >= MAX_LAYERS)}
+        {barText('Adjustment layer', 'A new adjustment layer: levels, color and more, changeable later', selectCmd.adjust, !roomIn(paint.layers))}
         {barText(layer?.clip ? 'Release clip' : 'Clip to below', layer?.clip ? 'Release clipping mask (Ctrl+Alt+G)' : 'Clip to the layer below (Ctrl+Alt+G)', selectCmd.clip, !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1)}
       </ToolbarControls>
       {/* Image: turn, flip and size the picture; grid and frames. */}
@@ -1796,7 +1815,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
         { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
         { label: 'Generative fill…', disabled: !sel || fillBusy, run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); } },
         { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
-        { label: 'New adjustment layer', disabled: paint.layers.length >= MAX_LAYERS, run: selectCmd.adjust },
+        { label: 'New adjustment layer', disabled: !roomIn(paint.layers), run: selectCmd.adjust },
         { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
         ...FILTERS.map((f, i): MenuEntry => ({ label: `${f.name}…`, separated: i === 0, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })),
         paintingRow,
@@ -1889,7 +1908,8 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
             <Button kind="primary" onClick={commitLift}>Apply</Button>
           </div>
         )}
-        {!lifting && paint.between && <PaintBetween paint={paint} between={paint.between} />}
+        {!lifting && paint.between?.kind === 'between' && <PaintBetween paint={paint} between={paint.between} />}
+        {!lifting && paint.between?.kind === 'mouths' && <PaintPlaced paint={paint} placed={paint.between} />}
         {!lifting && !paint.between && paint.proposed.length > 0 && (
           <div className="paint-transform-bar paint-review-bar" role="group" aria-label="Mobius's change">
             <span className="paint-transform-read">{paint.proposed.length === 1 ? `Mobius added ${paint.proposed[0]!.name}, dashed.` : `Mobius added ${paint.proposed.length} layers, dashed.`}</span>
@@ -1907,6 +1927,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
         {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
         {onMask && <span>Painting on {layer!.name}'s mask</span>}
         <span>{!layer ? '' : anim && !playing && layer.cel && !covers(layer.cel, frameNow) ? 'No drawing on this frame' : layer.name}{layer?.locked ? ' · locked' : ''}</span>
+        {anim && layer?.pose && <span>{usedOn(paint.layers, layer.canvas)}</span>}
         <span>{paint.saved ? 'Saved' : 'Saving…'}</span>
       </p>
     </>
@@ -1942,9 +1963,9 @@ function LayersPanel({ paint }: { paint: PaintState }) {
   return (
     <div className="paint-layers">
       <div className="paint-layer-tools" role="toolbar" aria-label="Layer tools">
-        <button type="button" className="strip-btn" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={paint.layers.length >= MAX_LAYERS} onClick={paint.addLayer}><Icon d={PLUS} /></button>
-        <button type="button" className="strip-btn" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={paint.layers.length >= MAX_LAYERS} onClick={() => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); }}><Icon d={ADJUST} /></button>
-        <button type="button" className="strip-btn" aria-label="Duplicate layer" title="Duplicate layer" disabled={!layer || paint.layers.length >= MAX_LAYERS} onClick={() => layer && paint.duplicateLayer(layer.id)}><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>
+        <button type="button" className="strip-btn" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={!roomIn(paint.layers)} onClick={paint.addLayer}><Icon d={PLUS} /></button>
+        <button type="button" className="strip-btn" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={!roomIn(paint.layers)} onClick={() => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); }}><Icon d={ADJUST} /></button>
+        <button type="button" className="strip-btn" aria-label="Duplicate layer" title="Duplicate layer" disabled={!layer || !roomIn(paint.layers)} onClick={() => layer && paint.duplicateLayer(layer.id)}><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>
         <button type="button" className="strip-btn" aria-label="Group layer" title="Put the layer in a new group (Ctrl+G)" disabled={!layer || !!layer.group || !!group} onClick={() => layer && paint.groupLayer(layer.id)}><Icon d={FOLDER} /></button>
         {group && span ? (
           <>

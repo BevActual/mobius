@@ -113,7 +113,27 @@ pull request of its own:
 2. **Into Video** (done): an animation as a see-through clip that follows its picture, and as a film.
 3. **Sound** (done) under the drawings, with the beats marked, in Paint and in the film.
 4. **In-between drawings** (done) made from the strokes of the two either side, to keep or discard.
-5. **Mouths** picked to follow a voice.
+5. **Mouths** (done) picked to follow a voice.
+
+How step 5 is built:
+
+- **Each mouth is drawn once** and is one canvas, however many frames it is on: the layers on frames share it, so a change
+  to one shows on all. As drawn, it is a layer with `pose` and no `cel` (`isMaster` in paint-timeline.ts), which shows on
+  no frame but while it is being drawn on. In the file it is one PNG that several layers name, each with `mobius:mouth`;
+  another app sees the drawings on frames and the ones as drawn hidden. The limit of 100 layers counts pictures, so a long
+  speech fits (1,000 places in all, `roomIn`).
+- **What is said** is written down by the listener chosen in Settings, a phrase at a time, with the calls Video uses
+  (`paint.spoken`, `paint.writeDown`), or is typed. It is kept with the sound (`said`). The panel says who the sound goes
+  to when the listener is not on this computer.
+- **When it is said** is worked out here (paint-mouths.ts, no model): the words are turned into mouths by how English is
+  spelled, with a list of common exceptions, then fitted to the sound's loudness so the vowels fall on the loud parts and
+  closed lips on the quiet. It is close, not exact: a listener that gave each word's time would be better, and other
+  languages follow the same spelling rules for now.
+- **On frames**, closed lips and teeth on the lip win over what is beside them, a mouth is seen just before it is heard,
+  and none flickers past in a single frame at 20 a second or more. A mouth not drawn is stood in for by the nearest one
+  that is. Blinks fall at the ends of phrases, brows on the loudest word of each.
+- Placed mouths are tried like in-betweens (`Mouthing` beside `Between` in usePaint.ts). Placing again takes the place of
+  the mouths there, and leaves a drawing of the person's own where it is.
 
 How step 4 is built:
 

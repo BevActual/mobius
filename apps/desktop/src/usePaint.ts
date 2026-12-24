@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type NotesFailure, type PaintContent, type PaintDoc, type PaintInfo, type PaintLayerData, type PaintSoundData } from '@mobius/shared';
-import { MAX_LAYERS, blendFromFile, blendToFile, freshLayerName } from './paint-doc';
+import { MAX_LAYERS, MAX_PLACES, blendFromFile, blendToFile, freshLayerName, roomIn } from './paint-doc';
 import type { Selection } from './paint-select';
 import { drawText, readTextSpec, type TextSpec } from './paint-text';
 import { adjustPixels, plainAdjust, readAdjust, type AdjustSpec } from './paint-adjust';
 import { readStyle, styled, type LayerStyle } from './paint-style';
 import { ANIMATION, animatedPng, readAnimation, type Animation } from './paint-animation';
 import { createPlayhead } from './paint-playhead';
-import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, freshRowName, fromFlipbook, layersAt, lengthOf, newRow, roomFor, rowOf, runsOf, type Cel } from './paint-timeline';
-import { MAX_SOUNDS, MAX_SOUND_BYTES, SOUND_FILES, freshSoundId, soundName, type Heard, type PaintSound } from './paint-sound';
+import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, freshRowName, fromFlipbook, isMaster, layersAt, lengthOf, newRow, roomFor, rowOf, runsOf, type Cel } from './paint-timeline';
+import { MAX_SOUNDS, MAX_SOUND_BYTES, SOUND_FILES, freshSoundId, lastOf, saidOf, soundName, withSaid, type Heard, type PaintSound } from './paint-sound';
 import { MAX_MARKS, readMarks, writeMarks, type Mark, type XY } from './paint-marks';
 import { betweenCels, along, countFor, marksAt, middleOf, midFrom, midThrough, motionBetween, type Ease, type Motion } from './paint-between';
 import { paintMarks } from './paint-replay';
+import { POSES, isPose, laidIn, nearestDrawn, placeFaces, placeMouths, rowNameOf, timeWords, type Pose } from './paint-mouths';
+import { alphaBounds } from './paint-select';
 import { createSoundPlayer } from './paint-sound-player';
 import { tellPaint } from './paint-link';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
@@ -45,6 +47,8 @@ export interface PaintLayer {
   reference?: boolean;
   /** In an animation, when this drawing shows (paint-timeline.ts). A layer without it shows on every frame. */
   cel?: Cel;
+  /** Which mouth it is, for mouths that follow a voice (paint-mouths.ts). On frames it is the same canvas each time, so drawing on one changes them all. */
+  pose?: Pose;
 }
 
 /** The groups read from one file (`groupsRead`): the same object for each layer of a group, so they stay one. */
@@ -57,9 +61,9 @@ function groupFromFile(g: NonNullable<PaintLayerData['group']>, groupsRead: Map<
 }
 
 /** A layer as the file holds it, made into one Paint draws. */
-async function layerFrom(l: PaintLayerData, width: number, height: number, kept: WeakMap<HTMLCanvasElement, string>, groups = new Map<string, PaintGroup>()): Promise<PaintLayer> {
-  let canvas = blankCanvas(width, height);
-  const img = await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
+async function layerFrom(l: PaintLayerData, width: number, height: number, kept: WeakMap<HTMLCanvasElement, string>, groups = new Map<string, PaintGroup>(), same?: HTMLCanvasElement): Promise<PaintLayer> {
+  let canvas = same ?? blankCanvas(width, height);
+  const img = same ? null : await loadImage(`data:image/png;base64,${l.data}`).catch(() => null);
   if (img) canvas.getContext('2d')!.drawImage(img, l.x, l.y);
   if (l.x === 0 && l.y === 0 && img && img.naturalWidth === width && img.naturalHeight === height) kept.set(canvas, l.data);
   let mask: HTMLCanvasElement | null = null;
@@ -75,7 +79,8 @@ async function layerFrom(l: PaintLayerData, width: number, height: number, kept:
   const adjust = l.adjust ? readAdjust(l.adjust) : null;
   const style = l.style ? readStyle(l.style) : null;
   const group = l.group ? groupFromFile(l.group, groups) : undefined;
-  return { id: newId(), name: l.name, canvas, ...(group ? { group } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: { at: l.cel.at, hold: l.cel.hold } } : {}), ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible, locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
+  const pose = isPose(l.pose) ? l.pose : undefined;
+  return { id: newId(), name: l.name, canvas, ...(pose ? { pose } : {}), ...(group ? { group } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel ? { cel: { at: l.cel.at, hold: l.cel.hold } } : {}), ...(style ? { style } : {}), ...(text ? { text } : {}), ...(adjust ? { adjust } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), opacity: l.opacity, visible: l.visible || (!!pose && !l.cel), locked: !!l.locked, blend: blendFromFile(l.blend), ...(mask ? { mask, maskOff: !!l.maskOff } : {}) };
 }
 
 /** What each canvas's pixels are made of (paint-marks.ts), for the ones that are nothing but lines drawn and areas filled. */
@@ -83,13 +88,18 @@ const marksOn = new WeakMap<HTMLCanvasElement, readonly Mark[]>();
 /** A canvas with nothing on it, to draw on. */
 const freshCanvas = (w: number, h: number) => { const c = blankCanvas(w, h); marksOn.set(c, []); return c; };
 
-/** In-between drawings being tried: they stand in the timeline, dashed, until kept, and are not in the file. */
-export interface Between {
+/** Drawings Mobius put on frames, being tried: they stand in the timeline, dashed, until kept, and are not in the file. */
+interface Tried { /** What was marked, and the frame. */ from: string; frame: number; ids: string[]; before: PaintLayer[]; after: PaintLayer[] }
+/** Mouths put where a voice says them. */
+export interface Mouthing extends Tried { kind: 'mouths' }
+/** In-between drawings. */
+export interface Between extends Tried {
+  kind: 'between';
   row: string; motion: Motion; count: number; ease: Ease; mid: XY | null;
-  /** The two drawings they go between, and their own layers in order. */
-  from: string; to: string; ids: string[];
-  before: PaintLayer[]; after: PaintLayer[];
+  /** The drawing they go to; `from` is where they start. `ids` are their own layers in order. */
+  to: string;
 }
+const TRIED = { between: 'In-between drawings', mouths: 'Place the mouths' } as const;
 
 /** A sound's bytes (base64), how it was heard, and it ready to play; no buffer when this window can't play its kind. */
 export interface KeptSound { data: string; heard: Heard; buffer: AudioBuffer | null }
@@ -104,7 +114,7 @@ export async function samplesOf(data: string): Promise<AudioBuffer | null> {
 export async function readLayers(got: PaintContent, kept = new WeakMap<HTMLCanvasElement, string>()): Promise<{ layers: PaintLayer[]; animation: Animation | null }> {
   const groups = new Map<string, PaintGroup>();
   const layers: PaintLayer[] = [];
-  for (const l of got.layers) layers.push(await layerFrom(l, got.width, got.height, kept, groups));
+  for (const l of got.layers) layers.push(await layerFrom(l, got.width, got.height, kept, groups, l.same === undefined ? undefined : layers[l.same]?.canvas));
   // A flipbook from before the timeline, each layer a frame, comes in as a row of drawings (kept so once it is changed).
   const anim = readAnimation(got.animation);
   return { layers: anim?.flipbook ? fromFlipbook(layers, anim.flipbook.background) : layers, animation: anim?.settings ?? null };
@@ -279,7 +289,7 @@ export function usePaint(active = true) {
   useEffect(() => { player.current?.again(); }, [open?.sounds, open?.animation?.fps, open?.animation?.length, heardSounds]);
 
   /** The layers that make up what shows now: in an animation, the ones on the frame showing. */
-  const nowOf = useCallback((ls: readonly PaintLayer[]): readonly PaintLayer[] => (live.current.open?.animation ? layersAt(ls, playhead.frame) : ls), [playhead]);
+  const nowOf = useCallback((ls: readonly PaintLayer[]): readonly PaintLayer[] => (live.current.open?.animation ? layersAt(ls, playhead.frame) : ls.filter((l) => !isMaster(l))), [playhead]);
   // How many times each canvas has been painted on, so what is drawn from one (a thumbnail, onion skin) is only drawn
   // again when its own pixels change.
   const strokes = useRef(new WeakMap<HTMLCanvasElement, number>());
@@ -302,22 +312,35 @@ export function usePaint(active = true) {
   }, []);
   const setLayers = useCallback((next: PaintLayer[]) => { edits.current++; layerList.current = next; setLayersState(next); setVersion((v) => v + 1); setSaved(false); }, []);
 
-  const between = useRef<Between | null>(null);
-  const [betweenNow, setBetweenNow] = useState<Between | null>(null);
+  /** Marks a layer, moving the playhead to it when it is a drawing that isn't on the frame showing. */
+  const mark = useCallback((id: string | null, frame?: number) => {
+    const cel = live.current.open?.animation ? layerList.current.find((l) => l.id === id)?.cel : undefined;
+    marked.current = id;
+    setCurrent(id);
+    playhead.set(frame ?? (cel && !covers(cel, playhead.frame) ? cel.at : playhead.frame));
+  }, [playhead]);
+
+  const between = useRef<Between | Mouthing | null>(null);
+  const [betweenNow, setBetweenNow] = useState<Between | Mouthing | null>(null);
   const endBetween = useCallback(() => { between.current = null; setBetweenNow(null); }, []);
+  /** Puts the drawings being tried in the timeline, in place of any tried before. */
+  const tryThese = useCallback((next: Between | Mouthing) => {
+    between.current = next; setBetweenNow(next);
+    layerList.current = next.after; setLayersState(next.after); setVersion((v) => v + 1);
+  }, []);
   /** Records a step that can be undone; `redo` has just been done. */
   const record = useCallback((label: string, undo: () => void, redo: () => void) => {
     const steps = [...past.current];
     const B = between.current;
     if (B) {
-      // Changing anything keeps the in-between drawings being tried, as a step of its own under this one.
+      // Changing anything keeps the drawings being tried, as a step of its own under this one.
       endBetween();
-      steps.push({ label: 'In-between drawings', undo: () => { setLayers(B.before); marked.current = B.from; setCurrent(B.from); playhead.set(B.before.find((l) => l.id === B.from)!.cel!.at); }, redo: () => setLayers(B.after) });
+      steps.push({ label: TRIED[B.kind], undo: () => { setLayers(B.before); mark(B.from, B.frame); }, redo: () => setLayers(B.after) });
     }
     past.current = [...steps.slice(-(MAX_STEPS - 1)), { label, undo, redo }];
     future.current = [];
     setSteps((n) => n + 1);
-  }, [endBetween, setLayers, playhead]);
+  }, [endBetween, setLayers, mark]);
   const undo = useCallback(() => { if (between.current) { dropBetween.current(); return; } const s = past.current.pop(); if (!s) return; s.undo(); future.current.push(s); setSteps((n) => n + 1); }, []);
   const dropBetween = useRef<() => void>(() => {});
   const redo = useCallback(() => { const s = future.current.pop(); if (!s) return; s.redo(); past.current.push(s); setSteps((n) => n + 1); }, []);
@@ -371,11 +394,16 @@ export function usePaint(active = true) {
     const tg = thumb.getContext('2d')!;
     tg.imageSmoothingQuality = 'high';
     tg.drawImage(merged, 0, 0, thumb.width, thumb.height);
+    // A mouth on many frames is one picture in the file, however often it shows.
+    const first = new Map<HTMLCanvasElement, number>();
     const doc: PaintDoc = {
       ...(sounds.length ? { sounds } : {}), width: pic.width, height: pic.height, merged: pngOf(merged), thumbnail: pngOf(thumb), ...(pic.source ? { source: pic.source } : {}), ...(pic.savedTo ? { savedTo: pic.savedTo } : {}), ...(pic.animation ? { animation: JSON.stringify(pic.animation) } : {}),
-      layers: ls.map((l) => {
+      layers: ls.map((l, i) => {
+        const same = first.get(l.canvas);
+        if (same === undefined) first.set(l.canvas, i);
+        const marks = same === undefined && (l.cel || l.pose) ? marksOn.get(l.canvas) : undefined;
         const png = (c: HTMLCanvasElement) => { let d = kept.current.get(c); if (!d) { d = pngOf(c); kept.current.set(c, d); } return d; };
-        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible, locked: l.locked, blend: blendToFile(l.blend), data: png(l.canvas), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}), ...(l.group ? { group: { id: l.group.id, name: l.group.name, visible: l.group.visible, opacity: l.group.opacity, ...(l.group.closed ? { closed: true } : {}) } } : {}), ...(l.reference ? { reference: true } : {}), ...(l.cel && marksOn.get(l.canvas)?.length ? { marks: writeMarks(marksOn.get(l.canvas)!) } : {}), ...(l.cel ? { cel: l.cel } : {}) };
+        return { name: l.name, x: 0, y: 0, opacity: l.opacity, visible: l.visible && !isMaster(l), locked: l.locked, blend: blendToFile(l.blend), ...(same === undefined ? { data: png(l.canvas) } : { data: '', same }), ...(l.pose ? { pose: l.pose } : {}), ...(l.mask ? { mask: png(l.mask), maskOff: !!l.maskOff } : {}), ...(l.text ? { text: JSON.stringify(l.text) } : {}), ...(l.adjust ? { adjust: JSON.stringify(l.adjust) } : {}), ...(l.clip ? { clip: true } : {}), ...(l.proposed ? { proposed: l.proposed } : {}), ...(l.style ? { style: JSON.stringify(l.style) } : {}), ...(l.group ? { group: { id: l.group.id, name: l.group.name, visible: l.group.visible, opacity: l.group.opacity, ...(l.group.closed ? { closed: true } : {}) } } : {}), ...(l.reference ? { reference: true } : {}), ...(marks?.length ? { marks: writeMarks(marks) } : {}), ...(l.cel ? { cel: l.cel } : {}) };
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
@@ -590,12 +618,12 @@ export function usePaint(active = true) {
     if (!api.exportPsd) { setMessage('Saving a PSD needs the Mobius app.'); return null; }
     const pixels = (c: HTMLCanvasElement): Pixels => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height); return { data: d.data, width: d.width, height: d.height }; };
     // Adjustment layers have no pixels of their own: their look is in the flattened picture Photoshop shows first.
-    const kept = layers.filter((l) => !l.adjust);
-    // An animation goes out with every drawing as a layer, the ones on the frame showing turned on.
-    const now = nowOf(layers);
+    // An animation goes out with every drawing as a layer, once each, the ones on the frame showing turned on.
+    const now = nowOf(layers), drawn = new Set(now.map((l) => l.canvas));
+    const kept = layers.filter((l) => !l.adjust && (now.includes(l) || (!drawn.has(l.canvas) && !!drawn.add(l.canvas))));
     try {
       const psd = psdOf(open.width, open.height, pixels(composite(now, open.width, open.height)), kept.map((l) => ({
-        name: l.name, pixels: pixels(l.canvas), opacity: l.opacity, visible: l.visible && (!l.cel || now.includes(l)), blend: l.blend, clip: !!l.clip,
+        name: l.name, pixels: pixels(l.canvas), opacity: l.opacity, visible: l.visible && now.includes(l), blend: l.blend, clip: !!l.clip,
         mask: l.mask ? pixels(l.mask) : null, maskOff: !!l.maskOff, style: l.style ?? null, group: l.group ?? null,
       })));
       const bytes = await writePsdFile(psd);
@@ -603,7 +631,7 @@ export function usePaint(active = true) {
       for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const done = await api.exportPsd(open.name, btoa(text)).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
       if (isNotesFailure(done)) { setMessage(done.message); return null; }
-      const left = layers.length - kept.length;
+      const left = layers.filter((l) => l.adjust).length;
       setMessage(`Saved to ${done.path}${left ? `; ${left === 1 ? 'its adjustment layer is' : `its ${left} adjustment layers are`} in the picture, not a layer` : ''}`);
       return done.path;
     } catch (e) {
@@ -645,7 +673,9 @@ export function usePaint(active = true) {
   const changeSounds = useCallback((label: string, next: PaintSound[]) => {
     const before = live.current.open?.sounds ?? NO_SOUNDS;
     putSounds(next);
-    record(label, () => putSounds(before), () => putSounds(next));
+    // What is said in one stays known, whichever step is undone.
+    const put = (to: PaintSound[]) => putSounds(withSaid(to, live.current.open?.sounds ?? NO_SOUNDS));
+    record(label, () => put(before), () => put(next));
   }, [putSounds, record]);
   const [hearing, setHearing] = useState(false);
   /** Puts a sound file under the animation, from its first frame. */
@@ -698,13 +728,6 @@ export function usePaint(active = true) {
   }, [api]);
 
   // Layers: each change is one step to undo.
-  /** Marks a layer, moving the playhead to it when it is a drawing that isn't on the frame showing. */
-  const mark = useCallback((id: string | null, frame?: number) => {
-    const cel = live.current.open?.animation ? layerList.current.find((l) => l.id === id)?.cel : undefined;
-    marked.current = id;
-    setCurrent(id);
-    playhead.set(frame ?? (cel && !covers(cel, playhead.frame) ? cel.at : playhead.frame));
-  }, [playhead]);
   /**
    * Puts in a new list of layers as one step that can be undone. `at` is the layer marked from now on. In an animation
    * the step remembers its frame, so undoing it goes to where it was made; `anim` turns the animation on or off with it.
@@ -747,10 +770,10 @@ export function usePaint(active = true) {
     const at = Math.max(0, ls.findIndex((l) => l.id === current));
     const l = ls[at];
     if (!l?.group) return { at };
-    return l.cel ? { at: ls.findIndex((x) => x.group?.id === l.group!.id) } : { at, group: l.group };
+    return l.cel || l.pose ? { at: ls.findIndex((x) => x.group?.id === l.group!.id) } : { at, group: l.group };
   }, [current]);
   const addLayer = useCallback(() => {
-    if (!open || layers.length >= MAX_LAYERS) return;
+    if (!open || !roomIn(layers)) return;
     const { at, group } = spotAbove(layers);
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.map((l) => l.name)), canvas: freshCanvas(open.width, open.height), opacity: 1, visible: true, locked: false, blend: 'source-over', ...(group ? { group } : {}) };
     changeLayers('Add layer', [...layers.slice(0, at), made, ...layers.slice(at)], made.id);
@@ -758,13 +781,14 @@ export function usePaint(active = true) {
   const duplicateLayer = useCallback((id: string) => {
     const at = layers.findIndex((l) => l.id === id);
     const l = layers[at];
-    if (!open || !l || layers.length >= MAX_LAYERS) return;
+    if (!open || !l || !roomIn(layers)) return;
     const canvas = blankCanvas(open.width, open.height);
     canvas.getContext('2d')!.drawImage(l.canvas, 0, 0);
     const marks = marksOn.get(l.canvas);
     if (marks) marksOn.set(canvas, marks);
     // The copy is in the same group; there stays one reference layer.
-    const { reference: _ref, ...like } = l;
+    const { reference: _ref, pose, ...like } = l;
+    if (pose && !l.cel) delete like.group;
     const copy: PaintLayer = { ...like, id: newId(), name: freshLayerName(layers.map((x) => x.name), `${l.name} copy`), canvas };
     if (l.cel) {
       // A drawing's copy comes straight after it, and what followed moves along.
@@ -772,7 +796,8 @@ export function usePaint(active = true) {
       changeLayers('Duplicate drawing', [...made.layers.slice(0, at), { ...copy, cel: made.cel }, ...made.layers.slice(at)], copy.id);
       return;
     }
-    changeLayers('Duplicate layer', [...layers.slice(0, at), copy, ...layers.slice(at)], copy.id);
+    const to = pose ? layers.findIndex((x) => rowOf(x) === rowOf(l)) : at;
+    changeLayers('Duplicate layer', [...layers.slice(0, to), copy, ...layers.slice(to)], copy.id);
   }, [open, layers, changeLayers]);
   /**
    * A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut), or in place of `replace`. A
@@ -780,7 +805,7 @@ export function usePaint(active = true) {
    */
   const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string, replace?: string, named = false, onTop = false): string | null => {
     const was = replace ? layers.findIndex((l) => l.id === replace) : -1;
-    if (!open || (was < 0 && layers.length >= MAX_LAYERS)) return null;
+    if (!open || (was < 0 && !roomIn(layers))) return null;
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.filter((l) => l.id !== replace).map((l) => l.name), base, named), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
     if (was >= 0) {
       const { cel, group } = layers[was]!;
@@ -883,7 +908,7 @@ export function usePaint(active = true) {
   const goTo = useCallback((frame: number) => {
     const to = Math.min(MAX_FRAMES, Math.max(1, Math.round(frame)));
     const l = layerList.current.find((x) => x.id === marked.current);
-    const there = l?.cel ? drawingAt(layerList.current, rowOf(l), to) : null;
+    const there = l?.cel || l?.pose ? drawingAt(layerList.current, rowOf(l), to) : null;
     if (there && there.id !== l!.id) { marked.current = there.id; setCurrent(there.id); }
     if (to === playhead.frame) return;
     playhead.set(to);
@@ -900,11 +925,11 @@ export function usePaint(active = true) {
   const addDrawing = useCallback((inNewRow = false): PaintLayer | null => {
     const pic = live.current.open, ls = layerList.current;
     if (!pic?.animation) return null;
-    if (ls.length >= MAX_LAYERS) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return null; }
+    if (!roomIn(ls)) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return null; }
     playhead.stop();
     const l = ls.find((x) => x.id === marked.current);
     // With a still layer marked, the drawing goes in the top row there is.
-    const beside = inNewRow ? undefined : l?.cel ? l : ls.find((x) => x.cel);
+    const beside = inNewRow ? undefined : l?.cel || l?.pose ? l : ls.find((x) => x.cel);
     const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: freshCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over' };
     if (!beside) {
       const { at } = spotAbove(ls);
@@ -957,17 +982,16 @@ export function usePaint(active = true) {
     const made = cels.map((cel): PaintLayer => {
       const name = freshLayerName(names, 'In-between');
       names.push(name);
-      const { mask: _m, style: _s, reference: _r, proposed: _p, ...like } = a;
+      const { pose: _pose, mask: _m, style: _s, reference: _r, proposed: _p, ...like } = a;
       return { ...like, id: newId(), name, canvas: blankCanvas(pic.width, pic.height), cel, locked: false };
     });
     const at = B.before.indexOf(a);
     const rest = B.before.map((l) => (l === a ? { ...l, cel: { ...l.cel!, hold: first } } : push && l.cel && rowOf(l) === B.row && l.cel.at >= b.cel!.at ? { ...l, cel: { ...l.cel, at: l.cel.at + push } } : l));
     const next: Between = { ...B, ids: made.map((l) => l.id), after: [...rest.slice(0, at), ...made.reverse(), ...rest.slice(at)] };
-    between.current = next; setBetweenNow(next);
-    layerList.current = next.after; setLayersState(next.after); setVersion((v) => v + 1);
+    tryThese(next);
     mark(next.ids[Math.floor((B.count - 1) / 2)]!);
     void drawBetween(next);
-  }, [mark, drawBetween]);
+  }, [mark, drawBetween, tryThese]);
   /** Mobius draws the ones between the marked drawing and the next in its row, to keep or discard. */
   const startBetween = useCallback((id?: string) => {
     const pic = live.current.open;
@@ -981,19 +1005,19 @@ export function usePaint(active = true) {
     const empty = [l, next].find((x) => marksOn.get(x.canvas)?.length === 0), other = !from ? l : next;
     if (empty) { setMessage(`${empty.name} is empty. In-betweens need a drawing at each end.`); return; }
     if (!from || !to) { setMessage(`${other.name} has more on it than lines, so there is nothing to follow. In-betweens work on drawings made with the brush, the eraser and the paint bucket.`); return; }
-    const room = MAX_LAYERS - ls.length;
+    const room = roomIn(ls);
     if (room < 1) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
     const motion = motionBetween(from, to);
     if (!motion) return;
     playhead.stop();
     const middle = (x: PaintLayer | undefined) => { const m = x && marksOn.get(x.canvas); return m ? middleOf(m) : null; };
     setMessage('');
-    tryBetween({ row, motion, from: l.id, to: next.id, ease: 'even', mid: midFrom(motion, middle(all[i - 1]), middle(all[i + 2])), count: Math.min(room, countFor(l.cel, next.cel, pic.animation.hold)), before: ls });
+    tryBetween({ kind: 'between', row, motion, from: l.id, frame: l.cel.at, to: next.id, ease: 'even', mid: midFrom(motion, middle(all[i - 1]), middle(all[i + 2])), count: Math.min(room, countFor(l.cel, next.cel, pic.animation.hold)), before: ls });
   }, [playhead, tryBetween]);
   const setBetween = useCallback((patch: { count?: number; ease?: Ease }) => {
     const B = between.current;
-    if (!B) return;
-    if (patch.count && patch.count !== B.count) { tryBetween({ ...B, ...patch, count: Math.min(patch.count, MAX_LAYERS - B.before.length) }); return; }
+    if (B?.kind !== 'between') return;
+    if (patch.count && patch.count !== B.count) { tryBetween({ ...B, ...patch, count: Math.min(patch.count, roomIn(B.before)) }); return; }
     const next = { ...B, ...patch };
     between.current = next; setBetweenNow(next);
     void drawBetween(next);
@@ -1001,7 +1025,7 @@ export function usePaint(active = true) {
   /** The path taken through `p` at in-between `i` (from 1). */
   const bendBetween = useCallback((i: number, p: XY) => {
     const B = between.current;
-    if (!B) return;
+    if (B?.kind !== 'between') return;
     const next = { ...B, mid: midThrough(B.motion, along(i, B.count, B.ease), p) };
     between.current = next; setBetweenNow(next);
     void drawBetween(next);
@@ -1010,7 +1034,7 @@ export function usePaint(active = true) {
     const B = between.current;
     if (!B) return;
     endBetween();
-    record('In-between drawings', () => { setLayers(B.before); mark(B.from); }, () => setLayers(B.after));
+    record(TRIED[B.kind], () => { setLayers(B.before); mark(B.from, B.frame); }, () => setLayers(B.after));
     setLayers(B.after);
   }, [endBetween, record, setLayers, mark]);
   const discardBetween = useCallback(() => {
@@ -1019,20 +1043,100 @@ export function usePaint(active = true) {
     drawing.current++;
     endBetween();
     layerList.current = B.before; setLayersState(B.before); setVersion((v) => v + 1);
-    mark(B.from);
+    mark(B.from, B.frame);
   }, [endBetween, mark]);
   dropBetween.current = discardBetween;
+
+  // Mouths that follow a voice (paint-mouths.ts): each is drawn once, and put on the frames it is said on.
+  /** The drawing of `pose`: as it was drawn, or on a frame when that is gone. */
+  const poseLayer = useCallback((pose: Pose, ls: readonly PaintLayer[] = layerList.current) => ls.find((l) => l.pose === pose && !l.cel) ?? ls.find((l) => l.pose === pose) ?? null, []);
+  const drawnAt = useRef(new WeakMap<HTMLCanvasElement, { stamp: number; drawn: boolean }>());
+  /** Whether anything is on a canvas, found on a small copy of it, and again only when it has been painted on. */
+  const isDrawn = useCallback((c: HTMLCanvasElement) => {
+    if (marksOn.get(c)?.length === 0) return false;
+    const stamp = strokes.current.get(c) ?? 0, was = drawnAt.current.get(c);
+    if (was?.stamp === stamp) return was.drawn;
+    const s = Math.min(1, 256 / Math.max(c.width, c.height)), small = blankCanvas(Math.max(1, Math.round(c.width * s)), Math.max(1, Math.round(c.height * s)));
+    const g = small.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(c, 0, 0, small.width, small.height);
+    const drawn = !!alphaBounds(g.getImageData(0, 0, small.width, small.height).data, small.width, small.height);
+    drawnAt.current.set(c, { stamp, drawn });
+    return drawn;
+  }, []);
+  /** Marks the drawing of `pose` to draw on, making an empty one, in the row its kind has, the first time. */
+  const drawPose = useCallback((pose: Pose) => {
+    const pic = live.current.open;
+    if (!pic?.animation) return;
+    playhead.stop();
+    setEditMask(false);
+    const ls = between.current?.before ?? layerList.current, had = ls.find((l) => l.pose === pose && !l.cel);
+    if (had) { mark(had.id); return; }
+    const other = poseLayer(pose, ls), row = ls.find((l) => l.pose && l.group && rowNameOf(l.pose) === rowNameOf(pose));
+    if (ls.length >= MAX_PLACES || (!other && !roomIn(ls))) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
+    const made: PaintLayer = { id: newId(), name: POSES.find((p) => p.id === pose)!.name, canvas: other?.canvas ?? freshCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over', pose, group: row?.group ?? newRow(ls, freshRowName(ls, rowNameOf(pose))) };
+    const now = layerList.current, at = Math.max(0, now.findIndex((l) => l.group && l.group.id === row?.group?.id));
+    changeLayers(`Draw ${made.name}`, [...now.slice(0, at), made, ...now.slice(at)], made.id);
+  }, [playhead, mark, poseLayer, changeLayers]);
+  /** What is said in a sound. No step to undo: it is what was heard, and changes no drawing. */
+  const setSaid = useCallback((id: string, said: PaintSound['said']) => putSounds((live.current.open?.sounds ?? NO_SOUNDS).map((s) => (s.id === id ? { ...s, said } : s))), [putSounds]);
+  /** Puts the mouths drawn on the frames sound `id` says them on, dashed, to keep or discard. Drawings of the person's own in the same row stay. */
+  const followVoice = useCallback((id: string, faces: boolean) => {
+    if (between.current) dropBetween.current();
+    const pic = live.current.open, s = pic?.sounds?.find((x) => x.id === id), heard = heardNow.current.get(id)?.heard;
+    if (!pic?.animation || !s || !heard) return;
+    const ls = layerList.current, where = { at: s.at, from: s.from, fps: pic.animation.fps, last: Math.min(MAX_FRAMES, lastOf(s, heard.seconds, pic.animation.fps)) };
+    const drawn = new Set(POSES.flatMap(({ id: p }) => { const l = poseLayer(p, ls); return l && isDrawn(l.canvas) ? [p] : []; }));
+    const spoken = saidOf(s).filter((x) => x.to > s.from).map((x) => timeWords(x, heard));
+    if (!spoken.some((x) => x.parts.length)) { setMessage(`No words are known for ${s.name} yet.`); return; }
+    const mouths = placeMouths(spoken, where).flatMap(({ pose, cel }) => { const p = nearestDrawn(pose as Parameters<typeof nearestDrawn>[0], drawn); return p ? [{ pose: p as Pose, cel }] : []; });
+    const wanted = [...mouths, ...(faces ? placeFaces(spoken, where, heard).filter((p) => drawn.has(p.pose)) : [])];
+    let next = [...ls];
+    const ids: string[] = [];
+    for (const name of new Set(wanted.map((p) => rowNameOf(p.pose)))) {
+      const first = next.find((l) => l.pose && rowNameOf(l.pose) === name)!, row = rowOf(first);
+      const group = first.group ?? newRow(next, freshRowName(next, name));
+      const { kept: stay, placed } = laidIn(drawingsOf(next, row), wanted.filter((p) => rowNameOf(p.pose) === name), where.at, where.last);
+      const cels = new Map(stay.map((l) => [l.id, l.cel]));
+      const made = placed.map(({ pose, cel }): PaintLayer => {
+        const { mask: _m, style: _s, reference: _r, proposed: _p, ...like } = poseLayer(pose, ls)!;
+        return { ...like, id: newId(), pose, cel, group, visible: true, locked: false };
+      });
+      ids.push(...made.map((l) => l.id));
+      next = next.flatMap((l) => { const at = rowOf(l) === row; if (!at) return [l]; const cel = l.cel && cels.get(l.id); return l.cel && !cel ? [] : [{ ...l, group, ...(cel ? { cel } : {}) }]; });
+      const at = next.findIndex((l) => l.group?.id === group.id);
+      next = at < 0 ? [...made.reverse(), ...next] : [...next.slice(0, at), ...made.reverse(), ...next.slice(at)];
+    }
+    if (next.length > MAX_PLACES) { setMessage('That is more mouths than one picture holds. Make the sound shorter, or put it in two pictures.'); return; }
+    playhead.stop();
+    setMessage('');
+    const was = marked.current ?? next[0]!.id, frame = playhead.frame;
+    tryThese({ kind: 'mouths', from: was, frame, ids, before: ls, after: next });
+    // The mouth on the frame showing is marked, or where the voice begins.
+    const at = frame >= where.at && frame <= where.last ? frame : where.at;
+    mark(next.find((l) => ids.includes(l.id) && rowNameOf(l.pose!) === 'Mouth' && covers(l.cel, at))?.id ?? was, at);
+  }, [playhead, mark, poseLayer, isDrawn, tryThese]);
+  /** A mouth on a frame made a drawing of its own, so changing it changes no other. */
+  const makeOwn = useCallback((id: string) => {
+    const pic = live.current.open, l = layerList.current.find((x) => x.id === id);
+    if (!pic || !l?.cel || !l.pose) return;
+    if (!roomIn(layerList.current)) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
+    const { pose: _pose, ...like } = l, canvas = copyOf(l.canvas), marks = marksOn.get(l.canvas);
+    if (marks) marksOn.set(canvas, marks);
+    changeLayers('Make it its own drawing', layerList.current.map((x) => (x.id === id ? { ...like, name: freshLayerName(layerList.current.map((y) => y.name), `${l.name} here`, true), canvas } : x)), id);
+  }, [changeLayers]);
+  const [mouthsPanel, setMouthsPanel] = useState<{ reveal: number; sound: string | null }>({ reveal: 0, sound: null });
+  const showMouths = useCallback((sound?: string) => setMouthsPanel((was) => ({ reveal: was.reveal + 1, sound: sound ?? was.sound })), []);
   const [revealTimeline, setRevealTimeline] = useState(0);
   /** Turns the animation on: the marked layer becomes its first drawing, or an empty one above when that is the paper. */
   const startAnimation = useCallback(() => {
     const pic = live.current.open, ls = layerList.current;
     if (!pic || pic.animation) return;
     setRevealTimeline((n) => n + 1);
-    if (ls.some((l) => l.cel)) { changeLayers('Turn on animation', ls, undefined, { anim: ANIMATION }); return; }
+    if (ls.some((l) => l.cel || l.pose)) { changeLayers('Turn on animation', ls, undefined, { anim: ANIMATION }); return; }
     const l = ls.find((x) => x.id === marked.current);
     const cel = { at: 1, hold: ANIMATION.hold };
     if (l && !l.adjust && ls.indexOf(l) < ls.length - 1) { changeLayers('Turn on animation', animateLayer(ls, l.id, cel), l.id, { anim: ANIMATION, frame: 1 }); return; }
-    if (ls.length >= MAX_LAYERS) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
+    if (!roomIn(ls)) { setMessage(`A picture has at most ${MAX_LAYERS} layers, drawings included.`); return; }
     const made: PaintLayer = { id: newId(), name: freshLayerName(ls.map((x) => x.name), 'Drawing'), canvas: freshCanvas(pic.width, pic.height), opacity: 1, visible: true, locked: false, blend: 'source-over', group: newRow(ls), cel };
     const at = Math.max(0, l ? ls.indexOf(l) : 0);
     const top = ls[at]?.group ? ls.findIndex((x) => x.group?.id === ls[at]!.group!.id) : at;
@@ -1043,7 +1147,7 @@ export function usePaint(active = true) {
 
   // Text layers: made, changed and turned into plain pixels, each a step to undo.
   const addTextLayer = useCallback((spec: TextSpec) => {
-    if (!open || layers.length >= MAX_LAYERS) return null;
+    if (!open || !roomIn(layers)) return null;
     const words = spec.text.split('\n')[0]!.trim().slice(0, 40) || 'Text';
     const names = layers.map((l) => l.name.toLowerCase());
     const name = names.includes(words.toLowerCase()) ? freshLayerName(names, words) : words;
@@ -1065,7 +1169,7 @@ export function usePaint(active = true) {
    * when there is one), so where it applies is painted as on any mask.
    */
   const addAdjustLayer = useCallback((from?: HTMLCanvasElement | null) => {
-    if (!open || layers.length >= MAX_LAYERS) return null;
+    if (!open || !roomIn(layers)) return null;
     const mask = blankCanvas(open.width, open.height);
     const mg = mask.getContext('2d')!;
     if (from) mg.drawImage(from, 0, 0); else mg.fillRect(0, 0, open.width, open.height);
@@ -1102,10 +1206,13 @@ export function usePaint(active = true) {
     if (!open) return;
     const redo = (c: HTMLCanvasElement, isMask: boolean) => { const out = blankCanvas(width, height); const g = out.getContext('2d')!; g.imageSmoothingQuality = 'high'; draw(g, c, isMask); return out; };
     const before = layers, was = open;
+    // A mouth on many frames stays one drawing.
+    const drawn = new Map<HTMLCanvasElement, HTMLCanvasElement>();
+    const once = (c: HTMLCanvasElement) => { const had = drawn.get(c) ?? redo(c, false); drawn.set(c, had); return had; };
     // Text stays text when `moveText` says where it goes; else it becomes pixels.
     const next = layers.map((l) => {
       const text = l.text && moveText ? moveText(l.text) : null;
-      return { ...l, canvas: text ? textCanvas(text, width, height) : redo(l.canvas, false), mask: l.mask ? redo(l.mask, true) : l.mask, text };
+      return { ...l, canvas: text ? textCanvas(text, width, height) : once(l.canvas), mask: l.mask ? redo(l.mask, true) : l.mask, text };
     });
     const now = { ...open, width, height };
     const put = (pic: OpenPicture, ls: PaintLayer[]) => { setOpen((o) => (o ? { ...o, width: pic.width, height: pic.height } : o)); live.current.open = live.current.open ? { ...live.current.open, width: pic.width, height: pic.height } : null; setLayers(ls); setSelection(null); };
@@ -1121,6 +1228,7 @@ export function usePaint(active = true) {
     available: api !== undefined, list, refresh, open, layers, current, setCurrent: mark, version, touched, message, setMessage, saved, save,
     openPicture, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
     between: betweenNow, startBetween, setBetween, bendBetween, keepBetween, discardBetween,
+    poseLayer, isDrawn, drawPose, setSaid, followVoice, makeOwn, mouthsPanel, showMouths,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
