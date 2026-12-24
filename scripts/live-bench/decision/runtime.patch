@@ -1,0 +1,45 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5a84b7e..d4d869c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -9,15 +9,14 @@ set(LLAMA_OPENSSL OFF)
+ set(BUILD_SHARED_LIBS OFF)
+ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin")
+ 
+-if(APPLE)
+-    set(GGML_METAL ON)
+-    set(GGML_METAL_EMBED_LIBRARY ON)
+-elseif(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
++option(DECISION_CUDA "NVIDIA through CUDA" OFF)
++option(DECISION_VULKAN "Any card through Vulkan" OFF)
++if(DECISION_CUDA)
+     set(GGML_CUDA ON)
+     set(GGML_CUDA_NCCL OFF)
+     set(GGML_CUDA_FA_QUANTS "f16-f16;bf16-bf16" CACHE STRING "Decision attention types")
+-else()
+-    message(FATAL_ERROR "Use NVIDIA CUDA on Linux/Windows or Metal on Apple Silicon.")
++elseif(DECISION_VULKAN)
++    set(GGML_VULKAN ON)
+ endif()
+ 
+ add_subdirectory(src/llama.cpp)
+diff --git a/src/llama.cpp/tools/server/sensenova-decision-infer.cpp b/src/llama.cpp/tools/server/sensenova-decision-infer.cpp
+index 9c8fb66..2b728d6 100644
+--- a/src/llama.cpp/tools/server/sensenova-decision-infer.cpp
++++ b/src/llama.cpp/tools/server/sensenova-decision-infer.cpp
+@@ -586,12 +586,12 @@ int main(int argc, char ** argv) {
+             return 0;
+         }
+     }
+-    if (argc != 2 && argc != 3) {
++    if (argc < 2 || argc > 4) {
+         print_usage(std::cerr);
+         return 2;
+     }
+-    const bool worker = argc == 3 && std::string(argv[2]) == "--worker";
+-    const char * vision_path = argc == 3 && !worker ? argv[2] : argv[1];
++    const bool worker = argc >= 3 && std::string(argv[argc-1]) == "--worker";
++    const char * vision_path = argc - (worker ? 1 : 0) == 3 ? argv[2] : argv[1];
+     common_log_set_verbosity_thold(LOG_LEVEL_ERROR);
+     llama_log_set(common_log_default_callback, nullptr);
+     mtmd_helper_log_set(common_log_default_callback, nullptr);
