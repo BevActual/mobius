@@ -1113,6 +1113,31 @@ impl Notes {
 
     /// The folder beside a page that holds what was added to it: `Battery.md` keeps its pictures in `Battery files/`,
     /// as other Markdown apps do, so the page's links work outside Mobius too.
+    /// The files kept with a page as films are kept in a Video project (`Video::in_folder`): the folder of the workspace
+    /// they are in, and the project's name there. The folder is there once the page has a file.
+    pub fn as_project(&self, path: &str) -> Res<(String, String)> {
+        if !self.page(path)?.is_file() {
+            return Err("that page is not there".into());
+        }
+        let files = self.files_folder(path).ok_or("that is not a page")?;
+        let (notebook, _) = path.split_once('/').ok_or("that is not a page")?;
+        let store = self.root.file_name().and_then(|f| f.to_str()).unwrap_or_default();
+        Ok((format!("{store}/{notebook}"), files.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_owned()))
+    }
+
+    /// The pages whose files folder holds a file of this name.
+    pub fn pages_with(&self, file: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for notebook in fs::read_dir(&self.root).into_iter().flatten().flatten().filter(|e| e.path().is_dir()) {
+            for files in fs::read_dir(notebook.path()).into_iter().flatten().flatten().filter(|e| e.path().join(file).is_file()) {
+                if let (Some(book), Some(stem)) = (notebook.file_name().to_str(), files.file_name().to_str().and_then(|n| n.strip_suffix(" files"))) {
+                    out.push(format!("{book}/{stem}.{}", self.ext));
+                }
+            }
+        }
+        out
+    }
+
     fn files_folder(&self, path: &str) -> Option<PathBuf> {
         let (notebook, file) = page_ok(path, self.ext)?;
         Some(self.root.join(notebook).join(files_folder_name(file.strip_suffix(&format!(".{}", self.ext))?)))

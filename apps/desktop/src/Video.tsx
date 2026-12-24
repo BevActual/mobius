@@ -19,7 +19,7 @@ import { useCaptionWriter } from './useCaptionWriter';
 import { VideoBar, type VideoPart } from './VideoBar';
 import { Painted, VideoColour } from './VideoColour';
 import { VideoRange } from './VideoRange';
-import { MakeShot } from './VideoMake';
+import { FromScene, MakeShot } from './VideoMake';
 import { draftOf, keepDraft, lengthAt, tryTake, useShots } from './video-shots';
 import { money } from './photo-make';
 import { drawOver } from './video-grade';
@@ -296,7 +296,7 @@ function ShotBlock({ shot, index, width, wave, selected, playing, proposed, fram
 }
 
 /** The cut: a viewer that plays its shots in order, the shots as a timeline to trim, split and arrange, and the chosen shot's details. */
-export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onServices }: { video: VideoState; /** Settings, AI services: where a service that makes shots is connected. */ onServices?: () => void; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onServices, onOpenScene }: { /** Opens the 3D scene a shot was made from. */ onOpenScene?: (path: string) => void; video: VideoState; /** Settings, AI services: where a service that makes shots is connected. */ onServices?: () => void; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const player = useRef<HTMLVideoElement>(null);
   const musicPlayer = useRef<HTMLAudioElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -598,6 +598,15 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
     edit(got.cut);
     setSelected(got.id);
     setT(shotStart(got.cut, got.cut.shots.findIndex((x) => x.id === got.id)) + 0.01);
+  };
+  /** A newer finished shot of the same scene, put in the place of the one in the film. */
+  const replaceFrom = async (id: string, take: ShotTake) => {
+    if (!video.project || !take.from) return;
+    const got = await window.mobius.scene?.takeTo?.(take.from.scene, take.id, video.project);
+    if (!got?.ok || !got.take.clip) { video.setMessage(got && !got.ok ? got.message : 'The shot could not be brought here.'); return; }
+    const clip = got.take.clip, now = live.current.cut;
+    edit({ ...now, shots: now.shots.map((s) => (s.id === id ? { ...s, clip, in: Math.min(s.in, take.seconds), out: Math.min(s.out, take.seconds) } : s)) });
+    void video.refresh();
   };
   const openMake = (from?: 'words' | 'join') => { if (from) shots.setForm({ from }); showTab('make-shot'); afterPaint(() => page.current?.ownerDocument.querySelector<HTMLTextAreaElement>('.video-make-words')?.focus()); };
   const nameIt = (id: string) => { setSelected(id); setPart('titles'); showTab('shot'); afterPaint(() => titleField.current?.focus()); };
@@ -965,6 +974,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onSer
             <h3>Made by Mobius</h3>
             {madeFrom.words && <p className="video-note">{madeFrom.words}</p>}
             <p className="video-note">{`${madeFrom.label}${typeof madeFrom.cost === 'number' ? `, ${money(madeFrom.cost)}` : ''}`}</p>
+            {madeFrom.from && <FromScene key={sel.id} take={madeFrom} onOpen={onOpenScene} onUse={(take) => void replaceFrom(sel.id, take)} />}
           </section>}
           {inPart('cut') && <section className="video-group" aria-label="Trim">
             <h3>Trim</h3>

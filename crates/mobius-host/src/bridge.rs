@@ -1700,6 +1700,7 @@ impl Bridge {
                 }
                 Ok(Value::Null)
             }
+            ("scene", "finish" | "takes" | "forgetTake" | "takeTo") => Ok(self.scene_shots(method, args)),
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
             // A circuit from the window's text (it may not be saved yet): what is joined to what and what is wrong, how
             // fast it goes round, and what it does over the next stretch of time.

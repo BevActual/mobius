@@ -605,7 +605,7 @@ function AnimateDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; o
 
 /** Pick the Video project the animation goes to, as a clip at the end of its cut. */
 /** Pick a Video project for a recorded film to go to the end of (Motion's and 3D's Send to Video). */
-export function VideoDialog({ open, onOpenChange, seconds, onSend, what = 'animation' }: { open: boolean; onOpenChange: (o: boolean) => void; seconds: number; onSend: (project: string) => void; what?: string }) {
+export function VideoDialog({ open, onOpenChange, seconds, onSend, what = 'animation', made = false }: { /** The film is there already: nothing is recorded. */ made?: boolean; open: boolean; onOpenChange: (o: boolean) => void; seconds: number; onSend: (project: string) => void; what?: string }) {
   const [projects, setProjects] = useState<string[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
@@ -621,8 +621,8 @@ export function VideoDialog({ open, onOpenChange, seconds, onSend, what = 'anima
     return () => { live = false; };
   }, [open]);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Send to Video" description={`The ${what} is recorded as a film (it takes ${Math.ceil(seconds)} seconds, as long as it plays) and added to the end of the project's cut, to move where you like.`}
-      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!chosen} onClick={() => { if (chosen) onSend(chosen); }}>Record and add</Button></>}>
+    <Dialog open={open} onOpenChange={onOpenChange} title="Send to Video" description={`The ${what} ${made ? 'is' : `is recorded as a film (it takes ${Math.ceil(seconds)} seconds, as long as it plays) and`} added to the end of the project's cut, to move where you like.`}
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!chosen} onClick={() => { if (chosen) onSend(chosen); }}>{made ? 'Add' : 'Record and add'}</Button></>}>
       <div className="mo-list mo-list-short" role="listbox" aria-label="Video projects">
         {projects === null && <p className="muted">Reading your Video projects…</p>}
         {projects !== null && !projects.length && <p className="muted">No Video projects yet. Make one in Video first.</p>}

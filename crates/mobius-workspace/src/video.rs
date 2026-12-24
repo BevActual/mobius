@@ -227,7 +227,16 @@ impl Video {
         Video { root: workspace.into().join(folder) }
     }
 
-    fn project(&self, name: &str) -> Res<PathBuf> {
+    /// Makes a project's folder when it is not there yet.
+    pub fn make_project(&self, name: &str) -> Res<()> {
+        if !name_ok(name) {
+            return Err("that is not a name for a project".into());
+        }
+        fs::create_dir_all(self.root.join(name)).map_err(|e| e.to_string())
+    }
+
+    /// A project's folder, when it is there.
+    pub fn project(&self, name: &str) -> Res<PathBuf> {
         let dir = self.root.join(name);
         if !name_ok(name) || !dir.is_dir() || fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("that project is not there".into());

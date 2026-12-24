@@ -720,8 +720,9 @@ Cut footage into a short film.
   make and what makes it; the button says about what they cost before you press it. It takes a minute or more, and goes
   on if Mobius is closed. The first to arrive is tried in the film, dashed; choose another take to see that in its
   place, then **Keep in the film** or **Discard**. A shot Mobius made says so in the Shot panel, with its words and cost.
-  It uses a service you have connected in Settings, AI services (OpenRouter or xAI), and the words and pictures you give
-  it are sent there.
+  It uses a service you have connected in Settings, AI services (OpenRouter, Google Gemini or xAI), and the words and
+  pictures you give it are sent there. A shot finished in 3D is made there instead: its Shot panel has **Open the
+  scene**, and **Use the newest** once the scene has a newer take.
 
 ![Make a shot in Video](../readme/apps/video-make.png)
 
@@ -1324,6 +1325,17 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
   scene's files; **Send to Video** adds it to the end of a Video project's cut.
+- **Finish this shot**, in **Animate** and **Render**, opens at the right. **As it is** films the scene as it stands.
+  **Make it real** sends that film to a video model, which keeps your camera, your shapes and their timing and makes up
+  the surfaces, the light and the weather from what you say, and from pictures you give it where the model takes them. The button says
+  about what it costs before you press it. What comes back plays over the view beside your scene, with a line between
+  the two to drag. **Send to Video** adds it to a film there; **Discard** puts it away. Change the scene and make it
+  again as often as you like. It uses a service you have connected in Settings, AI services: Google Gemini (up to 15
+  seconds) or xAI (up to 8.7 seconds), and the film, words and pictures are sent there. Google does not offer this in the
+  European Economic Area, Switzerland or the United Kingdom. The takes stay with the scene's files.
+
+![Finish this shot in 3D](../readme/apps/scene-finish.png)
+
 - **Lit** (Z, in **Look**): off, the view shows the shapes in a plain studio light; on, it shows the scene's own lights on its
   materials, with the world's light all round.
 - **Rendered** (Shift+Z, in **Look**) follows the light itself, as a photograph has it: soft shadows, reflections,

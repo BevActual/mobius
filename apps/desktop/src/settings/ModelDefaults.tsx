@@ -269,7 +269,7 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
   // Asked again when it changes elsewhere too (Make a shot in Video chooses here as well).
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
   const none = got?.choices.length === 0;
-  const description = `Makes shots for Video when you ask. Each second costs money on that service.${none ? ' Add a key for OpenRouter or xAI in AI services first.' : ''}`;
+  const description = `Makes shots for Video when you ask. Each second costs money on that service.${none ? ' Add a key for OpenRouter, Google Gemini or xAI in AI services first.' : ''}`;
   const choose = async (key: string) => {
     const at = key.indexOf('|');
     const result = await window.mobius.providers?.useVideo?.(key.slice(0, at), key.slice(at + 1));

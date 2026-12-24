@@ -24,6 +24,8 @@ impl Bridge {
                 }
                 self.slides.asset_file(deck, link).ok_or_else(|| "that clip is not there".to_owned())?
             }
+            // `@scene/<scene>\n<clip>`: a finished shot of a 3D scene, from the scene's files.
+            ("@scene", Some((path, shot))) => self.scene_clip(path, shot)?,
             // `@recorder/<recording>\n<file>`: what was recorded, from the recording's own folder.
             ("@recorder", Some((name, file))) => self.recordings.films().clip_path(name, file)?,
             // `@media` + a library key: a file in one of the folders the person added to Media.
@@ -103,6 +105,24 @@ impl Bridge {
                 None => Err("which shot?".to_owned()),
             },
             _ => return self.film_call(&self.video, "mobius:video-changed", method, args),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    /// A 3D scene's finished shots.
+    pub(super) fn scene_shots(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let result = match (method, text(0), text(1)) {
+            ("finish", Some(path), Some(model)) => {
+                let ask = args.get(2).cloned().unwrap_or(Value::Null);
+                let field = |k: &str| ask[k].as_str().unwrap_or("").to_owned();
+                let film = crate::shots::Film { words: field("words"), film: field("film"), seconds: ask["seconds"].as_f64().unwrap_or(0.0), pictures: ask["pictures"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect() };
+                self.finish_shot(path, model, &film, &json!({ "scene": path, "camera": field("camera") })).map(|take| json!({ "ok": true, "take": take }))
+            }
+            ("takes", Some(path), _) => self.scene_takes(path),
+            ("forgetTake", Some(path), Some(id)) => self.forget_scene_take(path, id),
+            ("takeTo", Some(path), Some(id)) => text(2).ok_or_else(|| "which project?".to_owned()).and_then(|project| self.scene_take_to(path, id, project)),
+            _ => Err("a scene is needed".to_owned()),
         };
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
