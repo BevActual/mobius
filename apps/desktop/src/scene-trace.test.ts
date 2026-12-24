@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { geometryOf, parseScene, type Vec3 } from './scene-format';
-import { SKY, buildBoxes, dayLight, focusOf, meet, skyPicture, traceLights, traceMaterials, traceScene } from './scene-trace';
+import { SKY, buildBoxes, dayLight, focusOf, meet, skyPicture, partsOf, traceFinish, traceLights, traceMaterials, traceScene, traceShapes } from './scene-trace';
 import { pickTable } from './scene-trace-gl';
 import { nearness, shapesKey } from './scene-render';
 
@@ -65,12 +65,22 @@ describe('light', () => {
 });
 
 describe('what is prepared again', () => {
-  it('only colors and finishes differ: the shapes stay; what glows, or turns to glass, does not count as that', () => {
+  it('only colors, finishes and what glows differ: the shapes stay; turning to glass does not count as that', () => {
     const a = shapesKey(scene([ball('a', [0, 0, 0])]));
     expect(shapesKey(scene([ball('a', [0, 0, 0], { colour: '#ff0000', rough: 0.1, metal: 1, coat: 1 })]))).toBe(a);
     expect(shapesKey(scene([ball('a', [0, 0, 1])]))).not.toBe(a);
-    expect(shapesKey(scene([ball('a', [0, 0, 0], { emit: 1 })]))).not.toBe(a);
+    expect(shapesKey(scene([ball('a', [0, 0, 0], { emit: 1, texture: 'x.png' })]))).toBe(a);
     expect(shapesKey(scene([ball('a', [0, 0, 0], { glass: 1 })]))).not.toBe(a);
+  });
+  it('a lamp turned up on kept shapes gives what doing it all again gives', () => {
+    const at = (emit: number) => scene([ball('a', [0, 0, 0]), ball('b', [4, 0, 0], { emit })]);
+    const { parts, shapes: made } = partsOf(at(1), geometryOf), shapes = traceShapes(parts, made);
+    for (const emit of [0, 1, 3]) expect({ ...shapes, ...traceFinish(at(emit), shapes) }).toEqual(traceScene(at(emit), geometryOf));
+  });
+  it('keeps a plain sky as one color, the same all round', () => {
+    const plain = skyPicture('plain', '#ff0000', 2, [0, 0, 1]);
+    expect(plain.length).toBe(4);
+    expect(plain[0]).toBeGreaterThan(plain[1]!);
   });
   it('gives each picture one number, however many shapes show it', () => {
     const m = traceMaterials(scene([ball('a', [0, 0, 0], { texture: 'x.png' }), ball('b', [0, 0, 0]), ball('c', [0, 0, 0], { texture: 'x.png' })]));

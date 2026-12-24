@@ -3,7 +3,7 @@
  * triangle in the world with its normals and uvs, a tree of boxes over them so a ray finds what it meets quickly, the
  * materials, the lights, the glowing triangles, and the sky as a picture of all directions.
  */
-import { hex, linear } from './scene-view';
+import { geometryKey, hex, linear } from './scene-view';
 import { surfaceNumber, surfacePlace } from './scene-surface';
 import { DEFAULT_MATERIAL, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type SkyKind, type Vec3 } from './scene-format';
 
@@ -22,9 +22,16 @@ export interface Triangles {
   /** Four texels a triangle: three normals each with its u, then the three v's. */
   shading: Float32Array;
 }
-export interface Traced extends Triangles {
+/** The shapes a ray meets, whatever they are made of. */
+export interface Shapes extends Triangles {
   /** Two texels a box: its low corner and first child or triangle, its high corner and how many triangles (0: two boxes). */
   boxes: Float32Array;
+  /** The box round everything. */
+  min: Vec3;
+  max: Vec3;
+}
+/** What the shapes are made of, and which of them glow. */
+export interface Finish {
   /** `MAT` texels a material. */
   materials: Float32Array;
   /** The pictures materials show, by their number less one. */
@@ -32,29 +39,53 @@ export interface Traced extends Triangles {
   /** One texel a glowing triangle: how much of the light is up to it, and its number. `glow` is all their light. */
   glowing: Float32Array;
   glow: number;
-  /** The box round everything. */
-  min: Vec3;
-  max: Vec3;
 }
+export type Traced = Shapes & Finish;
+
+/** A shown object as its triangles are gathered: plain data, so it can be sent to scene-trace.worker.ts. */
+export interface Part {
+  /** Its material's number: its place among the shown objects. */
+  material: number;
+  /** Its shape, by its key in `shapes`. */
+  shape: string;
+  /** Where it stands (matrixOf). */
+  at: Float32Array;
+  /** 1 where it is glass, 2 where its picture has holes. */
+  clear: 0 | 1 | 2;
+}
+export type ShapeMap = ReadonlyMap<string, Geometry>;
 
 const lum = (c: Vec3) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const solid = (o: SceneObject) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera';
 
-/** The shown objects' triangles, in the world. */
-function gather(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): Triangles {
-  const parts = doc.objects.filter(solid).map((o, m) => ({ o, m, g: geometry(o) })).filter((p): p is { o: SceneObject; m: number; g: Geometry } => p.g !== null && p.g.indices.length > 0);
+export const clearOf = (o: SceneObject): 0 | 1 | 2 => ((o.material?.glass ?? 0) > 0.5 ? 1 : o.material?.cut && o.material.texture ? 2 : 0);
+/** The shown objects, and each different shape among them once. */
+export function partsOf(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): { parts: Part[]; shapes: Map<string, Geometry> } {
+  const parts: Part[] = [], shapes = new Map<string, Geometry>();
+  doc.objects.filter(solid).forEach((o, material) => {
+    const g = geometry(o);
+    if (!g?.indices.length) return;
+    const shape = geometryKey(o);
+    shapes.set(shape, g);
+    parts.push({ material, shape, at: matrixOf(o), clear: clearOf(o) });
+  });
+  return { parts, shapes };
+}
+
+/** The parts' triangles, in the world. */
+function gather(list: readonly Part[], shapes: ShapeMap): Triangles {
+  const parts = list.map((p) => ({ ...p, g: shapes.get(p.shape)! }));
   const count = parts.reduce((n, p) => n + Math.floor(p.g.indices.length / 3), 0);
   const places = new Float32Array(count * 12), shading = new Float32Array(count * 16);
   let t = 0;
-  for (const { o, m, g } of parts) {
-    const M = matrixOf(o), P = g.positions, N = g.normals, I = g.indices, UV = withUvs(g).uvs!;
+  for (const { at: M, material, clear, g } of parts) {
+    const P = g.positions, N = g.normals, I = g.indices, UV = withUvs(g).uvs!;
     // Normals go by the inverse transpose; its sign flips with a mirrored scale, which the shader does not mind.
     const c = [
       M[5]! * M[10]! - M[6]! * M[9]!, M[6]! * M[8]! - M[4]! * M[10]!, M[4]! * M[9]! - M[5]! * M[8]!,
       M[2]! * M[9]! - M[1]! * M[10]!, M[0]! * M[10]! - M[2]! * M[8]!, M[1]! * M[8]! - M[0]! * M[9]!,
       M[1]! * M[6]! - M[2]! * M[5]!, M[2]! * M[4]! - M[0]! * M[6]!, M[0]! * M[5]! - M[1]! * M[4]!,
     ];
-    const glass = (o.material?.glass ?? 0) > 0.5 ? 1 : o.material?.cut && o.material.texture ? 2 : 0;
     const at = (i: number, k: number) => M[k]! * P[i * 3]! + M[4 + k]! * P[i * 3 + 1]! + M[8 + k]! * P[i * 3 + 2]! + M[12 + k]!;
     for (let f = 0; f + 2 < I.length; f += 3, t++) {
       const a = I[f]!, b = I[f + 1]!, d = I[f + 2]!, p = t * 12, s = t * 16;
@@ -62,7 +93,7 @@ function gather(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): T
         const v = at(a, k);
         places[p + k] = v; places[p + 4 + k] = at(b, k) - v; places[p + 8 + k] = at(d, k) - v;
       }
-      places[p + 3] = m; places[p + 7] = glass;
+      places[p + 3] = material; places[p + 7] = clear;
       [a, b, d].forEach((i, j) => {
         const x = N[i * 3]!, y = N[i * 3 + 1]!, z = N[i * 3 + 2]!;
         const nx = c[0]! * x + c[3]! * y + c[6]! * z, ny = c[1]! * x + c[4]! * y + c[7]! * z, nz = c[2]! * x + c[5]! * y + c[8]! * z;
@@ -141,16 +172,21 @@ export function buildBoxes(places: Float32Array, count: number): { boxes: Float3
   return { boxes: boxes.slice(0, used * 8), order };
 }
 
-/** Everything about the scene's shapes that a ray meets. */
-export function traceScene(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): Traced {
-  const raw = gather(doc, geometry);
+/** The parts' triangles with their tree of boxes: the long part of the work, a third of a second for a furnished home. */
+export function traceShapes(parts: readonly Part[], shapes: ShapeMap): Shapes {
+  const raw = gather(parts, shapes);
   const { boxes, order } = buildBoxes(raw.places, raw.count);
   const places = new Float32Array(raw.places.length), shading = new Float32Array(raw.shading.length);
   order.forEach((from, to) => { places.set(raw.places.subarray(from * 12, from * 12 + 12), to * 12); shading.set(raw.shading.subarray(from * 16, from * 16 + 16), to * 16); });
-  const { materials, pictures, shine } = traceMaterials(doc);
+  return { count: raw.count, places, shading, boxes, min: [boxes[0]!, boxes[1]!, boxes[2]!], max: [boxes[4]!, boxes[5]!, boxes[6]!] };
+}
+
+/** What `shapes`, traced from this scene, are made of; quick, so a lamp can be turned up without tracing them again. */
+export function traceFinish(doc: SceneDoc, shapes: Shapes, only: ReadonlySet<string> | null = null): Finish {
+  const { materials, pictures, shine } = traceMaterials(doc, only), { count, places } = shapes;
   const glowing: number[] = [];
   let glow = 0;
-  for (let t = 0; t < raw.count; t++) {
+  if (shine.some((v) => v > 0)) for (let t = 0; t < count; t++) {
     const light = shine[places[t * 12 + 3]!]!;
     if (!light) continue;
     const a = places.subarray(t * 12 + 4, t * 12 + 7), b = places.subarray(t * 12 + 8, t * 12 + 11);
@@ -160,10 +196,13 @@ export function traceScene(doc: SceneDoc, geometry: (o: SceneObject) => Geometry
     glowing.push(glow, t, 0, 0);
   }
   for (let i = 0; i < glowing.length; i += 4) glowing[i]! /= glow;
-  return {
-    count: raw.count, places, shading, boxes, materials, pictures, glowing: new Float32Array(glowing), glow,
-    min: [boxes[0]!, boxes[1]!, boxes[2]!], max: [boxes[4]!, boxes[5]!, boxes[6]!],
-  };
+  return { materials, pictures, glowing: new Float32Array(glowing), glow };
+}
+
+/** Everything about the scene that a ray meets. */
+export function traceScene(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): Traced {
+  const { parts, shapes } = partsOf(doc, geometry), traced = traceShapes(parts, shapes);
+  return { ...traced, ...traceFinish(doc, traced) };
 }
 
 /** The materials in the order of the shown objects, and how bright each glows. With `only`, the others are marked as set aside: for a picture of some of them alone. */
@@ -261,10 +300,13 @@ export function sunOf(doc: SceneDoc): Vec3 {
 
 /** The light from every direction as a picture (across: round from +x; down: from straight up to straight down). */
 export function skyPicture(kind: SkyKind, colour: string, strength: number, sun: Vec3): Float32Array {
-  const [w, h] = SKY, out = new Float32Array(w * h * 4), tint = linear(hex(colour)).map((v) => v * strength) as Vec3;
+  const tint = linear(hex(colour)).map((v) => v * strength) as Vec3;
+  // One color all round is one place, so it can change with every moment of a day.
+  if (kind === 'plain') return new Float32Array([...tint, 0]);
+  const [w, h] = SKY, out = new Float32Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const a = ((x + 0.5) / w) * Math.PI * 2, b = ((y + 0.5) / h) * Math.PI, d: Vec3 = [Math.sin(b) * Math.cos(a), Math.sin(b) * Math.sin(a), Math.cos(b)];
-    const c = kind === 'plain' ? tint : kind === 'studio' ? (studioLight(d).map((v) => v * strength) as Vec3) : (dayLight(d, sun).map((v) => v * strength) as Vec3);
+    const c = kind === 'studio' ? (studioLight(d).map((v) => v * strength) as Vec3) : (dayLight(d, sun).map((v) => v * strength) as Vec3);
     out.set(c, (y * w + x) * 4);
   }
   return out;

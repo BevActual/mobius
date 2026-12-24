@@ -1658,7 +1658,7 @@ impl Bridge {
             // Sing (docs/design/voice-designer.md): a MIDI clip's notes sung to a line of lyrics (sing.rs).
             ("music", "sing") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::sing::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => crate::sing::sing(&self.device_sing, &folder, &ask),
+                    Ok(ask) => crate::sing::sing(&self.device_sing, &folder, &ask, |voice, line| self.device_voice.say(line, &voice.name, &voice.tune)),
                     Err(e) => failed(e),
                 },
                 Some(Err(e)) => failed(e),

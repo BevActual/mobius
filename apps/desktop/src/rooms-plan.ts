@@ -500,6 +500,18 @@ export function wallsInTheWay(home: Home, round: number): Map<string, number> {
 }
 const INNER = 1.05;
 
+/** A piece's objects, kept while it is as it was: a home is built again at each side it is seen from, its furniture not. */
+const pieces = new WeakMap<Piece, { as: string; objects: SceneObject[] }>();
+function pieceObjects(p: Piece, floor: number): SceneObject[] {
+  const as = `${floor} ${JSON.stringify(p)}`, had = pieces.get(p);
+  if (had?.as === as) return had.objects;
+  const name = FURNITURE[p.kind].name;
+  const objects = [...modelOf(p, floor).parts].filter(([, m]) => m.indices.length > 0)
+    .map(([stuff, m]): SceneObject => ({ ...objectOf(`piece-${p.id}${stuff === 'main' ? '' : `-${stuff}`}`, stuff === 'main' ? name : `${name} (${stuff})`, m, stuffOf(p, stuff)), smooth: true }));
+  pieces.set(p, { as, objects });
+  return objects;
+}
+
 export interface SceneLook { /** Walls cut down, to a height in metres. */ cut?: ReadonlyMap<string, number>; /** The ground's color, when the home stands on some. */ ground?: string }
 
 /**
@@ -574,10 +586,7 @@ export function toScene(home: Home, look: SceneLook = {}): SceneDoc {
     // A picture goes with the wall it hangs on, where that is cut down.
     if (p.kind === 'picture' && look.cut && home.walls.some((w) => { const f = frameOf(w), q: Vec2 = [p.at[0] - f.o[0], p.at[1] - f.o[1]]; return w.level === p.level && (look.cut!.get(w.id) ?? 9) < 1.5 && Math.abs(dot(q, f.n)) < w.thickness / 2 + 0.25 && dot(q, f.d) > 0 && dot(q, f.d) < f.len; })) continue;
     const name = FURNITURE[p.kind].name;
-    for (const [stuff, m] of modelOf(p, level.z).parts) {
-      if (m.indices.length === 0) continue;
-      objects.push({ ...objectOf(`piece-${p.id}${stuff === 'main' ? '' : `-${stuff}`}`, stuff === 'main' ? name : `${name} (${stuff})`, m, stuffOf(p, stuff)), smooth: true });
-    }
+    objects.push(...pieceObjects(p, level.z));
     const lamp = LAMP[p.kind]?.(p.h);
     if (lamp) lamps.push({ id: `lamp-${p.id}`, name: `${name} light`, kind: 'light', at: [p.at[0], p.at[1], Math.round((level.z + lamp.z) * 1000) / 1000], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'point', power: lamp.power, colour: '#ffc78a', size: 0.12 } });
   }

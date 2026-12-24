@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult, type DbSavedView } from '@mobius/shared';
+import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult, type DbSavedView, type DbWork } from '@mobius/shared';
 import type { DatabaseStart } from './starts';
-import { choicesFrom, insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import { ownColumns } from './db-works';
+import { choicesFrom, insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, pageQuery, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse, type Source } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -9,6 +10,9 @@ const keep = (name: string | null) => { try { if (name) window.localStorage.setI
 
 /** What the page shows for the open database: a table's rows, its columns, or a statement of the person's own. */
 export type DbView = 'data' | 'board' | 'gallery' | 'calendar' | 'form' | 'structure' | 'sql';
+
+/** A table as it is read: with its columns, so the ones that work themselves out come too. */
+const sourceIn = (list: readonly DbInfo[], name: string, t: string): Source => list.find((d) => d.name === name)?.tables.find((x) => x.name === t) ?? t;
 
 /** The Database app's state: the databases, the open one and its table, the statement typed for it, and what it gave. */
 export function useDatabases(active = true) {
@@ -57,12 +61,13 @@ export function useDatabases(active = true) {
   /** Read the Data view's page again: after a change, a sort, a filter or a new page. */
   const look = useCallback(async (name = live.current.open, t = live.current.table, b = live.current.browse, known = live.current.list) => {
     if (!api || !name || !t) { setRows(null); setTotal(null); return; }
-    const columns = known.find((d) => d.name === name)?.tables.find((x) => x.name === t)?.columns.map((c) => c.name) ?? [];
+    const from = sourceIn(known, name, t);
+    const columns = typeof from === 'string' ? [] : from.columns.map((c) => c.name);
     const picks = columns.map((column) => ({ column, summary: live.current.prefs.summary[column] ?? 'none' as Summary }));
-    const sums = summaryQuery(t, columns, b, picks);
-    const [withId, count, summed] = await Promise.all([api.query(name, browseQuery(t, columns, b, true)), api.query(name, countQuery(t, columns, b.filter, b.where)), sums ? api.query(name, sums) : Promise.resolve(null)]);
+    const sums = summaryQuery(from, columns, b, picks);
+    const [withId, count, summed] = await Promise.all([api.query(name, browseQuery(from, columns, b, true)), api.query(name, countQuery(from, columns, b.filter, b.where)), sums ? api.query(name, sums) : Promise.resolve(null)]);
     // A table without rowids (or a view) is shown as it is, and cannot be changed here.
-    const page = withId.ok ? withId : await api.query(name, browseQuery(t, columns, b));
+    const page = withId.ok ? withId : await api.query(name, browseQuery(from, columns, b));
     // Only what is still open is shown: a slower answer for a table left behind is dropped.
     if (live.current.open !== name || live.current.table !== t) return;
     setEditable(withId.ok);
@@ -208,6 +213,8 @@ export function useDatabases(active = true) {
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     return true;
   }, [api]);
+  /** After a rename or a delete: columns that work themselves out go on naming the right column or table. */
+  const follow = useCallback(async (name: string, t: string, from: string | null, to: string) => { await api?.worksFollow?.(name, t, from, to); }, [api]);
   const renameTable = useCallback(async (name: string, from: string, typed: string) => {
     const to = typed.trim();
     if (!to || to === from) return true;
@@ -222,10 +229,11 @@ export function useDatabases(active = true) {
       if (table !== l.table) await putLink(name, l.table, l.column, '');
       await putLink(name, table, l.column, target);
     }
+    await follow(name, from, null, to);
     if (live.current.open === name && live.current.table === from) await choose(name, to);
     else await refresh();
     return true;
-  }, [change, choose, refresh]);
+  }, [change, choose, refresh, follow]);
 
   const dropTable = useCallback(async (name: string, t: string) => {
     const had = choicesIn(name, t);
@@ -233,9 +241,10 @@ export function useDatabases(active = true) {
     if (!(await change(name, dropTableSql(t)))) return;
     for (const [c] of had) await putChoices(name, t, c, []);
     for (const l of links) await putLink(name, l.table, l.column, '');
+    await follow(name, t, null, '');
     if (live.current.open === name && live.current.table === t) await choose(name);
     else await refresh();
-  }, [change, choose, refresh]);
+  }, [change, choose, refresh, follow]);
 
   /** A column added, renamed or deleted in the open table: the list and the page read again, a sort on it dropped. */
   const alter = useCallback(async (statement: string, gone?: string, after?: (name: string, t: string) => Promise<unknown>) => {
@@ -249,7 +258,21 @@ export function useDatabases(active = true) {
     await look(name, t, b, known);
     return true;
   }, [change, refresh, look]);
-  const columnsHere = () => live.current.list.find((d) => d.name === live.current.open)?.tables.find((x) => x.name === live.current.table)?.columns.map((c) => c.name) ?? [];
+  const tableHere = () => live.current.list.find((d) => d.name === live.current.open)?.tables.find((x) => x.name === live.current.table)?.columns ?? [];
+  const columnsHere = () => tableHere().map((c) => c.name);
+  /** Adds a column that works itself out, changes the one called `was`, or takes it away: why it was refused, or null. */
+  const setWork = useCallback(async (was: string, work: DbWork | null): Promise<string | null> => {
+    const name = live.current.open, t = live.current.table;
+    if (!api?.setWork || !name || !t) return 'That is not available here.';
+    const done = await api.setWork(name, t, was, work);
+    if (isNotesFailure(done)) return done.message;
+    const known = await refresh();
+    let b = live.current.browse;
+    if (was && b.sort?.column === was && work?.name !== was) { b = { ...b, sort: null }; setBrowseState(b); }
+    live.current = { ...live.current, list: known, browse: b };
+    await look(name, t, b, known);
+    return null;
+  }, [api, refresh, look]);
   /** A new column at the end; a name already taken gets a number. */
   const addColumn = useCallback((typed: string, type: string) => {
     const t = live.current.table, col = cleanName(typed);
@@ -260,19 +283,23 @@ export function useDatabases(active = true) {
     const t = live.current.table, to = cleanName(typed);
     if (!t || !to || to === from) return Promise.resolve(true);
     if (columnsHere().some((c) => c !== from && c.toLowerCase() === to.toLowerCase())) { setMessage(`There is already a column called ${to}.`); return Promise.resolve(false); }
+    const work = tableHere().find((c) => c.name === from)?.works;
+    if (work) return setWork(from, { ...work, name: to }).then((why) => { if (why) setMessage(why); return !why; });
     const had = choicesIn(live.current.open ?? '', t).find(([c]) => c === from)?.[1];
     const link = linksIn(live.current.open ?? '').find((l) => l.table === t && l.column === from)?.to;
-    return alter(renameColumnSql(t, from, to), from, had || link ? async (name, table) => {
+    return alter(renameColumnSql(t, from, to), from, async (name, table) => {
       if (had) { await putChoices(name, table, to, had); await putChoices(name, table, from, []); }
       if (link) { await putLink(name, table, from, ''); await putLink(name, table, to, link); }
-    } : undefined);
-  }, [alter, putChoices, putLink]); // eslint-disable-line react-hooks/exhaustive-deps
+      await follow(name, table, from, to);
+    });
+  }, [alter, putChoices, putLink, follow, setWork]); // eslint-disable-line react-hooks/exhaustive-deps
   const dropColumn = useCallback((column: string) => {
     const t = live.current.table;
     if (!t) return Promise.resolve(false);
-    if (columnsHere().length <= 1) { setMessage('A table needs at least one column.'); return Promise.resolve(false); }
+    if (tableHere().find((c) => c.name === column)?.works) return setWork(column, null).then((why) => { if (why) setMessage(why); return !why; });
+    if (ownColumns(tableHere()).length <= 1) { setMessage('A table needs at least one column.'); return Promise.resolve(false); }
     return alter(dropColumnSql(t, column), column, async (name, table) => { await putChoices(name, table, column, []); await putLink(name, table, column, ''); });
-  }, [alter, putChoices, putLink]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [alter, putChoices, putLink, setWork]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Makes a column of the open table a pick list with these choices, or a plain column with none. */
   const setChoices = useCallback(async (column: string, choices: DbChoice[]) => {
     const name = live.current.open, t = live.current.table;
@@ -382,8 +409,11 @@ export function useDatabases(active = true) {
   const deleteRow = useCallback((rowid: number, columns: string[], values: DbCell[]) => {
     const t = live.current.table;
     if (!t) return Promise.resolve(false);
-    return edit(deleteRowSql(t, rowid), { label: 'Deleted a row', sql: restoreRowSql(t, rowid, columns, values) });
-  }, [edit]);
+    // What works itself out is not kept, so it is not put back either.
+    const kept = new Set(tableHere().filter((c) => c.works).map((c) => c.name));
+    const own = columns.map((_, j) => j).filter((j) => !kept.has(columns[j]!));
+    return edit(deleteRowSql(t, rowid), { label: 'Deleted a row', sql: restoreRowSql(t, rowid, own.map((j) => columns[j]!), own.map((j) => values[j] ?? null)) });
+  }, [edit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A new row with the values a form gave, as one step to undo; its rowid, or null when it was refused. */
   const insertRow = useCallback(async (values: { column: string; value: DbCell }[]) => {
@@ -461,7 +491,7 @@ export function useDatabases(active = true) {
     let columns: string[] = [];
     const all: DbCell[][] = [];
     for (let offset = 0; ; offset += 1000) {
-      const got = await api.query(name, `SELECT * FROM ${quoteIdent(t)} LIMIT 1000 OFFSET ${offset}`);
+      const got = await api.query(name, pageQuery(sourceIn(live.current.list, name, t), offset));
       if (!got.ok) { setMessage(got.message); return null; }
       columns = got.columns;
       all.push(...got.rows);
@@ -511,7 +541,7 @@ export function useDatabases(active = true) {
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, pasteCells, undoLast,
-    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
+    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), setWork, canWork: Boolean(api?.setWork), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
     run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, startDatabase, importFile, refresh,
   };
 }

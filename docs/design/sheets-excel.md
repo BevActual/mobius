@@ -25,7 +25,12 @@ A date typed in a cell stays as typed in the file and counts as Excel's day numb
 reader is `sheets-when.ts`, keep them in step). A date plus or minus a number is a date, a date less a date is a number
 of days, and times add up to a time. What a formula comes to shows as a date in an Automatic column. Different from
 Excel: days before March 1900 are words, `12/6/2026` is month first unless it cannot be, a time less a later one is
-a negative time instead of `####`, and SUBTOTAL leaves out other subtotals but does not yet leave out filtered rows.
+a negative time instead of `####`.
+
+SUBTOTAL leaves out other subtotals and the rows a filter hides, for 1 to 11 and 101 to 111 alike, as in Excel. A filter
+is one window's, so what it changes is worked out beside the kept workbook (`Workbook::filtered`) and laid over the
+sheet in that window (`sheets-filtered.ts`). Everything else that reads the workbook, another sheet, an export or the
+agent, sees every row counted.
 
 ## How a sheet is shown is kept with the workbook
 

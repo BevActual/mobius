@@ -395,7 +395,7 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'AVERAGEIFS', args: 'average range, range, test, …', about: 'The average of the cells whose rows pass every test.' },
   { name: 'MAXIFS', args: 'max range, range, test, …', about: 'The largest of the cells whose rows pass every test.' },
   { name: 'MINIFS', args: 'min range, range, test, …', about: 'The smallest of the cells whose rows pass every test.' },
-  { name: 'SUBTOTAL', args: 'function, range…', about: 'A total that leaves out the subtotals in its range (9: sum, 1: average, 2: count).' },
+  { name: 'SUBTOTAL', args: 'function, range…', about: 'A total of the rows a filter leaves in view, other subtotals left out (9: sum, 1: average, 2: count).' },
   { name: 'COUNTBLANK', args: 'range', about: 'How many cells are empty.' },
   { name: 'SUMPRODUCT', args: 'ranges…', about: 'Multiplies the ranges cell by cell and adds it up.' },
   { name: 'MEDIAN', args: 'numbers…', about: 'The middle number.' },

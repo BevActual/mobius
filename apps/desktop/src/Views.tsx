@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { BAR_ICONS, OneBarTools, useOneBar, type BarTool, type MenuEntry, UndoToast } from './ui';
+import { BAR_ICONS, OneBarTools, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from './ui';
 import { EmptyState } from './EmptyState';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -211,6 +211,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const anyChange = proposed.size > 0 || gone.length > 0;
   return (
     <section className="views-page" aria-label={views.page.title} data-editing={editing || undefined}>
+      {removed && <ToolbarUndoFrom undo={undoRemove} canRedo={false} />}
       {one ? <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
         [{ label: 'Add tile', icon: BAR_ICONS.add, menu: tiles }],
         [...(view.tiles.length > 0 ? [{ label: editing ? 'Done' : 'Edit', title: editing ? 'Done' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }] : []), pinTool],

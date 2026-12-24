@@ -85,6 +85,37 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   files: 'Your workspace and this computer’s folders, with what Mobius made.',
 };
 
+/** The same in a few words, for the Store's list: one line that is never cut off. The app's own page has the sentence. */
+const APP_LINE: Partial<Record<AppId, string>> = {
+  mail: 'Your mail, with drafts ready',
+  calendar: 'Your days, weeks and months',
+  messages: 'Slack, Teams and more in one place',
+  contacts: 'Everyone you know',
+  tasks: 'Things to do, with reminders',
+  notes: 'Quick pages, saved as you type',
+  files: 'Your workspace and folders',
+  browser: 'The web, with tabs and favorites',
+  passwords: 'Logins and one-time codes',
+  media: 'Films, music and podcasts',
+  docs: 'Documents, with comments',
+  sheets: 'Spreadsheets with formulas',
+  slides: 'Presentations and a player',
+  board: 'Stickies, shapes and arrows',
+  money: 'Spending, budgets and bills',
+  cad: 'Parts to print and make',
+  circuits: 'Circuits you can try out',
+  rooms: 'Homes, as a plan and in 3D',
+  code: 'Projects, with git',
+  database: 'SQLite, queried with SQL',
+  design: 'Frames, layers and styles',
+  photo: 'Pictures, edited without loss',
+  canvas: 'Brushes and layers',
+  scene: 'Objects, lights and cameras',
+  video: 'Footage cut into a film',
+  studio: 'Songs, from tracks to mix',
+  recorder: 'Your screen, camera and voice',
+};
+
 /** Small signals between the shell and Abilities' own parts, which the window's own state (window/) does not hold. */
 function signal<T>(initial: T) {
   let value = initial;
@@ -432,7 +463,7 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
         <section key={group} className="store-group" aria-label={group}>
           <h2 className="store-group-title">{group}</h2>
           <ul role="list" className="store-grid">
-            {members.map((app) => card(app))}
+            {members.map((app) => card(app, APP_LINE[app.id] ?? APP_PURPOSE[app.id]))}
           </ul>
         </section>
       ))}

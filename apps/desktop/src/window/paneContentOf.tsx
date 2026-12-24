@@ -95,13 +95,13 @@ export function paneContentOf(w: WithRequests) {
           {skills.open ? <SkillEditor skills={skills} review={liveMarks.skills.has(skills.open.name) ? { conversation: conversation.state.conversation } : null} /> : <SkillList skills={skills} />}
         </>;
       case 'video':
-        return <VideoEditor video={video} onOpenScene={(path) => { const title = path.split('/').pop()!.replace(/\.json$/, ''); openTarget({ app: 'scene', path, title }, title); }} onServices={() => openSettingsAt('providers')} listPanels={listFor('video')} onOpenVoice={openListening} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
+        return <VideoEditor video={video} onOpenScene={(path) => { const title = path.split('/').pop()!.replace(/\.json$/, ''); openTarget({ app: 'scene', path, title }, title); }} onServices={() => openSettingsAt('providers')} listPanels={listFor('video')} onOpenVoice={openListening} onOpenPaint={(name) => { openApp('canvas'); void paint.openPicture(name); }} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
       case 'studio':
         return <StudioEditor onServices={() => openSettingsAt('providers')} songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':
         return <PhotoEditor photos={photos} onServices={() => openSettingsAt('providers')} listPanels={listFor('photo')} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={photos.open && liveMarks.photos.has(photos.open.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} changed={liveMarks.photos} />;
       case 'canvas':
-        return <PaintEditor paint={paint} listPanels={listFor('canvas')} />;
+        return <PaintEditor paint={paint} onOpenVoice={openListening} toVideo={{ at: (project) => (video.project === project ? video.playhead.current : 0), sent: (project, show) => { if (show) { openApp('video'); void video.open(project); } else { void video.refresh(); if (video.project === project) void video.reload(); } } }} listPanels={listFor('canvas')} />;
       case 'design':
         return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenFile={openChangedFile} onOpenInCode={openDesignInCode} onAskMobius={askAboutDesign} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'files':

@@ -17,7 +17,7 @@ import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 
 import { ExportDialog, ExportFields } from './PhotoExport';
 import { PHOTO_ICONS, PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
@@ -2094,6 +2094,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
+      <ToolbarUndoFrom canUndo={photos.canUndo} canRedo={photos.canRedo} />
       {one && <PhotoEditBar tab={tab} onTab={(t) => { setTab(t); showPanel('adjust'); }} auto={{ on: auto !== undefined, toggle: toggleAuto }} comparing={comparing}
         turn={{ left: rotate, flipped: geometry.flip, flip: () => setGeometry({ ...geometry, flip: !geometry.flip, crop: flippedCrop(geometry.crop) }) }} onCompare={() => setComparing((c) => !c)}
         onCopy={() => copyNow(copyParts())} onChooseCopy={() => setChoosingCopy(true)} onPaste={photos.copied ? pasteNow : null} pasteTitle={PASTE_HINT(photos.copied)}

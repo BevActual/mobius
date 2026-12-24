@@ -14,7 +14,7 @@ import { useTurnFileChanged } from './liveMarks';
 import { tasksIn } from './tasks-view';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
-import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 import { TasksBar, TasksOver, type TasksLook } from './TasksBar';
 import './tasks.css';
 import './tasks-one.css';
@@ -1052,6 +1052,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   return (
     <PanelLayout app="tasks" panels={panels}>
       {bar}
+      <ToolbarUndoFrom canUndo={!!(tasks.deleted || tasks.finished)} canRedo={false} />
       <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined}>
         <div ref={main} className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
           {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}

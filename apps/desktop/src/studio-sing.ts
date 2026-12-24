@@ -3,6 +3,7 @@
  * SoulX-Singer on this computer (crates/mobius-host/src/sing.rs), one word a note. The sung part goes on a new audio
  * track under the clip's, where the clip is, and the clip is muted, as Change voice does.
  */
+import { MOBIUS_VOICE, NANO_BASE_VOICES, type MyVoice, type SpeakTune } from '@mobius/shared';
 import { freshTrackId, playedNotes, type ArrangeClip, type Song, type Track } from './song-format';
 
 /** A note to sing, in seconds from the clip's start. */
@@ -35,6 +36,22 @@ export function noteLyrics(notes: readonly SungNote[]): string {
 
 /** How many words the lyrics give: one a note, `-` or `_` holding the word before. */
 export const lyricWords = (lyrics: string): number => lyrics.split(/\s+/).filter(Boolean).length;
+
+/** A voice Mobius speaks in, made a singer (crates/mobius-host/src/singer.rs). `label` is said in the list, `short` in names. */
+export interface Singer { id: string; label: string; short: string; singer: { voice: string; tune: SpeakTune } }
+
+/** Every voice that can sing: the ones made here first, newest first, then Mobius's own. Only its own voice family can, so another service's voice is left out. */
+export function singers(mine: readonly MyVoice[]): Singer[] {
+  return [
+    ...mine.filter((v) => v.voice === MOBIUS_VOICE || v.voice.startsWith('nano:')).map((v) => ({ id: `mine:${v.name}`, label: `${v.name} (yours)`, short: v.name, singer: { voice: v.voice, tune: v.tune } })).reverse(),
+    { id: MOBIUS_VOICE, label: 'Mobius', short: 'Mobius', singer: { voice: MOBIUS_VOICE, tune: {} } },
+    ...NANO_BASE_VOICES.map((v) => ({ id: `nano:${v.id}`, label: v.label, short: v.label.replace(/ \(.*$/, ''), singer: { voice: `nano:${v.id}`, tune: {} } })),
+  ];
+}
+
+/** How a take moved to where its singer sings easily is told, after the singer's name: nothing when it is as written. */
+export const movedBy = (octaves: number): string =>
+  octaves === 0 ? '' : `, ${Math.abs(octaves) === 1 ? 'an octave' : `${Math.abs(octaves)} octaves`} ${octaves < 0 ? 'lower' : 'higher'}`;
 
 /**
  * Puts the sung part on a new audio track after the clip's track: one clip where the MIDI clip is and as long,

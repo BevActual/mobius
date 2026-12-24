@@ -147,6 +147,8 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   const groceries = view().getByLabel('Budget for Groceries');
   await groceries.fill('300');
   await groceries.press('Enter');
+  // It reads as money until it is typed in again.
+  await expect(groceries).toHaveValue('$300.00');
   await expect.poll(() => book().categories.find((c) => c.id === 'groceries')?.budget).toBe(30000);
   await expect(view().getByRole('meter', { name: 'Groceries spent of budget' })).toHaveAttribute('aria-valuenow', '9335');
   await expect(view().getByRole('group', { name: 'This month' })).toContainText('$3,000.00');
@@ -338,7 +340,7 @@ test('budgets carry what is left into the next month, and repeating charges comi
   await expect(groceries.locator('.money-budget-left')).toHaveText('$70.00 left');
 
   // Carried over: January's $40 and February's $20 left, March's $20 over, so April has $40 more.
-  await view().getByRole('checkbox', { name: 'Carry over what is left' }).check();
+  await runTool(shell(), 'Carry over what is left each month');
   await expect(groceries.locator('.money-budget-left')).toHaveText('$110.00 left$40.00 carried in');
   await expect.poll(() => (book() as Book & { rollover?: boolean }).rollover).toBe(true);
   await shot('20-budget-rollover.png');

@@ -60,7 +60,7 @@ test('Changes, in Home beside Activity, lists what Mobius changed in every app, 
   await side.getByRole('button', { name: /^Whiteboard/ }).click();
   await expect(page.getByRole('article')).toHaveCount(1);
   await expect(page).toContainText('Offsite / Ideas');
-  await side.getByRole('button', { name: /^Everything Mobius changed/ }).click();
+  await side.getByRole('button', { name: /^Everything/ }).click();
 
   // The note is put back as it was before its turn; the board opens in Whiteboard.
   await page.getByRole('button', { name: 'Put back Trip / Plan' }).click();

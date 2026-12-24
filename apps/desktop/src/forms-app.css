@@ -12,16 +12,15 @@
 .forms-about, .forms-q-title, .forms-q-help, .forms-choice-edit input, .forms-scale-edit input, .forms-key input, .forms-send input, .forms-input {
   font: inherit; color: var(--ink); background: transparent; border: var(--hairline-w) solid transparent; border-radius: var(--radius-control); box-sizing: border-box;
 }
-.forms-about { width: 100%; padding: var(--sp-1) var(--sp-2); margin-left: calc(-1 * var(--sp-2)); color: var(--muted); resize: vertical; }
+.forms-about { width: 100%; padding: var(--sp-1) var(--sp-2); margin-left: calc(-1 * var(--sp-2)); color: var(--muted); resize: none; field-sizing: content; }
 .forms-about:hover, .forms-about:focus { border-color: var(--hairline); }
 .forms-about-text { margin: 0; color: var(--muted); white-space: pre-wrap; }
 .forms-quiz-line { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 
 .forms-questions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-.forms-card { border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); background: var(--paper); padding: var(--sp-3) var(--sp-4); cursor: pointer; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
-.forms-card:hover { border-color: color-mix(in srgb, var(--ink) 25%, var(--hairline)); }
-.forms-card[data-open] { cursor: default; border-color: color-mix(in srgb, var(--ink) 40%, var(--hairline)); box-shadow: var(--shadow-2); }
-.forms-card[data-section]:not([data-open]) { border-style: dashed; border-color: transparent; background: none; padding-left: 0; }
+.forms-card { margin: 0 calc(-1 * var(--sp-4)); border-radius: var(--radius-panel); padding: var(--sp-3) var(--sp-4); cursor: pointer; transition: background var(--dur-fast), box-shadow var(--dur-fast); }
+.forms-card:hover { background: var(--soft); }
+.forms-card[data-open] { cursor: default; background: var(--paper); box-shadow: var(--shadow-2); }
 .forms-glance { display: flex; flex-direction: column; gap: 2px; }
 .forms-glance-title { margin: 0; font-weight: 500; }
 .forms-glance-kind { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -63,8 +62,9 @@
 .forms-card-foot { display: flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: var(--hairline-w) solid color-mix(in srgb, var(--hairline) 60%, transparent); }
 .forms-card-end { margin-left: auto; }
 .forms-add-row { display: flex; }
-.forms-add { flex: 1; height: 44px; border: var(--hairline-w) dashed var(--hairline); border-radius: var(--radius-panel); background: none; color: var(--muted); font: inherit; cursor: pointer; }
-.forms-add:hover { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 30%, var(--hairline)); }
+.forms-add { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--control-h); margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-3) 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.forms-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.forms-add:hover { color: var(--ink); background: var(--soft); }
 
 /* Fill in: the form as a person sees it. */
 .forms-fill-q { margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }

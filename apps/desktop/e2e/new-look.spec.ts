@@ -487,3 +487,40 @@ test('wherever the bar is empty it moves the window, in every app: no gap that t
     await expect.poll(dead, { message: app }).toEqual([]);
   }
 });
+
+test('Undo and Redo are dimmed while there is nothing to take back, and + on a new Home opens the launcher', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  mobius = await launch(fixture.origin + '/', { userData });
+  const bar = () => shell().getByRole('group', { name: 'History' });
+  const undo = () => bar().getByRole('button', { name: 'Undo', exact: true }), redo = () => bar().getByRole('button', { name: 'Redo', exact: true });
+
+  // An app with nothing made yet: neither can do anything.
+  await goTo(shell(), 'Whiteboard');
+  await expect(undo()).toBeDisabled();
+  await expect(redo()).toBeDisabled();
+  // A document just opened, then written in, then taken back.
+  await goTo(shell(), 'Docs');
+  if (!(await page().isVisible())) await shell().getByRole('button', { name: 'Offsite brief', exact: true }).first().click();
+  await expect(page()).toContainText('We have been talking');
+  await expect(undo()).toBeDisabled();
+  await page().getByText('Plan on the 13th').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' at ten');
+  await expect(undo()).toBeEnabled();
+  await expect(redo()).toBeDisabled();
+  await undo().click();
+  await expect(page()).not.toContainText('at ten');
+  await expect(redo()).toBeEnabled();
+
+  // + makes a new Home; pressed there it offers what can be opened, rather than nothing.
+  const launcher = () => shell().getByRole('combobox', { name: 'Find apps, pages and commands' });
+  const add = () => shell().locator('.work-tile-add').first();
+  await add().click();
+  await expect(shell().getByRole('region', { name: 'Desk' })).toBeVisible();
+  await expect(launcher()).toHaveCount(0);
+  await add().click();
+  await expect(launcher()).toBeFocused();
+  await shell().keyboard.press('Escape');
+  await expect(launcher()).toHaveCount(0);
+});

@@ -645,6 +645,9 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .nb-md h3 { font-size: var(--fs-2xl); line-height: 1.25; } .nb-md h4 { font-size: var(--fs-xl); } .nb-md h5 { font-size: var(--fs-lg); }
 .nb-md-empty { color: var(--muted); font-size: var(--fs-sm); }
 .nb-out { display: flex; flex-direction: column; gap: var(--sp-1); padding: 2px 10px; }
+/* The language isn't on this computer: said at the cell that needed it, with where to get it. */
+.nb-missing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 10px; }
+.nb-missing p { flex: 1 1 260px; margin: 0; }
 .nb-out pre { margin: 0; font: var(--fs-sm)/1.45 var(--font-mono); white-space: pre-wrap; word-break: break-word; color: var(--ink); }
 .nb-out pre.nb-error { color: var(--c-coral); }
 .nb-out pre.nb-error strong { font-weight: var(--fw-semibold); }
