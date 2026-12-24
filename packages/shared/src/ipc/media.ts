@@ -307,6 +307,14 @@ export interface MediaBridge {
     saveSmartAlbums?(text: string): Promise<{ saved: true } | NotesFailure>;
     /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
     export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
+    /** The folder on this computer exported photos can go to, once the person has chosen one. */
+    exportFolder?(): Promise<{ folder: string | null } | NotesFailure>;
+    /** Asks the person for that folder and keeps it; null when they cancel. */
+    chooseExportFolder?(): Promise<{ folder: string | null } | NotesFailure>;
+    /** Saves a picture made from photo `path` in that folder, as `export` names it; `file` is its name there. */
+    exportToFolder?(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ file: string } | NotesFailure>;
+    /** Keeps a picture made from photo `path` for a new email; `file` is what `emailFile` takes. */
+    exportToSend?(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ file: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */
     rename(path: string, name: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits into another album. */

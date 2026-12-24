@@ -1582,3 +1582,80 @@ test('a subject copied from a photo is pasted onto a slide, with nothing round i
   await expect.poll(() => fs.readFileSync(path.join(decks, 'Kickoff.md'), 'utf8')).toMatch(/!\[\]\(Kickoff%20files\/.+\.png\)/);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'lift-paste.png') });
 });
+
+test('the photo as edited is copied onto a slide, from the open photo and from its album', async () => {
+  // All one grey, so what the edits did shows in any pixel.
+  fs.writeFileSync(editsFile(), JSON.stringify({ version: 1, adjustments: [{ id: 'a1', name: 'Dark', exposure: -100 }] }));
+  const decks = path.join(userData, 'workspace', 'slides', 'Presentations');
+  fs.mkdirSync(decks, { recursive: true });
+  fs.writeFileSync(path.join(decks, 'Kickoff.md'), '# Kickoff\n');
+  await start();
+  await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  /** The mean light (0 to 255) of a picture on the clipboard, or of the photo as it came. */
+  const light = (from: 'clipboard' | string) => shell().evaluate(async (src) => {
+    const blob = src === 'clipboard' ? await (await navigator.clipboard.read())[0]!.getType('image/png') : await (await fetch(src)).blob();
+    const pic = await createImageBitmap(blob);
+    const c = document.createElement('canvas');
+    c.width = pic.width; c.height = pic.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(pic, 0, 0);
+    const { data } = ctx.getImageData(0, 0, c.width, c.height);
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
+    return sum / (data.length / 4);
+  }, from);
+  const asItCame = await light(`data:image/png;base64,${PNG.toString('base64')}`);
+  // A slider just moved keeps the focus, and Ctrl+C still copies the photo.
+  await edit('Adjust');
+  await panel().getByRole('slider', { name: 'Contrast' }).focus();
+  await shell().keyboard.press('Control+c');
+  await expect(shell().getByText('Copied, ready to paste.')).toBeVisible();
+  expect(await light('clipboard')).toBeLessThan(asItCame - 5);
+  // From the album: the same, by its menu.
+  await shell().evaluate(() => navigator.clipboard.writeText('something else'));
+  await shell().getByRole('img', { name: 'The photo with edits' }).click();
+  await shell().keyboard.press('Escape');
+  const tile = shell().getByRole('list', { name: 'Photos in Lisbon' }).getByRole('button', { name: 'coastline.png' });
+  await tile.click({ button: 'right' });
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'photo-album-menu.png') });
+  await shell().getByRole('menuitem', { name: 'Copy photo' }).click();
+  await expect(shell().getByText('Copied, ready to paste.')).toBeVisible();
+  expect(await light('clipboard')).toBeLessThan(asItCame - 5);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Deck: Kickoff' })).toBeVisible();
+  await shell().keyboard.press('Control+v');
+  await expect(shell().locator('.slides-canvas img.slide-picture')).toBeVisible();
+  await expect.poll(() => fs.readFileSync(path.join(decks, 'Kickoff.md'), 'utf8')).toMatch(/!\[\]\(Kickoff%20files\/.+\.png\)/);
+});
+
+test('Export saves in a folder on this computer once one is chosen, and remembers it', async () => {
+  const folder = path.join(userData, 'For the printer');
+  fs.mkdirSync(folder);
+  await start([], { MOBIUS_TEST_PHOTO_FOLDER: folder });
+  await shell().getByRole('button', { name: 'Export a copy' }).click();
+  await expect(exportBox().getByRole('combobox', { name: 'Save in' })).toContainText('The same album');
+  await exportBox().getByRole('combobox', { name: 'Save in' }).click();
+  await shell().getByRole('option', { name: 'A folder on this computer…' }).click();
+  await expect(exportBox().getByRole('combobox', { name: 'Save in' })).toContainText('For the printer');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'photo-export-folder.png') });
+  await exportBox().getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg in For the printer' })).toBeVisible();
+  expect(fs.readdirSync(folder)).toEqual(['coastline edited.jpg']);
+  expect(fs.readdirSync(album())).not.toContain('coastline edited.jpg');
+  // Again: the folder is still the one, and nothing is written over.
+  await exportNow();
+  await expect.poll(() => fs.readdirSync(folder).sort()).toEqual(['coastline edited 2.jpg', 'coastline edited.jpg']);
+  // Gone since: it says so, and nothing is saved anywhere else.
+  fs.rmSync(folder, { recursive: true });
+  await exportNow();
+  await expect(shell().getByRole('alert').filter({ hasText: 'is not there any more' })).toBeVisible();
+  expect(fs.readdirSync(album())).not.toContain('coastline edited.jpg');
+  // Back to the album.
+  await shell().getByRole('button', { name: 'Export a copy' }).click();
+  await exportBox().getByRole('combobox', { name: 'Save in' }).click();
+  await shell().getByRole('option', { name: 'The same album' }).click();
+  await exportBox().getByRole('button', { name: 'Export', exact: true }).click();
+  await expect.poll(() => fs.readdirSync(album())).toContain('coastline edited.jpg');
+});

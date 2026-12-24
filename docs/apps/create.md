@@ -305,8 +305,12 @@ Your pictures, with edits you can always take back.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
-  to the photo. It asks for the export settings first: format, size, quality, and a text **Watermark** (such as
-  © Your name) with its place, size and opacity; leave the watermark empty for none.
+  to the photo, or in a folder on your computer you choose under **Save in**, which it remembers. It asks for the export
+  settings first: format, size, quality, and a text **Watermark** (such as © Your name) with its place, size and
+  opacity; leave the watermark empty for none.
+- **Copy photo** (**Ctrl+C**, or right-click it) copies the photo with its edits, to paste in a slide, a document or
+  another program, at up to 2560 pixels on its long side. **Email…**, in the same menu, puts it on a new message in Mail,
+  made as Export would make it. Nothing is sent until you send it.
 - **Edit in Paint**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Paint for
   layers, painting and retouching. There, **Save back to Photo** (**Ctrl+S**), under the picture's name, keeps the result beside the photo
   as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.

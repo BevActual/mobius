@@ -10,8 +10,8 @@ import { SideNew } from './SideNew';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { LABELS, type Made, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter, MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart, type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type Geometry, type PhotoEdits, type Spot } from './photo-edit';
-import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, exportMax, exportWords, readExportSettings, type ExportSettings, watermarkAt, SHOWING, SORTS, monthOf, settingsLine, takenWords, hasKeyword, keywordsIn, markKey, surveyPick, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { LABELS, type Made, type Label, LENS_SLIDERS, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter, MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart, type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type Geometry, type PhotoEdits, type Spot } from './photo-edit';
+import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoFileName, photoName, photoFile, PHOTO_ACCEPT, exportMax, exportWords, readExportSettings, type ExportSettings, folderName, SHOWING, SORTS, monthOf, settingsLine, takenWords, hasKeyword, keywordsIn, markKey, surveyPick, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -19,7 +19,9 @@ import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
 import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 
-import { ExportDialog, ExportFields } from './PhotoExport';
+import { ExportDialog, ExportFields, type ExportFolder } from './PhotoExport';
+import { COPY_MAX, EXPORT_MAX, copyPicture, forgetPlaced, drawPhoto, encode, loadImage, placedFor, render, retouched } from './photo-file';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
 import { PHOTO_ICONS, PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
 import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
@@ -35,7 +37,6 @@ import { apartId } from './apart-id';
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
 const HOLD_ALSO = ['\\'] as const;
 const PREVIEW_MAX = 1600;
-const EXPORT_MAX = 6000;
 /** Paint's largest side. */
 const PAINT_MAX = 8192;
 const THUMB_MAX = 480;
@@ -255,39 +256,36 @@ function useExportSettings(): [ExportSettings, (s: ExportSettings) => void] {
   const [s, setS] = useState<ExportSettings>(() => { try { return readExportSettings(JSON.parse(window.localStorage.getItem(EXPORT_KEY) ?? '{}')); } catch { return readExportSettings({}); } });
   return [s, (next) => { setS(next); try { window.localStorage.setItem(EXPORT_KEY, JSON.stringify(next)); } catch { /* not kept */ } }];
 }
-/** Stamps the export's text watermark on a drawn photo (Lightroom Classic's Watermarking): white, with a soft shadow so
- * it reads on light and dark alike. */
-function stamp(c: HTMLCanvasElement, s: ExportSettings): void {
-  const text = s.watermark.trim();
-  const g = c.getContext('2d');
-  if (!text || !g) return;
-  const at = watermarkAt(c.width, c.height, s);
-  g.save();
-  g.globalAlpha = s.markOpacity / 100;
-  g.font = `600 ${at.font}px Inter, system-ui, sans-serif`;
-  g.textAlign = at.align;
-  g.textBaseline = at.baseline;
-  g.shadowColor = 'rgba(0, 0, 0, 0.45)';
-  g.shadowBlur = Math.max(2, at.font / 8);
-  g.fillStyle = '#ffffff';
-  g.fillText(text, at.x, at.y, c.width - at.font * 1.6);
-  g.restore();
+/** Saves a drawn photo where the export settings say, and answers with what to tell the person; null when it was not saved. */
+async function saveExport(photos: PhotosState, path: string, drawn: HTMLCanvasElement, s: ExportSettings, quiet = false): Promise<string | null> {
+  const { data, ext } = encode(drawn, s);
+  if (s.to === 'folder' && photos.exportFolder && photos.chooseExportFolder) {
+    const file = await photos.exportOut('folder', path, data, ext);
+    return file && `Saved as ${file} in ${folderName(photos.exportFolder)}`;
+  }
+  const where = await photos.exportPicture(data, path, ext, quiet);
+  return where && `Saved as ${where.split('/').pop()}`;
 }
-/** A drawn photo as the export settings say, watermarked if it has one: its file's data (base64) and extension. */
-function encode(c: HTMLCanvasElement, s: ExportSettings): { data: string; ext: ExportSettings['format'] } {
-  stamp(c, s);
-  const type = EXPORT_FORMATS.find((f) => f.value === s.format)!.type;
-  return { data: c.toDataURL(type, s.quality / 100).replace(/^data:[^,]*,/, ''), ext: s.format };
+/** Puts a drawn photo on a new message in Mail, made as the export settings say. Nothing is sent. */
+async function emailDrawn(photos: PhotosState, path: string, drawn: HTMLCanvasElement, s: ExportSettings): Promise<void> {
+  const { data, ext } = encode(drawn, s);
+  const file = await photos.exportOut('send', path, data, ext);
+  if (file) emailFile({ file, title: photoFileName(path, 'image/jpeg').replace(/\.[^.]+$/, '') });
 }
+const COPIED = 'Copied, ready to paste.';
+const NOT_COPIED = 'The photo could not be copied.';
+/** Whether Ctrl+C is for the photo: no words are selected or being typed. A slider just moved still has the focus. */
+const copyKey = (e: KeyboardEvent | ReactKeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()
+  && (!typing(e.target) || (e.target instanceof HTMLInputElement && e.target.type === 'range'));
 
 /** Export settings, from beside the Export button: format, size and quality (Lightroom Classic's Export dialog). */
-function ExportOptions({ settings, onChange, onExport, count }: { settings: ExportSettings; onChange: (s: ExportSettings) => void; onExport?: () => void; /** Photos an Export here saves. */ count?: number }) {
+function ExportOptions({ settings, onChange, out, onExport, count }: { out: ExportFolder; settings: ExportSettings; onChange: (s: ExportSettings) => void; onExport?: () => void; /** Photos an Export here saves. */ count?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover label="Export settings" open={open} onOpenChange={setOpen} align="end" className="photo-export-options"
       trigger={<button type="button" className="strip-btn photo-tb photo-export-more" aria-label="Export settings" title={`Export settings: ${exportWords(settings)}`}><Icon d="M6 8.5l4 4 4-4" /></button>}>
       <PopoverTitle>Export settings</PopoverTitle>
-      <ExportFields settings={settings} onChange={onChange} />
+      <ExportFields settings={settings} onChange={onChange} out={out} />
       {onExport && <Button kind="primary" onClick={() => { setOpen(false); onExport(); }}>{count && count > 1 ? `Export ${count} photos` : 'Export'}</Button>}
     </Popover>
   );
@@ -730,50 +728,6 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
   );
 }
 
-/** Draws a picture turned, flipped, straightened and cropped (unless `uncropped`), then adjusted, no bigger than `max`. */
-function render(img: HTMLImageElement, max: number, edits: PhotoEdits | null, uncropped = false, placed?: Placed_): HTMLCanvasElement {
-  const g: Geometry = edits?.geometry ?? plainGeometry();
-  const crop = uncropped ? { x: 0, y: 0, w: 1, h: 1 } : g.crop;
-  const [fw, fh] = turnedSize(img.naturalWidth, img.naturalHeight, g.turns);
-  const scale = Math.min(1, max / Math.max(fw * crop.w, fh * crop.h));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(fw * crop.w * scale));
-  c.height = Math.max(1, Math.round(fh * crop.h * scale));
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.imageSmoothingQuality = 'high';
-  const W = fw * scale, H = fh * scale;
-  ctx.translate(-crop.x * W, -crop.y * H);
-  ctx.translate(W / 2, H / 2);
-  ctx.rotate((g.straighten * Math.PI) / 180);
-  const s = coverScale(W, H, g.straighten);
-  ctx.scale(g.flip ? -s : s, s);
-  ctx.rotate((-g.turns * Math.PI) / 2);
-  const iw = img.naturalWidth * scale, ih = img.naturalHeight * scale;
-  ctx.drawImage(lensed(retouched(img, iw, ih, edits?.retouch), iw, ih, edits?.lens), -iw / 2, -ih / 2, iw, ih);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (edits && edits.adjustments.length > 0) {
-    const data = ctx.getImageData(0, 0, c.width, c.height);
-    applyEdits(data.data, c.width, c.height, edits);
-    ctx.putImageData(data, 0, 0);
-  }
-  // Pictures placed over it, on the cropped picture only (while cropping, the whole one shows without them).
-  if (edits?.images?.length && placed && !uncropped) {
-    for (const p of edits.images) {
-      const pic = placed.get(p.file);
-      if (p.hidden || !pic || p.opacity <= 0) continue;
-      const [w, h] = placedSize(p, c.width, c.height, pic.naturalWidth, pic.naturalHeight);
-      ctx.save();
-      ctx.globalAlpha = p.opacity;
-      ctx.globalCompositeOperation = p.blend === 'normal' ? 'source-over' : p.blend;
-      ctx.translate(p.x * c.width, p.y * c.height);
-      ctx.rotate((p.turn * Math.PI) / 180);
-      ctx.drawImage(pic, -w / 2, -h / 2, w, h);
-      ctx.restore();
-    }
-  }
-  return c;
-}
-
 /** Where an adjustment applies (painted strokes, or a found subject or sky) shown tinted over the picture as it is
  * shown (`pic`), in the canvas's own colour. */
 function drawMask(c: HTMLCanvasElement, pic: HTMLCanvasElement, maskOf: (w: number, h: number) => Float32Array) {
@@ -805,54 +759,6 @@ function pngOf(pixels: Uint8ClampedArray, w: number, h: number): string {
   return c.toDataURL('image/png').replace(/^data:[^,]*,/, '');
 }
 
-/** Pictures placed over photos, by album and file, read once while the app is open. */
-type Placed_ = ReadonlyMap<string, HTMLImageElement>;
-const PLACED = new Map<string, Promise<HTMLImageElement | null>>();
-/** The pictures `edits` places over a photo in `album`, by file name; any that can't be read are left out. */
-async function placedFor(edits: PhotoEdits | null, album: string, read: PhotosState['read']): Promise<Map<string, HTMLImageElement>> {
-  const out = new Map<string, HTMLImageElement>();
-  for (const file of new Set((edits?.images ?? []).map((p) => p.file))) {
-    const key = `${album}/${file}`;
-    let got = PLACED.get(key);
-    if (!got) {
-      got = Promise.resolve().then(() => read(key)).then((r) => (r && 'dataUrl' in r ? loadImage(r.dataUrl) : null)).catch(() => null);
-      PLACED.set(key, got);
-    }
-    const pic = await got;
-    if (pic) out.set(file, pic); else PLACED.delete(key);
-  }
-  return out;
-}
-
-/** The photo as it came at `width` × `height`, its spots filled (Retouch); the photo itself when it has none. */
-function retouched(img: HTMLImageElement, width: number, height: number, spots: readonly Spot[] | undefined): CanvasImageSource {
-  if (!spots?.length) return img;
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(width));
-  c.height = Math.max(1, Math.round(height));
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  const data = ctx.getImageData(0, 0, c.width, c.height);
-  heal(data.data, c.width, c.height, spots);
-  ctx.putImageData(data, 0, 0);
-  return c;
-}
-
-/** The picture (`width` × `height`) with its lens corrections made, or as it was when it has none. */
-function lensed(pic: CanvasImageSource, width: number, height: number, lens: Lens | undefined): CanvasImageSource {
-  if (isPlainLens(lens)) return pic;
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(width));
-  c.height = Math.max(1, Math.round(height));
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(pic, 0, 0, c.width, c.height);
-  const data = ctx.getImageData(0, 0, c.width, c.height);
-  data.data.set(correctLens(data.data, c.width, c.height, lens!));
-  ctx.putImageData(data, 0, 0);
-  return c;
-}
-
 /** How many edits the photo has: its adjustments, and its spots, its crop and its lens corrections as one each. */
 const editCount = (e: PhotoEdits) => e.adjustments.length + (e.images?.length ?? 0) + (e.retouch?.length ? 1 : 0) + (isPlain(e.geometry) ? 0 : 1) + (isPlainLens(e.lens) ? 0 : 1);
 
@@ -861,13 +767,6 @@ function shownSize(img: HTMLImageElement, g: Geometry): string {
   const [w, h] = turnedSize(img.naturalWidth, img.naturalHeight, g.turns);
   return `${Math.round(w * g.crop.w)} × ${Math.round(h * g.crop.h)}`;
 }
-
-const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
-  const i = new Image();
-  i.onload = () => resolve(i);
-  i.onerror = () => reject(new Error('This picture could not be opened.'));
-  i.src = src;
-});
 
 /** Small pictures of an album's photos with their edits, made one at a time and kept while the app is open. */
 const THUMBS = new Map<string, string>();
@@ -906,7 +805,7 @@ async function addToFirstAlbum(photos: PhotosState, files: readonly File[], edit
 }
 
 /** The album's photos as a grid of square pictures, as Photos shows a library. */
-function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (e: DragEvent) => void; /** Photos Mobius edited, waiting for Keep: dashed. */ changed?: ReadonlySet<string> }) {
+function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: PhotosState; canEmail: boolean; onDrop: (e: DragEvent) => void; /** Photos Mobius edited, waiting for Keep: dashed. */ changed?: ReadonlySet<string> }) {
   const bin = photos.album === RECENTLY_DELETED;
   // All Photos: every album's photos, newest first, under the month each was taken in.
   const everything = spansLibrary(photos.album);
@@ -951,11 +850,13 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (!img) { photos.setMessage('This picture could not be opened.'); return null; }
     const edits = parseEdits(got.edits);
     const placed = await placedFor(edits, p.path.split('/')[0] ?? '', photos.read);
-    const { data, ext } = encode(render(img, exportMax(exportSettings, EXPORT_MAX), edits, false, placed), exportSettings);
-    const where = await photos.exportPicture(data, p.path, ext, quiet);
-    if (where && !quiet) photos.setMessage(`Saved as ${where.split('/').pop()}`);
-    return where;
+    const said = await saveExport(photos, p.path, render(img, exportMax(exportSettings, EXPORT_MAX), edits, false, placed), exportSettings, quiet);
+    if (said && !quiet) photos.setMessage(said);
+    return said;
   };
+  const failed = (e: unknown) => photos.setMessage(e instanceof Error ? e.message : NOT_COPIED);
+  const copyPhoto = (path: string) => { photos.setMessage('Copying…'); void copyPicture(drawPhoto(path, COPY_MAX, photos.read)).then(() => photos.setMessage(COPIED), () => photos.setMessage(NOT_COPIED)); };
+  const emailPhoto = (path: string) => void drawPhoto(path, exportMax(exportSettings, EXPORT_MAX), photos.read).then((c) => emailDrawn(photos, path, c, exportSettings)).catch(failed);
   // A slideshow of the photos shown, from the one with the focus (or the first); or the photos shown printed.
   const [slides, setSlides] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -1018,6 +919,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     if (here && !bin && e.key === 'F2') { e.preventDefault(); if (!here.copy) setRenaming(here.path); return; }
     // Make a copy, as Lightroom Classic's Create Virtual Copy (Ctrl+').
     if (here && !bin && (e.ctrlKey || e.metaKey) && e.key === "'") { e.preventDefault(); void photos.duplicatePhoto(here.path); return; }
+    if (here && !bin && copyKey(e)) { e.preventDefault(); copyPhoto(here.path); return; }
     if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); void copyFrom(here.path); return; }
     if (here && !bin && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') { e.preventDefault(); if (photos.copied) void photos.paste(here.path, photos.copied); return; }
     const marks = here && !bin && !e.ctrlKey && !e.metaKey && !e.altKey ? markKey(e.key) : null;
@@ -1074,7 +976,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
         {showEntries.length > 0 && <OverMenu label="Show which photos" name={`Show: ${onlySome || 'All photos'}`} now={onlySome || 'All photos'} on={!!onlySome} entries={showEntries} />}
         {sortEntries.length > 0 && <OverMenu label="Sort by" name={`Sort by: ${SORTS.find((o) => o.id === photos.sort)?.label ?? ''}`} now={SORTS.find((o) => o.id === photos.sort)?.label ?? ''} entries={sortEntries} />}
         {list.length > 0 && zoomSlider}</span></PhotoOver>}
-      {exportOpen && <ExportDialog count={toExport} settings={exportSettings} onChange={setExportSettings} onExport={() => void exportShown()} onClose={() => setExportOpen(false)} />}
+      {exportOpen && <ExportDialog count={toExport} settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportShown()} onClose={() => setExportOpen(false)} />}
       {!one && <PhotoTabs first={LIBRARY_TAB} />}
       {!one && !bin && <AppMenu label="Photo" entries={albumOut} />}
       {!one && !bin && <OutputTools entries={albumOut} exporting={album && list.length > 0 ? { label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, title: `Export the photos shown, with their edits: ${exportWords(exportSettings)}`, disabled: exporting, run: () => void exportShown() } : undefined} />}
@@ -1122,7 +1024,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
         {album && list.length > 0 && (
           <ToolbarItem priority="low" menu={[{ label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, disabled: exporting, run: () => void exportShown() }]}>
             <button type="button" className="strip-btn photo-tb" disabled={exporting} aria-label={`Export the ${list.length === 1 ? 'photo' : `${list.length} photos`} shown`} title={`Export the photos shown, with their edits: ${exportWords(exportSettings)}`} onClick={() => void exportShown()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
-            <ExportOptions settings={exportSettings} onChange={setExportSettings} />
+            <ExportOptions settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} />
           </ToolbarItem>
         )}
         {album && <ToolbarItem priority="keep"><button type="button" className="strip-btn photo-tb" onClick={() => picker.current?.click()}><Icon d={PLUS} /><span>Add photos</span></button></ToolbarItem>}
@@ -1194,7 +1096,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
           { action: 'open', keys: 'Enter', run: () => void photos.openPhoto(menu.path) },
           { action: 'rename', label: 'Rename', keys: 'F2', disabled: !!menu.copy, run: () => setRenaming(menu.path) },
           { action: 'duplicate', label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(menu.path) },
+          { action: 'copy', label: 'Copy photo', keys: 'Ctrl+C', run: () => copyPhoto(menu.path) },
           { label: 'Export', action: 'share', run: () => void exportFrom(menu) },
+          canEmail ? { label: 'Email…', run: () => emailPhoto(menu.path) } : EMAIL_NEEDS_ACCOUNT,
           { action: 'copy', label: 'Copy name', run: () => void navigator.clipboard?.writeText(menu.name).catch(() => {}) },
           { action: 'copy', label: 'Copy edits', keys: 'Ctrl+Shift+C', separated: true, run: () => void copyFrom(menu.path) },
           { action: 'paste', label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => { if (photos.copied) void photos.paste(menu.path, photos.copied); } },
@@ -1349,7 +1253,7 @@ const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filte
 
 /** The open photo: the album's grid, or one photo with Adjust, Filters and Crop beside it, and Mobius's change to keep. */
 /** `working`: Mobius's turn is still running, so its change shows as it lands and Keep and Discard wait for the end. */
-export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], onEditInPaint, onServices }: { /** Settings, AI services: where a service that makes pictures is connected. */ onServices?: () => void; photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], canEmail = false, onEditInPaint, onServices }: { /** Whether Mail has an account to write a message from. */ canEmail?: boolean; /** Settings, AI services: where a service that makes pictures is connected. */ onServices?: () => void; photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     const files = [...e.dataTransfer.files].filter(photoFile);
@@ -1359,14 +1263,14 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
   const one = useOneBar();
   if (!photos.available) return <PanelLayout app="photo" panels={listPanels}><section className="photo-page empty" aria-label="Photo"><EmptyState app="photo" title="Photo is not available here" /></section></PanelLayout>;
   if (photos.maker.open) return <PanelLayout app="photo" panels={listPanels}><PhotoMakePage photos={photos} onServices={onServices} /></PanelLayout>;
-  if (photos.browsing || !photos.open) return <PanelLayout app="photo" panels={listPanels}><PhotoGrid photos={photos} onDrop={onDrop} changed={changed} /></PanelLayout>;
+  if (photos.browsing || !photos.open) return <PanelLayout app="photo" panels={listPanels}><PhotoGrid photos={photos} canEmail={canEmail} onDrop={onDrop} changed={changed} /></PanelLayout>;
   // Filmstrip (bottom dock, shown): the album's photos in a row under the open one, to step through them.
   const filmstrip: PanelSpec = { id: 'filmstrip', name: 'Filmstrip', dock: 'bottom', shown: true, size: 112, render: () => <Filmstrip photos={photos} changed={changed} /> };
   // One photo open is Photo's studio layout (docs/design/layout-families.md): the album list steps aside so the
   // picture has the room, and comes back with the album. Shown again here, it stays shown for editing.
   // In the new look the left panel is there anyway, with what is open, so the albums stay in it.
   const aside = one ? listPanels : listPanels.map((p) => ({ ...p, shown: false }));
-  return <PanelLayout app="photo" mode="edit" panels={[...aside, filmstrip]}><PhotoView photos={photos} {...(onEditInPaint ? { onEditInPaint } : {})} review={review} working={working} onDrop={onDrop} /></PanelLayout>;
+  return <PanelLayout app="photo" mode="edit" panels={[...aside, filmstrip]}><PhotoView photos={photos} canEmail={canEmail} {...(onEditInPaint ? { onEditInPaint } : {})} review={review} working={working} onDrop={onDrop} /></PanelLayout>;
 }
 
 /** The open photo's album as a row of small pictures; the open one is marked, and a click opens another. */
@@ -1395,7 +1299,7 @@ function Filmstrip({ photos, changed }: { photos: PhotosState; changed?: Readonl
   );
 }
 
-function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working: boolean; onDrop: (e: DragEvent) => void; onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void }) {
+function PhotoView({ photos, canEmail, review, working, onDrop, onEditInPaint }: { photos: PhotosState; canEmail: boolean; review?: { conversation: string } | null; working: boolean; onDrop: (e: DragEvent) => void; onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void }) {
   const shown = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -1817,7 +1721,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
     photos.change(left.length > 0 ? { ...rest, images: left } : rest);
     if (photos.selected === made.id) photos.setSelected(null);
     const where = `${made.photo.split('/')[0]}/${made.file}`;
-    PLACED.delete(where);
+    forgetPlaced(where);
     await photos.deleteLayer(where);
     return left.length > 0 ? { ...rest, images: left } : rest;
   };
@@ -1934,13 +1838,24 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const revert = () => { photos.change(withMarks({ version: 1, adjustments: [], ...(edits.snapshots ? { snapshots: edits.snapshots } : {}) }, { rating: edits.rating, flag: edits.flag, label: edits.label ?? null, keywords: edits.keywords, people: edits.people ?? null })); photos.setSelected(null); };
   const [exportSettings, setExportSettings] = useExportSettings();
   const exportIt = async () => {
-    if (!img) return;
+    if (!img || !open) return;
     setBusy('Exporting…');
     await new Promise((r) => setTimeout(r, 30));
     const c = render(img, exportMax(exportSettings, EXPORT_MAX), edits, false, await placedFor(edits, albumName, photos.read));
-    const { data, ext } = encode(c, exportSettings);
-    const where = await photos.exportPicture(data, undefined, ext);
-    setBusy(where ? `Saved as ${where.split('/').pop()}` : '');
+    setBusy(await saveExport(photos, open.path, c, exportSettings) ?? '');
+  };
+  // Copy photo (Ctrl+C) and Email: the photo as it shows, for a slide, a document or a message.
+  const copyPhoto = () => {
+    if (!img || !open) return;
+    setBusy('Copying…');
+    void copyPicture(placedFor(edits, albumName, photos.read).then((over) => render(img, COPY_MAX, edits, false, over))).then(() => setBusy(COPIED), () => setBusy(NOT_COPIED));
+  };
+  const emailPhoto = async () => {
+    if (!img || !open) return;
+    setBusy('Making the email…');
+    await new Promise((r) => setTimeout(r, 30));
+    await emailDrawn(photos, open.path, render(img, exportMax(exportSettings, EXPORT_MAX), edits, false, await placedFor(edits, albumName, photos.read)), exportSettings);
+    setBusy('');
   };
 
   // Edit in Paint, as Lightroom's Edit in Photoshop: the photo as it shows, full size, as a new picture in Paint.
@@ -1983,6 +1898,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   // Keys, as in Photos: arrows step through the album, M holds the original, Escape goes back; undo is per photo.
   const keys = useRef<(e: KeyboardEvent, down: boolean) => void>(() => {});
   keys.current = (e, down) => {
+    // Only from Photo's own page and panel, or from nowhere in particular: another place's Ctrl+C is its own.
+    if (down && copyKey(e) && e.target instanceof Element && (e.target.closest('.photo-page') || e.target.querySelector('.photo-view'))) { e.preventDefault(); copyPhoto(); return; }
     if (typing(e.target) || e.altKey) return;
     if (!down) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -2089,7 +2006,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
     photos.maker.addFrom([{ dataUrl: now.toDataURL('image/jpeg', 0.92), name: photoName(open.path) }]);
     photos.maker.setOpen(true);
   };
-  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Make pictures like this…', disabled: !img || cropping, run: makeLikeThis }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
+  const photoOut: MenuEntry[] = [{ label: 'Copy photo', keys: 'Ctrl+C', disabled: !img, run: copyPhoto }, { label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Make pictures like this…', disabled: !img || cropping, run: makeLikeThis }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), canEmail ? { label: 'Email…', disabled: !img, run: () => void emailPhoto() } : EMAIL_NEEDS_ACCOUNT, { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
@@ -2098,7 +2015,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
         turn={{ left: rotate, flipped: geometry.flip, flip: () => setGeometry({ ...geometry, flip: !geometry.flip, crop: flippedCrop(geometry.crop) }) }} onCompare={() => setComparing((c) => !c)}
         onCopy={() => copyNow(copyParts())} onChooseCopy={() => setChoosingCopy(true)} onPaste={photos.copied ? pasteNow : null} pasteTitle={PASTE_HINT(photos.copied)}
         onRevert={unedited(edits) ? null : revert} onExport={img ? () => setExportOpen(true) : null} exportAs={exportWords(exportSettings)} make={photoOut} />}
-      {exportOpen && <ExportDialog count={1} settings={exportSettings} onChange={setExportSettings} onExport={() => void exportIt()} onClose={() => setExportOpen(false)} />}
+      {exportOpen && <ExportDialog count={1} settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportIt()} onClose={() => setExportOpen(false)} />}
       {choosingCopy && <CopyEditsDialog onCopy={copyNow} onClose={() => setChoosingCopy(false)} />}
       {!one && <PhotoTabs first={EDIT_TAB} />}
       {!one && <AppMenu label="Photo" entries={photoOut} />}
@@ -2137,7 +2054,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
         </ToolbarItem>
         <ToolbarItem>
           <button type="button" className="photo-export" disabled={!img} aria-label="Export" title={`Export a copy with the edits: ${exportWords(exportSettings)}`} onClick={() => void exportIt()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
-          <ExportOptions settings={exportSettings} onChange={setExportSettings} onExport={() => void exportIt()} />
+          <ExportOptions settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportIt()} />
         </ToolbarItem>
       </ToolbarControls>}
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
