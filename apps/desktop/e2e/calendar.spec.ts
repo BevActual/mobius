@@ -649,6 +649,28 @@ test('an event\'s menu shows its day beside the work', async () => {
   await expect(piece.getByRole('button', { name: /^Budget review/ })).toBeVisible();
 });
 
+test('an event\'s menu emails its guests and makes a task to prepare, which can be taken back', async () => {
+  const tomorrow = day(new Date(Date.now() + 86_400_000));
+  await start();
+  await shell().evaluate((d) => window.mobius.calendar!.add('Calendar', { title: 'Site visit', start: `${d}T11:00`, end: `${d}T12:00`, attendees: [{ name: 'Jonas Weber', email: 'jonas@example.com' }, { name: 'Mia Hart', email: 'mia@example.com' }] }), tomorrow);
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  const event = page().getByRole('button', { name: /^Site visit/ }).first();
+  const menu = shell().getByRole('menu', { name: 'Site visit' });
+  const tasks = () => shell().evaluate(async () => { const got = await window.mobius.tasks!.read('Inbox'); return 'tasks' in got ? got.tasks.map((t) => [t.text, t.due]) : []; });
+  await event.click({ button: 'right' });
+  if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, 'event-menu-after.png') });
+  await menu.getByRole('menuitem', { name: 'Make a task to prepare' }).click();
+  await expect.poll(tasks).toContainEqual(['Prepare for Site visit', tomorrow]);
+  await event.click({ button: 'right' });
+  await expect(menu.getByRole('menuitem', { name: 'Make a task to prepare' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('button', { name: 'Undo', exact: true }).last().click();
+  await expect.poll(tasks).not.toContainEqual(['Prepare for Site visit', tomorrow]);
+  await event.click({ button: 'right' });
+  await expect(menu.getByRole('menuitem', { name: 'Make a task to prepare' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Email all 2 guests' })).toBeVisible();
+});
+
 test('a picked event brings its tools to the bar, and Duplicate copies it', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);

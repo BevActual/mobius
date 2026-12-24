@@ -4,6 +4,7 @@ import { settleBindings, botOfConversation } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { useActivityFeed } from '../ActivityApp';
 import { useSchedules } from '../AgentPage';
+import type { EventFor } from '../calendar-view';
 import { setShellBindings } from '../early-keys';
 import { type ExtensionPlace, useStoreItem } from '../Extensions';
 import { loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from '../split';
@@ -16,7 +17,7 @@ export function usePanes(w: WithAppData) {
     agentRun, setAgentRun,
   } = w;
   const [eventToken, setEventToken] = useState(0);
-  const [meetWith, setMeetWith] = useState({ who: '', n: 0 });
+  const [meetWith, setMeetWith] = useState<EventFor>({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
   const [showEvent, setShowEvent] = useState<{ id: string; date: string; n: number } | null>(null);
   // A saved shortcut on a key Mobius keeps for itself (Little Mobius was Ctrl+Shift+M) goes back to its usual keys.

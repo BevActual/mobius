@@ -12,6 +12,11 @@
 .mail-glance-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
 .mail-glance-head span[data-clash] { color: var(--danger); }
 .mail-glance-name { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; }
+.mail-glance-fields { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mail-glance-guest { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); line-height: 18px; cursor: pointer; }
+.mail-glance-guest input { flex: none; margin: 2px 0 0; accent-color: var(--accent); }
+.mail-glance-guest span { min-width: 0; overflow-wrap: anywhere; }
+.mail-glance-guest small { display: block; color: var(--muted); font-size: inherit; }
 .mail-glance-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
 .mail-glance-acts { display: flex; gap: var(--sp-2); }
 

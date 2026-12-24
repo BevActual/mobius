@@ -161,3 +161,10 @@ export function eventNameFrom(subject: string, person: string): string {
   return first && !/@/.test(first) && name.length <= 32 && !name.toLowerCase().includes(first.toLowerCase()) ? `${name} with ${first}` : name;
 }
 
+/** A subject that already names something to go to. */
+const OCCASION = /\b(?:meet(?:ing|up)?|call|review|lunch|dinner|breakfast|coffee|drinks|visit|interview|sync|demo|workshop|session|trip|flight|appointment|catch[ -]?up|chat|party|stand-?up|kick-?off|training|class|tour|webinar|planning|booking|reservation|check-?in)\b/i;
+/** The same, by what the email says it is (`kind`, "Meeting") when its subject is about something else ("Brackets and boards"). */
+export function eventNameFor(subject: string, person: string, kind: string | null): string {
+  const first = person.trim().split(/\s+/)[0] ?? '';
+  return kind && first && !/@/.test(first) && !OCCASION.test(subject) ? `${kind} with ${first}` : eventNameFrom(subject, person);
+}
