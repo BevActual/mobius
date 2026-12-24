@@ -61,10 +61,12 @@ function EventCard({ made, arriving, onOpen }: { made: MadeEvent; /** It is bein
   );
 }
 
-function TaskCard({ made, onOpen }: { made: Extract<Made, { kind: 'task' }>; onOpen: Open }) {
+function TaskCard({ made, arriving, onOpen }: { made: Extract<Made, { kind: 'task' }>; /** It is being made now, not read back later. */ arriving: boolean; onOpen: Open }) {
   const id = taskId(made.list, made.text);
-  const task = useTaskNow(id);
-  if (task === null) return null;
+  const read = useTaskNow(id);
+  // Gone since: nothing to show here. (Just made, its list may be read before it is in it.)
+  if (read === null && !arriving) return null;
+  const task = read ?? undefined;
   return <div className="taken-care-card"><WithRow app="tasks" title={made.text} line={taskLine(id, task)} done={task?.done === true} onOpen={() => onOpen(targetOf({ kind: 'task', id, title: made.text })!)} /></div>;
 }
 
@@ -133,7 +135,7 @@ export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: O
       {made.length > 0 && (
         <div ref={cards} className="taken-care-cards">
           {made.map((m) => m.kind === 'event' ? <EventCard key={`event ${m.title} ${m.start}`} made={m} arriving={working || started} onOpen={onOpen} />
-            : m.kind === 'task' ? <TaskCard key={`task ${m.list}/${m.text}`} made={m} onOpen={onOpen} />
+            : m.kind === 'task' ? <TaskCard key={`task ${m.list}/${m.text}`} made={m} arriving={working || started} onOpen={onOpen} />
               : <div key={m.path} className="taken-care-card"><WithRow app={m.kind === 'doc' ? 'docs' : 'notes'} title={m.title} line={m.kind === 'doc' ? 'Document' : 'Note'} onOpen={() => onOpen(targetOf({ kind: m.kind, id: m.path, title: m.title })!)} /></div>)}
         </div>
       )}

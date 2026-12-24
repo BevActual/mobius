@@ -7,6 +7,7 @@
 import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 import { EXPR_KEYS, goodName, type Param } from './cad-params';
 import { LEAST_WALL, thinWalls } from './cad-walls';
+import { apartId } from './apart-id';
 
 export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'gear' | 'mesh' | 'step' | FinishKind;
 /** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */
@@ -399,9 +400,7 @@ function componentOut(c: Component): Record<string, unknown> {
 
 export function freshId(part: Part): string {
   const used = new Set(part.shapes.map((s) => s.id));
-  let n = part.shapes.length + 1;
-  while (used.has(`s${n}`)) n += 1;
-  return `s${n}`;
+  return apartId('s', part.shapes.length + 1, used);
 }
 
 /** A new shape of a kind, a sensible size, standing at `at`. */

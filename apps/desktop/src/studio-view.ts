@@ -1,6 +1,7 @@
 import type { EqBand } from './ui';
 import { PART_KINDS, type Device, type PartSetting } from './device-format';
 import { BEATS_PER_BAR, noteWord, EFFECT_NAMES, SHAPER_LANES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip, fitFades, withFades } from './song-format';
+import { apartId } from './apart-id';
 
 /**
  * The piano roll's editing, kept apart from the screen so it can be tested: notes picked by their place in the track,
@@ -696,9 +697,7 @@ export function duplicateClip(clips: readonly ArrangeClip[], id: string, songBea
   const { hi } = roomFor(clips, id, songBeats);
   if (c.start + 2 * c.length > hi + 1e-9) return null;
   const taken = new Set(clips.map((x) => x.id));
-  let n = clips.length + 1;
-  while (taken.has(`c${n}`)) n++;
-  const copy: ArrangeClip = { ...c, id: `c${n}`, start: cleanBeat(c.start + c.length), notes: c.notes.map((x) => ({ ...x })) };
+  const copy: ArrangeClip = { ...c, id: apartId('c', clips.length + 1, taken), start: cleanBeat(c.start + c.length), notes: c.notes.map((x) => ({ ...x })) };
   return { clips: [...clips, copy].sort((a, b) => a.start - b.start), id: copy.id };
 }
 

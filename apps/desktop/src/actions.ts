@@ -136,10 +136,15 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'comments.reply': return 'reply to a comment';
     case 'comments.resolve': return 'mark a comment as resolved';
     case 'images.generate': return 'make a picture';
+    case 'music.make_song': return 'have a song made, on this computer when it can, else on your account for about $0.10';
+    case 'video.plan_film': return s('project') ? `plan the film ${quote(s('project'))}` : 'plan a film';
+    case 'video.make_shot': return s('project') ? `have a shot made for ${quote(s('project'))}, on your account` : 'have a shot made, on your account';
     case 'studio.bass_and_pad': return 'add a bass and a pad to the song';
     case 'terminal.read': return 'read what the terminal shows';
     case 'tasks.add': return newTasks.length > 1 ? `add ${newTasks.length} tasks to ${s('list') || 'Inbox'} in Tasks` : newTasks[0] ? `add ${quote(newTasks[0])} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
     case 'tasks.update': return extra > 0 ? `change ${extra + 1} tasks${s('list') ? ` in ${s('list')}` : ''}` : s('task') || s('text') ? `change the task ${quote(s('task') || s('text'))}` : 'change a task';
+    case 'ways.start': return s('name') ? `try it another way: ${quote(s('name'))}` : 'try it another way';
+    case 'ways.compare': return 'compare the two ways';
     case 'projects.list': return s('project') ? `read the project ${quote(s('project'))}` : 'read your projects';
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
     case 'circuit.check': return s('path') ? `check the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a circuit';
@@ -235,7 +240,7 @@ export function plainUse(name: string, args: unknown): string {
 }
 
 /** What a finished tool did, in the past tense: "Added “Order brake kit” to P2 build in Tasks". */
-const PAST: Record<string, string> = { add: 'Added', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used', press: 'Pressed', scroll: 'Scrolled', bring: 'Brought', point: 'Pointed', work: 'Worked', give: 'Gave', reply: 'Replied', mark: 'Marked', make: 'Made', find: 'Found', move: 'Moved', rename: 'Renamed', fill: 'Filled', export: 'Exported', show: 'Showed', compare: 'Compared', chart: 'Charted', sort: 'Sorted' };
+const PAST: Record<string, string> = { add: 'Added', try: 'Tried', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used', press: 'Pressed', scroll: 'Scrolled', bring: 'Brought', point: 'Pointed', work: 'Worked', give: 'Gave', reply: 'Replied', mark: 'Marked', make: 'Made', find: 'Found', move: 'Moved', rename: 'Renamed', fill: 'Filled', export: 'Exported', show: 'Showed', compare: 'Compared', chart: 'Charted', sort: 'Sorted' };
 export function pastAction(name: string, args: unknown): string | null {
   const words = describeAction(name, args);
   if (!words) return null;

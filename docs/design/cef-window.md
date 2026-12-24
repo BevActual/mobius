@@ -37,7 +37,7 @@ should be.
 - **`crates/mobius-shell/src/surface.rs`.** What the rest of the shell asks of a window's interface (fit, zoom, focus,
   theme, print to PDF), whichever engine draws it: Chromium on Windows, the system web view on macOS and Linux.
 - **`crates/mobius-shell/src/cef_engine/chromium/interface.rs` (Windows).** Each Mobius window (the main one, work
-  windows, Little Mobius, the launcher, the Live bar) gets an Alloy-style CEF page as a child window filling it, under
+  windows, the floating Mobius, the Live bar) gets an Alloy-style CEF page as a child window filling it, under
   the Browser's pages.
   - The interface has a Chromium profile of its own, beside the one web pages use. Only that profile answers
     `http://tauri.localhost` (the files and `/__ipc/`) and `http://media.localhost` (Video's clips). These are the

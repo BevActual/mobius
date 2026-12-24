@@ -98,10 +98,7 @@ type Log = Arc<Mutex<VecDeque<String>>>;
 
 pub struct Runtime {
     child: Option<Child>,
-    /// Windows ends the server when this closes, so one never outlives a Mobius that was killed or crashed, holding
-    /// the graphics memory. Elsewhere the next start stops it (`reap_stale`).
-    #[cfg(windows)]
-    _job: Option<win32job::Job>,
+    _tied: Tied,
     readers: Vec<JoinHandle<()>>,
     log: Log,
     port: u16,
@@ -123,6 +120,45 @@ fn pump(stream: impl std::io::Read + Send + 'static, log: Log) -> JoinHandle<()>
             }
         }
     })
+}
+
+/// Windows ends the program when this closes, so one never outlives a Mobius that was killed or crashed, holding the
+/// graphics memory. Elsewhere it does nothing, and the next start stops llama-server (`reap_stale`).
+pub struct Tied {
+    #[cfg(windows)]
+    _job: Option<win32job::Job>,
+}
+
+impl Tied {
+    #[must_use]
+    pub fn to_us(child: &Child) -> Tied {
+        #[cfg(not(windows))]
+        let _ = child;
+        Tied {
+            #[cfg(windows)]
+            _job: end_with_us(child),
+        }
+    }
+}
+
+/// How long a program that was told to stop is waited for. Windows lets one go only once its graphics driver has.
+const GONE_WITHIN: Duration = Duration::from_secs(5);
+
+/// Stops a program. Whether it has gone, and its memory with it: one that has not may be told again.
+pub fn end(child: &mut Child) -> bool {
+    end_within(child, GONE_WITHIN)
+}
+
+fn end_within(child: &mut Child, wait: Duration) -> bool {
+    let _ = child.kill();
+    let until = Instant::now() + wait;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            _ if Instant::now() >= until => return false,
+            _ => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
 }
 
 /// A job that ends the process when the last hold on it closes, which Windows does for a program that is gone.
@@ -181,8 +217,7 @@ impl Runtime {
         }
         let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(Duration::from_millis(800))).build().into();
         Ok(Runtime {
-            #[cfg(windows)]
-            _job: end_with_us(&child),
+            _tied: Tied::to_us(&child),
             child: Some(child), readers, log, port: spec.port, state: State::Starting, started: Instant::now(), load_timeout: DEFAULT_LOAD_TIMEOUT, agent
         })
     }
@@ -236,17 +271,24 @@ impl Runtime {
         self.state.clone()
     }
 
-    pub fn stop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            child.kill().ok();
-            child.wait().ok();
+    /// Stops the server. Whether it has gone; if not, it is still this one's to stop, and may be told again.
+    pub fn stop(&mut self) -> bool {
+        self.stop_within(GONE_WITHIN)
+    }
+
+    /// [`Runtime::stop`], waiting this long for it to go.
+    pub fn stop_within(&mut self, wait: Duration) -> bool {
+        if self.child.as_mut().is_some_and(|child| !end_within(child, wait)) {
+            return false;
         }
+        self.child = None;
         for reader in self.readers.drain(..) {
             reader.join().ok();
         }
         if !matches!(self.state, State::Failed(_)) {
             self.state = State::Stopped;
         }
+        true
     }
 }
 

@@ -55,7 +55,7 @@ each part of the Projects app went:
 | Status, target day, progress, milestones, priority, start day | The head of the space's Tasks list (the list is chosen in Space settings, or "Use this list for <space>" in Tasks) |
 | Updates and their history | Details at the head of its Tasks list: Post update, and the earlier ones under the latest (each deleted from its menu) |
 | Inbox "No update yet" / "An update is due" | Opens the space's Tasks list, or its Home when it has no list |
-| Folder in Files, memory in Knowledge, pieces kept beside, and the making of (docs/guide/the-making-of.md) | The ⋯ ("More for <space>") on the space's Home |
+| Folder in Files, memory in Knowledge, pieces kept beside, trying it another way ([both ways](both-ways.md)) and the making of (docs/guide/the-making-of.md) | The ⋯ ("More for <space>") on the space's Home |
 
 Gone with the app: the timeline across projects, Mobius drafting an update, a milestone's count of the tasks under
 the heading of its name, and turning the list's headings into milestones. Someone who had projects is told once on

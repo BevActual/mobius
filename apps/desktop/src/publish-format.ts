@@ -2,6 +2,7 @@
  * A Publish publication (docs/design/publish.md): fixed pages with frames on them, the words in stories that flow from
  * one text frame to the next. One JSON file in `workspace/publish/<folder>/<name>.json`; lengths in millimetres.
  */
+import { apartId } from './apart-id';
 
 export type ItemKind = 'text' | 'picture' | 'shape' | 'line' | 'number';
 export type Fit = 'fill' | 'fit';
@@ -270,16 +271,12 @@ const allIds = (pub: Publication) => new Set([...pub.pages, ...pub.masters].flat
 export function freshId(pub: Publication, kind: ItemKind): string {
   const prefix = { text: 't', picture: 'p', shape: 's', line: 'l', number: 'n' }[kind];
   const used = allIds(pub);
-  let n = 1;
-  while (used.has(`${prefix}${n}`)) n += 1;
-  return `${prefix}${n}`;
+  return apartId(prefix, 1, used);
 }
 
 /** A story id not used yet. */
 export function freshStory(pub: Publication): string {
-  let n = 1;
-  while (`s${n}` in pub.stories) n += 1;
-  return `s${n}`;
+  return apartId('s', 1, new Set(Object.keys(pub.stories)));
 }
 
 /** The frames of a story in the order its words run through them: page by page, and in a page in the frames' order. */

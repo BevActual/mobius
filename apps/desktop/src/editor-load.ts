@@ -1,9 +1,10 @@
 import type { Editor } from '@tiptap/react';
-import { EditorState, Selection } from '@tiptap/pm/state';
+import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { Step } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
 import { arriveInPage } from './arrive';
+import { listHunks, type Hunk } from './text-merge';
 
 /**
  * Each document's editor state while another is shown in the same editor (docs/design/work-tabs.md), so going back
@@ -121,6 +122,77 @@ export function withChange(state: EditorState, doc: PMNode): EditorState {
   return state.apply(state.tr.replace(start, endA, doc.slice(start, endB)).setMeta('addToHistory', false).setMeta('mobius-load', true));
 }
 
+/** A document read from a page's text, in an editor's schema; null when it holds what the schema doesn't take. */
+function docOf(editor: Editor, text: string): PMNode | null {
+  try {
+    const doc = editor.schema.nodeFromJSON(editor.markdown!.parse(text));
+    doc.check();
+    return doc;
+  } catch { return null; }
+}
+
+/**
+ * `state` with what changed from `was` to `now` made in it, block by block: the blocks the change does not touch stay
+ * as they are, with the caret, what is selected and a space just typed (which a page's text leaves out) in them. What
+ * the state has of its own beside `was` stays too. The change is outside the undo history.
+ */
+export function withArrived(state: EditorState, was: PMNode, now: PMNode): Transaction {
+  const blocks = (doc: PMNode) => { const out: PMNode[] = []; doc.forEach((b) => out.push(b)); return out; };
+  const [here, before, after] = [blocks(state.doc), blocks(was), blocks(now)];
+  const eq = (a: PMNode, b: PMNode) => a.eq(b);
+  const own = listHunks(before, here, eq), theirs = listHunks(before, after, eq);
+  const starts = [0];
+  for (const b of here) starts.push(starts[starts.length - 1]! + b.nodeSize);
+  const tr = state.tr;
+  // Changes that meet go together: each group with where it is in the text both started from.
+  const groups: { from: number; to: number; theirs: Hunk[]; own: Hunk[] }[] = [];
+  for (const h of [...own.map((o) => ({ o })), ...theirs.map((t) => ({ t }))].sort((x, y) => spanOf(x).aFrom - spanOf(y).aFrom || spanOf(x).aTo - spanOf(y).aTo)) {
+    const { aFrom, aTo } = spanOf(h);
+    let g = groups[groups.length - 1];
+    if (!g || aFrom >= g.to) { g = { from: aFrom, to: aTo, theirs: [], own: [] }; groups.push(g); }
+    g.to = Math.max(g.to, aTo);
+    if ('o' in h) g.own.push(h.o); else g.theirs.push(h.t);
+  }
+  /** Where a place in the text both started from is after these changes. */
+  const moved = (hunks: readonly Hunk[], place: number) => place + hunks.reduce((n, h) => n + (h.bTo - h.bFrom) - (h.aTo - h.aFrom), 0);
+  // From the end back, so the places still to come stay right.
+  for (let n = groups.length - 1; n >= 0; n--) {
+    const g = groups[n]!;
+    if (!g.theirs.length) continue;
+    const earlier = groups.slice(0, n);
+    const from = moved(earlier.flatMap((e) => e.own), g.from), to = moved([...earlier.flatMap((e) => e.own), ...g.own], g.to);
+    const next = after.slice(moved(earlier.flatMap((e) => e.theirs), g.from), moved([...earlier.flatMap((e) => e.theirs), ...g.theirs], g.to));
+    if (to - from === 1 && next.length === 1 && g.to - g.from === 1 && inBlock(tr, starts[from]!, here[from]!, before[g.from]!, next[0]!)) continue;
+    tr.replaceWith(starts[from]!, starts[to]!, next);
+  }
+  return tr.setMeta('addToHistory', false).setMeta('mobius-load', true);
+}
+
+const spanOf = (h: { o: Hunk } | { t: Hunk }): Hunk => ('o' in h ? h.o : h.t);
+
+/** A change inside one paragraph, heading or line of code made only where it is: `was` became `now` elsewhere, and
+ *  here the block at `at` is `here`. False when it is not such a change. */
+function inBlock(tr: Transaction, at: number, here: PMNode, was: PMNode, now: PMNode): boolean {
+  if (!was.isTextblock || !here.sameMarkup(was) || !was.sameMarkup(now)) return false;
+  const span = (a: PMNode, b: PMNode) => {
+    const start = a.content.findDiffStart(b.content);
+    if (start === null) return null;
+    const end = a.content.findDiffEnd(b.content)!;
+    const over = Math.max(0, start - Math.min(end.a, end.b));
+    return { from: start, a: end.a + over, b: end.b + over };
+  };
+  const theirs = span(was, now);
+  if (!theirs) return true;
+  const ours = span(was, here);
+  let by = 0;
+  if (ours) {
+    if (theirs.from >= ours.a) by = ours.b - ours.a;
+    else if (theirs.a > ours.from) return false;
+  }
+  tr.replace(at + 1 + theirs.from + by, at + 1 + theirs.a + by, now.slice(theirs.from, theirs.b));
+  return true;
+}
+
 /** What `loadIntoEditor` needs to keep the document being left and bring back the one being opened. */
 export interface Switch { states: KeptStates; /** The document being left, and its text as last saved. */ left: { key: string; text: string } | null; /** The document being opened. */ key: string | null }
 
@@ -139,8 +211,16 @@ export function loadIntoEditor(editor: Editor, text: string, fresh: boolean, to?
     if (to.key && restoreKept(editor, to.states, to.key, text)) return;
   }
   const put = () => { editor.chain().setMeta('mobius-load', true).setMeta('addToHistory', false).setContent(text, { contentType: 'markdown', emitUpdate: false }).run(); };
-  // The open page changed from outside: what Mobius just wrote in it is seen arriving.
-  if (!fresh) { arriveInPage(editor.view.dom, put); return; }
+  // The open page changed from outside: only what changed is put in, so the caret stays in its words, and what Mobius
+  // just wrote is seen arriving.
+  if (!fresh) {
+    const [was, now] = to?.left ? [docOf(editor, to.left.text), docOf(editor, text)] : [null, null];
+    arriveInPage(editor.view.dom, () => {
+      if (!was || !now) { put(); return; }
+      try { editor.view.dispatch(withArrived(editor.state, was, now)); } catch { put(); }
+    });
+    return;
+  }
   put();
   const { doc, selection, plugins } = editor.state;
   editor.view.updateState(EditorState.create({ doc, selection, plugins }));

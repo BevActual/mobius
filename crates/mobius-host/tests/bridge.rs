@@ -2250,6 +2250,38 @@ fn discarding_a_tidy_puts_the_folder_back_exactly() {
     assert_eq!(left, ["plan.md", "quote.md", "setup.zip"], "every file back, the archive too, and no folder left");
 }
 
+/// A skill written in one turn is discarded after another was asked: by its own turn it goes, folder and all. Asked of
+/// the last turn, which didn't write it, that is said, rather than a yes with the skill still there.
+#[test]
+fn a_skill_is_discarded_by_the_turn_that_wrote_it() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let skill = dir.path().join("workspace/skills/friday-report/SKILL.md");
+    let wait = |what: &dyn Fn(&serde_json::Value) -> bool| {
+        let start = Instant::now();
+        while !what(&call(&b, "changes", "turns", json!(["c-1"]))["turns"]) {
+            assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "write what I showed you"]))["ok"], true);
+    wait(&|t| t.as_array().is_some_and(|t| t.len() == 1));
+    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    std::fs::write(&skill, "# Friday report\n").unwrap();
+    b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
+    wait(&|t| t[0]["ended"] == true);
+    let wrote = call(&b, "changes", "lastTurn", json!(["c-1"]));
+    assert_eq!(wrote["files"], json!(["skills/friday-report/SKILL.md"]), "{wrote}");
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "what is this?"]))["ok"], true);
+    wait(&|t| t.as_array().is_some_and(|t| t.len() == 2));
+    b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 2, "event": { "kind": "done" } }));
+    wait(&|t| t[0]["ended"] == true);
+    let last = call(&b, "changes", "undoFiles", json!(["c-1", ["skills/friday-report/SKILL.md"]]));
+    assert_eq!((&last["ok"], skill.is_file()), (&json!(false), true), "{last}");
+    let own = call(&b, "changes", "undoTurnFile", json!(["c-1", wrote["checkpoint"], "skills/friday-report/SKILL.md", false]));
+    assert_eq!(own["ok"], true, "{own}");
+    assert!(!skill.parent().unwrap().exists());
+}
+
 /// Each step of a turn is kept with when it happened, so a slow turn can be taken apart afterwards.
 #[test]
 fn a_turns_steps_are_kept_with_their_times() {
@@ -2417,6 +2449,205 @@ fn openrouter_and_xai_are_asked_for_pictures_in_their_own_words() {
     assert_eq!((path.as_str(), &sent["images"][0]["url"]), ("/v1/images/edits", &json!(picture)));
     assert!(generate(&xai, "a kite", "square", &vec![picture; 4]).unwrap_err().contains("3 pictures at most"));
     assert!(asked.try_recv().is_err(), "nothing is sent when there are too many pictures");
+}
+
+/// Make a shot in Video: the service is asked, asked after until it is done, and the film is kept with the project's
+/// footage, also when Mobius was closed while it was being made.
+#[test]
+fn a_scenes_film_is_finished_by_a_model_kept_with_the_scene_and_put_in_a_project() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let seen: Arc<std::sync::Mutex<Vec<(String, String, String)>>> = Arc::default();
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1beta/openai", site.local_addr().unwrap());
+    let heard = seen.clone();
+    std::thread::spawn(move || {
+        let mut looks = 0;
+        for stream in site.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut length, mut line, mut key) = (0usize, String::new(), String::new());
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header.trim().is_empty() {
+                    break;
+                }
+                let lower = header.to_ascii_lowercase();
+                if let Some(v) = lower.strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                if lower.starts_with("x-goog-api-key:") || lower.starts_with("authorization:") {
+                    key = header.trim().to_ascii_lowercase();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let sent = String::from_utf8_lossy(&body).into_owned();
+            let (status, reply) = if line.starts_with("POST") && sent.contains(r#""background":true"#) {
+                // This model only answers when it is done: it is asked again and waited for.
+                ("400 Bad Request", r#"{"error":{"message":"Background execution is not supported for this model."}}"#)
+            } else if line.starts_with("POST") {
+                ("200 OK", r#"{"id":"v1_abc","status":"completed"}"#)
+            } else {
+                looks += 1;
+                // "\0\0\0\x18ftypmp42 a film" as base64.
+                if looks == 1 { ("200 OK", r#"{"id":"v1_abc","status":"in_progress"}"#) } else { ("200 OK", r#"{"id":"v1_abc","status":"completed","steps":[{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","data":"AAAAGGZ0eXBtcDQyIGEgZmlsbQ=="}]}]}"#) }
+            };
+            heard.lock().unwrap().push((line.trim().to_owned(), key, sent));
+            let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+        }
+    });
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    b.enable_test_hooks();
+    b.redirect_provider_for_tests("gemini", &url);
+    call(&b, "video", "createProject", json!(["Trip"]));
+    call(&b, "scene", "createNotebook", json!(["Coast"]));
+    let path = call(&b, "scene", "createPage", json!(["Coast", "Headland"]))["path"].as_str().unwrap().to_owned();
+    // Looking for takes makes no folder.
+    assert_eq!(call(&b, "scene", "takes", json!([path]))["takes"], json!([]));
+    let files = dir.path().join("workspace/scene/Coast/Headland files");
+    assert!(!files.exists());
+    let ask = json!({ "words": "Low sun, mist", "film": "data:video/mp4;base64,AAAA", "seconds": 4.0, "pictures": ["data:image/jpeg;base64,BBBB"], "camera": "c1" });
+    let model = "gemini|gemini-omni-1.2-flash";
+    assert_eq!(call(&b, "scene", "finish", json!([path, model, ask]))["ok"], false, "no key yet");
+    assert_eq!(call(&b, "providers", "setKey", json!(["gemini", "e2e-gemini-12345678"]))["ok"], true);
+    assert_eq!(call(&b, "providers", "videoModels", json!([]))["followers"][0]["longest"], 15.0);
+    let made = call(&b, "scene", "finish", json!([path, model, ask]));
+    assert_eq!((&made["take"]["state"], &made["take"]["about"], &made["take"]["from"]["scene"]), (&json!("making"), &json!(0.28), &json!(path)), "{made}");
+    let (line, key, body) = seen.lock().unwrap().iter().rfind(|(l, _, _)| l.starts_with("POST")).cloned().unwrap();
+    assert_eq!((line.as_str(), key.as_str()), ("POST /v1beta/interactions HTTP/1.1", "x-goog-api-key: e2e-gemini-12345678"));
+    let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!((&sent["input"][0]["data"], &sent["input"][1]["type"], &sent["generation_config"]["video_config"]["task"]), (&json!("AAAA"), &json!("image"), &json!("edit")));
+    assert!(sent["input"][2]["text"].as_str().unwrap().contains("Low sun, mist."));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let take = loop {
+        let take = call(&b, "scene", "takes", json!([path]))["takes"][0].clone();
+        if take["state"] != "making" || std::time::Instant::now() > until {
+            break take;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let clip = take["clip"].as_str().unwrap_or_else(|| panic!("{take}"));
+    assert!(files.join(clip).is_file());
+    assert!(b.media_part("@scene", &format!("{path}\n{clip}"), None).is_ok());
+    assert!(b.media_part("@scene", &format!("{path}\n../Headland.json"), None).is_err());
+    // Put in a film: a copy with what it was made from. The scene keeps its own until it is discarded.
+    let there = call(&b, "scene", "takeTo", json!([path, take["id"], "Trip"]));
+    assert_eq!(there["take"]["from"]["scene"], json!(path), "{there}");
+    assert!(dir.path().join("workspace/video/Trip").join(there["take"]["clip"].as_str().unwrap()).is_file());
+    assert_eq!(call(&b, "video", "takes", json!(["Trip"]))["takes"][0]["kept"], true);
+    assert_eq!(call(&b, "scene", "forgetTake", json!([path, take["id"]]))["ok"], true);
+    assert!(!files.join(clip).exists() && files.join("Discarded").join(clip).is_file());
+}
+
+#[test]
+fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let ready = Arc::new(AtomicBool::new(false));
+    let polls = Arc::new(AtomicUsize::new(0));
+    let seen: Arc<std::sync::Mutex<Vec<(String, String, String)>>> = Arc::default();
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1", site.local_addr().unwrap());
+    let (done, asked, heard, own) = (ready.clone(), polls.clone(), seen.clone(), url.clone());
+    std::thread::spawn(move || {
+        for stream in site.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut length, mut line, mut key) = (0usize, String::new(), String::new());
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header.trim().is_empty() {
+                    break;
+                }
+                let lower = header.to_ascii_lowercase();
+                if let Some(v) = lower.strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                if lower.starts_with("authorization:") {
+                    key = header.trim().to_owned();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let sent = String::from_utf8_lossy(&body).into_owned();
+            let (mut status, mut place, mut reply) = ("200 OK", String::new(), String::new());
+            if line.starts_with("POST") && sent.contains("refuse me") {
+                (status, reply) = ("400 Bad Request", r#"{"error":{"message":"Not that."}}"#.into());
+            } else if line.starts_with("POST") {
+                (status, reply) = ("202 Accepted", r#"{"id":"job-1","status":"pending"}"#.into());
+            } else if line.contains("/videos/job-1/content") {
+                // Passed on to where it is stored.
+                (status, place) = ("302 Found", format!("Location: {own}/stored.mp4\r\n"));
+            } else if line.contains("/stored.mp4") {
+                reply = "\0\0\0\u{18}ftypmp42 a film".into();
+            } else if asked.fetch_add(1, Ordering::SeqCst) == 0 {
+                // A moment's trouble is not the end of it.
+                (status, reply) = ("503 Busy", "{}".into());
+            } else if done.load(Ordering::SeqCst) {
+                reply = r#"{"id":"job-1","status":"completed","usage":{"cost":0.31}}"#.into();
+            } else {
+                reply = r#"{"id":"job-1","status":"in_progress"}"#.into();
+            }
+            heard.lock().unwrap().push((line.trim().to_owned(), key, sent));
+            let _ = write!(stream, "HTTP/1.1 {status}\r\n{place}Content-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+        }
+    });
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    b.enable_test_hooks();
+    b.redirect_provider_for_tests("openrouter", &url);
+    call(&b, "video", "createProject", json!(["Trip"]));
+    let ask = json!({ "words": "Waves roll in", "seconds": 6, "shape": "16:9", "sound": false, "first": "data:image/jpeg;base64,AA", "last": "data:image/jpeg;base64,BB" });
+    let refused = call(&b, "video", "makeShot", json!(["Trip", ask]));
+    assert!(refused["message"].as_str().unwrap().contains("No service that makes video is connected"), "{refused}");
+    assert_eq!(call(&b, "providers", "setKey", json!(["openrouter", "sk-or-e2e-12345678"]))["ok"], true);
+    // The first model offered is used until another is chosen.
+    assert_eq!(call(&b, "providers", "videoModels", json!([]))["chosen"], "openrouter|google/veo-3.1-lite");
+    assert_eq!(call(&b, "providers", "useVideo", json!(["openrouter", "nobody/none"]))["ok"], false);
+    assert_eq!(call(&b, "providers", "useVideo", json!(["openrouter", "google/veo-3.1-fast"]))["ok"], true);
+    assert!(call(&b, "video", "makeShot", json!(["Trip", { "words": "x", "seconds": 5 }]))["message"].as_str().unwrap().contains("4, 6, 8"));
+    assert!(call(&b, "video", "makeShot", json!(["Trip", { "words": "refuse me", "seconds": 4 }]))["message"].as_str().unwrap().contains("Not that."));
+    assert_eq!(call(&b, "video", "takes", json!(["Trip"]))["takes"], json!([]), "one refused is not kept");
+    let made = call(&b, "video", "makeShot", json!(["Trip", ask]));
+    assert_eq!((&made["take"]["state"], &made["take"]["about"]), (&json!("making"), &json!(0.48)), "{made}");
+    let (line, key, body) = seen.lock().unwrap().iter().rfind(|(l, _, _)| l.starts_with("POST")).cloned().unwrap();
+    assert_eq!((line.as_str(), key.as_str()), ("POST /v1/videos HTTP/1.1", "authorization: Bearer sk-or-e2e-12345678"));
+    let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!((&sent["model"], &sent["duration"], &sent["generate_audio"], &sent["resolution"]), (&json!("google/veo-3.1-fast"), &json!(6), &json!(false), &json!("720p")));
+    assert_eq!((&sent["frame_images"][0]["frame_type"], &sent["frame_images"][1]["frame_type"], &sent["frame_images"][1]["image_url"]["url"]), (&json!("first_frame"), &json!("last_frame"), &json!("data:image/jpeg;base64,BB")));
+    // Closed while it is being made, by another Mobius on the same folder taking over: it is asked after again, and fetched.
+    let project = dir.path().join("workspace/video/Trip");
+    let kept = std::fs::read_to_string(project.join("made.json")).unwrap();
+    assert!(kept.contains("job-1") && !kept.contains("sk-or"), "{kept}");
+    std::fs::write(project.join("made.json"), kept.replace("\"t1\"", "\"t9\"")).unwrap();
+    ready.store(true, Ordering::SeqCst);
+    Arc::new(b).resume_shots();
+    let after = std::time::Instant::now();
+    while !project.join("Waves roll in.mp4").is_file() {
+        assert!(after.elapsed().as_secs() < 20, "the shot never arrived");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let video = mobius_workspace::video::Video::new(dir.path().join("workspace"));
+    let take = loop {
+        let take = mobius_host::shots::takes(&video, "Trip").unwrap().remove(0);
+        if take["state"] != "making" {
+            break take;
+        }
+        assert!(after.elapsed().as_secs() < 20);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert_eq!((&take["state"], &take["clip"], &take["cost"]), (&json!("made"), &json!("Waves roll in.mp4"), &json!(0.31)));
+    assert!(!project.join("Waves roll in 2.mp4").exists(), "kept once");
+    assert_eq!(video.projects().unwrap()[0]["clips"].as_array().unwrap().len(), 1);
+    // Not wanted: out of the footage and off the list, but not gone.
+    mobius_host::shots::keep(&video, "Trip", "t9").unwrap();
+    assert_eq!(mobius_host::shots::takes(&video, "Trip").unwrap()[0]["kept"], true);
+    mobius_host::shots::forget(&video, "Trip", "t9").unwrap();
+    assert!(project.join("Discarded/Waves roll in.mp4").is_file() && !project.join("Waves roll in.mp4").exists());
+    assert!(mobius_host::shots::takes(&video, "Trip").unwrap().is_empty());
 }
 
 /// Generative fill in Photo: the picture and the part to change go to GPT Image's edits as a form, the answer comes
@@ -2907,4 +3138,72 @@ fn a_note_beside_the_notebooks_is_in_notes_from_the_next_start() {
     let (b, _core, _events, _dir) = bridge_in(dir);
     let listed = call(&b, "notes", "list", json!([]));
     assert!(listed.to_string().contains("Notes/Q3 summary.md"), "{listed}");
+}
+
+/// Try it both ways: a space's document and workbook are changed in a chat of the space, seen both ways in the window,
+/// and one way is kept.
+#[test]
+fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
+    let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let put = |path: &str, text: &str| {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    };
+    put("docs/Work/Plan.md", "# Plan\n\nPacks arrive on 14 January.\n");
+    put("sheets/Budget/Sheet 1.csv", "Item,Cost\nCrew,1200\n");
+    let real = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
+    let space = call(&b, "projects", "create", json!(["Boat house"]))["id"].as_str().unwrap().to_owned();
+    call(&b, "projects", "addItem", json!([space, "docs", r#"{"app":"docs","path":"Work/Plan.md"}"#, "Plan"]));
+    call(&b, "projects", "addItem", json!([space, "sheets", r#"{"app":"sheets","workbook":"Budget"}"#, "Budget"]));
+    let tool = |chat: &str, name: &str, args: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": chat, "tool": name, "arguments": args })).map(|v| v.as_str().unwrap().to_owned());
+
+    assert!(tool("c1", "ways.start", json!({ "name": "In March" })).unwrap_err().contains("not in a space"));
+    call(&b, "projects", "addThread", json!([space, "c1"]));
+    let started = tool("c1", "ways.start", json!({ "name": "In March" })).unwrap();
+    assert!(started.contains("docs/Work/Plan.md") && started.contains("sheets/Budget"), "{started}");
+    let edit = json!({ "path": "docs/Work/Plan.md", "old": "14 January", "new": "11 March" });
+    tool("c1", "files.edit", edit).unwrap();
+    tool("c1", "sheets.write", json!({ "workbook": "Budget", "sheet": "Sheet 1", "cells": { "B2": "900" } })).unwrap();
+    assert!(tool("c1", "files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("11 March"));
+    assert!(real("docs/Work/Plan.md").contains("14 January") && real("sheets/Budget/Sheet 1.csv").contains("1200"));
+    // Another chat still has the real ones, and nothing else can be changed from this one.
+    assert!(tool("c2", "files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("14 January"));
+    for (name, args) in [("tasks.add", json!({ "list": "Inbox", "title": "x" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
+        assert!(tool("c1", name, args).unwrap_err().contains("In March"), "{name}");
+    }
+    let compared = tool("c1", "ways.compare", json!({ "facts": [{ "name": "Cost", "planned": "€1,200", "this": "€900" }] })).unwrap();
+    assert!(compared.contains("11 March"), "{compared}");
+
+    // The window: real until it shows the way, and then the same calls give that way's files.
+    let read = || call(&b, "docs", "read", json!(["Work/Plan.md"]));
+    let way = call(&b, "ways", "of", json!([space]))["ways"][0]["id"].as_str().unwrap().to_owned();
+    let was = read();
+    assert!(was["content"].as_str().unwrap().contains("14 January") && was["way"].is_null());
+    call(&b, "ways", "show", json!([way]));
+    let now = read();
+    assert!(now["content"].as_str().unwrap().contains("11 March"));
+    assert_eq!(now["way"]["name"], "In March");
+    assert_eq!(call(&b, "sheets", "read", json!(["Budget", "Sheet 1"]))["cells"][1][1], "900");
+    assert_eq!(call(&b, "docs", "save", json!(["Work/Plan.md", "typed before the switch", was["modified"]]))["conflict"], true);
+    let typed = now["content"].as_str().unwrap().replace("# Plan", "# Plan for spring");
+    assert!(call(&b, "docs", "save", json!(["Work/Plan.md", typed, now["modified"]]))["modified"].is_number());
+    assert!(call(&b, "docs", "list", json!([])).to_string().contains("Plan for spring"));
+    assert_eq!(call(&b, "docs", "trash", json!(["Work/Plan.md"]))["ok"], false);
+    assert!(real("docs/Work/Plan.md").contains("# Plan\n"));
+    call(&b, "ways", "show", json!([null]));
+    assert!(read()["content"].as_str().unwrap().contains("14 January"));
+
+    let kept = call(&b, "ways", "keep", json!([way, []]));
+    assert_eq!(kept["written"], json!(["docs/Work/Plan.md", "sheets/Budget"]), "{kept}");
+    assert_eq!(real("docs/Work/Plan.md"), "# Plan for spring\n\nPacks arrive on 11 March.\n");
+    assert!(real("sheets/Budget/Sheet 1.csv").contains("900"));
+    assert!(events.lock().unwrap().iter().any(|(n, _)| n == "mobius:ways-changed"));
+    // Kept: the chat is back on the real files, and the other way can be put back.
+    tool("c1", "files.edit", json!({ "path": "docs/Work/Plan.md", "old": "spring", "new": "summer" })).unwrap();
+    assert!(real("docs/Work/Plan.md").contains("summer"));
+    assert_eq!(call(&b, "ways", "of", json!([space]))["ways"][0]["name"], "As planned");
+
+    call(&b, "projects", "remove", json!([space]));
+    assert_eq!(call(&b, "ways", "of", json!([space]))["ways"], json!([]));
 }

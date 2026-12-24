@@ -492,6 +492,7 @@ impl Paint {
     /// changed since then is not written over. Written beside and then moved into place, so a picture is never half
     /// written.
     pub fn save(&self, name: &str, doc: &Value, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         let _alone = self.alone();
         let path = self.file(name)?;
         if let Some(base) = base

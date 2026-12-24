@@ -4,8 +4,7 @@
   "description": "What the Mobius windows may do: listen for events from Rust, and drag the window by its title row (double-click maximises). Everything else goes through the one bridge command. `mini` is Little Mobius; `launcher` is the launcher from anywhere; `live-bar` is the Mobius Live bar over other programs; `recorder-bar` is Recorder's bar while it records; `work-*` are work windows, a work tab taken out (docs/design/work-tabs.md).",
   "windows": [
     "main",
-    "mini",
-    "launcher",
+    "float",
     "live-bar",
     "recorder-bar",
     "work-*"
