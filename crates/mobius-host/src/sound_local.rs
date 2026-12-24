@@ -997,8 +997,8 @@ impl DeviceSound {
     /// Sings the notes in `target` (SoulX-Singer's target metadata, sing.rs) in the voice of `reference` (a WAV) and
     /// `reference_notes` (its metadata), into `out` (a 24 kHz WAV). The program and model are the ones set up here,
     /// or the stand-ins named by `MOBIUS_VOICE_PROGRAM` and `MOBIUS_VOICE_MODEL` (tests), given first as for a change.
-    /// The window hears `mobius:sing-progress` `{ done }` as it starts and ends. One at a time.
-    pub fn sing_part(&self, [target, reference, reference_notes, out]: [&Path; 4], seed: u32) -> Result<(), String> {
+    /// `melody` follows the pitch line in `target` in place of its notes. The window hears `mobius:sing-progress` `{ done }` as it starts and ends. One at a time.
+    pub fn sing_part(&self, [target, reference, reference_notes, out]: [&Path; 4], seed: u32, melody: bool) -> Result<(), String> {
         let (program, model, lead) = match self.stand_ins() {
             Some((p, m)) => (p, m, true),
             None if self.ready() => (self.server_path(), self.model_path(&self.sources.models[0]), false),
@@ -1017,7 +1017,8 @@ impl DeviceSound {
         command.arg("--model").arg(&model).arg("--voice-ref").arg(reference);
         command.arg("--request-option").arg(format!("reference_metadata_file={}", reference_notes.display()));
         command.arg("--request-option").arg(format!("target_metadata_file={}", target.display()));
-        command.args(["--request-option", "control=score", "--request-option", &format!("seed={seed}")]);
+        let control = if melody { "control=melody" } else { "control=score" };
+        command.args(["--request-option", control, "--request-option", &format!("seed={seed}")]);
         command.arg("--out").arg(out);
         command.current_dir(program.parent().unwrap_or(&self.dir)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
