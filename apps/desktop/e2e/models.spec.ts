@@ -280,3 +280,18 @@ test('Pictures offers nothing until a gateway that makes pictures has a key', as
   await expect(page().getByRole('combobox', { name: 'Image model' })).toHaveText('None');
   await expect(page().getByText(/Add a key for OpenAI, OpenRouter/)).toBeVisible();
 });
+
+test('Hearing can use the model on this computer', async () => {
+  // Only offered where its program is published, so a stand-in is set up in its place.
+  await start({ agent: { MOBIUS_LISTEN_PROGRAM: process.execPath, MOBIUS_LISTEN_MODEL: 'listen.mjs' } });
+  await openSettings(shell());
+  await goToSection(shell(), 'AI model');
+  const hearing = page().getByRole('combobox', { name: 'Hearing model' });
+  await expect(hearing).toHaveText('None');
+  await expect(page().getByTestId('hearing-device')).toHaveCount(0);
+  await hearing.click();
+  await shell().getByRole('option', { name: 'MOSS-Music' }).click();
+  await expect(hearing).toHaveText('MOSS-Music');
+  await expect(page().getByText(/free, and nothing is sent/)).toBeVisible();
+  await expect(page().getByTestId('hearing-device')).toHaveText('Ready');
+});

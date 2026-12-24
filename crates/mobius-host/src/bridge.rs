@@ -244,6 +244,8 @@ struct HearingSource<'a> {
     music: &'a crate::music::Music,
     /// The listening model chosen in Settings (its address, key and model), when one is.
     listener: Option<(String, Option<String>, String)>,
+    /// The listening model on this computer, when that is the one chosen.
+    here: Option<Arc<crate::sound_local::DeviceSound>>,
     /// The voice print model, when Speaker labels are set up.
     speaker_print: Option<std::path::PathBuf>,
 }
@@ -267,6 +269,12 @@ impl crate::hearing::Source for HearingSource<'_> {
     fn listen(&self, body: Value) -> Result<String, String> {
         let (address, key, model) = self.listener.as_ref().ok_or(crate::hearing::NO_LISTENER)?;
         crate::hearing::ask(address, key.as_deref(), model, body)
+    }
+    fn here(&self) -> bool {
+        self.here.is_some()
+    }
+    fn listen_here(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+        self.here.as_ref().ok_or(crate::hearing::NO_LISTENER)?.listen(asks)
     }
     fn speaker_print(&self) -> Option<std::path::PathBuf> {
         self.speaker_print.clone()
@@ -749,6 +757,8 @@ pub struct Bridge {
     device_sing: Arc<crate::sound_local::DeviceSound>,
     /// The Studio voice: MOSS reading aloud on this computer's NVIDIA card.
     device_studio: Arc<crate::sound_local::DeviceSound>,
+    /// The listening model on this computer (Settings, AI model, Hearing).
+    device_listener: Arc<crate::sound_local::DeviceSound>,
     /// While the Studio voice loads in the background.
     studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
@@ -1115,6 +1125,7 @@ impl Bridge {
             device_singer: Arc::new(crate::sound_local::DeviceSound::voice(data_dir.join("sound"), emit.clone())),
             device_sing: Arc::new(crate::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
             device_studio: Arc::new(crate::sound_local::DeviceSound::studio(data_dir.join("studio-voice"), emit.clone())),
+            device_listener: Arc::new(crate::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
@@ -2100,6 +2111,11 @@ impl Bridge {
             ("sound", "singSetup") => Ok(self.device_sing.setup()),
             ("sound", "singCancel") => Ok(self.device_sing.cancel()),
             ("sound", "singRemove") => Ok(self.device_sing.remove()),
+            // Settings, AI model, Hearing, on this computer (docs/design/audio-understanding.md).
+            ("sound", "listeningStatus") => Ok(self.device_listener.status()),
+            ("sound", "listeningSetup") => Ok(self.device_listener.setup()),
+            ("sound", "listeningCancel") => Ok(self.device_listener.cancel()),
+            ("sound", "listeningRemove") => Ok(self.device_listener.remove()),
             ("voice", "deviceStatus") if arg(0) == "studio" => Ok(self.device_studio.status()),
             ("voice", "deviceSetup") if arg(0) == "studio" => Ok(self.device_studio.setup()),
             ("voice", "deviceRemove") if arg(0) == "studio" => Ok(self.device_studio.remove()),

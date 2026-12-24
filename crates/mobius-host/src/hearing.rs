@@ -26,6 +26,9 @@ const MAX_LISTEN: f64 = 300.0;
 /// What a listening model hears of speech: 16 kHz mono 16-bit WAV (every service takes it, and it is small).
 const LISTEN_RATE: f64 = 16_000.0;
 
+/// The listening model on this computer, as `hearingModel` keeps it: a gateway of its own, so nothing is sent.
+pub const HERE: (&str, &str, &str) = ("device", "moss-music", "MOSS-Music");
+
 /// Listening models Settings offers for each gateway: (gateway, model, label). The person can only choose a gateway
 /// they have a key for.
 pub const MODELS: &[(&str, &str, &str)] = &[
@@ -110,6 +113,15 @@ pub trait Source {
         let _ = body;
         Err(NO_LISTENER.to_owned())
     }
+    /// Whether the listening model chosen is the one on this computer, which [`Source::listen_here`] asks.
+    fn here(&self) -> bool {
+        false
+    }
+    /// Has the model on this computer hear each recording (a 16 kHz mono 16-bit WAV) and answer its question.
+    fn listen_here(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+        let _ = asks;
+        Err(NO_LISTENER.to_owned())
+    }
     /// The voice print model's file (set up for meeting notes' "Who spoke"), when it is here.
     fn speaker_print(&self) -> Option<std::path::PathBuf> {
         None
@@ -133,13 +145,32 @@ fn prints(path: &std::path::Path) -> Result<std::sync::Arc<hear::speakers::Print
     Ok(prints)
 }
 
-pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, AI model, Hearing (Gemini, OpenRouter or OpenAI, with a key); until then use audio.analyze and audio.picture, which hear on this computer.";
+pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, AI model, Hearing (one on this computer where it is offered, or Gemini, OpenRouter or OpenAI with a key); until then use audio.analyze and audio.picture, which hear on this computer.";
 
 /// A stretch of a recording ready for a listening model: its bytes in base64, and "wav" or "mp3".
 struct Clip {
     data: String,
     format: &'static str,
 }
+
+/// A stretch of `sound` as 16 kHz mono 16-bit WAV.
+fn small_wav(sound: &mobius_audio::wav::Sound, from: f64, to: f64) -> Vec<u8> {
+    let part = hear::slice(sound, from, to);
+    let mono: Vec<f32> = part.left.iter().zip(&part.right).map(|(l, r)| 0.5 * (l + r)).collect();
+    let down = hear::frames::resample(&mono, part.rate, LISTEN_RATE);
+    let samples: Vec<i16> = down.iter().map(|v| (v.clamp(-1.0, 1.0) * 32_767.0) as i16).collect();
+    mobius_audio::meeting::wav16(&samples)
+}
+
+/// What the model on this computer is asked: short, as a small model follows few instructions, and it counts time from
+/// the start of what it hears.
+fn here_question(question: &str, one_of_two: bool) -> String {
+    let two = if one_of_two { "This is one of two versions being compared. You hear only this one: say what you hear in it that helps answer, and don't guess about the other. " } else { "" };
+    format!("{two}{question}\n\nBe frank, and give times in seconds.")
+}
+
+/// How to read an answer of the model on this computer (what its first listen showed, docs/design/audio-understanding.md).
+const HERE_READING: &str = "This model was made for music, not speech. It is good at a song's shape and which part is weak, while its likes and dislikes swing from one listen to the next, so never treat one as a score; it can hear singing that isn't there and gets the tempo wrong. Its times count from the start of the clip: add `clip_starts_at`.";
 
 /// A stretch of `sound` for a listening model. Speech goes as 16 kHz mono WAV, which every service takes. Music keeps
 /// both channels and its highs, as an MP3 (two of five minutes stay under Gemini's 20 MB). The service may still mix it
@@ -148,10 +179,7 @@ fn clip_of(sound: &mobius_audio::wav::Sound, from: f64, to: f64, speech: bool) -
     let part = hear::slice(sound, from, to);
     let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
     if speech {
-        let mono: Vec<f32> = part.left.iter().zip(&part.right).map(|(l, r)| 0.5 * (l + r)).collect();
-        let down = hear::frames::resample(&mono, part.rate, LISTEN_RATE);
-        let samples: Vec<i16> = down.iter().map(|v| (v.clamp(-1.0, 1.0) * 32_767.0) as i16).collect();
-        return Ok(Clip { data: encode(&mobius_audio::meeting::wav16(&samples)), format: "wav" });
+        return Ok(Clip { data: encode(&small_wav(sound, from, to)), format: "wav" });
     }
     let whole = part.rate.round() as u32;
     let rate = if mobius_audio::mp3::RATES.contains(&whole) { whole } else { 44_100 };
@@ -261,6 +289,17 @@ fn take(rec: decode::Recording, path: &str, from: f64, to: Option<f64>) -> Resul
 /// Has the listening model hear the takes, and answers with what it said beside what was measured.
 fn listen(args: &Value, takes: &[Take], source: &dyn Source) -> Result<String, String> {
     let question = args.get("question").and_then(Value::as_str).map(str::trim).filter(|q| !q.is_empty() && q.len() <= 2_000).ok_or("Say what to listen for.")?;
+    let measured: Vec<Value> = takes
+        .iter()
+        .map(|t| json!({ "path": t.path, "from": t.report.from, "to": t.report.to, "file_seconds": t.report.file_seconds, "notices": t.report.notices, "parts": t.moments }))
+        .collect();
+    if source.here() {
+        let asks: Vec<(Vec<u8>, String)> = takes.iter().map(|t| (small_wav(&t.rec.sound, t.report.from, t.report.to), here_question(question, takes.len() > 1))).collect();
+        let said = source.listen_here(&asks)?;
+        let answers: Vec<Value> = takes.iter().zip(&said).map(|(t, a)| json!({ "path": t.path, "clip_starts_at": t.report.from, "answer": a.chars().take(8_000).collect::<String>() })).collect();
+        let apart = if takes.len() > 1 { " It hears one recording at a time, so each was heard alone, the first is A: weigh the two answers yourself." } else { "" };
+        return Ok(json!({ "heard_by": "MOSS-Music, on this computer", "answers": answers, "measured": measured, "reading": format!("{BOTH} {HERE_READING}{apart}") }).to_string());
+    }
     let ask = |plain: bool| -> Result<String, String> {
         let clips: Result<Vec<Heard>, String> = takes
             .iter()
@@ -271,10 +310,6 @@ fn listen(args: &Value, takes: &[Take], source: &dyn Source) -> Result<String, S
     // Every service takes WAV; one that can't take the MP3 is asked again with that.
     let sent_mp3 = takes.iter().any(|t| t.report.kind != "speech");
     let answer = ask(false).or_else(|e| if sent_mp3 && e.starts_with(NOT_TAKEN) { ask(true) } else { Err(e) })?;
-    let measured: Vec<Value> = takes
-        .iter()
-        .map(|t| json!({ "path": t.path, "from": t.report.from, "to": t.report.to, "file_seconds": t.report.file_seconds, "notices": t.report.notices, "parts": t.moments }))
-        .collect();
     Ok(json!({ "heard_by": "the listening model chosen in Settings", "answer": answer.chars().take(8_000).collect::<String>(), "measured": measured, "reading": BOTH }).to_string())
 }
 
@@ -564,6 +599,41 @@ mod tests {
         for tool in tool_descriptions() {
             assert_eq!(listens(tool["name"].as_str().unwrap()), tool["capability"] == "audio.listen", "{}", tool["name"]);
         }
+    }
+
+    /// The model on this computer: hears WAVs, one at a time.
+    struct Here(Files, std::cell::RefCell<Vec<(Vec<u8>, String)>>);
+
+    impl Source for Here {
+        fn bytes(&self, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+            self.0.bytes(path, limit)
+        }
+        fn song(&self, path: &str) -> Result<mobius_audio::wav::Sound, String> {
+            self.0.song(path)
+        }
+        fn here(&self) -> bool {
+            true
+        }
+        fn listen_here(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
+            self.1.borrow_mut().extend_from_slice(asks);
+            Ok((1..=asks.len()).map(|i| format!("answer {i}")).collect())
+        }
+    }
+
+    #[test]
+    fn the_model_on_this_computer_hears_each_version_alone() {
+        let h = Here(files(), Vec::new().into());
+        let one: Value = serde_json::from_str(&run(LISTEN, &json!({ "path": "studio/Songs/Demo.json", "question": "What is weak?", "from": 0.5, "to": 1.5 }), &h).unwrap()).unwrap();
+        assert_eq!((&one["answers"][0]["answer"], &one["answers"][0]["clip_starts_at"]), (&json!("answer 1"), &json!(0.5)));
+        assert!(one["measured"][0]["notices"].is_array());
+        let ask = json!({ "folder": "studio/Songs", "a": "Demo.json", "b": "Demo.json", "question": "Which lifts more?" });
+        let two: Value = serde_json::from_str(&run(COMPARE, &ask, &h).unwrap()).unwrap();
+        assert_eq!(two["answers"].as_array().map(Vec::len), Some(2));
+        assert!(two["reading"].as_str().unwrap().contains("each was heard alone"));
+        let asked = h.1.borrow();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked[0].0.len(), 44 + 2 * 16_000);
+        assert!(!asked[0].1.contains("two versions") && asked[1].1.contains("two versions") && asked[1].1.contains("Which lifts more?"));
     }
 
     #[test]

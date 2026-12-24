@@ -2,6 +2,11 @@
 use super::*;
 
 impl Bridge {
+    /// Whether the listening model chosen is the one on this computer.
+    pub(super) fn hears_here(&self) -> bool {
+        lock(&self.preferences).get()["hearingModel"].as_str().is_some_and(|c| c.split_once('|').is_some_and(|(id, _)| id == crate::hearing::HERE.0))
+    }
+
     /// The listening model chosen in Settings, AI model, Hearing: its gateway's address, key and the model.
     pub(super) fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
         let choice = lock(&self.preferences).get()["hearingModel"].as_str().unwrap_or("").to_owned();

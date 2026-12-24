@@ -5,7 +5,9 @@
 #   - mobius-demucs, Mobius's own program around demucs.cpp (MIT) with Eigen (MPL-2.0), for splitting a song into stems
 #     with Demucs v4 (scripts/demucs). It runs on the CPU, so both Windows builds carry the same one;
 #   - audiocpp_cli from audio.cpp (Apache-2.0), built with only its SoulX-Singer family, for singing from notes and for
-#     changing the voice of a sung take (docs/design/voice-designer.md).
+#     changing the voice of a sung take (docs/design/voice-designer.md);
+#   - mobius-listen, Mobius's own program around HOT-Step CPP's port of MOSS-Music (MIT) with GGML, for hearing a
+#     recording and answering a question about it (docs/design/audio-understanding.md). Vulkan, for every card.
 # Both run on GGML (MIT); openmoss hosts its text encoder through llama.cpp (MIT). No Python anywhere.
 #
 # A pull request that changes this workflow builds everything: the CPU build on Linux, which runs both servers once,
@@ -22,6 +24,7 @@ on:
       - .github/workflows/sound.yml
       - scripts/sound-sources.sh
       - scripts/demucs/**
+      - scripts/listen/**
       - scripts/check-singer.py
       - scripts/sing-check-target.json
 
@@ -29,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  SOUND_VERSION: 0.3.0
+  SOUND_VERSION: 0.4.0
   # Pinned source commits (read 2026-11-29). Moving one is a change to this file, so it builds again on its pull request.
   ACESTEP_REPO: ServeurpersoCom/acestep.cpp
   ACESTEP_SHA: 973517be024ff8b6bbd50e0adc9e308ab2ed71b3
@@ -49,6 +52,14 @@ env:
   # them (crates/mobius-host/src/sound_local.rs).
   SINGER_SVS_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-GGUF/soulx-singer-q8_0.gguf
   SINGER_EXAMPLE: https://raw.githubusercontent.com/Soul-AILab/SoulX-Singer/81aeb3ae772c70093c3de74dc23c92d983801ae4/example/audio
+  # Read 2026-12-24. Only HOT-Step CPP's MOSS-Music header files are used, with GGML itself rather than its fork.
+  HOTSTEP_REPO: scragnog/HOT-Step-CPP
+  HOTSTEP_SHA: c826bc0a45dd716a4802e087b4a358733364e42b
+  GGML_REPO: ggml-org/ggml
+  GGML_SHA: 1b7fc2e968acd728a254926a97e673ce375e0942
+  # MOSS-Music as Mobius pins it (crates/mobius-host/src/sound_local.rs), for the check below.
+  LISTEN_EARS: https://huggingface.co/scragnog/MOSS-Music-8B-Instruct-GGUF/resolve/9fe86435bd542bf29cbf4984e9e0ab0ea8ca7e00/moss-aud-f16.gguf
+  LISTEN_MODEL: https://huggingface.co/nerualdreming/MOSS-Music-8B-Instruct-GGUF/resolve/0b4eac01086c26baf93238aa8b142ec07b3ae56d/moss-lm-q4_k_m.gguf
   CUDA_VERSION: 12.4.1
   VULKAN_VERSION: 1.4.313.2
 
@@ -59,6 +70,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Fetch the pinned sources
+        env:
+          SOURCES: ace moss demucs voice
         run: bash scripts/sound-sources.sh "$RUNNER_TEMP/src"
       - name: Build both on the CPU
         working-directory: ${{ runner.temp }}/src
@@ -146,6 +159,51 @@ jobs:
           cat ace.log
           grep -q 'no GGUF models found' ace.log
 
+  # mobius-listen on the CPU: it hears ten seconds of a beat, a bass and a tune, and says something about it.
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the pinned sources
+        env:
+          SOURCES: hotstep ggml
+        run: bash scripts/sound-sources.sh "$RUNNER_TEMP/src"
+      - name: Build it
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          cmake -S "$GITHUB_WORKSPACE/scripts/listen" -B listen/build -DHOTSTEP_DIR="$PWD/hotstep" -DGGML_DIR="$PWD/ggml" \
+            -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF
+          cmake --build listen/build -j "$(nproc)" --target mobius-listen
+      - name: Listen to a sound
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          curl -sSfL -o ears.gguf "$LISTEN_EARS"
+          curl -sSfL -o words.gguf "$LISTEN_MODEL"
+          printf '%s  ears.gguf\n%s  words.gguf\n' 014b971719a9b46586ea78ea3d15f39ac0f1932678e30c72fa63222f8aea5f79 \
+            bc2783b68fee6dac606599c4b8f15bff5e37913b8d10fbfb8c550f5667dee3e8 | sha256sum -c
+          python3 -I - <<'PY'
+          import math, struct
+          rate, notes = 16000, [440, 523.25, 659.25, 523.25]
+          pcm = []
+          for i in range(10 * rate):
+              t = i / rate
+              beat = math.exp(-30 * (t % 0.5)) * math.sin(2 * math.pi * 60 * t)
+              bass = 0.3 * math.sin(2 * math.pi * 55 * t)
+              tune = 0.3 * math.exp(-3 * (t % 0.5)) * math.sin(2 * math.pi * notes[int(t * 2) % 4] * t)
+              pcm.append(int(16000 * max(-1, min(1, beat + bass + tune))))
+          data = struct.pack(f'<{len(pcm)}h', *pcm)
+          head = b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate * 2, 2, 16)
+          open('sound.wav', 'wb').write(head + b'data' + struct.pack('<I', len(data)) + data)
+          PY
+          printf 'What do you hear? One sentence.' > question.txt
+          time listen/build/mobius-listen ears.gguf words.gguf 80 sound.wav question.txt answer.txt
+          cat answer.txt
+          test "$(wc -w < answer.txt)" -ge 3
+          # A wrong input is refused in one line, before the model is loaded.
+          if listen/build/mobius-listen ears.gguf words.gguf 80 question.txt question.txt none.txt 2> refused.txt; then exit 1; fi
+          grep -q 'not a WAV' refused.txt
+
   windows:
     strategy:
       fail-fast: false
@@ -210,6 +268,19 @@ jobs:
           cmake -S voice -B voice/build -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=soulx_singer -DAUDIOCPP_DEPLOYMENT_BUILD=ON -DENGINE_ENABLE_NATIVE_CPU=OFF -DENGINE_ENABLE_VULKAN=ON
           cmake --build voice/build --config Release -j 4 --target audiocpp_cli
 
+      # One program for every card, like the voice changer: nothing beside it, so static, and without OpenMP's library.
+      - name: Build the listening program
+        if: ${{ matrix.backend == 'vulkan' }}
+        shell: bash
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          cmake -S "$GITHUB_WORKSPACE/scripts/listen" -B listen/build -DHOTSTEP_DIR="$PWD/hotstep" -DGGML_DIR="$PWD/ggml" \
+            -DGGML_NATIVE=OFF -DGGML_VULKAN=ON -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF
+          cmake --build listen/build --config Release -j 4 --target mobius-listen
+          # It starts, and refuses a call it can't use in one line.
+          if listen/build/Release/mobius-listen.exe 2> usage.txt; then exit 1; fi
+          grep -q 'Usage: mobius-listen' usage.txt
+
       # Each server with the libraries it was built against, in a folder of its own (each has its own ggml), and the
       # licences of everything in it.
       - name: Gather it
@@ -227,6 +298,15 @@ jobs:
           test -n "$vcomp" && cp "$vcomp" "$out/demucs/" && cp "$vcomp" "$out/voice/"
           test -f "$out/ace/ace-server.exe" && test -f "$out/moss/moss-tts-server.exe" && test -f "$out/demucs/mobius-demucs.exe"
           test -f "$out/voice/audiocpp_cli.exe"
+          if [ "${{ matrix.backend }}" = vulkan ]; then
+            mkdir -p "$out/listen"
+            cp listen/build/Release/mobius-listen.exe "$out/listen/"
+            cp hotstep/LICENSE "$out/LICENSE-HOT-Step-CPP.txt"
+            cp hotstep/engine/LICENSE "$out/LICENSE-HOT-Step-CPP-engine.txt"
+            head -30 hotstep/engine/vendor/yyjson/yyjson.c > "$out/LICENSE-yyjson.txt"
+            grep -q 'MIT License' "$out/LICENSE-yyjson.txt" || grep -q 'Permission is hereby granted' "$out/LICENSE-yyjson.txt"
+            cp ggml/LICENSE "$out/LICENSE-ggml-listen.txt"
+          fi
           cp ace/LICENSE "$out/LICENSE-acestep.cpp.txt"
           cp ace/ggml/LICENSE "$out/LICENSE-ggml.txt"
           cp ace/vendor/cpp-httplib/LICENSE "$out/LICENSE-cpp-httplib.txt"
@@ -240,7 +320,7 @@ jobs:
           cp voice/external/lz4/LICENSE "$out/LICENSE-lz4.txt"
           cp voice/external/sentencepiece/LICENSE "$out/LICENSE-sentencepiece.txt"
           cp voice/external/utf8proc/LICENSE.md "$out/LICENSE-utf8proc.txt"
-          printf 'acestep.cpp %s\nopenmoss %s\ndemucs.cpp %s\naudio.cpp %s\nbackend %s\n' "$ACESTEP_SHA" "$OPENMOSS_SHA" "$DEMUCS_SHA" "$AUDIOCPP_SHA" "${{ matrix.backend }}" > "$out/SOURCES.txt"
+          printf 'acestep.cpp %s\nopenmoss %s\ndemucs.cpp %s\naudio.cpp %s\nHOT-Step-CPP %s\nggml %s\nbackend %s\n' "$ACESTEP_SHA" "$OPENMOSS_SHA" "$DEMUCS_SHA" "$AUDIOCPP_SHA" "$HOTSTEP_SHA" "$GGML_SHA" "${{ matrix.backend }}" > "$out/SOURCES.txt"
           ls -laR "$out"
       - uses: actions/upload-artifact@v5
         with:
@@ -250,7 +330,7 @@ jobs:
 
   sign:
     if: ${{ github.event_name == 'workflow_dispatch' }}
-    needs: [cpu, windows]
+    needs: [cpu, listen, windows]
     strategy:
       fail-fast: true
       matrix:
@@ -306,6 +386,24 @@ jobs:
             if ($check.Status -ne 'Valid') { throw "$file does not verify: $($check.Status) $($check.StatusMessage)" }
             Write-Host "$(Split-Path $file -Leaf): signed by $($check.SignerCertificate.Subject)"
           }
+      # The listening program only on its own, taken out of the pack: nothing else in it uses it.
+      - name: Pack the listening program on its own
+        if: ${{ matrix.backend == 'vulkan' }}
+        id: listen
+        shell: pwsh
+        run: |
+          $name = "mobius-listen-$env:SOUND_VERSION-windows-x64.zip"
+          New-Item -ItemType Directory listenpack | Out-Null
+          Move-Item pack\listen, pack\LICENSE-HOT-Step-CPP.txt, pack\LICENSE-HOT-Step-CPP-engine.txt, pack\LICENSE-yyjson.txt, pack\LICENSE-ggml-listen.txt -Destination listenpack
+          Compress-Archive -Path listenpack\* -DestinationPath $name
+          Write-Host "SHA-256 ${name}: $((Get-FileHash $name -Algorithm SHA256).Hash.ToLower()) size $((Get-Item $name).Length)"
+          "name=$name" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v5
+        if: ${{ matrix.backend == 'vulkan' }}
+        with:
+          name: mobius-sound-listen
+          path: ${{ steps.listen.outputs.name }}
+          retention-days: 7
       - name: Pack it
         id: pack
         shell: pwsh
@@ -378,7 +476,7 @@ jobs:
           tag="sound-$SOUND_VERSION"
           cd out
           sha256sum *
-          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT), and mobius-demucs (Mobius's own, MIT) around demucs.cpp (MIT, https://github.com/$DEMUCS_REPO, commit $DEMUCS_SHA) with Eigen (MPL-2.0) for stems (also alone, as mobius-stems-*.zip), and audiocpp_cli from audio.cpp (Apache-2.0, https://github.com/$AUDIOCPP_REPO, commit $AUDIOCPP_SHA), built with only SoulX-Singer, for singing and changing a voice (also alone, as mobius-voice-*.zip), with cJSON, libyaml, utf8proc (MIT), lz4 (BSD-2-Clause) and sentencepiece (Apache-2.0), with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
+          notes="mobius-sound $SOUND_VERSION: making sounds and loops on this computer. ace-server from acestep.cpp (MIT, https://github.com/$ACESTEP_REPO, commit $ACESTEP_SHA) for ACE-Step 1.5, and moss-tts-server from openmoss (Apache-2.0, https://github.com/$OPENMOSS_REPO, commit $OPENMOSS_SHA) for MOSS-SoundEffect v2, both on GGML (MIT), and mobius-demucs (Mobius's own, MIT) around demucs.cpp (MIT, https://github.com/$DEMUCS_REPO, commit $DEMUCS_SHA) with Eigen (MPL-2.0) for stems (also alone, as mobius-stems-*.zip), and audiocpp_cli from audio.cpp (Apache-2.0, https://github.com/$AUDIOCPP_REPO, commit $AUDIOCPP_SHA), built with only SoulX-Singer, for singing and changing a voice (also alone, as mobius-voice-*.zip), and mobius-listen (Mobius's own, MIT) around HOT-Step CPP's port of MOSS-Music (MIT, https://github.com/$HOTSTEP_REPO, commit $HOTSTEP_SHA) with GGML (commit $GGML_SHA) and yyjson (MIT), for hearing a recording (alone, as mobius-listen-*.zip), with cJSON, libyaml, utf8proc (MIT), lz4 (BSD-2-Clause) and sentencepiece (Apache-2.0), with llama.cpp (MIT) and cpp-httplib (MIT). Built from those commits by this repository's Sound workflow and signed by Mobius. The CUDA build needs NVIDIA's CUDA 12.4 runtime, which Mobius fetches as it does for llama.cpp. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks each file against the SHA-256 pinned in its own build.
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then

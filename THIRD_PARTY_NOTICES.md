@@ -127,7 +127,7 @@ Copyright (c) 2023-2026 The acestep.cpp authors. Licensed under the MIT License;
 
 ## Symphonia and symphonia-opus (reading recordings for Mobius to hear)
 
-Mobius reads M4A/AAC, FLAC, OGG Vorbis, Opus, WebM, MP4, MOV, AIFF, ALAC and CAF sound with Symphonia
+Mobius reads MP3, M4A/AAC, FLAC, OGG Vorbis, Opus, WebM, MP4, MOV, AIFF, ALAC and CAF sound with Symphonia
 (https://github.com/pdeljanov/Symphonia, version 0.6.1) and Opus with symphonia-opus
 (https://github.com/jiztastamablastamarang/symphonia-opus, version 0.1.3), both pure Rust, used unchanged as libraries
 (`crates/mobius-audio/src/hear/decode.rs`). Both are licensed under the Mozilla Public License 2.0

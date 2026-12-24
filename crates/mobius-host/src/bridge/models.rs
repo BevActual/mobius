@@ -468,7 +468,7 @@ impl Bridge {
                     self.stop_quick_here(&id);
                 }
                 let result = self.restore_quick();
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 result
             }
             // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
@@ -495,7 +495,7 @@ impl Bridge {
                 if !lock(&self.preferences).set(&json!({ "imageModel": choice })) {
                     return failed("That model cannot be used.");
                 }
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
             // Settings, AI model, Hearing: the listening models on gateways with a key, and choosing one (or none).
@@ -505,11 +505,17 @@ impl Bridge {
                     .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
                     .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
                     .collect();
+                // The one on this computer comes first, where its program is published for this computer.
+                let status = self.device_listener.status();
+                let (id, model, label) = crate::hearing::HERE;
+                let here = (status["available"] == true || status["state"] == "ready").then(|| json!({ "gateway": id, "gatewayName": "On this computer", "model": model, "label": label }));
+                let choices: Vec<Value> = here.into_iter().chain(choices).collect();
                 json!({ "choices": choices, "chosen": lock(&self.preferences).get()["hearingModel"] })
             }
             "useHearing" => {
                 let choice = match (text(0), text(1).map(str::trim)) {
                     (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if (id, model) == (crate::hearing::HERE.0, crate::hearing::HERE.1) => format!("{id}|{model}"),
                     (Some(id), Some(model)) if !model.is_empty() => {
                         let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
                         if provider.needs_key && p.key(id).is_none() {
@@ -522,7 +528,7 @@ impl Bridge {
                 if !lock(&self.preferences).set(&json!({ "hearingModel": choice })) {
                     return failed("That model cannot be used.");
                 }
-                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
             "cancelKeySignIn" => {

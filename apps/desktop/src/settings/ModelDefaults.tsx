@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ImageModelChoice, ModelCatalog, ModelGroup } from '@mobius/shared';
+import type { DeviceSoundStatus, ImageModelChoice, ModelCatalog, ModelGroup } from '@mobius/shared';
 import { asCatalog } from '../composer/model-catalog';
 import { Row } from './primitives';
-import { Select } from '../ui';
+import { megabytes } from './voice-status';
+import { Button, Select } from '../ui';
 
 /** The value a pop-up keeps for one model: where it comes from, and its name. */
 const keyOf = (group: ModelGroup, model: string) => `${group.kind}|${group.id}|${model}`;
@@ -175,9 +176,51 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
   );
 }
 
+/** The listening model on this computer: its one-time download, how far it has got, and taking it off again. */
+function HearingHere() {
+  const music = window.mobius.music;
+  const [status, setStatus] = useState<DeviceSoundStatus | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const downloading = status?.state === 'downloading';
+  useEffect(() => {
+    let live = true;
+    const fetch = () => void music?.listeningStatus?.().then((r) => { if (live && r && 'state' in r) setStatus(r); }, () => undefined);
+    fetch();
+    const stop = music?.onListening?.((next) => { if (live) setStatus(next); });
+    const tick = downloading ? window.setInterval(fetch, 1000) : undefined;
+    return () => { live = false; stop?.(); window.clearInterval(tick); };
+  }, [music, downloading]);
+  if (!status) return null;
+  const failed = status.state === 'failed';
+  const setUp = async () => {
+    setProblem(null);
+    const r = await music?.listeningSetup?.().catch(() => null);
+    if (r && 'state' in r) setStatus(r); else if (r) setProblem(r.message);
+  };
+  const remove = async () => {
+    setProblem(null);
+    const r = await music?.listeningRemove?.().catch(() => null);
+    if (r?.ok) setStatus({ ...status, state: 'absent' }); else setProblem(r?.message ?? 'It could not be removed.');
+  };
+  return (
+    <div className="inline-form device-voice">
+      {downloading && <progress max={status.total || 1} value={status.done ?? 0} aria-label="Downloading MOSS-Music" />}
+      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid="hearing-device">
+        {downloading ? `${megabytes(status.done ?? 0)} of ${megabytes(status.total || status.bytes)}`
+          : failed ? (status.message ?? 'Setting up failed.')
+          : status.state === 'ready' ? 'Ready' : `Not set up. It needs ${status.needs}.`}
+      </p>
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      {(status.state === 'absent' || failed) && <Button onClick={() => void setUp()}>{failed ? 'Try again' : `Set up (${megabytes(status.bytes)})`}</Button>}
+      {downloading && <Button kind="quiet" onClick={() => void music?.listeningCancel?.()}>Stop</Button>}
+      {status.state === 'ready' && <button type="button" className="link-btn" onClick={() => void remove()}>Remove from this computer</button>}
+    </div>
+  );
+}
+
 /**
  * The model Mobius sends a stretch of a recording to when it needs to hear how it feels (audio.listen): the listening
- * models of the gateways with a key, or None, the default, when no sound leaves the computer. Measuring (tempo, key,
+ * model on this computer (free, nothing sent), those of the gateways with a key, or None, the default. Measuring (tempo, key,
  * loudness, a voice's pace) always happens on this computer.
  */
 export function HearingRow({ path, highlight, chosen }: { path: string; highlight: boolean; chosen: string }) {
@@ -188,7 +231,10 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
     setChoices(got?.choices ?? []);
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
-  const description = 'Listens to a recording when Mobius needs to know how it feels. The sound is sent to that service and may cost money there. With None, nothing is sent.'
+  const here = chosen.startsWith('device|');
+  const description = (here
+    ? 'Listens to music when Mobius needs to know how it feels. It runs on this computer: free, and nothing is sent.'
+    : 'Listens to a recording when Mobius needs to know how it feels. The sound is sent to that service and may cost money there. With None, nothing is sent.')
     + (choices?.length === 0 ? ' Add a key for Google Gemini, OpenRouter or OpenAI in AI services first.' : '');
   if (choices === null) return <Row path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const choose = async (key: string) => {
@@ -205,6 +251,7 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
     <Row path={path} title="Hearing" description={description} highlight={highlight}>
       <Select label="Hearing model" hideLabel value={value} onChange={(v) => void choose(v)}
         choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g })))]} />
+      {here && value !== 'none' && <HearingHere />}
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </Row>
   );
