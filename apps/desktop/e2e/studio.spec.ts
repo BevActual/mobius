@@ -2933,6 +2933,86 @@ fs.copyFileSync(${JSON.stringify(sung)}, at('--out'));`);
   expect(fs.readFileSync(path.join(userData, 'svs-args.txt'), 'utf8')).toContain('control=score');
 });
 
+test('a sung clip has a Singer card: a few words are tried again and kept, then someone else sings it all', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples', 'Processed', 'Sing');
+  fs.mkdirSync(samples, { recursive: true });
+  const take = path.join(samples, 'Hook (Example).wav');
+  fs.writeFileSync(take, chordsWav([[[64], 1], [[67], 1], [[69], 2]]));
+  // A stand-in for the singer: keeps what it was asked, and sings everything on one note.
+  const flat = path.join(userData, 'flat.wav');
+  fs.writeFileSync(flat, chordsWav([[[62], 4]]));
+  const singer = path.join(userData, 'svs-again.js');
+  fs.writeFileSync(singer, `const fs = require('fs');
+const a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1];
+fs.writeFileSync(${JSON.stringify(path.join(userData, 'again.json'))}, fs.readFileSync(a.find((x) => x.startsWith('target_metadata_file=')).slice(21)));
+fs.writeFileSync(${JSON.stringify(path.join(userData, 'again.txt'))}, a.join(' '));
+fs.copyFileSync(${JSON.stringify(flat)}, at('--out'));`);
+  moreEnv = { MOBIUS_VOICE_PROGRAM: process.execPath, MOBIUS_VOICE_MODEL: singer };
+  const notes = [{ start: 0, length: 1, pitch: 64, word: 'who' }, { start: 1, length: 1, pitch: 67, word: 'says' }, { start: 2, length: 2, pitch: 69, word: 'pretty' }];
+  const first = 'Samples/Processed/Sing/Hook (Example).wav';
+  const VOCAL = { id: 't2', name: 'Hook (Example)', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'amber', clips: [{ id: 'v1', start: 0, length: 8, name: 'Hook (Example)', notes: [], audio: { file: first }, sung: { file: first, name: 'Example', seed: 42, notes } }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tempo: 120, tracks: [...SONG.tracks, VOCAL] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Hook (Example)' }).getByRole('button', { name: /^Hook \(Example\), / }).dblclick();
+  await shell().getByRole('radio', { name: 'Sound', exact: true }).click();
+  const card = shell().getByRole('region', { name: 'Singer', exact: true });
+  await expect(card.getByRole('radio', { name: 'Example, comes with singing' })).toBeChecked();
+  await expect(card.getByText('The line is what Example sang')).toBeVisible();
+  await card.getByRole('button', { name: 'says' }).click();
+  await expect(card.getByText('Only the chosen words are sung again. The rest stays as it was.')).toBeVisible();
+  await card.getByRole('button', { name: 'Try again' }).click();
+  const second = card.getByRole('radio', { name: 'Second try: use and hear it' });
+  await expect(second).toBeChecked({ timeout: 30_000 });
+  // Only the word and the ones either side are sung.
+  const asked = JSON.parse(fs.readFileSync(path.join(userData, 'again.json'), 'utf8')) as { text: string }[];
+  expect(asked.map((p) => p.text).join(' ')).toContain('who says pretty');
+  expect(fs.readFileSync(path.join(userData, 'again.txt'), 'utf8')).toContain('control=score');
+  type Clip = { name: string; audio: { file: string }; sung: { file: string; name: string; voice?: string } };
+  const clip = () => (saved().tracks[1] as unknown as { clips: Clip[] }).clips[0]!;
+  await expect.poll(() => clip().audio.file).not.toBe(first);
+  const tried = clip().audio.file;
+  // Back to how it was, then the try again, and kept.
+  await card.getByRole('radio', { name: 'As it was: use and hear it' }).click();
+  await expect.poll(() => clip().audio.file).toBe(first);
+  await second.click();
+  await expect.poll(() => clip().audio.file).toBe(tried);
+  expect(clip().sung.file).toBe(tried);
+  await card.getByRole('button', { name: 'Keep' }).click();
+  // Along a line drawn over a word, the singer follows the line.
+  await card.getByRole('button', { name: 'pretty' }).click();
+  await card.getByRole('button', { name: 'Draw the line' }).click();
+  const plot = (await card.locator('.singer-plot').boundingBox())!;
+  await shell().mouse.move(plot.x + plot.width * 0.55, plot.y + plot.height * 0.6);
+  await shell().mouse.down();
+  await shell().mouse.move(plot.x + plot.width * 0.9, plot.y + plot.height * 0.3, { steps: 8 });
+  await shell().mouse.up();
+  await card.getByRole('button', { name: 'Sing the line' }).click();
+  await expect(card.getByRole('radio', { name: 'Second try, to your line: use and hear it' })).toBeChecked({ timeout: 30_000 });
+  expect(fs.readFileSync(path.join(userData, 'again.txt'), 'utf8')).toContain('control=melody');
+  await card.getByRole('button', { name: 'Keep' }).click();
+  // Someone else: Zoe needs Mobius's voice, which isn't set up here, and the card says so.
+  await card.getByRole('radio', { name: 'Zoe, bright' }).click();
+  await expect(card.getByText(/^Sings best from /)).toBeVisible();
+  await card.getByRole('button', { name: 'Sing it as Zoe' }).click();
+  await expect(card.getByRole('alert')).toHaveText('Singing in this voice needs Mobius’s voice. Set it up in Settings, Voice.');
+  // A blend of two singers joins the row under its own name.
+  await card.getByRole('button', { name: 'New singer' }).click();
+  const maker = shell().getByRole('dialog', { name: 'New singer' });
+  await maker.getByRole('radio', { name: 'A blend' }).click();
+  await expect(maker.getByText('Mostly Zoe')).toBeVisible();
+  await maker.getByRole('button', { name: 'Keep this singer' }).click();
+  await expect(card.getByRole('radio', { name: 'Zoe and Victor, made by you' })).toBeChecked();
+  // The same singer with other words.
+  await card.getByRole('radio', { name: 'Example, comes with singing' }).click();
+  await card.getByRole('button', { name: 'Write words' }).click();
+  await card.getByRole('textbox', { name: 'Words' }).fill('who - knows');
+  await expect(card.getByText('3 of 3 notes have words')).toBeVisible();
+  const before = clip().audio.file;
+  await card.getByRole('button', { name: 'Sing it again' }).click();
+  await expect.poll(() => clip().audio.file, { timeout: 30_000 }).not.toBe(before);
+  await expect(card.getByRole('button', { name: 'knows' })).toBeVisible();
+});
+
 test('words are typed onto notes one by one with Tab, kept in the song, and Sing starts from them', async () => {
   const hook = { id: 'h1', start: 0, length: 4, notes: [{ pitch: 64, start: 0, length: 1, velocity: 0.8 }, { pitch: 67, start: 1, length: 1, velocity: 0.8 }, { pitch: 69, start: 2, length: 2, velocity: 0.8 }] };
   const LEAD = { id: 't2', name: 'Lead', instrument: 'piano', volume: 0.7, pan: 0, muted: false, solo: false, color: 'teal', clips: [hook] };

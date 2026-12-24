@@ -311,6 +311,19 @@ const MAX_SECONDS: f64 = 10.0 * 60.0;
 /// What the new take is kept at.
 const RATE: f64 = 44_100.0;
 
+/// A sound's two sides at [`RATE`].
+fn at_rate(sound: &mobius_audio::wav::Sound) -> (Vec<f32>, Vec<f32>) {
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    let mut resample = mobius_audio::record::Resample::new(sound.rate, RATE);
+    for (l, r) in sound.left.iter().zip(&sound.right) {
+        resample.push((*l, *r), |(l, r)| {
+            left.push(l);
+            right.push(r);
+        });
+    }
+    (left, right)
+}
+
 impl Ask {
     /// From `{ notes: [{ start, length, pitch }], lyrics?, name?, seed?, singer?: { voice, tune? }, octaves?,
     /// again?: { file, from, to, line?: [{ at, pitch }] } }`.
@@ -433,16 +446,10 @@ fn sing_with(folder: &Path, ask: &Ask, octaves: i32, dictionary: &Dictionary, ru
         .and_then(|()| {
             // Kept as the song's own sounds are: 32-bit float stereo at 44.1 kHz.
             let sound = mobius_audio::wav::read(&std::fs::read(&made).map_err(|e| format!("The sung part could not be read: {e}"))?)?;
-            let (mut left, mut right) = (Vec::new(), Vec::new());
-            let mut resample = mobius_audio::record::Resample::new(sound.rate, RATE);
-            for (l, r) in sound.left.iter().zip(&sound.right) {
-                resample.push((*l, *r), |(l, r)| {
-                    left.push(l);
-                    right.push(r);
-                });
-            }
+            let (mut left, mut right) = at_rate(&sound);
             if let (Some(again), Some(take)) = (&ask.again, &take) {
-                (left, right) = (again.put(&take.left, &left), again.put(&take.right, &right));
+                let (was_left, was_right) = at_rate(take);
+                (left, right) = (again.put(&was_left, &left), again.put(&was_right, &right));
             }
             let mut file = std::fs::File::create(&out).map(std::io::BufWriter::new).map_err(|e| format!("The sung part could not be saved: {e}"))?;
             mobius_audio::wav::write(&mut file, &left, &right, RATE as u32).map_err(|e| format!("The sung part could not be saved: {e}"))
@@ -543,8 +550,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let second = 44_100_usize;
-        let was = vec![0.1_f32; 4 * second];
-        mobius_audio::wav::write(&mut std::fs::File::create(folder.join("Take.wav")).unwrap(), &was, &was, 44_100).unwrap();
+        // The take is at another rate, as a sound brought in could be.
+        let was = vec![0.1_f32; 4 * 48_000];
+        mobius_audio::wav::write(&mut std::fs::File::create(folder.join("Take.wav")).unwrap(), &was, &was, 48_000).unwrap();
         let notes: Vec<Value> = [60, 62, 64, 65].iter().enumerate().map(|(i, p)| json!({ "start": i, "length": 1.0, "pitch": p })).collect();
         let ask = |again: Value| Ask::of(&json!({ "notes": notes, "lyrics": "who - says pretty", "name": "Take", "octaves": -1, "again": again }));
         assert!(ask(json!({ "file": "../Other.wav", "from": 0.0, "to": 1.0 })).is_err());
@@ -564,9 +572,9 @@ mod tests {
         .unwrap();
         let made = mobius_audio::wav::read(&std::fs::read(folder.join(&file)).unwrap()).unwrap();
         let at = |s: f64| made.left[(s * 44_100.0) as usize];
-        assert_eq!((at(1.9), at(2.5), at(3.1)), (0.1, 0.5, 0.1));
+        assert!([(1.9, 0.1), (2.5, 0.5), (3.1, 0.1)].iter().all(|(s, v): &(f64, f32)| (at(*s) - v).abs() < 1e-3));
         assert!((at(2.0) - 0.3).abs() < 0.02, "it fades in: {}", at(2.0));
-        assert_eq!(made.left.len(), 4 * second);
+        assert!(made.left.len().abs_diff(4 * second) < 100);
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

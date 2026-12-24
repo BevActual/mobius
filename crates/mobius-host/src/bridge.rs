@@ -2196,6 +2196,11 @@ impl Bridge {
                 Ok(wav) => self.device_voice.voice_from(&wav),
                 Err(_) => json!({ "ok": false, "error": "The recording did not arrive whole." }),
             }),
+            // A line heard in a voice that isn't kept yet, such as a blend for a new singer.
+            ("voice", "say") => Ok(match self.device_voice.say(&arg(0).as_str().unwrap_or("").chars().take(300).collect::<String>(), arg(1).as_str().unwrap_or(""), &arg(2)) {
+                Ok(wav) => json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, wav)) }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            }),
             ("voice", "forget") => Ok(self.device_voice.forget_voice(arg(0).as_str().unwrap_or(""))),
             // Comments on anything in the workspace, kept per document in `.comments/` (see mobius_workspace::comments).
             ("comments", "list" | "all" | "set") => {

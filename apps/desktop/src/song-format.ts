@@ -1,3 +1,4 @@
+import { isSpeakTune, type SpeakTune } from '@mobius/shared';
 import { followKey, readMidiEffects, type MidiEffect } from './midi-effects';
 import { secondsAt } from './studio-tempo';
 import { bend, lineAt } from './ui/automation-line';
@@ -1011,7 +1012,15 @@ export const autoValueAt: (points: readonly AutoPoint[], beat: number, empty: nu
  * `offset` (its start marker) in its own time; with a `loop` it goes round from `loop.start` to `loop.end` until
  * `length` runs out, so stretching a looped clip repeats it. The engine plays it the same way (song.rs `notes_of`).
  */
-export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked; /** In a track's main lane: the take lane (by id) it was comped from (studio-takes.ts). */ take?: string; /** An audio clip's fade in and fade out (Live 12, 22.x "Audio Clip Fades"), in beats from its start and to its end; together never longer than the clip. Where two clips meet, the engine crossfades them over the longer of the two (or 10 ms when neither has one). */ fadeIn?: number; fadeOut?: number }
+export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked; /** In a track's main lane: the take lane (by id) it was comped from (studio-takes.ts). */ take?: string; /** An audio clip's fade in and fade out (Live 12, 22.x "Audio Clip Fades"), in beats from its start and to its end; together never longer than the clip. Where two clips meet, the engine crossfades them over the longer of the two (or 10 ms when neither has one). */ fadeIn?: number; fadeOut?: number; /** An audio clip that is singing: who sang it and what (studio-singer.ts). */ sung?: Sung }
+
+/**
+ * What a sung clip sings, so it can be sung again: the singer (`voice` as `speakVoice` names it; left out, the example
+ * singer) by `name`, the notes in seconds from the file's start, each with the word it holds (none holds the word before),
+ * and how many octaves the take was moved. `file` is the take, so a clip given another sound is no longer one of these.
+ * `from` is the MIDI clip it was sung from, whose notes are read again when the whole part is.
+ */
+export interface Sung { file: string; name: string; voice?: string; tune?: SpeakTune; seed: number; octaves?: number; notes: { start: number; length: number; pitch: number; word?: string }[]; from?: { track: string; clip: string } }
 
 /** A take lane (Live 12's take lanes, for comping): one recorded pass, or a lane made by hand, under its track in Arrange. Only the track's main lane (`clips`) plays. */
 export interface Take { id: string; name: string; clips: ArrangeClip[] }
@@ -1740,6 +1749,25 @@ export function freshTrackId(song: Song): string {
 const byStart = (a: SongNote, b: SongNote) => a.start - b.start || a.pitch - b.pitch;
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
 
+/** What a sung clip sings, checked; null when it says nothing of the take `file` it plays now. */
+function readSung(v: unknown, file: string): Sung | null {
+  const s = obj(v);
+  if (s.file !== file || !Array.isArray(s.notes)) return null;
+  const notes = s.notes.slice(0, 4000).flatMap((n): Sung['notes'] => {
+    const o = obj(n);
+    if (![o.start, o.length, o.pitch].every((x) => typeof x === 'number' && Number.isFinite(x)) || (o.length as number) <= 0) return [];
+    return [{ start: num(o.start, 0, 0, 36_000), length: num(o.length, 1, 0.01, 600), pitch: num(o.pitch, 60, 0, 127), ...(typeof o.word === 'string' && o.word.trim() ? { word: o.word.trim().slice(0, 40) } : {}) }];
+  });
+  if (!notes.length) return null;
+  const from = obj(s.from);
+  return {
+    file, notes, name: typeof s.name === 'string' ? s.name.slice(0, 60) : '', seed: Math.round(num(s.seed, 42, 0, 2147483647)),
+    ...(typeof s.voice === 'string' && s.voice ? { voice: s.voice.slice(0, 100) } : {}), ...(isSpeakTune(s.tune) ? { tune: s.tune } : {}),
+    ...(typeof s.octaves === 'number' && s.octaves ? { octaves: Math.round(num(s.octaves, 0, -4, 4)) } : {}),
+    ...(typeof from.track === 'string' && typeof from.clip === 'string' ? { from: { track: from.track.slice(0, 40), clip: from.clip.slice(0, 40) } } : {}),
+  };
+}
+
 /** Arrange's clips from a file: in the song, in time order, never overlapping (a later one cuts an earlier one short), with ids. */
 function readClips(list: unknown, beats: number, perBar = BEATS_PER_BAR): ArrangeClip[] {
   const taken = new Set<string>();
@@ -1765,6 +1793,8 @@ function readClips(list: unknown, beats: number, perBar = BEATS_PER_BAR): Arrang
     if (c.muted === true) clip.muted = true;
     const audio = readAudio(c.audio);
     if (audio) clip.audio = audio;
+    const sung = audio && readSung(c.sung, audio.file);
+    if (sung) clip.sung = sung;
     const unlinked = readUnlinked(c.unlinked);
     const envelopes = readEnvelopes(c.envelopes, own, unlinked);
     if (envelopes) clip.envelopes = envelopes;
