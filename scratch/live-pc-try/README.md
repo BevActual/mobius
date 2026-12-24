@@ -77,4 +77,18 @@ In every row that was tried, the front window was never lost and the real pointe
 | Paint | | does not work |
 | WinForms | does not work, though the message reaches the button | works sent to the control (also "told"), not sent to the window |
 
-Still to run: the button's and field's own actions (UI Automation, "own" in the script) in WinForms and WPF, from behind: `-Only forms,wpf`.
+The control's own actions (UI Automation, "own" in the script), from behind: WPF click and type both work. In WinForms the script found neither the button nor the field; Mobius's own reading of that window is the better test (part C).
+
+To watch when building: in the run with "own" rows the made-up WPF window came to the front 5 times in 16 rows, for a reason not known. Whatever Mobius does from behind, it has to notice that and give the front back.
+
+Part A is finished.
+
+## G. Working behind your window (a later build than B to F: needs "Mobius clicks and types in web pages behind your window")
+
+Edge with an empty profile and made-up pages; another program in front with its text box in use, and its words checked afterwards.
+
+1. Ask Mobius to press something in the page that is no real button (a clickable box). It is pressed; the Live bar never says "I need the mouse".
+2. Ask it to write a line into an empty rich text box (contenteditable). The words are right, also with é and an emoji.
+3. The same box with words already in it: Mobius asks for the keyboard as before, and the old words stay.
+4. Keep typing in the front program during 1 and 2: no letter is lost or lands in Edge.
+5. The same in Chrome, and in one program made with Chromium, if the PC has them. In Paint it still borrows the mouse.
