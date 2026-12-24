@@ -308,11 +308,26 @@ fn keep_window_place(window: &tauri::Window, file: &std::path::Path) {
 }
 
 /// Shows a window without making it the one in front: the keyboard stays with the program the person is in, until
-/// they click in it. Not taking focus while it is shown keeps Windows from making it the active window.
+/// they click in it.
 fn show_quietly(window: &tauri::Window) {
-    let _ = window.set_focusable(false);
-    let _ = window.show();
-    let _ = window.set_focusable(true);
+    // On Windows, Tauri brings a window that is shown forward again with every change to how it may be used.
+    #[cfg(windows)]
+    front::show_behind(window);
+    #[cfg(not(windows))]
+    {
+        let _ = window.set_focusable(false);
+        let _ = window.show();
+        let _ = window.set_focusable(true);
+    }
+}
+
+/// The card is being opened beside the program the person is in: making its page must not bring it forward either
+/// (cef_engine/chromium/interface.rs).
+static CARD_BESIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+pub(crate) fn card_opens_beside() -> bool {
+    CARD_BESIDE.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// Little Mobius opened from Mobius Live's bar over other programs (live_float.rs): beside the program the person is
@@ -400,10 +415,9 @@ fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quie
     } else {
         None
     };
+    CARD_BESIDE.store(quiet && !keys, std::sync::atomic::Ordering::SeqCst);
     let mini = surface::interface_window!(app, MINI, String::new(), |window| {
-        let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true).focused(!quiet)
-            // Not even as its page is made (cef_engine/chromium/interface.rs).
-            .focusable(!quiet || keys);
+        let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true).focused(!quiet);
         match place {
             Some((x, y)) => window.position(x, y),
             None => window,
@@ -412,8 +426,6 @@ fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quie
     .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
     if quiet {
         card_to_work_screen(app, &mini);
-        // From now on a click in it brings it forward.
-        let _ = mini.set_focusable(true);
     }
     // Its place is kept as it is moved or resized.
     let (placed, file) = (mini.clone(), place_file.to_path_buf());

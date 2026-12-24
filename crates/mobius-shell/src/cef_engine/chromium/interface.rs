@@ -77,7 +77,7 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
     // As the window is now: Chromium makes the page a moment later.
-    let stays_behind = never_in_front(window);
+    let stays_behind = never_in_front(window) || (label == crate::CARD && crate::card_opens_beside());
     let make = move || {
         let Some(mut context) = lock(&shared.interface.context).clone() else { return };
         let (width, height) = client_size(window);
@@ -194,7 +194,7 @@ pub fn drawn(shared: &Shared, label: &str) -> bool {
     lock(&shared.interface.pages).contains_key(label)
 }
 
-/// Whether the window may not come to the front, as a bar over other programs, or a card that is just opening there.
+/// Whether the window may not come to the front, as a bar over other programs.
 fn never_in_front(window: isize) -> bool {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, WS_EX_NOACTIVATE};
@@ -366,16 +366,20 @@ wrap_life_span_handler! {
             any_size(&host);
             let mut observer = TabDevTools::new(self.shared.clone());
             let registration = host.add_dev_tools_message_observer(Some(&mut observer));
-            let (factor, dark) = {
+            let (factor, dark, window) = {
                 let mut pages = lock(&self.shared.interface.pages);
                 let Some(page) = pages.get_mut(&self.label) else { return };
                 page.browser = Some(browser);
                 page._answers = registration;
-                (page.zoom, page.dark)
+                (page.zoom, page.dark, page.parent)
             };
             host.set_zoom_level(level(factor));
             if dark.is_some() {
                 host.send_dev_tools_message(Some(scheme_message(dark).as_bytes()));
+            }
+            // The window came to the front before it had a page to give the keyboard to.
+            if crate::front::shows_in_front(window) {
+                host.set_focus(1);
             }
             // The window may have changed size while its page was being made.
             fit(&self.shared, &self.label);
