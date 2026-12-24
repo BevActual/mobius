@@ -826,22 +826,6 @@ test('snippets: written once, put in a reply at the caret with the first name fi
   await expect.poll(async () => shell().evaluate(async () => { const all = await window.mobius.mail!.drafts(); return Array.isArray(all) ? all.map((x) => x.body.split('\n')[0]) : []; })).toContain('Hi Rui, we are 8. Thanks for holding it!');
 });
 
-test('Ctrl+P prints the open message on its own, with who it is from and no way to run a script', async () => {
-  await start();
-  await label(/^Transactions/);
-  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
-  await expect(page().locator('iframe.mail-html')).toBeVisible();
-  const prints = await standInForPrint(shell());
-  await shell().keyboard.press('Control+p');
-  const sheet = shell().locator('iframe.print-doc');
-  await expect(sheet).toHaveCount(1);
-  expect(await sheet.getAttribute('sandbox')).toBe('allow-same-origin allow-modals');
-  const inside = sheet.contentFrame();
-  await expect(inside.getByRole('heading', { level: 1 }).first()).toContainText('Your booking LX7Q2M');
-  await expect(inside.getByRole('banner')).toContainText('From');
-  await expect.poll(prints).toBe(1);
-});
-
 test('Email from Whiteboard puts the board on a new message as a picture, and sends nothing', async () => {
   const workspace = path.join(userData, 'workspace');
   fs.mkdirSync(path.join(workspace, 'boards', 'Offsite'), { recursive: true });
@@ -860,6 +844,22 @@ test('Email from Whiteboard puts the board on a new message as a picture, and se
   // The copy went with the message: none is left in Exports.
   expect(fs.readdirSync(path.join(workspace, 'Exports')).filter((f) => !f.startsWith('.'))).toEqual([]);
   expect(servers.sent).toHaveLength(0);
+});
+
+test('Ctrl+P prints the open message on its own, with who it is from and no way to run a script', async () => {
+  await start();
+  await label(/^Transactions/);
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
+  await expect(page().locator('iframe.mail-html')).toBeVisible();
+  const prints = await standInForPrint(shell());
+  await shell().keyboard.press('Control+p');
+  const sheet = shell().locator('iframe.print-doc');
+  await expect(sheet).toHaveCount(1);
+  expect(await sheet.getAttribute('sandbox')).toBe('allow-same-origin allow-modals');
+  const inside = sheet.contentFrame();
+  await expect(inside.getByRole('heading', { level: 1 }).first()).toContainText('Your booking LX7Q2M');
+  await expect(inside.getByRole('banner')).toContainText('From');
+  await expect.poll(prints).toBe(1);
 });
 
 test('Email from Share: a document goes as Word, a workbook as Excel and a deck as PowerPoint on a new message, and nothing is sent until Send', async () => {
