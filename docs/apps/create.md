@@ -487,8 +487,10 @@ A studio for writing, recording and mixing songs.
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
-- **A part from Mobius** has a colored edge and a light tint until you keep it. Keep, Discard and Try another are in
-  the bar above the tracks. The panel on the right is always Mobius.
+- **What Mobius changed** is lit in place, with a few words on each track ("2 dB louder", "Silent for half a bar"),
+  and the sections it touched show how loud they were as a dashed line. A card says what you asked and what it did.
+  Play on the card starts a bar before the change, and **Before** and **After** go between the two at the same moment,
+  without stopping. Then Edit, Discard, Try another or Keep.
 - **The bottom area** shows the chosen track: its notes or its devices. **Shift+Tab** switches between them (or pick
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header
   opens its devices.
@@ -633,8 +635,8 @@ A studio for writing, recording and mixing songs.
   recordings beside it.
 - A song just opened has the keyboard, so **Space** plays it straight away.
 - **Ask Mobius** for a part ("a bassline under this") or a sound ("make the pad warmer", "more space on the keys").
-  Its change is a proposal: new parts are dashed, and a sound change opens the track's devices, with the bar above
-  the tracks naming each setting it moved ("Pad: cutoff 4.2 kHz → 1.8 kHz"). Keep, Discard or Try another. While the
+  Its change is a proposal until you keep it, and the card names each setting it moved ("Pad: cutoff 4.2 kHz →
+  1.8 kHz"); Edit opens it. While the
   song plays, a change is heard within a beat or two without stopping it.
 
 **Kept in:** `workspace/studio/`, each song a JSON file of notes; exported sound in `workspace/Exports/`.
