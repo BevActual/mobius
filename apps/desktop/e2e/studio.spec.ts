@@ -2963,6 +2963,7 @@ fs.copyFileSync(${JSON.stringify(flat)}, at('--out'));`);
   await card.getByRole('button', { name: 'Try again' }).click();
   const second = card.getByRole('radio', { name: 'Second try: use and hear it' });
   await expect(second).toBeChecked({ timeout: 30_000 });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'music-singer-again.png') }); }
   // Only the word and the ones either side are sung.
   const asked = JSON.parse(fs.readFileSync(path.join(userData, 'again.json'), 'utf8')) as { text: string }[];
   expect(asked.map((p) => p.text).join(' ')).toContain('who says pretty');
@@ -3000,6 +3001,7 @@ fs.copyFileSync(${JSON.stringify(flat)}, at('--out'));`);
   const maker = shell().getByRole('dialog', { name: 'New singer' });
   await maker.getByRole('radio', { name: 'A blend' }).click();
   await expect(maker.getByText('Mostly Zoe')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'music-new-singer.png') }); }
   await maker.getByRole('button', { name: 'Keep this singer' }).click();
   await expect(card.getByRole('radio', { name: 'Zoe and Victor, made by you' })).toBeChecked();
   // The same singer with other words.
