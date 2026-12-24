@@ -1,0 +1,40 @@
+/* Finish this shot (SceneFinish.tsx), in 3D's right panel, and the finished shot over the view. */
+.scene-finish { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
+.scene-finish form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.scene-finish p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }
+.scene-finish h3 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.scene-finish .ui-button { justify-content: center; }
+.scene-finish-how { display: flex; padding: 2px; gap: 2px; border-radius: var(--radius-control); background: var(--field); }
+.scene-finish-how button { flex: 1; min-height: calc(var(--control-h) - 4px); border: 0; border-radius: var(--radius-small); background: none; color: var(--body); font-size: var(--fs-sm); }
+.scene-finish-how button[aria-checked="true"] { background: var(--paper); color: var(--ink); font-weight: var(--fw-semibold); }
+.scene-finish textarea { width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: 1.45; resize: none; field-sizing: content; max-height: 10lh; }
+.scene-finish-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h); font-size: var(--fs-md); color: var(--ink); }
+.scene-finish-row > span:first-child { flex: none; }
+.scene-finish-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.scene-finish-why { color: var(--body); overflow-wrap: anywhere; }
+.scene-finish ul { list-style: none; margin: 0; padding: 0; }
+.scene-finish-like { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.scene-finish-like li { position: relative; width: 60px; height: 60px; }
+.scene-finish-like img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-control); display: block; }
+.scene-finish-like li > button:not(.scene-finish-add) { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 75%, transparent); color: var(--on-ink); line-height: 1; }
+.scene-finish-add { width: 100%; height: 100%; border: 1px dashed var(--line); border-radius: var(--radius-control); background: none; color: var(--muted); font-size: var(--fs-xl); }
+.scene-finish-add:hover { color: var(--ink); background: var(--sel); }
+.scene-finish-takes { display: flex; flex-direction: column; gap: var(--sp-2); }
+.scene-finish-takes ul { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.scene-finish-takes li > button { width: 100%; padding: 2px; border: 2px solid transparent; border-radius: calc(var(--radius-control) + 4px); background: none; }
+.scene-finish-takes li > button[aria-pressed="true"] { border-color: var(--ink); }
+.scene-finish-still { display: block; overflow: hidden; aspect-ratio: 16 / 9; border-radius: var(--radius-control); background: var(--sel); }
+.scene-finish-still video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scene-finish-wait { display: grid; place-items: center; margin: 4px; aspect-ratio: 16 / 9; border-radius: var(--radius-control); background: var(--sel); color: var(--muted); font-size: var(--fs-sm); }
+.scene-finish-failed { display: flex; flex-direction: column; align-items: start; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--radius-control); background: var(--sel); color: var(--body); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.scene-finish-takes li[data-state="failed"] { grid-column: 1 / -1; }
+/* Over the view, where the camera's picture is. Only the line between the two takes the pointer. */
+.scene-compare { position: absolute; pointer-events: none; }
+.scene-compare > video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scene-compare-word { position: absolute; top: var(--sp-3); padding: 3px 10px; border-radius: var(--radius-pill); background: rgb(20 22 28 / 0.6); color: #fff; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.scene-compare-word[data-side="scene"] { left: var(--sp-3); }
+.scene-compare-word[data-side="made"] { right: var(--sp-3); }
+.scene-compare-line { position: absolute; top: 0; bottom: 0; width: 32px; margin-left: -16px; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+.scene-compare-line::before { content: ''; position: absolute; top: 0; bottom: 0; left: 15px; width: 2px; background: #fff; }
+.scene-compare-line > span { position: absolute; top: 50%; left: 1px; display: grid; place-items: center; width: 30px; height: 30px; margin-top: -15px; border-radius: var(--radius-pill); background: rgb(20 22 28 / 0.75); color: #fff; }
+.scene-compare-line svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

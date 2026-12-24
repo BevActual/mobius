@@ -16,8 +16,25 @@ run by us, and no Mobius account. Setting one up takes some experience with serv
 4. On the other computer, choose **Set up…** and **Add this computer**, then type the same address and the code.
 
 Your files are sealed on your computer before they leave it, so the server can't read them or their names. When two
-computers change the same text at once, both changes are kept. When they change the same picture or video, both copies
+computers change the same page, sheet or board at once, both changes are kept, and what the other person types shows up
+in the page you have open about a second after it is saved. Mobius asks which version to keep only when you both changed
+the very same words of a page. When two people type in the same cell or move the same shape, one of the two stays. When they change the same picture or video, both copies
 are kept side by side. Code projects are left out, because git keeps those in step.
+
+## Connect a phone
+
+See what waits for you, ask Mobius, and send it a photo or a voice note. This needs no server and no account, only this
+computer on with Mobius open.
+
+1. On the computer, open **Settings › Sync and backup** and choose **Connect a phone…**.
+2. Point the phone's camera at the code and open the link.
+3. On an iPhone, choose **Share**, then **Add to Home Screen**. Open Mobius from there and scan the code again.
+
+Press **Tell me when something waits** there to get notifications. They never say what it is about.
+
+Photos are kept in Files, in **Phone photos**, and voice notes in Notes, in **Phone**. When the computer can't be reached,
+what you add waits on the phone and goes when you next open Mobius there with the computer on. **Remove…** beside a phone
+ends its connection at once: do that if you lose it.
 
 ## Share a folder
 

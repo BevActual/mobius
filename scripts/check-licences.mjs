@@ -77,8 +77,8 @@ function downloaded() {
   return bad;
 }
 
-/** The main workspace, and mobius-voice and mobius-plugins, which are their own (both ship with Mobius). */
-const WORKSPACES = ['.', 'crates/mobius-voice', 'crates/mobius-plugins'];
+/** The main workspace, and mobius-voice, mobius-plugins and mobius-play, which are their own (the first two ship with Mobius). */
+const WORKSPACES = ['.', 'crates/mobius-voice', 'crates/mobius-plugins', 'crates/mobius-play'];
 
 function crates() {
   return WORKSPACES.flatMap((dir) => {

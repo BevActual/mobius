@@ -5,6 +5,7 @@
  * Places are in squares of the grid, x to the right and y down.
  */
 import table from '../../../crates/mobius-circuit/parts.json';
+import { apartId } from './apart-id';
 
 export type Vec2 = [number, number];
 export type Turn = 0 | 90 | 180 | 270;
@@ -160,8 +161,7 @@ export function endAt(c: Pick<Circuit, 'parts' | 'joints'>, end: string): EndPla
 export const same = (a: Vec2, b: Vec2): boolean => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
 
 export function freshId(taken: Iterable<string>, letter: string): string {
-  const used = new Set(taken);
-  for (let i = 1; ; i++) if (!used.has(`${letter}${i}`)) return `${letter}${i}`;
+  return apartId(letter, 1, new Set(taken));
 }
 /** The box round everything, wires' corners too. */
 export function boundsOf(c: Circuit, paths: ReadonlyMap<string, readonly Vec2[]> = new Map()): { min: Vec2; max: Vec2 } {

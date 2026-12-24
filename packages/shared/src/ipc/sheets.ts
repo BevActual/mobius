@@ -1,6 +1,7 @@
 /** Sheets and databases. */
 import type { MobiusBridge } from '../ipc';
 import type { NotesFailure } from './notes';
+import type { WayHere } from './ways';
 
 /** A sheet in the Sheets app: each cell as typed (`cells`, a formula starts with =) and as worked out (`values`). */
 /** A chart on a sheet, kept in the workbook's .charts.json: drawn from `range` (first row the series names, first column the categories), its corner at the cell `at`. */
@@ -14,7 +15,7 @@ export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'bl
 /** A conditional-formatting rule, kept in the workbook's .rules.json; earlier rules win over later ones. */
 export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
-export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
+export interface SheetData { /** When it was read from the other way being tried, not the real one (ipc/ways.ts). */ way?: WayHere; workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
 /** References broken by taking out a row or column, only for handing back to the core. */
 export type SheetLost = Record<string, unknown>;
 /** What setting cells came to, for a window that has the rest: the sheet's size after it, and each cell worked out again as shown, `[row, column, shown]`. */

@@ -54,6 +54,24 @@ pub fn description_of(text: &str) -> String {
     rest[..end].lines().find_map(|l| l.trim().strip_prefix("description:")).map(|d| d.trim().trim_matches('"').to_owned()).unwrap_or_default()
 }
 
+/// The skill with the lines of `---` round its front matter, added where a model left them out: without them its
+/// description would not be found, so Mobius would not know when to use it, and it could not be shared.
+fn whole(text: String) -> String {
+    if text.trim_start().starts_with("---") {
+        return text;
+    }
+    let is_front = |l: &&str| l.split_once(':').is_some_and(|(key, _)| !key.is_empty() && key.chars().all(|c| c.is_ascii_lowercase() || c == '-'));
+    let front: Vec<&str> = text.trim_start().lines().take_while(is_front).collect();
+    if !["name:", "description:"].iter().all(|key| front.iter().any(|l| l.starts_with(key))) {
+        return text;
+    }
+    let rest: Vec<&str> = text.trim_start().lines().skip(front.len()).collect();
+    let rest = rest.join("\n");
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix("---").unwrap_or(rest).trim_start();
+    format!("---\n{}\n---\n\n{rest}\n", front.join("\n"))
+}
+
 fn modified_ms(path: &Path) -> u64 {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
@@ -103,7 +121,7 @@ impl Skills {
             if !name_ok(&name) || !file.is_file() {
                 continue;
             }
-            let text = fs::read_to_string(&file).unwrap_or_default();
+            let text = whole(fs::read_to_string(&file).unwrap_or_default());
             out.push(json!({ "name": name, "description": description_of(&text), "modified": modified_ms(&file), "version": self.versions(&e.path()).len() + 1 }));
         }
         out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
@@ -113,13 +131,14 @@ impl Skills {
     pub fn read(&self, name: &str) -> Res<Value> {
         let dir = self.dir(name)?;
         let file = dir.join(FILE);
-        let text = fs::read_to_string(&file).map_err(|_| "that skill is not there".to_owned())?;
+        let text = whole(fs::read_to_string(&file).map_err(|_| "that skill is not there".to_owned())?);
         let versions: Vec<Value> = self.versions(&dir).into_iter().map(|(n, p)| json!({ "version": n, "modified": modified_ms(&p), "description": description_of(&fs::read_to_string(&p).unwrap_or_default()) })).collect();
         Ok(json!({ "name": name, "text": text, "modified": modified_ms(&file), "version": versions.len() + 1, "versions": versions }))
     }
 
     /// Writes the skill; the version it replaces is kept first. `base` is the `modified` read; refused if it changed.
     pub fn save(&self, name: &str, text: &str, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         if text.len() > MAX_SKILL {
             return Err("that skill is too long".into());
         }
@@ -174,7 +193,7 @@ impl Skills {
         if text.len() > MAX_SKILL {
             return Err("that skill is too long".into());
         }
-        let text = text.replace("\r\n", "\n");
+        let text = whole(text.replace("\r\n", "\n"));
         let Some(rest) = text.strip_prefix("---\n") else { return Err("That is not a skill: a SKILL.md starts with its name and description between lines of ---.".into()) };
         let end = rest.find("\n---").ok_or("That is not a skill: its front matter does not end.")?;
         let front = &rest[..end];
@@ -252,6 +271,19 @@ mod tests {
         }
         assert_eq!(description_of("---\nname: x\ndescription: Compare hotels side by side\n---\n1. a"), "Compare hotels side by side");
         assert_eq!(description_of("no front matter"), "");
+    }
+
+    #[test]
+    fn a_skill_written_without_the_lines_round_its_front_matter_is_read_as_one() {
+        let right = "---\nname: order-plants\ndescription: Order: the weekly plants\n---\n\n1. Open the shop.\n\nNote: ask before Send.\n";
+        let bare = "name: order-plants\ndescription: Order: the weekly plants\n\n1. Open the shop.\n\nNote: ask before Send.\n";
+        for text in [right, bare, &bare.replacen("\n\n1.", "\n---\n1.", 1), &format!("\n{bare}"), &bare.replace('\n', "\r\n")] {
+            assert_eq!(whole(text.to_owned()), right, "{text:?}");
+        }
+        // Anything else stays as it was written.
+        for text in ["", "1. Open the shop.", "name: only a name\n\n1. Open", "Note: this\nname: x\ndescription: y"] {
+            assert_eq!(whole(text.to_owned()), text);
+        }
     }
 
     #[test]

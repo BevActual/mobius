@@ -333,7 +333,7 @@ default size; the edge shows a small grip, and a line on hover), moved to anothe
 its header's right-click menu; Reset layout puts it back), popped out to float over the page (Pop out in that menu, or
 let go of a dragged header away from the docks; move it by its header, size it from its corner, dock it from its menu)
 and tabbed with others in a dock. A panel lays itself out by the room it has (`usePanelShape()`: narrow, column or
-strip), so it stays useful wherever it is put. A panel in a separate window of its own, as Little Mobius is, comes
+strip), so it stays useful wherever it is put. A panel in a separate window of its own, as the floating Mobius is, comes
 later ([pieces.md](pieces.md)).
 
 - **The header** is one short line (`--panel-head-h`): the panel's name (or its tabs) on the left, its few
@@ -488,7 +488,7 @@ moved on to [the new look](#the-new-look).
 - **Tabs.** An app with no tabs of its own has **Home**. An app's round gives it its own tabs from the tab plan
   (`docs/design/toolbar`): Docs has Home, Insert, Layout, Review; Sheets adds Formulas and Data. **View** is the
   shell's, the same in every app: its Panels (each panel by its own name, ticked when shown, then Reset layout),
-  Zoom, Window (split view, Little Mobius, Today beside the work) and Bar (group names, hide tools) groups. An app may
+  Zoom, Window (split view, Floating Mobius, Today beside the work) and Bar (group names, hide tools) groups. An app may
   add a View group of its own.
 - **Contextual tabs.** While something is selected that has tools of its own (a table, a picture, a chart), its tab
   appears after a divider with a soft tint and a 2px blue underline, and is chosen; the tools cross-fade. When the
@@ -723,6 +723,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 24 Dec 2026 | One [floating Mobius](floating-mobius.md) over other programs: a field that grows into the answer | Little Mobius, the launcher's own window and the Live bar's card, each with its own look and place | Andrew: "our old little mobius seemed a bit out dated", and "Yes, as drawn" to one in their place |
 | 24 Dec 2026 | Home shows three rows in a group and Foresight's offer as one short card; the Store's rows say what an app is in a few words and show Open under the pointer; What Mobius can do lists only the apps that differ from the permission (Andrew: "Yes, all three") | Five rows, a tall offer, 27 Open buttons beside lines cut off with "…", and a switch for each of 32 apps | Nothing is taken away, and the screens stay calm with every app added |
 | 24 Dec 2026 | Undo and Redo are dimmed in every app while there is nothing to take back; + on a new Home opens the launcher; Changes lists each request with space round it and no card | Undo looked ready in an empty app; + did nothing you could see; a box round each request | A button that looks ready does something |
 | 24 Dec 2026 | Settings beside the work are rows with no box, whose name is dragged to change a number (`ValueRow`, `TextRow`) | Columns of outlined fields in Design's typefaces, animations and Rooms | The values are read first, and the work is not beside a form |

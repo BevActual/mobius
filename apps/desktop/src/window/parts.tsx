@@ -162,7 +162,7 @@ export function ViewTools({ panels, shell, c, onOpenChange }: { panels: PanelsOf
     </div>
     <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="normal">
       {toggle('Split view', s.split, d.toggleSplit, c.keys.splitView ? `Split view (${describeCombo(c.keys.splitView, window.mobius.platform)})` : undefined)}
-      {toggle('Little Mobius', s.miniOpen, d.toggleMini)}
+      {toggle('Floating Mobius', s.miniOpen, d.toggleMini)}
       {toggle('Today beside the work', s.todayBeside, d.toggleTodayBeside)}
     </div>
     <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="low">
