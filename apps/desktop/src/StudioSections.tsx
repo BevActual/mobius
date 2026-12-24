@@ -17,13 +17,14 @@ const QUIET = 2500;
 /** How loud the song is at each beat, 0 to 1 (studio-sections.ts `heights`): listened to in the background once it has
  *  not changed for a moment and is not playing. The last that was heard stays until then. */
 export function useSongShape(path: string | undefined, song: Song | null, busy: boolean, file = path): readonly number[] | null {
-  const loudness = useLoudness(path, song, busy, file);
+  const [loudness] = useLoudness(path, song, busy, file);
   return useMemo(() => loudness && heights(loudness), [loudness]);
 }
 
-/** The same in LUFS, to draw two versions of a song against each other. */
-export function useLoudness(path: string | undefined, song: Song | null, busy: boolean, file = path): Heard | null {
-  const [shape, setShape] = useState<{ path: string; at: Heard } | null>(null);
+/** The same in LUFS, to draw two versions of a song against each other, and whether it is of `song` as it stands. Only
+ *  one song is listened to at a time: a new one stops the last. */
+export function useLoudness(path: string | undefined, song: Song | null, busy: boolean, file = path): readonly [Heard | null, boolean] {
+  const [shape, setShape] = useState<{ path: string; at: Heard; song: Song } | null>(null);
   const last = useRef<Song | null>(null);
   useEffect(() => {
     const listen = window.mobius.music?.shape;
@@ -35,12 +36,12 @@ export function useLoudness(path: string | undefined, song: Song | null, busy: b
         last.current = song;
         const at = got.loudness;
         heard.set(path, at);
-        setShape({ path, at });
+        setShape({ path, at, song });
       }, () => { /* Drawn without it. */ });
     }, heard.has(path) ? QUIET : 400);
     return () => { gone = true; window.clearTimeout(id); };
   }, [path, file, song, busy]);
-  return path ? (shape?.path === path ? shape.at : heard.get(path) ?? null) : null;
+  return [path ? (shape?.path === path ? shape.at : heard.get(path) ?? null) : null, shape?.path === path && shape?.song === song];
 }
 
 /** The part of `shape` from one beat to another as a filled line, 100 by 100. */

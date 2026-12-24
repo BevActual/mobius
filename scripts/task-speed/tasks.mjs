@@ -131,7 +131,10 @@ export const TASKS = [
     check(ws) {
       const open = openTasks(ws).join('\n');
       const missing = ['budget', 'chairs', 'venue'].filter((w) => !new RegExp(w, 'i').test(open));
-      return ok(!missing.length, `no task for: ${missing.join(', ')}`);
+      if (missing.length) return ok(false, `no task for: ${missing.join(', ')}`);
+      // The note gives none of them a day.
+      const dated = open.split('\n').filter((l) => /budget|chairs|venue/i.test(l) && /\d{4}-\d\d-\d\d/.test(l));
+      return ok(!dated.length, `a day nobody gave: ${dated.join(', ')}`);
     },
   },
   {

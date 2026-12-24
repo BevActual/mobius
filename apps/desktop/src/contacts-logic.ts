@@ -253,3 +253,13 @@ export function timeThere(phones: readonly { value: string }[], now: Date): stri
   }
   return null;
 }
+
+/** A card as Mobius is told of it while it is open: who they are and how to write to them. Phone numbers and postal addresses stay out until they are asked for. */
+export function cardWords(c: Contact): string {
+  const lines: [string, string | undefined][] = [
+    ['Name', c.name], ['Called', c.nickname], ['Work', [c.title, c.org].filter(Boolean).join(', ')], ['Email', c.emails.map((e) => (e.label ? `${e.value} (${e.label})` : e.value)).join(', ')],
+    ['Birthday', c.birthday], ['Groups', c.groups.join(', ')], ['Note', c.note],
+  ];
+  const held = [c.phones.length ? 'phone numbers' : '', c.addresses.length ? 'postal addresses' : ''].filter(Boolean).join(' and ');
+  return [`A person in my contacts. Their id is ${c.id}, in the book ${c.book}.`, ...lines.flatMap(([k, v]) => (v ? [`${k}: ${v}`] : [])), ...(held ? [`The card also has ${held}: contacts.search has them.`] : [])].join('\n');
+}

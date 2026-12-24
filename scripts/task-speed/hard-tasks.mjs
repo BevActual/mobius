@@ -142,7 +142,7 @@ export function hardTasks({ write, read, filesUnder, openTasks, events, comingDa
         const lines = (read(ws, file) ?? '').split('\n').filter((l) => /^- \[ \]/.test(l));
         const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
         if (lines.length !== 4) return ok(false, `${lines.length} tasks in the list, not 4`);
-        return ok(lines[0].includes(day(tomorrow)) && lines.slice(1).every((l) => !l.includes(day(tomorrow))), 'the first task, and only that one, should be due tomorrow');
+        return ok(lines[0].includes(day(tomorrow)) && lines.slice(1).every((l) => !/\d{4}-\d\d-\d\d/.test(l)), 'the first task should be due tomorrow, and the others have no day');
       },
     },
     {

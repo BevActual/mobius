@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FORESIGHT_LOOKS, type ForesightLook } from '@mobius/shared';
 import { Select } from '../ui';
 import { appName } from '../apps';
@@ -6,6 +6,7 @@ import { dateTimeLabel, formatWith } from '../dates';
 import { LOOK_NOW_EVENT, changeForesight, unleave, useForesightState, type LastLook } from '../foresight';
 import { dollars, keyOf, nameOf, useForesightModels, usualOf } from '../foresight-models';
 import { useLooking } from '../useForesight';
+import { changeOnceOn, setChangeOnceOn } from '../change-once';
 import { Placeholder, Row } from './primitives';
 import { settingPath } from './manifest';
 import { Toggle, type SectionProps } from './sections';
@@ -36,6 +37,7 @@ export function ForesightSection(props: SectionProps) {
   if (subpage === 'model') return <Models {...props} />;
   if (subpage === 'learned') return <Learned {...props} />;
   if (subpage === 'last') return <Last {...props} />;
+  if (subpage === 'once') return <Once {...props} />;
   return <Main {...props} />;
 }
 
@@ -55,6 +57,16 @@ function Main({ subpage, highlight, preferences, onPreferences }: SectionProps) 
         <Select label="At most each day" hideLabel value={String(preferences.foresightMost)} choices={[1, 2, 3].map((n) => ({ value: String(n), label: things(n) }))} onChange={(n) => void onPreferences({ foresightMost: Number(n) })} />
       </Row>
     </>
+  );
+}
+
+/** Change it once (change-once.ts): on whether or not Foresight is, since no model reads anything for it. */
+function Once({ subpage, highlight }: SectionProps) {
+  const [once, setOnce] = useState(changeOnceOn);
+  return (
+    <Row path={settingPath('foresight', subpage, 'change-once')} title="Change it once" description="When you change a date, a price or a name in Docs, Notes or Slides, Mobius offers the other places that still have the old one. It looks on this computer, without a model, and changes nothing until you keep it." highlight={highlight === 'change-once'}>
+      <Toggle label="Change it once" checked={once} onChange={(on) => { setChangeOnceOn(on); setOnce(on); }} />
+    </Row>
   );
 }
 

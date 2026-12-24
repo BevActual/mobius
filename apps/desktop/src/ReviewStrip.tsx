@@ -462,27 +462,42 @@ export async function undoAt(conversation: string, paths: readonly string[]): Pr
  * own file and discards the change there, as its own Discard does, rather than having the file put back under it.
  */
 const DISCARD_EVENT = 'mobius:discard-turn';
-interface DiscardAsk { conversation: string; take: (file: string, discard: () => Promise<void>) => void }
+interface DiscardAsk { conversation: string; take: (file: string, discard: () => Promise<void>) => void; /** The page is open but has not worked out the turn's change yet. */ soon: (file: string) => void }
+/** How long Discard waits for an open page to work out what the turn changed in it. */
+const DISCARD_WAIT_MS = 3000;
 
 /** Discards what a turn changed in these files: in the open pages first, then the rest from the turn's checkpoint. */
 export async function discardTurn(conversation: string, files: readonly string[]): Promise<{ ok: true } | { ok: false; error: string }> {
   const taken = new Map<string, () => Promise<void>>();
-  window.dispatchEvent(new CustomEvent<DiscardAsk>(DISCARD_EVENT, { detail: { conversation, take: (file, discard) => { if (files.includes(file)) taken.set(file, discard); } } }));
+  // Pressed at once on a busy computer, Discard can come before the page has read what it was before the turn. The file
+  // is not put back under it then: with something typed since, that is refused.
+  for (const end = Date.now() + DISCARD_WAIT_MS; ;) {
+    let soon = false;
+    taken.clear();
+    window.dispatchEvent(new CustomEvent<DiscardAsk>(DISCARD_EVENT, { detail: { conversation, take: (file, discard) => { if (files.includes(file)) taken.set(file, discard); }, soon: (file) => { soon ||= files.includes(file); } } }));
+    if (!soon || Date.now() >= end) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
   const rest = files.filter((f) => !taken.has(f));
   const result = rest.length > 0 ? await undoAt(conversation, rest) : { ok: true as const };
   if (result.ok) for (const discard of taken.values()) await discard();
   return result;
 }
 
-/** An open page's part in `discardTurn`: `discard` puts its changes back, or is null while it shows none of them. */
-export function useDiscardTurn(conversation: string | null | undefined, file: string | null, discard: (() => Promise<void>) | null): void {
-  const now = useRef(discard);
-  now.current = discard;
+/**
+ * An open page's part in `discardTurn`: `discard` puts its changes back, or is null while it shows none of them. `soon`
+ * says it may still find some: its reading of the page before the turn is not back yet.
+ */
+export function useDiscardTurn(conversation: string | null | undefined, file: string | null, discard: (() => Promise<void>) | null, soon = false): void {
+  const now = useRef({ discard, soon });
+  now.current = { discard, soon };
   useEffect(() => {
-    if (!conversation || !file) return undefined;
+    if (!file) return undefined;
     const on = (event: Event) => {
       const ask = (event as CustomEvent<DiscardAsk>).detail;
-      if (ask.conversation === conversation && now.current) ask.take(file, now.current);
+      if (conversation && ask.conversation !== conversation) return;
+      if (conversation && now.current.discard) ask.take(file, now.current.discard);
+      else if (now.current.soon) ask.soon(file);
     };
     window.addEventListener(DISCARD_EVENT, on);
     return () => window.removeEventListener(DISCARD_EVENT, on);

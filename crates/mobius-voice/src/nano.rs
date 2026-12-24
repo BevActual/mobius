@@ -18,7 +18,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use half::f16;
-use ort::session::{RunOptions, Session, SessionInputValue};
+use ort::session::{OutputSelector, RunOptions, Session, SessionInputValue, SessionOutputs};
 use ort::value::{DynValue, Tensor};
 
 /// The sample rate Nano reads and writes.
@@ -453,18 +453,69 @@ struct Decoder {
     before: Session,
     step: Session,
     after: Session,
+    /// The frames before a line are the voice's own five seconds, the same for every line: what the step saw of them in
+    /// each move of the first one, so later lines start after them. That is about
+    /// a third of a short line's time, for 15 MB kept.
+    seen: Option<(Conditioning, Vec<Seen>)>,
+}
+
+/// What one move saw of the voice's own frames, by the name the step takes it under.
+type Seen = Vec<(String, DynValue)>;
+
+/// Both graphs of the step are read: `nano-step-quick.onnx`, which remembers, and `nano-step.onnx`, which has no `keep`.
+fn remembers(step: &Session) -> bool {
+    step.inputs().iter().any(|i| i.name() == "keep")
+}
+
+/// Nothing remembered yet.
+fn nothing(step: &Session) -> Result<Seen, String> {
+    let mut out = Vec::new();
+    for input in step.inputs() {
+        let name = input.name();
+        if name.starts_with("seen_") {
+            out.push((name.to_owned(), Tensor::from_array(([1usize, 0, STEP_WIDTH], Vec::<f16>::new())).map_err(err)?.into()));
+        } else if name.starts_with("tail_") {
+            let wide = input.dtype().tensor_shape().and_then(|s| s.get(1)).and_then(|w| usize::try_from(*w).ok()).ok_or_else(|| err(name))?;
+            out.push((name.to_owned(), Tensor::from_array(([1usize, wide, 2], vec![0f32; wide * 2])).map_err(err)?.into()));
+        }
+    }
+    Ok(out)
+}
+
+/// A copy with memory of its own: kept as it came, a small value holds on to the whole block of the run that made it.
+fn copied(value: &DynValue) -> Result<DynValue, String> {
+    if let Ok((shape, data)) = value.try_extract_tensor::<f16>() {
+        return Ok(Tensor::from_array((shape.to_vec(), data.to_vec())).map_err(err)?.into());
+    }
+    let (shape, data) = value.try_extract_tensor::<f32>().map_err(err)?;
+    Ok(Tensor::from_array((shape.to_vec(), data.to_vec())).map_err(err)?.into())
+}
+
+/// The frames of `value` ([1, rows, frames]) from `from` on.
+fn frames_after(value: &DynValue, from: usize) -> Result<DynValue, String> {
+    let (shape, data) = value.try_extract_tensor::<f32>().map_err(err)?;
+    let (rows, frames) = match shape.as_ref() {
+        [1, rows, frames] => (usize::try_from(*rows).map_err(err)?, usize::try_from(*frames).map_err(err)?),
+        _ => return Err(err("frames")),
+    };
+    if from >= frames {
+        return Err(err("frames"));
+    }
+    let kept: Vec<f32> = data.chunks_exact(frames).flat_map(|row| &row[from..]).copied().collect();
+    Ok(Tensor::from_array(([1usize, rows, frames - from], kept)).map_err(err)?.into())
 }
 
 /// What the first part hands to every move, besides the draft itself.
 const GUIDES: [&str; 6] = ["guide_0", "guide_1", "guide_2", "guide_3", "guide_4", "guide_5"];
 /// The moves from the draft to the sound.
 const MOVES: i64 = 2;
+/// Numbers a frame has inside the step.
+const STEP_WIDTH: usize = 256;
 
 impl Decoder {
     fn run(&mut self, tokens: Vec<i64>, voice: &Conditioning) -> Result<Vec<f32>, String> {
         // Each graph hands its working memory back after its run, or the three would hold about 200 MB more at once.
-        let mut tidy = RunOptions::new().map_err(err)?;
-        tidy.set("memory.enable_memory_arena_shrinkage", "cpu:0").map_err(err)?;
+        let tidy = tidy()?;
         let mut start = self
             .before
             .run_with_options(ort::inputs![
@@ -474,18 +525,74 @@ impl Decoder {
             ], &tidy)
             .map_err(err)?;
         let mut draft = start.remove("draft").ok_or_else(|| err("draft"))?;
-        for which in 0..MOVES {
-            let mut given: Vec<(Cow<'_, str>, SessionInputValue<'_>)> = vec![("draft".into(), draft.into()), ("move".into(), Tensor::from_array(([1usize], vec![which])).map_err(err)?.into())];
-            for name in GUIDES {
-                given.push((name.into(), start.get(name).ok_or_else(|| err(name))?.into()));
+        let length: DynValue;
+        if remembers(&self.step) {
+            let (picture, own) = quick(&mut self.step, &mut self.seen, draft, &start, voice)?;
+            (draft, length) = (picture, Tensor::from_array(((), vec![own])).map_err(err)?.into());
+        } else {
+            for which in 0..MOVES {
+                let mut given: Vec<(Cow<'_, str>, SessionInputValue<'_>)> = vec![("draft".into(), draft.into()), ("move".into(), one(which)?.into())];
+                for name in GUIDES {
+                    given.push((name.into(), start.get(name).ok_or_else(|| err(name))?.into()));
+                }
+                draft = self.step.run_with_options(given, &tidy).map_err(err)?.remove("moved").ok_or_else(|| err("moved"))?;
             }
-            draft = self.step.run_with_options(given, &tidy).map_err(err)?.remove("moved").ok_or_else(|| err("moved"))?;
+            length = start.remove("prompt_length").ok_or_else(|| err("prompt_length"))?;
         }
-        let length = start.remove("prompt_length").ok_or_else(|| err("prompt_length"))?;
         drop(start);
         let out = self.after.run_with_options(ort::inputs!["picture" => draft, "prompt_length" => length], &tidy).map_err(err)?;
         Ok(out.get("waveform").ok_or_else(|| err("waveform"))?.try_extract_tensor::<f32>().map_err(err)?.1.to_vec())
     }
+}
+
+/// The moves, with the voice's own frames done once: the first line in a voice goes through whole, and what the step
+/// saw of them is kept; a later one starts after them. Gives the picture, and how many of its frames are the voice's.
+fn quick(step: &mut Session, memory: &mut Option<(Conditioning, Vec<Seen>)>, mut draft: DynValue, start: &SessionOutputs<'_>, voice: &Conditioning) -> Result<(DynValue, i64), String> {
+    let own = *start.get("prompt_length").ok_or_else(|| err("prompt_length"))?.try_extract_tensor::<i64>().map_err(err)?.1.first().ok_or_else(|| err("prompt_length"))?;
+    let after = usize::try_from(own).map_err(err)?;
+    let known = memory.take().filter(|(of, _)| of == voice).map(|(_, seen)| seen);
+    let first = known.is_none();
+    let mut guides = Vec::new();
+    for name in GUIDES.into_iter().filter(|n| step.inputs().iter().any(|i| i.name() == *n)) {
+        guides.push((name, frames_after(start.get(name).ok_or_else(|| err(name))?, if first { 0 } else { after })?));
+    }
+    if !first {
+        draft = frames_after(&draft, after)?;
+    }
+    let options = tidy()?.with_outputs(if first { OutputSelector::default() } else { OutputSelector::no_default().with("moved") });
+    let nothing = if first { nothing(step)? } else { Vec::new() };
+    let mut seen: Vec<Seen> = known.unwrap_or_default();
+    for which in 0..MOVES {
+        let before = if first { &nothing } else { seen.get(usize::try_from(which).map_err(err)?).ok_or_else(|| err("seen"))? };
+        let mut given: Vec<(Cow<'_, str>, SessionInputValue<'_>)> = vec![("draft".into(), draft.into()), ("move".into(), one(which)?.into()), ("keep".into(), one(if first { own } else { 0 })?.into())];
+        given.extend(guides.iter().map(|(name, v)| ((*name).into(), v.into())));
+        given.extend(before.iter().map(|(name, v)| (name.as_str().into(), v.into())));
+        let mut out = step.run_with_options(given, &options).map_err(err)?;
+        draft = out.remove("moved").ok_or_else(|| err("moved"))?;
+        if first {
+            let saw = nothing.iter().map(|(name, _)| {
+                let given_out = name.replace("seen_", "see_").replace("tail_", "left_");
+                Ok((name.clone(), copied(out.get(&given_out).ok_or_else(|| err(&given_out))?)?))
+            });
+            seen.push(saw.collect::<Result<_, String>>()?);
+        }
+    }
+    *memory = Some((voice.clone(), seen));
+    Ok((draft, if first { own } else { 0 }))
+}
+
+/// What gives a graph's working memory back after its run.
+const SHRINK: (&str, &str) = ("memory.enable_memory_arena_shrinkage", "cpu:0");
+
+fn tidy() -> Result<RunOptions, String> {
+    let mut options = RunOptions::new().map_err(err)?;
+    options.set(SHRINK.0, SHRINK.1).map_err(err)?;
+    Ok(options)
+}
+
+/// One whole number, as a graph takes it.
+fn one(n: i64) -> Result<DynValue, String> {
+    Tensor::from_array(([1usize], vec![n])).map(DynValue::from).map_err(err)
 }
 
 impl Nano {
@@ -515,7 +622,7 @@ impl Nano {
             files: files.clone(),
             embeddings: Embeddings::open(&files.embeddings)?,
             lm: lm?,
-            decoder: Decoder { before: before?, step: step?, after: after? },
+            decoder: Decoder { before: before?, step: step?, after: after?, seen: None },
             encoder: None,
             bpe: Bpe::parse(&words)?,
             voices: HashMap::new(),
@@ -682,6 +789,16 @@ fn think(lm: &mut Session, embeds: Vec<f32>, length: usize, cache: &[DynValue]) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_starts_after_the_voices_own_frames() -> Result<(), String> {
+        let whole: DynValue = Tensor::from_array(([1usize, 2, 3], vec![1f32, 2.0, 3.0, 4.0, 5.0, 6.0])).map_err(err)?.into();
+        let cut = |from: usize| frames_after(&whole, from).and_then(|v| Ok(v.try_extract_tensor::<f32>().map_err(err)?.1.to_vec()));
+        assert_eq!(cut(0)?, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        assert_eq!(cut(1)?, [2.0, 3.0, 5.0, 6.0]);
+        assert!(cut(3).is_err(), "a line has frames of its own");
+        Ok(())
+    }
 
     #[test]
     fn gpt2_splits_words_numbers_and_spaces_as_it_does() {

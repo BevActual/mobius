@@ -84,8 +84,8 @@ fn remove_dir_soon(dir: &Path, trash: &Path) {
 }
 
 /// The programs holding any file in a folder open, as "name (pid)", from Windows' Restart Manager. Empty elsewhere.
-fn holders_of(dir: &Path) -> Vec<String> {
-    let mut files = Vec::new();
+pub(crate) fn holders_of(dir: &Path) -> Vec<String> {
+    let mut files = if dir.is_file() { vec![dir.to_path_buf()] } else { Vec::new() };
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         for entry in fs::read_dir(&d).into_iter().flatten().flatten() {

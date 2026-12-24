@@ -14,7 +14,7 @@ import { filmFrom, filmOf, firstWords, lengthWords, pausesOfRecording, pauseWord
 import { byDay, cutSeconds, recordingPicture, shownOf, trackSource, type RecorderPlace, type RecorderState } from './recorder-state';
 import { toBase64, type Part } from './recorder-capture';
 import { isMarked, readMarkup, type Markup } from './markup';
-import { BackgroundChoice, finishedPicture, MarkUpCanvas, MarkUpLook, useMarkUp } from './MarkUp';
+import { BackgroundChoice, finishedPicture, MarkUpCanvas, MarkUpLook, useMarkUp } from './MarkUpCanvas';
 import type { SentFile } from './recorder-send';
 import { KIND_ICONS, PART, PAUSE, PLAY, RECORD, WINDOW } from './recorder-icons';
 import { AppSidebar, BAR_ICONS, Busy, Button, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, Switch, TextField, type MenuEntry } from './ui';
@@ -363,8 +363,8 @@ function FilmPage({ r, rec, to, base, more }: PageProps) {
   const working = r.exporting?.name === rec.name ? r.exporting : null;
   const listening = r.listening?.name === rec.name ? r.listening : null;
   const words = (rec.about.said ?? []).map((s) => s.text).join(' ');
-  const film = async (use: (file: SentFile) => Promise<string | null>) => {
-    const got = await r.makeFilm(rec);
+  const film = async (use: (file: SentFile) => Promise<string | null>, here = true) => {
+    const got = await r.makeFilm(rec, here);
     if (!got) return;
     if (got.film.size > MOST) { r.setMessage('It is too big for that (20 MB at most). Use it in Video, or save it as a file.'); return; }
     const problem = await use({ name: `${rec.name}.${got.ext}`, data: await toBase64(got.film), picture: false, ratio: rec.kind === 'voice' ? 1 : await ratioOf(got.film) });
@@ -398,7 +398,7 @@ function FilmPage({ r, rec, to, base, more }: PageProps) {
           { app: 'video', label: 'Video', disabled: !!working, run: () => void r.toVideo(rec.name).then((p) => { if (p) to.video(p); }) },
           { app: 'slides', label: 'A slide', disabled: !!working || rec.kind === 'voice', run: () => void film((f) => to.slide(rec.name, f)) },
           { app: 'notes', label: 'A note', disabled: !!working, run: () => void film((f) => to.note(rec.name, f, words)) },
-          { app: 'mail', label: 'An email', disabled: !!working, run: () => void film((f) => to.mail(rec.name, f)) },
+          { app: 'mail', label: 'An email', disabled: !!working, run: () => void film((f) => to.mail(rec.name, f), false) },
         ].filter((x) => !(rec.kind === 'voice' && x.app === 'slides'))} />
       </aside>
     </div>
@@ -486,7 +486,7 @@ function FilmPlayer({ rec, cut, zooms, sound }: { rec: Recording; cut: Cut; zoom
     id = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(id);
   }, [playing, cue, draw, setGoing]);
-  useEffect(() => () => { main.current?.pause(); side.current?.pause(); }, []);
+  useEffect(() => { const film = main.current, face = side.current; return () => { letGo(film); letGo(face ?? side.current); }; }, []);
   const bars = 150;
   const track = useRef<HTMLDivElement>(null);
   const scrub = (e: { clientX: number }) => { const b = track.current!.getBoundingClientRect(); setGoing(false); cue(((e.clientX - b.left) / b.width) * total); };
@@ -518,12 +518,21 @@ function FilmPlayer({ rec, cut, zooms, sound }: { rec: Recording; cut: Cut; zoom
   );
 }
 
+/** Stops a player and lets go of its file, which Windows can't move to the Trash while it is open. */
+function letGo(el: HTMLMediaElement | null): void {
+  if (!el) return;
+  el.pause();
+  el.removeAttribute('src');
+  el.load();
+}
+
 function VoicePlayer({ rec, cut }: { rec: Recording; cut: Cut }) {
   const el = useRef<HTMLAudioElement>(null);
   const [src, setSrc] = useState('');
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const total = rec.about.seconds ?? 0;
+  useEffect(() => { const sound = el.current; return () => letGo(sound); }, []);
   useEffect(() => { let live = true; void trackSource(rec.name, 'Voice.webm').then((s) => { if (live) setSrc(s); }); return () => { live = false; }; }, [rec.name]);
   useEffect(() => {
     if (!playing) return undefined;

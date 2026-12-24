@@ -4,7 +4,7 @@
 //! Chromium's page inside the window, so Tauri's answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{Behind, back_from, follow, hide, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, title_row_pressed, watch};
+pub use windows_front::{Behind, back_from, follow, hide, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
@@ -266,6 +266,11 @@ mod windows_front {
         window.hwnd().ok().map(|h| h.0 as isize)
     }
 
+    /// `is`, for a window known by its number.
+    pub fn shows_in_front(window: isize) -> bool {
+        in_front(HWND(window as *mut _))
+    }
+
     fn in_front(window: HWND) -> bool {
         // Windows can leave a window that was hidden, as into the tray, as its foreground one: nobody sees it.
         // SAFETY: these only ask Windows about a window; one that is gone is not in front.
@@ -273,7 +278,7 @@ mod windows_front {
     }
 
     pub fn is(window: &tauri::Window) -> bool {
-        handle(window).is_some_and(|window| in_front(HWND(window as *mut _)))
+        handle(window).is_some_and(shows_in_front)
     }
 
     /// Whether Windows counts `window`, or a window that belongs to it, as the one in front, seen or not.

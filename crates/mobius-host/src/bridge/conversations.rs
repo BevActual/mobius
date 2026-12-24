@@ -600,6 +600,8 @@ impl Bridge {
                 let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
                 // Counted before the turn's end is told to the window, so a read it makes then waits for this.
                 *lock(&ending.0) += 1;
+                *lock(&self.end_marks.0) += 1;
+                let end_marks = Arc::clone(&self.end_marks);
                 // The checkpoint at the end comes after the turn's steps' and before the next turn's start, in the queue;
                 // the rest (answers in Messages, the job list) goes on a thread of its own once it is taken.
                 let (changed_tx, changed_rx) = std::sync::mpsc::channel::<Vec<String>>();
@@ -608,7 +610,9 @@ impl Bridge {
                     let mut turn_changed = Vec::new();
                     if let Some(start) = marks_history.running_start(&marks_conversation) {
                         let started = std::time::Instant::now();
-                        if let Ok(Some(end)) = workspace.mark("after the agent's turn") {
+                        let end = workspace.mark("after the agent's turn");
+                        marked(&end_marks);
+                        if let Ok(Some(end)) = end {
                             marks_history.ended_turn(&marks_conversation, &start, &end);
                             // What the turn changed in a remote project (code_remote.rs) goes to its remote too.
                             if let Ok(changed) = workspace.changed_between(&start, &end) {
@@ -617,6 +621,8 @@ impl Bridge {
                             }
                         }
                         slow("turn", "checkpoint after the turn", started);
+                    } else {
+                        marked(&end_marks);
                     }
                     let _ = changed_tx.send(turn_changed);
                 });

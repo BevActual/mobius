@@ -19,6 +19,8 @@ import { activityOf } from '../activity';
 import { mobiusWorks } from '../arrive';
 import { useLiveMarks } from '../liveMarks';
 import { useTurnChanges } from '../useTurnChanges';
+import { cardWords, keyOf } from '../contacts-logic';
+import { libraryWords } from '../media-format';
 import { deckTitle, liveTitle } from '../notes-state';
 import { notebookText, albumSheet, WORK_WINDOW } from './parts';
 import type { WithOpenApp } from './useOpenApp';
@@ -30,7 +32,7 @@ export function useMobiusState(w: WithOpenApp) {
     inRooms, homes, inNotebook, nbooks, inMoney, books, inForms, formsList, inCards, decks, inType, faces, inViews,
     views, inResearch, research, askingResearch, inReader, reading, inTerminal, lastTerminal, inDatabase, databases,
     inTasks, tasks, inMessages, chatSpaceSetup, chat, inFiles, files, inMail, mail, inVideo, video, inPhoto, photos,
-    inCode, code, inPaint, paint, inSheets, sheets, showBeside, openApp, liveOn, setOpened,
+    inCode, code, inPaint, paint, inSheets, sheets, contacts, media, showBeside, openApp, liveOn, setOpened,
   } = w;
   const needsYou = conversation.list.reduce((sum, c) => sum + c.waiting, 0);
   const { settings, save: saveSettings, reload: reloadSettings } = useAgentSettings();
@@ -46,12 +48,17 @@ export function useMobiusState(w: WithOpenApp) {
     setDocComments((was) => (was.page === docsPath && was.outline === outline ? was : { page: docsPath, outline }));
   }, [docsPath]);
   // Settings covers the app: what the app has open is not on screen, so Mobius neither sees nor attaches it.
+  const library = useMemo(() => (app === 'media' && media.items.length > 0 ? { text: libraryWords(media.library, media.items, media.playing?.title) } : null), [app, media.library, media.items, media.playing?.title]);
+  // Only one card open, not a pick of several or a page of duplicates or suggestions.
+  const card = app === 'contacts' && contacts.picked.size < 2 && contacts.place !== 'duplicates' && contacts.place !== 'suggested' ? contacts.people?.find((c) => keyOf(c) === contacts.chosen) : undefined;
   const surface: SurfaceState = settingsOpen ? { app, hasPage: false, note: null, settings: true } : {
     app,
     hasPage: active !== undefined && /^https?:/.test(active.url),
     pages: browser.tabs.filter((t) => /^https?:/.test(t.url)).length,
     note: inNotes && notes.page ? { path: notes.page.path, title: notes.page.title, text: notes.text } : inDocs && docs.page ? { path: docs.page.path, title: liveTitle(docs.text, docs.page.title), text: docs.text, folder: 'docs', ...(docComments.page === docs.page.path && docComments.outline ? { extra: docComments.outline } : {}) } : inSlides && slides.page ? { path: slides.page.path, title: deckTitle(slides.text, slides.page.path, slides.page.title), text: slides.text, folder: 'slides' } : inDesign && designs.page ? { path: designs.page.path, title: designs.page.title, text: designs.text, folder: 'designs' } : inStudio && songs.page ? { path: songs.page.path, title: songs.page.title, text: songs.text, folder: 'studio' } : inCanvas && boards.page ? { path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' } : inPublish && publish.page ? { path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' } : inMotion && motion.page ? { path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' } : inModel && cad.page ? { path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' } : inScene && scenes.page ? { path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' } : inRooms && homes.page ? { path: homes.page.path, title: homes.page.title, text: homes.text, folder: 'rooms' } : inNotebook && nbooks.page ? { path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' } : inMoney && books.page ? { path: books.page.path, title: books.page.title, text: books.text, folder: 'money' } : inForms && formsList.page ? { path: formsList.page.path, title: formsList.page.title, text: formsList.text, folder: 'forms' } : inCards && decks.page ? { path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' } : inType && faces.page ? { path: faces.page.path, title: faces.page.title, text: faces.text, folder: 'type' } : inViews && views.page ? { path: views.page.path, title: views.page.title, text: views.text, folder: 'views' } : inResearch && research.page && !askingResearch ? { path: research.page.path, title: liveTitle(research.text, research.page.title), text: research.text, folder: 'research' } : inReader && reading.page ? { path: reading.page.path, title: reading.page.title, text: reading.text, folder: 'reading' } : inTerminal && lastTerminal ? { path: lastTerminal.cwd || '~', title: `Terminal: ${lastTerminal.command}`.slice(0, 120), text: `$ ${lastTerminal.command}   (in ~/${lastTerminal.cwd})\n${plainText(lastTerminal.result!.output).slice(-20_000)}\n${lastTerminal.result!.passed ? 'Exit code 0' : `Exit code ${lastTerminal.result!.code ?? 'none'}${lastTerminal.result!.timedOut ? ' (stopped: too long)' : ''}`}`, folder: 'terminal' } : inDatabase && databases.open ? { path: `${databases.open}.${databases.list.find((d) => d.name === databases.open)?.list ? 'list.json' : 'sqlite'}`, title: databases.open, text: databaseOutline(databases.open, databases.list.find((d) => d.name === databases.open)?.tables ?? [], databases.list.find((d) => d.name === databases.open)?.list), folder: 'databases' } : null,
     tasks: inTasks ? tasksContext(tasks) : null,
+    person: card ? { key: keyOf(card), name: card.name, text: cardWords(card) } : null,
+    library,
     chat: inMessages && !chatSpaceSetup && chat.account && chat.channel && !chat.channel.encrypted && chat.messages.length > 0 ? { id: `${chat.account.id}/${chat.channel.id}`, title: channelLabel(chat.channel), item: chatItem(chat.account, chat.channel, chat.messages), catchUp: catchUpAsk(chat.channel, chat.unreadAtOpen) } : null,
     folder: inFiles && files.place.kind === 'folder' && files.place.path !== '' ? files.place.path : null,
     mail: inMail && mail.open ? { id: mail.open.id, title: `Email: ${mail.open.subject || '(no subject)'}`, text: `From: ${mail.open.from.name} <${mail.open.from.email}>\nSubject: ${mail.open.subject}\nDate: ${mail.open.dateMs ? new Date(mail.open.dateMs).toString() : ''}\n\n${mail.open.text}` } : null,

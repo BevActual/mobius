@@ -223,8 +223,8 @@ test('a part from Mobius is a new track of notes, dashed until kept or discarded
   expect(saved().tracks.map((t) => t.id)).toEqual(['t1', 't2']);
   await change.getByRole('button', { name: 'Stop listening' }).click();
   // The new part's clip is dashed; the Keys clip is not.
-  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4, proposed by Mobius' })).toHaveAttribute('data-proposed', 'true');
-  await expect(tracks().getByRole('listitem', { name: 'Keys' }).getByRole('button', { name: 'Keys, bar 1' })).not.toHaveAttribute('data-proposed', 'true');
+  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4, proposed by Mobius' })).toHaveAttribute('data-lit', 'true');
+  await expect(tracks().getByRole('listitem', { name: 'Keys' }).getByRole('button', { name: 'Keys, bar 1' })).not.toHaveAttribute('data-lit', 'true');
   await change.getByRole('button', { name: 'Discard' }).click();
   await expect.poll(() => saved().tracks.map((t) => t.id)).toEqual(['t1']);
   await expect(tracks().getByRole('listitem', { name: 'Bass' })).toHaveCount(0);
@@ -299,9 +299,9 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
     await expect(change).toContainText('Pad: shape 100% → 60%, drive 0% → 10%, cutoff 4.2 kHz → 1.9 kHz', { timeout: 500 });
   }).toPass({ timeout: 30_000 });
   await allowBoth(/Bass, bars 1 to 4/);
-  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4, proposed by Mobius' })).toHaveAttribute('data-proposed', 'true');
+  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4, proposed by Mobius' })).toHaveAttribute('data-lit', 'true');
   // Only the pad's sound changed, so its clip is not dashed.
-  await expect(tracks().getByRole('listitem', { name: 'Pad' }).getByRole('button', { name: 'Pad, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true');
+  await expect(tracks().getByRole('listitem', { name: 'Pad' }).getByRole('button', { name: 'Pad, bars 1 to 4' })).not.toHaveAttribute('data-lit', 'true');
   // Edit opens the pad's devices with the moved knobs marked, and the song never stopped.
   await change.getByRole('button', { name: 'Edit' }).click();
   const devices = shell().getByRole('region', { name: 'Sound', exact: true });
@@ -317,7 +317,7 @@ test('the demo ask: a bass line and a warmer pad come in while the song plays, a
   await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
   await change.getByRole('button', { name: 'Keep' }).click();
   // Keep re-reads the turn's changes, which waits on the same checkpoints as the review bar above: 30 s, as for that bar.
-  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4' })).not.toHaveAttribute('data-proposed', 'true', { timeout: 30_000 });
+  await expect(tracks().getByRole('listitem', { name: 'Bass' }).getByRole('button', { name: 'Bass, bars 1 to 4' })).not.toHaveAttribute('data-lit', 'true', { timeout: 30_000 });
 });
 
 test('a track is panned and a drum kit is tuned in its devices, kept in the song', async () => {

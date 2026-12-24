@@ -78,11 +78,13 @@ pub fn find(frames: &Frames) -> Rhythm {
     }
     let lag_of = |bpm: f64| 60.0 * fps / bpm;
     let (min_lag, max_lag) = (lag_of(220.0).floor() as usize, lag_of(40.0).ceil() as usize);
-    let ac = autocorrelation(&o, max_lag * 4);
+    let ac = autocorrelation(&o, max_lag * 8);
     if ac.is_empty() || ac[0] <= 0.0 {
         return none;
     }
-    // Each lag's score: itself plus its double and half (a real beat repeats), weighted toward 120 BPM.
+    // Each lag's score: itself, its double, and one and two bars of it (in four, or in three). Music comes back every
+    // bar more surely than every beat, so a riff in dotted notes, which repeats at three quarters of a beat, loses to
+    // the beat its bars are made of. Weighted toward 120 BPM.
     let at = |lag: f64| -> f64 {
         let i = lag.floor() as usize;
         if i + 1 >= ac.len() {
@@ -91,31 +93,48 @@ pub fn find(frames: &Frames) -> Rhythm {
         let f = lag - i as f64;
         ac[i] * (1.0 - f) + ac[i + 1] * f
     };
-    let mut scored: Vec<(f64, f64)> = (min_lag..=max_lag.min(ac.len() - 1))
-        .map(|lag| {
-            let l = lag as f64;
-            let comb = at(l) + 0.5 * at(2.0 * l);
+    // The mean of the lags the sound is long enough to show.
+    let bars = |lags: [f64; 2]| -> f64 {
+        let seen: Vec<f64> = lags.iter().filter(|l| (**l as usize) + 1 < ac.len()).map(|l| at(*l)).collect();
+        seen.iter().sum::<f64>() / seen.len().max(1) as f64
+    };
+    // Finer than whole frames: at 160 BPM one frame is 10 BPM.
+    let mut scored: Vec<(f64, f64)> = (min_lag * 8..=max_lag.min(ac.len() - 1) * 8)
+        .map(|eighth| {
+            let l = f64::from(eighth as u32) / 8.0;
+            let comb = at(l) + 0.5 * at(2.0 * l) + 2.0 * bars([4.0 * l, 8.0 * l]).max(bars([3.0 * l, 6.0 * l]));
             let bpm = 60.0 * fps / l;
-            let weight = (-0.5 * ((bpm / 120.0).log2() / 1.0).powi(2)).exp();
+            let weight = (-0.5 * (bpm / 120.0).log2().powi(2)).exp();
             (l, comb * weight)
         })
         .collect();
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     let Some(&(best_lag, _)) = scored.first() else { return none };
-    // Refine between lags.
+    // Refine: the peak two bars on, divided by eight, reads the beat eight times finer than its own.
     let refine = |lag: f64| -> f64 {
-        let i = lag as usize;
-        if i == 0 || i + 1 >= ac.len() {
-            return lag;
+        for times in [8.0, 4.0, 1.0] {
+            let near = (lag * times).round() as usize;
+            if near < 2 || near + 2 >= ac.len() {
+                continue;
+            }
+            let i = (near - 1..=near + 1).max_by(|&a, &b| ac[a].total_cmp(&ac[b])).unwrap_or(near);
+            let (a, b, c) = (ac[i - 1], ac[i], ac[i + 1]);
+            let d = 0.5 * (a - c) / (a - 2.0 * b + c);
+            // Only a real peak: the music may not repeat over that long.
+            if b > a && b > c && b > 0.1 * ac[0] && d.is_finite() {
+                return (i as f64 + d.clamp(-0.5, 0.5)) / times;
+            }
         }
-        let (a, b, c) = (ac[i - 1], ac[i], ac[i + 1]);
-        let d = 0.5 * (a - c) / (a - 2.0 * b + c);
-        if d.is_finite() { lag + d.clamp(-0.5, 0.5) } else { lag }
+        lag
     };
     let lag = refine(best_lag);
-    // Confidence: how far this lag's correlation stands above the typical one.
+    // Confidence: how far this beat's correlation, or its bars', stands above the typical one.
     let mean = ac[min_lag..ac.len().min(max_lag + 1)].iter().sum::<f64>() / (ac.len().min(max_lag + 1) - min_lag) as f64;
-    let confidence = ((at(lag) - mean) / ac[0]).clamp(0.0, 1.0) * 2.5;
+    let stands = |v: f64| (v - mean) / ac[0];
+    // Bars that come back count too (a syncopated riff leaves its beats bare), but speech has chance likenesses over
+    // seconds, so only what stands well clear of those.
+    let again = bars([4.0 * lag, 8.0 * lag]).max(bars([3.0 * lag, 6.0 * lag]));
+    let confidence = stands(at(lag)).max(stands(again) - 0.15).clamp(0.0, 1.0) * 2.5;
     let confidence = (confidence.min(1.0) * 100.0).round() / 100.0;
     let bpm = 60.0 * fps / lag;
     let alternative = scored.iter().skip(1).find(|(l, _)| (l / best_lag - 1.0).abs() > 0.15).map(|(l, _)| (60.0 * fps / refine(*l) * 10.0).round() / 10.0);
@@ -219,6 +238,34 @@ fn track(o: &[f64], period: f64) -> Vec<usize> {
 pub(crate) mod tests {
     use super::*;
     use crate::hear::frames::{RATE, read};
+
+    /// A kick on every beat at 123 BPM under a louder riff that repeats every three quarters of a beat within its bar.
+    #[test]
+    fn a_riff_in_dotted_notes_does_not_hide_the_beat() {
+        let (bpm, seconds) = (123.0, 24.0);
+        let beat = 60.0 / bpm * RATE;
+        let mut x = vec![0f32; (seconds * RATE) as usize];
+        let mut hit = |at: f64, hz: f64, amp: f64| {
+            for k in 0..(0.09 * RATE) as usize {
+                if let Some(v) = x.get_mut(at as usize + k) {
+                    let t = k as f64 / RATE;
+                    *v += (amp * (-t * 40.0).exp() * (std::f64::consts::TAU * hz * t).sin()) as f32;
+                }
+            }
+        };
+        for bar in 0..(seconds * RATE / (beat * 4.0)) as usize {
+            let start = bar as f64 * beat * 4.0;
+            for b in 0..4 {
+                hit(start + f64::from(b) * beat, 70.0, 0.4);
+            }
+            for (n, hz) in [440.0, 660.0, 550.0, 880.0, 740.0].iter().enumerate() {
+                hit(start + n as f64 * 0.75 * beat, *hz, 0.6);
+            }
+        }
+        let r = find(&read(&x));
+        assert!(r.bpm.is_some_and(|b| (b - 123.0).abs() < 0.7), "{:?} or {:?}", r.bpm, r.alternative_bpm);
+        assert!(r.confidence > 0.5, "{}", r.confidence);
+    }
 
     /// Clicks (short noise bursts) at `bpm`, with every `accent`th louder, for `seconds`.
     pub fn clicks(bpm: f64, seconds: f64, accent: usize) -> Vec<f32> {

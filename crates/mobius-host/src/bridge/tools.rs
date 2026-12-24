@@ -361,7 +361,7 @@ impl Bridge {
             return report.map(|v| Value::String(v.to_string()));
         }
         if crate::hearing::is_audio_tool(tool) {
-            let listener = if tool == crate::hearing::LISTEN { self.hearing_model().ok() } else { None };
+            let listener = if crate::hearing::listens(tool) { self.hearing_model().ok() } else { None };
             return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener, speaker_print: self.device_voice.speaker_print() }).map(Value::String);
         }
         if crate::pdf_tools::is_pdf_tool(tool) {
@@ -387,7 +387,7 @@ impl Bridge {
             return result;
         }
         if mobius_workspace::tasks::is_task_tool(tool) {
-            let result = self.tasks.run(tool, &args).map(Value::String);
+            let result = self.tasks.run_heard(tool, &args, mobius_workspace::said_days::Heard::from_params(params).as_ref()).map(Value::String);
             if result.is_ok() && tool != "tasks.list" {
                 (self.emit)("mobius:tasks-changed", json!({ "list": args.get("list").and_then(Value::as_str).unwrap_or(mobius_workspace::tasks::DEFAULT_LIST), "by": "assistant" }));
             }

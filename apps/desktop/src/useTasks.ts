@@ -5,10 +5,10 @@ import { SMART_VIEWS, type SmartView } from './tasks-view';
 import { freeName } from './starts';
 import { renamePieceItem } from './pieces';
 export type TasksView = { kind: 'list'; name: string } | { kind: 'smart'; id: SmartView };
-const FRESH_MS = 4000;
 const UNDO_MS = 8000;
 const RETRY_MS = 1000;
-const key = (list: string, text: string) => `${list}\u0000${text}`;
+/** One task among all of them, for as long as its words are the same. */
+export const taskKey = (list: string, text: string) => `${list}\u0000${text}`;
 
 /** The view last open, so Tasks opens on it again (after a restart too). Per device; Today when there is none. */
 const VIEW_KEY = 'mobius.tasks.view';
@@ -56,8 +56,8 @@ export function useTasks() {
   const isChosen = useCallback((list: string, task: TaskItem) => chosen.some((c) => c.list === list && c.line === task.line && c.text === task.text), [chosen]);
   // The task just ticked off, for Undo: it leaves the list, so the toast is the one way back short of Completed.
   const [finished, setFinished] = useState<Picked | null>(null);
-  // Tasks the agent just added or changed, marked for a moment so its work is visible without moving focus.
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  // The tasks (taskKey) Mobius added last, to be seen arriving (arrive.ts).
+  const [made, setMade] = useState<ReadonlySet<string>>(new Set());
   const live = useRef(all);
   live.current = all;
   /** Mobius's starts: the sidebar hands over how to fill the message box, for the page's own starts. */
@@ -81,8 +81,10 @@ export function useTasks() {
   // Reads can overlap (start-up, a view opening, a change notice): only the newest one paints.
   const reads = useRef(0);
   const retried = useRef(false);
+  /** The lists have been read once: before that every task is new, and none was just made. */
+  const known = useRef(false);
   const refreshRef = useRef<() => Promise<Record<string, TaskItem[]>>>(async () => ({}));
-  const refresh = useCallback(async (): Promise<Record<string, TaskItem[]>> => {
+  const read = useCallback(async (byMobius: boolean): Promise<Record<string, TaskItem[]>> => {
     const mine = ++reads.current;
     const got = await api?.lists().catch((e: unknown) => ({ ok: false, message: String(e) }) as NotesFailure);
     if (got && isNotesFailure(got)) console.warn(`[mobius] tasks: the lists could not be read: ${got.message}`);
@@ -104,30 +106,26 @@ export function useTasks() {
     }));
     for (const l of Object.keys(next)) next[l] = withPending(l, next[l]!);
     if (mine !== reads.current) return next;
+    if (byMobius && known.current) {
+      const keys = (all: Record<string, TaskItem[]>) => Object.entries(all).flatMap(([l, ts]) => ts.map((t) => taskKey(l, t.text)));
+      const had = new Set(keys(live.current));
+      setMade(new Set(keys(next).filter((k) => !had.has(k))));
+    }
+    known.current = true;
     setLists(got);
     setAll(next);
     setHeadings(heads);
     setLoaded(true);
     return next;
   }, [api, withPending]);
+  const refresh = useCallback(() => read(false), [read]);
   refreshRef.current = refresh;
 
   useEffect(() => {
     // A remembered list that is gone (deleted, renamed) opens Today instead.
     void refresh().then((got) => setViewState((v) => (v.kind === 'list' && !(v.name in got) ? TODAY : v)));
-    return api?.onChanged((change) => {
-      const before = live.current;
-      void refresh().then((after) => {
-        if (change.by === 'person' || change.by === 'undo') return;
-        const sig = (t: TaskItem) => `${t.text}|${t.done}|${t.due}|${t.flagged ?? false}|${t.notes ?? ''}`;
-        const old = new Set(Object.entries(before).flatMap(([l, ts]) => ts.map((t) => key(l, sig(t)))));
-        const marked = Object.entries(after).flatMap(([l, ts]) => ts.filter((t) => !old.has(key(l, sig(t)))).map((t) => key(l, t.text)));
-        if (marked.length === 0) return;
-        setFresh(new Set(marked));
-        window.setTimeout(() => setFresh(new Set()), FRESH_MS);
-      });
-    });
-  }, [api, refresh]);
+    return api?.onChanged((change) => { void read(change.by !== 'person' && change.by !== 'undo'); });
+  }, [api, read, refresh]);
 
   // The lists are ordinary files another editor may change: read them again when a view opens or the window comes back.
   useEffect(() => { void refresh(); }, [view, refresh]);
@@ -312,7 +310,6 @@ export function useTasks() {
     return true;
   }, [api, refresh]);
 
-  const isFresh = useCallback((list: string, task: TaskItem) => fresh.has(key(list, task.text)), [fresh]);
   /** The picked task as it is now, if it is still there. */
   const pickedTask = picked ? (all[picked.list] ?? []).find((t) => t.text === picked.text) ?? null : null;
 
@@ -323,7 +320,7 @@ export function useTasks() {
     finished, undoComplete, dismissFinished: () => setFinished(null),
     /** Undo for whatever was last done that offers it: a delete or a tick. */
     undoLast: () => (deleted ? undoDelete() : finished ? undoComplete() : Promise.resolve(false)),
-    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, startList, canStart: Boolean(api?.restoreList), renameList, deleteList, isFresh, refresh,
+    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, startList, canStart: Boolean(api?.restoreList), renameList, deleteList, made, refresh,
   };
 }
 

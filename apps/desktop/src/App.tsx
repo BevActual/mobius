@@ -1,7 +1,7 @@
 import { Boundary, AppBoundary } from './AppBoundary';
 import { MenuBar } from './MenuBar';
 import { MeantRings, PointRing } from './PointRing';
-import { describeCombo, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
+import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './note-sources';
 import { ClaimSources } from './RichText';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
@@ -43,6 +43,7 @@ import { PanelsListed, ShellPanelsContext } from './ui/PanelLayout';
 import { meetingKey } from './meeting-start';
 import { Peek } from './Peek';
 import { reminderSaid } from './task-reminders';
+import { ChangeOnce } from './ChangeOnce';
 import { DiscardWhy } from './DiscardWhy';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
 import { SideHeadMenu } from './SideHeadMenu';
@@ -217,6 +218,19 @@ export function App() {
   const tryAnother = settings?.configured && !conversation.state.busy
     ? () => { if (!shows('agent')) setChatOpen(true); void conversation.send(TRY_ANOTHER_ASK, []); }
     : null;
+
+  // Change it once: the page on screen, and a draft of Mail's shown as it is kept now.
+  const pageHere = settingsOpen ? null : inDocs && docs.page ? `docs/${docs.page.path}` : inNotes && notes.page ? `notes/${notes.page.path}` : inSlides && slides.page ? `slides/${slides.page.path}` : null;
+  const showDraft = async (id: string) => {
+    closeSettings();
+    openApp('mail');
+    const list = await window.mobius.mail?.drafts();
+    const draft = list && !isNotesFailure(list) ? list.find((d) => d.id === id) : undefined;
+    if (!draft) return;
+    mail.setView({ kind: 'drafts' });
+    mail.setOpen(null);
+    mail.setEditing(draft);
+  };
 
   // A fact Mobius took from something the person wrote ("Notes · <title>", "Docs · <title>", "Knowledge · <title>",
   // "Slides · <title>", "Tasks · <list>") opens it from its card. A note's lines are tinted for a moment when it shows.
@@ -446,6 +460,8 @@ export function App() {
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
           <DiscardWhy />
+          <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
+            onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />
           {starting && <UndoToast text={`${starting.title.trim() || 'A meeting'} is starting`} undoLabel="Record" onUndo={() => { const event = starting; setStarting(null); void recordMeeting(event); }} onDismiss={() => setStarting(null)} />}
         </main>
         {/* The inspector: the open app's own panels (PanelTab), between the content and Mobius. */}

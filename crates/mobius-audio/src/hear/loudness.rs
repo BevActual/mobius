@@ -81,6 +81,8 @@ pub struct Loudness {
     pub clipped: Vec<Span>,
     /// Samples counted as clipped.
     pub clipped_samples: usize,
+    /// Where the sound stops for half a second or more and comes back: a stop on purpose, or a dropout.
+    pub gaps: Vec<Span>,
     /// Average offset from zero, in percent of full scale.
     pub dc_offset_percent: f64,
     /// Short-term loudness (3 s windows) every `timeline_every` seconds, in LUFS (None where silent); at most 120.
@@ -207,6 +209,31 @@ pub fn stretches(sound: &Sound, edges: &[usize]) -> Vec<Option<f64>> {
         .collect()
 }
 
+/// Below this a 20 ms stretch is silent (-66 dBFS: an MP3 of silence is not quite zero).
+const SILENT: f32 = 0.0005;
+
+/// Silences of half a second or more with sound on both sides.
+fn gaps(channels: &[&[f32]], rate: f64) -> Vec<Span> {
+    let step = ((0.02 * rate) as usize).max(1);
+    let len = channels.first().map_or(0, |c| c.len());
+    let mut out = Vec::new();
+    let mut last_heard = None;
+    for start in (0..len).step_by(step) {
+        let end = (start + step).min(len);
+        if channels.iter().all(|c| c[start..end].iter().all(|v| v.abs() < SILENT)) {
+            continue;
+        }
+        if let Some(heard) = last_heard {
+            let (from, to) = (heard as f64 / rate, start as f64 / rate);
+            if to - from >= 0.5 {
+                out.push(Span { from, to });
+            }
+        }
+        last_heard = Some(end);
+    }
+    out
+}
+
 /// Measures `sound`.
 #[must_use]
 pub fn measure(sound: &Sound, mono_file: bool) -> Loudness {
@@ -278,6 +305,7 @@ pub fn measure(sound: &Sound, mono_file: bool) -> Loudness {
         crest_db: round(db(f64::from(peak)) - db(rms)),
         clipped,
         clipped_samples,
+        gaps: gaps(&channels, rate),
         dc_offset_percent: (sum / n.max(1) as f64 * 1000.0).round() / 10.0,
         timeline,
         timeline_every: every as u32,

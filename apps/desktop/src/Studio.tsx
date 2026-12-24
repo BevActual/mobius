@@ -343,7 +343,7 @@ interface ClipActions { onMove: (id: string, start: number) => void; onResize: (
  * Mobius proposes them, faded when muted. Drag one to move it and its right edge to stretch it, a bar at a time (a
  * beat with Alt held); it never passes the clips beside it.
  */
-function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar = BEATS_PER_BAR }: { track: Track; proposed: boolean; bw: number; songPath: string; tempo: number; perBar?: number; onOpen: (fromBeat: number, clip: string) => void; actions: ClipActions }) {
+function Clips({ track, proposed, lit = false, bw, onOpen, actions, songPath, tempo, perBar = BEATS_PER_BAR }: { track: Track; proposed: boolean; /** Its changed stretches are lit over it, so it keeps its own look. */ lit?: boolean; bw: number; songPath: string; tempo: number; perBar?: number; onOpen: (fromBeat: number, clip: string) => void; actions: ClipActions }) {
   const pitches = track.clips.flatMap((c) => c.notes.map((n) => n.pitch));
   const lo = Math.min(...pitches, 127), hi = Math.max(...pitches, 0);
   const span = Math.max(1, hi - lo);
@@ -410,7 +410,7 @@ function Clips({ track, proposed, bw, onOpen, actions, songPath, tempo, perBar =
             key={c.id}
             type="button"
             className="studio-clip"
-            data-proposed={proposed || undefined}
+            data-proposed={(proposed && !lit) || undefined} data-lit={(proposed && lit) || undefined}
             data-muted={c.muted || undefined}
             data-looped={c.loop ? true : undefined}
             data-audio={c.audio ? true : undefined}
@@ -2085,8 +2085,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
   useEffect(() => { hum.current(); });
   // Sections are drawn with how loud the song is through them, and with a change to look over, how loud it was.
-  const loudNow = useLoudness(openPath, song, playing || view === 'session');
-  const loudWas = useLoudness(openPath && earlier ? `${openPath}#before` : undefined, earlier, playing || view === 'session' || !loudNow, openPath);
+  const [loudNow, loudFresh] = useLoudness(openPath, song, playing || view === 'session');
+  const [loudWas] = useLoudness(openPath && earlier ? `${openPath}#before` : undefined, earlier, playing || view === 'session' || !loudFresh, openPath);
   const loudTop = Math.max(loudNow ? loudest(loudNow) : -60, earlier && loudWas ? loudest(loudWas) : -60);
   const songShape = useMemo(() => loudNow && heights(loudNow, loudTop), [loudNow, loudTop]);
   const wasShape = useMemo(() => loudWas && heights(loudWas, loudTop), [loudWas, loudTop]);
@@ -2700,7 +2700,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     }
     const moved = soundChanges(was, t);
     if (moved.length) parts.push(`${t.name}: ${moved.slice(0, 3).map((c) => c.text).join(', ')}${moved.length > 3 ? ` and ${moved.length - 3} more` : ''}`);
-    return parts.length ? parts : [t.name];
+    if (parts.length) return parts;
+    const words = marks.find((m) => m.id === id)?.words;
+    return [words ? `${t.name}: ${words}` : t.name];
   });
   /**
    * A group track's row in Arrange (Live 12, 18.3): its fold, name, mute and solo, and in its lane an overview of the
@@ -4166,7 +4168,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     const at = Math.max(0, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / bw));
                     void placeSample(t.id, file, at);
                   }}>
-                  <Clips track={t} proposed={(changed.has(t.id) && notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t)) || !!made?.tracks.includes(t.id)} bw={bw} perBar={perBar} songPath={songs.page?.path ?? ''} tempo={song.tempo} onOpen={(from, id) => openNotes(t.id, from, id)} actions={clipActions(t.id)} />
+                  <Clips track={t} lit={!!mark} proposed={(changed.has(t.id) && notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t)) || !!made?.tracks.includes(t.id)} bw={bw} perBar={perBar} songPath={songs.page?.path ?? ''} tempo={song.tempo} onOpen={(from, id) => openNotes(t.id, from, id)} actions={clipActions(t.id)} />
                   {mark?.stretches.map((s, k) => <span key={s.from} className="studio-changed" data-side={k === 0 && s.from * bw > mark.words.length * 7.5 + 40 ? 'before' : 'in'} style={{ left: s.from * bw, width: (s.to - s.from) * bw }}>{k === 0 && <span className="studio-changed-words">{mark.words}</span>}</span>)}
                   {showAuto && (track?.id === t.id || Object.values(t.auto ?? {}).some((l) => l.length)) && (() => {
                     const mine = track?.id === t.id, active = lineOf(t);

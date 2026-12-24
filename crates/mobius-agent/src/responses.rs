@@ -50,7 +50,7 @@ pub fn jwt_claims(token: &str) -> Option<Value> {
 /// What a ChatGPT plan request sends besides the token: only who is calling. OpenAI's public Responses API takes
 /// the account and workspace from the token itself.
 pub fn chatgpt_headers(_token: &str) -> Vec<(String, String)> {
-    vec![("User-Agent".to_owned(), format!("Mobius/{}", env!("CARGO_PKG_VERSION")))]
+    vec![("User-Agent".to_owned(), format!("Mobius/{}", mobius_core::VERSION))]
 }
 
 /// What to tell the person for a ChatGPT plan error, when it is one with its own advice

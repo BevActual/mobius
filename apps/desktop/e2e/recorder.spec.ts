@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, LOCAL_URL, removeTestData, startFixture, type Fixture, type Launched } from './harness';
+import { launch, LOCAL_URL, otherWindows, removeTestData, startFixture, type Fixture, type Launched } from './harness';
 import { standInForScreen } from './recorder-stand-in';
 
 let fixture: Fixture;
@@ -72,7 +72,7 @@ test('the screen is recorded with the camera, finished with switches, and goes o
   await captions.click();
   await view().getByRole('button', { name: 'A note' }).click();
   await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'notes')) && fs.readdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true }).some((f) => /\.webm$/.test(String(f))), { timeout: 60_000 }).toBe(true);
-  // It plays in the note.
+  // It plays in the note, so it is a kind this window plays (Windows makes MP4 but Chromium there cannot show it).
   const inNote = shell().getByRole('region', { name: /./ }).locator('.note-figure video').first();
   await expect.poll(() => inNote.evaluate((el: HTMLVideoElement) => el.videoWidth), { timeout: 15_000 }).toBeGreaterThan(600);
   // It says how long it is, so it can be moved along.
@@ -125,6 +125,7 @@ test('a part of the screen is recorded, its pauses are cut, and Video opens it a
 });
 
 test('the bar over other programs says how long it has run and stops it', async () => {
+  test.skip(process.platform === 'win32', 'the shell opens the bar there: the real screen\'s test presses it');
   await start();
   await shell().goto(`${LOCAL_URL}?view=recorder-bar`);
   await shell().setViewportSize({ width: 330, height: 64 });
@@ -198,7 +199,8 @@ test('only a part of the screen, a voice, and everything in the library by day',
   // Moved to the Trash from its menu.
   await view().getByRole('listitem').first().getByRole('button').click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();
-  await expect.poll(() => kept().length).toBe(1);
+  await expect(view().locator('.rec-toast')).toHaveText(/is in the Trash/, { timeout: 10_000 });
+  await expect.poll(() => kept().map((n) => [n, fs.readdirSync(path.join(userData, 'workspace', 'recordings', n))])).toHaveLength(1);
 });
 
 test('the real screen of a Windows computer is recorded, and only when it is asked for', async () => {
@@ -212,15 +214,17 @@ test('the real screen of a Windows computer is recorded, and only when it is ask
   await shot('50-real-choose.png');
   for (const name of ['Camera', 'Microphone', 'Computer sound']) if (await choose().getByRole('switch', { name }).isChecked()) await choose().getByRole('switch', { name }).click();
   await choose().getByRole('button', { name: 'Record', exact: true }).click();
-  await expect.poll(() => shell().evaluate(() => window.mobius.recording!.last().then((v) => v?.since ?? null)), { timeout: 20_000 }).not.toBeNull();
-  await shell().waitForTimeout(5000);
-  // Stopped as the bar's own Stop does it.
-  await shell().evaluate(() => document.querySelector<HTMLButtonElement>('.rec-now-tools .rec-go')!.click());
+  // The bar opens over other programs and its clock runs. When it does not come, what Recorder says is in the failure.
+  const bars = async () => { for (const page of await otherWindows(mobius!.app)) if (await page.locator('.rec-bar').count()) return page; return null; };
+  await expect.poll(async () => ((await bars()) ? 'the bar' : `no bar: ${await view().innerText()}`), { timeout: 20_000 }).toBe('the bar');
+  const over = (await bars())!;
+  await expect(over.getByRole('timer', { name: 'Recording' })).toHaveText(/0:0[4-9]/, { timeout: 20_000 });
+  await over.evaluate(() => document.querySelector<HTMLButtonElement>('.rec-bar [data-stop]')!.click());
   await expect.poll(() => kept().map((n) => Number(aboutOf(n).seconds ?? 0)), { timeout: 30_000 }).toHaveLength(1);
   await expect.poll(() => Number(aboutOf(kept()[0]!).seconds ?? 0), { timeout: 30_000 }).toBeGreaterThan(3);
   const film = view().getByRole('img', { name: 'The finished film' });
   await expect.poll(() => film.evaluate((c: HTMLCanvasElement) => c.width), { timeout: 20_000 }).toBeGreaterThan(600);
   await shot('51-real-film.png');
-  // Leave to see the screen ended with the recording.
-  expect(await shell().evaluate(() => window.mobius.recording!.last())).toBeNull();
+  // The bar went with the recording.
+  await expect.poll(bars).toBeNull();
 });

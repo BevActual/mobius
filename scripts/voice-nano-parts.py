@@ -2,7 +2,7 @@
 
     python3 scripts/voice-nano-parts.py <folder with the original onnx/*.onnx> <out folder>
 
-The originals are owensong/chatterbox-nano-ONNX (MIT). Out come six files:
+The originals are owensong/chatterbox-nano-ONNX (MIT). Out come seven files:
 
 - nano-embeddings.f16: the word and speech embeddings as one plain table, so Mobius reads the few rows a line needs from
   the disk and never loads the other 87 MB.
@@ -11,7 +11,9 @@ The originals are owensong/chatterbox-nano-ONNX (MIT). Out come six files:
 - nano-before.onnx, nano-step.onnx, nano-after.onnx: the decoder in three. onnxruntime's loading grows faster than a
   graph does, so three load in a quarter of the time. The original holds the step from noise to sound twice, once for
   each move; here it is one graph, told which move it is on, and equal weights are kept once.
-- nano-weights.bin: the weights of those four, beside them. onnxruntime then maps them from the disk instead of keeping
+- nano-step-quick.onnx: nano-step.onnx, told what it saw of the voice's own five seconds before, so it does them once
+  and not for every line. Its weights are nano-step.onnx's.
+- nano-weights.bin: the weights of those graphs, beside them. onnxruntime then maps them from the disk instead of keeping
   its own copy, so the computer can take that memory back whenever something else needs it.
 """
 
@@ -42,6 +44,8 @@ NAMES = {DRAFT: "draft", PICTURE: "picture", PROMPT: "prompt_length", **{g: f"gu
 # The table of positions reaches 5000 either way. Nano reads at most 5 s of prompt and 20 s of speech, 1256 positions
 # after doubling.
 REACH = 1400
+# Numbers a frame has inside the step.
+WIDE = 256
 
 
 def share(graph):
@@ -150,6 +154,76 @@ def decoder(model):
     return before, step, after
 
 
+def remember(step):
+    """The step, able to keep what it saw of the first `keep` frames (the voice's own seconds) and to start after them.
+
+    A block looks at the frames before the line in two ways only: attention, over all of them, and convolutions, which
+    see the two frames before. So what attention reads (`seen_*`) and those two frames (`tail_*`) come in, and go out as
+    `see_*` and `left_*` when they are asked for. With nothing given to remember, it is the step as it was."""
+    model = onnx.ModelProto()
+    model.CopyFrom(step)
+    g = model.graph
+    made_by = {o: n for n in g.node for o in n.output}
+    weights = {t.name: t for t in g.initializer}
+    looks = {}
+    for n in g.node:
+        if n.op_type == "MultiHeadAttention":
+            key, value = made_by[n.input[1]], made_by[n.input[2]]
+            assert key.input[0] == value.input[0], "keys and values come from different places"
+            looks[key.input[0]] = len(looks)
+            # The mask lets every frame through (one line at a time has no padding).
+            del n.input[3:]
+    readers = {id(made_by[n.input[i]]) for n in g.node if n.op_type == "MultiHeadAttention" for i in (1, 2)}
+    nodes, given, asked, tails = [], [], [], 0
+    ready = set()
+    for n in g.node:
+        if id(n) in readers:
+            x = n.input[0]
+            i = looks[x]
+            if i not in ready:
+                ready.add(i)
+                nodes += [
+                    helper.make_node("Cast", [f"seen_{i}"], [f"seen_{i}_whole"], to=TensorProto.FLOAT),
+                    helper.make_node("Concat", [f"seen_{i}_whole", x], [f"seen_{i}_all"], axis=1),
+                    helper.make_node("Slice", [x, "from_start", "keep", "along_1"], [f"see_{i}_whole"]),
+                    helper.make_node("Cast", [f"see_{i}_whole"], [f"see_{i}"], to=TensorProto.FLOAT16),
+                ]
+                given.append(helper.make_tensor_value_info(f"seen_{i}", TensorProto.FLOAT16, [1, f"seen_{i}_1", WIDE]))
+                asked.append(helper.make_tensor_value_info(f"see_{i}", TensorProto.FLOAT16, [1, f"see_{i}_1", WIDE]))
+            n.input[0] = f"seen_{i}_all"
+        if n.op_type == "Conv" and (pads := next(a for a in n.attribute if a.name == "pads")).ints != [0, 0]:
+            assert list(pads.ints) == [2, 0], "a convolution looks ahead"
+            pads.ints[:] = [0, 0]
+            i, x, wide = tails, n.input[0], weights[n.input[1]].dims[1]
+            tails += 1
+            nodes += [
+                helper.make_node("Concat", [f"tail_{i}", x], [f"tail_{i}_all"], axis=2),
+                helper.make_node("Slice", [f"tail_{i}_all", "keep", "keep_and_2", "along_2"], [f"left_{i}"]),
+            ]
+            given.append(helper.make_tensor_value_info(f"tail_{i}", TensorProto.FLOAT, [1, wide, 2]))
+            asked.append(helper.make_tensor_value_info(f"left_{i}", TensorProto.FLOAT, [1, wide, 2]))
+            n.input[0] = f"tail_{i}_all"
+        nodes.append(n)
+    assert (len(looks), tails) == (56, 31), f"{len(looks)} attentions and {tails} convolutions, not 56 and 31"
+    nodes.insert(0, helper.make_node("Add", ["keep", "along_2"], ["keep_and_2"]))
+    g.initializer.extend(nh.from_array(np.array([v], np.int64), k) for k, v in (("from_start", 0), ("along_1", 1), ("along_2", 2)))
+    g.input.extend([*given, helper.make_tensor_value_info("keep", TensorProto.INT64, [1])])
+    g.output.extend(asked)
+    # What only made the mask goes.
+    need, kept = {o.name for o in g.output}, []
+    for n in reversed(nodes):
+        if any(o in need for o in n.output):
+            kept.append(n)
+            need.update(n.input)
+    kept.reverse()
+    held = [t for t in g.initializer if t.name in need]
+    ins = [i for i in g.input if i.name in need]
+    out = helper.make_graph(kept, "nano", ins, list(g.output), held)
+    out = helper.make_model(out, opset_imports=model.opset_import, ir_version=model.ir_version)
+    out.functions.extend(model.functions)
+    return out
+
+
 class Weights:
     """One file of weights that several graphs point into."""
 
@@ -177,6 +251,14 @@ class Weights:
                 t.external_data.add(key=key, value=str(value))
         onnx.save(model, path)
 
+    def point(self, model, like, path):
+        """Saves `model` with its weights where those of `like`, saved already, are."""
+        saved = {t.name: t for t in like.graph.initializer}
+        for t in model.graph.initializer:
+            if t.name in saved:
+                t.CopyFrom(saved[t.name])
+        onnx.save(model, path)
+
 
 def main():
     given, out = Path(sys.argv[1]) / "onnx", Path(sys.argv[2])
@@ -196,8 +278,11 @@ def main():
             n.attribute.append(helper.make_attribute("accuracy_level", 4))
     weights.save(language, out / "nano-language.onnx")
 
-    for name, graph in zip(("before", "step", "after"), decoder(onnx.load(given / "conditional_decoder_q4.onnx"))):
+    before, step, after = decoder(onnx.load(given / "conditional_decoder_q4.onnx"))
+    quick = remember(step)
+    for name, graph in (("before", before), ("step", step), ("after", after)):
         weights.save(graph, out / f"nano-{name}.onnx")
+    weights.point(quick, step, out / "nano-step-quick.onnx")
     weights.file.close()
     for f in sorted(out.glob("nano-*")):
         print(f.name, f.stat().st_size)

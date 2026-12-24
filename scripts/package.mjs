@@ -31,6 +31,8 @@ const args = process.argv.slice(2);
 const versionAt = args.indexOf('--version');
 const version = versionAt >= 0 ? args[versionAt + 1] : undefined;
 if (version !== undefined && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Not a version: ${version}`);
+// Read while the shell and the core are built, for Settings, About (mobius_core::VERSION).
+if (version) process.env.MOBIUS_VERSION = version;
 const stageAt = args.indexOf('--stage');
 const stage = stageAt >= 0 ? args[stageAt + 1] : 'all';
 if (!['all', 'build', 'bundle'].includes(stage)) throw new Error(`Not a stage: ${stage} (build, bundle, or leave it out for both)`);

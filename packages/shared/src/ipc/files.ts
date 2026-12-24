@@ -9,7 +9,7 @@ export interface TerminalSession { id: number; shell: string; cwd: string; start
 export interface TerminalOutput { id: number; data: string; end: number }
 /** A folder on the person's own server (WebDAV: Nextcloud, ownCloud, Synology, Fastmail and others). */
 /** What Files' Space preview shows. */
-export type FilePeek = { kind: 'text'; text: string; cut: boolean; markdown: boolean } | { kind: 'image'; src: string } | { kind: 'none'; reason: string };
+export type FilePeek = { kind: 'text'; text: string; cut: boolean; markdown: boolean } | { kind: 'image'; src: string } | { kind: 'pdf'; src: string } | { kind: 'none'; reason: string };
 export interface DriveAccount { id: string; kind: 'webdav' | 's3' | 'dropbox' | 'onedrive' | 'local'; name: string; /** For Dropbox, `dropbox:` and the folder in it; for OneDrive and SharePoint, `onedrive:`, the drive's id and the folder; for a folder on this computer (`local`, "This computer" in Files), its full path. */ url: string; /** For S3, the access key id; for Dropbox, OneDrive and SharePoint, the account that signed in. */ username: string; /** S3's region. */ region?: string }
 /** A drive to add. For S3: `server` is the service's address, `username` the access key id and `password` its secret; `folder` is a folder in the bucket, and `region` may be left out where the address names it. */
 export interface NewDrive { kind?: 'webdav' | 's3'; name: string; server: string; username: string; password: string; bucket?: string; folder?: string; region?: string }

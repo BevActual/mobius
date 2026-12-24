@@ -148,7 +148,8 @@
 .app.app.app[data-one][data-app="media"] :is(.stage, .ui-panels-content) { padding-top: 0; }
 .app[data-one] .media-page:not([data-under-hero]) { padding-top: calc(var(--bar-h) + var(--sp-4)); }
 .app[data-one][data-app="media"] :is(.stage, .ui-panels-content):has(.media-view[data-bleed])::before { background: none; }
-.app[data-one][data-app="media"]:has(.media-view[data-bleed]) .window-btn { color: #fff; }
+/* White over the picture; with Mobius's panel beside it, the window's buttons stand over the panel instead. */
+.app[data-one][data-app="media"]:has(.media-view[data-bleed]):not(:has(.dock:is(.right, .inspector):not([data-floating], [hidden]))) .window-btn { color: #fff; }
 .app[data-one] .media-screen { padding-top: var(--bar-h); }
 
 .media-player-what { display: flex; flex-direction: column; min-width: 0; width: 26%; }

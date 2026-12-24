@@ -101,6 +101,7 @@ pdf.fill
 audio.analyze
 audio.picture
 audio.listen
+audio.compare
 publish.check
 motion.check
 terminal.read

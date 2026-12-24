@@ -4,6 +4,7 @@
  * account's books among them) and groups in the sidebar, with birthdays coming up and likely duplicates. Cards are
  * vCards in `contacts/<book>/`, so phones and servers read them as they are.
  */
+import { useArrivals } from './arrive';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { isNotesFailure, type CalendarEvent, type Contact, type ContactDraft, type ContactValue, type MailMessage } from '@mobius/shared';
 import type { ContactsState } from './contacts-state';
@@ -111,6 +112,8 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const [asking, setAsking] = useState<Contact[] | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useArrivals(list, `${c.place} ${c.query}`, c.made, 'row', (root, key) => root.querySelector(`[data-row="${CSS.escape(key)}"]`));
   const anchor = useRef<string | null>(null);
   const placeBook = c.place.startsWith('book:') ? c.place.slice(5) : '';
 
@@ -227,7 +230,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
       {toolbar}
       {c.place === 'duplicates' ? <Duplicates c={c} /> : c.place === 'suggested' ? <Suggestions c={c} /> : (
         <div className="ct-body">
-          <ul className="ct-list" role="listbox" aria-label="People" aria-multiselectable="true" tabIndex={0} onKeyDown={listKeys}>
+          <ul ref={list} className="ct-list" role="listbox" aria-label="People" aria-multiselectable="true" tabIndex={0} onKeyDown={listKeys}>
             {shown.length === 0 && <li className="ct-empty">{c.query ? 'Nobody matches.' : c.place === 'birthdays' ? 'No birthdays in the next 30 days.' : 'Nobody here yet.'}</li>}
             {shown.map((p) => {
               const l = c.place === 'all' || c.place.startsWith('book:') ? letterOf(p.name) : '';
@@ -236,7 +239,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
               return (
                 <li key={keyOf(p)} role="presentation">
                   {head && <div className="ct-letter" aria-hidden="true">{head}</div>}
-                  <div role="option" aria-selected={c.picked.has(keyOf(p))} aria-current={c.chosen === keyOf(p) || undefined} className="ct-row" onClick={(e) => pick(p, e)} onContextMenu={rowMenu(p)}>
+                  <div role="option" aria-selected={c.picked.has(keyOf(p))} aria-current={c.chosen === keyOf(p) || undefined} className="ct-row" data-row={keyOf(p)} onClick={(e) => pick(p, e)} onContextMenu={rowMenu(p)}>
                     <Avatar c={p} />
                     <span className="ct-row-text"><span className="ct-row-name">{p.name}</span><span className="ct-row-sub">{days !== null ? (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`) : subOf(p)}</span></span>
                   </div>
@@ -421,9 +424,12 @@ let notNow: string[] = readNotNow();
 const heard = new Set<() => void>();
 const tell = () => heard.forEach((f) => f());
 let asked = 0;
-/** Mail's people you write to, read again at most once a minute. */
+/** Mail's people you write to, read again when Contacts opens and when Mail changes, at most once in a few seconds. */
+const ASK_MS = 5000;
+let later: number | undefined;
 function askMail() {
-  if (Date.now() - asked < 60_000) return;
+  const wait = asked + ASK_MS - Date.now();
+  if (wait > 0) { later ??= window.setTimeout(() => { later = undefined; if (heard.size) askMail(); }, wait); return; }
   asked = Date.now();
   void window.mobius.mail?.correspondents?.().then((got) => { if (Array.isArray(got)) { found = got; tell(); } });
 }
@@ -434,7 +440,7 @@ const NOBODY: readonly Contact[] = [];
 /** The people from Mail to suggest: written to, on no card, not put aside. */
 function useSuggestions(people: readonly Contact[]): Correspondent[] {
   const [, setTick] = useState(0);
-  useEffect(() => { const f = () => setTick((n) => n + 1); heard.add(f); askMail(); return () => { heard.delete(f); }; }, []);
+  useEffect(() => { const f = () => setTick((n) => n + 1); heard.add(f); askMail(); const off = window.mobius.mail?.onChanged(askMail); return () => { heard.delete(f); off?.(); }; }, []);
   return useMemo(() => suggestionsFrom(found, people, notNow, people.length < FEW ? 1 : 2), [people, found, notNow]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

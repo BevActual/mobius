@@ -32,7 +32,7 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **Notifications** | When Mobius may tell you something while you're in another window, quiet hours, and sounds | [Privacy, safety and profiles](privacy-and-profiles.md#notifications) |
 | **Keyboard and shortcuts** | Shortcuts, and the keys that work from any program. Leads to **Launcher** | [Keyboard shortcuts](keyboard-shortcuts.md), [The launcher](launcher.md) |
 | **AI model** | Which model answers, and what to use when it can't. Leads to **AI services**, **Models on this computer** and **Usage** | [AI models and services](models-and-gateways.md) |
-| **What Mobius can do** | The permission, what Mobius may do in each app, using other programs, always-allowed actions, the activity log. Leads to **Foresight** and **Schedules** | [Working with Mobius](working-with-mobius.md#permission) |
+| **What Mobius can do** | The permission, what Mobius may do in each app, using other programs, always-allowed actions, the activity log. Leads to **Foresight** and **Schedules** | [Working with Mobius](working-with-mobius.md#permission), [Change it once](change-it-once.md) |
 | **Voice** | How Mobius hears you, and how it sounds | [Voice](voice.md) |
 | **What Mobius remembers** | Short facts it keeps between conversations, to keep, change, share or forget | [Memory and Knowledge](memory-and-knowledge.md) |
 | **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |

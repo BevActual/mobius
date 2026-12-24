@@ -15,7 +15,7 @@ clipping at 1:02" instead of a bare transcript, and can quote the times.
 | Loudness | integrated LUFS, loudness range, loudest 3 s, sample and true peak, crest, clipping spans, DC, short-term timeline | ITU-R BS.1770-4 / EBU R128 (K-weighting at any rate, gated blocks), 4x true peak |
 | Stereo | correlation, width (side/mid), balance, loss in mono | |
 | Tone | band shares (sub to highs), tilt in dB/octave, narrow peaks (ringing), top frequency | long-term spectrum |
-| Rhythm | BPM, confidence, alternative (half/double), beats, beats per bar, downbeat, drift | onset strength, autocorrelation weighted to 120 BPM, beats by dynamic programming (Ellis 2007) |
+| Rhythm | BPM, confidence, alternative (half/double), beats, beats per bar, downbeat, drift | onset strength, autocorrelation of the beat and of its bars, weighted to 120 BPM, beats by dynamic programming (Ellis 2007) |
 | Harmony | key (with runner-up), tuning against A440, chords per beat, the loop that repeats | chroma with tuning taken out, Krumhansl-Kessler profiles, triad templates smoothed by Viterbi |
 | Sections | A/B/A parts with times and level; the likely chorus (returns most) | Foote novelty on beat-long harmony + timbre, parts compared to the piece's average |
 | Voice | speaking time, pauses, syllables a second, pitch and range (flat or lively), phrases ending rising/falling, level spread, noise floor and SNR | level against the background, Music's YIN pitch tracker |
@@ -40,20 +40,62 @@ agent can say "at box 2" and the person sees the same box. The picture goes to t
 tool-picture path, as `computer.look` uses), so any model that reads pictures can see clipping, harshness, mud, hum,
 sibilance and edits. Pitch and rhythm are better read from the numbers.
 
-## 3. Listening models (optional, for "how does it feel")
+## 3. Listening (what numbers miss), always beside measuring
 
-Some models take sound directly and hear tone, emotion, instruments and style. `audio.listen` sends a
-stretch of a recording to the listening model the person chooses in Settings, Models, Hearing (preference
-`hearingModel`, empty = None), and asks it a
-question. Off until they choose one: no sound leaves the computer before that, and the tool says so instead of
-sending. It is sent as 16 kHz mono WAV (small, and every service takes it), at most five minutes at a time, to:
+Andrew, 2026-12-24: "Measuring and actually being able to listen to something are pretty powerful combinations".
+Measuring found that the launch film's track was mono and that its intro was louder than its drop. It can't say whether
+the lead is catchy or silly. A listening model can, but it makes up tempos and may not hear width at all (Gemini mixes
+every recording to one channel). So `audio.listen` does both over the same stretch:
 
-- Google Gemini direct (`gemini-flash-latest`, `gemini-pro-latest`) through its OpenAI-compatible endpoint.
+1. The stretch is measured here, and split into the parts where the sound changes, each with its own loudness, width and
+   tone (`hear::moments`).
+2. The listening model hears it and answers one question. It is told the parts' times, so both talk about the same
+   moments, and nothing that was measured, so its opinion stays its own.
+3. The agent gets `answer` and `measured` side by side, and is told which to trust for what: measuring for tempo, key,
+   loudness, width and clipping; the listener's opinion, said as an opinion, for taste.
 
-- OpenRouter with an audio-capable model (Gemini 2.5 Flash/Pro), Chat Completions with `input_audio` (`wav`).
-- OpenAI `gpt-audio` models, Chat Completions with `input_audio`, text answer only.
+`audio.compare` sends two versions, A and B, with one question, which is how a change is judged. It is a tool of its own,
+allowed by folder and unable to reach outside it, so a standing yes to listen to one file never lets a second one along.
 
-Each use may cost money on the person's account, which the tool's description says, like `images.generate`.
+The model is the one chosen in Settings, AI model, Hearing (preference `hearingModel`, empty = None). No sound leaves the
+computer before that, and the tool says so instead of sending. At most five minutes at a time. Music goes as a stereo MP3
+and speech as 16 kHz mono WAV; a service that refuses the MP3 is asked again with the WAV. Today the choices are Gemini
+(direct or through OpenRouter) and OpenAI's `gpt-audio`, over Chat Completions with `input_audio`. Each use may cost money
+on the person's account, which the tool's description says.
+
+### Listening on this computer (next)
+
+What was looked at on 2026-12-24, for a model Mobius could run itself:
+
+| Model | Licence | Size | Made for music | Runs in |
+| --- | --- | --- | --- | --- |
+| MOSS-Music-8B (OpenMOSS, May 2026) | Apache-2.0 | 7 GB at 4 bits, 10.4 GB at 8 | yes | its own GGML port (MIT, in HOT-Step CPP); not llama.cpp |
+| Qwen3-Omni-30B-A3B | Apache-2.0 | 20 GB at 4 bits | partly | llama.cpp |
+| Gemma 4 E4B | Apache-2.0 | 5 to 9 GB | no, speech first | llama.cpp |
+| Music Flamingo, Audio Flamingo Next (NVIDIA) | research only | about 8B | yes | not usable here |
+
+MOSS-Music is the one to try first: the only open one trained on music, and at 4 bits it should fit a 12 GB graphics card.
+Its makers report it ahead of Gemini 3.1 Pro on their average of eight music question sets; nobody independent has
+confirmed that. People who ported it warn that its tempo and key change from one run to the next, which is one more reason
+to measure beside it.
+
+First listen, 2026-12-24 (Andrew said yes): the film track "Showroom", at 4 bits, without a graphics card, 4 to 5 minutes
+a question.
+
+- **It hears the shape of a song.** Asked for the weakest moment, it named 0:31 to 0:46: the break and build, to the
+  second. With the big drop moved to the front it named 1:02 to 1:18, where that same part had gone.
+- **It has taste to offer, with mistakes in it.** It called the lead catchy and found the drop, but heard singing in a
+  synth lead, said the ending came straight after the drop (it comes 31 seconds later), and gave 128 BPM twice
+  for 123. Asked to describe the version that starts with the drop, it described a quiet intro anyway: a description
+  can be what songs usually do.
+- **It can't find faults.** Asked whether anything was wrong, it reported a dropout in every version, the untouched one
+  included, at the wrong times. A 5 second silence and a run of clashing notes both went unfound. It also takes up the
+  words of the question, which is why the agent is told to ask open ones.
+
+So the two halves need each other: the listener for shape and taste, measuring for tempo, level and faults. (The silence
+showed that measuring missed it too; `loudness.gaps` now reports it.) Next it becomes one more program in the Sound
+workflow beside the stems and singing ones (built from pinned source, signed, downloaded only when set up), and "On this
+computer" becomes a choice in Settings, Hearing: free, private, and with nothing sent.
 
 ## 4. Who spoke when
 

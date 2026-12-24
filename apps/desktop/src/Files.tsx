@@ -1,16 +1,18 @@
 import { forgetLink, linkOf, moveLink } from './drive-links';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } from '@mobius/shared';
-import { FilesRecent } from './FilesRecent';
+import { FilesRecent, Look } from './FilesRecent';
+import { firstPage } from './file-cover';
 import { RichText } from './RichText';
 import { useUndoKeys } from './undo-keys';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
 import { appOf } from './review-view';
+import { useArrivals } from './arrive';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
 import { appName } from './apps';
-import { FilesBar, type FilesBarParts } from './FilesBar';
+import { FilesBar, LOOKS, type FilesBarParts } from './FilesBar';
 import { SORT_ENDS, SORTS, fileKind, shownName, sortEntries, unusedFolder, type FilesSort } from './files-view';
 import { folderTyped, GoToFolderDialog } from './FilesGoTo';
 import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, taggedWith, toggleTag, type TagColour, type Tagged } from './files-tags';
@@ -51,6 +53,10 @@ export function useFiles(conversation: string, busy: boolean) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   // Which folder `entries` are of: for a moment after opening another, they are still the last one's.
   const [listedFor, setListedFor] = useState<string | null>(null);
+  // What Mobius last put in the open folder (paths), to be seen arriving (arrive.ts).
+  const [arrived, setArrived] = useState<ReadonlySet<string>>(new Set());
+  const now = useRef({ entries, listedFor });
+  now.current = { entries, listedFor };
   const [roots, setRoots] = useState<FileEntry[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<{ files: string[]; turn: string | null }>({ files: [], turn: null });
@@ -62,7 +68,7 @@ export function useFiles(conversation: string, busy: boolean) {
   // Lists overlap (copying or renaming several files lists the folder after each): only the newest is shown, so an
   // older answer arriving late cannot leave out a file made since.
   const listed = useRef(0);
-  const list = useCallback(async () => {
+  const list = useCallback(async (byMobius = false) => {
     const read = ++listed.current;
     const result = await window.mobius.files?.list(folder).catch(() => null);
     if (read !== listed.current) return;
@@ -70,6 +76,10 @@ export function useFiles(conversation: string, busy: boolean) {
     if (!result) { setEntries([]); setProblem(window.mobius.files ? 'That folder could not be read.' : null); return; }
     if ('error' in result) { setEntries([]); setProblem(result.error); return; }
     const shown = folder === '' ? result.entries.filter((e) => !unusedFolder(e)) : result.entries;
+    if (byMobius && now.current.listedFor === folder) {
+      const had = new Set(now.current.entries.map((e) => e.name));
+      setArrived(new Set(shown.filter((e) => !had.has(e.name)).map((e) => (folder ? `${folder}/${e.name}` : e.name))));
+    }
     setEntries(shown); setListedFor(folder); setProblem(null);
     if (folder === '') setRoots(shown.filter((e) => e.type === 'folder'));
   }, [folder]);
@@ -101,13 +111,13 @@ export function useFiles(conversation: string, busy: boolean) {
     if (place.kind === 'folder' && place.path === folderOf) setQuery(name);
     else { nextQuery.current = name; setPlace({ kind: 'folder', path: folderOf }); }
   };
-  useEffect(() => { if (!busy) { void loadMade(); void list(); void listRoots(); } }, [busy, loadMade, list, listRoots]);
+  useEffect(() => { if (!busy) { void loadMade(); void list(true); void listRoots(); } }, [busy, loadMade, list, listRoots]);
   // While a turn runs, each call that changes files lists the folder again and marks what Mobius changed, so its
   // moves show dashed as they land rather than when the turn ends.
   useEffect(() => {
     const said = (e: Event) => {
       if ((e as CustomEvent<TurnFiles>).detail.conversation !== conversation) return;
-      void loadMade(); void list(); void listRoots();
+      void loadMade(); void list(true); void listRoots();
     };
     window.addEventListener(TURN_FILES_EVENT, said);
     return () => window.removeEventListener(TURN_FILES_EVENT, said);
@@ -392,7 +402,7 @@ export function useFiles(conversation: string, busy: boolean) {
     /** Mobius's turn is still running: its changes show, and Keep and Discard wait for the end. */
     working: busy,
     place, setPlace, back, forward, canBack: trail.at > 0, canForward: trail.at < trail.places.length - 1,
-    entries, listedFor, roots, problem, made, conversation, keep, discard, sort, setSort, query, setQuery,
+    entries, listedFor, arrived, roots, problem, made, conversation, keep, discard, sort, setSort, query, setQuery,
     drives, sync, syncDialog, setSyncDialog, compare, reveal,
     newFolder, rename, trash, putBack, undoLast, show, trashed, moved, moveTo, moveAll, undoMove, dismissMoved: () => setMoved(null), copied, copyAll, undoCopy, dismissCopied: () => setCopied(null), drag, drop, dragging, clip, setClip, paste, trashItems, putBackItem, emptyTrash, seen, loading, dismissTrashed: () => setTrashed(null), notice, dismissNotice: () => setNotice(null), can,
     favourites, toggleFavourite, tags, tagAll, everywhere, setEverywhere, searching, found, foundMore, loadFound, added, addFiles, undoAdd, dismissAdded: () => setAdded(null), compress, extract,
@@ -633,23 +643,9 @@ function TagDots({ tags }: { tags: readonly TagColour[] | undefined }) {
   const names = tags.map((t) => tagOf(t).name).join(', ');
   return <span className="files-tags" role="img" aria-label={`Tags: ${names}`} title={names}>{tags.map((t) => <Dot key={t} color={tagOf(t).tone} />)}</span>;
 }
-const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
-
-/** A grid tile's picture: the picture itself for an image (read once it is on screen), the file's icon otherwise. */
-function FileTile({ path, type }: { path: string; type: FileEntry['type'] }) {
-  const [src, setSrc] = useState<string | null>(null);
-  const box = useRef<HTMLSpanElement>(null);
-  const picture = type === 'file' && PICTURE.test(path) && !!window.mobius.files?.peek;
-  useEffect(() => {
-    if (!picture || !box.current) return undefined;
-    let live = true;
-    const load = () => { void window.mobius.files?.peek?.(path).then((got) => { if (live && got.kind === 'image') setSrc(got.src); }); };
-    if (typeof IntersectionObserver === 'undefined') { load(); return () => { live = false; }; }
-    const seen = new IntersectionObserver((items) => { if (items.some((i) => i.isIntersecting)) { seen.disconnect(); load(); } });
-    seen.observe(box.current);
-    return () => { live = false; seen.disconnect(); };
-  }, [path, picture]);
-  return <span ref={box} className="files-tile" aria-hidden="true">{src ? <img src={src} alt="" draggable={false} /> : <FileIcon path={path} type={type} />}</span>;
+/** A grid tile: what is inside the file, drawn small once it is on screen (FilesRecent's Look), or a folder's icon. */
+function FileTile({ path, type, modified }: { path: string; type: FileEntry['type']; modified: number | null | undefined }) {
+  return <span className="files-tile" data-app={appOf(path) ?? undefined} aria-hidden="true">{type === 'file' && window.mobius.files?.peek ? <Look path={path} modified={modified ?? 0} /> : <FileIcon path={path} type={type} />}</span>;
 }
 
 /** Space's look at a file, over the list: Markdown drawn, other text as it is, a picture fitted; Space or Esc closes. */
@@ -680,12 +676,26 @@ function FilePeekView({ path, onClose, onOpen }: { path: string; onClose: () => 
   );
 }
 
+/** A PDF's first page; what follows is a press of Enter away. */
+function FirstPage({ pdf, name }: { pdf: string; name: string }) {
+  const [src, setSrc] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    setSrc(undefined);
+    void firstPage(pdf, 1400).catch(() => null).then((got) => { if (live) setSrc(got); });
+    return () => { live = false; };
+  }, [pdf]);
+  if (src === undefined) return null;
+  return src ? <img src={src} alt={`The first page of ${name}`} /> : <p className="files-peek-none">This PDF cannot be shown here. Press Enter to open it.</p>;
+}
+
 /** A file as Space shows it: Markdown drawn, other text as it is, a picture fitted, or why there is nothing to show. */
 function PeekBody({ peek, name, rest }: { peek: FilePeek | null; name: string; rest: string }) {
   if (peek === null) return null;
   return (
     <>
       {peek.kind === 'image' ? <img src={peek.src} alt={name} />
+        : peek.kind === 'pdf' ? <FirstPage pdf={peek.src} name={name} />
         : peek.kind === 'text' ? (peek.markdown ? <div className="files-peek-md"><RichText text={peek.text} /></div> : <pre className="files-peek-text">{peek.text}</pre>)
         : <p className="files-peek-none">{peek.reason}</p>}
       {peek.kind === 'text' && peek.cut && <p className="files-peek-none">{rest}</p>}
@@ -781,6 +791,15 @@ function SearchScope({ files }: { files: FilesState }) {
 }
 
 /** Back, Forward and (in a folder) New folder, in the toolbar: Files has no bar of its own above the list. */
+/** List, grid or columns, as Finder and Drive switch: one control. */
+function ViewChoice({ now, set, columns = true }: { now: FilesView; set: (v: FilesView) => void; columns?: boolean }) {
+  return (
+    <span className="seg files-view" role="radiogroup" aria-label="View">
+      {LOOKS.filter(([id]) => columns || id !== 'columns').map(([id, label, d]) => <button key={id} type="button" role="radio" className="seg-btn" aria-checked={now === id} title={id === 'columns' ? 'In columns' : `As a ${id}`} aria-label={label} onClick={() => set(id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg></button>)}
+    </span>
+  );
+}
+
 function FilesTools({ files, onNewFolder, children, ...bar }: { files: FilesState; children?: ReactNode } & FilesBarParts) {
   const one = useOneBar();
   const [goTo, setGoTo] = useState(false);
@@ -842,6 +861,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     onDone: () => listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
   });
   const here = files.place.kind === 'folder' ? files.place.path : '';
+  useArrivals(listRef, `${files.listedFor} ${view} ${files.query}`, files.arrived, view === 'grid' ? 'card' : 'row', (root, path) => root.querySelector(`[data-path="${CSS.escape(path)}"]`));
   useEffect(() => { setSelected(null); setRenaming(null); }, [files.place]); // eslint-disable-line react-hooks/exhaustive-deps
   // Alt+Left and Alt+Right go Back and Forward, as in Explorer and a browser.
   useEffect(() => {
@@ -1089,6 +1109,9 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       ...(files.can.show ? [{ label: SHOW_IN, run: () => files.show(e.path) }] : []),
       ...tagEntries([{ path: e.path, folder: e.type === 'folder' }]),
     ];
+    // The same choice as in a folder; columns are for folders inside folders, so here they are a list.
+    const grid = view === 'grid';
+    const across = () => (grid && listRef.current ? Math.max(1, getComputedStyle(listRef.current).gridTemplateColumns.split(' ').filter(Boolean).length) : 1);
     const step = (by: number) => {
       const at = list.findIndex((e) => e.path === selected);
       const next = list[Math.max(0, Math.min(list.length - 1, at < 0 ? 0 : at + by))];
@@ -1098,7 +1121,9 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     };
     return (
       <section className="skills-page files-page" aria-label={label}>
-        <FilesTools files={files} />
+        <FilesTools files={files} look={{ now: grid ? 'grid' : 'list', set: changeView, columns: false }}>
+          <ViewChoice now={grid ? 'grid' : 'list'} set={changeView} columns={false} />
+        </FilesTools>
         <FilesTabs />
         {files.searching && <SearchScope files={files} />}
         {bars}
@@ -1111,18 +1136,19 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
             ? <EmptyState icon={<Dot color={tagOf(files.place.colour).tone} />} title={`Nothing tagged ${tagOf(files.place.colour).name}`} line="Right-click a file or folder to give it a color tag." />
             : <p className="note-empty files-none">Nothing in the workspace is called “{files.query}”.</p>
         ) : (
-          <div className="files-table files-found" role="grid" aria-label={label}>
+          <div className="files-table files-found" data-view={grid ? 'grid' : undefined} role="grid" aria-label={label}>
             <div className="files-head" role="row"><span role="columnheader" className="files-col">Name</span><span role="columnheader" className="files-col">Modified</span><span role="columnheader" className="files-col">Where</span><span role="columnheader" className="files-col">Size</span></div>
             <div ref={listRef} role="rowgroup" onKeyDown={(ev) => {
-              if (ev.key === 'ArrowDown') { ev.preventDefault(); step(1); }
-              else if (ev.key === 'ArrowUp') { ev.preventDefault(); step(-1); }
+              if (ev.key === 'ArrowDown') { ev.preventDefault(); step(across()); }
+              else if (ev.key === 'ArrowUp') { ev.preventDefault(); step(-across()); }
+              else if (grid && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { ev.preventDefault(); step(ev.key === 'ArrowRight' ? 1 : -1); }
               else if (ev.key === 'Enter') { const e = list.find((x) => x.path === selected); if (e) { ev.preventDefault(); open(e.path, e.type); } }
             }}>
               {list.map((e, i) => (
                 <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={called(e)}
                   title={e.path} onClick={() => setSelected(e.path)} onDoubleClick={() => open(e.path, e.type)}
                   onContextMenu={(ev) => { ev.preventDefault(); setSelected(e.path); setFoundAt({ entry: e, x: ev.clientX, y: ev.clientY }); }}>
-                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
+                  <span role="gridcell" className="files-cell files-name">{grid ? <FileTile path={e.path} type={e.type} modified={e.modified} /> : <FileIcon path={e.path} type={e.type} />}<span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
                   <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
                   <span role="gridcell" className="files-cell files-where"><button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{placeName(parentOf(e.path))}</button></span>
                   <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? '—' : size(e.bytes)}</span>
@@ -1229,12 +1255,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       <FilesTools files={files} onNewFolder={files.can.change ? () => void startNewFolder() : undefined} onAdd={files.can.add && files.can.change ? () => adding.current?.click() : undefined}
         look={{ now: view, set: changeView }} sorts trail={trail} chosen={chosenRow ? { count: Math.max(1, picked.size), entries: menuItems(chosenRow.path, chosenRow.type) } : null}
         own={herePair ? [{ label: herePair.paused ? 'Resume' : 'Pause', name: herePair.paused ? 'Resume syncing' : 'Pause syncing', icon: BAR_ICONS.sync, run: () => void files.sync.pause(herePair, !herePair.paused) }, { label: 'Sync now', icon: BAR_ICONS.check, disabled: herePair.paused, run: () => void files.sync.syncNow(herePair) }] : []}>
-        {/* List or grid, as Finder and Drive switch: one two-way control. */}
-        <span className="seg files-view" role="radiogroup" aria-label="View">
-          <button type="button" role="radio" className="seg-btn" aria-checked={view === 'list'} title="As a list" aria-label="List" onClick={() => changeView('list')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h12" /></svg></button>
-          <button type="button" role="radio" className="seg-btn" aria-checked={view === 'grid'} title="As a grid" aria-label="Grid" onClick={() => changeView('grid')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z" /></svg></button>
-          <button type="button" role="radio" className="seg-btn" aria-checked={view === 'columns'} title="In columns" aria-label="Columns" onClick={() => changeView('columns')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v11h-13zM8 4.5v11M12.5 4.5v11" /></svg></button>
-        </span>
+        <ViewChoice now={view} set={changeView} />
         {files.can.add && files.can.change && <IconButton label="Add files" text="Add Files" title="Add files from this computer" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4.5 12.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>} onClick={() => adding.current?.click()} />}
         {herePair && <>
           <IconButton label={herePair.paused ? 'Resume syncing' : 'Pause syncing'} icon={<svg viewBox="0 0 20 20" aria-hidden="true">{herePair.paused ? <path d="M7 5.5v9l7.5-4.5z" /> : <path d="M7.5 5.5v9M12.5 5.5v9" />}</svg>} onClick={() => void files.sync.pause(herePair, !herePair.paused)} />
@@ -1306,7 +1327,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
                                     else setSelected(e.path);
                   }} onDoubleClick={() => open(e.path, e.type)}
                   onContextMenu={(ev) => { ev.preventDefault(); if (!picked.has(e.path)) setSelected(e.path); else setOne(e.path); setMenu({ path: e.path, type: e.type, x: ev.clientX, y: ev.clientY }); }}>
-                  <span role="gridcell" className="files-cell files-name">{view === 'grid' ? <FileTile path={e.path} type={e.type} /> : <FileIcon path={e.path} type={e.type} />}{nameCell(e.path, label)}<TagDots tags={files.tags[e.path]?.tags} />{e.type === 'folder' && syncTrail(files, e.path)}{held > 0 && <span className="files-held" role="img" aria-label={`${held} from Mobius`} title={held === 1 ? 'Mobius changed 1 file here, not kept yet' : `Mobius changed ${held} files here, not kept yet`}><MobiusMark size={14} /></span>}</span>
+                  <span role="gridcell" className="files-cell files-name">{view === 'grid' ? <FileTile path={e.path} type={e.type} modified={e.modified} /> : <FileIcon path={e.path} type={e.type} />}{nameCell(e.path, label)}<TagDots tags={files.tags[e.path]?.tags} />{e.type === 'folder' && syncTrail(files, e.path)}{held > 0 && <span className="files-held" role="img" aria-label={`${held} from Mobius`} title={held === 1 ? 'Mobius changed 1 file here, not kept yet' : `Mobius changed ${held} files here, not kept yet`}><MobiusMark size={14} /></span>}</span>
                   <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
                   <span role="gridcell" className="files-cell files-kind">{fileKind(e.path, e.type)}</span>
                   <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? itemCount(e.items) : size(e.bytes)}</span>

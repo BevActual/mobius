@@ -7,13 +7,13 @@ import path from 'node:path';
  * from here, and the window's own capture gives a drawn screen, a drawn face and a voice that comes and goes.
  */
 export async function standInForScreen(page: Page, userData: string): Promise<void> {
-  // The shell answers the media address; in a plain browser the files are read from here.
+  // The shell answers the media address (Windows); in a plain browser the files are read from here.
   await page.exposeFunction('recorderFile', (name: string, file: string) => { try { return fs.readFileSync(path.join(userData, 'workspace', 'recordings', name, file)).toString('base64'); } catch { return null; } });
   await page.evaluate(() => {
     const seen = { allowed: 0, refused: 0, bar: null as unknown, calls: [] as string[] };
     (window as unknown as { recorderSeen: typeof seen }).recorderSeen = seen;
     const plain = window.fetch.bind(window);
-    window.fetch = async (what, init) => {
+    if (window.mobius.platform !== 'win32') window.fetch = async (what, init) => {
       const [, name, file] = /\/%40recorder\/(.+)%0A(.+)$/.exec(String(what)) ?? [];
       if (!name || !file) return plain(what, init);
       const got = await (window as unknown as { recorderFile: (name: string, file: string) => Promise<string | null> }).recorderFile(decodeURIComponent(name), decodeURIComponent(file));
