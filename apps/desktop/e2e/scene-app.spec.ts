@@ -476,8 +476,11 @@ test('on Windows, where the window cannot make MP4, the film of the animation is
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
       open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
-      frame: async (_id: number, at: number, rgba: Uint8Array) => {
+      frame: async (_id: number, at: number, jpeg: Uint8Array) => {
         got.frames.push(at);
+        const picture = await createImageBitmap(new Blob([jpeg as BlobPart])), g = new OffscreenCanvas(picture.width, picture.height).getContext('2d')!;
+        g.drawImage(picture, 0, 0);
+        const rgba = g.getImageData(0, 0, picture.width, picture.height).data;
         const seen = new Set<number>();
         for (let i = 0; i < rgba.length; i += 4 * 997) seen.add((rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!);
         got.colours.push(seen.size);

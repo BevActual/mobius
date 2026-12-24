@@ -147,11 +147,11 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
     // A window whose own recorder cannot make MP4 (the system's encoders are only for that).
     const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
     MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
-    const got = { shape: null as unknown, frames: [] as number[], bytes: 0, sound: 0 };
+    const got = { shape: null as unknown, frames: [] as number[], size: [] as number[], sound: 0 };
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
       open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
-      frame: async (_id: number, at: number, rgba: Uint8Array) => { got.frames.push(at); got.bytes = rgba.length; },
+      frame: async (_id: number, at: number, jpeg: Uint8Array) => { got.frames.push(at); const p = await createImageBitmap(new Blob([jpeg as BlobPart])); got.size = [p.width, p.height]; },
       sound: async (_id: number, _at: number, pcm: Uint8Array) => { got.sound += pcm.length; },
       finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
       cancel: async () => undefined,
@@ -161,9 +161,9 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
   await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
   const film = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.mp4'), 'utf8');
   expect(film.startsWith('MP4 from the system')).toBe(true);
-  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { width: number; height: number; fps: number; channels: number }; frames: number[]; bytes: number; sound: number } }).got);
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { width: number; height: number; fps: number; channels: number }; frames: number[]; size: number[]; sound: number } }).got);
   expect(got.shape).toMatchObject({ fps: 30, channels: 2 });
-  expect(got.bytes).toBe(got.shape.width * got.shape.height * 4);
+  expect(got.size).toEqual([got.shape.width, got.shape.height]);
   // About 1.2 s of film at 30 frames a second (some left out while the encoder is behind), in time order.
   expect(got.frames.length).toBeGreaterThan(10);
   expect(got.frames).toEqual([...got.frames].sort((a, b) => a - b));

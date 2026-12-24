@@ -53,6 +53,11 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.tract-data]
 opt-level = 3
+# A film's frames come as JPEGs, thirty for each second of it.
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
 [profile.dev.package.realfft]
 opt-level = 3
 [profile.dev.package.rustfft]

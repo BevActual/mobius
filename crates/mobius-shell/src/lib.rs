@@ -525,8 +525,8 @@ fn window_call(window: &tauri::Window, method: &str, args: &[Value]) -> Option<R
     Some(done.map(|()| Value::Null).map_err(|e| serde_json::json!({ "kind": "invalid", "message": e.to_string() })))
 }
 
-/// A frame (RGBA) or some sound (16-bit PCM) for a film being made, as raw bytes; the headers say which film
-/// (`mobius-job`), which (`mobius-kind`: video or audio) and when (`mobius-at`, microseconds). It waits while the encoder
+/// A frame (a JPEG, or H.264 the window encoded) or some sound (16-bit PCM) for a film being made, as raw bytes; the headers say which film
+/// (`mobius-job`), which (`mobius-kind`: video, h264 or audio) and when (`mobius-at`, microseconds). It waits while the encoder
 /// is behind, so the window cannot run ahead of it.
 #[tauri::command]
 async fn mp4_part(request: tauri::ipc::Request<'_>) -> Result<(), String> {

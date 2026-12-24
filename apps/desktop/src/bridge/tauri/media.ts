@@ -6,7 +6,7 @@ export function mediaCalls(): MediaBridge {
   return {
     mp4: {
       open: (shape) => call('mp4', 'open', [shape], () => ({ ok: false as const, message: 'MP4 films need the Windows app for now.' })),
-      frame: (id, atUs, rgba) => invoke<void>('mp4_part', rgba, { headers: { 'mobius-job': String(id), 'mobius-kind': 'video', 'mobius-at': String(Math.round(atUs)) } }),
+      frame: (id, atUs, jpeg) => invoke<void>('mp4_part', jpeg, { headers: { 'mobius-job': String(id), 'mobius-kind': 'video', 'mobius-at': String(Math.round(atUs)) } }),
       coded: (id, atUs, key, h264) => invoke<void>('mp4_part', h264, { headers: { 'mobius-job': String(id), 'mobius-kind': 'h264', 'mobius-key': key ? '1' : '0', 'mobius-at': String(Math.round(atUs)) } }),
       sound: (id, atUs, pcm) => invoke<void>('mp4_part', pcm, { headers: { 'mobius-job': String(id), 'mobius-kind': 'audio', 'mobius-at': String(Math.round(atUs)) } }),
       finish: async (id) => new Uint8Array(await invoke<ArrayBuffer>('mp4_finish', { job: id })),

@@ -2,7 +2,7 @@
  * MP4 films made with the system's own MP4 writer (docs/design/mp4-export.md): Windows' Media Foundation, through
  * `window.mobius.mp4`. The window draws each frame and mixes the sound. Where the window can encode H.264 on the
  * graphics card (WebCodecs, through the system's own encoder), it sends only the encoded frames and the shell puts them in
- * the file; otherwise each picture goes over whole and the shell encodes it (slow: about 0.4 s a 1080p frame). Where
+ * the file; otherwise each picture goes over as a JPEG and the shell encodes it. Where
  * the system's writer is not there (another system, the preview), `open` says so and the apps make the film as before.
  */
 import type { Mp4Shape } from '@mobius/shared';
@@ -16,17 +16,14 @@ export const systemMp4 = (): Mp4Api | null =>
 /** Encoders want even sizes, 16 to 4096. */
 export const encoderSize = (v: number): number => Math.max(16, Math.min(4096, Math.round(v / 2) * 2));
 
-/** A canvas's picture as RGBA bytes, as the encoder takes them; a WebGL canvas is read through a 2D one. */
-export function pictureOf(canvas: HTMLCanvasElement, via?: { g: CanvasRenderingContext2D | null }): Uint8Array {
-  let g = via?.g ?? null;
-  if (!g) {
-    const own = canvas.getContext('2d', { willReadFrequently: true });
-    if (own) g = own;
-  }
-  if (!g) throw new Error('The film’s picture cannot be read.');
-  if (g.canvas !== canvas) g.drawImage(canvas, 0, 0, g.canvas.width, g.canvas.height);
-  const { data } = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
-  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+/**
+ * A canvas's picture now, as a JPEG for the shell to encode. Whole pixels took a third of a second a 1080p frame to
+ * cross to the shell; this is some thirty times smaller, and finer than the film it goes into.
+ */
+export async function jpegOf(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.95));
+  if (!blob) throw new Error('The film’s picture cannot be read.');
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 /** Sound as the encoder takes it: the channels interleaved as 16-bit little-endian samples. */
@@ -193,6 +190,9 @@ export async function encodeFrames(
   const coder = config ? new H264(api, id, config, fps) : null;
   say(`${frames} frames of ${width} \u00d7 ${height} at ${fps} a second, ${coder ? 'encoded on the graphics card' : 'encoded by the shell'}, opened in ${Math.round(performance.now() - began)} ms`);
   let done = false;
+  // Pictures on their way to the shell, which takes them in order while the next is drawn.
+  const going: Promise<void>[] = [];
+  let last = Promise.resolve();
   try {
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
@@ -203,13 +203,18 @@ export async function encodeFrames(
         await coder.wait(6);
         if (coder.failed) throw coder.failed;
       } else {
-        await inTime(api.frame(id, at, pictureOf(canvas)), PART_MS, `frame ${i + 1} of ${frames}`);
+        const jpeg = jpegOf(canvas), before = last;
+        last = Promise.all([jpeg, before]).then(([bytes]) => inTime(api.frame(id, at, bytes), PART_MS, `frame ${i + 1} of ${frames}`));
+        last.catch(() => undefined);
+        going.push(last);
+        if (going.length > 3) await going.shift();
       }
       progress((i + 1) / frames);
       if ((i + 1) % 15 === 0) say(`${i + 1} frames in ${Math.round(performance.now() - began)} ms`);
       // A breath now and then, so the window still answers (Stop) while a long film is made.
       if (i % 8 === 7) await new Promise((r) => setTimeout(r, 0));
     }
+    await last;
     if (coder) await coder.finish();
     const bytes = await inTime(api.finish(id), FINISH_MS, 'finish');
     done = true;
@@ -228,7 +233,7 @@ export async function encodeFrames(
  * A recorder for a canvas's stream and its sound, in the shape of the window's MediaRecorder (start, pause, resume,
  * stop, `ondataavailable`, `onstop`, an `error` event), that makes the film with the system's MP4 writer. The picture
  * is read from the canvas the stream is captured from, `fps` times a second while recording, and encoded in the
- * window where it can be (else sent whole); the sound is read from the stream's audio track. Time spent paused is
+ * window where it can be (else sent as a JPEG); the sound is read from the stream's audio track. Time spent paused is
  * left out of the film, as MediaRecorder leaves it out.
  */
 export class Mp4Recorder extends EventTarget {
@@ -250,7 +255,7 @@ export class Mp4Recorder extends EventTarget {
   private samples = 0;
   private failure: Error | null = null;
   private shape: Mp4Shape | null = null;
-  /** Whether the pictures are encoded here ('coded'), sent whole, or not known until the film is open. */
+  /** Whether the pictures are encoded here ('coded'), sent as pictures, or not known until the film is open. */
   private mode: 'unknown' | 'coded' | 'whole';
   private coder: H264 | null = null;
   /** Pictures taken before the film was open, while it was not known how they go. */
@@ -338,23 +343,26 @@ export class Mp4Recorder extends EventTarget {
     this.id.catch((e: unknown) => this.fail(e));
     this.state = 'recording';
     this.since = performance.now();
+    // The picture as the encoder takes it (a copy of its size where the canvas is not).
+    const source = () => {
+      const g = this.read.g;
+      if (g && g.canvas !== this.canvas) g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
+      return g?.canvas ?? this.canvas;
+    };
     const picture = () => {
       if (this.state !== 'recording' || this.failure) return;
       const at = this.now() * 1000;
       if (this.mode === 'whole') {
-        let rgba: Uint8Array;
-        try { rgba = pictureOf(this.canvas, this.read); } catch (e) { this.fail(e); return; }
-        this.send((id) => this.api.frame(id, at, rgba), true);
+        if (this.waiting > 2) return;
+        const jpeg = jpegOf(source());
+        jpeg.catch(() => undefined);
+        this.send(async (id) => this.api.frame(id, at, await jpeg), true);
         return;
       }
-      // Encoded here: the picture as the encoder takes it (a copy of its size where the canvas is not).
-      const g = this.read.g;
-      if (g && g.canvas !== this.canvas) g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
-      const source = g?.canvas ?? this.canvas;
       try {
-        if (this.mode === 'unknown') { if (this.early.length < 4) this.early.push({ frame: new VideoFrame(source, { timestamp: Math.round(at) }), at }); }
+        if (this.mode === 'unknown') { if (this.early.length < 4) this.early.push({ frame: new VideoFrame(source(), { timestamp: Math.round(at) }), at }); }
         // A picture is left out while the encoder is behind (the last one shows on).
-        else if (this.coder && this.coder.behind <= 3) this.coder.encode(source, at);
+        else if (this.coder && this.coder.behind <= 3) this.coder.encode(source(), at);
       } catch (e) { this.fail(e); }
     };
     picture();

@@ -12,7 +12,7 @@ encoder when there is one.
 
 - The window draws each frame and mixes the sound itself, as it does for WebM today.
 - `mobius.mp4.open(shape)` starts a film in a temporary file of the shell's own. The window never names a path.
-- `frame(id, atUs, rgba)` and `sound(id, atUs, pcm)` send raw bytes through the `mp4_part` command, without JSON or
+- `frame(id, atUs, jpeg)` (the picture as a JPEG of the film's size) and `sound(id, atUs, pcm)` send bytes through the `mp4_part` command, without JSON or
   base64. Each call waits while the encoder is 8 parts behind, so memory stays bounded.
 - `finish(id)` closes the file, returns the bytes and removes the temporary file. The app then saves the film where
   its exports go (for Video, `video.saveExport`).
@@ -36,13 +36,14 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
   `h264Here` in `apps/desktop/src/system-mp4.ts`), the film goes to the
   system's MP4 writer as encoded frames (`video: 'h264'`, below). Motion and Scene then use it even where the
   window's own MediaRecorder makes MP4, because they are drawn frame by frame. Otherwise the window's MediaRecorder
-  comes first wherever it makes H.264 MP4. Pictures sent whole to the system are kept for a window that can do
-  neither, or whose MP4 recorder failed before (as on Andrew's RTX 4080 in Video). Sending pictures whole is slow:
-  on Andrew's PC a 1080p frame took about 390 ms, 334 ms of it in `mp4_part`. A 4 s Motion film took 38.5 s that
-  way, against 4.2 s with MediaRecorder.
+  comes first wherever it makes H.264 MP4. Pictures sent to the system are kept for a window that can do
+  neither, or whose MP4 recorder failed before (as on Andrew's RTX 4080 in Video). They go as JPEGs at 0.95 since
+  2026-12-24, up to four on their way while the next is drawn. Before that they went as raw RGBA, 8.3 MB a 1080p
+  frame: about 390 ms each on Andrew's PC, 334 ms of it in `mp4_part`, and 680 ms on a test machine with no
+  graphics card, where a 15 s film would have taken five minutes.
 - **Video** plays the cut through in real time, as before, because its clips and sound have to play. Where the
   system's writer is used, the recorder is `Mp4Recorder`, which works like the window's MediaRecorder. It reads the
-  canvas 30 times a second, encodes it in the window (or sends it whole), and taps the mixed sound at 48 kHz stereo.
+  canvas 30 times a second, encodes it in the window (or sends it as a JPEG), and taps the mixed sound at 48 kHz stereo.
   Time spent paused between shots is left out. A picture is skipped while the encoder is behind; the sound never is.
   Up to 4 pictures taken before the film is open are kept as `VideoFrame`s and encoded once it is.
 - **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and encodes it as fast as

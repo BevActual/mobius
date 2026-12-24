@@ -122,8 +122,8 @@ export interface MediaBridge {
    */
   mp4?: {
     open(shape: Mp4Shape): Promise<{ ok: true; id: number } | { ok: false; message: string }>;
-    /** The picture as RGBA, top row first (a canvas's getImageData), `atUs` microseconds into the film. */
-    frame(id: number, atUs: number, rgba: Uint8Array): Promise<void>;
+    /** The picture as a JPEG of the film's size, `atUs` microseconds into the film. */
+    frame(id: number, atUs: number, jpeg: Uint8Array): Promise<void>;
     /** A frame already encoded as H.264 (Annex B), for a film opened with `video: 'h264'`. The first is a key frame with its SPS and PPS. */
     coded(id: number, atUs: number, key: boolean, h264: Uint8Array): Promise<void>;
     /** Interleaved 16-bit little-endian PCM at the film's rate, starting `atUs` microseconds in. */

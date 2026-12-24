@@ -34,6 +34,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 getrandom = "0.3"
+# Reads the pictures a film is made of (src/mp4_writer.rs); the one the workspace crate uses.
+zune-jpeg = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 # Chromium (CEF), which draws the windows and the Browser's pages. Building it needs CMake and Ninja.
