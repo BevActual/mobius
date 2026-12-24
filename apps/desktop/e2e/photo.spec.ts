@@ -1593,8 +1593,9 @@ test('the photo as edited is copied onto a slide, from the open photo and from i
   await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
   /** The mean light (0 to 255) of a picture on the clipboard, or of the photo as it came. */
   const light = (from: 'clipboard' | string) => shell().evaluate(async (src) => {
-    const blob = src === 'clipboard' ? await (await navigator.clipboard.read())[0]!.getType('image/png') : await (await fetch(src)).blob();
-    const pic = await createImageBitmap(blob);
+    let pic: ImageBitmap | HTMLImageElement;
+    if (src === 'clipboard') pic = await createImageBitmap(await (await navigator.clipboard.read())[0]!.getType('image/png'));
+    else { pic = new Image(); pic.src = src; await pic.decode(); }
     const c = document.createElement('canvas');
     c.width = pic.width; c.height = pic.height;
     const ctx = c.getContext('2d')!;
