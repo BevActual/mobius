@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn what_mobius_may_do_privacy_accounts_and_models_are_never_changed() {
         for field in [
-            "approvalMode", "appAccess", "computerUse", "agentPrivateUrls", "notifyNeedsYou", "liveStartWord", "installedApps", "quickModel", "imageModel", "hearingModel",
+            "approvalMode", "appAccess", "computerUse", "agentPrivateUrls", "notifyNeedsYou", "liveStartWord", "installedApps", "quickModel", "imageModel", "hearingModel", "hearingUrl",
             "listenWith", "listenUrl", "speakWith", "speakUrl", "soundUrl", "loopUrl", "autoUpdate", "keybindings", "mailImagesFrom", "mailSignatures",
             "foresight", "foresightMost", "foresightLooks", "foresightStop", "foresightModel", "foresightWriter",
         ] {

@@ -33,7 +33,7 @@ export function useAsking(w: WithSidePanels) {
   const {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
-    showPage, inBrowser, inNotes, inTasks, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inNotebook,
+    showPage, inBrowser, inNotes, inTasks, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inNotebook,
     inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inStudio, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, openTarget, databases,
     terminal,
@@ -214,7 +214,7 @@ export function useAsking(w: WithSidePanels) {
     // Apps that keep a history of their own: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inStudio || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inStudio || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
@@ -244,7 +244,7 @@ export function useAsking(w: WithSidePanels) {
   // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
-  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // What Mobius remembers about the person: the facts to keep, change or forget.
   const openRemembered = () => openSettingHit({ section: 'memory', subpage: 'memory', row: 'remembered', label: 'What Mobius remembers', description: '', where: 'What Mobius remembers' });
   // Where who listens is chosen: a page of its own under Voice.

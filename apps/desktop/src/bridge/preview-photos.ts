@@ -133,6 +133,17 @@ export const PREVIEW_PHOTOS: Record<string, (...args: never[]) => unknown> = {
     ALBUMS.set(album, [...ALBUMS.get(album)!, to].sort((a, b) => a.localeCompare(b)));
     return { path: to };
   }) as never,
+  // Make pictures: the preview's "model" paints one of its own scenes, a little later each time, and says what it cost.
+  'photos.make': ((prompt: string) => new Promise((resolve) => {
+    const n = Object.keys(ADDED).length, scenes = Object.values(SCENES);
+    const album = 'Made by Mobius';
+    if (!ALBUMS.has(album)) ALBUMS.set(album, []);
+    const to = free(album, `${prompt.split(/[\n,.]/)[0]!.slice(0, 40).trim()}.jpg`, inAlbum);
+    ADDED[to] = paint(scenes[(n * 3 + 1) % scenes.length]!);
+    SHOWS[to] = to;
+    ALBUMS.set(album, [...ALBUMS.get(album)!, to]);
+    window.setTimeout(() => resolve({ ok: true, path: to, cost: 0.067 }), 300 + (n % 4) * 250);
+  })) as never,
   // Generative fill: the preview's "model" paints a small red boat across the middle of the picture it was sent.
   'photos.fill': ((picture: string, _mask: string, _marked: string, prompt: string) => new Promise((resolve) => {
     (window as unknown as { filled?: string[] }).filled = [...((window as unknown as { filled?: string[] }).filled ?? []), prompt];

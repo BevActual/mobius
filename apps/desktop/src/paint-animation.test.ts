@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { ANIMATION, animatedPng, chunksOf, frameShows, framesOf, readAnimation } from './paint-animation';
-
-const L = (id: string, visible = true) => ({ id, visible });
-// Top first, as Paint lists them: three frames over the paper.
-const layers = [L('c'), L('b'), L('hid', false), L('a'), L('paper')];
+import { ANIMATION, animatedPng, chunksOf, readAnimation } from './paint-animation';
 
 /** A 2 × 1 PNG of one grey. */
 function png(grey: number): Uint8Array {
@@ -19,23 +15,13 @@ describe('animation frames', () => {
   it('reads its settings, kept in range, and nothing when off', () => {
     expect(readAnimation(null)).toBeNull();
     expect(readAnimation('{bad')).toBeNull();
-    expect(readAnimation('{"fps":60,"onion":-2,"background":false}')).toEqual({ fps: 24, onion: 0, background: false });
-    expect(readAnimation('{}')).toEqual(ANIMATION);
+    expect(readAnimation(JSON.stringify(ANIMATION))).toEqual({ settings: ANIMATION });
+    expect(readAnimation('{"fps":600,"before":-2,"after":9,"hold":0,"loop":false,"length":48}')).toEqual({ settings: { fps: 60, before: 0, after: 3, hold: 1, loop: false, length: 48 } });
   });
 
-  it('plays the layers bottom first, leaving out hidden ones and the background', () => {
-    expect(framesOf(layers, ANIMATION).map((l) => l.id)).toEqual(['a', 'b', 'c']);
-    expect(framesOf(layers, { ...ANIMATION, background: false }).map((l) => l.id)).toEqual(['paper', 'a', 'b', 'c']);
-  });
-
-  it('shows the frame over the background, the ones either side faint, the rest hidden', () => {
-    const shows = frameShows(layers, { ...ANIMATION, onion: 1 }, 'b');
-    expect(shows).toEqual([
-      { kind: 'onion', side: 1, away: 1 }, { kind: 'as-is' }, { kind: 'hidden' }, { kind: 'onion', side: -1, away: 1 }, { kind: 'as-is' },
-    ]);
-    expect(frameShows(layers, ANIMATION, 'a', 0).map((s) => s.kind)).toEqual(['hidden', 'hidden', 'hidden', 'as-is', 'as-is']);
-    // A hidden layer marked still shows (as itself) so it isn't lost; nothing else does.
-    expect(frameShows(layers, ANIMATION, 'hid').map((s) => s.kind)).toEqual(['hidden', 'hidden', 'as-is', 'hidden', 'as-is']);
+  it('knows a flipbook from before the timeline', () => {
+    expect(readAnimation('{"fps":8,"onion":2,"background":false}')).toEqual({ settings: { fps: 8, before: 2, after: 2, hold: 1, loop: true }, flipbook: { background: false } });
+    expect(readAnimation('{}')!.flipbook).toEqual({ background: true });
   });
 
   it('joins frames into an animated PNG that loops at the speed asked', () => {
@@ -49,5 +35,12 @@ describe('animation frames', () => {
     // The second frame's pixels, after its sequence number.
     expect([...zlib.inflateSync(Buffer.from(cs[5]!.data.subarray(4)))]).toEqual([0, 200, 200]);
     expect(new DataView(cs[5]!.data.buffer, cs[5]!.data.byteOffset).getUint32(0)).toBe(2);
+  });
+
+  it('holds a frame for as long as it is held, and plays once when it does not loop', () => {
+    const cs = chunksOf(animatedPng([png(10), png(200)], 24, [3, 1], false));
+    const u = (c: { data: Uint8Array }) => new DataView(c.data.buffer, c.data.byteOffset);
+    expect([u(cs[1]!).getUint32(0), u(cs[1]!).getUint32(4)]).toEqual([2, 1]);
+    expect(cs.filter((c) => c.type === 'fcTL').map((c) => [u(c).getUint16(20), u(c).getUint16(22)])).toEqual([[3, 24], [1, 24]]);
   });
 });

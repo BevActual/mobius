@@ -140,7 +140,7 @@ export function pathOfRef(ref: string): string | null {
     return folder && r.path ? `${folder}/${r.path}` : null;
   } catch { return null; }
 }
-const FOLDERS: Partial<Record<string, string>> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', research: 'research', reader: 'reading', studio: 'studio' };
+const FOLDERS: Partial<Record<string, string>> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', research: 'research', reader: 'reading', studio: 'studio', scene: 'scene', cad: 'cad' };
 
 /**
  * Whether a calendar is a space's: they have the same name, or one name begins with the other ("Kestrel P2" and

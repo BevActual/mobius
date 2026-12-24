@@ -59,10 +59,11 @@ test('ads and trackers are left out of a page only when asked for, and one press
   // On: the lists come with the next page, and from then on the page loads without what they name. The page itself
   // opens although its own address is on a list.
   await shell().evaluate(() => window.mobius.browserSettings!.set({ blockAds: true }));
+  await inPage('window.before = true');
   await shell().getByRole('button', { name: 'Reload', exact: true }).click();
   await expect.poll(async () => (await shell().evaluate(async (id) => window.mobius.browserSettings!.blocking!(id), (await tab()).id)).ready, { timeout: 15_000 }).toBe(true);
-  // That page may still be loading what it asked for before the lists were ready.
-  await expect.poll(() => inPage('document.readyState + window.counted'), { timeout: 15_000 }).toMatch(/^complete(yes|no)$/);
+  // That page, not the one before it, may still be loading what it asked for before the lists were ready.
+  await expect.poll(() => inPage('window.before ? "before" : document.readyState + window.counted'), { timeout: 15_000 }).toMatch(/^complete(yes|no)$/);
   asked.length = 0;
   await shell().getByRole('button', { name: 'Reload', exact: true }).click();
   await expect.poll(loaded, { timeout: 15_000 }).toBe('[true,false,"no"]');

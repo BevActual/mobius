@@ -47,9 +47,9 @@
 .settings-page select:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
 /* Text and number fields in a row: the same height and corners as the pop-ups beside them. */
-.settings-page .settings-card .srow-body input:not([type="checkbox"]):not([type="radio"]):not([role="switch"]):not([type="range"]) { height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
-.settings-page .settings-card .srow-body input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.settings-page .settings-card .srow-body input[type="text"] { width: var(--settings-control-w); box-sizing: border-box; }
+.settings-page .settings-card .srow-body input:not([type="checkbox"]):not([type="radio"]):not([role="switch"]):not([type="range"]):not(.ui-field-input) { height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.settings-page .settings-card .srow-body input:not(.ui-field-input):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.settings-page .settings-card .srow-body input[type="text"]:not(.ui-field-input) { width: var(--settings-control-w); box-sizing: border-box; }
 .settings-page input.steps-field { width: 64px; text-align: right; }
 .app-option-number { display: inline-flex; align-items: center; gap: 8px; }
 .app-option-unit { color: var(--muted); font-size: 12px; }
@@ -300,6 +300,10 @@
    It wraps under its row's title when the row is narrow, rather than running past the card. */
 .settings-page .settings-card .srow-body > .inline-form.device-voice { flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2) var(--sp-3); }
 .settings-page .settings-card .srow-body > .inline-form.device-voice > .field-error { margin: 0; font-size: var(--fs-xs); }
+/* Naming a hearing model that isn't listed: its fields stand one under the other, at the row's right. */
+.settings-page .another-listener { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-3); width: 260px; }
+.settings-page .settings-card .srow:has(.another-listener) { align-items: flex-start; }
+.settings-page .settings-card .srow-body > .inline-form.device-voice > .srow-text { white-space: normal; text-align: right; }
 .settings-page .device-voice progress { flex: 0 1 140px; min-width: 80px; accent-color: var(--accent); }
 
 /* Settings › Sync: the recovery key, in its groups of four, to read out or write down. */

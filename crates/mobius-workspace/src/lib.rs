@@ -22,6 +22,7 @@ pub mod follow;
 pub mod formula;
 pub mod look;
 pub mod index;
+pub mod making;
 pub mod notes;
 pub mod paint;
 pub mod paint_tools;

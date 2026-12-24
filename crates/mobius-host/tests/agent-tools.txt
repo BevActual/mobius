@@ -96,6 +96,9 @@ projects.list
 projects.update
 cad.check
 cad.export
+circuit.check
+circuit.run
+circuit.board
 scene.check
 pdf.fill
 audio.analyze
