@@ -1,4 +1,5 @@
 import { backgroundOf, type BackgroundId } from './cut-format';
+import { apartId } from './apart-id';
 
 /**
  * Marks on a screenshot: arrows, boxes, words, numbers and the rest, kept as what they are (in the recording's
@@ -58,7 +59,7 @@ export function readMarkup(raw: unknown): Markup {
   return { version: 1, marks, ...(background ? { background: background.id } : {}), ...(x !== null && y !== null && w !== null && h !== null && x >= 0 && y >= 0 && w >= 1 && h >= 1 ? { crop: { x, y, w, h } } : {}) };
 }
 
-export const freshMarkId = (marks: readonly Mark[]): string => { let n = marks.length + 1; while (marks.some((m) => m.id === `m${n}`)) n++; return `m${n}`; };
+export const freshMarkId = (marks: readonly Mark[]): string => apartId('m', marks.length + 1, new Set(marks.map((m) => m.id)));
 /** The box around a mark, its corners put in order. */
 export const boxOf = (m: Pick<Mark, 'x' | 'y' | 'x2' | 'y2'>) => ({ x: Math.min(m.x, m.x2), y: Math.min(m.y, m.y2), w: Math.abs(m.x2 - m.x), h: Math.abs(m.y2 - m.y) });
 

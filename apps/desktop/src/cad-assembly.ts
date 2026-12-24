@@ -4,6 +4,7 @@
  */
 import { hitTriangle } from './cad-face';
 import { FINISH_LOOKS, PART_COLOUR, partColour, type BuiltComponent, type Component, type Part, type PartMesh, type Vec3 } from './cad-format';
+import { apartId } from './apart-id';
 
 /** A 4 × 4 matrix, column by column, that turns and moves. */
 export type Pose = Float32Array;
@@ -94,9 +95,7 @@ export function hitComponent(mesh: PartMesh, pose: (id: string) => Pose, o: Vec3
 /** An id no component has. */
 export function freshComponent(part: Part, name = 'Component'): Component {
   const used = new Set(part.components?.map((c) => c.id)), names = new Set(part.components?.map((c) => c.name));
-  let n = (part.components?.length ?? 0) + 1;
-  while (used.has(`c${n}`)) n += 1;
   let k = 1;
   while (names.has(k === 1 ? name : `${name} ${k}`)) k += 1;
-  return { id: `c${n}`, name: k === 1 ? name : `${name} ${k}` };
+  return { id: apartId('c', (part.components?.length ?? 0) + 1, used), name: k === 1 ? name : `${name} ${k}` };
 }

@@ -42,6 +42,7 @@ import { framingAt, readPoints, type MovePoint } from './cut-points';
 import { gradeFilter, readGrade, type Grade } from './video-grade';
 import type { TitleIn, TitleStyle } from './video-title';
 import type { Between } from './video-between';
+import { apartId } from './apart-id';
 
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }
@@ -360,9 +361,7 @@ export function changedShots(before: Cut | null, after: Cut): Set<string> {
 
 export function freshShotId(cut: Cut): string {
   const used = new Set(cut.shots.map((s) => s.id));
-  let n = cut.shots.length + 1;
-  while (used.has(`s${n}`)) n++;
-  return `s${n}`;
+  return apartId('s', cut.shots.length + 1, used);
 }
 
 /** The address the window's player reads a clip from: the shell's `media` scheme. */
@@ -389,9 +388,7 @@ export function addSound(cut: Cut, clip: string, at: number, length: number | un
   const list = cut.sounds ?? [];
   if (list.length >= MAX_SOUNDS) return null;
   const used = new Set(list.map((a) => a.id));
-  let n = list.length + 1;
-  while (used.has(`a${n}`)) n++;
-  const id = `a${n}`;
+  const id = apartId('a', list.length + 1, used);
   const out = length && length > 0.1 ? r2(length) : 10;
   return { cut: withSounds(cut, [...list, { id, clip, at: r2(Math.max(0, at)), in: 0, out, volume: 1 }]), id };
 }
@@ -432,9 +429,7 @@ export function addOverlay(cut: Cut, clip: string, at: number, length: number | 
   const list = cut.overlays ?? [];
   if (list.length >= MAX_OVERLAYS) return null;
   const used = new Set(list.map((v) => v.id));
-  let n = list.length + 1;
-  while (used.has(`v${n}`)) n++;
-  const id = `v${n}`;
+  const id = apartId('v', list.length + 1, used);
   const out = length && length > 0.1 ? r2(length) : 5;
   return { cut: withOverlays(cut, [...list, { id, clip, at: r2(Math.max(0, at)), in: 0, out, place, volume: 0 }]), id };
 }

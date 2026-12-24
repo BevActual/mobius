@@ -30,6 +30,7 @@ import { money } from './photo-make';
 import { discardFiles } from './discard-file';
 import './photo.css';
 import { ColourWheel } from './ColourWheel';
+import { apartId } from './apart-id';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
 const HOLD_ALSO = ['\\'] as const;
@@ -1609,9 +1610,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const addPicture = (file: string) => {
     if (!placeableFile(file) || images.length >= MAX_IMAGES) return;
     const used = new Set([...edits.adjustments.map((a) => a.id), ...images.map((p) => p.id)]);
-    let n = images.length + 1;
-    while (used.has(`i${n}`)) n++;
-    const p = newPlaced(`i${n}`, file);
+    const id = apartId('i', images.length + 1, used);
+    const p = newPlaced(id, file);
     photos.change({ ...edits, images: [...images, p] });
     photos.setSelected(p.id);
   };
@@ -1843,9 +1843,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
       const file = await photos.addLayer(fillFileName(open.path), pngOf(px.data, w, h));
       if (!file) return;
       const used = new Set([...start.adjustments.map((a) => a.id), ...(start.images ?? []).map((p) => p.id)]);
-      let n = (start.images?.length ?? 0) + 1;
-      while (used.has(`i${n}`)) n++;
-      const layer = fillLayer(`i${n}`, file, fillPrompt);
+      const id = apartId('i', (start.images?.length ?? 0) + 1, used);
+      const layer = fillLayer(id, file, fillPrompt);
       photos.change({ ...start, images: [...(start.images ?? []), layer] });
       photos.setSelected(layer.id);
       setFillMade({ id: layer.id, file, photo: open.path });

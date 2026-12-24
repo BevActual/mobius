@@ -7,7 +7,7 @@
 //!
 //! Apps number new things in a list, so two people adding at once can give two different things one id (`s3`). Each
 //! item is therefore kept under a key of its own, never its id alone: both stay, and the later one shows under an id
-//! made longer (`s3-4k2f`).
+//! made longer (`s3x4k2f9`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -151,7 +151,7 @@ fn list_items<T: ReadTxn>(m: &MapRef, txn: &T) -> Vec<(String, Value)> {
                 continue;
             }
             let own = out[i].0.rsplit(KEY_MARK).next().unwrap_or_default().to_string();
-            let mut longer = format!("{id}-{own}");
+            let mut longer = format!("{id}x{own}");
             while !taken.insert(longer.clone()) {
                 longer.push('x');
             }

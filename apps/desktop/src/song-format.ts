@@ -3,6 +3,7 @@ import { secondsAt } from './studio-tempo';
 import { bend, lineAt } from './ui/automation-line';
 import { readMoves, type Move } from './studio-perform';
 import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS, type Device, type DevicePart, type PartSetting } from './device-format';
+import { apartId } from './apart-id';
 /**
  * A song is JSON, notes rather than sound, so the agent can read and write it like a score:
  *
@@ -741,9 +742,7 @@ export function newEffect(kind: EffectKind, id: string): Effect {
 export function freshEffectId(track: { fx?: readonly Effect[] }): string {
   // Ids are unique across a stack's chains too, since automation reaches an effect in a chain by its own id.
   const used = new Set(allEffects(track.fx ?? []).map((e) => e.id));
-  let n = (track.fx?.length ?? 0) + 1;
-  while (used.has(`fx${n}`)) n++;
-  return `fx${n}`;
+  return apartId('fx', (track.fx?.length ?? 0) + 1, used);
 }
 
 /**
@@ -1732,9 +1731,7 @@ export function heard(song: Song, t: Track): boolean {
 /** A new track's id. */
 export function freshTrackId(song: Song): string {
   const used = new Set(song.tracks.map((t) => t.id));
-  let n = song.tracks.length + 1;
-  while (used.has(`t${n}`)) n++;
-  return `t${n}`;
+  return apartId('t', song.tracks.length + 1, used);
 }
 
 const byStart = (a: SongNote, b: SongNote) => a.start - b.start || a.pitch - b.pitch;
@@ -1869,9 +1866,7 @@ export const MAX_TAKES = 16;
 
 export function newClipId(clips: readonly ArrangeClip[]): string {
   const taken = new Set(clips.map((c) => c.id));
-  let n = clips.length + 1;
-  while (taken.has(`c${n}`)) n++;
-  return `c${n}`;
+  return apartId('c', clips.length + 1, taken);
 }
 
 /**

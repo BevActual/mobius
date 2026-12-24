@@ -2,6 +2,7 @@
  * A Motion composition (docs/design/motion.md): layers on a stage whose properties change over time, as keyframes
  * with eases. One JSON file in `workspace/motion/<folder>/<name>.json`; lengths in stage pixels, times in seconds.
  */
+import { apartId } from './apart-id';
 
 export type LayerKind = 'rect' | 'ellipse' | 'text' | 'picture';
 export type Ease = 'linear' | 'in' | 'out' | 'inout' | 'hold';
@@ -255,9 +256,7 @@ export function keyTimes(layer: Layer): number[] {
 /** An id not used yet: `l3`. */
 export function freshId(comp: Composition): string {
   const used = new Set(comp.layers.map((l) => l.id));
-  let n = 1;
-  while (used.has(`l${n}`)) n += 1;
-  return `l${n}`;
+  return apartId('l', 1, used);
 }
 
 /** A new layer centred at (x, y), shown the whole time. */

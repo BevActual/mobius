@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PluginWindowNote } from '@mobius/shared';
 import { allEffects, type Effect, type PluginEffect, type PluginInstrument, type PluginParam, type PluginRef, type Song, type Track } from './song-format';
 import { Button, DeviceFrame, type DeviceEdit, IconButton, Knob, ParamGrid } from './ui';
+import { apartId } from './apart-id';
 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 
@@ -112,9 +113,7 @@ export function usePlugins(song: Song | null, onStarted: (fx: string, info: Plug
  *  plug-in by its effect's id alone). */
 export function freshPluginId(song: Song): string {
   const taken = new Set(pluginEffects(song).map((e) => e.id));
-  let n = 1;
-  while (taken.has(`plug${n}`) || started.has(`plug${n}`)) n++;
-  return `plug${n}`;
+  return apartId('plug', 1, { has: (id) => taken.has(id) || started.has(id) });
 }
 
 /** What a plug-in dragged from the Browser's Plug-ins place carries: the FoundPlugin, as JSON. */

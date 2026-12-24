@@ -25,7 +25,7 @@ describe('KeptStates', () => {
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { Schema } from '@tiptap/pm/model';
 import { history, undo, redo, undoDepth } from '@tiptap/pm/history';
-import { keptOf, movedState } from './editor-load';
+import { keptOf, movedState, withArrived } from './editor-load';
 
 /** A schema made afresh each time, as each new editor makes its own. */
 const schemaOf = () => new Schema({
@@ -108,5 +108,54 @@ describe('withChange', () => {
     undo(s, (tr) => { s = s.apply(tr); });
     expect(s.doc.child(0).textContent).toBe('Mulch the beds.');
     expect(s.doc.child(1).textContent).toBe('Plant the tulips.');
+  });
+});
+
+describe('withArrived', () => {
+  const schema = new Schema({
+    nodes: {
+      doc: { content: 'block+' }, paragraph: { group: 'block', content: 'text*', toDOM: () => ['p', 0] },
+      item: { content: 'paragraph+', toDOM: () => ['li', 0] }, list: { group: 'block', content: 'item+', toDOM: () => ['ul', 0] }, text: {},
+    },
+    marks: { strong: { toDOM: () => ['strong', 0] } },
+  });
+  const p = (t: string) => schema.node('paragraph', null, t ? [schema.text(t)] : []);
+  const doc = (...ts: string[]) => schema.node('doc', null, ts.map(p));
+  const at = (d: ReturnType<typeof doc>, caret: number) => EditorState.create({ doc: d, selection: TextSelection.create(d, caret), plugins: [history()] });
+  const texts = (s: EditorState) => { const out: string[] = []; s.doc.forEach((b) => out.push(b.textContent)); return out; };
+  /** The words before the caret, in its paragraph. */
+  const before = (s: EditorState) => s.selection.$from.parent.textContent.slice(0, s.selection.$from.parentOffset);
+
+  it('puts in only what changed: the caret stays in its words, and a space just typed stays', () => {
+    const was = doc('One', 'Two is here', 'Three');
+    // A space typed after “here”, which the page’s text leaves out.
+    const here = at(doc('One', 'Two is here ', 'Three'), 5 + 1 + 12);
+    expect(before(here)).toBe('Two is here ');
+    const now = here.apply(withArrived(here, was, doc('One, longer', 'New', 'Two is here', 'Three')));
+    expect(texts(now)).toEqual(['One, longer', 'New', 'Two is here ', 'Three']);
+    expect(before(now)).toBe('Two is here ');
+    expect(undoDepth(now)).toBe(0);
+  });
+  it('puts a change into the very paragraph being typed in', () => {
+    const was = doc('Ship on Monday');
+    const here = at(doc('Ship on Monday '), 16);
+    const now = here.apply(withArrived(here, was, doc('Ship it on Monday')));
+    expect(texts(now)).toEqual(['Ship it on Monday ']);
+    expect(before(now)).toBe('Ship it on Monday ');
+  });
+  it('ends on the page as it is now, whatever changed', () => {
+    let seed = 3;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const any = () => schema.node('doc', null, Array.from({ length: 1 + rnd(5) }, () => (rnd(4) ? p(['a', 'b c', 'b d', '', 'e f g'][rnd(5)]!) : schema.node('list', null, [schema.node('item', null, [p('x' + rnd(3))]), schema.node('item', null, [p('y')])]))));
+    for (let i = 0; i < 300; i++) {
+      const [a, b] = [any(), any()];
+      const s = EditorState.create({ doc: a });
+      const now = s.apply(withArrived(s, a, b));
+      expect(now.doc.toString()).toBe(b.toString());
+      now.doc.check();
+      // Whatever this editor has besides the page's text, it holds together.
+      const other = EditorState.create({ doc: any() });
+      other.apply(withArrived(other, a, b)).doc.check();
+    }
   });
 });

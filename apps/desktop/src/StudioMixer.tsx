@@ -4,6 +4,7 @@ import { MAIN_VOLUME, METRONOME_VOLUME, MAX_RETURNS, heard, returnName, type Gro
 import { groupRows } from './studio-groups';
 import { override } from './studio-auto';
 import { stoppedMeter, type Player } from './studio-engine';
+import { apartId } from './apart-id';
 
 /** A track's volume (0 to 1, as kept in the song) in dB for the fader, and back. The fader stops at 0 dB, the most a track's volume can be. */
 export const gainToDb = (v: number): number => (v <= 0.001 ? -60 : Math.max(-60, Math.round(20 * Math.log10(v) * 10) / 10));
@@ -12,9 +13,7 @@ export const dbToGain = (db: number): number => (db <= -60 ? 0 : Math.min(1, Mat
 /** A fresh return's id: never a track's or another return's (the engine reports meters by id). */
 export function freshReturnId(song: Song): string {
   const taken = new Set([...song.tracks.map((t) => t.id), ...(song.returns ?? []).map((r) => r.id)]);
-  let n = (song.returns?.length ?? 0) + 1;
-  while (taken.has(`r-${n}`)) n++;
-  return `r-${n}`;
+  return apartId('r-', (song.returns?.length ?? 0) + 1, taken);
 }
 
 /** A send's amount, short enough for a strip: −∞ when off, else its level in whole dB (Live shows -inf and dB). */

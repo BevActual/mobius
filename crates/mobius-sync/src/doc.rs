@@ -429,7 +429,7 @@ mod tests {
         }
         sync(&d, &e);
         let mut v = json(&d);
-        let other = v["items"].as_array().unwrap().iter().find(|x| x["id"].as_str().unwrap().starts_with("s2-")).unwrap().clone();
+        let other = v["items"].as_array().unwrap().iter().find(|x| x["id"].as_str().unwrap().starts_with("s2x")).unwrap().clone();
         v["items"].as_array_mut().unwrap().retain(|x| x["id"] != "s2");
         d.set_content(Content::Json, v.to_string().as_bytes()).unwrap();
         sync(&d, &e);

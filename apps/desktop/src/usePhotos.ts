@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { isNotesFailure, type CameraInfo, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
 import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
 import { usePhotoMake } from './photo-make';
+import { mergeFile } from './text-merge';
 import { inSmartAlbum, parseSmartAlbums, writeSmartAlbums, type SmartAlbum, emptyHistory, newestFirst, photoName, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';
@@ -46,6 +48,8 @@ export function usePhotos(active = true) {
   const [copied, setCopied] = useState<CopiedEdits | null>(null);
   const live = useRef({ open, edits, saved, albums });
   live.current = { open, edits, saved, albums };
+  /** The open photo's edits as their file has them: what a change made elsewhere and the one here are both measured from. */
+  const inFile = useRef('');
   const timer = useRef<number | undefined>(undefined);
 
   const refresh = useCallback(async () => {
@@ -64,6 +68,7 @@ export function usePhotos(active = true) {
     // Opened from All Photos, it stays there, so the arrows and the way back go through the whole library.
     setAlbum((cur) => (spansLibrary(cur) ? cur : path.split('/')[0] ?? null));
     const parsed = parseEdits(got.edits);
+    inFile.current = writeEdits(parsed);
     setEdits(parsed);
     setSaved(true);
     setMessage('');
@@ -74,14 +79,31 @@ export function usePhotos(active = true) {
 
   const save = useCallback(async () => {
     window.clearTimeout(timer.current);
-    const { open: o, edits: e } = live.current;
+    const { open: o } = live.current;
+    let { edits: e } = live.current;
     if (!api || !o) return true;
-    const done = await api.saveEdits(o.path, writeEdits(e), o.base);
+    let done = await api.saveEdits(o.path, writeEdits(e), o.base);
+    // Changed elsewhere (another computer, Mobius) since they were read: both are kept.
+    for (let tries = 0; tries < 3 && isNotesFailure(done) && done.conflict; tries++) {
+      const there = await api.read(o.path);
+      if (live.current.open?.path !== o.path) return true;
+      if (isNotesFailure(there)) break;
+      const theirs = writeEdits(parseEdits(there.edits));
+      const both = mergeFile(inFile.current, writeEdits(live.current.edits), theirs);
+      if (both === null) break;
+      e = parseEdits(both);
+      inFile.current = theirs;
+      const merged = e;
+      flushSync(() => { setEdits(merged); setOpen((cur) => (cur && cur.path === o.path ? { ...cur, base: there.editsModified } : cur)); });
+      done = await api.saveEdits(o.path, writeEdits(e), there.editsModified);
+    }
     if (isNotesFailure(done)) {
       setMessage(done.conflict ? 'These edits changed elsewhere. Open the photo again to see them.' : done.message);
       return false;
     }
-    setOpen((cur) => (cur && cur.path === o.path ? { ...cur, base: done.editsModified } : cur));
+    const kept = done.editsModified;
+    inFile.current = writeEdits(e);
+    setOpen((cur) => (cur && cur.path === o.path ? { ...cur, base: kept } : cur));
     if (live.current.edits === e) setSaved(true);
     // Stars or a flag set on the open photo show on its tile once they are kept.
     const listed = live.current.albums.flatMap((a) => a.photos).find((p) => p.path === o.path);
