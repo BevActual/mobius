@@ -86,6 +86,9 @@ jobs:
       - name: Build it
         shell: bash
         working-directory: ${{ runner.temp }}/trellis
+        env:
+          # GGML's header brings in windows.h before the server's own brings in winsock2.h: without this the two clash.
+          CXXFLAGS: -DWIN32_LEAN_AND_MEAN
         run: |
           cmake -B build $TRELLIS_FLAGS -DGGML_VULKAN=ON -DGGML_OPENMP=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_PREFIX_PATH="$SPIRV_HEADERS_ROOT"
           cmake --build build --config Release -j 4 --target trellis-server
