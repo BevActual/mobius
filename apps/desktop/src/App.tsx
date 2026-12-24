@@ -109,7 +109,7 @@ export function App() {
     triageMail, projects, bots, openApp, handBack, saveSettings, setSetup, focusToken, talkToken, incoming,
     openSettingsAt, openSettings, closeSettings, preferences, reloadSettings, settingsOpen, openHub, appearance,
     hideRight, toggleMini, openListening, spaceChat, spaceInfo, askHint, onOneBar, openFind, browser, active, saved,
-    selectionMenu, setSelectionMenu, cover, webSelection, clipTarget, clipPages, clipToPage, address, draft, setDraft,
+    selectionMenu, setSelectionMenu, cover, webSelection, clipTarget, clipPages, clipToPage, address, addressDraft, setAddressDraft,
     notice, setNotice, submit, setAddressSuggesting, findOpen, finding, setFindOpen, inReader, reading, setToast,
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
     place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, nativeMenus, fileMenu, setMenuOpen,
@@ -199,8 +199,8 @@ export function App() {
       clipPages={clipPages}
       onClipTo={clipToPage}
       address={address}
-      draft={draft}
-      setDraft={setDraft}
+      draft={addressDraft}
+      setDraft={setAddressDraft}
       notice={notice}
       setNotice={setNotice}
       onSubmit={submit}
