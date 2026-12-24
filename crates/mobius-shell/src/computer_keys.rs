@@ -79,6 +79,25 @@ pub fn typed(text: &str, presses: usize) -> usize {
         .count()
 }
 
+/// How many of the characters typed a field shows, by what it held before and holds now; spaces and signs are left out of
+/// the comparing, as a field can set its own ("1200" as "1,200"). `None` where what it shows says nothing about it: it
+/// was cleared, or it writes things its own way.
+pub fn landed(text: &str, before: &str, now: &str) -> Option<usize> {
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let (typed, before, now) = (plain(text), plain(before), plain(now));
+    let more = |part: &str| !part.is_empty() && now.matches(part).count() > before.matches(part).count();
+    if typed.is_empty() {
+        return None;
+    }
+    if more(&typed) {
+        return Some(text.chars().count());
+    }
+    let letters = typed.char_indices().skip(1).map(|(at, _)| at).collect::<Vec<_>>();
+    let shown = letters.iter().rposition(|at| more(&typed[..*at]))? + 1;
+    // The same number of letters, counted in the text as it was typed.
+    text.chars().enumerate().filter(|(_, c)| c.is_alphanumeric()).nth(shown - 1).map(|(i, _)| i + 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,5 +174,20 @@ mod tests {
         assert_eq!(typed("a👋b", 3), 2);
         assert_eq!(typed("a\r\nb", 2), 3);
         assert_eq!(typed("Moss", 9), 4);
+    }
+
+    #[test]
+    fn what_a_field_shows_says_how_much_landed() {
+        let text = "The first frost came early this year.";
+        assert_eq!(landed(text, "", text), Some(37));
+        assert_eq!(landed(text, "Old words", "Old The first frost came early this year. words"), Some(37));
+        assert_eq!(landed(text, "", "The first f"), Some(11));
+        assert_eq!(landed("1200", "", "1,200"), Some(4), "written the field's own way");
+        assert_eq!(landed("a\r\nb", "", "a\nb"), Some(4));
+        assert_eq!(landed(text, text, text), None, "it was there already");
+        assert_eq!(landed(text, text, &format!("{text} {text}")), Some(37));
+        assert_eq!(landed("hello\n", "", ""), None, "sent and cleared");
+        assert_eq!(landed("...", "", "..."), None);
+        assert_eq!(landed("Zoë 👋 née", "", "Zoë 👋 n"), Some(7));
     }
 }
