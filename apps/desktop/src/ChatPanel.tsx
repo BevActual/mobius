@@ -22,7 +22,7 @@ import { useSpeech } from './useSpeech';
 import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
-import { endedWithReply, isReadTool, lastModelOf, proposedPlan, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type findToolResult } from './conversation';
+import { endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
 import { relativeTime } from './relative-time';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
@@ -746,17 +746,17 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     };
     window.setTimeout(settle, 0);
   }, [onStop]);
-  const queueWasBusy = useRef(state.busy);
+  const queueSaw = useRef<TurnSeen>(state);
   const sendQueued = useRef<(item: Queued) => void>(() => undefined);
   sendQueued.current = (item) => onSend(item.text, item.context, item.options);
   useEffect(() => {
-    const before = queueWasBusy.current;
-    queueWasBusy.current = state.busy;
+    const before = ranSince(queueSaw.current, state);
+    queueSaw.current = state;
     const step = afterTurn(queue, before, state.busy, state.ended);
     if (step.queue !== queue) setQueue(step.queue);
     if (step.send) sendQueued.current(step.send);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.busy, state.ended]);
+  }, [state.busy, state.ended, state.over]);
   // A queue belongs to its conversation: another one starts without it.
   useEffect(() => { setQueue((q) => clearQueue(q)); }, [state.conversation]);
   const sendNextQueued = () => {
@@ -764,7 +764,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     setQueue(step.queue);
     if (step.send) sendQueued.current(step.send);
   };
-  const wasBusy = useRef(state.busy);
+  const readerSaw = useRef<TurnSeen>(state);
   // Whether the message being answered was spoken, for a voice that answers the way it was asked (speak-when.ts).
   const askedAloud = useRef(false);
   const recording = useMeetingRecording();
@@ -780,8 +780,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   useEffect(() => () => liveTold.current?.(false), []);
   useEffect(() => {
     const busy = state.busy;
-    const before = wasBusy.current;
-    wasBusy.current = busy;
+    const before = ranSince(readerSaw.current, state);
+    readerSaw.current = state;
     // A new message stops whatever is being read.
     if (busy && !before) stopSpeaking();
     const last = state.items.findLast((i) => i.kind === 'assistant');
@@ -795,7 +795,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
       lastRead.current = reply.id;
       void speak(reply.id, withoutMarks(reply.text));
     }
-  }, [state.busy, state.items, speakReplies, preferences.value, recording, speak, stopSpeaking, talking]);
+  }, [state, speakReplies, preferences.value, recording, speak, stopSpeaking, talking]);
   // Turned off (or a meeting starts being recorded) while it speaks: it stops at once.
   const liveSilent = !speakNow(speakReplies, { spoke: true, live: true, recording, quietHours: false });
   useEffect(() => { if (liveSilent) stopSpeaking(); }, [liveSilent, stopSpeaking]);
