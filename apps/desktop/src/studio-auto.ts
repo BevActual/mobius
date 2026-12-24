@@ -1,5 +1,6 @@
 // A track's automation in the Arrange view: which settings have a line, the lane's 0-to-1 points for one, and the
 // overrides a hand on a control makes (Ableton Live 12 manual, 25 "Automation and Editing Envelopes", 25.4 overriding).
+import { simplify, replaceStretch } from './ui/automation-line';
 import { EFFECT_NAMES, EFFECT_PARAMS, FM_RANGE, SOUND_DEFAULTS, SOUND_RANGE, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, fmOf, isSynth, returnName, type AutoPoint, type Effect, type EffectKind, type ReturnTrack, type Track, type Unlinked } from './song-format';
 
 /** A setting a track's lane can show: its engine name, its name in the window, its range and its own value now. */
@@ -79,12 +80,13 @@ export function toLane(points: readonly AutoPoint[], { lo, hi }: { lo: number; h
   return points.map((p) => ({ ...p, value: Math.max(0, Math.min(1, (p.value - lo) / (hi - lo))) }));
 }
 
-/** The lane's edited points back in the setting's range, each keeping the bend of the point it was at that beat. */
-export function fromLane(next: readonly { beat: number; value: number }[], was: readonly AutoPoint[], { lo, hi }: { lo: number; hi: number }): AutoPoint[] {
+/** The lane's edited points back in the setting's range, with their bends; a point that says nothing of one keeps the
+ * bend of the point it was at that beat. */
+export function fromLane(next: readonly { beat: number; value: number; curve?: number }[], was: readonly AutoPoint[], { lo, hi }: { lo: number; hi: number }): AutoPoint[] {
   return next.map((p) => {
     const point: AutoPoint = { beat: p.beat, value: Math.round((lo + p.value * (hi - lo)) * 1e6) / 1e6 };
-    const curve = was.find((w) => w.beat === p.beat)?.curve;
-    if (curve !== undefined) point.curve = curve;
+    const curve = 'curve' in p ? p.curve : was.find((w) => w.beat === p.beat)?.curve;
+    if (curve) point.curve = curve;
     return point;
   });
 }
@@ -98,10 +100,21 @@ export function overrideEffect(track: Track, before: Effect, after: Effect): voi
   for (const k of Object.keys(b)) if (typeof b[k] === 'number' && a[k] !== b[k]) override(track, `fx:${after.id}:${k}`);
 }
 
+/** The most points a line keeps in the file (`readAuto`). */
+const MOST_POINTS = 512;
+/** A line within the most points it can keep, letting go of the ones that matter least first. */
+function fitted(points: AutoPoint[]): AutoPoint[] {
+  if (points.length <= MOST_POINTS) return points;
+  const values = points.map((p) => p.value);
+  const range = Math.max(...values) - Math.min(...values) || 1;
+  for (let within = 0.005; within < 1; within *= 1.6) { const out = simplify(points, within * range); if (out.length <= MOST_POINTS) return out; }
+  return points.slice(0, MOST_POINTS);
+}
+
 /** Sets a setting's line on the track, dropping it (and its override) when empty. */
 export function setAuto(track: Track, name: string, points: AutoPoint[]): void {
   const auto = { ...(track.auto ?? {}) };
-  if (points.length > 0) auto[name] = points; else delete auto[name];
+  if (points.length > 0) auto[name] = fitted(points); else delete auto[name];
   if (Object.keys(auto).length > 0) track.auto = auto; else delete track.auto;
   if (points.length === 0) reEnable(track, name);
 }
@@ -165,4 +178,58 @@ export function movedSettings(track: Track): Map<string, 'automation' | 'overrid
   const off = new Set(track.autoOff ?? []);
   for (const n of lines) moved.set(n, off.has(n) ? 'overridden' : 'automation');
   return moved;
+}
+
+/**
+ * Recording what a hand does to a track's settings as the song plays (Live 12, 25.1 "Recording Automation in Arrangement
+ * View"): each setting it moves gets a line from where it is taken hold of to where it is let go. Outside that the line
+ * stays as it was, so letting go gives the setting back to it ("touch", 25.2.1).
+ */
+export class KnobRecorder {
+  private held = new Map<string, { track: string; name: string; from: number; last: number; was: AutoPoint[]; own: number; made: AutoPoint[] }>();
+
+  /** The song was changed by hand at `beat`: writes each setting that moved between `before` and `after` into its line. Says which. */
+  moved(before: Track, after: Track, beat: number, returns: readonly ReturnTrack[] = []): string[] {
+    const own = new Map(autoChoices(before, returns).map((c) => [c.name, c.own]));
+    const names: string[] = [];
+    for (const c of autoChoices(after, returns)) {
+      const start = own.get(c.name);
+      if (start === undefined || start === c.own) continue;
+      const key = `${after.id} ${c.name}`;
+      let pass = this.held.get(key);
+      // The loop starting again, or the song moved back, begins another pass over what the first one wrote.
+      if (pass && beat < pass.last) { this.held.delete(key); pass = undefined; }
+      if (!pass) { pass = { track: after.id, name: c.name, from: beat, last: beat, was: after.auto?.[c.name] ?? [], own: start, made: [] }; this.held.set(key, pass); }
+      // Held still, then moved: the line stays level until the move, rather than sliding toward it.
+      const last = pass.made[pass.made.length - 1];
+      if (last && beat - last.beat > 0.25) pass.made.push({ beat: beat - 0.05, value: last.value });
+      if (last && last.beat === beat) pass.made.pop();
+      pass.made.push({ beat, value: c.own });
+      pass.last = beat;
+      setAuto(after, c.name, KnobRecorder.line(pass, beat, pass.made));
+      reEnable(after, c.name);
+      names.push(c.name);
+    }
+    return names;
+  }
+
+  /** The hand let go (or recording stopped) at `beat`: what it did is kept with only the points it needs. */
+  done(tracks: readonly Track[], beat: number, returns: readonly ReturnTrack[] = []): void {
+    for (const pass of this.held.values()) {
+      const track = tracks.find((t) => t.id === pass.track);
+      const range = track && autoChoices(track, returns).find((c) => c.name === pass.name);
+      if (!track || !range) continue;
+      const end = Math.max(pass.last, beat);
+      const made = simplify([...pass.made, { beat: end, value: pass.made[pass.made.length - 1]!.value }], (range.hi - range.lo) * 0.008);
+      setAuto(track, pass.name, KnobRecorder.line(pass, end, made));
+    }
+    this.held.clear();
+  }
+
+  /** The line with a pass in it. A setting that had none stays where it was up to the moment it is moved. */
+  private static line(pass: { was: AutoPoint[]; from: number; own: number }, to: number, made: readonly AutoPoint[]): AutoPoint[] {
+    return replaceStretch(pass.was, pass.from, to, pass.was.length ? made : [{ beat: pass.from, value: pass.own }, ...made], pass.own);
+  }
+
+  get busy(): boolean { return this.held.size > 0; }
 }

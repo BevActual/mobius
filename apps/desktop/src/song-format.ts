@@ -1,5 +1,6 @@
 import { followKey, readMidiEffects, type MidiEffect } from './midi-effects';
 import { secondsAt } from './studio-tempo';
+import { bend, lineAt } from './ui/automation-line';
 import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS, type Device, type DevicePart, type PartSetting } from './device-format';
 /**
  * A song is JSON, notes rather than sound, so the agent can read and write it like a score:
@@ -829,23 +830,9 @@ export function readAutoOff(v: unknown): string[] | undefined {
   return names.length > 0 ? names : undefined;
 }
 
-/** How far along a segment bent by `curve` its value is, `t` (0 to 1) of the way, as the engine bends it (song.rs `bend`). */
-export function bend(t: number, curve = 0): number {
-  const c = Math.max(-1, Math.min(1, curve));
-  const at = Math.max(0, Math.min(1, t));
-  return Math.abs(c) < 1e-9 ? at : at ** (4 ** -c);
-}
-
-/** An automation line's value at a beat: flat before the first point and after the last, along each segment's bend between. */
-export function autoValueAt(points: readonly AutoPoint[], beat: number, empty: number): number {
-  if (!points.length) return empty;
-  if (beat <= points[0]!.beat) return points[0]!.value;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!, b = points[i]!;
-    if (beat <= b.beat) return b.beat === a.beat ? b.value : a.value + bend((beat - a.beat) / (b.beat - a.beat), a.curve) * (b.value - a.value);
-  }
-  return points[points.length - 1]!.value;
-}
+export { bend };
+/** An automation line's value at a beat, along each segment's bend, as the engine works it out (song.rs `auto_value_at`). */
+export const autoValueAt: (points: readonly AutoPoint[], beat: number, empty: number) => number = lineAt;
 
 /**
  * A clip in the Arrange view: where it sits in the song (`start` and `length`, in beats) and its notes, timed from the

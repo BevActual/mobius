@@ -3,7 +3,7 @@ import { EXPORT_FORMAT, EXPORT_FORMATS, type ExportFormat } from './studio-expor
 import { cropClip, duplicateLoop, flattenTrack, splitClip } from './studio-clip-edit';
 import { newClipId } from './song-format';
 import { MAX_MIDI_BYTES, addMidiTracks, readMidiFile, songToMidi } from './studio-midi-file';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { EXAMPLE_LABEL, exampleStart } from './examples';
@@ -55,7 +55,7 @@ import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make'
 import { StudioWorkbench } from './StudioBench';
 import { effectName, recordOver, setClipFades, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
-import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane, movedSettings } from './studio-auto';
+import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, KnobRecorder, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane, movedSettings } from './studio-auto';
 import { effectHelp, PAD_HELP, TRACK_HELP } from './studio-help';
 import { Mark, markOf, playedBy } from './StudioMarks';
 import { followKey, midiEffectName } from './midi-effects';
@@ -65,7 +65,7 @@ import { useChainMeters } from './StudioChainMeters';
 import { copyAb, settingsOf, switchAb } from './studio-ab';
 import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
 import { PresetPicker } from './StudioPresets';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, laneValueAt, LINE_SHAPES, LINE_SHAPE_NAMES, replaceStretch, shapePoints, simplify, takeStretch, type AutomationPoint, type LineShape, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
 import { SONG_ICONS, StudioBar } from './StudioBar';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
@@ -208,6 +208,8 @@ const ICONS = {
   transform: 'M4 16 12 8M12 3.5v2.5M15.5 5 14 6.5M16.5 9H14',
   generate: 'M4.5 4.5h11v11h-11zM8 8h.01M12 12h.01M12 8h.01M8 12h.01',
   draw: 'M12.5 4.5l3 3-8 8H4.5v-3zM10.5 6.5l3 3',
+  addLine: 'M10 5.500v9M5.500 10h9',
+  hideLine: 'M6.500 6.500l7 7M13.500 6.500l-7 7',
   auto: 'M3.5 14.5l4-6 4 3 5-7',
   fold: 'M4 4h12M4 16h12M10 6.5v2.5M8.5 7.8 10 9.2l1.5-1.4M10 13.5V11M8.5 12.2 10 10.8l1.5 1.4',
   together: 'M3.5 5h7v4h-7zM9.5 11h7v4h-7zM13.5 5h3M3.5 15h3',
@@ -1083,6 +1085,7 @@ const STEP_VIEWS = [{ value: 'notes', label: 'Piano roll' }, { value: 'steps', l
 /** The drums bottom to top, as pads and step rows read them: kick first. */
 const DRUMS_UP = [...DRUMS].reverse();
 const COUNT_IN_KEY = 'mobius.music.countIn';
+const KNOBS_KEY = 'mobius.music.recordKnobs';
 /** The kit's sixteen pads as the grid lays them out, four by four with the kick at the bottom left (as Live's Drum Rack). */
 const PAD_BANK = [12, 8, 4, 0].flatMap((row) => PADS.slice(row, row + 4));
 /** The keys that play the pads while the grid has focus, laid out as the pads are. */
@@ -1914,7 +1917,17 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // Automation (A): a line under each track in the Arrange view, drawn with points.
   const [showAuto, setShowAuto] = useState(false);
   // The setting each track's automation lane shows, by track id (Volume when not chosen).
-  const [autoLane, setAutoLane] = useState<Record<string, string>>({});
+  const [autoLane, setAutoLane] = useState<Record<string, string[]>>({});
+  // The stretch picked in one of them (Shift and a drag), and the stretch last copied, in the lane's own 0 to 1.
+  const [lanePick, setLanePick] = useState<{ lane: string; from: number; to: number } | null>(null);
+  const [laneCopy, setLaneCopy] = useState<{ points: AutomationPoint[]; beats: number } | null>(null);
+  // Recording knob moves as automation while a song records in Arrange (Live 12, 25.1). On unless turned off.
+  const [knobs, setKnobs] = useState(() => { try { return window.localStorage.getItem(KNOBS_KEY) !== '0'; } catch { return true; } });
+  const knobTake = useRef(new KnobRecorder());
+  const knobNow = useRef<() => number | null>(() => null);
+  const letGo = useRef<() => void>(() => {});
+  useEffect(() => { const up = () => window.setTimeout(() => letGo.current(), 0); window.addEventListener('pointerup', up); return () => window.removeEventListener('pointerup', up); }, []);
+  const laneKey = useRef<((e: KeyboardEvent, k: string, mod: boolean) => boolean) | null>(null);
   // The setting each clip's envelope lane shows, by clip (Volume when not chosen).
   const [envLane, setEnvLane] = useState<Record<string, string>>({});
   // Which of the picked note's own expression lines (MPE) the lane under the roll shows.
@@ -2060,16 +2073,23 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!song) return;
     const next = structuredClone(song);
     fn(next);
+    // While the song records, what a hand does to a knob or a fader is written into that setting's line.
+    const now = knobNow.current();
+    if (now !== null) for (const t of next.tracks) {
+      const was = song.tracks.find((x) => x.id === t.id);
+      const names = was ? knobTake.current.moved(was, t, now, next.returns) : [];
+      if (names.length) { tag = take.current; setAutoLane((m) => ({ ...m, [t.id]: [...new Set([...(m[t.id] ?? []), ...names])] })); }
+    }
     // Effects that follow the key move with it (a key change, or an effect switched to follow).
     for (const t of next.tracks) followKey(t.midiFx, next.key);
     const text = writeSong(next);
     if (text === songs.text) return;
-    const now = Date.now();
+    const at = Date.now();
     // A recording take is one step however long it runs; other runs of one change join while they come quickly.
-    if (!(tag && tag === steps.tag && (now - steps.at < 1200 || tag.startsWith('record:')))) { steps.undo.push(songs.text); if (steps.undo.length > 200) steps.undo.shift(); }
+    if (!(tag && tag === steps.tag && (at - steps.at < 1200 || tag.startsWith('record:')))) { steps.undo.push(songs.text); if (steps.undo.length > 200) steps.undo.shift(); }
     steps.redo = [];
     steps.tag = tag;
-    steps.at = now;
+    steps.at = at;
     setTick((t) => t + 1);
     songs.edit(text);
   }, [song, songs, steps]);
@@ -3441,8 +3461,18 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     passTrack.current = null;
     // One take lane for each time round the loop that had notes played in it, in order.
     const byPass = [...new Set(passes)].sort((a, b) => a - b).map((k) => notes.filter((_, i) => passes[i] === k));
-    if (into && notes.length > 0) change((s) => { const t = s.tracks.find((x) => x.id === into); if (t && t.kind !== 'audio') for (const pass of byPass) keepNotesTake(t, pass, perBar); }, take.current);
+    const at = knobNow.current() ?? beat;
+    const held = knobTake.current.busy;
+    knobNow.current = () => null;
+    if ((into && notes.length > 0) || held) change((s) => {
+      if (held) knobTake.current.done(s.tracks, at, s.returns);
+      const t = s.tracks.find((x) => x.id === into);
+      if (t && t.kind !== 'audio') for (const pass of byPass) keepNotesTake(t, pass, perBar);
+    }, take.current);
   };
+  knobNow.current = () => (recording && knobs && view === 'arrange' && player.current && !counting.current ? player.current.beat() : null);
+  // Letting go of a knob ends what it wrote: from there the line is what it was.
+  letGo.current = () => { const at = knobNow.current(); if (at !== null && knobTake.current.busy) change((s) => { knobTake.current.done(s.tracks, at, s.returns); }, take.current); };
   /** Record (F9): plays from the playhead with the computer keyboard on, writing what is played into the chosen track. */
   const record = () => {
     // Every armed audio track records its input through the engine (19.1); a chosen MIDI track records what is played.
@@ -3632,6 +3662,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (mod && e.altKey && !e.shiftKey && k === 'u' && view === 'arrange' && track?.takes?.length) { setTrack(track.id, (v) => { if (v.takesShown) delete v.takesShown; else v.takesShown = true; }); return true; }
     if (!mod && e.altKey && e.shiftKey && k === 't' && view === 'arrange' && track && !track.frozen) { setTrack(track.id, (v) => { addTake(v); v.takesShown = true; }); return true; }
     if (!mod && !e.altKey && k === 'l') { setLoop((l) => !l); return true; }
+    if (!mod && !e.altKey && k === 'b' && showAuto && view === 'arrange' && !(editing && detail === 'notes' && t.closest('.studio-roll'))) { setDraw((d) => !d); return true; }
+    if (e.key === 'Escape' && lanePick) { setLanePick(null); return true; }
+    if (lanePick && laneKey.current?.(e, k, mod)) return true;
     if (!mod && !e.altKey && k === 'b' && editing && detail === 'notes' && drumView !== 'steps') { setDraw((d) => !d); return true; }
     if (!mod && !e.altKey && k === 'n' && editing && detail === 'notes' && others.length > 0) { setFocusOthers((f) => !f); return true; }
     if (!mod && !e.altKey && k === 'k') { setClick((c) => !c); return true; }
@@ -3676,6 +3709,75 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!mod && k === 's') { setTrack(track.id, (v) => { v.solo = !v.solo; }); return true; }
     if (!mod && e.key === 'Enter' && t.tagName !== 'BUTTON') { openNotes(track.id); return true; }
     return false;
+  };
+  // A track's automation lines: the ones chosen, or the first of its settings that has one, or Volume.
+  const lanesOf = (t: Track): AutoChoice[] => {
+    const choices = autoChoices(t, song.returns);
+    const shown = (autoLane[t.id] ?? []).flatMap((n) => choices.find((c) => c.name === n) ?? []);
+    return shown.length ? shown : [choices.find((c) => t.auto?.[c.name]?.length) ?? choices[0]!];
+  };
+  const showLanes = (id: string, names: string[]) => setAutoLane((m) => ({ ...m, [id]: names }));
+  const moreLines = (t: Track, shown: readonly AutoChoice[]): ContextMenuItem[] => {
+    const now = shown.map((l) => l.name);
+    const left = autoChoices(t, song.returns).filter((c) => !now.includes(c.name));
+    const drawn = left.filter((c) => t.auto?.[c.name]?.length);
+    return [
+      ...(drawn.length > 1 ? [{ label: `Every line that moves (${drawn.length} more)`, run: () => showLanes(t.id, [...now, ...drawn.map((c) => c.name)]) }] : []),
+      ...left.map((c, i) => ({ label: `${c.label}${t.auto?.[c.name]?.length ? ' •' : ''}`, separated: i === 0 && drawn.length > 1, run: () => showLanes(t.id, [...now, c.name]) })),
+    ];
+  };
+  const setLane = (id: string, lane: AutoChoice, next: readonly AutomationPoint[], tag = '') => setTrack(id, (x) => setAuto(x, lane.name, fromLane(next, x.auto?.[lane.name] ?? [], lane)), tag);
+  // Steps of a beat, or of a quarter of one zoomed in far enough to place them.
+  const laneGrid = bw >= 48 ? 0.25 : 1;
+  /** What a lane's menu and keys work on: the stretch picked in it, else the bars looped, else the bar pressed on. */
+  const laneStretch = (id: string, beat: number) => {
+    if (lanePick?.lane === id) return lanePick;
+    if (range && cycle) return cycle;
+    const from = Math.floor(beat / perBar) * perBar;
+    return { from, to: Math.min(total, from + perBar) };
+  };
+  const laneDo = (t: Track, lane: AutoChoice, from: number, to: number) => {
+    const line = toLane(t.auto?.[lane.name] ?? [], lane), empty = laneEmpty(lane);
+    const put = (a: number, b: number, inner: AutomationPoint[]) => setLane(t.id, lane, replaceStretch(line, a, b, inner, empty));
+    const paste = (piece: { points: AutomationPoint[]; beats: number }, at: number) => { const b = Math.min(total, at + piece.beats); if (b > at) put(at, b, takeStretch(piece.points, 0, b - at).map((p) => ({ ...p, beat: p.beat + at }))); };
+    const cut = { points: takeStretch(line, from, to, empty), beats: to - from };
+    return {
+      line,
+      shape: (s: LineShape) => put(from, to, shapePoints(s, from, to, laneValueAt(line, from, empty), laneValueAt(line, to, empty))),
+      copy: () => setLaneCopy(cut),
+      paste: () => { if (laneCopy) paste(laneCopy, from); },
+      duplicate: () => { paste(cut, to); if (to < total) setLanePick({ lane: `${t.id} ${lane.name}`, from: to, to: Math.min(total, to + to - from) }); },
+      simplify: () => { const part = takeStretch(line, from, to, empty); put(from, to, simplify(part, 0.02).map((p) => ({ ...p, beat: p.beat + from }))); },
+      // Taken out, the line runs straight across from where it was before to where it is after.
+      clear: () => { const kept = line.filter((p) => p.beat < from - 1e-6 || p.beat > to + 1e-6); setLane(t.id, lane, kept); },
+    };
+  };
+  const laneMenu = (t: Track, lane: AutoChoice, at: { x: number; y: number; beat: number }) => {
+    const { from, to } = laneStretch(`${t.id} ${lane.name}`, at.beat);
+    const act = laneDo(t, lane, from, to);
+    setSelected(t.id);
+    setLanePick({ lane: `${t.id} ${lane.name}`, from, to });
+    setMenu({ x: at.x, y: at.y, label: `${lane.label} line`, items: [
+      ...LINE_SHAPES.map((s) => ({ label: LINE_SHAPE_NAMES[s], separated: s === 'sine', run: () => act.shape(s) })),
+      { label: 'Copy', keys: 'Ctrl+C', separated: true, run: act.copy },
+      { label: 'Paste', keys: 'Ctrl+V', disabled: !laneCopy, run: act.paste },
+      { label: 'Duplicate', keys: 'Ctrl+D', disabled: to >= total, run: act.duplicate },
+      { label: 'Simplify', disabled: act.line.length < 3, run: act.simplify },
+      { label: draw ? 'Turn draw mode off' : 'Turn draw mode on', keys: 'B', separated: true, run: () => setDraw((d) => !d) },
+      { label: 'Take out these points', keys: 'Delete', separated: true, disabled: !act.line.some((p) => p.beat >= from && p.beat <= to), run: act.clear },
+      { label: 'Take out the whole line', disabled: act.line.length === 0, run: () => setLane(t.id, lane, []) },
+    ] });
+  };
+  laneKey.current = (e, k, mod) => {
+    if (!lanePick || e.altKey || e.shiftKey) return false;
+    const [id, ...rest] = lanePick.lane.split(' ');
+    const t = song.tracks.find((x) => x.id === id);
+    const lane = t && autoChoices(t, song.returns).find((c) => c.name === rest.join(' '));
+    if (!t || !lane) return false;
+    const act = laneDo(t, lane, lanePick.from, lanePick.to);
+    if (mod && k === 'c') act.copy(); else if (mod && k === 'x') { act.copy(); act.clear(); } else if (mod && k === 'v') act.paste(); else if (mod && k === 'd') act.duplicate();
+    else if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) act.clear(); else return false;
+    return true;
   };
   const ticks = Math.max(1, [1, 2, 4, 8, 16].find((n) => n * perBar * bw >= 56) ?? 16);
 
@@ -4381,6 +4483,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               { label: loop ? 'Turn loop off' : 'Turn loop on', keys: 'L', run: () => setLoop((l) => !l) },
               { label: click ? 'Turn metronome off' : 'Turn metronome on', keys: 'K', run: () => setClick((c) => !c) },
               { label: counts ? 'Turn count-in off' : 'Turn count-in on', run: () => setCounts((c) => { try { window.localStorage.setItem(COUNT_IN_KEY, c ? '0' : '1'); } catch { /* not kept */ } return !c; }) },
+              { label: knobs ? 'Stop recording knob moves' : 'Record knob moves', run: () => setKnobs((c) => { try { window.localStorage.setItem(KNOBS_KEY, c ? '0' : '1'); } catch { /* not kept */ } return !c; }) },
               // The metronome's and count-in's level, apart from Main (also on the Mixer's Main strip); the one in use is greyed.
               ...[1, METRONOME_VOLUME, 0.5, 0.25].map((v, i) => ({ label: `Metronome volume ${Math.round(v * 100)}%`, separated: i === 0, disabled: Math.abs((song.metronome?.volume ?? METRONOME_VOLUME) - v) < 0.005, run: () => change((s) => { s.metronome = { volume: v }; }, 'metronome') })),
               { label: 'Add 4 bars', separated: true, disabled: song.bars >= 512, run: () => change((s) => { s.bars = Math.min(512, s.bars + 4); }) },
@@ -4428,7 +4531,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   <span className="studio-auto-name studio-tempo-name">Main · Song tempo</span>
                   {tempoChanges(song) && <button type="button" className="studio-auto-off" title="Take the line away: the song plays at one tempo again" onClick={() => change((s) => { setTempoLine(s, [], MAIN_VOLUME); }, 'tempo-line')}>Clear</button>}
                 </div>
-                <AutomationLane className="studio-auto" label="Song tempo" head={false} points={toLane(tempoLine(song), TEMPO_LANE)} beats={total} pxPerBeat={bw} empty={(song.tempo - TEMPO_LANE.lo) / (TEMPO_LANE.hi - TEMPO_LANE.lo)}
+                <AutomationLane className="studio-auto" label="Song tempo" straight head={false} points={toLane(tempoLine(song), TEMPO_LANE)} beats={total} pxPerBeat={bw} empty={(song.tempo - TEMPO_LANE.lo) / (TEMPO_LANE.hi - TEMPO_LANE.lo)}
                   format={(v) => `${Math.round(TEMPO_LANE.lo + v * (TEMPO_LANE.hi - TEMPO_LANE.lo))} bpm`}
                   onChange={(next) => change((s) => { setTempoLine(s, fromLane(next, tempoLine(s), TEMPO_LANE).map((p) => ({ ...p, value: Math.round(p.value * 10) / 10 })), MAIN_VOLUME); }, 'tempo-line')} />
               </div>
@@ -4488,22 +4591,27 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     onRemove={() => { if (hearing?.take === k.id) setHearing(null); setTrack(t.id, (v) => removeTake(v, k.id)); }}
                     onComp={(from, to) => setTrack(t.id, (v) => { compFrom(v, k.id, from, to, song.tempo); })} />
                 ))}
-                {showAuto && (() => {
-                  const choices = autoChoices(t, song.returns);
-                  const lane = choices.find((c) => c.name === autoLane[t.id]) ?? choices[0]!;
+                {showAuto && lanesOf(t).map((lane, k, all) => {
                   const off = t.autoOff?.includes(lane.name);
                   const was = t.auto?.[lane.name] ?? [];
-                  return <>
+                  const id = `${t.id} ${lane.name}`;
+                  return <Fragment key={lane.name}>
                     <div className="studio-auto-head" data-off={off || undefined}>
                       <button type="button" className="studio-auto-name" aria-haspopup="menu" title="Choose the setting this line moves" aria-label={`${t.name} automation: ${lane.label}`}
-                        onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `${t.name} automation`, items: choices.map((c) => ({ label: `${c.label}${t.auto?.[c.name]?.length ? ' •' : ''}`, checked: c.name === lane.name, run: () => setAutoLane((m) => ({ ...m, [t.id]: c.name })) })) }); }}>{lane.label}</button>
+                        onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `${t.name} automation`, items: autoChoices(t, song.returns).map((c) => ({ label: `${c.label}${t.auto?.[c.name]?.length ? ' •' : ''}`, checked: c.name === lane.name, run: () => showLanes(t.id, c.name === lane.name ? all.map((l) => l.name) : all.filter((l) => l.name !== c.name).map((l) => (l.name === lane.name ? c.name : l.name))) })) }); }}>{lane.label}</button>
                       {off && <button type="button" className="studio-auto-off" title="Moved by hand: it plays the hand's value. Re-enable the line" onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => reEnable(x, lane.name)); }}>Re-enable</button>}
+                      <span className="studio-auto-lines">
+                        {k === all.length - 1 && <IconButton label={`Another line for ${t.name}`} title="Another line: see several settings of this track at once" icon={<Icon d={ICONS.addLine} />}
+                          onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `Another line for ${t.name}`, items: moreLines(t, all) }); }} />}
+                        {all.length > 1 && <IconButton label={`Hide ${lane.label}`} title="Hide this line. It keeps playing" icon={<Icon d={ICONS.hideLine} />} onClick={(e) => { e.stopPropagation(); showLanes(t.id, all.filter((l) => l.name !== lane.name).map((l) => l.name)); }} />}
+                      </span>
                     </div>
-                    <AutomationLane className="studio-auto" label={lane.label} head={false} color={t.color} points={toLane(was, lane)} beats={total} pxPerBeat={bw} empty={laneEmpty(lane)}
+                    <AutomationLane className="studio-auto" label={lane.label} head={false} color={t.color} points={toLane(was, lane)} beats={total} pxPerBeat={bw} empty={laneEmpty(lane)} draw={draw} grid={laneGrid}
+                      picked={lanePick?.lane === id ? lanePick : null} onPick={(p) => setLanePick(p && { lane: id, ...p })} onMenu={(at) => laneMenu(t, lane, at)}
                       format={lane.name === 'pan' ? (v) => panText(v * 2 - 1) : lane.kind ? (v) => effectText(lane.kind!, lane.setting!, lane.lo + v * (lane.hi - lane.lo)) : undefined}
-                      onChange={(next) => setTrack(t.id, (x) => setAuto(x, lane.name, fromLane(next, x.auto?.[lane.name] ?? [], lane)), `auto:${t.id}:${lane.name}`)} />
-                  </>;
-                })()}
+                      onChange={(next) => setLane(t.id, lane, next, `auto:${t.id}:${lane.name}`)} />
+                  </Fragment>;
+                })}
               </div>
             ); })())}
             <div className="studio-add-row" {...deviceDrop(null)} title="Drop an instrument, sound or effect here for a new track">

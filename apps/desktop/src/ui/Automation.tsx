@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { ARROW, clamp, useGraphDrag, type Handle } from './Instrument';
+import { bend, drawStep, lineAt, replaceStretch, simplify, type LinePoint } from './automation-line';
 import type { ContentColor } from './Bits';
 
 /**
@@ -11,9 +12,15 @@ import type { ContentColor } from './Bits';
  * roves between points: Left and Right move a point by one grid step, Up and Down change its value (Shift for more),
  * Ctrl or Cmd with Left and Right (or Home and End) move to another point, and Enter adds a point one grid step later.
  * A point never passes its neighbours, so the line always runs left to right. `onCommit` runs once a drag or key ends.
+ *
+ * Alt-drag the line between two points to bend it, Alt-double-click to straighten it (Live 12, 25.5.2). With `draw` a
+ * drag writes steps `grid` wide, or a line that follows the hand while Alt is held (25.5.1). With `onPick`, Shift and a
+ * drag across the lane picks a stretch, for its app's shapes and copying.
  */
 
-export interface AutomationPoint { beat: number; value: number }
+export type AutomationPoint = LinePoint;
+/** A stretch of a lane, in beats. */
+export interface LanePick { from: number; to: number }
 
 /** A beat (from 0) as bar.beat.sixteenth, the way an arrangement reads it: beat 5.25 in 4/4 is "2.2.2". */
 export function beatLabel(beat: number, beatsPerBar = 4): string {
@@ -22,22 +29,14 @@ export function beatLabel(beat: number, beatsPerBar = 4): string {
   return `${Math.floor(whole / beatsPerBar) + 1}.${(whole % beatsPerBar) + 1}.${sixteenth}`;
 }
 
-/** The lane's value at a beat: flat before the first point and after the last, straight lines between. */
-export function laneValueAt(points: readonly AutomationPoint[], beat: number, empty = 0): number {
-  if (!points.length) return empty;
-  if (beat <= points[0]!.beat) return points[0]!.value;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!, b = points[i]!;
-    if (beat <= b.beat) return b.beat === a.beat ? b.value : a.value + ((beat - a.beat) / (b.beat - a.beat)) * (b.value - a.value);
-  }
-  return points[points.length - 1]!.value;
-}
+/** The lane's value at a beat: flat before the first point and after the last, along each segment between. */
+export const laneValueAt: (points: readonly AutomationPoint[], beat: number, empty?: number) => number = lineAt;
 
 const roundBeat = (b: number) => Math.round(b * 1e4) / 1e4;
 const roundValue = (v: number) => Math.round(clamp(v, 0, 1) * 1000) / 1000;
 const pctLabel = (v: number) => `${Math.round(v * 100)}%`;
 
-export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCommit, format = pctLabel, grid = 1, beatsPerBar = 4, empty = 0, color, head = true, disabled, className }: {
+export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCommit, format = pctLabel, grid = 1, beatsPerBar = 4, empty = 0, color, head = true, disabled, className, straight, draw, picked, onPick, onMenu }: {
   /** The setting it automates, such as "Volume" or "Filter cutoff". */
   label: string;
   /** Sorted by beat. Values run 0 to 1; `format` turns one into words for the readout. */
@@ -59,6 +58,15 @@ export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCo
   head?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Its segments can't bend (a tempo ramps straight). */
+  straight?: boolean;
+  /** Draw mode: a drag writes steps instead of adding a point. */
+  draw?: boolean;
+  /** The stretch picked in this lane, and what picking another does; null lets it go. */
+  picked?: LanePick | null;
+  onPick?: (pick: LanePick | null) => void;
+  /** A right-click (or the Menu key), at the beat under it. */
+  onMenu?: (at: { x: number; y: number; beat: number }) => void;
 }) {
   const [focus, setFocus] = useState(0);
   const [focusNext, setFocusNext] = useState<number | null>(null);
@@ -109,14 +117,85 @@ export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCo
     (k) => remove(indexOf(k)),
   );
 
+  // What a press on the lane itself is doing: bending a segment, drawing, or picking a stretch.
+  const gesture = useRef<{ kind: 'bend'; i: number; y: number; from: number; up: number } | { kind: 'draw'; at: AutomationPoint; free: boolean; trail: AutomationPoint[]; was: AutomationPoint[] } | { kind: 'pick'; from: number; moved: boolean } | null>(null);
+  const lastBend = useRef<{ i: number; at: number } | null>(null);
+  const spot = (e: PointerEvent<HTMLDivElement>) => {
+    const box = plot.current!.getBoundingClientRect();
+    return { beat: clamp(((e.clientX - box.left) / box.width) * beats, 0, beats), value: roundValue(1 - (e.clientY - box.top) / box.height), box };
+  };
+  /** The segment a press is on: within a few pixels of the line, between two points it can bend between. */
+  const segmentAt = (beat: number, y: number, height: number): number => {
+    const i = points.findIndex((p, k) => { const next = points[k + 1]; return !!next && beat > p.beat && beat < next.beat; });
+    if (i < 0 || points[i]!.value === points[i + 1]!.value) return -1;
+    return Math.abs((1 - lineAt(points, beat)) * height - y) <= 8 ? i : -1;
+  };
+  const setBend = (i: number, curve: number) => {
+    const next = points.map((p, k) => (k === i ? { ...p, curve: Math.round(clamp(curve, -1, 1) * 100) / 100 } : p));
+    emit(next);
+    return next;
+  };
+  /** Draws from the last place to this one: every step between them, or the hand's own line. */
+  const drawTo = (g: Extract<typeof gesture.current, { kind: 'draw' }>, beat: number, value: number) => {
+    if (g.free) {
+      g.trail = [...g.trail.filter((p) => (beat >= g.at.beat ? p.beat < beat : p.beat > beat)), { beat: roundBeat(beat), value }].sort((a, b) => a.beat - b.beat);
+      if (g.trail.length > 1) emit(replaceStretch(g.was, g.trail[0]!.beat, g.trail[g.trail.length - 1]!.beat, g.trail, empty));
+      return;
+    }
+    let next = latest.current;
+    const from = Math.floor(g.at.beat / grid), to = Math.floor(Math.min(beat, beats - 1e-6) / grid), by = to >= from ? 1 : -1;
+    for (let c = from; ; c += by) {
+      const part = to === from ? 1 : (c - from) / (to - from);
+      next = drawStep(next, c * grid, grid, roundValue(g.at.value + (value - g.at.value) * part), beats, empty);
+      if (c === to) break;
+    }
+    g.at = { beat, value };
+    emit(next);
+  };
+
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (disabled || e.button !== 0 || (e.target as Element).closest('.ui-graph-handle')) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const beat = snapBeat(((e.clientX - box.left) / box.width) * beats, e.altKey);
-    const value = 1 - (e.clientY - box.top) / box.height;
-    const { i } = insert(beat, value);
+    if (disabled || e.button !== 0 || (!draw && (e.target as Element).closest('.ui-graph-handle'))) return;
+    const { beat, value, box } = spot(e);
+    const hold = () => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); };
+    if (onPick && e.shiftKey) { hold(); e.currentTarget.focus({ preventScroll: true }); gesture.current = { kind: 'pick', from: snapBeat(beat, e.altKey), moved: false }; return; }
+    if (draw) {
+      hold();
+      const g = { kind: 'draw' as const, at: { beat, value }, free: e.altKey, trail: [], was: [...points] };
+      gesture.current = g;
+      drawTo(g, beat, value);
+      return;
+    }
+    const seg = e.altKey && !straight ? segmentAt(beat, e.clientY - box.top, box.height) : -1;
+    if (seg >= 0) {
+      hold();
+      const twice = lastBend.current?.i === seg && e.timeStamp - lastBend.current.at < 400;
+      lastBend.current = twice ? null : { i: seg, at: e.timeStamp };
+      if (twice) { onCommit?.(setBend(seg, 0)); return; }
+      gesture.current = { kind: 'bend', i: seg, y: e.clientY, from: points[seg]!.curve ?? 0, up: points[seg + 1]!.value > points[seg]!.value ? 1 : -1 };
+      return;
+    }
+    if (picked) onPick?.(null);
+    const { i } = insert(snapBeat(beat, e.altKey), value);
     setFocusNext(i);
     grab(keyOf(i))(e);
+  };
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g) { surfaceProps.onPointerMove(e); return; }
+    if (g.kind === 'bend') { setBend(g.i, g.from + (g.up * (g.y - e.clientY)) / 50); return; }
+    const { beat, value } = spot(e);
+    if (g.kind === 'draw') { drawTo(g, beat, value); return; }
+    const to = snapBeat(beat, e.altKey);
+    if (to !== g.from) { g.moved = true; onPick?.({ from: Math.min(g.from, to), to: Math.max(g.from, to) }); }
+  };
+  const lift = () => {
+    const g = gesture.current;
+    if (!g) { surfaceProps.onPointerUp(); return; }
+    gesture.current = null;
+    if (g.kind === 'pick') { if (!g.moved) onPick?.(null); return; }
+    // A line drawn by hand keeps only the points it needs.
+    if (g.kind === 'draw' && g.free) emit(simplify(latest.current, 0.012));
+    onCommit?.(latest.current);
   };
 
   const key = (k: `p${number}`, e: KeyboardEvent<HTMLSpanElement>) => {
@@ -157,7 +236,11 @@ export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCo
   const X = (b: number) => (beats ? (b / beats) * 100 : 0);
   const Y = (v: number) => 100 - v * 100;
   const line = points.length
-    ? [`M 0 ${Y(points[0]!.value)}`, ...points.map((p) => `L ${X(p.beat)} ${Y(p.value)}`), `L 100 ${Y(points[points.length - 1]!.value)}`].join(' ')
+    ? [`M 0 ${Y(points[0]!.value)}`, ...points.flatMap((p, i) => {
+      const from = points[i - 1];
+      const way = from?.curve && p.beat > from.beat ? Array.from({ length: 11 }, (_, k) => { const t = (k + 1) / 12; return `L ${X(from.beat + (p.beat - from.beat) * t)} ${Y(from.value + (p.value - from.value) * bend(t, from.curve))}`; }) : [];
+      return [...way, `L ${X(p.beat)} ${Y(p.value)}`];
+    }), `L 100 ${Y(points[points.length - 1]!.value)}`].join(' ')
     : `M 0 ${Y(empty)} L 100 ${Y(empty)}`;
   const bars = Array.from({ length: Math.max(0, Math.ceil(beats / beatsPerBar) - 1) }, (_, b) => X((b + 1) * beatsPerBar));
   const shown = points[held ? indexOf(held) : f];
@@ -171,6 +254,7 @@ export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCo
       data-empty={!points.length || undefined}
       data-headless={!head || undefined}
       data-color={color}
+      data-draw={draw || undefined}
       style={{ width: `${beats * pxPerBeat}px` } as CSSProperties}
       onKeyUp={keyUp}
     >
@@ -186,7 +270,11 @@ export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCo
         {...surfaceProps}
         ref={(el) => { plot.current = el; (surfaceProps.ref as { current: HTMLDivElement | null }).current = el; }}
         onPointerDown={down}
-        tabIndex={!disabled && !points.length ? 0 : undefined}
+        onPointerMove={drag}
+        onPointerUp={lift}
+        onPointerCancel={() => { gesture.current = null; surfaceProps.onPointerCancel(); }}
+        onContextMenu={onMenu && ((e) => { e.preventDefault(); e.stopPropagation(); const box = e.currentTarget.getBoundingClientRect(); onMenu({ x: e.clientX, y: e.clientY, beat: clamp(((e.clientX - box.left) / box.width) * beats, 0, beats) }); })}
+        tabIndex={!disabled && !points.length ? 0 : onPick ? -1 : undefined}
         aria-label={!points.length ? `${label}: no points. Click to add one, or press Enter` : undefined}
         onKeyDown={(e) => {
           if (disabled || points.length || e.target !== e.currentTarget || e.key !== 'Enter') return;
@@ -201,6 +289,7 @@ export function AutomationLane({ label, points, beats, pxPerBeat, onChange, onCo
           {points.length > 0 && <path className="ui-graph-area" d={`${line} L 100 100 L 0 100 Z`} />}
           <path className="ui-graph-line" data-ghost={!points.length || undefined} d={line} />
         </svg>
+        {picked && <span className="ui-lane-pick" aria-hidden="true" style={{ left: `${X(picked.from)}%`, width: `${X(picked.to - picked.from)}%` }} />}
         {!head && shown && (held || tagged) && (
           <span className="ui-lane-tag" aria-hidden="true" style={{ left: `${X(shown.beat)}%`, top: `${Y(shown.value)}%` } as CSSProperties} data-low={shown.value < 0.5 || undefined}>
             {beatLabel(shown.beat, beatsPerBar)}  {format(shown.value)}

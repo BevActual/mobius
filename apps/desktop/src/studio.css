@@ -401,6 +401,9 @@
 /* Moved by hand (Live 12, 25.4): the line greys and a Re-enable button shows, as Live's red button does. */
 .studio-page .studio-auto-head[data-off] + .studio-auto { opacity: 0.45; }
 .studio-page .studio-auto-off { font: inherit; font-size: var(--fs-xs); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); padding: 0 var(--sp-1); cursor: pointer; }
+.studio-page .studio-auto-lines { display: flex; margin-top: auto; opacity: 0; }
+.studio-page .studio-auto-lines button { width: var(--sp-5); height: var(--sp-5); }
+.studio-page .studio-auto-head:hover .studio-auto-lines, .studio-page .studio-auto-lines:focus-within { opacity: 1; }
 .studio-page .ui-lane.studio-auto { border-top: var(--hairline-w) solid var(--line-soft); }
 
 /* The Workbench: one effect opened up as its parts and cables, in place of the track's devices. */

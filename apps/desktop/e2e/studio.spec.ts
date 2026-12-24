@@ -3147,6 +3147,79 @@ test('automation draws a volume or pan line under a track with points, kept in t
   await expect(lane).toHaveCount(0);
 });
 
+test('an automation line takes ready shapes, copies and drawing, and a track shows several lines at once', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().getByRole('radio', { name: 'Arrange', exact: true }).click();
+  await shell().getByRole('button', { name: 'Automation' }).click();
+  const keys = tracks().getByRole('listitem', { name: 'Keys' });
+  const plot = keys.getByRole('group', { name: 'Volume automation' }).locator('.ui-lane-plot');
+  await expect(plot).toBeVisible();
+  const box = (await plot.boundingBox())!;
+  const line = () => saved().tracks[0]!.auto?.volume ?? [];
+  // Shift and a drag picks a stretch; its menu puts a shape there.
+  await shell().keyboard.down('Shift');
+  await shell().mouse.move(box.x + 4, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width / 4, box.y + box.height / 2, { steps: 4 });
+  await shell().mouse.up();
+  await shell().keyboard.up('Shift');
+  await expect(keys.locator('.ui-lane-pick')).toBeVisible();
+  await plot.click({ button: 'right', position: { x: 20, y: box.height / 2 } });
+  await shell().getByRole('menuitem', { name: 'Rise' }).click();
+  await expect.poll(() => line().length).toBe(2);
+  expect(line()[1]!.value).toBe(1);
+  expect(line()[0]!.curve).toBeLessThan(0);
+  const length = line()[1]!.beat;
+  // Ctrl+D puts it again after itself, and the copy is picked, so Delete takes only that out.
+  await plot.focus();
+  await shell().keyboard.press('Control+d');
+  await expect.poll(() => Math.max(...line().map((p) => p.beat))).toBe(length * 2);
+  // Draw mode (B): a drag writes steps.
+  await shell().keyboard.press('b');
+  await shell().mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.9);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.9, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => line().filter((p) => p.value < 0.2).length).toBeGreaterThanOrEqual(2);
+  await shell().keyboard.press('b');
+  // A second line for the same track, and away again with its points kept.
+  await keys.locator('.studio-auto-head').hover();
+  await keys.getByRole('button', { name: 'Another line for Keys' }).click();
+  await shell().getByRole('menuitem', { name: 'Pan', exact: true }).click();
+  await expect(keys.getByRole('group', { name: 'Pan automation' })).toBeVisible();
+  await expect(plot).toBeVisible();
+  await keys.getByRole('button', { name: 'Hide Volume' }).click();
+  await expect(plot).toHaveCount(0);
+  expect(line().length).toBeGreaterThan(2);
+});
+
+test('moving a fader while the song records writes its line, and letting go leaves the rest as it was (Live 12, 25.1)', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  await shell().evaluate(() => window.localStorage.setItem('mobius.music.countIn', '0'));
+  await shell().getByRole('radio', { name: 'Arrange', exact: true }).click();
+  const device = await openDevice('Keys');
+  const volume = device.getByRole('region', { name: 'Track' }).getByRole('slider', { name: 'Volume' });
+  await expect(volume).toBeVisible();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('F9');
+  await expect(shell().getByRole('button', { name: 'Record', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const box = (await volume.boundingBox())!;
+  await shell().mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await shell().waitForTimeout(2500);
+  await shell().mouse.down();
+  for (let i = 0; i < 6; i++) { await shell().mouse.move(box.x + box.width * (0.7 - i * 0.08), box.y + box.height / 2); await shell().waitForTimeout(80); }
+  await shell().mouse.up();
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('F9');
+  await expect.poll(() => saved().tracks[0]!.auto?.volume?.length ?? 0).toBeGreaterThan(1);
+  const line = saved().tracks[0]!.auto!.volume!;
+  expect(line[0]!.beat).toBeGreaterThan(0);
+  expect(line[line.length - 1]!.value).toBeLessThan(line[0]!.value);
+  expect((saved().tracks[0] as { autoOff?: string[] }).autoOff).toBeUndefined();
+});
+
 test('a picked note has its own pitch bend, slide and pressure, drawn under the roll (Live 12’s Note Expression, MPE)', async () => {
   await start();
   // A small window: the lanes take room from the roll, which keeps enough height to pick notes in.
