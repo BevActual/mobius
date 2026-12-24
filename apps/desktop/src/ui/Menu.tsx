@@ -107,7 +107,7 @@ function useMorphingOpen(initial: boolean, onClosed?: (elsewhere: boolean) => vo
     popup.current = node;
     if (node) growFrom(node, 'left');
   }, []);
-  return { open, show, close, popupRef, finalFocus };
+  return { open, show, close, popup, popupRef, finalFocus };
 }
 
 const TICK = <svg className="ui-menu-icon ui-menu-tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>;
@@ -196,9 +196,23 @@ export function Menu({ label, entries, trigger, side = 'bottom', align = 'start'
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
 }) {
-  const { open, show, close, popupRef, finalFocus } = useMorphingOpen(false);
+  const { open, show, close, popup, popupRef, finalFocus } = useMorphingOpen(false);
   useCountedOpen(open);
   const button = useRef<HTMLButtonElement>(null);
+  // While a menu is open the rest of the window takes no press but the one that closes it. A press on another menu's
+  // button is meant for that menu: it opens at once, as moving along a menu bar does.
+  useEffect(() => {
+    if (!open) return undefined;
+    const pressed = (e: PointerEvent) => {
+      if (e.button !== 0 || popup.current?.contains(e.target as Node)) return;
+      const next = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest<HTMLElement>('button[aria-haspopup="menu"]')).find((el) => el !== null);
+      if (!next || next === button.current || next.closest('[role="menu"]')) return;
+      close();
+      window.setTimeout(() => next.click(), 0);
+    };
+    document.addEventListener('pointerdown', pressed, true);
+    return () => document.removeEventListener('pointerdown', pressed, true);
+  }, [open, close, popup]);
   // A tool folded into the toolbar's ⋯ menu is not drawn, so its own menu opens under the ⋯ it was chosen from.
   const anchor = () => {
     const el = button.current;

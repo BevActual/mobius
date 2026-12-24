@@ -846,3 +846,29 @@ test('choose many tasks with Ctrl- and Shift-click, then do one thing to all of 
   await shell().locator('.ui-undo', { hasText: 'Deleted 3 tasks' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');
 });
+
+test('with a menu open, a press on another menu’s button opens that one, and a press beside them only closes it', async () => {
+  await start();
+  await lists().getByRole('button', { name: /^Inbox/ }).click();
+  const press = async (button: Locator) => {
+    const at = (await button.boundingBox())!;
+    await shell().mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  };
+  const menus = shell().getByRole('menu');
+  await press(shell().getByRole('button', { name: /^File: / }));
+  await expect(menus).toHaveCount(1);
+  const sort = shell().getByRole('button', { name: /^Sort by: /, includeHidden: true });
+  await press(sort);
+  await expect(shell().getByRole('menu', { name: 'Sort by' })).toBeVisible();
+  await expect(menus).toHaveCount(1);
+  await press(shell().getByRole('button', { name: /^Show: /, includeHidden: true }));
+  await expect(shell().getByRole('menu', { name: 'Show which tasks' })).toBeVisible();
+  await expect(menus).toHaveCount(1);
+  // Its own button closes it, and so does a press on nothing.
+  await press(shell().getByRole('button', { name: /^Show: /, includeHidden: true }));
+  await expect(menus).toHaveCount(0);
+  await press(sort);
+  await expect(menus).toHaveCount(1);
+  await shell().mouse.click(900, 700);
+  await expect(menus).toHaveCount(0);
+});
