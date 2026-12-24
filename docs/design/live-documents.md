@@ -105,6 +105,10 @@ brought into it:
 - **Decks, boards, designs and the rest.** Their steps are whole texts, and each gets the same change (`carried`).
   Where one can't be carried, the history goes as before.
 
+The same is done when a change from another computer reaches a page while it is being typed in: `mergeFile`
+(`text-merge.ts`) puts both together from the text they started from, only the blocks that changed are put into the
+editor (`withArrived`), so the caret stays in its words, and Undo still takes back only what was typed here.
+
 So Ctrl+Z after coming back takes back what was done in that tab and leaves the other change in place.
 `e2e/work-tabs.spec.ts` checks it for a note and a board.
 

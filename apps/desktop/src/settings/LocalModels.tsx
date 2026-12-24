@@ -355,12 +355,14 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
           <div className="running" role="status">
             <div className="running-head">
               <strong>{runtime.model}</strong>
-              <span className="badge" data-tone={runtime.state === 'ready' ? 'good' : runtime.state === 'failed' ? 'bad' : 'warn'}>
-                {{ starting: 'Loading…', ready: 'Ready', failed: 'Stopped with a problem', stopped: 'Stopped' }[runtime.state]}
+              <span className="badge" data-tone={runtime.state === 'ready' ? 'good' : runtime.state === 'failed' ? 'bad' : runtime.state === 'resting' ? undefined : 'warn'}>
+                {{ starting: 'Loading…', waking: 'Loading…', ready: 'Ready', resting: 'Resting', failed: 'Stopped with a problem', stopped: 'Stopped' }[runtime.state]}
               </span>
               <button type="button" className="btn" onClick={() => void models.stop()}>Stop</button>
             </div>
             {runtime.state === 'ready' && runtime.usingForAssistant && <p className="srow-text">The agent is using this model.</p>}
+            {runtime.state === 'resting' && <p className="srow-text">It isn’t using graphics memory. It loads again when you ask something.</p>}
+            {runtime.state === 'ready' && runtime.instead && <p className="srow-text">There is too little memory for it right now, so {runtime.instead} answers in its place.</p>}
             <label className="switch-line">
               <input type="checkbox" role="switch" aria-label="Start it when Mobius opens" checked={autostart} onChange={(event) => void changeAutostart(event.target.checked)} />
               <span>Start it when Mobius opens</span>
@@ -380,6 +382,11 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
       <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long conversation but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
         <Select label="Context size" hideLabel value={String(preferences.value.localContext)} onChange={(size) => void preferences.set({ localContext: Number(size) })}
           choices={CONTEXT_SIZES.map((size) => ({ value: String(size), label: `${size.toLocaleString('en-US')} tokens` }))} />
+      </Row>
+
+      <Row path={path('rest')} title="Rest when unused" description="A model nobody uses frees the graphics memory, and loads again when you ask something. It also makes way for a game, or for Mobius making a song or listening to one." highlight={highlight === 'rest'} tucked={preferences.value.localRest === 10}>
+        <Select label="Rest when unused" hideLabel value={String(preferences.value.localRest)} onChange={(minutes) => void preferences.set({ localRest: Number(minutes) })}
+          choices={[{ value: '10', label: 'After 10 minutes' }, { value: '60', label: 'After an hour' }, { value: '0', label: 'Never' }]} />
       </Row>
 
       <Row path={path('local-models')} title="On this computer" description="Models you have downloaded. Run one to use it for Mobius." highlight={highlight === 'local-models'}>

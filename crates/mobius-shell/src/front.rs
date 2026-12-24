@@ -4,7 +4,7 @@
 //! Chromium's page inside the window, so Tauri's answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{Behind, back_from, follow, hide, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, watch};
+pub use windows_front::{back_from, follow, hide, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
@@ -16,20 +16,6 @@ pub fn is(window: &tauri::Window) -> bool {
 #[cfg(not(windows))]
 pub fn holds(window: &tauri::Window) -> bool {
     is(window)
-}
-
-/// The window that was in front before one of Mobius's opened over it. Only Windows needs to be told to go back there.
-#[cfg(not(windows))]
-#[derive(Clone, Copy)]
-pub struct Behind;
-
-#[cfg(not(windows))]
-impl Behind {
-    pub fn now() -> Self {
-        Self
-    }
-
-    pub fn to_front(self) {}
 }
 
 /// From now on, remember which windows were in front. Only Windows needs it, for `back_from`.
@@ -83,17 +69,12 @@ mod windows_front {
     /// The window that was in front before one of Mobius's opened over it. Hiding a window leaves it to Windows which one
     /// comes forward, and sometimes none does: the keyboard then stays with the hidden window.
     #[derive(Clone, Copy)]
-    pub struct Behind(isize);
+    struct Behind(isize);
 
     impl Behind {
-        pub fn now() -> Self {
-            // SAFETY: only asks Windows which window is in front.
-            Self(unsafe { GetForegroundWindow() }.0 as isize)
-        }
-
         /// Brings it forward again, if it is still there to be seen. To be called while Mobius's window is still in
         /// front: Windows lets only the program in front choose the next one.
-        pub fn to_front(self) {
+        fn to_front(self) {
             let window = HWND(self.0 as *mut _);
             // SAFETY: asks Windows about a window, which may be gone, and to bring it forward.
             unsafe {

@@ -184,7 +184,7 @@ export function useLayout(w: WithWorkTabs) {
     const here = `${app}:${surface.note?.path ?? ''}`;
     return first && notNow !== `${here}:${first.label}` ? { label: first.label, here } : null;
   }, [rightOpen, hasRight, settings?.configured, conversation.state.busy, surface, app, notNow]);
-  useEffect(() => { if (rightOpen && miniOpen) void window.mobius.mini.close(); }, [rightOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rightOpen && miniOpen) void window.mobius.float.close(); }, [rightOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Learn (shell/learn-view): Mobius opening beside the page takes the slot back from Learn.
   useEffect(() => { if (learnOpen && chatOpen && hasRight) setLearnOpen(false); }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drag, setDrag] = useState<{ side: Side; width: number } | null>(null);

@@ -59,7 +59,7 @@ on 13 November 2026.
 | Mobius working | A looping progress cue | The dot-matrix pattern with numbered steps and Stop |
 | Red | Record, errors and deleting | Adds overdue items and Calendar's now line |
 | Loading | Spinners allowed | Placeholder bars in content, no spinners |
-| Pop-out | Panels can pop out, and Little Mobius is the example | Anything with a tab or title can pop out, and panels grow with their window |
+| Pop-out | Panels can pop out, and the floating Mobius is the example | Anything with a tab or title can pop out, and panels grow with their window |
 
 **New, with no rule before**
 
@@ -204,7 +204,7 @@ in [Menus, dialogs and dates](../developers/ui/menus-and-dialogs.md).
 
 ## Popping things out
 
-**Anything with a tab or a title can become its own window, and can come back.** Little Mobius is just the first example
+**Anything with a tab or a title can become its own window, and can come back.** the floating Mobius is just the first example
 of this, not a special case.
 
 | What can pop out | Example | What the window holds |
@@ -230,7 +230,7 @@ How a popped-out window looks and behaves:
 3. It stays live. A popped-out panel follows the selection in its main window, and a popped-out item saves as you work.
 4. A popped-out item, view or app has its own Mobius button. Mobius opens inside that window and sees what that window
    shows. A popped-out Mobius is different: it follows the main window.
-5. A pin button keeps it above other windows. This is off by default, except for Little Mobius.
+5. A pin button keeps it above other windows. This is off by default, except for the floating Mobius.
 6. Mobius's changes show dashed in whichever window holds the thing that changed.
 7. Windows are remembered. A saved layout includes which things are popped out, their size and which screen they're on.
    If that screen is missing, they dock back.
@@ -256,7 +256,7 @@ A popped-out panel isn't stuck at panel width. It uses the room it's given, and 
 
 | Mobius window width | Layout |
 | --- | --- |
-| Under 480px (Little Mobius) | The panel as it is: context line, chat, composer. Stays on top by default. |
+| Under 480px (the floating Mobius) | The panel as it is: context line, chat, composer. Stays on top by default. |
 | 480 to 900px | The chat in a centred reading column, with a wider composer. |
 | Over 900px or full screen | Three parts: past chats at the left, the chat in a centred column, and at the right a live list of what Mobius is changing, with Keep and Discard on each. |
 
@@ -432,7 +432,7 @@ These were missing from the element tables above.
 | Notification | A row in Activity, plus the waiting dot on the Go button and the app's dot in the launcher. System notifications use one line that names the app and what happened. | Row height |
 | Images and thumbnails | Shown with square 6px corners and a hairline, with no shadow. Missing images show a grey box with a line icon. | 6px corners |
 | Charts | Colours come from the shared content palette. Grid lines are hairlines, labels are grey 12px, and values are tabular. | 12px labels |
-| Little Mobius | The Mobius panel popped out as its own small window, following the pop-out rules above. It has the same header, context line and composer, and stays on top by default. | 360px wide |
+| The floating Mobius | The Mobius panel popped out as its own small window, following the pop-out rules above. It has the same header, context line and composer, and stays on top by default. | 360px wide |
 | Status line | Only in pro apps. One grey line at the bottom with facts such as line and column, or zoom. No hints or tips. | 24px tall |
 | First run of an app | The empty state does the teaching: the drawing, one line on what the app is for, and the New action. No tours or coach marks. | Same as empty state |
 

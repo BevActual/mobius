@@ -373,8 +373,13 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
             Some(p) => {
                 let reach = (p * 0.2) as usize;
                 let (lo, hi) = (here.saturating_sub(reach), (here + reach).min(frames - 1));
-                // The highest point, always the same sign, so the marks don't jump half a period between peaks and troughs.
-                let peak = (lo..=hi).max_by(|a, b| mono[*a].total_cmp(&mono[*b])).unwrap_or(here);
+                let peak = match marks.last() {
+                    // On from a voiced period: where the sound looks most like it did a period ago, so each grain is cut
+                    // at the same point of the voice's cycle and no jitter is added.
+                    Some(&(was, wp)) if wp != still && was < here => (lo.max(was + 1)..=hi).max_by(|a, b| alike(&mono, was, *a, p).total_cmp(&alike(&mono, was, *b, p))).unwrap_or(here),
+                    // The first of a voiced stretch: its highest point.
+                    _ => (lo..=hi).max_by(|a, b| mono[*a].total_cmp(&mono[*b])).unwrap_or(here),
+                };
                 let peak = if marks.last().is_some_and(|m| m.0 >= peak) { here } else { peak };
                 marks.push((peak, p));
                 at = peak as f64 + p;
@@ -410,6 +415,8 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
         let ratio = if voiced { 2f64.powf(shift_at(tune, &centers, &curve, want / rate) / 12.0) } else { 1.0 };
         let half = p.round().max(1.0) as isize;
         let dst = ts.round() as isize;
+        // How far between two samples this grain falls: read that much later, so grains land exactly a period apart.
+        let part = if ratio == 1.0 && still_map { 0.0 } else { dst as f64 - ts };
         // Formants moved: each grain read faster (up) or slower (down) than it is laid down, which scales the shape of
         // its spectrum (the voice's character) while the grains' spacing keeps the note.
         let squeeze = if voiced { 2f64.powf(formant_at(tune, want / rate) / 12.0) } else { 1.0 };
@@ -418,7 +425,7 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
             if to < 0 || to as usize >= frames {
                 continue;
             }
-            let (l, r) = if squeeze == 1.0 {
+            let (l, r) = if squeeze == 1.0 && part == 0.0 {
                 let from = src as isize + j;
                 if from < 0 || from as usize >= frames {
                     continue;
@@ -426,7 +433,7 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
                 let from = from as usize;
                 (sound.left[from], sound.right.get(from).copied().unwrap_or(sound.left[from]))
             } else {
-                let at = src as f64 + j as f64 * squeeze;
+                let at = src as f64 + (j as f64 + part) * squeeze;
                 if at < 0.0 || at >= (frames - 1) as f64 {
                     continue;
                 }
@@ -454,6 +461,19 @@ pub fn retune(sound: &Sound, tune: &[crate::song::Tune]) -> Sound {
         right[i] /= w;
     }
     Sound { rate, left, right }
+}
+
+/// How alike the sound is around two moments, over a period each way (-1 to 1).
+fn alike(x: &[f32], a: usize, b: usize, period: f64) -> f32 {
+    let half = (period as usize).min(a).min(b).min(x.len() - 1 - a.max(b).min(x.len() - 1));
+    let (one, two) = (&x[a - half..a + half], &x[b - half..b + half]);
+    let (mut ab, mut aa, mut bb) = (0.0f32, 1e-12f32, 1e-12f32);
+    for (p, q) in one.iter().zip(two) {
+        ab += p * q;
+        aa += p * p;
+        bb += q * q;
+    }
+    ab / (aa * bb).sqrt()
 }
 
 #[cfg(test)]
@@ -662,6 +682,30 @@ mod tests {
             let found = analyze(x).notes;
             assert_eq!(found.len(), 1, "{found:?}");
             assert!((found[0].pitch - n.pitch).abs() < 0.1, "{found:?} from {n:?}");
+        }
+    }
+
+    /// How much of a sound is not the same from one period to the next, in dB under all of it (a voice made rough).
+    fn roughness(x: &[f32], period: f64) -> f64 {
+        let (mut off, mut all) = (0.0f64, 1e-12f64);
+        for i in 4_800..x.len() - 9_600 {
+            let at = i as f64 + period;
+            let (j, k) = (at as usize, at.fract());
+            let next = f64::from(x[j]) * (1.0 - k) + f64::from(x[j + 1]) * k;
+            off += (next - f64::from(x[i])).powi(2);
+            all += f64::from(x[i]).powi(2);
+        }
+        10.0 * (off / all).log10()
+    }
+
+    #[test]
+    fn a_moved_note_is_as_smooth_as_it_was() {
+        let sound = melody(&[(57.3, 1.5)], 0.0);
+        for shift in [-12.0, -5.0, 3.0, 7.0] {
+            let moved = retune(&sound, &[crate::song::Tune { start: 0.0, end: 1.5, shift, drift: 0.0, time: 0.0, formant: 0.0 }]);
+            let period = 48_000.0 / (440.0 * 2f64.powf((57.3 + f64::from(shift) - 69.0) / 12.0));
+            let rough = roughness(&moved.left, period);
+            assert!(rough < -30.0, "{shift} semitones: {rough:.1} dB");
         }
     }
 }

@@ -15,6 +15,7 @@
  */
 import { parseCsv } from './money-format';
 import { RETENTION, review, type Memory, type Rating } from './fsrs';
+import { apartId } from './apart-id';
 
 export interface Card { id: string; front: string; back?: string; picture?: string; tags?: string[] }
 export interface Deck { version: 1; newPerDay?: number; retention?: number; cards: Card[] }
@@ -73,9 +74,7 @@ export const startedDeck = (cards: readonly (readonly [front: string, back?: str
 
 export function newCardId(d: Deck): string {
   const used = new Set(d.cards.map((c) => c.id));
-  let n = d.cards.length + 1;
-  while (used.has(`c${n}`)) n += 1;
-  return `c${n}`;
+  return apartId('c', d.cards.length + 1, used);
 }
 
 const CLOZE = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;

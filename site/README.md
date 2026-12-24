@@ -31,6 +31,7 @@ The addresses of the pages below stay put as the site grows, because Google and 
 | --- | --- |
 | `/` | Home page (`index.html`) |
 | `/privacy/` | Privacy policy (`privacy/index.html`) |
+| `/phone/` | Mobius on a phone, built from `apps/phone` when the site is published |
 | `/assets/` | Stylesheet, mark and pictures shared by every page |
 
 Later sections get their own folders beside these, such as `/docs/`, `/store/` and `/account/`, without moving anything

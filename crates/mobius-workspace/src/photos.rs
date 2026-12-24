@@ -585,6 +585,7 @@ impl Photos {
 
     /// Writes a photo's edits; `base` is the `editsModified` read (null for none yet), refused if they changed since.
     pub fn save_edits(&self, path: &str, text: &str, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         if text.len() > MAX_EDITS {
             return Err("those edits are too long".into());
         }

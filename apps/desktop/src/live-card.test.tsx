@@ -14,6 +14,14 @@ describe('the Live bar’s mark, in each place it shows', () => {
   it('at rest, offers the conversation', () => {
     expect(renderToStaticMarkup(<LiveMarkFace view={{ ...view, rest: true }} act={() => undefined} />)).toContain('Open the conversation');
   });
+
+  it('at rest, says and shows whether it hears you', () => {
+    const rest = (muted: boolean) => renderToStaticMarkup(<LiveMarkFace view={{ ...view, rest: true, muted }} act={() => undefined} />);
+    expect(rest(false)).toContain('aria-label="Mobius Live is listening. Open the conversation"');
+    expect(rest(true)).toContain('aria-label="Mobius Live is muted. Open the conversation"');
+    expect(rest(true)).toContain('M4 4l12 12');
+    expect(rest(false)).not.toContain('M4 4l12 12');
+  });
 });
 
 describe('the Live bar asking for an OK', () => {

@@ -34,18 +34,28 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 
 - **Which recorder.** Where the window can encode H.264 on the graphics card (WebCodecs with `prefer-hardware`,
   `h264Here` in `apps/desktop/src/system-mp4.ts`), the film goes to the
-  system's MP4 writer as encoded frames (`video: 'h264'`, below). Motion and Scene then use it even where the
-  window's own MediaRecorder makes MP4, because they are drawn frame by frame. Otherwise the window's MediaRecorder
+  system's MP4 writer as encoded frames (`video: 'h264'`, below). This comes first in every app, even where the
+  window's own MediaRecorder makes MP4 (Video since 2026-12-24). Otherwise the window's MediaRecorder
   comes first wherever it makes H.264 MP4. Pictures sent to the system are kept for a window that can do
   neither, or whose MP4 recorder failed before (as on Andrew's RTX 4080 in Video). They go as JPEGs at 0.95 since
   2026-12-24, up to four on their way while the next is drawn. Before that they went as raw RGBA, 8.3 MB a 1080p
   frame: about 390 ms each on Andrew's PC, 334 ms of it in `mp4_part`, and 680 ms on a test machine with no
   graphics card, where a 15 s film would have taken five minutes.
+  The JPEGs are made in a worker (`film-jpeg.worker.ts`): the window's own `toBlob` waits until the window is idle, so
+  on a busy computer a film stood still for up to a second. Eight films of 1.2 s made four at a time on a test machine
+  with no graphics card got 2 to 6 pictures each before, and 15 to 30 since.
 - **Video** plays the cut through in real time, as before, because its clips and sound have to play. Where the
   system's writer is used, the recorder is `Mp4Recorder`, which works like the window's MediaRecorder. It reads the
   canvas 30 times a second, encodes it in the window (or sends it as a JPEG), and taps the mixed sound at 48 kHz stereo.
   Time spent paused between shots is left out. A picture is skipped while the encoder is behind; the sound never is.
-  Up to 4 pictures taken before the film is open are kept as `VideoFrame`s and encoded once it is.
+  The film plays only once the encoder has encoded a picture that is thrown away (`Mp4Recorder.ready`,
+  `recorderReady`), so what it needs to begin is not taken from the film.
+- **Every finished film is checked.** `mp4Pictures` reads from the file itself how many pictures it holds and how long
+  they play. A film more than half a second (or 2%) shorter than it was meant to be is not saved: it counts as the
+  recorder having failed, and is made again the next way. One of the right length with less than 80% of its
+  pictures is saved, and Video says how many it has. An MP4 from
+  the window's own recorder is checked for its length too (a WebM is not). That recorder took 3.4 s to begin on Andrew's
+  PC and lost what was shown meanwhile: up to 0.1.46 a 6 s film came out 2.6 s long, without its first half.
 - **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and encodes it as fast as
   the encoder takes it, with at most 6 frames in hand. Scene copies its WebGL picture to a 2D canvas right after each
   frame is drawn. In the cloud (the test browser's software encoder standing in for a card), 31 frames of 1080p
