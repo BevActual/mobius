@@ -399,21 +399,39 @@ fn send_keys(mut inputs: Vec<INPUT>) -> Result<(), Cut> {
     Ok(())
 }
 
-/// Gives the window time to take the keys it was sent, before another comes to the front: a key a program hasn't
-/// fetched yet goes to nothing once its window has lost the keyboard.
-fn taken_in(window: u64) {
-    use windows::Win32::UI::WindowsAndMessaging::{SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL};
-    let presses = lock(&BURST).passed as u64;
-    let until = Instant::now() + Duration::from_millis((150 + 2 * presses).min(1000));
-    while Instant::now() < until {
-        // They are typing already: their window goes back at once.
-        if let_go() {
-            return;
+/// How long a window must answer at once, time after time, to have taken all its keys.
+const QUIET: Duration = Duration::from_millis(150);
+/// An answer slower than this had to wait for the program to finish something.
+const AT_ONCE: Duration = Duration::from_millis(4);
+/// The longest the front is held for a program that is slow with its keys.
+const TAKES: Duration = Duration::from_secs(15);
+
+/// Waits until the window has fetched the keys it was sent, before another comes to the front: one it hasn't fetched
+/// when it loses the keyboard goes to nothing (2 of 19 letters landed on the PC). An empty message is answered between
+/// two keys, so while there are keys left a slow program's answers are late, and once there are none they come at once.
+fn taken_in(window: u64) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL};
+    let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // The control that has the keyboard: it can be on a thread of its own.
+    // SAFETY: a plain query into a local.
+    let asked = unsafe { GetGUIThreadInfo(0, &mut info) }.is_ok() && !info.hwndFocus.is_invalid();
+    let to = if asked { info.hwndFocus } else { hwnd(window) };
+    let started = Instant::now();
+    let mut quiet = Instant::now();
+    // Not once the person types: their window goes back at once.
+    while quiet.elapsed() < QUIET && !let_go() {
+        if started.elapsed() >= TAKES {
+            return Err("The program is slow and may not have taken everything Mobius typed. Read the field before carrying on.".into());
         }
-        std::thread::sleep(Duration::from_millis(10));
+        let ask = Instant::now();
+        // SAFETY: an empty message, with a limit on the wait for its answer.
+        unsafe { SendMessageTimeoutW(to, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None) };
+        if ask.elapsed() > AT_ONCE {
+            quiet = Instant::now();
+        }
+        std::thread::sleep(Duration::from_millis(5));
     }
-    // SAFETY: an empty message; its answer says the window's thread is back from what it was doing.
-    unsafe { SendMessageTimeoutW(hwnd(window), WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None) };
+    Ok(())
 }
 
 fn virtual_key(name: &str) -> Option<VIRTUAL_KEY> {
@@ -1010,9 +1028,9 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, menu_wait: Duration, work: im
     LET_GO.store(false, std::sync::atomic::Ordering::SeqCst);
     *lock(&BORROW) = Borrowed::Using(needs);
     notify("using", Some(needs), &format!("Using {}", needs.words()));
-    let done = work();
+    let mut done = work();
     if needs.keys() && !theirs.0.is_null() && theirs != hwnd(window) {
-        taken_in(window);
+        done = done.and(taken_in(window));
     }
     // Give back: the pointer where it was, and the window they had in front (unless it was the one Mobius works in, or
     // Mobius's own, which stay as they are).
