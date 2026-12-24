@@ -59,6 +59,12 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   1], "turn": [0, 0, 0], "scale": [1, 1, 1]}, {"frame": 48, "at": [3, 0, 1], "turn": [0, 0, 90], "scale": [1, 1,
   1]}]`; between keys it eases in and out (`"ease": "linear"` on a key goes straight to the next). The scene's
   `"animation": {"fps": 24, "start": 1, "end": 120}` sets the run. Cameras and lights can have keys too.
+- **Things that fall**: `"falls": {"made": "wood"}` on a shape makes it drop, roll and bounce when the scene plays, from
+  where it stands at the first frame, off everything else in the scene. `made` is `steel`, `wood`, `rubber` or `stone`, and
+  sets its weight for its size, its bounce and its grip; `kg`, `bounce` (0 to 1) and `grip` (0 to 1) set them by hand.
+  `"push": [7, 0, 0]` starts it moving, in metres a second. Do not write keys for it: how it falls is worked out by the
+  app. Leave out `falls` on floors, walls and tables. Things that fall must not start inside each other: they would burst
+  apart. Rest them exactly on each other, or a millimetre apart, and look at two or three frames with `scene.look`.
 - **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
   "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
   worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the

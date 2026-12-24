@@ -122,7 +122,7 @@ const signs = (scale: Vec3): Vec3 => vec((k) => (scale[k]! < 0 ? -1 : 1));
 
 /** `other` as a part of `body`: its place and turn as `body` sees them. */
 export function partOf(body: SceneObject, other: SceneObject): SolidPart {
-  const { id: _id, group: _group, keys: _keys, hidden: _hidden, ...rest } = structuredClone(other);
+  const { id: _id, group: _group, keys: _keys, hidden: _hidden, falls: _falls, ...rest } = structuredClone(other);
   const r = turnMatrix(body.turn), q = turnMatrix(other.turn), s = signs(body.scale), d = vec((k) => other.at[k]! - body.at[k]!);
   const own = (i: number, v: (k: number) => number) => r[i]! * v(0) + r[3 + i]! * v(1) + r[6 + i]! * v(2);
   return {

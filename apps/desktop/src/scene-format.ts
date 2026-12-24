@@ -7,7 +7,7 @@
  */
 
 import { readCharacters, writeCharacters, type Character } from './scene-character';
-import { readAnimation, readKeys, type Animation, type Key } from './scene-anim';
+import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
 
 export type Vec3 = [number, number, number];
 export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'mesh' | 'light' | 'camera';
@@ -85,6 +85,8 @@ export interface SceneObject {
   modifiers?: Modifier[];
   /** Its place, turn and scale at chosen frames (scene-anim.ts); with keys, `at`, `turn` and `scale` are where it was last seen. */
   keys?: Key[];
+  /** It falls, rolls and bounces from where it stands at the first frame (scene-falls.ts); its keys rest meanwhile. */
+  falls?: Fall;
 }
 
 export interface SceneDoc {
@@ -98,6 +100,8 @@ export interface SceneDoc {
   animation?: Animation;
   /** Groups with bones in them, and how they move (scene-character.ts). */
   characters?: Character[];
+  /** Where what falls goes, once worked out (scene-falls.ts). Never in the file. */
+  run?: Run;
 }
 
 /** How large a light is when the file does not say: a lamp's bulb, a square metre, the sun's half degree. */
@@ -130,7 +134,7 @@ export function readModifier(v: unknown, scale: Vec3 = [1, 1, 1], deep = 0): Mod
     case 'combine': {
       if (deep >= MAX_DEEP || !Array.isArray(r.with)) return null;
       const parts = r.with.slice(0, MAX_PARTS).map((p) => readObject(p, new Set(), deep + 1)).filter((p): p is SceneObject => p !== null && p.kind !== 'light' && p.kind !== 'camera')
-        .map(({ id: _id, group: _group, keys: _keys, hidden: _hidden, ...part }): SolidPart => part);
+        .map(({ id: _id, group: _group, keys: _keys, hidden: _hidden, falls: _falls, ...part }): SolidPart => part);
       const from = vec(r.from, scale).map((v) => Math.max(1e-6, Math.abs(v))) as Vec3;
       return parts.length ? { type: 'combine', op: r.op === 'join' || r.op === 'overlap' ? r.op : 'cut', with: parts, from, ...off } : null;
     }
@@ -213,6 +217,8 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
   }
   const keys = readKeys(r.keys, out);
   if (keys) out.keys = keys;
+  const falls = kind !== 'light' && kind !== 'camera' && !deep ? readFall(r.falls) : undefined;
+  if (falls) out.falls = falls;
   if (r.hidden === true) out.hidden = true;
   if (typeof r.group === 'string' && r.group.trim()) out.group = r.group.trim().slice(0, 80);
   return out;
@@ -257,6 +263,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.group) out.group = o.group;
     if (o.modifiers?.length) out.modifiers = o.modifiers.map(modifier);
     if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
+    if (o.falls) out.falls = { ...o.falls, ...(o.falls.push ? { push: o.falls.push.map(round) } : {}) };
     if (o.mesh) out.mesh = mesh(o.mesh);
     return JSON.stringify(out);
   };

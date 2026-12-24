@@ -4378,7 +4378,7 @@ test('a recorded instrument is chosen by what it is, saved in the song, and its 
   // The track was still called what it played, so it is called what it plays now.
   await expect(tracks().getByRole('listitem', { name: 'Horns' })).toBeVisible();
   type Recorded = { instrument: string; recorded?: { name: string } };
-  await expect.poll(() => (saved().tracks[1] as Recorded).recorded?.name).toBe('horns');
+  await expect.poll(() => (saved().tracks[1] as Recorded | undefined)?.recorded?.name).toBe('horns');
   expect((saved().tracks[1] as Recorded).instrument).toBe('recorded');
 });
 
