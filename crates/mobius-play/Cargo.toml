@@ -1,0 +1,58 @@
+# mobius-play: Play's game engine, a program of its own beside Mobius (docs/design/play.md), so that a heavy or crashing
+# game never takes Mobius with it. Its own workspace, like mobius-plugins: Bevy stays out of the app's build.
+[package]
+name = "mobius-play"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[workspace]
+members = [".", "world"]
+
+[workspace.package]
+edition = "2024"
+publish = false
+license = "MIT"
+repository = "https://github.com/BevActual/mobius"
+rust-version = "1.97"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+# What a system of Bevy's takes is its arguments and their types, so both grow with what it does.
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[lints]
+workspace = true
+
+[dependencies]
+play-world = { path = "world" }
+# Drawing, sound, keys and gamepads (MIT OR Apache-2.0). Kept at one exact version, and only here: a game's files and what
+# happens in it are play-world's, so moving to a newer Bevy, or to another renderer, never touches a game.
+bevy = { version = "=0.20.1", default-features = false, features = ["default_app", "std", "multi_threaded", "3d_bevy_render", "ui_api", "ui_bevy_render", "bevy_winit", "bevy_gilrs", "custom_cursor", "audio", "x11", "wayland"] }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# In a web page it draws with WebGPU.
+bevy = { version = "=0.20.1", default-features = false, features = ["webgpu"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# For a page, where what is fetched matters more than the last bit of speed.
+[profile.web]
+inherits = "release"
+opt-level = "s"

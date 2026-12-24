@@ -1,0 +1,157 @@
+//! The one you play: a person that runs and jumps. Its feet are its place. It is moved, not pushed: the keys say where it
+//! goes, and Rapier's character controller keeps it out of walls, up steps and on slopes.
+use crate::DT;
+use crate::files::Pack;
+use crate::physics::{Physics, Pose, Rotation, Solid, Travelling, Vector};
+use crate::rules::{Happened, What};
+use crate::things::{Clock, Place, Playing, State, Was};
+use bevy_ecs::prelude::*;
+use rapier3d_f64::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
+use rapier3d_f64::prelude::{Capsule, ColliderBuilder, QueryFilter, Ray, RigidBodyBuilder};
+
+/// Half as wide as it is, and how tall, in metres.
+pub const WIDE: f64 = 0.27;
+pub const TALL: f64 = 1.6;
+/// Metres a second faster each second: on the ground, and in the air, where there is less to push on.
+const QUICK: f64 = 38.0;
+pub const QUICK_IN_AIR: f64 = 16.0;
+/// Going up, coming down, and going up with the key let go: a jump that feels quick, and is as high as it is held for.
+pub const RISING: f64 = 20.0;
+pub const DROPPING: f64 = 30.0;
+const CUT: f64 = 55.0;
+const FASTEST_DROP: f64 = 25.0;
+/// A jump still counts this long after the edge, and this long before landing, in seconds.
+const LATE: f64 = 0.1;
+const EARLY: f64 = 0.12;
+const KG: f64 = 40.0;
+
+/// What is held down now. `go` is along the ground, at most 1 long; the camera's way is already worked in.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Keys { pub go: [f64; 2], pub jump: bool }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Moving { #[default] Stands, Runs, Rises, Drops }
+
+#[derive(Component, Clone, Debug)]
+pub struct Player {
+    pub speed: Vector,
+    pub moving: Moving,
+    pub grounded: bool,
+    /// Which way it faces, in radians to the left of +x.
+    pub facing: f64,
+    /// Seconds since it stood on something, and since the jump key went down.
+    off: f64,
+    asked: f64,
+    held: bool,
+    /// Where it last stood on firm ground, and for how long it has.
+    pub firm: Place,
+    stood: f64,
+}
+
+pub fn enter(world: &mut World, pack: &Pack) {
+    let facing = pack.game.facing.to_radians();
+    let place = Place { at: Vector::from(pack.game.start), turn: Rotation::from_rotation_z(facing) };
+    let mut physics = world.resource_mut::<Physics>();
+    let handle = physics.0.insert_body(RigidBodyBuilder::kinematic_position_based().pose(Pose::from_parts(place.at, Rotation::IDENTITY)));
+    physics.0.insert_collider(ColliderBuilder::capsule_from_endpoints(Vector::Z * WIDE, Vector::Z * (TALL - WIDE), WIDE).friction(0.0).user_data(u128::MAX), Some(handle));
+    world.spawn((place, Was(place), Solid(handle), Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0 }));
+}
+
+/// The shape it has, `grown` by some metres all round, from its feet.
+pub fn shape(grown: f64) -> Capsule { Capsule::new(Vector::Z * WIDE, Vector::Z * (TALL - WIDE), WIDE + grown) }
+
+fn controller(snap: bool) -> KinematicCharacterController {
+    KinematicCharacterController {
+        up: Vector::Z,
+        offset: CharacterLength::Absolute(0.02),
+        autostep: Some(CharacterAutostep { max_height: CharacterLength::Absolute(0.3), min_width: CharacterLength::Absolute(0.12), include_dynamic_bodies: false }),
+        max_slope_climb_angle: 50f64.to_radians(),
+        min_slope_slide_angle: 55f64.to_radians(),
+        snap_to_ground: snap.then_some(CharacterLength::Absolute(0.25)),
+        ..Default::default()
+    }
+}
+
+/// The part of the way from one angle to another, the short way round.
+fn turn_to(from: f64, to: f64, part: f64) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    from + ((to - from + PI).rem_euclid(TAU) - PI) * part
+}
+
+pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Playing>, mut happened: ResMut<Happened>, mut physics: ResMut<Physics>, mut who: Query<(&mut Player, &mut Place, &Solid)>, travelling: Query<&Travelling>) {
+    let moves = playing.0.game.moves;
+    for (mut p, mut place, solid) in &mut who {
+        let keys = if *state == State::Going { *keys } else { Keys::default() };
+        let go = Vector::new(keys.go[0], keys.go[1], 0.0);
+        let go = if go.length_squared() > 1.0 { go.normalize() } else { go };
+        p.asked = if keys.jump && !p.held { 0.0 } else { p.asked + DT };
+        p.held = keys.jump;
+
+        let flat = Vector::new(p.speed.x, p.speed.y, 0.0);
+        let more = go * moves.speed - flat;
+        let most = if p.grounded { QUICK } else { QUICK_IN_AIR } * DT;
+        let flat = flat + if more.length() > most { more.normalize() * most } else { more };
+        // On the ground the controller's own hold on it is enough: pushing down as well makes it catch on what it walks over.
+        let mut up = if p.grounded { 0.0 } else { p.speed.z - DT * if p.speed.z <= 0.0 { DROPPING } else if keys.jump { RISING } else { CUT } }.max(-FASTEST_DROP);
+        if p.asked < EARLY && p.off < LATE && moves.jump > 0.0 {
+            up = (2.0 * RISING * moves.jump).sqrt();
+            (p.asked, p.off) = (1.0, 1.0);
+            happened.0.push(What::Jumped);
+        }
+
+        let world = &mut physics.0;
+        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors();
+        // What it stands on may travel, and takes it along.
+        let mut carried = Vector::ZERO;
+        let mut firm = false;
+        if p.grounded && let Some((under, _)) = world.query_pipeline_with_filter(filter).cast_ray(&Ray::new(place.at + Vector::Z * 0.2, -Vector::Z), 0.6, true) {
+            let under = &world.colliders[under];
+            firm = under.parent().is_some_and(|b| world.bodies[b].is_fixed());
+            if let Some(t) = Entity::try_from_bits(under.user_data as u64).and_then(|e| travelling.get(e).ok()) { carried = t.at(clock.tick) - t.at(clock.tick.saturating_sub(1)) }
+        }
+
+        let shape = shape(0.0);
+        // A hair off the ground, which it is put back on: from right on it, the controller now and then takes the ground it
+        // slides along for a wall.
+        let from = place.at + carried + if p.grounded { Vector::Z * 0.002 } else { Vector::ZERO };
+        let wanted = (flat + Vector::Z * up) * DT;
+        let control = controller(p.grounded && up <= 0.0);
+        let mut hits = Vec::new();
+        let moved = control.move_shape(DT, &world.query_pipeline_with_filter(filter), &shape, &Pose::from_translation(from), wanted, |hit| hits.push(hit));
+        control.solve_character_collision_impulses(DT, &mut world.broad_phase.as_query_pipeline_mut(world.narrow_phase.query_dispatcher(), &mut world.bodies, &mut world.colliders, filter), &shape, KG, &hits);
+
+        let landed = moved.grounded && !p.grounded && up <= 0.0;
+        if landed { happened.0.push(What::Landed(-p.speed.z)) }
+        p.grounded = moved.grounded && up <= 0.0;
+        let went = moved.translation / DT;
+        // A wall or a ceiling takes the speed away; a step up does not add any.
+        let kept = Vector::new(went.x, went.y, 0.0);
+        let kept = if kept.length() > flat.length() { flat } else { kept };
+        p.speed = kept + Vector::Z * if p.grounded || (up > 0.0 && went.z < up * 0.5) { 0.0 } else { up };
+        p.off = if p.grounded { 0.0 } else { p.off + DT };
+        place.at = from + moved.translation;
+        if go.length_squared() > 0.01 { p.facing = turn_to(p.facing, libm::atan2(go.y, go.x), 1.0 - libm::exp(-16.0 * DT)) }
+        place.turn = Rotation::from_rotation_z(p.facing);
+        p.moving = if !p.grounded { if p.speed.z > 0.0 { Moving::Rises } else { Moving::Drops } } else if kept.length() > 0.3 { Moving::Runs } else { Moving::Stands };
+        // Firm once it has stood there a moment, so going back never puts it on the edge it slipped from.
+        p.stood = if p.grounded && firm { p.stood + DT } else { 0.0 };
+        if p.stood > 0.35 { p.stood = 0.0; p.firm = *place }
+        if let Some(body) = world.bodies.get_mut(solid.0) { body.set_next_kinematic_position(Pose::from_parts(place.at, Rotation::IDENTITY)) }
+    }
+}
+
+/// Puts it somewhere else, standing still.
+pub fn put(world: &mut World, to: impl Fn(&Player) -> Place) {
+    let mut who = world.query::<(&mut Player, &mut Place, &mut Was, &Solid)>();
+    let mut bodies = Vec::new();
+    for (mut p, mut place, mut was, solid) in who.iter_mut(world) {
+        let to = to(&p);
+        (*place, was.0) = (to, to);
+        p.speed = Vector::ZERO;
+        p.grounded = false;
+        bodies.push((solid.0, to.at));
+    }
+    for (body, at) in bodies {
+        if let Some(b) = world.resource_mut::<Physics>().0.bodies.get_mut(body) { b.set_position(Pose::from_parts(at, Rotation::IDENTITY), true) }
+    }
+}
