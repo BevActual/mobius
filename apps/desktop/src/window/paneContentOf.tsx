@@ -153,7 +153,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' })]);
         }} />;
       case 'circuits':
-        return <CircuitsView circuits={circuits} listPanels={listFor('circuits')} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
+        return <CircuitsView circuits={circuits} listPanels={listFor('circuits')} onPart={(path, title) => { openApp('cad'); void cad.open(path, title); }} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !circuits.page) { startWithMobius(prompt); return; }

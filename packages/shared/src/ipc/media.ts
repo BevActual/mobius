@@ -12,7 +12,7 @@ export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: 
 export interface CircuitBoardLook {
   board: Record<string, unknown>; changed: boolean; size: [number, number]; corner: number; screws: [number, number][]; screw: number;
   /** Pads and body lie round the part's own middle, before it is turned; what is printed lies on the board. */
-  parts: { id: string; at: [number, number]; turn: 0 | 90 | 180 | 270; package: string; words: string; flat: boolean; round: boolean; body: [[number, number], [number, number]]; packages: { id: string; words: string }[]; pads: { at: [number, number]; size: [number, number]; round: boolean; drill: number; net: string | null; name: string }[]; print: [number, number][][] }[];
+  parts: { id: string; at: [number, number]; turn: 0 | 90 | 180 | 270; package: string; words: string; flat: boolean; round: boolean; body: [[number, number], [number, number]]; packages: { id: string; words: string }[]; pads: { /** As the package counts it. */ number: string; at: [number, number]; size: [number, number]; round: boolean; drill: number; net: string | null; name: string }[]; print: [number, number][][]; /** How many of `print` are its outline and marks; its name's strokes follow. */ marks: number; /** Where its name is, when there was room for it. */ title: { at: [number, number]; high: number; up: boolean } | null }[];
   tracks: { net: string; back: boolean; width: number; points: [number, number][] }[]; vias: { net: string; at: [number, number] }[]; via: [number, number]; words: [number, number][][];
   /** The ground over the back: lines from x to x at a height, and what joins its legs to it. */
   pour: { width: number; net: string | null; runs: [number, number, number][]; spokes: [[number, number], [number, number]][] };
@@ -614,6 +614,10 @@ export interface MediaBridge {
     board?(text: string, again?: 'copper' | 'all' | 'fit'): Promise<({ ok: true } & CircuitBoardLook) | NotesFailure>;
     /** What a board maker takes, as one zip in base64. `values` are the parts' values in words. */
     make?(text: string, name: string, values: Record<string, string>): Promise<{ ok: true; files: string[]; zip: string } | NotesFailure>;
+    /** A case for its board: a new part in CAD, whose path in CAD's folder is given back. */
+    case?(text: string, name: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Files of text as one zip in base64. */
+    pack?(files: { name: string; text: string }[]): Promise<{ ok: true; zip: string } | NotesFailure>;
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
   };
   /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */

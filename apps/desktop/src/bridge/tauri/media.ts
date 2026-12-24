@@ -191,6 +191,8 @@ export function mediaCalls(): MediaBridge {
       run: (text, state, seconds, samples) => call('circuits', 'run', [text, state, seconds, samples], () => ({ ok: false as const, message: 'Circuits is not available.' })),
       board: (text, again) => call('circuits', 'board', [text, again ?? null], () => ({ ok: false as const, message: 'Circuits is not available.' })),
       make: (text, name, values) => call('circuits', 'make', [text, name, values], () => ({ ok: false as const, message: 'Circuits is not available.' })),
+      pack: (files) => call('circuits', 'pack', [files], () => ({ ok: false as const, message: 'Circuits is not available.' })),
+      case: (text, name) => call('circuits', 'case', [text, name], () => ({ ok: false as const, message: 'Circuits is not available.' })),
       keep: (path, file, base64) => call('circuits', 'keep', [path, file, base64], () => ({ ok: false as const, message: 'Circuits is not available.' })),
       list: () => call('circuits', 'list', [], () => []),
       read: (path) => call('circuits', 'read', [path], () => ({ ok: false as const, message: 'Circuits is not available.' })),
