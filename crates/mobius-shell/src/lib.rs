@@ -249,8 +249,6 @@ fn percent_decode(s: &str) -> String {
 
 struct Shell {
     bridge: Arc<Bridge>,
-    /// Where Little Mobius keeps its place on the screen between openings.
-   
     /// The interface's view state, copied out of the web view's storage so it carries over to another engine.
     ui_state: PathBuf,
     /// What the tray shows now, so a change only redraws what changed.

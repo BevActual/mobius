@@ -907,8 +907,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .split-divider:hover::after, .split-divider:focus-visible::after { background: var(--muted); }
 .split-divider:focus-visible { outline: none; }
 
-/* Little Mobius: the conversation alone, filling a small window. */
-
 /* Agent replies: Markdown shown as formatting, on a calm reading rhythm. */
 .msg.assistant { white-space: normal; }
 .msg.assistant > * { margin: 0 0 0.65em; }
