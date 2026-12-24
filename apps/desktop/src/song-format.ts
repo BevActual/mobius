@@ -1061,7 +1061,7 @@ export function readMidiMap(v: unknown): MidiMapping[] {
   return out;
 }
 
-export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** The words of a song Mobius made. */ sung?: Sung; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number; /** MIDI mappings (Live 12's MIDI Map Mode): which controller moves which setting. */ midiMap?: MidiMapping[] }
+export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** The words of a song Mobius made. */ sung?: SungSong; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number; /** MIDI mappings (Live 12's MIDI Map Mode): which controller moves which setting. */ midiMap?: MidiMapping[] }
 
 /**
  * A groove in the Groove Pool (Live 12 manual, 14 "Using Grooves"): its notes (`hits`, in its own beats, going round
@@ -1119,7 +1119,7 @@ export function groupsUp(song: Pick<Song, 'groups'>, from: string | undefined): 
 }
 /** What was sung in a song Mobius made (song-made.ts): its whole sound and where that starts in the song (beats), its parts with their words
  *  and where each starts in that sound (seconds), and its voice, drums, bass and the rest as files. */
-export interface Sung { file: string; start: number; seconds: number; prompt: string; parts: { name: string; words: string; from: number }[]; stems: { vocals?: string; drums?: string; bass?: string; other?: string } }
+export interface SungSong { file: string; start: number; seconds: number; prompt: string; parts: { name: string; words: string; from: number }[]; stems: { vocals?: string; drums?: string; bass?: string; other?: string } }
 /** A named place in the song, at `beat` (Live 12, "Locators"). */
 export interface Locator { beat: number; name: string }
 /** The most locators a song keeps. */
@@ -1644,7 +1644,7 @@ export const sceneCount = (song: Song): number => Math.min(MAX_SCENES, Math.max(
 /** A scene's name, or its number when it has none. */
 export const sceneName = (song: Song, i: number): string => song.scenes?.[i] || String(i + 1);
 
-function parseSung(v: unknown): Sung | null {
+function parseSung(v: unknown): SungSong | null {
   const o = obj(v);
   const number = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
   const start = number(o.start), seconds = number(o.seconds);
