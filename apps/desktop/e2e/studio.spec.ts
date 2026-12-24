@@ -3642,7 +3642,7 @@ test('the Browser’s Templates place starts a new song from a template, in the 
   const lib = shell().locator('.studio-library');
   await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Song templates' }).click();
   const list = lib.getByRole('listbox', { name: 'Templates' });
-  await expect(list.getByRole('option')).toHaveCount(4);
+  await expect(list.getByRole('option')).toHaveCount(5);
   await expect(list.getByRole('option').first()).toContainText('Band');
   await list.getByRole('option', { name: /^Dance/ }).dblclick();
   const made = path.join(path.dirname(file()), 'Dance.json');

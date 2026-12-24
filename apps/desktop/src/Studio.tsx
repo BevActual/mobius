@@ -967,14 +967,7 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
           <Segmented label="Mix mode" value={effect.mix} choices={REPEAT_MIXES} onChange={(v) => onChange((e) => { (e as Repeat).mix = v; }, 'fx:mix')} />
         </>;
       })()}
-      {effect.kind === 'pump' && (() => {
-        const rate = sixteenthChoices(PUMP_RATES, effect.rate);
-        return <>
-          <PumpPicture amount={effect.amount} length={effect.length} rate={effect.rate} />
-          <FollowTrack effect={effect} label="Ducks to" none="The beat" sources={sources} onChange={onChange} />
-          <Select label={effect.sidechain?.track ? 'Swells back within' : 'Every'} value={rate.value} choices={rate.choices} onChange={(v) => onChange((e) => { (e as Extract<Effect, { kind: 'pump' }>).rate = Number(v); }, 'fx:rate')} />
-        </>;
-      })()}
+      {effect.kind === 'pump' && <PumpPicture amount={effect.amount} length={effect.length} rate={effect.rate} />}
       {effect.kind === 'talkbox' && (() => {
         type Talk = Extract<Effect, { kind: 'talkbox' }>;
         const time = sixteenthChoices(MOUTH_TIMES, effect.time);
@@ -1006,6 +999,13 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
             onChange={(v) => onChange((e) => { (e as Chorus).highpass = Math.round(v); }, 'fx:highpass')} />
         )}
       </ParamGrid>}
+      {effect.kind === 'pump' && (() => {
+        const rate = sixteenthChoices(PUMP_RATES, effect.rate);
+        return <>
+          <FollowTrack effect={effect} label="Ducks to" none="The beat" sources={sources} onChange={onChange} />
+          <Select label={effect.sidechain?.track ? 'Swells back within' : 'Every'} value={rate.value} choices={rate.choices} onChange={(v) => onChange((e) => { (e as Extract<Effect, { kind: 'pump' }>).rate = Number(v); }, 'fx:rate')} />
+        </>;
+      })()}
       {effect.kind === 'echo' && (() => {
         type Echo = Extract<Effect, { kind: 'echo' }>;
         const left = sixteenthChoices(ECHO_TIMES, effect.left), right = sixteenthChoices(ECHO_TIMES, effect.right);
@@ -3554,6 +3554,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (playing) stop();
     change((s) => { buildSong(s, size); });
     setView('arrange');
+    setZoom(1);
     setExported({ text: `Built a song of ${songBars(size)} bars from the loop. Undo puts the loop back.`, kind: 'done' });
   };
   /** Has the engine listen to the song (`doing`, said meanwhile), then does what it found. */
@@ -4390,6 +4391,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                 const at = locMove?.beat === l.beat ? locMove.to : l.beat;
                 const name = locatorName(song.locators!, i);
                 const where = position(at, song.tempo, meterOf(song)).bars.split('.').slice(0, 2).join('.');
+                // A name gives way to the next locator.
+                const room = Math.min(160, ...song.locators!.filter((o) => o.beat > at).map((o) => (o.beat - at) * bw));
                 return naming === l.beat ? (
                   <input key={l.beat} className="studio-locator-name" aria-label="Locator name" defaultValue={l.name} maxLength={40} autoFocus style={{ left: at * bw }}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -4397,7 +4400,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     onBlur={(e) => { const v = e.currentTarget.value; setNaming(null); if (v.trim() !== l.name) change((s) => { renameLocator(s, l.beat, v); }); }} />
                 ) : (
                   <button key={l.beat} type="button" className="studio-locator" aria-label={`Locator ${name}, at ${where}`} title={`${name}: click to jump here, drag to move, double-click to rename`}
-                    data-moving={locMove?.beat === l.beat || undefined} style={{ left: at * bw }}
+                    data-moving={locMove?.beat === l.beat || undefined} style={{ left: at * bw, maxWidth: room }}
                     onPointerDown={(e) => onLocatorDown(e, l.beat)} onPointerMove={onLocatorMove} onPointerUp={() => onLocatorUp(l.beat)}
                     onPointerCancel={() => { locDrag.current = null; setLocMove(null); }}
                     onDoubleClick={(e) => { e.stopPropagation(); setNaming(l.beat); }}
