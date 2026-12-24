@@ -531,9 +531,19 @@ impl Bridge {
                 // The one on this computer comes first, where its program is published for this computer.
                 let status = self.device_listener.status();
                 let mut choices: Vec<Value> = (status["available"] == true || status["state"] == "ready").then(|| choice(HERE.0, "On this computer", HERE.1, HERE.2)).into_iter().collect();
-                for g in &ready {
+                // All asked at once, so the list waits for the slowest and not for each in turn.
+                let lists: Vec<Vec<(String, String)>> = std::thread::scope(|scope| {
+                    let asking: Vec<_> = ready
+                        .iter()
+                        .map(|g| {
+                            let ask = if g.id == "openrouter" || !g.needs_key { p.address(g.id).map(|a| (a, p.key(g.id))) } else { None };
+                            ask.map(|(address, key)| scope.spawn(move || models_at(&address, key.as_deref(), g.needs_key)))
+                        })
+                        .collect();
+                    asking.into_iter().map(|a| a.and_then(|a| a.join().ok()).unwrap_or_default()).collect()
+                });
+                for (g, asked) in ready.iter().zip(&lists) {
                     let known = MODELS.iter().filter(|(id, _, _)| *id == g.id);
-                    let asked = if g.id == "openrouter" || !g.needs_key { p.address(g.id).map(|a| models_at(&a, p.key(g.id).as_deref(), g.needs_key)).unwrap_or_default() } else { Vec::new() };
                     if asked.is_empty() {
                         choices.extend(known.map(|(_, model, label)| choice(g.id, g.name, model, label)));
                     } else {

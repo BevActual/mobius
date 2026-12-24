@@ -87,8 +87,15 @@ pub fn models_at(base_url: &str, key: Option<&str>, keep: bool) -> Vec<(String, 
     {
         return models.clone();
     }
-    let seconds = if keep { 8 } else { 2 };
-    let agent: ureq::Agent = ureq::Agent::config_builder().max_redirects(0).timeout_global(Some(std::time::Duration::from_secs(seconds))).build().into();
+    // A server on this computer connects at once or isn't there. Windows takes two seconds to say that a port here is
+    // closed, so it isn't waited for.
+    let (connect, whole) = if keep { (3_000, 5_000) } else { (300, 1_500) };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_connect(Some(std::time::Duration::from_millis(connect)))
+        .timeout_global(Some(std::time::Duration::from_millis(whole)))
+        .build()
+        .into();
     let mut request = agent.get(&format!("{}/models", base_url.trim_end_matches('/')));
     if let Some(key) = key {
         request = request.header("Authorization", &format!("Bearer {key}"));
@@ -735,6 +742,14 @@ mod tests {
         let names: Vec<String> = that_hear(&list).into_iter().map(|(_, n)| n).collect();
         assert_eq!(names, ["Google: Gemini", "Qwen3-Omni.gguf"]);
         assert!(that_hear(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn a_server_that_says_nothing_is_not_waited_for() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let started = std::time::Instant::now();
+        assert!(models_at(&format!("http://{}/v1", silent.local_addr().unwrap()), None, false).is_empty());
+        assert!(started.elapsed().as_millis() < 3_000, "{:?}", started.elapsed());
     }
 
     /// A server that answers each request in turn, and gives back what it was sent.

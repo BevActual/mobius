@@ -267,11 +267,11 @@ function TryListener() {
  * too), or None, the default. Measuring (tempo, key, loudness, a voice's pace) always happens on this computer.
  */
 export function HearingRow({ path, highlight, chosen }: { path: string; highlight: boolean; chosen: string }) {
-  const [got, setGot] = useState<{ choices: ImageModelChoice[]; services?: { id: string; name: string }[]; url?: string } | null>(null);
+  const [got, setGot] = useState<{ choices: ImageModelChoice[]; chosen: string; services?: { id: string; name: string }[]; url?: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
   const load = useCallback(async () => {
-    setGot((await window.mobius.providers?.hearingModels?.().catch(() => null)) ?? { choices: [] });
+    setGot((await window.mobius.providers?.hearingModels?.().catch(() => null)) ?? { choices: [], chosen: '' });
   }, []);
   // Asked again when the choice changes: a model the person names joins the list.
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
@@ -281,7 +281,13 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
       : gateway === OWN_SERVER ? 'The sound is sent to your own server.'
       : 'The sound is sent to that service and may cost money there. With None, nothing is sent.'}`;
   if (got === null) return <Row path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
-  const { choices, services = [], url = '' } = got;
+  const { services = [], url = '' } = got;
+  // A model just chosen shows at once, by its name, while the list with it is on its way.
+  const [, ...named] = chosen.split('|');
+  const missing = chosen !== '' && got.chosen !== chosen && !got.choices.some((c) => `${c.gateway}|${c.model}` === chosen);
+  const choices = missing
+    ? [...got.choices, { gateway, gatewayName: services.find((s) => s.id === gateway)?.name ?? gateway, model: named.join('|'), label: named.join('|') }]
+    : got.choices;
   const use = async (id: string, model?: string, at?: string) => {
     setProblem(null);
     const api = window.mobius.providers;
