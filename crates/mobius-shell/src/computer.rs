@@ -56,6 +56,9 @@ impl Computer for SystemComputer {
     fn focused(&self, window: u64) -> Option<Control> {
         crate::computer_act::focused(window)
     }
+    fn keyboard(&self, window: u64) -> Option<Control> {
+        crate::computer_act::keyboard(window)
+    }
     fn reveal(&self, window: u64, name: &str) -> Option<Control> {
         crate::computer_act::reveal(window, name)
     }
@@ -380,7 +383,7 @@ pub(crate) mod win {
     }
 
     /// An element as a control, whether or not Windows says it is in view.
-    fn described(element: &IUIAutomationElement, depth: u16) -> Control {
+    pub(crate) fn described(element: &IUIAutomationElement, depth: u16) -> Control {
         // SAFETY: COM calls on a live element; the properties read were cached with it.
         unsafe {
             let password = element.CachedIsPassword().is_ok_and(|p| p.as_bool());

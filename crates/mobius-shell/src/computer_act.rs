@@ -16,8 +16,8 @@
 //!   person's again ([`borrow`]). The person pauses Mobius by clicking or typing in the window it works in, or while it
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
-use crate::computer::win::{automation, cache_request, control_of, focus, hwnd, with_menus};
-use mobius_host::computer::{Action, Button, Control, Hand, Mark, Person, Target};
+use crate::computer::win::{automation, cache_request, control_of, described, focus, hwnd, with_menus};
+use mobius_host::computer::{Action, Button, CHOICES, Control, Hand, Mark, Person, Target, takes_keys, takes_text};
 use mobius_host::watching::by_hand;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -241,6 +241,50 @@ fn press(element: &IUIAutomationElement) -> bool {
     false
 }
 
+/// Type where the keyboard is, once what has it takes text. Asked here, with the window in front, as one behind can't
+/// be asked. A field given the keyboard a moment ago may not have it yet, so a no is asked again for a short while.
+fn type_at_keyboard(text: &str) -> Result<(), String> {
+    let started = Instant::now();
+    while let Some(on) = has_keyboard() {
+        match takes_text(&on, text) {
+            Ok(()) => break,
+            Err(e) if started.elapsed() >= Duration::from_millis(300) => return Err(e),
+            Err(_) => std::thread::sleep(Duration::from_millis(30)),
+        }
+    }
+    type_text(text)
+}
+
+/// The control that has the keyboard, whichever program's it is.
+fn has_keyboard() -> Option<Control> {
+    let automation = automation().ok()?;
+    let cache = cache_request(&automation).ok()?;
+    // SAFETY: COM calls on objects owned here.
+    unsafe {
+        let element = automation.GetFocusedElementBuildCache(&cache).ok()?;
+        let mut control = described(&element, 1);
+        control.focused = true;
+        // Windows gives a list of choices a value as it does a box to type in; only the latter has text to edit.
+        if control.role == "combo box" {
+            let text = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).is_ok();
+            let fixed = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|v| v.CurrentIsReadOnly()).is_ok_and(|r| r.as_bool());
+            if !text || fixed {
+                control.role = CHOICES.into();
+            }
+        }
+        Some(control)
+    }
+}
+
+/// The control keys go to, while the window is in front.
+pub fn keyboard(window: u64) -> Option<Control> {
+    // SAFETY: a plain query.
+    if unsafe { GetForegroundWindow() } != hwnd(window) {
+        return None;
+    }
+    has_keyboard()
+}
+
 fn type_text(text: &str) -> Result<(), String> {
     let mut inputs = Vec::new();
     for unit in text.encode_utf16() {
@@ -385,19 +429,26 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                         return Ok(());
                     }
                     if element.SetFocus().is_err() {
+                        // The click itself would press a button.
+                        takes_text(&control, text)?;
                         let at = center(&control);
                         show_at(at);
                         return borrow(Needs::Both, theirs, window, MENU_WAIT, || {
                             click_at(at, Button::Left, false)?;
-                            type_text(text)
+                            type_at_keyboard(text)
                         });
                     }
                 }
             }
-            borrow(Needs::Keys, theirs, window, Duration::ZERO, || type_text(text))
+            borrow(Needs::Keys, theirs, window, Duration::ZERO, || type_at_keyboard(text))
         }
         // Keys can open a menu (Alt, F10, Shift+F10): it is waited for as after a click.
-        Action::Keys { keys } => borrow(Needs::Keys, theirs, window, MENU_WAIT, || press_keys(keys)),
+        Action::Keys { keys, asked } => borrow(Needs::Keys, theirs, window, MENU_WAIT, || {
+            if !asked && let Some(on) = has_keyboard() {
+                takes_keys(&on, keys)?;
+            }
+            press_keys(keys)
+        }),
         Action::Scroll { target, lines, sideways } => {
             // A point scrolls what is under it by itself too, as a named control does (the list it is in, found by
             // walking up): on the PC a point over a list item that isn't a control of its own was refused, and the
