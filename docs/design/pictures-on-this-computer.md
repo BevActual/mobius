@@ -36,6 +36,13 @@ picture to end on, and about 832 by 480.
   itself is one card (`OnThisComputer.tsx`) in Photo's **Made with**, in Video's **Make a shot** and in Settings, AI model.
 - **Tests** name stand-ins with `MOBIUS_PICTURE_URL` and `MOBIUS_CLIP_URL`.
 
+## Tried
+
+On a processor, with the pinned files, on 2026-12-24 (`scripts/check-pictures.py`): a 384 by 384 picture of a red kite over
+green hills came out right in under three minutes. A clip of waves on a beach at sunset at 832 by 480 came out as asked,
+with some red blotches in the water, but only five frames of it, a third of a second in 11 minutes, so how it moves over a
+whole shot has not been seen. At 256 by 256 the same model made a garbled clip: it only works near its own size.
+
 ## Not done
 
 - Fill and **Change a part** still need a service.
