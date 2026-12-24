@@ -53,6 +53,14 @@
 .launcher[data-typed] { height: min(calc(var(--sp-8) * 17.5), 76vh); }
 /* Glass over the page, which stays itself behind it: no gray over the whole window. */
 html .launcher.launcher:not([data-inline]) { border-radius: 26px; background: var(--float-bg); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 40px 90px -20px rgba(20, 24, 40, 0.5); }
+/* Opened by its key: the field alone, a glass capsule, with three round buttons beside it. */
+html .launcher.launcher[data-alone] { flex-direction: row; gap: 10px; overflow: visible; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.launcher[data-alone] .launcher-search { flex: 1; min-width: 0; }
+.launcher[data-alone] :is(.launcher-search, .launcher-round) { border-radius: var(--radius-pill); background: var(--float-bg); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 26px 60px -18px rgba(20, 24, 40, 0.5); }
+.launcher-beside { display: flex; flex: none; gap: 10px; }
+.launcher-round { display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border: 0; color: var(--ink); cursor: default; }
+.launcher-round:hover { background: color-mix(in srgb, var(--ink) 8%, var(--float-bg)); }
+.launcher-round svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 html .launcher-backdrop { background: rgba(20, 24, 40, 0.06); }
 .launcher .launcher-search { height: 64px; padding: 0 var(--sp-5); border-bottom: 0; }
 .launcher .launcher-search input { font-size: 22px; letter-spacing: -0.01em; }

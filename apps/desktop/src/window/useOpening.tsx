@@ -34,8 +34,11 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   const systemSearch = useSystemSearch(launcherOpen);
   const launcherShown = useRef(launcherOpen);
   launcherShown.current = launcherOpen;
-  const openLauncher = useCallback(() => {
+  // By its key it opens as the field alone; from the app's icon in the bar, with your day and your apps under it.
+  const [launcherWhole, setLauncherWhole] = useState(false);
+  const openLauncher = useCallback((whole = false) => {
     if (launcherShown.current) { setLauncherAgain((n) => n + 1); return; }
+    setLauncherWhole(whole);
     opener.current = document.activeElement as HTMLElement | null;
     // About this: what is selected in the open app goes with the launcher, for its AI commands.
     setLauncherAbout(selectionNow());
@@ -262,7 +265,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     setFocused(chat);
   }, [conversation.state.items]);
   return {
-    launcherAgain, launcherAbout, clipboardHistory, systemSearch, openLauncher, launcherScope, openLauncherIn, hubOpen,
+    launcherAgain, launcherAbout, clipboardHistory, systemSearch, openLauncher, launcherWhole, launcherScope, openLauncherIn, hubOpen,
     taskFocus, setTaskFocus, openHub, closeHub, closeLauncher, openSettings, showPage, openChangedFile, openTarget,
     launcherSources,
   };
