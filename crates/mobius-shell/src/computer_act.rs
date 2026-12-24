@@ -410,7 +410,7 @@ const TAKES: Duration = Duration::from_secs(15);
 /// when it loses the keyboard goes to nothing (2 of 19 letters landed on the PC). An empty message is answered between
 /// two keys, so while there are keys left a slow program's answers are late, and once there are none they come at once.
 fn taken_in(window: u64) -> Result<(), String> {
-    use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL};
+    use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo, IsWindow, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL};
     let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
     // The control that has the keyboard: it can be on a thread of its own.
     // SAFETY: a plain query into a local.
@@ -425,8 +425,14 @@ fn taken_in(window: u64) -> Result<(), String> {
         }
         let ask = Instant::now();
         // SAFETY: an empty message, with a limit on the wait for its answer.
-        unsafe { SendMessageTimeoutW(to, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None) };
-        if ask.elapsed() > AT_ONCE {
+        let answered = unsafe { SendMessageTimeoutW(to, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None) }.0 != 0;
+        // A window the keys closed (Enter in a dialog) has nothing left to take.
+        // SAFETY: a plain query.
+        if !answered && !unsafe { IsWindow(Some(to)) }.as_bool() {
+            return Ok(());
+        }
+        // One Windows takes to be hung is given up on at once, which is no answer.
+        if !answered || ask.elapsed() > AT_ONCE {
             quiet = Instant::now();
         }
         std::thread::sleep(Duration::from_millis(5));
