@@ -535,6 +535,8 @@ export interface MediaBridge {
     letters?(ask: { text: string; style: string; height: number; depth: number; round?: number }): Promise<{ positions: number[]; indices: number[] } | NotesFailure>;
     /** Where what falls is at every frame: seven numbers a frame (a place, and a turn as a quaternion) for each thing that falls, in their order. */
     fall?(ask: { fps: number; frames: number; floor: number; things: unknown[] }): Promise<{ paths: number[][] } | NotesFailure>;
+    /** A place made by rule, worked out: its ground's heights and picture, and where everything on it stands (scene-worlds.ts). */
+    place?(rules: unknown): Promise<Record<string, unknown> | NotesFailure>;
     /** Mobius wants to see a scene (its `scene.look`): the window draws it and answers with `looked`. */
     onLook?(listener: (ask: { id: string; path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }) => void): () => void;
     looked?(id: string, seen: { picture: string; notes: string[] } | { message: string }): Promise<unknown>;

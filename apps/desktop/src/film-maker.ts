@@ -266,21 +266,21 @@ async function filmOf(p: FilmPart, shape: Shape, signal: AbortSignal): Promise<{
 }
 
 async function filmScene(p: FilmPart, signal: AbortSignal, size?: [number, number]): Promise<{ blob: Blob; ext: string; seconds: number; camera: string }> {
-  const [{ parseScene }, { DEFAULT_ANIMATION }, { filmSeconds, recordScene }, { geometryCache }, { shapeOf }, { loadPictures }, { solidsReady }, { fallen }, { ourPicture, peopleIn }] = await Promise.all([
-    import('./scene-format'), import('./scene-anim'), import('./scene-film'), import('./scene-view'), import('./scene-modifiers'), import('./motion-render'), import('./scene-solids'), import('./scene-falls'), import('./scene-people')]);
+  const [{ parseScene }, { DEFAULT_ANIMATION }, { filmSeconds, recordScene }, { geometryCache }, { shapeOf }, { loadPictures }, { solidsReady }, { fallen }, { ourPicture, peopleIn }, { madeWorlds }] = await Promise.all([
+    import('./scene-format'), import('./scene-anim'), import('./scene-film'), import('./scene-view'), import('./scene-modifiers'), import('./motion-render'), import('./scene-solids'), import('./scene-falls'), import('./scene-people'), import('./scene-worlds')]);
   const path = inKind(p.file), text = (await need(window.mobius.scene?.read(path), 'The scene could not be read.')).content;
   await peopleIn(text);
   const doc = parseScene(text);
   const camera = doc.objects.find((o) => o.id === doc.camera) ?? doc.objects.find((o) => o.kind === 'camera');
   if (!camera) throw new Error('The scene has no camera to film it through.');
+  // Shapes joined or cut and places made by rule are worked out first, and so is where what falls has got to in each frame.
+  await solidsReady(doc);
   const urls: Record<string, string> = {};
-  for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture ? [o.material.texture] : [])))) {
+  for (const ref of new Set(madeWorlds(doc).objects.flatMap((o) => (o.material?.texture ? [o.material.texture] : [])))) {
     const ours = ourPicture(ref), got = ours ? { dataUrl: ours } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
     if (got && !isNotesFailure(got)) urls[ref] = got.dataUrl;
   }
   const pictures = await loadPictures(urls), anim = doc.animation ?? DEFAULT_ANIMATION;
-  // Shapes joined or cut are worked out first, and so is where what falls has got to in each frame.
-  await solidsReady(doc);
   const film = await recordScene(await fallen(doc), anim, camera, geometryCache(shapeOf), () => undefined, signal, (ref) => pictures.get(ref) ?? null, 'lit', ...(size ? [size] as const : []));
   return { ...film, seconds: filmSeconds(anim), camera: camera.id };
 }

@@ -4,6 +4,7 @@
  * scripts/people/body.py keeps them. In a scene's file a person is those numbers on its character; its parts are
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
+import { groundPicture } from './scene-worlds';
 import WORN_LIST from './assets/people/worn.json';
 import type { Joint, Joints } from './scene-character';
 import type { Material, SceneObject, Vec3 } from './scene-format';
@@ -76,8 +77,8 @@ function here(p: Person): boolean {
   return files.has('body');
 }
 
-/** A picture of ours a person's material shows ('people:…'), by its address; null when it is not one. */
-export const ourPicture = (ref: string): string | null => (ref.startsWith('people:') ? urls[`./assets/people/${ref.slice(7)}.webp`] ?? null : null);
+/** A picture of ours a material shows, a person's ('people:…') or a place's ground, by its address; null when it is not one. */
+export const ourPicture = (ref: string): string | null => (ref.startsWith('people:') ? urls[`./assets/people/${ref.slice(7)}.webp`] ?? null : groundPicture(ref));
 
 /** The same as a PNG, for files other apps read. */
 export async function asPng(url: string): Promise<{ dataUrl: string }> {

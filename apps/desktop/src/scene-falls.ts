@@ -27,7 +27,7 @@ const bony = (doc: SceneDoc) => new Set((doc.characters ?? []).map((c) => c.name
 /** The objects that fall: shapes that say so and are not part of a character. */
 export function fallers(doc: SceneDoc): SceneObject[] {
   const bones = bony(doc);
-  return doc.objects.filter((o) => o.falls && solid(o) && !(o.group && bones.has(o.group)));
+  return doc.objects.filter((o) => o.falls && !o.place && solid(o) && !(o.group && bones.has(o.group)));
 }
 
 /** An object's volume in cubic metres, from its triangles; an open shape's is that of a thin sheet. */
@@ -137,7 +137,7 @@ export function fallAsk(doc: SceneDoc): FallAsk {
   let low = 0;
   for (const o of start.objects) {
     // What grows over the ground is not met: thousands of copies would take minutes.
-    if (!solid(o) || (o.group && (bones.has(o.group) || grow.has(o.group)))) continue;
+    if (!solid(o) || (o.place && o.place.part !== 'land') || (o.group && (bones.has(o.group) || grow.has(o.group)))) continue;
     const made = shapeFor(o), m = turnMatrix(o.turn);
     if (made?.shape.kind === 'mesh') for (let i = 0; i < made.shape.positions.length; i += 3) low = Math.min(low, o.at[2] + m[6] * made.shape.positions[i]! + m[7] * made.shape.positions[i + 1]! + m[8] * made.shape.positions[i + 2]!);
     else if (made) low = Math.min(low, o.at[2] - (made.shape.kind === 'box' ? Math.abs(m[6]) * made.shape.half[0] + Math.abs(m[7]) * made.shape.half[1] + (made.down ? 0 : Math.abs(m[8]) * made.shape.half[2]) : Math.max(made.shape.r, made.shape.kind === 'ball' ? 0 : made.shape.half)));

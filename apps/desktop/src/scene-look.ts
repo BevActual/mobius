@@ -37,10 +37,11 @@ async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTML
  */
 export async function drawScene(path: string, file: SceneDoc, size: [number, number], views: readonly (ViewName | 'camera')[], look: 'lit' | 'solid', frames: readonly number[] = [file.animation?.start ?? 1], within = file): Promise<HTMLCanvasElement | null> {
   const begins = file.animation?.start ?? 1, scene = frames.some((f) => f !== begins) ? await fallen(file) : file;
+  // A place made by rule has nothing to see until it is worked out.
+  await solidsReady(scene);
   // As it is at its first frame (a view of its own can have a frame of its own): keys and characters are put where they are then.
   const doc = posedScene(scene, frames[0]!), whole = within === file ? doc : posedScene(within, frames[0]!), things = doc.objects.filter(solid);
   if (!things.length) return null;
-  await solidsReady(scene);
   if (within !== file) await solidsReady(within);
   const textures = await texturesOf(path, doc), geometry = geometryCache(shapeOf);
   const boxes = whole.objects.filter(solid).map((o) => worldBox(o, geometry(o)));

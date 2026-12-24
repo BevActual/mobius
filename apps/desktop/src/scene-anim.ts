@@ -7,6 +7,7 @@
 import { posedCharacters, type Pose as BodyPose } from './scene-character';
 import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { grownScene } from './scene-places';
+import { madeWorlds } from './scene-worlds';
 
 export interface Key { frame: number; at: Vec3; turn: Vec3; scale: Vec3; ease?: 'linear' }
 export interface Animation { fps: number; start: number; end: number }
@@ -116,7 +117,7 @@ export function posedScene(doc: SceneDoc, frame: number, built = false, held: { 
   const bones = new Set((doc.characters ?? []).map((c) => c.name)), alone = (o: SceneObject) => !(o.group && bones.has(o.group));
   const keyed = doc.objects.some((o) => (o.keys?.length || o.falls) && alone(o))
     ? { ...doc, objects: doc.objects.map((o) => (!alone(o) ? o : o.falls ? (built || !falling ? o : fallenAt(o, doc.run, frame) ?? o) : posed(o, frame))) } : doc;
-  if (built) return keyed;
+  if (built) return madeWorlds(keyed);
   return grownScene(bones.size ? posedCharacters(keyed, frame, doc.animation ?? DEFAULT_ANIMATION, held) : keyed);
 }
 

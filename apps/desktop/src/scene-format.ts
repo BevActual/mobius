@@ -9,6 +9,7 @@
 import { readCharacters, writeCharacters, type Character } from './scene-character';
 import { bodyFor, partsOf, readPerson, writePerson, type Person, type Stands } from './scene-people';
 import { readPlaces, type Place } from './scene-places';
+import { partsOfWorld, readWorlds, writeWorld, type PlacePart, type World } from './scene-worlds';
 import { readSurface, type Surface } from './scene-surface';
 import { letterShapes, lineShapes } from './scene-letter-shapes';
 import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
@@ -128,6 +129,8 @@ export interface SceneObject {
   mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[] };
   /** One part of a person (scene-people.ts): the skin, the hair, a shirt. The file has the person on its character instead. */
   person?: { who: Person; part: string };
+  /** One of the things a place made by rule is drawn as (scene-worlds.ts). The file has the place's rules instead. */
+  place?: PlacePart;
   /** The words of a `text` object (scene-letters.ts makes their shape). */
   letters?: Letters;
   /** The points of a `line` object and what stands along them (scene-line.ts makes its shape). */
@@ -153,6 +156,8 @@ export interface SceneDoc {
   characters?: Character[];
   /** Plants, stones and the like that grow over the ground (scene-places.ts): each a group as the pattern, and where. */
   places?: Place[];
+  /** Places made by rule (scene-worlds.ts): the land, water, paths and plants of a few numbers. In the file they are among `places`. */
+  worlds?: World[];
   /** Where what falls goes, once worked out (scene-falls.ts). Never in the file. */
   run?: Run;
 }
@@ -348,6 +353,8 @@ export function parseScene(text: string): SceneDoc {
   if (animation) doc.animation = animation;
   const characters = readCharacters(raw.characters, objects);
   if (characters.length) doc.characters = characters;
+  const worlds = readWorlds(raw.places, objects);
+  if (worlds.length) { doc.worlds = worlds; for (const w of worlds) objects.push(...partsOfWorld(w)); }
   const places = readPlaces(raw.places, objects);
   if (places.length) doc.places = places;
   return doc;
@@ -382,8 +389,9 @@ export function writeScene(doc: SceneDoc): string {
     if (o.mesh) out.mesh = mesh(o.mesh);
     return JSON.stringify(out);
   };
-  const own = doc.objects.filter((o) => !o.person);
-  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters, doc.objects).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${doc.places?.length ? `\n  "places": [\n    ${doc.places.map((p) => JSON.stringify({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) })).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
+  const own = doc.objects.filter((o) => !o.person && !o.place);
+  const places = [...(doc.worlds ?? []).map(writeWorld), ...(doc.places ?? []).map((p) => ({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) }))];
+  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters, doc.objects).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${places.length ? `\n  "places": [\n    ${places.map((p) => JSON.stringify(p)).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
   return `${head}${own.length ? `\n    ${own.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
 }
 

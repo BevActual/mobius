@@ -1701,6 +1701,11 @@ impl Bridge {
                 Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
                 None => cad_failed("what falls is needed"),
             }),
+            // A place made by rule: its ground, its water and where everything stands, for the scene the window shows.
+            ("scene", "place") => Ok(match args.first() {
+                Some(ask) => mobius_workspace::grounds::place(ask).unwrap_or_else(cad_failed),
+                None => cad_failed("the place's rules are needed"),
+            }),
             // Words as a solid shape, for the scene the window shows.
             ("scene", "letters") => Ok(match args.first() {
                 Some(ask) => mobius_workspace::letters::make(ask).unwrap_or_else(cad_failed),
