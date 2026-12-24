@@ -40,6 +40,8 @@ pub struct Music {
     /// Set while a thread is sending the position, so only one does.
     reporting: Arc<AtomicBool>,
     emit: crate::bridge::Emit,
+    /// Counts what `shape` was asked for, so a newer ask stops an older one still rendering.
+    shaping: std::sync::atomic::AtomicU64,
     /// Plug-in effects' programs, and the plug-ins found on this computer.
     plugins: crate::plugins::Plugins,
 }
@@ -63,7 +65,7 @@ pub fn song_of(value: &Value) -> Result<Song, String> {
 
 impl Music {
     pub fn new(emit: crate::bridge::Emit) -> Music {
-        Music { engine: Mutex::new(None), samples: mobius_audio::sample::Samples::new(), folder: Mutex::new(None), input_device: Mutex::new(None), recording: Mutex::new(Vec::new()), song: Mutex::new(None), start: Mutex::new(0.0), how: Mutex::new(Playing::default()), armed: Mutex::new(None), inputs_armed: Mutex::new(Vec::new()), reporting: Arc::new(AtomicBool::new(false)), emit, plugins: crate::plugins::Plugins::default() }
+        Music { engine: Mutex::new(None), samples: mobius_audio::sample::Samples::new(), folder: Mutex::new(None), input_device: Mutex::new(None), recording: Mutex::new(Vec::new()), song: Mutex::new(None), start: Mutex::new(0.0), how: Mutex::new(Playing::default()), armed: Mutex::new(None), inputs_armed: Mutex::new(Vec::new()), reporting: Arc::new(AtomicBool::new(false)), shaping: std::sync::atomic::AtomicU64::new(0), emit, plugins: crate::plugins::Plugins::default() }
     }
 
     /// The engine, opening the sound output the first time.
@@ -225,6 +227,10 @@ impl Music {
             "balance" => match (arg(0).as_str(), arg(2).as_object()) {
                 (Some(path), Some(parts)) => self.balance(arg(1), path, &parts.iter().filter_map(|(id, v)| Some((id.clone(), v.as_f64()?))).collect(), songs),
                 _ => Err("a song and how loud each track should be are needed".to_owned()),
+            },
+            "shape" => match arg(0).as_str() {
+                Some(path) => self.shape(arg(1), path, songs),
+                None => Err("a song is needed".to_owned()),
             },
             "finish" => match (arg(0).as_str(), arg(2).as_f64()) {
                 (Some(path), Some(target)) => self.finish(arg(1), path, target.clamp(-30.0, -5.0), arg(3).as_f64().unwrap_or(-1.0).clamp(-12.0, 0.0), arg(4).as_f64().unwrap_or(0.08).clamp(0.001, 3.0), &arg(5).as_array().map(|a| a.iter().filter_map(Value::as_f64).collect::<Vec<_>>()).unwrap_or_default(), songs),
@@ -758,6 +764,16 @@ impl Music {
         Ok(json!({ "ok": true, "tracks": sets }))
     }
 
+    /// How loud the song is on each beat (mobius-audio mix.rs), for the window to draw its sections by. `loudness` is null
+    /// when a newer ask took over or the song has plug-ins.
+    fn shape(&self, value: &Value, path: &str, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+        let ask = self.shaping.fetch_add(1, Ordering::AcqRel) + 1;
+        let mut song = song_of(value)?;
+        self.attach(&mut song, Some(path), songs);
+        let heard = mobius_audio::mix::shape(&song, || self.shaping.load(Ordering::Acquire) != ask);
+        Ok(json!({ "ok": true, "loudness": heard }))
+    }
+
     /// The limiter that makes the song `target` LUFS with no peak over `peak` dBTP, its `sections` as far apart in loudness as
     /// they were (mobius-audio mix.rs).
     fn finish(&self, value: &Value, path: &str, target: f64, peak: f64, release: f64, sections: &[f64], songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
@@ -1077,6 +1093,9 @@ mod tests {
         let finished = m.call("finish", &[path.clone(), song.clone(), json!(-14), json!(-1), json!(0.08), json!([0, 8])], &songs);
         assert!((finished["made"]["lufs"].as_f64().unwrap() + 14.0).abs() < 0.5, "{finished}");
         assert!(finished["made"]["true_peak"].as_f64().unwrap() <= -0.9, "{finished}");
+        // Its shape has a level for each beat.
+        let shape = m.call("shape", &[path.clone(), song.clone()], &songs);
+        assert_eq!(shape["loudness"].as_array().map(Vec::len), Some(16), "{shape}");
         // Nothing to hear, and nothing asked for, are said.
         let empty = json!({ "version": 2, "tempo": 120, "bars": 4, "tracks": [] });
         assert_eq!(m.call("finish", &[path.clone(), empty.clone(), json!(-14)], &songs)["ok"], false);

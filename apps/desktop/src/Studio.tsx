@@ -3,9 +3,12 @@ import { EXPORT_FORMAT, EXPORT_FORMATS, type ExportFormat } from './studio-expor
 import { cropClip, duplicateLoop, flattenTrack, splitClip } from './studio-clip-edit';
 import { newClipId } from './song-format';
 import { MAX_MIDI_BYTES, addMidiTracks, readMidiFile, songToMidi } from './studio-midi-file';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { StudioStart } from './StudioStart';
+import { LineShapes, lineTint } from './StudioLines';
+import { Sections, useSongShape } from './StudioSections';
+import { addSection, copySection, deleteSection, moveSection, sectionName, sectionsOf } from './studio-sections';
 import { takeWay, type Way } from './studio-start';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
 import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, instrumentName as playedName, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, MAX_UNLINKED, builtinDevice, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, freshEffectId, newEffect, type Effect, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
@@ -35,7 +38,7 @@ import { hearMove, playedLines, withPlayed, type PlayedLines, type PlayedMove } 
 import { DEVICE_DRAG, LIBRARY_DRAG, deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, putInstrument, readDeviceDrag } from './studio-device-drops';
 import { FINISHES, FINISH_PEAK, FINISH_RELEASE, applyBalance, applyFinish, balanceParts, lufsText, readyToFinish } from './studio-mix';
 import { buildSong, cannotBuild, songBars, type SongSize } from './studio-build';
-import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
+import { addLocator, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
 import { CLIP_DRAG, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam, type Jam } from './studio-moves';
 import { StudioLibrary } from './StudioLibrary';
 import { StudioMixer } from './StudioMixer';
@@ -173,7 +176,7 @@ export function StudioSub({ songs }: { songs: NotesState }) {
 }
 
 /** The narrowest a beat is drawn in the arrangement; it otherwise fits the song to the window. */
-const BEAT_MIN = 4;
+const BEAT_MIN = 2;
 const HEAD_W = 196;
 const ROLL_BEAT_W = 40;
 const KEYS_W = 64;
@@ -1238,10 +1241,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [loop, setLoop] = useState(false);
   // The bars the loop goes round, as picked on the ruler (counted from 0); null loops the whole song.
   const [range, setRange] = useState<{ a: number; b: number } | null>(null);
-  /** The locator being named (by its beat), and one being dragged along the ruler: where it was and where it is now. */
+  /** The section being named, by its place in the song. */
   const [naming, setNaming] = useState<number | null>(null);
-  const [locMove, setLocMove] = useState<{ beat: number; to: number } | null>(null);
-  const locDrag = useRef<{ beat: number; x: number; moved: boolean } | null>(null);
   const loopDrag = useRef<{ a: number; moved: boolean } | null>(null);
   // When the top of the ruler was last let go after a press that did not drag, so a second press soon after can loop the whole song.
   const lastZonePress = useRef(0);
@@ -1333,6 +1334,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [showAuto, setShowAuto] = useState(false);
   // The setting each track's automation lane shows, by track id (Volume when not chosen).
   const [autoLane, setAutoLane] = useState<Record<string, string[]>>({});
+  /** Of a track's lines, the one being drawn, by track id; the others show thin behind it. */
+  const [autoLine, setAutoLine] = useState<Record<string, string>>({});
   // The stretch picked in one of them (Shift and a drag), and the stretch last copied, in the lane's own 0 to 1.
   const [lanePick, setLanePick] = useState<{ lane: string; from: number; to: number } | null>(null);
   const [laneCopy, setLaneCopy] = useState<{ points: AutomationPoint[]; beats: number } | null>(null);
@@ -1427,7 +1430,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!el) return;
     // The room for the lanes across the arrangement.
     const measure = () => {
-      setLaneW(Math.max(200, (el.querySelector<HTMLElement>('.studio-arrange')?.clientWidth ?? el.clientWidth) - HEAD_W - 12));
+      setLaneW(Math.max(200, (el.querySelector<HTMLElement>('.studio-arrange')?.clientWidth ?? el.clientWidth) - HEAD_W - 34));
     };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -2021,6 +2024,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const openPath = song ? songs.page?.path : undefined;
   useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
   useEffect(() => { hum.current(); });
+  const songShape = useSongShape(openPath, song, playing);
   // A short while for the last song to open before the page says none is open.
   const [settled, setSettled] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 1500); return () => window.clearTimeout(id); }, []);
@@ -2473,43 +2477,46 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (bar !== d.a) d.moved = true;
     setRange((was) => (was && was.a === d.a && was.b === bar ? was : { a: d.a, b: bar }));
   };
-  // Locators (Live 12, Arrangement View, "Locators"): click one to jump there, drag it to move it, double-click to name it.
   const jumpTo = (beat: number) => seek(Math.max(0, Math.min(total - 1, beat)));
   const setLocator = (beat: number) => change((s) => { addLocator(s, beat); });
   const stepLocator = (back: boolean) => {
     const to = back ? previousLocator(song.locators, beat, playing) : nextLocator(song.locators, beat);
     if (to) jumpTo(to.beat);
   };
-  const onLocatorDown = (e: ReactPointerEvent<HTMLButtonElement>, at: number) => {
-    e.stopPropagation();
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    locDrag.current = { beat: at, x: e.clientX, moved: false };
+  // Its sections run from one named place to the next (studio-sections.ts).
+  const sections = sectionsOf(song);
+  const sectionAt = Math.max(0, sections.findLastIndex((x) => x.from <= beat + 1e-6));
+  const goToSection = (i: number) => {
+    const s = sections[i];
+    if (!s) return;
+    jumpTo(s.from);
+    // With the lines showing, a section pressed is also the stretch a shape is put on.
+    const lane = showAuto && track ? lanesOf(track).find((l) => l.name === lineOf(track)) : null;
+    if (lane) setLanePick({ lane: `${track!.id} ${lane.name}`, from: s.from, to: s.to });
   };
-  const onLocatorMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const d = locDrag.current;
-    if (!d) return;
-    const dx = e.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < 4) return;
-    d.moved = true;
-    setLocMove({ beat: d.beat, to: Math.max(0, Math.min(total - 0.25, Math.round((d.beat + dx / bw) * 4) / 4)) });
+  const nameSection = (i: number, name: string) => change((s) => { const x = sectionsOf(s)[i]; if (!x) return; addLocator(s, x.from); renameLocator(s, x.from, name); });
+  const loopSection = (i: number) => { const x = sections[i]; if (!x) return; setRange(loopToNext(song, x.from)); setLoop(true); };
+  const sectionKey = (i: number, key: 'delete' | 'left' | 'right') => change((s) => { if (key === 'delete') deleteSection(s, i); else moveSection(s, i, key === 'left' ? i - 1 : i + 2); });
+  const sectionMenu = (i: number, x: number, y: number) => {
+    const here = sections[i]!;
+    setMenu({ x, y, label: sectionName(sections, i), items: [
+      { label: 'Go to its start', run: () => jumpTo(here.from) },
+      { label: 'Rename', keys: 'F2', run: () => setNaming(i) },
+      { label: 'Loop it', run: () => loopSection(i) },
+      { label: 'Play it again after itself', separated: true, run: () => change((s) => { copySection(s, i); }) },
+      { label: 'Copy to the end', disabled: i === sections.length - 1, run: () => change((s) => { copySection(s, i, sections[sections.length - 1]!.to); }) },
+      { label: 'Move earlier', keys: 'Alt+Left', disabled: i === 0, run: () => sectionKey(i, 'left') },
+      { label: 'Move later', keys: 'Alt+Right', disabled: i === sections.length - 1, run: () => sectionKey(i, 'right') },
+      { label: 'Join to the one before', separated: true, disabled: i === 0, run: () => change((s) => { removeLocator(s, here.from); }) },
+      { label: 'Delete with its music', keys: 'Delete', disabled: sections.length < 2, run: () => sectionKey(i, 'delete') },
+    ] });
   };
-  const onLocatorUp = (at: number) => {
-    const d = locDrag.current;
-    locDrag.current = null;
-    if (!d) return;
-    if (!d.moved) { jumpTo(at); return; }
-    const to = locMove?.to;
-    setLocMove(null);
-    if (to !== undefined && Math.abs(to - at) > 1e-6) change((s) => { moveLocator(s, at, to); });
-  };
-  const locatorMenu = (at: number, x: number, y: number) => {
-    const i = (song.locators ?? []).findIndex((l) => l.beat === at);
-    setMenu({ x, y, label: `Locator ${locatorName(song.locators ?? [], i)}`, items: [
-      { label: 'Jump to locator', run: () => jumpTo(at) },
-      { label: 'Rename', run: () => setNaming(at) },
-      { label: 'Loop to next locator', run: () => { setRange(loopToNext(song, at)); setLoop(true); } },
-      { label: 'Delete', separated: true, run: () => change((s) => { removeLocator(s, at); }) },
+  const addSectionMenu = (x: number, y: number) => {
+    const last = sections.length - 1, here = Math.floor(beat / perBar) * perBar;
+    setMenu({ x, y, label: 'Add a section', items: [
+      { label: 'Empty, 8 bars', run: () => change((s) => { addSection(s); }) },
+      { label: `Copy of ${sectionName(sections, last)}`, run: () => change((s) => { copySection(s, last); }) },
+      { label: `Start one at bar ${Math.floor(beat / perBar) + 1}`, separated: true, disabled: here <= 0 || sections.some((x) => Math.abs(x.from - here) < 1e-6), run: () => setLocator(here) },
     ] });
   };
   /** A track's menu, from a right-click on its header: the same things as its buttons. */
@@ -3178,20 +3185,24 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     if (!mod && e.key === 'Enter' && t.tagName !== 'BUTTON') { openNotes(track.id); return true; }
     return false;
   };
-  // A track's automation lines: the ones chosen, or the first of its settings that has one, or Volume.
+  // A track's automation lines: the ones chosen, or those that move (four at most), or Volume.
   const lanesOf = (t: Track): AutoChoice[] => {
     const choices = autoChoices(t, song.returns);
     const shown = (autoLane[t.id] ?? []).flatMap((n) => choices.find((c) => c.name === n) ?? []);
-    return shown.length ? shown : [choices.find((c) => t.auto?.[c.name]?.length) ?? choices[0]!];
+    if (shown.length) return shown;
+    const drawn = choices.filter((c) => t.auto?.[c.name]?.length).slice(0, 4);
+    return drawn.length ? drawn : [choices[0]!];
   };
-  const showLanes = (id: string, names: string[]) => setAutoLane((m) => ({ ...m, [id]: names }));
+  /** The line of a track that the pointer draws. */
+  const lineOf = (t: Track): string => { const all = lanesOf(t); return (all.find((l) => l.name === autoLine[t.id]) ?? all[0]!).name; };
+  const showLanes = (id: string, names: string[], draws?: string) => { setAutoLane((m) => ({ ...m, [id]: names })); if (draws) setAutoLine((m) => ({ ...m, [id]: draws })); };
   const moreLines = (t: Track, shown: readonly AutoChoice[]): ContextMenuItem[] => {
     const now = shown.map((l) => l.name);
     const left = autoChoices(t, song.returns).filter((c) => !now.includes(c.name));
     const drawn = left.filter((c) => t.auto?.[c.name]?.length);
     return [
       ...(drawn.length > 1 ? [{ label: `Every line that moves (${drawn.length} more)`, run: () => showLanes(t.id, [...now, ...drawn.map((c) => c.name)]) }] : []),
-      ...left.map((c, i) => ({ label: `${c.label}${t.auto?.[c.name]?.length ? ' •' : ''}`, separated: i === 0 && drawn.length > 1, run: () => showLanes(t.id, [...now, c.name]) })),
+      ...left.map((c, i) => ({ label: `${c.label}${t.auto?.[c.name]?.length ? ' •' : ''}`, separated: i === 0 && drawn.length > 1, run: () => showLanes(t.id, [...now, c.name], c.name) })),
     ];
   };
   const setLane = (id: string, lane: AutoChoice, next: readonly AutomationPoint[], tag = '') => setTrack(id, (x) => setAuto(x, lane.name, fromLane(next, x.auto?.[lane.name] ?? [], lane)), tag);
@@ -3830,7 +3841,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         automation={{ on: showAuto, toggle: () => setShowAuto((a) => !a) }} capture={{ ready: !!track && heardNotes.current.has(track.id), run: capture }}
         sessionRecord={{ on: !!sessionTake, title: sessionRecordTitle, run: sessionRecord }} keyboard={{ on: keyboard, title: keyboardTitle, toggle: toggleKeyboard }}
         onMixer={() => setMixerReveal((n) => n + 1)} finish={finishEntries} finishing={finishing} share={exportEntries} exporting={exporting}
-        more={[{ label: 'Previous locator', run: () => stepLocator(true) }, { label: 'Set locator', run: () => setLocator(Math.floor(beat)) }, { label: 'Next locator', run: () => stepLocator(false) }]} /> : <>
+        more={[{ label: 'Previous section', run: () => stepLocator(true) }, { label: 'Start a section here', run: () => setLocator(Math.floor(beat)) }, { label: 'Next section', run: () => stepLocator(false) }]} /> : <>
       <MusicTabs />
       {/* The transport, the readout and Tap lead the tool row on every tab (tab plan: Music keeps its transport). */}
       <ToolbarControls label="Transport" every>
@@ -3901,10 +3912,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             {one ? <span className="studio-over-song">{readouts}{tapTempo}<IconButton label="Metronome" title="Metronome (K)" pressed={click} icon={SONG_ICONS.metronome} onClick={() => setClick((c) => !c)} />{keysAt}</span> : <h2 className="studio-arrange-title">Arrangement</h2>}
             {view === 'arrange' && song.tracks.length > 0 && <span className="studio-arrange-tools">
               {/* Live's locator controls: back to the one before, set one at the playhead, on to the next. */}
-              <span className="studio-locator-tools" role="group" aria-label="Locators">
-                <IconButton label="Previous locator" title="Jump to the locator before the playhead" disabled={!previousLocator(song.locators, beat, playing)} icon={<Icon d={ICONS.locPrev} />} onClick={() => stepLocator(true)} />
-                <IconButton label="Set locator" title="Add a locator at the playhead" icon={<Icon d={ICONS.locSet} />} onClick={() => setLocator(Math.floor(beat))} />
-                <IconButton label="Next locator" title="Jump to the locator after the playhead" disabled={!nextLocator(song.locators, beat)} icon={<Icon d={ICONS.locNext} />} onClick={() => stepLocator(false)} />
+              <span className="studio-locator-tools" role="group" aria-label="Between sections">
+                <IconButton label="Previous section" title="Jump to where the section before starts" disabled={!previousLocator(song.locators, beat, playing)} icon={<Icon d={ICONS.locPrev} />} onClick={() => stepLocator(true)} />
+                <IconButton label="Start a section here" title="Start a section at the playhead" icon={<Icon d={ICONS.locSet} />} onClick={() => setLocator(Math.floor(beat))} />
+                <IconButton label="Next section" title="Jump to where the next section starts" disabled={!nextLocator(song.locators, beat)} icon={<Icon d={ICONS.locNext} />} onClick={() => stepLocator(false)} />
               </span>
               <span className="studio-arrange-sum">{song.tracks.length} track{song.tracks.length === 1 ? '' : 's'} · {song.bars} bar{song.bars === 1 ? '' : 's'}</span>
             </span>}
@@ -3920,11 +3931,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               armed={track && (recordsNotes(track) || (recordsAudio(track) && armedAudio.includes(track.id))) ? track.id : null} armedInputs={armedAudio} onArm={(id, several) => { toggleArm(id, several); setClipAt(null); }} take={sessionTake} onRecord={(_, slot) => beginTake(slot, false)} dropDevice={deviceDrop} />
             {floatBar && <div className="studio-float">{floatBar}</div>}
           </>) : <>
-          <div className="studio-ruler-row" data-locators={song.locators?.length ? true : undefined}>
+          <div className="studio-ruler-row">
             <div className="studio-ruler-head" />
             <div
               className="studio-ruler"
-              data-locators={song.locators?.length ? true : undefined}
+             
               role="slider"
               aria-label="Playhead"
               aria-valuemin={0}
@@ -3938,7 +3949,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onPointerMove={onRulerMove}
               onPointerUp={(e) => { if (loopDrag.current && !loopDrag.current.moved) lastZonePress.current = e.timeStamp; loopDrag.current = null; }}
               onContextMenu={(e) => { e.preventDefault(); const at = Math.max(0, Math.min(total - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / bw))); setMenu({ x: e.clientX, y: e.clientY, label: 'Loop', items: [
-              { label: `Add locator at ${position(at, song.tempo, meterOf(song)).bars.split('.').slice(0, 2).join('.')}`, run: () => setLocator(at) },
+              { label: `Start a section at ${position(at, song.tempo, meterOf(song)).bars.split('.').slice(0, 2).join('.')}`, run: () => setLocator(at) },
               { label: 'Loop whole song', separated: true, disabled: loop && !range, run: () => { setRange(null); setLoop(true); } },
               // Live's Consolidate Time to New Scene (7.5), for the bars looped: a new scene, a clip per track.
               // Live 12, 6.6: time commands, here on the bars looped.
@@ -3966,33 +3977,15 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               <span className="studio-cycle-zone" aria-hidden="true" />
               {cycle && <span className="studio-cycle" role="img" aria-label={`Loop: ${loopWords}`} data-part={range ? true : undefined} style={{ left: cycle.from * bw, width: (cycle.to - cycle.from) * bw }} />}
               {Array.from({ length: Math.ceil(song.bars / ticks) }, (_, k) => k * ticks).map((b) => <span key={b} className="studio-ruler-bar" style={{ left: b * perBar * bw }}>{b + 1}</span>)}
-              {(song.locators ?? []).map((l, i) => {
-                const at = locMove?.beat === l.beat ? locMove.to : l.beat;
-                const name = locatorName(song.locators!, i);
-                const where = position(at, song.tempo, meterOf(song)).bars.split('.').slice(0, 2).join('.');
-                // A name gives way to the next locator.
-                const room = Math.min(160, ...song.locators!.filter((o) => o.beat > at).map((o) => (o.beat - at) * bw));
-                return naming === l.beat ? (
-                  <input key={l.beat} className="studio-locator-name" aria-label="Locator name" defaultValue={l.name} maxLength={40} autoFocus style={{ left: at * bw }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.currentTarget.value = l.name; e.currentTarget.blur(); } }}
-                    onBlur={(e) => { const v = e.currentTarget.value; setNaming(null); if (v.trim() !== l.name) change((s) => { renameLocator(s, l.beat, v); }); }} />
-                ) : (
-                  <button key={l.beat} type="button" className="studio-locator" aria-label={`Locator ${name}, at ${where}`} title={`${name}: click to jump here, drag to move, double-click to rename`}
-                    data-moving={locMove?.beat === l.beat || undefined} style={{ left: at * bw, maxWidth: room }}
-                    onPointerDown={(e) => onLocatorDown(e, l.beat)} onPointerMove={onLocatorMove} onPointerUp={() => onLocatorUp(l.beat)}
-                    onPointerCancel={() => { locDrag.current = null; setLocMove(null); }}
-                    onDoubleClick={(e) => { e.stopPropagation(); setNaming(l.beat); }}
-                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); locatorMenu(l.beat, e.clientX, e.clientY); }}
-                    onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jumpTo(l.beat); } else if (e.key === 'F2') setNaming(l.beat); else if (e.key === 'Delete' || e.key === 'Backspace') change((s) => { removeLocator(s, l.beat); }); }}>
-                    <span className="studio-locator-mark" aria-hidden="true" />
-                    <span className="studio-locator-text">{name}</span>
-                  </button>
-                );
-              })}
             </div>
+            {song.tracks.length > 0 && <>
+              <div className="studio-ruler-head" />
+              <Sections song={song} perBar={perBar} bw={bw} shape={songShape} at={sectionAt} naming={naming} onNaming={setNaming} onJump={goToSection} onRename={nameSection}
+                onMove={(i, before) => change((s) => { moveSection(s, i, before); })} onEdge={(i, to) => change((s) => { moveLocator(s, sections[i]!.from, to); })} onMenu={sectionMenu} onAdd={addSectionMenu} onKey={sectionKey} />
+              <span className="studio-playhead studio-playhead-top" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
+            </>}
           </div>
-          <div className="studio-tracks" role="list" aria-label="Tracks" style={{ ['--rows' as string]: Math.max(1, groupRows(song).filter((r) => !r.hidden).length), ['--grid' as string]: `${ticks * perBar * bw}px` }}>
+          <div className="studio-tracks" role="list" aria-label="Tracks" data-lines={showAuto || undefined} style={{ ['--rows' as string]: Math.max(1, groupRows(song).filter((r) => !r.hidden).length), ['--grid' as string]: `${ticks * perBar * bw}px` }}>
             {/* The song's tempo along it (Live 12's tempo automation, on the Main track): shown with the other lines. */}
             {showAuto && (
               <div role="listitem" aria-label="Main" className="studio-track studio-tempo-track">
@@ -4006,7 +3999,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               </div>
             )}
             {groupRows(song).map((row) => row.hidden ? null : row.kind === 'group' ? groupRow(row.group, row.depth) : (() => { const t = row.track; const n = song.tracks.indexOf(t); return (
-              <div key={t.id} role="listitem" aria-label={t.name} tabIndex={-1} className="studio-track" style={{ '--tc': `var(--c-${t.color})`, '--depth': row.depth } as CSSProperties} aria-current={track?.id === t.id || undefined} data-picked={(chosenRows.size > 1 && chosenRows.has(t.id)) || undefined} data-instrument={t.instrument} data-muted={!isHeard(song, t) || undefined} onClick={(e) => { setSelected(t.id); chooseRow(t.id, e); }}>
+              <div key={t.id} role="listitem" aria-label={t.name} tabIndex={-1} className="studio-track" style={{ '--tc': `var(--c-${t.color})`, '--depth': row.depth } as CSSProperties} aria-current={track?.id === t.id || undefined} data-lines={(showAuto && track?.id === t.id) || undefined} data-picked={(chosenRows.size > 1 && chosenRows.has(t.id)) || undefined} data-instrument={t.instrument} data-muted={!isHeard(song, t) || undefined} onClick={(e) => { setSelected(t.id); chooseRow(t.id, e); }}>
                 <div className="studio-track-head" {...deviceDrop(t.id)} onContextMenu={(e) => { e.preventDefault(); setSelected(t.id); trackMenu(t, e.clientX, e.clientY); }} onDoubleClick={(e) => { if ((e.target as HTMLElement).tagName !== 'INPUT') openDevice(t.id); }}>
                   <span className="studio-track-no" aria-hidden="true" title={`Track ${n + 1}: ${playedBy(t)}`}><Mark kind={markOf(t)} /></span>
                   <div className="studio-track-words">
@@ -4029,6 +4022,28 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     <button type="button" className="studio-ms" aria-label={`Mute ${t.name}`} title="Mute (M)" aria-pressed={t.muted} onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => { x.muted = !x.muted; }); }}>M</button>
                     <button type="button" className="studio-ms" aria-label={`Solo ${t.name}`} title="Solo (S)" aria-pressed={t.solo} onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => { x.solo = !x.solo; }); }}>S</button>
                   </div>
+                  {showAuto && track?.id === t.id && (
+                    <div className="studio-lines" role="group" aria-label={`Lines of ${t.name}`} onDoubleClick={(e) => e.stopPropagation()}>
+                      {lanesOf(t).map((lane, k, all) => {
+                        const off = t.autoOff?.includes(lane.name), on = lane.name === lineOf(t);
+                        return (
+                          <div key={lane.name} className="studio-line" data-off={off || undefined} aria-current={on || undefined} style={{ ['--line-tint' as string]: lineTint(k, on) }}>
+                            <button type="button" className="studio-line-name" aria-haspopup={on ? 'menu' : undefined} title={on ? 'Choose the setting this line moves' : 'Draw this line'} aria-label={`${t.name} automation: ${lane.label}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!on) { setAutoLine((m) => ({ ...m, [t.id]: lane.name })); setLanePick(null); return; }
+                                const r = e.currentTarget.getBoundingClientRect();
+                                setMenu({ x: r.left, y: r.bottom, label: `${t.name} automation`, items: autoChoices(t, song.returns).map((c) => ({ label: `${c.label}${t.auto?.[c.name]?.length ? ' •' : ''}`, checked: c.name === lane.name, run: () => showLanes(t.id, c.name === lane.name ? all.map((l) => l.name) : all.filter((l) => l.name !== c.name).map((l) => (l.name === lane.name ? c.name : l.name)), c.name) })) });
+                              }}>{lane.label}</button>
+                            {off && <button type="button" className="studio-auto-off" title="Moved by hand: it plays the hand's value. Re-enable the line" onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => reEnable(x, lane.name)); }}>Re-enable</button>}
+                            {all.length > 1 && <IconButton label={`Hide ${lane.label}`} title="Hide this line. It keeps playing" icon={<Icon d={ICONS.hideLine} />} onClick={(e) => { e.stopPropagation(); showLanes(t.id, all.filter((l) => l.name !== lane.name).map((l) => l.name)); }} />}
+                          </div>
+                        );
+                      })}
+                      <button type="button" className="studio-line studio-line-more" aria-label={`Another line for ${t.name}`} title="Another line: see several settings of this track at once"
+                        onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `Another line for ${t.name}`, items: moreLines(t, lanesOf(t)) }); }}>Another line</button>
+                    </div>
+                  )}
                 </div>
                 <div className="studio-lane" style={{ width: total * bw }}
                   onDragOver={(e) => { const types = Array.from(e.dataTransfer.types); if ((t.kind === 'audio' && types.includes(SAMPLE_DRAG)) || (types.includes(CLIP_DRAG) && !t.frozen)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -4051,6 +4066,23 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     void placeSample(t.id, file, at);
                   }}>
                   <Clips track={t} proposed={(changed.has(t.id) && notesDiffer(wasSong?.tracks.find((w) => w.id === t.id), t)) || !!made?.tracks.includes(t.id)} bw={bw} perBar={perBar} songPath={songs.page?.path ?? ''} tempo={song.tempo} onOpen={(from, id) => openNotes(t.id, from, id)} actions={clipActions(t.id)} />
+                  {showAuto && (track?.id === t.id || Object.values(t.auto ?? {}).some((l) => l.length)) && (() => {
+                    const mine = track?.id === t.id, active = lineOf(t);
+                    // The one being drawn goes over the others, with the points to take hold of.
+                    return lanesOf(t).map((lane, k) => ({ lane, k, on: mine && lane.name === active })).sort((a, b) => Number(a.on) - Number(b.on)).map(({ lane, k, on }) => {
+                      const id = `${t.id} ${lane.name}`;
+                      return (
+                        <div key={lane.name} className="studio-line-over" data-on={on || undefined} data-off={t.autoOff?.includes(lane.name) || undefined} style={{ ['--line-tint' as string]: lineTint(k, on) }}>
+                          <AutomationLane className="studio-auto" label={lane.label} head={false} disabled={!on} points={toLane(t.auto?.[lane.name] ?? [], lane)} beats={total} pxPerBeat={bw} empty={laneEmpty(lane)} draw={on && draw} grid={laneGrid}
+                            picked={lanePick?.lane === id ? lanePick : null} onPick={(p) => setLanePick(p && { lane: id, ...p })} onMenu={(at) => laneMenu(t, lane, at)}
+                            format={lane.name === 'pan' ? (v) => panText(v * 2 - 1) : lane.kind ? (v) => effectText(lane.kind!, lane.setting!, lane.lo + v * (lane.hi - lane.lo)) : undefined}
+                            onChange={(next) => setLane(t.id, lane, next, `auto:${t.id}:${lane.name}`)} />
+                          {on && lanePick?.lane === id && <LineShapes left={Math.max(0, Math.min(lanePick.from * bw, laneW - 420))} draw={draw} onDraw={() => setDraw((d) => !d)}
+                            onShape={(shape) => laneDo(t, lane, lanePick.from, lanePick.to).shape(shape)} />}
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
                 {t.takesShown && t.takes?.map((k) => (
                   <TakeLane key={k.id} track={t} take={k} bw={bw} beats={total} tempo={song.tempo} songPath={songs.page?.path ?? ''}
@@ -4060,27 +4092,6 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                     onRemove={() => { if (hearing?.take === k.id) setHearing(null); setTrack(t.id, (v) => removeTake(v, k.id)); }}
                     onComp={(from, to) => setTrack(t.id, (v) => { compFrom(v, k.id, from, to, song.tempo); })} />
                 ))}
-                {showAuto && lanesOf(t).map((lane, k, all) => {
-                  const off = t.autoOff?.includes(lane.name);
-                  const was = t.auto?.[lane.name] ?? [];
-                  const id = `${t.id} ${lane.name}`;
-                  return <Fragment key={lane.name}>
-                    <div className="studio-auto-head" data-off={off || undefined}>
-                      <button type="button" className="studio-auto-name" aria-haspopup="menu" title="Choose the setting this line moves" aria-label={`${t.name} automation: ${lane.label}`}
-                        onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `${t.name} automation`, items: autoChoices(t, song.returns).map((c) => ({ label: `${c.label}${t.auto?.[c.name]?.length ? ' •' : ''}`, checked: c.name === lane.name, run: () => showLanes(t.id, c.name === lane.name ? all.map((l) => l.name) : all.filter((l) => l.name !== c.name).map((l) => (l.name === lane.name ? c.name : l.name))) })) }); }}>{lane.label}</button>
-                      {off && <button type="button" className="studio-auto-off" title="Moved by hand: it plays the hand's value. Re-enable the line" onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => reEnable(x, lane.name)); }}>Re-enable</button>}
-                      <span className="studio-auto-lines">
-                        {k === all.length - 1 && <IconButton label={`Another line for ${t.name}`} title="Another line: see several settings of this track at once" icon={<Icon d={ICONS.addLine} />}
-                          onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, label: `Another line for ${t.name}`, items: moreLines(t, all) }); }} />}
-                        {all.length > 1 && <IconButton label={`Hide ${lane.label}`} title="Hide this line. It keeps playing" icon={<Icon d={ICONS.hideLine} />} onClick={(e) => { e.stopPropagation(); showLanes(t.id, all.filter((l) => l.name !== lane.name).map((l) => l.name)); }} />}
-                      </span>
-                    </div>
-                    <AutomationLane className="studio-auto" label={lane.label} head={false} color={t.color} points={toLane(was, lane)} beats={total} pxPerBeat={bw} empty={laneEmpty(lane)} draw={draw} grid={laneGrid}
-                      picked={lanePick?.lane === id ? lanePick : null} onPick={(p) => setLanePick(p && { lane: id, ...p })} onMenu={(at) => laneMenu(t, lane, at)}
-                      format={lane.name === 'pan' ? (v) => panText(v * 2 - 1) : lane.kind ? (v) => effectText(lane.kind!, lane.setting!, lane.lo + v * (lane.hi - lane.lo)) : undefined}
-                      onChange={(next) => setLane(t.id, lane, next, `auto:${t.id}:${lane.name}`)} />
-                  </Fragment>;
-                })}
               </div>
             ); })())}
             <div className="studio-add-row" {...deviceDrop(null)} title="Drop an instrument, sound or effect here for a new track">

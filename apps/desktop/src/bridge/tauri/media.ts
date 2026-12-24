@@ -272,6 +272,7 @@ export function mediaCalls(): MediaBridge {
       sing: (path, ask) => call('music', 'sing', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       onSingProgress: (listener) => on<{ done: number }>('mobius:sing-progress', listener),
       balance: (path, song, parts) => call('music', 'balance', [path, song, parts], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      shape: (path, song) => call('music', 'shape', [path, song], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       finish: (path, song, lufs, peak, release, sections) => call('music', 'finish', [path, song, lufs, peak, release, sections], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       renderStems: (path, name, song, format) => call('music', 'renderStems', [path, name, song ?? null, format ?? 'wav32'], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       onPosition: (listener) => on<MusicPosition>('mobius:music-position', listener),

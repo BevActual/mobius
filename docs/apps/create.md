@@ -550,7 +550,7 @@ A studio for writing, recording and mixing songs.
   the kick is heard as through a wall before the last one, and that has the lead an octave up. Each drop is louder than what leads into it. **Balance the tracks** listens to each track and sets its volume by what it is
   for (drums, bass, chords, a lead, a voice); how it moves is kept. **Finish for streaming** (−14 LUFS) and **Finish loud** (−9) listen to the whole
   song and put a limiter at the end of Main, with no peak over −1 dB.
-  Sections named by locators stay apart in loudness, and a song is not pushed on once more would only flatten it. Each is one Undo.
+  Sections stay apart in loudness, and a song is not pushed on once more would only flatten it. Each is one Undo.
 - **Stack** (Live's Audio Effect Rack, 22): in Add effect, a Stack runs chains of effects side by side, each with its
   own Volume, Pan, mute and effects (Add chain for another, up to 16). Its eight macros each have a **Map** menu of the
   settings in its chains; a mapped setting moves between From and To as the macro turns. Automation and modulators can
@@ -593,12 +593,19 @@ A studio for writing, recording and mixing songs.
   sound plays, pressure swells it and slide below the middle darkens its tone. Plug-in instruments get it as each
   note's own expression (CLAP note expressions; VST3 note expression and polyphonic pressure), so instruments that
   support MPE bend, press and brighten each note on its own.
-- **Automation** (the line button in the top bar, in Arrange, or A): a line under each track in the Arrange view. Its name (Volume
-  at first) chooses the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
-  feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
-  a point to move it, double-click it (or Delete) to take it out. **+** beside the name shows another line under the same
-  track. Alt-drag between two points bends the line. Shift-drag picks a stretch: right-click it for ready shapes (Rise,
-  Open up, Fall, Drop out, Wobble), or copy, paste and repeat it. B draws in steps, or freehand with Alt. **Record knob
+- **Sections**: over the tracks, the song's parts (Intro, Break, Drop) stand as blocks, each with its length and how loud
+  the song is through it, as Mobius hears it a moment after you stop changing things. Press one to go there, drag it to move it with everything
+  in it, on every track, drag its left edge to change where it starts, double-click to name it. Right-click to loop it,
+  play it again, copy it to the end, join it to the one before or delete it with its music. **+** at the end adds one. Previous
+  and Next, above the song, step from one to the next. Saved as the song's `locators`.
+- **Automation** (the line button in the top bar, in Arrange, or A): lines drawn over each track's clips that move its settings
+  as the song plays. The chosen track opens up, with its lines listed under its name: press one to draw it, press it again
+  to choose the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
+  feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). **Another line** shows one more. Click
+  the clips to add a point and drag to place it, drag a point to move it, double-click it (or Delete) to take it out.
+  Alt-drag between two points bends the line. Press a section, or Shift-drag, to pick a stretch: ready shapes (Rise,
+  Open up, Fall, Drop out, Wobble) appear beside it, and its right-click menu has more, with copy, paste and repeat. B draws in steps, or freehand with Alt. A
+  clip is still taken by the strip along its top. **Record knob
   moves** in the ruler's menu writes the knobs you turn as the song plays. With points, the setting follows the line as it plays;
   with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which grays with a
   Re-enable button; the track menu's Re-enable automation brings back every line (Live 12, 25.4). Saved as each

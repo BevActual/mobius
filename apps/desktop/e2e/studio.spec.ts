@@ -1664,53 +1664,63 @@ test('a Mallet track is a struck resonator: what is struck, its decay, material,
   await expect.poll(() => (saved().tracks[1] as { mallet?: unknown }).mallet).toBeUndefined();
 });
 
-test('locators mark places in the song: set at the playhead or in the ruler, named, stepped through, moved, looped to the next and deleted', async () => {
+test('a song’s sections are named, gone to, stretched, moved with their music, looped, copied and taken out', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
+  type Clips = { clips: { start: number }[] };
   const locs = () => (saved() as { locators?: { beat: number; name: string }[] }).locators;
+  const starts = () => (saved().tracks[0] as unknown as Clips).clips.map((c) => c.start);
   const ruler = shell().getByRole('slider', { name: 'Playhead' });
-  const r = (await ruler.boundingBox())!;
-  const bar = r.width / 4;
-  // Set locator puts one at the playhead (the song's start); the ruler's menu puts one where it was right-clicked.
-  await shell().getByRole('group', { name: 'Locators' }).getByRole('button', { name: 'Set locator' }).click();
+  const sections = shell().getByRole('group', { name: 'Sections', exact: true });
+  // With none marked, the whole song is one.
+  await expect(sections.getByRole('button', { name: 'Whole song, 4 bars' })).toBeVisible();
+  const bar = (await ruler.boundingBox())!.width / 4;
   await ruler.click({ button: 'right', position: { x: bar * 2 + 2, y: 20 } });
-  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Add locator at 3.1' }).click();
-  await expect.poll(locs).toEqual([{ beat: 0, name: '' }, { beat: 8, name: '' }]);
+  await shell().getByRole('menu', { name: 'Loop' }).getByRole('menuitem', { name: 'Start a section at 3.1' }).click();
+  await expect.poll(locs).toEqual([{ beat: 8, name: '' }]);
   // Double-click names it.
-  await ruler.getByRole('button', { name: 'Locator 2, at 3.1' }).dblclick();
-  await ruler.getByRole('textbox', { name: 'Locator name' }).fill('Chorus');
-  await ruler.getByRole('textbox', { name: 'Locator name' }).press('Enter');
-  await expect.poll(locs).toEqual([{ beat: 0, name: '' }, { beat: 8, name: 'Chorus' }]);
-  // Its first click jumped there; Previous and Next step the playhead from one to the other.
-  const tools = shell().getByRole('group', { name: 'Locators' });
+  await sections.getByRole('button', { name: 'Part 2, 2 bars' }).dblclick();
+  await sections.getByRole('textbox', { name: 'Section name' }).fill('Chorus');
+  await sections.getByRole('textbox', { name: 'Section name' }).press('Enter');
+  await expect.poll(locs).toEqual([{ beat: 8, name: 'Chorus' }]);
+  const chorus = sections.getByRole('button', { name: /^Chorus,/ });
+  // Its first click went there; Previous and Next step from one to the other.
+  const tools = shell().getByRole('group', { name: 'Between sections' });
   await expect(ruler).toHaveAttribute('aria-valuenow', '8');
-  await expect(tools.getByRole('button', { name: 'Next locator' })).toBeDisabled();
-  await tools.getByRole('button', { name: 'Previous locator' }).click();
+  await expect(tools.getByRole('button', { name: 'Next section' })).toBeDisabled();
+  await sections.getByRole('button', { name: /^Part 1,/ }).click();
   await expect(ruler).toHaveAttribute('aria-valuenow', '0');
-  await expect(tools.getByRole('button', { name: 'Previous locator' })).toBeDisabled();
-  await tools.getByRole('button', { name: 'Next locator' }).click();
+  await tools.getByRole('button', { name: 'Next section' }).click();
   await expect(ruler).toHaveAttribute('aria-valuenow', '8');
-  await tools.getByRole('button', { name: 'Previous locator' }).click();
-  // Clicking a locator jumps there; dragging it moves it.
-  const chorus = ruler.getByRole('button', { name: 'Locator Chorus, at 3.1' });
-  await chorus.click();
-  await expect(ruler).toHaveAttribute('aria-valuenow', '8');
-  const c = (await chorus.boundingBox())!;
-  await shell().mouse.move(c.x + 3, c.y + c.height / 2);
-  await shell().mouse.down();
-  await shell().mouse.move(c.x + 3 + bar, c.y + c.height / 2, { steps: 5 });
-  await shell().mouse.up();
-  await expect.poll(locs).toEqual([{ beat: 0, name: '' }, { beat: 12, name: 'Chorus' }]);
-  // From the first, Loop to next locator loops the bars up to the next.
-  await ruler.getByRole('button', { name: 'Locator 1, at 1.1' }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Locator 1' }).getByRole('menuitem', { name: 'Loop to next locator' }).click();
-  await expect(ruler.getByRole('img', { name: 'Loop: bars 1 to 3' })).toBeVisible();
-  // Deleted from its menu, and back with one Undo.
-  await ruler.getByRole('button', { name: 'Locator Chorus, at 4.1' }).click({ button: 'right' });
-  await shell().getByRole('menu', { name: 'Locator Chorus' }).getByRole('menuitem', { name: 'Delete' }).click();
-  await expect.poll(locs).toEqual([{ beat: 0, name: '' }]);
+  // Its left edge moves where it starts.
+  const drag = async (from: number, by: number) => {
+    const c = (await chorus.boundingBox())!;
+    await shell().mouse.move(c.x + from, c.y + c.height / 2);
+    await shell().mouse.down();
+    await shell().mouse.move(c.x + from + by, c.y + c.height / 2, { steps: 5 });
+    await shell().mouse.up();
+  };
+  await drag(3, bar);
+  await expect.poll(locs).toEqual([{ beat: 12, name: 'Chorus' }]);
+  // Dragged to the front, it takes its bar with it: what was first now starts a bar later. One Undo.
+  const was = starts();
+  await drag(60, -bar * 3);
+  await expect.poll(locs).toEqual([{ beat: 0, name: 'Chorus' }, { beat: 4, name: '' }]);
+  await expect.poll(() => Math.min(...starts())).toBe(Math.min(...was) + 4);
   await ruler.press('Control+z');
-  await expect.poll(locs).toEqual([{ beat: 0, name: '' }, { beat: 12, name: 'Chorus' }]);
+  await expect.poll(locs).toEqual([{ beat: 12, name: 'Chorus' }]);
+  expect(starts()).toEqual(was);
+  const menu = async (item: string | RegExp) => { await chorus.first().click({ button: 'right' }); await shell().getByRole('menu', { name: 'Chorus' }).getByRole('menuitem', { name: item }).click(); };
+  await menu('Loop it');
+  await expect(shell().getByRole('img', { name: 'Loop: bar 4' })).toBeVisible();
+  await menu('Play it again after itself');
+  await expect(sections.getByRole('button', { name: 'Chorus 2, 1 bar' })).toBeVisible();
+  await expect.poll(() => (saved() as unknown as { bars: number }).bars).toBe(5);
+  await menu('Delete with its music');
+  await expect.poll(() => locs()!.map((l) => l.name)).toEqual(['', 'Chorus 2']);
+  await sections.getByRole('button', { name: 'Add a section' }).click();
+  await shell().getByRole('menuitem', { name: 'Empty, 8 bars' }).click();
+  await expect.poll(() => (saved() as unknown as { bars: number }).bars).toBe(12);
 });
 
 test('an Electric track is a modeled electric piano: tine or reed, its decay, hardness, bell and drive kept in the song', async () => {
@@ -3246,8 +3256,7 @@ test('an automation line takes ready shapes, copies and drawing, and a track sho
   await shell().mouse.up();
   await shell().keyboard.up('Shift');
   await expect(keys.locator('.ui-lane-pick')).toBeVisible();
-  await plot.click({ button: 'right', position: { x: 20, y: box.height / 2 } });
-  await shell().getByRole('menuitem', { name: 'Rise' }).click();
+  await shell().getByRole('toolbar', { name: 'Shapes for this stretch' }).getByRole('button', { name: 'Rise' }).click();
   await expect.poll(() => line().length).toBe(2);
   expect(line()[1]!.value).toBe(1);
   expect(line()[0]!.curve).toBeLessThan(0);
@@ -3265,7 +3274,6 @@ test('an automation line takes ready shapes, copies and drawing, and a track sho
   await expect.poll(() => line().filter((p) => p.value < 0.2).length).toBeGreaterThanOrEqual(2);
   await shell().keyboard.press('b');
   // A second line for the same track, and away again with its points kept.
-  await keys.locator('.studio-auto-head').hover();
   await keys.getByRole('button', { name: 'Another line for Keys' }).click();
   await shell().getByRole('menuitem', { name: 'Pan', exact: true }).click();
   await expect(keys.getByRole('group', { name: 'Pan automation' })).toBeVisible();

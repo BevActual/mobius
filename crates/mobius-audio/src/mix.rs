@@ -3,7 +3,7 @@
 //! should be, with no peak over the ceiling. Loudness is measured as streaming services do (ITU-R BS.1770-4, LUFS).
 use crate::clock::Clock;
 use crate::fx::Chain;
-use crate::hear::loudness::measure;
+use crate::hear::loudness::{measure, stretches as loud_stretches};
 use crate::render::{render_song, song_frames, Playing, Renderer, MAX_BLOCK};
 use crate::song::{auto_value_at, Song};
 use crate::wav::Sound;
@@ -55,8 +55,7 @@ fn levels(song: &Song, stretches: &[f64], frames: usize) -> BTreeMap<String, f64
     };
     // Each stretch on a thread of its own, one after another where the song has plug-ins: those are not asked to run
     // several times over at once.
-    let of = |fx: &[serde_json::Value]| fx.iter().any(|e| e.to_string().contains("\"kind\":\"plugin\""));
-    let plugins = song.tracks.iter().any(|t| t.plugin.is_some() || of(&t.fx)) || song.returns.iter().any(|r| of(&r.fx)) || song.groups.iter().any(|g| of(&g.fx)) || of(&song.main.fx);
+    let plugins = has_plugins(song);
     let hear = &hear;
     let each: Vec<Kept> = if plugins { stretches.iter().map(|&from| hear(from)).collect() } else { std::thread::scope(|s| stretches.iter().map(|&from| s.spawn(move || hear(from))).collect::<Vec<_>>().into_iter().filter_map(|t| t.join().ok()).collect()) };
     let mut heard = Kept::new();
@@ -66,6 +65,37 @@ fn levels(song: &Song, stretches: &[f64], frames: usize) -> BTreeMap<String, f64
         kept.1.extend(b);
     }
     heard.into_iter().filter_map(|(id, (left, right))| Some((id, measure(&Sound { rate: f64::from(RATE), left, right }, false).integrated_lufs?))).collect()
+}
+
+/// What the shape of a song is rendered at: how loud it is over time needs nothing above 11 kHz.
+const SHAPE_RATE: u32 = 22_050;
+
+/// Whether anything in the song is played by a plug-in.
+fn has_plugins(song: &Song) -> bool {
+    let of = |fx: &[serde_json::Value]| fx.iter().any(|e| e.to_string().contains("\"kind\":\"plugin\""));
+    song.tracks.iter().any(|t| t.plugin.is_some() || of(&t.fx)) || song.returns.iter().any(|r| of(&r.fx)) || song.groups.iter().any(|g| of(&g.fx)) || of(&song.main.fx)
+}
+
+/// How loud the song is on each of its beats, in LUFS (none where it is silent), to draw it by. None when `stop` says so
+/// on the way, or for a song with plug-ins: those are not run in the background.
+#[must_use]
+pub fn shape(song: &Song, stop: impl Fn() -> bool) -> Option<Vec<Option<f64>>> {
+    if has_plugins(song) {
+        return None;
+    }
+    let line: Vec<(f64, f64)> = song.main_auto_of("tempo").iter().map(|p| (p.beat, p.value)).collect();
+    let clock = Clock::with_tempo_line(SHAPE_RATE, song.tempo, &line);
+    let edges: Vec<usize> = (0..=song.beats().ceil() as usize).map(|b| (clock.seconds_of_beat(b as f64) * f64::from(SHAPE_RATE)) as usize).collect();
+    let frames = *edges.last()?;
+    let (mut left, mut right) = (vec![0f32; frames], vec![0f32; frames]);
+    let mut renderer = Renderer::new(song, SHAPE_RATE, 0.0);
+    for (l, r) in left.chunks_mut(MAX_BLOCK).zip(right.chunks_mut(MAX_BLOCK)) {
+        if stop() {
+            return None;
+        }
+        renderer.render(l, r);
+    }
+    Some(loud_stretches(&Sound { rate: f64::from(SHAPE_RATE), left, right }, &edges))
 }
 
 /// The beats `BARS`-long stretches start at that between them have every track in `ids` that plays, the busiest first.
@@ -340,6 +370,20 @@ mod tests {
             assert!(of(id).by * was <= 1.0 + 1e-9, "{sets:?}");
         }
         assert!(balance(&s, &BTreeMap::new()).is_empty());
+    }
+
+    #[test]
+    fn a_songs_shape_is_its_loudness_beat_by_beat() {
+        let s = song(r#"{"volume":1}"#);
+        let heard = shape(&s, || false).unwrap();
+        assert_eq!(heard.len(), s.beats() as usize);
+        assert!(heard.iter().all(|l| l.is_some_and(|l| (-60.0..0.0).contains(&l))), "{heard:?}");
+        // Turned down by half, every beat is 6 dB quieter; and it stops when told to.
+        let quiet = shape(&song(r#"{"volume":0.5}"#), || false).unwrap();
+        for (a, b) in heard.iter().zip(&quiet) {
+            assert!((a.unwrap() - b.unwrap() - 6.0).abs() < 0.3, "{a:?} {b:?}");
+        }
+        assert_eq!(shape(&s, || true), None);
     }
 
     #[test]
