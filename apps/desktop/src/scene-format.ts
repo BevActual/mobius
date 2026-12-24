@@ -43,7 +43,7 @@ export interface Material {
  */
 export type Modifier =
   | { type: 'mirror'; axes: [boolean, boolean, boolean]; merge: boolean; on?: false }
-  | { type: 'array'; count: number; offset: Vec3; on?: false }
+  | { type: 'array'; count: number; offset: Vec3; /** In a ring this wide (its radius), its middle straight ahead (+y): `offset` rests. */ ring?: number; on?: false }
   | { type: 'subdivide'; levels: number; on?: false }
   | { type: 'solidify'; thickness: number; on?: false }
   | { type: 'bevel'; width: number; segments: number; angle: number; on?: false }
@@ -140,7 +140,7 @@ export function readModifier(v: unknown, scale: Vec3 = [1, 1, 1], deep = 0): Mod
       const a = Array.isArray(r.axes) ? r.axes : [true, false, false];
       return { type: 'mirror', axes: [a[0] === true, a[1] === true, a[2] === true], merge: r.merge !== false, ...off };
     }
-    case 'array': return { type: 'array', count: Math.round(num(r.count, 2, 1, 100)), offset: vec(r.offset, [1, 0, 0]).map((x) => Math.max(-100, Math.min(100, x))) as Vec3, ...off };
+    case 'array': return { type: 'array', count: Math.round(num(r.count, 2, 1, 100)), offset: vec(r.offset, [1, 0, 0]).map((x) => Math.max(-100, Math.min(100, x))) as Vec3, ...(num(r.ring, 0) > 0 ? { ring: num(r.ring, 0, 0, 1000) } : {}), ...off };
     case 'subdivide': return { type: 'subdivide', levels: Math.round(num(r.levels, 1, 0, MAX_SUBDIVIDE)), ...off };
     case 'solidify': return { type: 'solidify', thickness: num(r.thickness, 0.01, -10, 10), ...off };
     case 'bevel': return { type: 'bevel', width: num(r.width, 0.1, 0, 10), segments: Math.round(num(r.segments, 1, 1, 12)), angle: num(r.angle, 30, 0, 180), ...off };

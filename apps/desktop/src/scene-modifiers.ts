@@ -6,7 +6,7 @@
 import './scene-letters';
 import { MAX_MESH_CORNERS, comesLater, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
 import { facesOf, weld, type MeshData } from './scene-edit';
-import { bevelAt, sharpEdges } from './scene-bevel';
+import { bevelAt, sharpEdges, withoutSlivers } from './scene-bevel';
 import { combine, whileMaking } from './scene-solids';
 
 /** Faces of any number of corners, counter-clockwise from outside: what subdivision works on. */
@@ -67,14 +67,18 @@ export function sizeOf(m: MeshData): Vec3 {
 }
 
 /** `count` copies in a row, each `offset` of the mesh's own size on from the one before (Blender's relative offset). */
-export function array(m: MeshData, count: number, offset: Vec3): MeshData {
+export function array(m: MeshData, count: number, offset: Vec3, ring = 0): MeshData {
   const size = sizeOf(m);
   const step: Vec3 = [offset[0] * size[0], offset[1] * size[1], offset[2] * size[2]];
   const n = m.positions.length / 3;
   const copies = Math.max(1, Math.min(Math.floor(count), Math.floor(MAX_TRIANGLES / Math.max(1, m.indices.length / 3))));
   const positions: number[] = [], indices: number[] = [];
   for (let c = 0; c < copies; c++) {
-    for (let i = 0; i < m.positions.length; i++) positions.push(m.positions[i]! + step[i % 3]! * c);
+    if (ring > 0) {
+      // Round the middle, `ring` ahead of the first one, each copy facing it as the first does.
+      const a = (2 * Math.PI * c) / copies, cos = Math.cos(a), sin = Math.sin(a);
+      for (let i = 0; i < m.positions.length; i += 3) { const x = m.positions[i]!, y = m.positions[i + 1]! - ring; positions.push(x * cos - y * sin, x * sin + y * cos + ring, m.positions[i + 2]!); }
+    } else for (let i = 0; i < m.positions.length; i++) positions.push(m.positions[i]! + step[i % 3]! * c);
     for (const v of m.indices) indices.push(v + n * c);
   }
   return { positions, indices };
@@ -258,11 +262,15 @@ export function compact(m: MeshData): MeshData {
 export function applyModifier(m: MeshData, mod: Modifier): MeshData {
   switch (mod.type) {
     case 'mirror': return mirror(m, mod.axes, mod.merge);
-    case 'array': return array(m, mod.count, mod.offset);
+    case 'array': return array(m, mod.count, mod.offset, mod.ring);
     case 'subdivide': return subdivide(m, mod.levels);
     case 'solidify': return mod.thickness === 0 ? m : solidify(m, mod.thickness);
     case 'combine': return combine(m, mod);
-    case 'bevel': return mod.width <= 0 ? m : bevelAt(m, sharpEdges(m, mod.angle), mod.width, mod.segments) ?? m;
+    case 'bevel': {
+      if (mod.width <= 0) return m;
+      const clean = withoutSlivers(m, mod.width, mod.angle);
+      return bevelAt(clean, sharpEdges(clean, mod.angle), mod.width, mod.segments) ?? m;
+    }
   }
 }
 

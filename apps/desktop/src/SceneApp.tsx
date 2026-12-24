@@ -19,6 +19,7 @@ import {
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
 import { letterProblem } from './scene-letters';
+import { lineUp, type Lined, type Near } from './scene-lineup';
 import { onSolids, partOf, partOut, solidProblem, solidsReady, solidsVersion } from './scene-solids';
 import { MAX_SEGMENTS, bevel } from './scene-bevel';
 import { base64Of, filmSeconds, recordScene } from './scene-film';
@@ -105,8 +106,11 @@ interface Modal {
   remake?: (segments: number) => Pick<Modal, 'start' | 'corners' | 'ways' | 'limit' | 'segments'> | null;
   /** Dragged with a tool of the bar, and let go to keep: things move along the floor, turn about the upright and size with the drag. */
   drag?: boolean;
+  /** What is near what moves, to line up with; `free` while Alt is held. */
+  near?: Near;
+  free?: boolean;
 }
-type ModalChange = { kind: 'move'; d: Vec3 } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number } | { kind: 'inset'; t: number } | { kind: 'bevel'; t: number; segments: number };
+type ModalChange = { kind: 'move'; d: Vec3; lines?: Lined[] } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number } | { kind: 'inset'; t: number } | { kind: 'bevel'; t: number; segments: number };
 
 const round = (v: number, step = 1e-4) => Math.round(v / step) * step;
 const add3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -161,7 +165,13 @@ export function modalChange(m: Modal, w: number, h: number, fov: number): ModalC
       d = add3(scale3(right, (m.x - m.x0) * per), scale3(up, -(m.y - m.y0) * per));
       if (m.snap) d = d.map((v) => Math.round(v * 10) / 10) as Vec3;
     }
-    return { kind: 'move', d: d.map((v) => round(v)) as Vec3 };
+    let lines: Lined[] = [];
+    if (m.near && typed === null && !m.snap && !m.free) {
+      // Eight pixels on the screen, in metres where it is.
+      const within = (8 * 2 * Math.hypot(...sub3(m.pivot, eyeOf(m.cam))) * Math.tan(fov / 2)) / Math.max(1, h);
+      ({ d, lines } = lineUp(m.near, d, m.axis !== null ? [m.axis] : m.drag ? [0, 1] : [0, 1, 2], within));
+    }
+    return { kind: 'move', d: d.map((v) => round(v)) as Vec3, ...(lines.length ? { lines } : {}) };
   }
   if (m.kind === 'inset') {
     // The ring widens as the pointer goes in towards the middle, as Blender's.
@@ -232,7 +242,7 @@ export function applyModal(m: Modal, w: number, h: number, fov: number): SceneOb
 function modalWords(m: Modal, c: ModalChange): string {
   const r = (v: number) => Math.round(v * 1000) / 1000;
   const axis = m.axis !== null ? ` along ${AXES[m.axis]}` : m.along && c.kind === 'move' ? ' along the normal' : '';
-  if (c.kind === 'move') return `${m.corners ? 'Move corners' : 'Move'}${axis}: ${c.d.map(r).join(', ')} m`;
+  if (c.kind === 'move') return `${m.corners ? 'Move corners' : 'Move'}${axis}: ${c.d.map(r).join(', ')} m${c.lines ? ` · in line with ${[...new Set(c.lines.map((l) => l.name))].join(' and ')}` : ''}`;
   if (c.kind === 'inset') return `Inset: ${m.typed || r(c.t)} m`;
   if (c.kind === 'bevel') return `Bevel: ${r(c.t)} m · ${c.segments} segment${c.segments === 1 ? '' : 's'} (wheel for more)`;
   if (c.kind === 'turn') return `Turn${m.axis === null ? '' : ` about ${AXES[m.axis]}`}: ${m.typed || r(c.deg)}°`;
@@ -534,6 +544,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   };
   const local = (clientX: number, clientY: number) => { const r = canvas.current!.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top }; };
 
+  /** What the moved objects can line up with: the other shapes there are, a group as one. */
+  const nearTo = (base: SceneDoc, start: SceneObject[]): Near | undefined => {
+    const own = boxOf(start.filter(shaped)), grows = patterns(base), sets = new Map<string, SceneObject[]>();
+    if (!own) return undefined;
+    for (const o of base.objects) if (shaped(o) && !o.hidden && !start.some((s) => s.id === o.id) && !(o.group && grows.has(o.group))) { const key = o.group ? `group ${o.group}` : o.id; sets.set(key, [...(sets.get(key) ?? []), o]); }
+    return { own, others: [...sets.values()].map((l) => ({ ...boxOf(l)!, name: l[0]!.group ?? l[0]!.name })) };
+  };
   const startModal = (kind: Modal['kind'], ids = chosen, base: SceneDoc | null = doc) => {
     if (editing) { startEditModal(kind); return; }
     if (!base) return;
@@ -545,7 +562,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     if (!start.length) return;
     const pivot = scale3(start.reduce<Vec3>((s, o) => add3(s, o.at), [0, 0, 0]), 1 / start.length);
     const { x, y } = pointer.current;
-    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: structuredClone(start), pivot, cam: viewCam });
+    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: structuredClone(start), pivot, cam: viewCam, ...(kind === 'move' ? { near: nearTo(base, start) } : {}) });
   };
   const filmingNow = useRef(filming);
   filmingNow.current = filming;
@@ -937,7 +954,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   const hover = (e: ReactPointerEvent) => {
     pointer.current = local(e.clientX, e.clientY);
     if (sculpting) placeRing(e.clientX, e.clientY);
-    if (modal) setModal({ ...modal, x: pointer.current.x, y: pointer.current.y, snap: e.ctrlKey });
+    if (modal) setModal({ ...modal, x: pointer.current.x, y: pointer.current.y, snap: e.ctrlKey, free: e.altKey });
   };
 
   /** The keys back to the view after a menu closes, so G, R, S and the rest work on what was just made. */
@@ -1526,7 +1543,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   const { w, h } = size();
   /** Where the pointer is on the plane through `p` that faces the eye. */
   const onFacing = (x: number, y: number, p: Vec3): Vec3 => { const ray = rayFor(x, y), eye = eyeOf(viewCam), n = sub3(viewCam.target, eye), k = n[0] * ray.d[0] + n[1] * ray.d[1] + n[2] * ray.d[2], t = (n[0] * (p[0] - ray.o[0]) + n[1] * (p[1] - ray.o[1]) + n[2] * (p[2] - ray.o[2])) / (k || 1); return add3(ray.o, scale3(ray.d, t)); };
-  const status = modal ? modalWords(modal, modalChange(modal, w, h, viewFov)) : null;
+  const going = modal ? modalChange(modal, w, h, viewFov) : null, status = modal && going ? modalWords(modal, going) : null, lines = going?.kind === 'move' ? going.lines ?? [] : [];
   const sculptWords = sculpting && sculptObj?.mesh ? `Sculpt mode · ${BRUSHES.find((b) => b.id === brush)!.label} · ${brushSize} px · strength ${strength} · ${(sculptObj.mesh.positions.length / 3).toLocaleString('en')} corners` : null;
   const editWords = editing && topo ? (() => {
     const n = editMode === 'corner' ? picked.length : editMode === 'edge' ? chosenEdges(topo, pickedSet).length : chosenFaces(topo, pickedSet).length;
@@ -1656,6 +1673,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
           {place && planting && !modal && !filming && !taking && <PlantBrush key={place.name + planting} name={place.name} way={planting} size={plantSize} onSize={setPlantSize} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
             ground={(x, y) => { const g = saved?.objects.find((o) => o.id === place.on), ray = rayFor(x, y), t = g && hitObject(g, geometry(g), ray); return t ? add3(ray.o, scale3(ray.d, t)) : null; }}
             onDabs={(dabs: Dab[], drag) => changePlace(place.name, (p) => { p.paint = [...(p.paint ?? []), ...dabs].slice(-2000); }, drag)} onLeave={() => { setPlanting(null); keysToView(); }} />}
+          {!!lines.length && <svg className="scene-lines" aria-hidden="true">{lines.map((l) => {
+            const a = toScreen(l.from, viewCam, w, h, viewFov), b = toScreen(l.to, viewCam, w, h, viewFov);
+            return <line key={l.axis} data-axis={l.axis} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
+          })}</svg>}
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
           <div className="scene-status" aria-live="polite">
@@ -1952,7 +1973,10 @@ function Modifiers({ o, editOne, onApply, onTakeOut, problem }: { onTakeOut: (mo
           </>}
           {m.type === 'array' && <>
             <NumberField label="Count" value={m.count} min={1} max={100} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.count = Math.round(v); })} />
-            <Triple legend="Offset" unit="× its size" value={m.offset} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.offset = v; })} />
+            <Segmented<'row' | 'ring'> label="How they stand" wide value={m.ring ? 'ring' : 'row'} choices={[{ value: 'row', label: 'In a row' }, { value: 'ring', label: 'In a ring' }]}
+              onChange={(v) => change(i, (x) => { if (x.type === 'array') { if (v === 'row') delete x.ring; else { x.ring = 3; if (x.count < 3) x.count = 6; } } })} />
+            {m.ring ? <NumberField label="Radius (m)" value={m.ring} min={0.01} max={1000} step={0.1} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.ring = v; })} />
+              : <Triple legend="Offset" unit="× its size" value={m.offset} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.offset = v; })} />}
           </>}
           {m.type === 'subdivide' && <NumberField label="Levels" value={m.levels} min={0} max={MAX_SUBDIVIDE} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'subdivide') x.levels = Math.round(v); })} />}
           {m.type === 'solidify' && <NumberField label="Thickness (m)" value={m.thickness} min={-10} max={10} step={0.01} onChange={(v) => change(i, (x) => { if (x.type === 'solidify') x.thickness = v; })} />}

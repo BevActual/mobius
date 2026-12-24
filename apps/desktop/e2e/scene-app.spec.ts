@@ -1227,3 +1227,31 @@ test('letters: words that stand in the scene, with a font, depth and rounded edg
   await shell().keyboard.press('Escape');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'letters.png') }); }
 });
+
+test('what is moved lines up with what is near it, and moves freely with Alt held', async () => {
+  const doc = JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: Record<string, unknown>[] };
+  doc.objects.push({ ...doc.objects[0], id: 'post', name: 'Post', at: [4, 0.4, 1], scale: [0.5, 0.5, 1] });
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await start();
+  await outliner().getByRole('button', { name: 'Post, cube' }).click();
+  const box = (await canvas().boundingBox())!, changing = view().getByLabel('Changing');
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.move(from.x, from.y);
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('y');
+  // Slowly along y until its middle is in line with the cube's.
+  let steps = 0;
+  for (; steps < 60 && !(await changing.textContent())?.includes('in line with Cube'); steps++) await shell().mouse.move(from.x - steps * 2, from.y + steps * 2);
+  await expect(changing).toContainText('in line with Cube');
+  await expect(view().locator('.scene-lines line')).toHaveCount(1);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'in-line.png') });
+  await shell().keyboard.down('Alt');
+  await shell().mouse.move(from.x - steps * 2 + 1, from.y + steps * 2);
+  await expect(changing).not.toContainText('in line');
+  await shell().keyboard.up('Alt');
+  await shell().mouse.move(from.x - steps * 2, from.y + steps * 2);
+  await expect(changing).toContainText('in line with Cube');
+  await shell().keyboard.press('Enter');
+  // Its middle, or a side, is exactly where the cube's is.
+  await expect.poll(() => [-0.5, 0, 0.5].some((y) => Math.abs((object('Post')!.at[1] ?? 9) - y) < 1e-3)).toBe(true);
+});

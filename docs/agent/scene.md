@@ -46,7 +46,8 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   and `sky` show there. For a finished picture, light it for Rendered: one large `area` light, a weaker one behind.
 - **modifiers** change a shape without changing its corners, top first, as Blender's: `{"type": "mirror", "axes":
   [true, false, false], "merge": true}` (a copy across the object's own x through its middle; model one half),
-  `{"type": "array", "count": 5, "offset": [1.5, 0, 0]}` (copies, each 1.5 of its own size on), `{"type":
+  `{"type": "array", "count": 5, "offset": [1.5, 0, 0]}` (copies, each 1.5 of its own size on; with `"ring": 2` they stand in a ring of that
+  radius instead, its middle straight ahead of the first, +y, all facing it: chairs round a table), `{"type":
   "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
   a plane a thickness in metres), `{"type": "bevel", "width": 0.05, "segments": 3, "angle": 30}` (rounds every edge
   sharper than 30°, 5 cm across in 3 faces: hard-surface pieces stop looking like raw boxes). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
