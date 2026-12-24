@@ -46,6 +46,14 @@ impl Bridge {
         self.ad_block.blocks(tab, self.browser.get().is_some_and(|b| b.is_private(tab)), page, url, kind)
     }
 
+    /// Closes the boxes adverts leave in the page a tab is opening, or has `loaded`; see ad_hide.rs. Waits for the page:
+    /// call it on a thread of its own.
+    pub fn hide_ads(&self, tab: &str, page: &str, loaded: bool) {
+        if let Some(browser) = self.browser.get().filter(|_| self.blocks_ads()) {
+            crate::ad_hide::hide(&self.ad_block, browser, tab, page, loaded);
+        }
+    }
+
     fn page_of(&self, tab: &str) -> Option<(String, bool)> {
         let browser = self.browser.get()?;
         let url = browser.list().into_iter().find(|(id, ..)| id == tab).map(|(_, url, ..)| url)?;
