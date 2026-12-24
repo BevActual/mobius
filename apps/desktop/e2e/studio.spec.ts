@@ -1755,6 +1755,33 @@ test('a Wavetable track is a wavetable synth: two oscillators on their tables, t
   await expect.poll(wave).toBeUndefined();
 });
 
+test('an Analog track is a warm synth: brightness, resonance, drive and drift first, then what it is made of, kept in the song', async () => {
+  await start();
+  await tracks().getByRole('button', { name: 'Add track' }).click();
+  await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'Analog' }).click();
+  await expect.poll(() => saved().tracks.map((t) => [t.name, (t as { instrument?: string }).instrument])).toEqual([['Keys', 'piano'], ['Analog', 'analog']]);
+  const device = await openDevice('Analog');
+  const analog = () => (saved().tracks[1] as { analog?: Record<string, unknown> }).analog;
+  const character = device.getByRole('region', { name: 'Character' });
+  await expect(character.getByRole('slider')).toHaveCount(4);
+  await character.getByRole('slider', { name: 'Drift' }).focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => analog()?.drift).toBe(0.36);
+  // A pulse has a width; a saw has none to turn.
+  const made = device.getByRole('region', { name: 'Oscillators' });
+  await expect(made.getByRole('slider', { name: 'Pulse width' })).toHaveAttribute('aria-disabled', 'true');
+  await made.getByRole('combobox', { name: 'First wave' }).click();
+  await shell().getByRole('option', { name: 'Pulse' }).click();
+  await expect(made.getByRole('slider', { name: 'Pulse width' })).not.toHaveAttribute('aria-disabled', 'true');
+  await device.getByRole('switch', { name: 'One note at a time' }).click();
+  await expect.poll(() => analog()).toMatchObject({ wave1: 'pulse', mono: true });
+  // A preset puts a whole sound on it, and its filter can be automated as the other synths' can.
+  await device.getByRole('button', { name: /^Analog presets/ }).click();
+  await shell().getByRole('dialog', { name: 'Analog presets' }).getByRole('button', { name: 'Squelch' }).click();
+  await expect.poll(() => analog()).toMatchObject({ resonance: 0.85, mono: true, wave1: 'saw' });
+  if (process.env.ANALOG_SHOT) { await shell().keyboard.press('Escape'); await resizeWindow(mobius!.app, 1700, 950); await shell().screenshot({ path: process.env.ANALOG_SHOT }); }
+});
+
 test('an FM track is four operators wired by an algorithm, each with its ratio, level and envelope, kept in the song', async () => {
   await start();
   await tracks().getByRole('button', { name: 'Add track' }).click();

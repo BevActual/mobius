@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { RECORDED_DEFAULTS, instrumentName, recordedOf, readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
+import { ANALOG_DEFAULTS, analogOf, RECORDED_DEFAULTS, instrumentName, recordedOf, readSampler, putNotes, trackNotes, SOUND_RANGE, autoValueAt, bend, readAuto, writeSong as writeSongForAuto, sceneCount, sceneName, audible, PAD_DEFAULTS, drumKit, EFFECT_PARAMS, freshEffectId, newEffect, newStack, nextColour, TRACK_COLOURS, changedTracks, freshTrackId, keyPitches, noteName, parseSong, songSeconds, writeSong, ownAt, firstPass, type Song, soundOf, stringOf, STRING_DEFAULTS, malletOf, MALLET_DEFAULTS, electricOf, ELECTRIC_DEFAULTS, wavetableOf, WAVETABLE_DEFAULTS, fmOf, FM_DEFAULTS, FM_OPERATOR, FM_ALGORITHMS, newDrumSynth, readDrumSynth, DS_TYPES, DS_KNOBS, barBeats, meterOf } from './song-format';
 
 const FILE = JSON.stringify({
   tempo: 112, key: 'A minor', bars: 4,
@@ -644,6 +644,20 @@ describe('a mallet track', () => {
     if (!('song' in plain)) throw new Error(plain.error);
     expect(malletOf(plain.song.tracks[0]!)).toEqual({ ...MALLET_DEFAULTS, resonator: 'bell' });
     expect(malletOf({ instrument: 'string' })).toBeNull();
+  });
+});
+
+describe('an analog track', () => {
+  it('keeps its settings in range, writes them back, and has none of its own until one is changed', () => {
+    const read = (track: object) => { const r = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 't1', instrument: 'analog', clips: [], ...track }] })); if ('error' in r) throw new Error(r.error); return r.song; };
+    const s = read({ analog: { wave1: 'pulse', wave2: 'square', interval: 6.6, cutoff: 1e9, filterEnv: -4, drift: 'lots', mono: true }, fm: { feedback: 1 } });
+    expect(s.tracks[0]!.analog).toEqual({ ...ANALOG_DEFAULTS, wave1: 'pulse', interval: 7, cutoff: 16000, filterEnv: -1, mono: true });
+    expect(s.tracks[0]!.fm).toBeUndefined();
+    expect(JSON.parse(writeSong(s)).tracks[0].analog).toEqual(s.tracks[0]!.analog);
+    const plain = read({});
+    expect(plain.tracks[0]!.analog).toBeUndefined();
+    expect(analogOf(plain.tracks[0]!)).toEqual(ANALOG_DEFAULTS);
+    expect(analogOf({ instrument: 'fm' })).toBeNull();
   });
 });
 

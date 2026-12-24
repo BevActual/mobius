@@ -8,7 +8,7 @@ import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { EXAMPLE_LABEL, exampleStart } from './examples';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, recordedOf, instrumentName as playedName, RECORDED, RECORDED_DEFAULTS, RECORDED_KEYS, RECORDED_NAMES, RECORDED_RANGE, RECORDED_RELEASE, type RecordedName, type RecordedSound, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { ANALOG_DEFAULTS, ANALOG_RANGE, analogOf, type AnalogKnob, type AnalogSound, type AnalogWave, FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, recordedOf, instrumentName as playedName, RECORDED, RECORDED_DEFAULTS, RECORDED_KEYS, RECORDED_NAMES, RECORDED_RANGE, RECORDED_RELEASE, type RecordedName, type RecordedSound, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -98,7 +98,7 @@ function savedExportFormat(): ExportFormat {
 }
 type RenderStems = (path: string, name: string, song?: unknown, format?: ExportFormat) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
 /** The order the sidebar lists sounds in: drums first, as most songs start with a beat. */
-const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'recorded', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device'];
+const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'recorded', 'pad', 'lead', 'string', 'mallet', 'electric', 'analog', 'wavetable', 'fm', 'device'];
 
 /** When a song was last changed, short: the time today, the weekday this week, else the date ("3 Nov"). */
 function whenShort(at: number, now: number): string {
@@ -1235,6 +1235,42 @@ function FmDiagram({ algorithm, feedback }: { algorithm: number; feedback: numbe
     </svg>
   );
 }
+/** Analog's panel: the four that make its character first, then what it is made of. */
+type AnalogCell = { k: AnalogKnob; name: string; log?: boolean; format: (v: number) => string; help: string };
+const hertz = (v: number) => (v < 1000 ? `${Math.round(v)} Hz` : `${(v / 1000).toFixed(1)} kHz`);
+const ANALOG_GROUPS: { name: string; cells: AnalogCell[] }[] = [
+  { name: 'Character', cells: [
+    { k: 'cutoff', name: 'Brightness', log: true, format: hertz, help: 'Where the filter closes: lower is darker and rounder.' },
+    { k: 'resonance', name: 'Resonance', format: pct, help: 'How much it rings where it closes; all the way up, it sings by itself.' },
+    { k: 'drive', name: 'Drive', format: pct, help: 'How hard the sound is pushed into the filter: thicker, then rougher.' },
+    { k: 'drift', name: 'Drift', format: pct, help: 'How unsteady it is: tuning, filter and timing that are never quite the same twice.' },
+  ] },
+  { name: 'Oscillators', cells: [
+    { k: 'second', name: 'Second', format: pct, help: 'How loud the second oscillator is.' },
+    { k: 'interval', name: 'Interval', format: semis, help: 'How far the second one is from the note.' },
+    { k: 'detune', name: 'Detune', format: (v) => `${Math.round(v)} ct`, help: 'How far apart the two are tuned: a little beats slowly, more sounds like many.' },
+    { k: 'width', name: 'Pulse width', format: pct, help: 'How long of each round a pulse is up: 50% is hollow, thinner is more nasal.' },
+    { k: 'sub', name: 'Sub', format: pct, help: 'A square an octave below.' },
+    { k: 'noise', name: 'Noise', format: pct, help: 'Hiss, for breath and hits.' },
+  ] },
+  { name: 'Filter envelope', cells: [
+    { k: 'filterEnv', name: 'Opens', format: (v) => `${v > 0 ? '+' : ''}${(v * 5).toFixed(1)} oct`, help: 'How far each note opens the filter, or closes it.' },
+    { k: 'filterAttack', name: 'Attack', log: true, format: secs, help: 'How long it takes to open.' },
+    { k: 'filterDecay', name: 'Decay', log: true, format: secs, help: 'How long it takes to fall back.' },
+    { k: 'filterSustain', name: 'Sustain', format: pct, help: 'How open it stays while the key is held.' },
+    { k: 'track', name: 'Follows keys', format: pct, help: 'How much brighter higher notes are.' },
+  ] },
+  { name: 'Envelope', cells: [
+    { k: 'attack', name: 'Attack', log: true, format: secs, help: 'How long a note takes to come in.' },
+    { k: 'decay', name: 'Decay', log: true, format: secs, help: 'How long it takes to fall to Sustain.' },
+    { k: 'sustain', name: 'Sustain', format: pct, help: 'How loud it stays while the key is held.' },
+    { k: 'release', name: 'Release', log: true, format: secs, help: 'How long it takes to fade once the key is let go.' },
+  ] },
+  { name: 'Playing', cells: [
+    { k: 'glide', name: 'Glide', format: (v) => (v < 0.005 ? 'Off' : secs(v)), help: 'How long a note slides from the one before it.' },
+  ] },
+];
+const ANALOG_WAVE_CHOICES = [{ value: 'saw', label: 'Saw' }, { value: 'pulse', label: 'Pulse' }, { value: 'triangle', label: 'Triangle' }] as const;
 /** Wavetable's panel (Live 12's Wavetable): its two oscillators, then the sub and unison, filter, envelope and modulation. */
 const WAVETABLE_GROUPS: { name: string; cells: WaveCell[] }[] = [
   { name: 'Sub and Unison', cells: [
@@ -1377,6 +1413,8 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const keyed = own ? electricOf(own) : null;
   const setElectric = (patch: Partial<ElectricSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'electric') return; t.electric = { ...ELECTRIC_DEFAULTS, ...t.electric, ...patch }; }, `electric:${tag}`);
   const waved = own ? wavetableOf(own) : null;
+  const analog = own ? analogOf(own) : null;
+  const setAnalog = (patch: Partial<AnalogSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'analog') return; t.analog = { ...ANALOG_DEFAULTS, ...t.analog, ...patch }; overrideFilter(t, patch); }, `analog:${tag}`);
   const fmd = own ? fmOf(own) : null;
   const setFm = (patch: Partial<FmSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'fm') return; t.fm = { ...(fmOf(t) ?? FM_DEFAULTS), ...patch }; overrideFilter(t, patch); }, `fm:${tag}`);
   const setOperator = (i: number, patch: Partial<FmOperator>, tag: string) => onTrack((t) => {
@@ -1450,7 +1488,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
         lead={track.kind === 'sampler' ? undefined : (
           // Hot-swap (Live 12, 23.2.4): another instrument in its place, right by its name.
-          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => { onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm; delete t.recorded; delete t.device; if (c.value === 'device') t.device = newInstrumentDevice(); }); if (c.value === 'device' && track.instrument !== 'device') onOpen?.('instrument'); } })),
+          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => { onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm; delete t.analog; delete t.recorded; delete t.device; if (c.value === 'device') t.device = newInstrumentDevice(); }); if (c.value === 'device' && track.instrument !== 'device') onOpen?.('instrument'); } })),
             // Plug-in instruments found on this computer (docs/design/plugins.md), by maker.
             ...(onPluginInstrument ? instruments.map((p, i): MenuEntry => ({ label: p.name, detail: p.vendor ? `Plug-in by ${p.vendor}` : 'Plug-in', separated: i === 0, checked: plugged?.plugin.file === p.file && plugged.plugin.id === p.id,
               run: () => { setSwapNote(null); void onPluginInstrument(p).then(setSwapNote); } })) : [])]}
@@ -1591,6 +1629,27 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
               <h4 className="studio-dev-head">{g.name}</h4>
               {g.name === 'Sub and Unison' && <Select label="Sub octave" value={String(waved.subOctave)} choices={SUB_OCTAVE_CHOICES} onChange={(o) => setWavetable({ subOctave: o === '-2' ? -2 : -1 }, 'subOctave')} />}
               <ParamGrid label={g.name} columns={2}>{g.cells.map(waveKnob)}</ParamGrid>
+            </section>
+          ))}
+          {/* Analog (ours): what gives it its character, then its oscillators, envelopes and how it plays. */}
+          {analog && ANALOG_GROUPS.map((g) => (
+            <section key={g.name} className="studio-dev-section studio-dev-col" aria-label={g.name}>
+              <h4 className="studio-dev-head">{g.name}</h4>
+              {g.name === 'Oscillators' && (
+                <div className="studio-dev-selects">
+                  {(['wave1', 'wave2'] as const).map((k, i) => (
+                    <Select key={k} label={i ? 'Second wave' : 'First wave'} value={analog[k]} choices={ANALOG_WAVE_CHOICES} disabled={i === 1 && !analog.second} onChange={(w) => setAnalog({ [k]: w as AnalogWave }, k)} />
+                  ))}
+                </div>
+              )}
+              <ParamGrid label={g.name} columns={g.name === 'Oscillators' || g.name === 'Filter envelope' ? 3 : 2}>
+                {g.cells.map(({ k, name, log, format, help }) => (
+                  <Knob key={k} label={name} value={analog[k]} min={ANALOG_RANGE[k].lo} max={ANALOG_RANGE[k].hi} step={ANALOG_RANGE[k].whole ? 1 : 0.01} scale={log ? 'log' : 'linear'} origin={k === 'filterEnv' || k === 'interval' ? 0 : ANALOG_DEFAULTS[k]} reset={ANALOG_DEFAULTS[k]} format={format} help={help}
+                    disabled={(k === 'width' && analog.wave1 !== 'pulse' && (analog.wave2 !== 'pulse' || !analog.second)) || ((k === 'interval' || k === 'detune') && !analog.second)}
+                    moved={k === 'cutoff' || k === 'resonance' ? moved.get(`synth:${k}`) : undefined} proposed={proposed?.has(`analog:${k}`)} onChange={(v) => setAnalog({ [k]: ANALOG_RANGE[k].whole ? Math.round(v) : v }, k)} />
+                ))}
+              </ParamGrid>
+              {g.name === 'Playing' && <Switch label="One note at a time" checked={analog.mono} onChange={(on) => setAnalog({ mono: on }, 'mono')} />}
             </section>
           ))}
           {/* An FM synth (after Live 12's Operator): the algorithm drawn, then each operator, then the filter. */}

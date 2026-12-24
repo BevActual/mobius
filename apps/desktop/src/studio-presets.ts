@@ -1,7 +1,7 @@
 import { LIBRARY } from './studio-library';
 import { READY_CURVES } from './studio-shaper';
 import {
-  EFFECT_CURVES, EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
+  ANALOG_DEFAULTS, ANALOG_RANGE, ANALOG_WAVES, EFFECT_CURVES, EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
   SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readCurves, readFm, fmOf, isSynth, newEffect,
   type Effect, type EffectKind, type ShaperCurves, type Instrument, type Track,
 } from './song-format';
@@ -170,6 +170,15 @@ const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
     fx('Sub Bass', { table1: 'basic', position1: 0, sub: 0.8, cutoff: 600, decay: 0.3, sustain: 0.9, release: 0.1 }),
     fx('Fold Pluck', { table1: 'fold', position1: 0.2, envPosition: 0.8, modDecay: 0.25, attack: 0.002, decay: 0.35, sustain: 0, release: 0.3, cutoff: 6000, filterEnv: 0.4 }),
   ],
+  analog: [
+    fx('Warm Bass', { second: 0.6, interval: -12, detune: 6, sub: 0.5, cutoff: 320, resonance: 0.3, drive: 0.45, filterEnv: 0.35, filterDecay: 0.25, filterSustain: 0.15, sustain: 0.7, release: 0.12, mono: true, glide: 0.04 }),
+    fx('Robot Lead', { wave2: 'pulse', width: 0.3, second: 0.9, detune: 14, sub: 0.2, cutoff: 1400, resonance: 0.35, drive: 0.6, filterEnv: 0.4, filterDecay: 0.3, filterSustain: 0.45, sustain: 0.9, release: 0.15, glide: 0.09, mono: true }),
+    fx('Slow Strings', { second: 1, detune: 16, sub: 0, cutoff: 1500, resonance: 0.1, drive: 0.15, filterEnv: 0.15, filterAttack: 0.9, filterDecay: 2, filterSustain: 0.7, attack: 0.7, decay: 1, sustain: 0.9, release: 1.4, drift: 0.5 }),
+    fx('Brass Stab', { second: 1, detune: 12, sub: 0.15, cutoff: 500, resonance: 0.15, drive: 0.35, filterEnv: 0.55, filterAttack: 0.05, filterDecay: 0.35, filterSustain: 0.45, attack: 0.02, sustain: 0.85, release: 0.2 }),
+    fx('Funk Pluck', { wave1: 'pulse', width: 0.35, second: 0.4, detune: 8, cutoff: 500, resonance: 0.5, drive: 0.4, filterEnv: 0.55, filterDecay: 0.16, filterSustain: 0, decay: 0.3, sustain: 0, release: 0.15 }),
+    fx('Squelch', { second: 0, sub: 0, cutoff: 260, resonance: 0.85, drive: 0.7, filterEnv: 0.6, filterDecay: 0.2, filterSustain: 0.05, sustain: 0.6, release: 0.08, glide: 0.06, mono: true, drift: 0.15 }),
+    fx('Worn Keys', { wave1: 'triangle', wave2: 'pulse', second: 0.35, width: 0.25, detune: 9, sub: 0, cutoff: 1800, resonance: 0.1, drive: 0.25, filterEnv: 0.2, filterDecay: 0.8, decay: 1.6, sustain: 0.25, release: 0.5, drift: 0.8 }),
+  ],
   // Operators: ratio, level, attack, decay, sustain, release.
   fm: [
     fmPreset('Tine Piano', FM_DEFAULTS.algorithm, 0, FM_DEFAULTS.cutoff, FM_DEFAULTS.operators.map((o) => [o.ratio, o.level, o.attack, o.decay, o.sustain, o.release])),
@@ -273,6 +282,7 @@ export function instrumentSettings(t: Track): Settings | null {
   if (t.instrument === 'mallet') return { ...MALLET_DEFAULTS, ...t.mallet };
   if (t.instrument === 'electric') return { ...ELECTRIC_DEFAULTS, ...t.electric };
   if (t.instrument === 'wavetable') return { ...WAVETABLE_DEFAULTS, ...t.wavetable };
+  if (t.instrument === 'analog') return { ...ANALOG_DEFAULTS, ...t.analog };
   if (t.instrument === 'recorded') { const r = recordedOf(t)!; return { ...r, release: r.release ?? RECORDED_RELEASE[r.name] }; }
   if (t.instrument === 'fm') return { ...fmOf(t)! } as unknown as Settings;
   return null;
@@ -285,6 +295,7 @@ const INSTRUMENT_SHAPES: Partial<Record<Instrument, Shape>> = {
   string: range(STRING_RANGE, { exciter: EXCITERS }),
   mallet: range(MALLET_RANGE, { resonator: RESONATORS }),
   electric: range(ELECTRIC_RANGE, { fork: FORKS }),
+  analog: { ...range(ANALOG_RANGE, { wave1: ANALOG_WAVES, wave2: ANALOG_WAVES }), mono: 'flag' },
   recorded: range(RECORDED_RANGE, { name: RECORDED }),
   wavetable: { ...range(WAVETABLE_RANGE, { table1: TABLES, table2: TABLES }), subOctave: { lo: -2, hi: -1 } },
 };
@@ -349,6 +360,7 @@ export function applyInstrumentPreset(t: Track, settings: Settings): void {
   else if (t.instrument === 'recorded') t.recorded = { ...RECORDED_DEFAULTS, ...read };
   else if (t.instrument === 'electric') t.electric = { ...ELECTRIC_DEFAULTS, ...read };
   else if (t.instrument === 'wavetable') t.wavetable = { ...WAVETABLE_DEFAULTS, ...read };
+  else if (t.instrument === 'analog') t.analog = { ...ANALOG_DEFAULTS, ...read };
   else if (t.instrument === 'fm') t.fm = readFm({ ...FM_DEFAULTS, ...read });
 }
 
@@ -375,7 +387,7 @@ export function defaultsOf(device: string): Settings {
   }
   const inst = device.slice(11) as Instrument;
   if (isSynth(inst)) return { ...SOUND_DEFAULTS[inst] };
-  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS, recorded: { ...RECORDED_DEFAULTS, release: RECORDED_RELEASE.strings } };
+  const modelled: Partial<Record<Instrument, object>> = { string: STRING_DEFAULTS, mallet: MALLET_DEFAULTS, electric: ELECTRIC_DEFAULTS, wavetable: WAVETABLE_DEFAULTS, fm: FM_DEFAULTS, analog: ANALOG_DEFAULTS, recorded: { ...RECORDED_DEFAULTS, release: RECORDED_RELEASE.strings } };
   return { ...(modelled[inst] as Settings | undefined) };
 }
 

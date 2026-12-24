@@ -4,7 +4,7 @@ import type { LibraryItem } from './studio-library';
 
 /* What makes a sound, drawn: Music's tracks and its Browser show the same small picture for the same kind of thing. */
 
-export type MarkKind = 'keys' | 'electric' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'wavetable' | 'fm' | 'device' | 'violin' | 'horn' | 'timpani'
+export type MarkKind = 'keys' | 'electric' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'wavetable' | 'fm' | 'analog' | 'device' | 'violin' | 'horn' | 'timpani'
   | 'audio' | 'sampler' | 'plugin' | 'clip' | 'midi' | 'effect' | 'sound' | 'all' | 'songs' | 'template' | 'make';
 
 const DRAWN: Record<MarkKind, string> = {
@@ -21,6 +21,7 @@ const DRAWN: Record<MarkKind, string> = {
   mallet: 'M3 13V6M6.3 13V4.8M9.7 13V6M13 13V7.2M2 9.3h12',
   wavetable: 'M2 11.5c1.6 0 1.6-7 3.2-7s1.6 7 3.2 7 1.6-7 3.2-7S13 8 14 8',
   fm: 'M5 8a2 2 0 1 0 0-.01M9.5 4.5h3.5v7H9.5M7 8h6',
+  analog: 'M2.5 11.5 8 4.5v7l5.5-7v7M2.5 13.8h11',
   device: 'M2.5 3.5h11v9h-11zM5.5 8a1.3 1.3 0 1 0 2.6 0 1.3 1.3 0 1 0-2.6 0M10.8 6v4',
   audio: 'M2.5 7v2M5.2 4.5v7M8 2.8v10.4M10.8 5v6M13.5 7v2',
   sampler: 'M2.5 3h4.7v4.4H2.5zM8.8 3h4.7v4.4H8.8zM2.5 8.8h4.7v4.4H2.5zM8.8 8.8h4.7v4.4H8.8z',

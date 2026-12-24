@@ -4,6 +4,7 @@
 
 use crate::param::Param;
 use crate::song::{auto_value_at, AutoPoint, Expression, Instrument, Sound};
+use crate::analog::{Analog, AnalogSound};
 use crate::electric::{ElectricSound, Tines};
 use crate::fm::{FmNote, FmSound};
 use crate::wavetable::{Wavetable, WavetableSound};
@@ -24,7 +25,7 @@ pub fn peak_of(instrument: Instrument) -> f64 {
         Instrument::String => 0.5,
         Instrument::Mallet => 0.4,
         Instrument::Electric => 0.45,
-        Instrument::Wavetable | Instrument::Fm | Instrument::Device | Instrument::Recorded => 0.3,
+        Instrument::Wavetable | Instrument::Fm | Instrument::Analog | Instrument::Device | Instrument::Recorded => 0.3,
     }
 }
 
@@ -38,6 +39,9 @@ pub struct Models<'a> {
     /// A wavetable track's own table, cut from its sample.
     pub user_table: Option<&'a Arc<crate::wavetable::Frames>>,
     pub fm: Option<&'a FmSound>,
+    pub analog: Option<&'a AnalogSound>,
+    /// What makes this note unlike the next, on an instrument that drifts.
+    pub seed: u32,
     pub patch: Option<&'a Arc<PatchSynth>>,
 }
 
@@ -124,6 +128,8 @@ pub struct Voice {
     wavetable: Option<WavetableNote>,
     /// An FM synth's operators in place of the oscillators: their settings, envelopes and phases.
     fm: Option<FmNote>,
+    /// Analog's oscillators and filter in place of the plain ones.
+    analog: Option<Box<AnalogNote>>,
     /// An instrument device in place of the oscillators: the device, its parts once made, and when the key lifts.
     patch: Option<PatchNote>,
     /// Automation or a modulator moving the track's filter (Live 12 lets them reach an instrument's settings): its
@@ -202,6 +208,30 @@ impl std::fmt::Debug for WavetableNote {
 impl Clone for WavetableNote {
     fn clone(&self) -> WavetableNote {
         WavetableNote { sound: self.sound, user: self.user.clone(), oscs: None }
+    }
+}
+
+/// A note on the analog synth: its oscillators and filter, its filter's envelope (0 to 1), and the slide from the note
+/// before it.
+#[derive(Clone)]
+struct AnalogNote {
+    synth: Analog,
+    sound: AnalogSound,
+    env: Param,
+    /// The pitch it slides from, as a ratio of its own.
+    from: f64,
+}
+
+impl std::fmt::Debug for AnalogNote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnalogNote").field("sound", &self.sound).finish_non_exhaustive()
+    }
+}
+
+impl AnalogNote {
+    /// The pitch it is at `time` seconds in, as a ratio of its own: most of the slide is over in `glide`.
+    fn slid(&self, time: f64) -> f64 {
+        if self.sound.glide <= 0.0 || self.from == 1.0 { 1.0 } else { self.from.powf((-3.0 * time / self.sound.glide).exp()) }
     }
 }
 
@@ -288,6 +318,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             fm: None,
+            analog: None,
             patch: None,
             moved: None,
             expr: None,
@@ -302,6 +333,7 @@ impl Voice {
             (Instrument::String, _) => Voice::string(&models.string.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Mallet, _) => Voice::mallet(&models.mallet.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Electric, _) => Voice::electric(&models.electric.copied().unwrap_or_default(), pitch, seconds, velocity),
+            (Instrument::Analog, _) => Voice::analog(&models.analog.copied().unwrap_or_default(), pitch, seconds, velocity, models.seed),
             (Instrument::Fm, _) => Voice::fm(&models.fm.copied().unwrap_or_default(), pitch, seconds, velocity),
             (Instrument::Wavetable, _) => Voice::wavetable(&models.wavetable.copied().unwrap_or_default(), models.user_table.cloned(), pitch, seconds, velocity),
             (Instrument::Device, _) => match models.patch {
@@ -336,7 +368,7 @@ impl Voice {
             Instrument::Bass => &[osc(Wave::Saw, 1.0, 0.0)],
             Instrument::Pad => &[osc(Wave::Saw, 1.0, -7.0), osc(Wave::Saw, 1.0, 7.0)],
             Instrument::Lead => &[osc(Wave::Square, 1.0, 0.0)],
-            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device | Instrument::Recorded => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
+            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Analog | Instrument::Device | Instrument::Recorded => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
         };
         oscs[..list.len()].copy_from_slice(list);
         let cutoff = match instrument {
@@ -366,6 +398,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             fm: None,
+            analog: None,
             patch: None,
             moved: None,
             expr: None,
@@ -404,6 +437,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             fm: None,
+            analog: None,
             patch: None,
             moved: None,
             expr: None,
@@ -440,6 +474,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             fm: None,
+            analog: None,
             patch: None,
             moved: None,
             expr: None,
@@ -482,9 +517,77 @@ impl Voice {
             electric: None,
             wavetable: Some(WavetableNote { sound: s, user, oscs: None }),
             fm: None,
+            analog: None,
             patch: None,
             moved: None,
             expr: None,
+        }
+    }
+
+    /// A note on the analog synth (analog.rs), through its own warm filter: `seed` makes it unlike the next.
+    #[must_use]
+    pub fn analog(sound: &AnalogSound, pitch: u8, seconds: f64, velocity: f64, seed: u32) -> Voice {
+        let s = sound.clamped();
+        let held = s.attack.max(seconds);
+        let synth = Analog::new(s, seed);
+        let pace = synth.pace;
+        let peak = velocity.clamp(0.0, 1.0) * peak_of(Instrument::Analog);
+        let gain = Param::new(0.0).set(0.0, 0.0).linear(peak, s.attack).target((peak * s.sustain).max(0.0001), s.attack, s.decay / 3.0).target(0.0001, held, s.release / 4.0);
+        let (up, down) = (s.filter_attack * pace, s.filter_decay * pace);
+        let mut env = Param::new(0.0).set(0.0, 0.0).linear(1.0, up).target(s.filter_sustain, up, down / 3.0);
+        if held > up {
+            env = env.target(0.0, held, s.release / 3.0);
+        }
+        Voice {
+            oscs: [SILENT; 5],
+            count: 0,
+            base: hz(f64::from(pitch)),
+            gain,
+            cutoff: Param::new(s.cutoff),
+            q_db: 0.0,
+            drive: 0.0,
+            vibrato: 0.0,
+            rate: 5.0,
+            lfo: 0.0,
+            filter: LowPass::default(),
+            end: held + s.release * 1.6 + 0.05,
+            time: 0.0,
+            release: s.release,
+            fade: None,
+            string: None,
+            mallet: None,
+            electric: None,
+            wavetable: None,
+            fm: None,
+            analog: Some(Box::new(AnalogNote { synth, sound: s, env, from: 1.0 })),
+            patch: None,
+            moved: None,
+            expr: None,
+        }
+    }
+
+    /// Follows on from the `last` note of its track: with Analog's glide it slides from there, and one at a time it cuts
+    /// that one off.
+    pub fn take_over(&mut self, last: &mut Voice) {
+        let Some(note) = self.analog.as_mut().filter(|_| !last.done()) else { return };
+        if note.sound.glide > 0.0 {
+            let was = last.base * last.analog.as_ref().map_or(1.0, |n| n.slid(last.time));
+            note.from = was / self.base;
+        }
+        if note.sound.mono {
+            // Gone in a few milliseconds, from wherever it is.
+            let level = last.level();
+            last.fade = Some((last.time, level));
+            last.release = 0.012;
+            last.end = last.end.min(last.time + 0.02);
+        }
+    }
+
+    /// How loud its envelope has it now.
+    fn level(&mut self) -> f64 {
+        match self.fade {
+            Some((from, level)) => level * (-(self.time - from) / (self.release / 4.0)).exp(),
+            None => self.gain.at(self.time),
         }
     }
 
@@ -517,6 +620,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             fm: Some(FmNote::new(s, velocity, held)),
+            analog: None,
             patch: None,
             moved: None,
             expr: None,
@@ -553,6 +657,7 @@ impl Voice {
             electric: Some(ElectricNote { sound: s, velocity: velocity.clamp(0.0, 1.0), tines: None }),
             wavetable: None,
             fm: None,
+            analog: None,
             patch: None,
             moved: None,
             expr: None,
@@ -586,6 +691,7 @@ impl Voice {
             electric: None,
             wavetable: None,
             fm: None,
+            analog: None,
             patch: Some(PatchNote { synth: Arc::clone(synth), state: None, off: held, seed: u32::from(pitch).wrapping_mul(2_654_435_761) }),
             moved: None,
             expr: None,
@@ -718,6 +824,29 @@ impl Voice {
                 // The last few milliseconds fade out, so a sound the device leaves ringing never ends in a click.
                 let tail = ((self.end - self.time) / 0.005).clamp(0.0, 1.0);
                 *sample += (made.sample(self.time, off, self.base) * self.gain.at(self.time) * tail) as f32;
+                self.time += dt;
+                continue;
+            }
+            if let Some(note) = &mut self.analog {
+                let (mut cutoff, mut more) = (self.cutoff.at(self.time) * slide, 0.0);
+                if let Some(m) = self.moved {
+                    let t = (i + 1) as f64 / n;
+                    cutoff *= m.scale.0 + (m.scale.1 - m.scale.0) * t;
+                    more = (m.q.0 + (m.q.1 - m.q.0) * t) / 14.0 * 20.0;
+                }
+                // Let go early, its envelopes go on from where they were.
+                let env = match self.fade {
+                    Some((from, _)) => note.env.at(from) * (-(self.time - from) / (self.release / 3.0)).exp(),
+                    None => note.env.at(self.time),
+                };
+                cutoff *= 2f64.powf(env * note.sound.filter_env * 5.0);
+                let x = note.synth.sample(self.base * bend * note.slid(self.time), cutoff, more, rate);
+                let gain = match self.fade {
+                    Some((from, level)) => level * (-(self.time - from) / (self.release / 4.0)).exp(),
+                    None => self.gain.at(self.time),
+                };
+                let tail = ((self.end - self.time) / 0.005).clamp(0.0, 1.0);
+                *sample += (x * gain * press * tail) as f32;
                 self.time += dt;
                 continue;
             }

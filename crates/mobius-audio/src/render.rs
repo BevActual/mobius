@@ -38,6 +38,8 @@ struct Lane {
     mallet: Option<crate::mallet::MalletSound>,
     /// An electric piano track's settings.
     electric: Option<crate::electric::ElectricSound>,
+    /// An analog track's settings.
+    analog: Option<crate::analog::AnalogSound>,
     /// A wavetable track's settings.
     wavetable: Option<crate::wavetable::WavetableSound>,
     /// A wavetable track's own table.
@@ -151,6 +153,10 @@ fn synth_rests(t: &crate::song::Track) -> Option<(f64, f64)> {
         Instrument::Fm => {
             let f = t.fm.unwrap_or_default().clamped();
             Some((f.cutoff, f.resonance))
+        }
+        Instrument::Analog => {
+            let a = t.analog.unwrap_or_default().clamped();
+            Some((a.cutoff, a.resonance))
         }
         Instrument::Piano | Instrument::Bass | Instrument::Pad | Instrument::Lead => t.sound.or_else(|| Sound::default_for(t.instrument)).map(|s| (s.cutoff, s.resonance)),
         _ => None,
@@ -836,9 +842,12 @@ impl Lane {
             return;
         }
         // A track with no sound of its own plays its instrument's own voices, as the window does.
-        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
+        let mut voice = Voice::for_note(self.instrument, self.sound.as_ref(), crate::voice::Models { string: self.string.as_ref(), mallet: self.mallet.as_ref(), electric: self.electric.as_ref(), wavetable: self.wavetable.as_ref(), user_table: self.user_table.as_ref(), fm: self.fm.as_ref(), analog: self.analog.as_ref(), seed: note_seed(note.pitch, note.start), patch: self.patch.as_ref() }, note.pitch, note.length * spb, note.velocity).with_expression(&note.expression, spb);
         if let Some((scale, q)) = self.filter_move {
             voice.move_filter(scale, q);
+        }
+        if let Some(last) = self.voices.last_mut() {
+            voice.take_over(last);
         }
         voice.add_to(&mut self.scratch[offset.min(frames)..frames], rate);
         if self.voices.len() >= MAX_VOICES {
@@ -846,6 +855,11 @@ impl Lane {
         }
         self.voices.push(voice);
     }
+}
+
+/// What makes one note of a song unlike the next, and the same each time the song plays.
+fn note_seed(pitch: u8, start: f64) -> u32 {
+    ((start * 960.0) as u32 ^ (u32::from(pitch) << 24)).wrapping_mul(2_654_435_761)
 }
 
 /// Sounds heard apart from the song, straight out as the window's sampler plays them: a note as a key is pressed or
@@ -1094,6 +1108,10 @@ impl Oneshots {
                 }
                 if self.held.len() >= ONESHOTS {
                     self.held.remove(0);
+                }
+                let mut voice = voice;
+                if let Some(last) = self.held.last_mut() {
+                    voice.take_over(&mut last.voice);
                 }
                 self.held.push(Held { key, voice, gains, wait, lift: None });
             }
@@ -1617,6 +1635,7 @@ impl Renderer {
                     wavetable: t.wavetable,
                     user_table: t.user_frames.clone(),
                     fm: t.fm,
+                    analog: t.analog,
                     patch: t.patch.clone(),
                     instrument: t.instrument,
                     chains: if is_frozen { Vec::new() } else { t.chains().to_vec() },
@@ -2999,6 +3018,25 @@ mod tests {
         // A synth it can't read leaves the pad's kit snare.
         assert!(rms(&ds[24_000..26_400]) > 0.01);
         assert!(ds.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+    }
+
+    #[test]
+    fn an_analog_track_drifts_by_note_the_same_each_time_and_glides_one_note_at_a_time() {
+        let play = |settings: &str, notes: &str| render_song(&song(&format!(r#"{{"id":"t","instrument":"analog","analog":{settings},"notes":[{notes}]}}"#)), 48_000).0;
+        let twice = r#"{"pitch":57,"start":0,"length":1,"velocity":0.9},{"pitch":57,"start":2,"length":1,"velocity":0.9}"#;
+        let a = play("{}", twice);
+        assert_eq!(a, play("{}", twice));
+        let spb = 48_000 * 60 / song(r#"{"id":"t","notes":[]}"#).tempo as usize;
+        let differ = |x: &[f32]| (0..spb).map(|i| (x[i] - x[i + 2 * spb]).abs()).fold(0.0f32, f32::max);
+        // Two of the same note are never quite the same, unless it holds still.
+        assert!(differ(&a) > 0.02, "{}", differ(&a));
+        assert!(differ(&play(r#"{"drift":0}"#, twice)) < 1e-4);
+        // Sliding from A to the A above, it is on its way soon after the second note starts, and there at its end.
+        let pure = r#"{"wave1":"triangle","second":0,"sub":0,"drift":0,"drive":0,"resonance":0,"filterEnv":0,"cutoff":8000,"release":0.05,"mono":true,"glide":0.4}"#;
+        let x = play(pure, r#"{"pitch":57,"start":0,"length":1,"velocity":0.9},{"pitch":69,"start":1,"length":2,"velocity":0.9}"#);
+        let hz = |from: usize, n: usize| x[from..from + n].windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count() as f64 * 48_000.0 / n as f64;
+        let (early, late) = (hz(spb + 2_400, 4_800), hz(spb * 2 + spb / 2, 12_000));
+        assert!((250.0..400.0).contains(&early) && (late - 440.0).abs() < 6.0, "{early} {late}");
     }
 
     #[test]

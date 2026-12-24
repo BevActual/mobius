@@ -11,16 +11,20 @@ const EVERY: usize = 16;
 /// How far a full-scale sound reaches into the first stage's curve with no drive: far enough to hear it is not clean.
 const REACH: f64 = 0.6;
 
+#[derive(Clone)]
 pub struct Ladder {
     kind: FilterType,
     stage: [[f64; 4]; 2],
     last: [f64; 2],
     g: Option<f64>,
+    /// How far `one` moves its cutoff each sample, and for how many more.
+    slope: f64,
+    left: u32,
 }
 
 impl Ladder {
     pub(crate) fn new(kind: FilterType) -> Ladder {
-        Ladder { kind, stage: [[0.0; 4]; 2], last: [0.0; 2], g: None }
+        Ladder { kind, stage: [[0.0; 4]; 2], last: [0.0; 2], g: None, slope: 0.0, left: 0 }
     }
 
     /// One sample a side at twice the rate, with `g` the cutoff, `k` how much is fed back and `reach` into the curve.
@@ -51,11 +55,28 @@ impl Ladder {
         }
     }
 
+    /// One sample of one channel, for a synth's note: the settings [`Ladder::process`] takes, as they are now.
+    pub(crate) fn one(&mut self, x: f64, cutoff: f64, resonance: f64, drive: f64, rate: f64) -> f64 {
+        if self.left == 0 {
+            // The tuning is worked out every so often, and goes straight there in between.
+            let to = (PI * (cutoff.clamp(10.0, rate * 0.45) / (2.0 * rate))).tan();
+            let from = *self.g.get_or_insert(to);
+            self.slope = (to - from) / EVERY as f64;
+            self.left = EVERY as u32;
+        }
+        self.left -= 1;
+        let g = self.g.unwrap_or(0.0) + self.slope;
+        self.g = Some(g);
+        let (k, push) = shape_of(resonance, drive);
+        let half = (x + self.last[0]) / 2.0;
+        self.last[0] = x;
+        (self.step(0, half, g, k, REACH * push) + self.step(0, x, g, k, REACH * push)) / 2.0 * push.powf(0.35)
+    }
+
     /// Filters `n` samples: `cutoff` at a sample (Hz), `resonance` as the clean filter's (dB of peak, about), `drive` in dB.
     pub fn process(&mut self, ins: [&[f32]; 2], out: [&mut [f32]; 2], cutoff: impl Fn(usize) -> f64, resonance: f64, drive: f64, rate: f64) {
         let n = ins[0].len();
-        let k = 4.6 * (1.0 - 10f64.powf(-resonance.clamp(0.0, 20.0) / 20.0));
-        let push = 10f64.powf(drive.clamp(0.0, 24.0) / 20.0);
+        let (k, push) = shape_of(resonance, drive);
         let reach = REACH * push;
         // Driven, it is louder as well as thicker, but not by all of it.
         let level = push.powf(0.35);
@@ -82,6 +103,11 @@ impl Ladder {
         }
         self.g = Some(from);
     }
+}
+
+/// How much is fed back for a `resonance` as the clean filter's, and how hard `drive` dB pushes.
+fn shape_of(resonance: f64, drive: f64) -> (f64, f64) {
+    (4.6 * (1.0 - 10f64.powf(-resonance.clamp(0.0, 20.0) / 20.0)), 10f64.powf(drive.clamp(0.0, 24.0) / 20.0))
 }
 
 #[cfg(test)]

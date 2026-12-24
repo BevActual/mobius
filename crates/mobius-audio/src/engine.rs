@@ -636,6 +636,9 @@ enum Note {
     Plugin(crate::render::Gains, f64),
 }
 
+/// Makes each key pressed a little unlike the last, on an instrument that drifts.
+static KEYS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
 fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitch: u8, velocity: f64, seconds: f64, bare: bool) -> Note {
     // Heard at the track's volume and pan, as its notes are when it plays; `bare`, without them (a key played on the
     // armed track goes through its effects first, then its volume and pan: [`ArmedKeys`]).
@@ -673,7 +676,7 @@ fn note_of(track: &crate::song::Track, samplers: &crate::sampler::Samplers, pitc
                 .collect(),
         )
     } else {
-        Note::Voices(vec![(crate::voice::Voice::for_note(track.instrument, track.sound.as_ref(), crate::voice::Models { string: track.string.as_ref(), mallet: track.mallet.as_ref(), electric: track.electric.as_ref(), wavetable: track.wavetable.as_ref(), user_table: track.user_frames.as_ref(), fm: track.fm.as_ref(), patch: track.patch.as_ref() }, pitch, seconds, velocity), gains)])
+        Note::Voices(vec![(crate::voice::Voice::for_note(track.instrument, track.sound.as_ref(), crate::voice::Models { string: track.string.as_ref(), mallet: track.mallet.as_ref(), electric: track.electric.as_ref(), wavetable: track.wavetable.as_ref(), user_table: track.user_frames.as_ref(), fm: track.fm.as_ref(), analog: track.analog.as_ref(), seed: KEYS.fetch_add(2_654_435_761, std::sync::atomic::Ordering::Relaxed), patch: track.patch.as_ref() }, pitch, seconds, velocity), gains)])
     }
 }
 

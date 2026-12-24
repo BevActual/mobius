@@ -523,6 +523,10 @@ A studio for writing, recording and mixing songs.
   stutter, a slow stop, a turn backwards). The drawing **Goes round every** 1/16 to 4 bars, with the beat or from each
   kick of the track in **Starts with**, and moves all of the sound or only its lows, middle or highs. **Amount** can be
   automated, so a stutter comes in just where you want it.
+- **Analog**, an instrument, sounds like an old synth: no two notes come out quite the same. **Character** has what
+  matters most: Brightness, Resonance, Drive, and **Drift**, how unsteady it is. Then come its two oscillators (saw,
+  pulse or triangle), the envelopes for its warm filter and its loudness, and **Playing**: Glide slides from note to
+  note, and One note at a time suits basses and leads.
 - **Talk Box** makes a synth say vowels: **From** one **To** another, with each note, with the beat or by hand
   (**Mouth**, which automation can move), in the time **Takes** gives. **Tone** makes the mouth smaller or bigger,
   **Sharp** clearer and **Drive** brighter. **Says** picks another track, a voice for instance, and the synth then says
