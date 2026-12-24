@@ -209,14 +209,14 @@ test('the arrow keys move through search results, and each section opens at its 
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(0);
 });
 
-test('Keyboard lists the keys Mobius keeps, and Little Mobius no longer shares Ctrl+Shift+M with showing Mobius', async () => {
+test('Keyboard lists the keys Mobius keeps, and the floating Mobius does not share Ctrl+Shift+M with showing Mobius', async () => {
   await start([]);
   await openSettings();
   await go('Keyboard and shortcuts');
   await expect(page().getByRole('button', { name: 'Show or hide Mobius beside the work: Ctrl+Shift+M, cannot be changed' })).toBeDisabled();
   await expect(page().getByTestId('keys-littleMobius')).toHaveText('Not set');
   // A shortcut can't take one of them.
-  await page().getByRole('button', { name: 'Change Open or close Little Mobius' }).click();
+  await page().getByRole('button', { name: 'Change Open or close the floating Mobius, with your chat' }).click();
   await shell().keyboard.press('Control+Shift+M');
   await expect(page().getByRole('alert')).toContainText('Mobius keeps these keys');
   await expect(page().getByTestId('keys-littleMobius')).toHaveText('Not set');

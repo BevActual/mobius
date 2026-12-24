@@ -9,9 +9,9 @@
 //! right side of the screen. While a program is full screen (a film, a game, a slideshow) it is put out of the way,
 //! unless something waits on the person.
 //!
-//! Pressing the mark opens the card: Little Mobius, beside the program the person is in, with the conversation, its
-//! asks and a message box that takes the keyboard only once clicked. While it shows it stands in for the bar, and it
-//! shows Live's state at its top (the same view, sent there too).
+//! Pressing the mark opens the conversation in the floating Mobius (float.rs), in the same place, beside the program the
+//! person is in, with its asks and a message box that takes the keyboard only once clicked. While that shows it stands in
+//! for the bar, and it shows Live's state at its top (the same view, sent there too).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -57,6 +57,9 @@ const MARK_GAP: f64 = 10.0;
 const CORNER: f64 = 26.0;
 /// How often a full-screen program is looked for while the bar is up.
 const LOOK_EVERY: Duration = Duration::from_millis(800);
+
+/// How far from the top of the screen the bar and the floating Mobius sit.
+pub(crate) const TOP: f64 = 12.0;
 
 /// The bar's size and where it goes, for what it shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,16 +160,16 @@ fn build(app: &AppHandle) -> tauri::Result<Window> {
 
 /// A screen's work area (clear of the taskbar), in physical pixels, and its scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Screen {
-    left: i32,
-    top: i32,
-    width: u32,
-    height: u32,
-    scale: f64,
+pub(crate) struct Screen {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
 }
 
 impl Screen {
-    fn of(monitor: &tauri::Monitor) -> Self {
+    pub(crate) fn of(monitor: &tauri::Monitor) -> Self {
         let area = monitor.work_area();
         Self { left: area.position.x, top: area.position.y, width: area.size.width, height: area.size.height, scale: monitor.scale_factor() }
     }
@@ -180,19 +183,25 @@ static PLACED: Mutex<Option<(Screen, Shape)>> = Mutex::new(None);
 /// last one gets the bar at its own size: across the top, clear of the edge, where a call's bar sits; or at rest, the
 /// mark alone near the right edge, a third of the way down.
 fn frame(screen: Screen, shape: Shape) -> ((u32, u32), (i32, i32)) {
+    match shape {
+        Shape::Bar(width, height) => top_of(screen, (width, height)),
+        Shape::Mark => {
+            let px = |logical: f64| (logical * screen.scale).round() as i32;
+            let across = i32::try_from(screen.width).unwrap_or(i32::MAX);
+            let down = i32::try_from(screen.height).unwrap_or(i32::MAX);
+            let side = u32::try_from(px(MARK)).unwrap_or(0);
+            ((side, side), (screen.left + across - px(MARK) - px(MARK_GAP), screen.top + down / 3))
+        }
+    }
+}
+
+/// A window of this size (logical pixels) across the top of the screen, centred and clear of the edge: its size and
+/// top-left corner in the screen's own pixels. Never wider than the screen.
+pub(crate) fn top_of(screen: Screen, (width, height): (f64, f64)) -> ((u32, u32), (i32, i32)) {
     let px = |logical: f64| (logical * screen.scale).round() as i32;
-    let (width, height) = match shape {
-        Shape::Bar(width, height) => (px(width), px(height)),
-        Shape::Mark => (px(MARK), px(MARK)),
-    };
     let across = i32::try_from(screen.width).unwrap_or(i32::MAX);
-    let down = i32::try_from(screen.height).unwrap_or(i32::MAX);
-    let width = width.min(across);
-    let at = match shape {
-        Shape::Bar(..) => (screen.left + (across - width) / 2, screen.top + px(12.0)),
-        Shape::Mark => (screen.left + across - width - px(MARK_GAP), screen.top + down / 3),
-    };
-    ((u32::try_from(width).unwrap_or(0), u32::try_from(height).unwrap_or(0)), at)
+    let width = px(width).min(across);
+    ((u32::try_from(width).unwrap_or(0), u32::try_from(px(height)).unwrap_or(0)), (screen.left + (across - width) / 2, screen.top + px(TOP)))
 }
 
 /// The screen the person is working on: the one holding the program in front, else the one with the pointer, else the
@@ -250,7 +259,7 @@ fn corner(scale: f64, shape: Shape, (width, height): (u32, u32)) -> i32 {
 /// Cuts the window to its rounded shape: what is outside it is not Mobius's, to see or to press. Only on Windows; on
 /// other systems the window keeps the shape the system gives it.
 #[cfg(windows)]
-fn round_off(window: &Window, (width, height): (u32, u32), corner: i32) {
+pub(crate) fn round_off(window: &Window, (width, height): (u32, u32), corner: i32) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
     let Ok(handle) = window.hwnd() else { return };
@@ -303,7 +312,7 @@ fn in_the_way(full_screen: bool, card: bool, state: &Value) -> bool {
 }
 
 fn out_of_the_way(app: &AppHandle, state: &Value) -> bool {
-    in_the_way(full_screen_in_front(), crate::card_showing(app), state)
+    in_the_way(full_screen_in_front(), crate::float::showing(app), state)
 }
 
 /// While the bar is wanted: put it out of the way while a program is full screen, and back when it no longer is.
@@ -318,22 +327,7 @@ fn keep_out_of_the_way(app: &AppHandle) {
             if !WANTED.load(Ordering::SeqCst) {
                 break;
             }
-            let away = out_of_the_way(&app, &last());
-            let Some(window) = app.get_window(LABEL) else { continue };
-            let shown = window.is_visible().unwrap_or(false);
-            // The person moved to a program on another screen, or a screen's scale or size changed: it follows.
-            if shown && !away && !placed_right(&app, shape_of(&last())) {
-                place(&app, &window, shape_of(&last()));
-                own_area(Some(&window));
-            }
-            if away && shown {
-                crate::front::hide(&window);
-                own_area(None);
-            } else if !away && !shown {
-                place(&app, &window, shape_of(&last()));
-                crate::front::show_behind(&window);
-                own_area(Some(&window));
-            }
+            look(&app);
         }
         LOOKING.store(false, Ordering::SeqCst);
         // Wanted again just as this ended: look on.
@@ -343,12 +337,39 @@ fn keep_out_of_the_way(app: &AppHandle) {
     });
 }
 
+/// Off the screen or back on it, and on the right screen, for what is in front now.
+fn look(app: &AppHandle) {
+    let away = out_of_the_way(app, &last());
+    let Some(window) = app.get_window(LABEL) else { return };
+    let shown = window.is_visible().unwrap_or(false);
+    // The person moved to a program on another screen, or a screen's scale or size changed: it follows.
+    if shown && !away && !placed_right(app, shape_of(&last())) {
+        place(app, &window, shape_of(&last()));
+        own_area(Some(&window));
+    }
+    if away && shown {
+        crate::front::hide(&window);
+        own_area(None);
+    } else if !away && !shown {
+        place(app, &window, shape_of(&last()));
+        crate::front::show_behind(&window);
+        own_area(Some(&window));
+    }
+}
+
+/// The floating Mobius just opened or closed in the bar's place: the bar steps aside, or comes back, at once.
+pub fn look_now(app: &AppHandle) {
+    if WANTED.load(Ordering::SeqCst) {
+        look(app);
+    }
+}
+
 /// Puts the bar away.
 pub fn hide(app: &AppHandle) {
     WANTED.store(false, Ordering::SeqCst);
     // Mobius is in front again, or Live ended: the card no longer shows Live's state.
     *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Value::Null;
-    let _ = app.emit_to(crate::CARD, "mobius:live-bar", Value::Null);
+    let _ = app.emit_to(crate::float::LABEL, "mobius:live-bar", Value::Null);
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_window(LABEL) {
         crate::front::hide(&window);
@@ -424,7 +445,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 own_area(window.is_visible().unwrap_or(false).then_some(&window));
             }
             let _ = app.emit_to(LABEL, "mobius:live-bar", state.clone());
-            let _ = app.emit_to(crate::CARD, "mobius:live-bar", state);
+            let _ = app.emit_to(crate::float::LABEL, "mobius:live-bar", state);
             Ok(Value::Null)
         }
         // The bar's page has drawn itself: its window is that big, so nothing beside it is covered.
@@ -449,7 +470,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 crate::front::hide(&window);
             }
             own_area(None);
-            crate::open_card(app, true)
+            crate::float::open(app, crate::float::Shows::Chat, true)
         }
         "last" => Ok(LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()),
         "act" => {
@@ -462,7 +483,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                     crate::front::hide(&window);
                 }
                 own_area(None);
-                return crate::open_card(app, false);
+                return crate::float::open(app, crate::float::Shows::Chat, false);
             }
             if action == "open" {
                 hide(app);

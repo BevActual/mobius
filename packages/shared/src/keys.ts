@@ -20,12 +20,12 @@ export const SHORTCUT_INFO: Record<ShortcutAction, { label: string; global: bool
   settings: { label: 'Open settings', global: false },
   find: { label: 'Find on the page', global: false },
   splitView: { label: 'Show two apps side by side, or one', global: false },
-  littleMobius: { label: 'Open or close Little Mobius', global: false },
+  littleMobius: { label: 'Open or close the floating Mobius, with your chat', global: false },
   quickEntry: { label: 'Bring Mobius up and start a message, from anywhere', global: true },
   holdToTalk: { label: 'Hold to dictate in the message box (release to stop)', global: false },
-  launcherAnywhere: { label: 'Open the launcher over any app', global: true },
+  launcherAnywhere: { label: 'Ask, find or open from any app, in the floating Mobius', global: true },
   talkAnywhere: { label: 'Talk to Mobius from any app (press again to stop)', global: true },
-  liveAnywhere: { label: 'Open Little Mobius over any app, with the keyboard in it (to answer Mobius Live)', global: true },
+  liveAnywhere: { label: 'Open your chat over any app, ready to type in (to answer Mobius Live)', global: true },
 };
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {

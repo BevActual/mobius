@@ -2,16 +2,17 @@
 //!
 //! A file is kept by what it is ([`Content`]): text as one Yrs `Text`, its new text applied as edits by line and then
 //! by character inside each changed run of lines, so edits made elsewhere in the same file on another device merge
-//! instead of being overwritten; JSON as maps (see `json.rs`); anything else as its bytes, the last change winning.
+//! instead of being overwritten; JSON as maps (see `json.rs`); a sheet by its cells (see `table.rs`); anything else as its bytes, the last change winning.
 
 use std::collections::BTreeMap;
 
 use similar::{Algorithm, DiffOp};
 use yrs::types::ToJson;
 use yrs::updates::decoder::Decode;
-use yrs::{Any, Doc, GetString, Map, MapRef, OffsetKind, Options, Out, ReadTxn, StateVector, Text, TextRef, Transact, Update};
+use yrs::{Any, Doc, GetString, Map, MapRef, OffsetKind, Options, Out, ReadTxn, StateVector, Text, TextRef, Transact, TransactionMut, Update};
 
 use crate::Res;
+use crate::table::{self, Table};
 
 fn new_doc() -> Doc {
     Doc::with_options(Options { offset_kind: OffsetKind::Bytes, ..Options::default() })
@@ -31,11 +32,13 @@ fn full(doc: &Doc) -> Vec<u8> {
 pub enum Content {
     Text,
     Json,
+    /// A sheet (CSV), cell by cell (`table.rs`).
+    Table,
     Whole,
 }
 
 /// Extensions kept as text.
-const TEXT: &[&str] = &["md", "markdown", "txt", "csv", "tsv", "ics", "vcf", "html", "htm", "css", "svg", "xml", "yaml", "yml", "toml"];
+const TEXT: &[&str] = &["md", "markdown", "txt", "tsv", "ics", "vcf", "html", "htm", "css", "svg", "xml", "yaml", "yml", "toml"];
 
 impl Content {
     pub fn of(path: &str) -> Content {
@@ -43,6 +46,8 @@ impl Content {
         let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
         if ext == "json" {
             Content::Json
+        } else if ext == "csv" {
+            Content::Table
         } else if TEXT.contains(&ext.as_str()) {
             Content::Text
         } else {
@@ -57,6 +62,7 @@ pub struct TextDoc {
     text: TextRef,
     json: MapRef,
     whole: MapRef,
+    table: Table,
 }
 
 impl Default for TextDoc {
@@ -71,7 +77,8 @@ impl TextDoc {
         let text = doc.get_or_insert_text("body");
         let json = doc.get_or_insert_map("json");
         let whole = doc.get_or_insert_map("whole");
-        TextDoc { doc, text, json, whole }
+        let table = Table::of(&doc);
+        TextDoc { doc, text, json, whole, table }
     }
 
     /// A document from its saved state.
@@ -109,6 +116,11 @@ impl TextDoc {
                     None => Vec::new(),
                 }
             }
+            Content::Table => {
+                let txn = self.doc.transact();
+                // One not changed since sheets were kept as text, or a very big one, is text still.
+                if self.table.on(&txn) { table::write(&self.table.read(&txn)).into_bytes() } else { self.text.get_string(&txn).into_bytes() }
+            }
             Content::Whole => match self.whole.get(&self.doc.transact(), "bytes") {
                 Some(Out::Any(Any::Buffer(b))) => b.to_vec(),
                 _ => Vec::new(),
@@ -129,12 +141,13 @@ impl TextDoc {
         let txn = self.doc.transact();
         match kind {
             Content::Text => self.text.len(&txn) > 0,
+            Content::Table => self.table.on(&txn) || self.text.len(&txn) > 0,
             Content::Json => self.json.get(&txn, "v").is_some(),
             Content::Whole => self.whole.get(&txn, "bytes").is_some(),
         }
     }
 
-    /// Whether `bytes` say the same as the document: for JSON, the same values however they are laid out.
+    /// Whether `bytes` say the same as the document: for JSON and a sheet, the same values however they are laid out.
     pub fn same(&self, kind: Content, bytes: &[u8]) -> bool {
         match kind {
             Content::Json => match serde_json::from_slice::<serde_json::Value>(bytes) {
@@ -144,6 +157,10 @@ impl TextDoc {
                 }
                 Err(_) => false,
             },
+            Content::Table => {
+                let now = self.content(kind);
+                now == bytes || std::str::from_utf8(bytes).is_ok_and(|b| table::parse(b) == table::parse(&String::from_utf8_lossy(&now)))
+            }
             _ => self.content(kind) == bytes,
         }
     }
@@ -163,6 +180,30 @@ impl TextDoc {
                 }
                 let mut txn = self.doc.transact_mut();
                 crate::json::merge(&self.json, &mut txn, "v", &v);
+                Ok(Some(txn.encode_update_v1()))
+            }
+            Content::Table => {
+                let text = std::str::from_utf8(bytes).map_err(|_| "not UTF-8 text".to_string())?;
+                let rows = table::parse(text);
+                if self.has(kind) && self.same(kind, bytes) {
+                    return Ok(None);
+                }
+                let was = self.text();
+                let mut txn = self.doc.transact_mut();
+                if table::small_enough(&rows) {
+                    // Kept as text until now: first the cells it had, which every device makes the same, then the change.
+                    if !self.table.used(&txn) && !was.is_empty() {
+                        let before = table::parse(&was);
+                        if table::small_enough(&before) {
+                            txn.apply_update(table::from_text(&was, &before)?).map_err(|e| e.to_string())?;
+                        }
+                    }
+                    self.table.set_on(&mut txn, true);
+                    self.table.set(&mut txn, &rows);
+                } else {
+                    apply_edits(&self.text, &mut txn, &was, text);
+                    self.table.set_on(&mut txn, false);
+                }
                 Ok(Some(txn.encode_update_v1()))
             }
             Content::Whole => {
@@ -191,15 +232,21 @@ impl TextDoc {
         }
         let mut txn = self.doc.transact_mut();
         // Edits go from the end back, so the offsets still to come stay right.
-        for (at, remove, insert) in edits(&old, new).into_iter().rev() {
-            if remove > 0 {
-                self.text.remove_range(&mut txn, at as u32, remove as u32);
-            }
-            if !insert.is_empty() {
-                self.text.insert(&mut txn, at as u32, insert);
-            }
-        }
+        apply_edits(&self.text, &mut txn, &old, new);
         Some(txn.encode_update_v1())
+    }
+}
+
+/// Turns `text`, which says `old`, into `new` with only the edits that takes.
+pub(crate) fn apply_edits(text: &TextRef, txn: &mut TransactionMut, old: &str, new: &str) {
+    // From the end back, so the places still to come stay right.
+    for (at, remove, insert) in edits(old, new).into_iter().rev() {
+        if remove > 0 {
+            text.remove_range(txn, at as u32, remove as u32);
+        }
+        if !insert.is_empty() {
+            text.insert(txn, at as u32, insert);
+        }
     }
 }
 
@@ -382,6 +429,79 @@ mod tests {
 
     fn json(d: &TextDoc) -> serde_json::Value {
         serde_json::from_slice(&d.content(Content::Json)).unwrap()
+    }
+
+    /// Two devices start from `base` and each make one change at the same moment; both must end the same.
+    fn at_once(base: serde_json::Value, a: impl FnOnce(&mut serde_json::Value), b: impl FnOnce(&mut serde_json::Value)) -> serde_json::Value {
+        let one = TextDoc::new();
+        one.set_content(Content::Json, base.to_string().as_bytes()).unwrap();
+        let two = TextDoc::load(&one.state()).unwrap();
+        let (mut x, mut y) = (base.clone(), base);
+        a(&mut x);
+        b(&mut y);
+        one.set_content(Content::Json, x.to_string().as_bytes()).unwrap();
+        two.set_content(Content::Json, y.to_string().as_bytes()).unwrap();
+        sync(&one, &two);
+        assert_eq!(json(&one), json(&two));
+        json(&one)
+    }
+
+    #[test]
+    fn two_things_added_at_once_under_one_id_are_both_kept_and_stay_themselves() {
+        use serde_json::json as j;
+        let base = j!({"items": [{"id": "s1", "text": "one"}]});
+        let add = |t: &'static str| move |v: &mut serde_json::Value| v["items"].as_array_mut().unwrap().push(j!({"id": "s2", "text": t}));
+        let both = at_once(base.clone(), add("from Ann"), add("from Ben"));
+        let items = both["items"].as_array().unwrap();
+        let texts: std::collections::BTreeSet<&str> = items.iter().map(|x| x["text"].as_str().unwrap()).collect();
+        assert_eq!(texts, ["from Ann", "from Ben", "one"].into());
+        let ids: std::collections::BTreeSet<&str> = items.iter().map(|x| x["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids.contains("s2"));
+
+        // Taking the first away leaves the other's id as it was shown.
+        let d = TextDoc::new();
+        d.set_content(Content::Json, base.to_string().as_bytes()).unwrap();
+        let e = TextDoc::load(&d.state()).unwrap();
+        for (x, t) in [(&d, "from Ann"), (&e, "from Ben")] {
+            let mut v = base.clone();
+            add(t)(&mut v);
+            x.set_content(Content::Json, v.to_string().as_bytes()).unwrap();
+        }
+        sync(&d, &e);
+        let mut v = json(&d);
+        let other = v["items"].as_array().unwrap().iter().find(|x| x["id"].as_str().unwrap().starts_with("s2x")).unwrap().clone();
+        v["items"].as_array_mut().unwrap().retain(|x| x["id"] != "s2");
+        d.set_content(Content::Json, v.to_string().as_bytes()).unwrap();
+        sync(&d, &e);
+        assert_eq!(json(&e)["items"][1], other);
+
+        // The same thing added on both is one thing.
+        assert_eq!(at_once(base, add("same"), add("same"))["items"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_first_things_two_people_put_in_an_empty_list_are_both_kept() {
+        use serde_json::json as j;
+        let both = at_once(j!({"items": []}), |v| v["items"] = j!([{"id": "s1", "text": "a"}]), |v| v["items"] = j!([{"id": "t1", "text": "b"}]));
+        assert_eq!(both["items"].as_array().unwrap().len(), 2);
+        let d = TextDoc::new();
+        d.set_content(Content::Json, br#"{"tags":[],"items":[]}"#).unwrap();
+        d.set_content(Content::Json, br#"{"tags":["x"],"items":[]}"#).unwrap();
+        assert_eq!(json(&d), j!({"tags": ["x"], "items": []}));
+    }
+
+    #[test]
+    fn two_people_rewording_one_note_both_keep_their_words_but_a_colour_is_one_persons() {
+        use serde_json::json as j;
+        let base = j!({"items": [{"id": "s1", "color": "yellow", "text": "Book the caf\u{e9}"}]});
+        let both = at_once(
+            base,
+            |v| v["items"][0] = j!({"id": "s1", "color": "blue", "text": "Book the big caf\u{e9}"}),
+            |v| v["items"][0] = j!({"id": "s1", "color": "green", "text": "Book the caf\u{e9} today"}),
+        );
+        assert_eq!(both["items"][0]["text"], "Book the big caf\u{e9} today");
+        assert!(["blue", "green"].contains(&both["items"][0]["color"].as_str().unwrap()));
     }
 
     #[test]

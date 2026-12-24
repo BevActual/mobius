@@ -155,6 +155,8 @@ interface Props {
   onContinue?: (conversation: string) => void;
   /** With nothing typed: what waits for you (answers Mobius needs, changes not kept) and agents at work, at the top. */
   home?: { waiting: readonly LauncherHomeRow[]; agents: readonly LauncherAgentRow[] };
+  /** In the floating Mobius over other programs (FloatWindow.tsx): Mobius's mark leads the field, and these end it. */
+  floating?: { mark: ReactNode; actions: (typed: string) => ReactNode; /** Above the field: what goes with the question. */ with?: ReactNode };
   /** Opens as the field alone, with All apps, Home and Activity beside it; the down arrow brings the rest. */
   fieldAlone?: boolean;
   /** With nothing typed: the widgets chosen in Settings › Launcher (next event, due today, unread mail, model usage), in a row at the top. */
@@ -326,7 +328,7 @@ const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden=
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, fieldAlone = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, floating, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -412,7 +414,7 @@ export function Launcher({
   }, [again, open, view, switchView]);
   const [grown, setGrown] = useState(false);
   // The field and nothing else, until something is typed, chosen from its buttons, or asked for with the down arrow.
-  const alone = fieldAlone && !inline && !grown && !query && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
+  const alone = fieldAlone && (!inline || !!floating) && !grown && !query && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
   const [status, setStatus] = useState('');
   // While a pinned app is dragged the order lives here; it is saved once, when it is let go.
   const [dragOrder, setDragOrder] = useState<AppId[] | null>(null);
@@ -1011,8 +1013,10 @@ export function Launcher({
 
   const body = (
     <>
+      {floating?.with}
       <div className="launcher-search">
-        {!scope && !actionsFor && <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>}
+        {!scope && !actionsFor && floating?.mark}
+        {!scope && !actionsFor && !floating && <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>}
         {(scope || actionsFor) && (
           <span className="launcher-scope" aria-hidden="true">
             {scope && !actionsFor && <AppMark app={scope} kind="app" />}
@@ -1037,9 +1041,10 @@ export function Launcher({
           onKeyDown={keys}
         />
         {finding && <span className="launcher-finding" aria-hidden="true" />}
-        {view === 'apps' ? <button type="button" className="launcher-back" onClick={() => { switchView('start'); input.current?.focus(); }}>Back</button> : !alone && <kbd>Esc</kbd>}
+        {view === 'apps' ? <button type="button" className="launcher-back" onClick={() => { switchView('start'); input.current?.focus(); }}>Back</button> : !alone && !floating && <kbd>Esc</kbd>}
+        {floating?.actions(query)}
       </div>
-      {alone && (
+      {alone && !floating && (
         <div className="launcher-beside" role="group" aria-label="Go to">
           <button type="button" className="launcher-round" aria-label="All apps" title="All apps (Ctrl+K again)" onClick={() => { switchView('apps'); input.current?.focus(); }}><AllAppsMark /></button>
           {(['home', 'activity'] as const).map((p) => places[p] && (
@@ -1187,7 +1192,7 @@ export function Launcher({
     </>
   );
 
-  if (inline) return <div className="launcher" data-inline="true" role="dialog" aria-label="Launcher">{body}</div>;
+  if (inline) return <div className="launcher" data-inline="true" data-alone={(alone && !!floating) || undefined} role="dialog" aria-label="Launcher">{body}</div>;
   return (
     <>
       {/* The shade behind it: a click on it closes the launcher, as a click outside a modal dialog did. */}

@@ -658,7 +658,6 @@ test('an event\'s menu emails its guests and makes a task to prepare, which can 
   const menu = shell().getByRole('menu', { name: 'Site visit' });
   const tasks = () => shell().evaluate(async () => { const got = await window.mobius.tasks!.read('Inbox'); return 'tasks' in got ? got.tasks.map((t) => [t.text, t.due]) : []; });
   await event.click({ button: 'right' });
-  if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, 'event-menu-after.png') });
   await menu.getByRole('menuitem', { name: 'Make a task to prepare' }).click();
   await expect.poll(tasks).toContainEqual(['Prepare for Site visit', tomorrow]);
   await event.click({ button: 'right' });

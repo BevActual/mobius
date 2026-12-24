@@ -2,6 +2,7 @@ import { BEATS_PER_BAR, MAX_SCENES, barBeats, playedNotes, sceneCount, type Arra
 import { insertSceneSettings } from './studio-scenes';
 import { recordOver } from './studio-view';
 import { layMoves, Played } from './studio-perform';
+import { apartId } from './apart-id';
 
 /**
  * Moving clips between the Session and Arrange views, as Live does (Live 12 manual, 7.5 "Recording Sessions into the
@@ -17,8 +18,8 @@ const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 function nextIds(clips: readonly ArrangeClip[]): () => string {
   const taken = new Set(clips.map((c) => c.id));
-  let n = clips.length + 1;
-  return () => { while (taken.has(`c${n}`)) n += 1; const id = `c${n}`; taken.add(id); return id; };
+  const from = clips.length + 1;
+  return () => { const id = apartId('c', from, taken); taken.add(id); return id; };
 }
 
 /**

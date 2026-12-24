@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use base64::Engine;
@@ -78,6 +79,14 @@ struct State {
     /// A shared folder's documents edited here and when their last version went to the server (step 5b).
     #[serde(default)]
     kept: BTreeMap<String, Kept>,
+    /// Documents changed since their files were last written, so a round looks at those alone and not at every file
+    /// there is. A file held back stays here until it is written. None (from before this was kept) means any may be.
+    #[serde(default)]
+    unwritten: Option<BTreeSet<String>>,
+    /// Documents that changes from elsewhere reached and whose files here don't have them yet: each as its file still
+    /// has it (its state, base64). An edit made in such a file was made on that, not on what the document says now.
+    #[serde(default)]
+    as_filed: BTreeMap<String, String>,
 }
 
 /// When a document edited here last had a version kept, and whether it changed since.
@@ -106,6 +115,8 @@ pub struct Report {
     /// Files both devices had before they first synced, with different text: kept side by side.
     pub kept_both: usize,
     pub too_big: Vec<String>,
+    /// A big file may still be being written, so it waits for a later round.
+    pub waiting: bool,
     /// Pieces of big files the server removed this round, none listed by a document any more.
     pub swept: u64,
     /// Workspace paths this round wrote, moved or deleted here, so the apps showing them read them again.
@@ -119,9 +130,16 @@ pub struct RoundOptions<'a> {
     pub held: HashSet<String>,
     /// The invite code, for the round that makes the vault.
     pub invite: Option<&'a str>,
-    /// Called once before the round first writes or deletes a file: the workspace's checkpoint "Before sync". When it
-    /// fails, nothing is written this round.
-    pub before_here: Option<&'a dyn Fn() -> Res<()>>,
+    /// Called before the round first writes a file, and before it first takes away what no merge kept (a deletion, or a
+    /// picture replaced), which it is told with true: the workspace's checkpoint "Before sync". When it fails, nothing
+    /// is written this round.
+    pub before_here: Option<&'a dyn Fn(bool) -> Res<()>>,
+    /// A big file changed less than this ago (ms) may still be being written, as a recording is: it waits, and
+    /// [`Report::waiting`] says so.
+    pub settle_ms: u64,
+    /// Held while a file is put in place, moved or deleted here: the turn the workspace's own saves take
+    /// (`mobius_workspace::saving`), so neither lands between the other's look at the file and its write.
+    pub turn: Option<&'a dyn Fn() -> Box<dyn std::any::Any>>,
 }
 
 /// Which part of the workspace a device's round covers.
@@ -134,6 +152,57 @@ pub struct Scope {
     pub read_only: bool,
 }
 
+/// The documents this device keeps, each read from its file when first asked for: a round that brings one edit reads
+/// one document, not all of them.
+struct Docs {
+    dir: PathBuf,
+    /// Every document there is, read or not.
+    ids: HashSet<String>,
+    read: Mutex<HashMap<String, Arc<TextDoc>>>,
+}
+
+impl Docs {
+    fn open(dir: PathBuf) -> Docs {
+        let names = fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+        Docs { ids: names.filter_map(|n| n.strip_suffix(".y").map(str::to_string)).collect(), dir, read: Mutex::default() }
+    }
+
+    fn file(&self, id: &str) -> PathBuf {
+        self.dir.join(format!("{id}.y"))
+    }
+
+    fn has(&self, id: &str) -> bool {
+        self.ids.contains(id)
+    }
+
+    /// A document, or None when there is none. One that can't be read is an error, never an empty document: that
+    /// would be sent and written as if everything in it had been deleted.
+    fn get(&self, id: &str) -> Res<Option<Arc<TextDoc>>> {
+        if !self.has(id) {
+            return Ok(None);
+        }
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(d) = read.get(id) {
+            return Ok(Some(d.clone()));
+        }
+        let bytes = fs::read(self.file(id)).map_err(|e| format!("sync state unreadable: {e}"))?;
+        let d = Arc::new(TextDoc::load(&bytes)?);
+        read.insert(id.to_string(), d.clone());
+        Ok(Some(d))
+    }
+
+    /// The same, made when there is none.
+    fn get_or_new(&mut self, id: &str) -> Res<Arc<TextDoc>> {
+        if let Some(d) = self.get(id)? {
+            return Ok(d);
+        }
+        let d = Arc::new(TextDoc::new());
+        self.ids.insert(id.to_string());
+        self.read.get_mut().unwrap_or_else(PoisonError::into_inner).insert(id.to_string(), d.clone());
+        Ok(d)
+    }
+}
+
 /// One device's sync with one vault.
 pub struct Device {
     workspace: PathBuf,
@@ -144,7 +213,7 @@ pub struct Device {
     key: VaultKey,
     state: State,
     index: IndexDoc,
-    docs: HashMap<String, TextDoc>,
+    docs: Docs,
     /// Documents whose CRDT changed since loading, to save.
     dirty: BTreeSet<String>,
     /// Added to the clock, for tests of what happens later.
@@ -195,15 +264,11 @@ fn numbered(path: &str, n: usize) -> String {
     format!("{dir}{stem} ({n}){ext}")
 }
 
-fn write_atomic(p: &Path, bytes: &[u8]) -> Res<()> {
-    if let Some(dir) = p.parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
-    }
+/// Where a file is written before it takes its place.
+fn beside(p: &Path) -> PathBuf {
     let mut tmp = p.as_os_str().to_owned();
     tmp.push(TMP);
-    let tmp = PathBuf::from(tmp);
-    fs::write(&tmp, bytes).map_err(|e| format!("could not write {}: {e}", p.display()))?;
-    fs::rename(&tmp, p).map_err(|e| format!("could not write {}: {e}", p.display()))
+    PathBuf::from(tmp)
 }
 
 impl Device {
@@ -218,17 +283,10 @@ impl Device {
             Ok(b) => IndexDoc::load(&b)?,
             Err(_) => IndexDoc::new(),
         };
-        let mut docs = HashMap::new();
-        if let Ok(dir) = fs::read_dir(state_dir.join("docs")) {
-            for e in dir.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if let Some(id) = name.strip_suffix(".y")
-                    && let Ok(b) = fs::read(e.path())
-                {
-                    docs.insert(id.to_string(), TextDoc::load(&b)?);
-                }
-            }
-        }
+        let docs = Docs::open(state_dir.join("docs"));
+        // Read now, so a damaged list says so here and isn't taken for an empty one.
+        docs.get(&key.spaces_id())?;
+        docs.get(&key.jobs_id())?;
         let mut d = Device { workspace, scope: Scope::default(), except: Vec::new(), state_dir, key, state, index, docs, dirty: BTreeSet::new(), skew: 0 };
         d.except = d.shared_folders();
         Ok(d)
@@ -250,7 +308,7 @@ impl Device {
         if self.scope.folder.is_some() {
             return BTreeMap::new();
         }
-        let Some(d) = self.docs.get(&self.key.spaces_id()) else { return BTreeMap::new() };
+        let Some(d) = self.docs.get(&self.key.spaces_id()).ok().flatten() else { return BTreeMap::new() };
         let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(&d.content(Content::Json)) else { return BTreeMap::new() };
         map.into_iter().filter_map(|(id, v)| Some((id, serde_json::from_value::<Space>(v).ok()?))).collect()
     }
@@ -275,8 +333,8 @@ impl Device {
         }
         let bytes = serde_json::to_vec(&serde_json::Value::Object(map)).map_err(|e| e.to_string())?;
         let sid = self.key.spaces_id();
-        if let Some(u) = self.doc(&sid).set_content(Content::Json, &bytes)? {
-            self.dirty.insert(sid.clone());
+        if let Some(u) = self.doc(&sid)?.set_content(Content::Json, &bytes)? {
+            self.touched(&sid);
             self.queue(&sid, u);
         }
         self.except = self.shared_folders();
@@ -288,7 +346,7 @@ impl Device {
         if self.scope.folder.is_some() {
             return BTreeMap::new();
         }
-        let Some(d) = self.docs.get(&self.key.jobs_id()) else { return BTreeMap::new() };
+        let Some(d) = self.docs.get(&self.key.jobs_id()).ok().flatten() else { return BTreeMap::new() };
         let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(&d.content(Content::Json)) else { return BTreeMap::new() };
         map.into_iter().filter_map(|(id, v)| Some((id, serde_json::from_value::<crate::job::Job>(v).ok()?))).collect()
     }
@@ -306,8 +364,8 @@ impl Device {
         let map: serde_json::Map<String, serde_json::Value> = crate::job::trimmed(jobs.into_iter().collect()).into_iter().filter_map(|(k, v)| Some((k, serde_json::to_value(v).ok()?))).collect();
         let bytes = serde_json::to_vec(&serde_json::Value::Object(map)).map_err(|e| e.to_string())?;
         let jid = self.key.jobs_id();
-        if let Some(u) = self.doc(&jid).set_content(Content::Json, &bytes)? {
-            self.dirty.insert(jid.clone());
+        if let Some(u) = self.doc(&jid)?.set_content(Content::Json, &bytes)? {
+            self.touched(&jid);
             self.queue(&jid, u);
         }
         self.save()
@@ -370,11 +428,9 @@ impl Device {
         let docs_dir = self.state_dir.join("docs");
         fs::create_dir_all(&docs_dir).map_err(|e| format!("could not save sync state: {e}"))?;
         for id in std::mem::take(&mut self.dirty) {
-            match self.docs.get(&id) {
-                Some(d) => fs::write(docs_dir.join(format!("{id}.y")), d.state()),
-                None => fs::remove_file(docs_dir.join(format!("{id}.y"))).or(Ok(())),
+            if let Some(d) = self.docs.get(&id)? {
+                fs::write(self.docs.file(&id), d.state()).map_err(|e| format!("could not save sync state: {e}"))?;
             }
-            .map_err(|e| format!("could not save sync state: {e}"))?;
         }
         fs::write(self.state_dir.join("index.y"), self.index.state()).map_err(|e| format!("could not save sync state: {e}"))?;
         let json = serde_json::to_vec(&self.state).map_err(|e| e.to_string())?;
@@ -386,8 +442,40 @@ impl Device {
         self.state.outbox.entry(doc.to_string()).or_default().push(B64.encode(update));
     }
 
-    fn doc(&mut self, id: &str) -> &TextDoc {
-        self.docs.entry(id.to_string()).or_default()
+    fn doc(&mut self, id: &str) -> Res<Arc<TextDoc>> {
+        self.docs.get_or_new(id)
+    }
+
+    /// Notes that a document changed: to save, and for its file to be written.
+    fn touched(&mut self, id: &str) {
+        self.dirty.insert(id.to_string());
+        if let Some(u) = &mut self.state.unwritten {
+            u.insert(id.to_string());
+        }
+    }
+
+    /// Before a change from elsewhere goes into a document: how the document's file here has it, until it is written.
+    fn keep_as_filed(&mut self, id: &str) -> Res<()> {
+        if self.state.files.contains_key(id) && !self.state.as_filed.contains_key(id)
+            && let Some(d) = self.docs.get(id)?
+        {
+            self.state.as_filed.insert(id.to_string(), B64.encode(d.state()));
+        }
+        Ok(())
+    }
+
+    /// Puts what a file says now into its document, as an edit of what the file said before: whatever reached the
+    /// document since stays in it. The update, or None when nothing changed.
+    fn edited(&mut self, id: &str, kind: Content, bytes: &[u8]) -> Res<Option<Vec<u8>>> {
+        let doc = self.doc(id)?;
+        let Some(was) = self.state.as_filed.get(id) else { return doc.set_content(kind, bytes) };
+        let was = TextDoc::load(&B64.decode(was).map_err(|e| e.to_string())?)?;
+        let update = was.set_content(kind, bytes)?;
+        if let Some(u) = &update {
+            doc.apply(u)?;
+            self.state.as_filed.insert(id.to_string(), B64.encode(was.state()));
+        }
+        Ok(update)
     }
 
     /// Every synced file in the workspace: path → (size, modified).
@@ -463,8 +551,9 @@ impl Device {
                 if c.doc == index_id {
                     self.index.apply(&plain)?;
                 } else {
-                    self.doc(&c.doc).apply(&plain)?;
-                    self.dirty.insert(c.doc.clone());
+                    self.keep_as_filed(&c.doc)?;
+                    self.doc(&c.doc)?.apply(&plain)?;
+                    self.touched(&c.doc);
                 }
                 let m = self.state.docs.entry(c.doc.clone()).or_default();
                 if c.kind == Kind::Snapshot {
@@ -513,12 +602,16 @@ impl Device {
             self.state.files.iter().filter(|(_, k)| !local.contains_key(&k.path) && !held.contains(&k.path)).map(|(id, k)| (id.clone(), k.clone())).collect();
         let mut renamed_to: HashMap<String, String> = HashMap::new(); // new path → id
         let mut edited: HashSet<String> = HashSet::new(); // documents edited here this round
+        let mut known_at: HashMap<String, String> = HashMap::new();
+        for (id, k) in &self.state.files {
+            known_at.entry(k.path.clone()).or_insert_with(|| id.clone());
+        }
         for (path, &(size, modified)) in &local {
             // A read-only member's edits stay here: step 3 doesn't write over a file changed since it was written.
             if held.contains(path) || self.scope.read_only {
                 continue;
             }
-            let known_here = self.state.files.iter().find(|(_, k)| k.path == *path).map(|(id, _)| id.clone());
+            let known_here = known_at.get(path).cloned();
             if let Some(id) = &known_here
                 && let Some(k) = self.state.files.get(id)
                 && (k.size, k.modified_ms) == (size, modified)
@@ -528,6 +621,12 @@ impl Device {
             let kind = Content::of(path);
             if size > if kind == Content::Whole { MAX_WHOLE } else { MAX_FILE } {
                 report.too_big.push(path.clone());
+                continue;
+            }
+            let age = now_ms().checked_sub(modified);
+            if kind == Content::Whole && size > INLINE && age.is_some_and(|age| age < opts.settle_ms) {
+                report.waiting = true;
+                unreadable.insert(path.clone());
                 continue;
             }
             // A big file goes in pieces now, and its document keeps the list of them.
@@ -552,8 +651,8 @@ impl Device {
                         self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
                         continue;
                     }
-                    if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
-                        self.dirty.insert(id.clone());
+                    if let Some(u) = self.edited(&id, kind, &bytes)? {
+                        self.touched(&id);
                         self.queue(&id, u);
                         edited.insert(id.clone());
                         if kind == Content::Whole {
@@ -565,13 +664,14 @@ impl Device {
                 Some(id) => {
                     // A document another device made, at a path where this device already had a file before they
                     // first met. The same text: they're one. Different: this device's text becomes a document of its own.
-                    let arrived = self.docs.get(&id).is_some_and(|d| d.has(kind) || (kind == Content::Text && d.same(kind, &bytes)));
-                    if arrived && self.docs.get(&id).is_some_and(|d| d.same(kind, &bytes)) {
+                    let there = self.docs.get(&id)?;
+                    let arrived = there.as_ref().is_some_and(|d| d.has(kind) || (matches!(kind, Content::Text | Content::Table) && d.same(kind, &bytes)));
+                    if arrived && there.is_some_and(|d| d.same(kind, &bytes)) {
                         self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
                     } else if !arrived {
                         // Its content hasn't arrived: send this device's as its first edit.
-                        if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
-                            self.dirty.insert(id.clone());
+                        if let Some(u) = self.doc(&id)?.set_content(kind, &bytes)? {
+                            self.touched(&id);
                             self.queue(&id, u);
                         }
                         self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
@@ -582,8 +682,8 @@ impl Device {
                             n += 1;
                         }
                         let new_path = numbered(path, n);
-                        if let Some(u) = self.doc(&new_id).set_content(kind, &bytes)? {
-                            self.dirty.insert(new_id.clone());
+                        if let Some(u) = self.doc(&new_id)?.set_content(kind, &bytes)? {
+                            self.touched(&new_id);
                             self.queue(&new_id, u);
                         }
                         let u = self.index.put(&new_id, &new_path);
@@ -601,16 +701,16 @@ impl Device {
                             renamed_to.insert(path.clone(), id.clone());
                             report.renamed += 1;
                             // Moved to a name of another kind (Plan.md to Plan.txt is the same; .json to .txt isn't).
-                            if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
-                                self.dirty.insert(id.clone());
+                            if let Some(u) = self.edited(&id, kind, &bytes)? {
+                                self.touched(&id);
                                 self.queue(&id, u);
                             }
                             id
                         }
                         None => {
                             let id = new_doc_id()?;
-                            if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
-                                self.dirty.insert(id.clone());
+                            if let Some(u) = self.doc(&id)?.set_content(kind, &bytes)? {
+                                self.touched(&id);
                                 self.queue(&id, u);
                             }
                             id
@@ -646,13 +746,14 @@ impl Device {
         self.hand_over();
 
         // 3. Write what the documents say now.
-        let mut checkpointed = false;
-        let before = |checkpointed: &mut bool| -> Res<()> {
-            if !*checkpointed {
+        // Whether the checkpoint was asked for: Some(true) once it was for something taken away.
+        let mut checkpointed: Option<bool> = None;
+        let before = |checkpointed: &mut Option<bool>, takes: bool| -> Res<()> {
+            if checkpointed.is_none_or(|was| takes && !was) {
                 if let Some(f) = opts.before_here {
-                    f()?;
+                    f(takes)?;
                 }
-                *checkpointed = true;
+                *checkpointed = Some(takes);
             }
             Ok(())
         };
@@ -673,7 +774,11 @@ impl Device {
                     self.queue(&index_id, u);
                 }
                 Some(_) => {
-                    before(&mut checkpointed)?;
+                    before(&mut checkpointed, true)?;
+                    let _turn = opts.turn.map(|t| t());
+                    if stat(&p) != Some((k.size, k.modified_ms)) {
+                        continue; // Saved this moment: the next round reads it, and the edit wins.
+                    }
                     fs::remove_file(&p).map_err(|e| format!("could not delete {}: {e}", k.path))?;
                     self.state.files.remove(id);
                     report.deleted += 1;
@@ -687,7 +792,7 @@ impl Device {
         let place = {
             // Recomputed: the index may have changed in step 2, and every device must agree on who keeps a name.
             let mut p = self.placements();
-            p.retain(|id, _| self.docs.contains_key(id));
+            p.retain(|id, _| self.docs.has(id));
             p
         };
         // Moves first, so two documents swapping names (as numbering can) don't wait on each other. A file changed
@@ -704,7 +809,12 @@ impl Device {
                     stay.insert(id.clone());
                 }
                 Some(_) => {
-                    before(&mut checkpointed)?;
+                    before(&mut checkpointed, false)?;
+                    let _turn = opts.turn.map(|t| t());
+                    if stat(&from) != Some((k.size, k.modified_ms)) {
+                        stay.insert(id.clone());
+                        continue;
+                    }
                     fs::remove_file(&from).map_err(|e| format!("could not move {}: {e}", k.path))?;
                     self.state.files.remove(id);
                     report.renamed += 1;
@@ -716,7 +826,12 @@ impl Device {
             }
         }
         let mut kept: Vec<(String, (u64, u64))> = Vec::new(); // this device's copies kept beside another's
-        for (id, path) in &place {
+        let waiting: Vec<(&String, &String)> = match &self.state.unwritten {
+            None => place.iter().collect(),
+            Some(u) => place.iter().filter(|(id, path)| u.contains(*id) || self.state.files.get(*id).is_none_or(|k| k.path != **path)).collect(),
+        };
+        let mut unwritten: BTreeSet<String> = waiting.iter().map(|(id, _)| (*id).clone()).collect();
+        for (id, path) in waiting {
             if stay.contains(id) {
                 continue;
             }
@@ -728,9 +843,9 @@ impl Device {
                 continue;
             }
             let kind = Content::of(path);
-            let Some(d) = self.docs.get(id) else { continue };
+            let Some(d) = self.docs.get(id)? else { continue };
             // JSON and other files have no empty form: one whose content hasn't arrived isn't written yet.
-            if kind != Content::Text && !d.has(kind) {
+            if !matches!(kind, Content::Text | Content::Table) && !d.has(kind) {
                 continue;
             }
             let bytes = d.content(kind);
@@ -763,7 +878,7 @@ impl Device {
                         n += 1;
                     }
                     let copy = numbered(path, n);
-                    before(&mut checkpointed)?;
+                    before(&mut checkpointed, false)?;
                     fs::rename(&target, self.disk(&copy)).map_err(|e| format!("could not keep {copy}: {e}"))?;
                     kept.push((copy, now.unwrap_or_default()));
                     now = None;
@@ -771,7 +886,7 @@ impl Device {
             }
             let mut hash = hash;
             let mut same = old.as_ref().is_some_and(|k| k.path == *path && k.hash == hash) && now == seen;
-            if !same && kind == Content::Json && now.is_some() && now == seen
+            if !same && matches!(kind, Content::Json | Content::Table) && now.is_some() && now == seen
                 && let Ok(disk) = fs::read(&target)
                 && d.same(kind, &disk)
             {
@@ -780,33 +895,43 @@ impl Device {
                 hash = sha256_hex(&disk);
             }
             if !same {
-                before(&mut checkpointed)?;
+                before(&mut checkpointed, kind == Content::Whole && now.is_some())?;
+                let tmp = beside(&target);
+                if let Some(dir) = target.parent() {
+                    fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
+                }
+                let cant = |e: std::io::Error| format!("could not write {path}: {e}");
                 match Descriptor::read(&bytes) {
                     Some(pieces) => {
-                        let mut tmp = target.as_os_str().to_owned();
-                        tmp.push(TMP);
-                        let tmp = PathBuf::from(tmp);
-                        if let Some(dir) = target.parent() {
-                            fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
-                        }
-                        let mut f = fs::File::create(&tmp).map_err(|e| format!("could not write {path}: {e}"))?;
+                        let mut f = fs::File::create(&tmp).map_err(cant)?;
                         if let Err(e) = chunk::fetch(&pieces, &self.key, remote, &mut f) {
                             drop(f);
                             let _ = fs::remove_file(&tmp);
                             return Err(e);
                         }
-                        drop(f);
-                        fs::rename(&tmp, &target).map_err(|e| format!("could not write {path}: {e}"))?;
                     }
-                    None => write_atomic(&target, &bytes)?,
+                    None => fs::write(&tmp, &bytes).map_err(cant)?,
                 }
+                // The checkpoint and the writing took a moment: saved here meanwhile, the next round merges that first.
+                let _turn = opts.turn.map(|t| t());
+                if stat(&target) != now {
+                    let _ = fs::remove_file(&tmp);
+                    continue;
+                }
+                // Looked at before it takes its place: a save right after it is then seen as one.
+                now = stat(&tmp);
+                fs::rename(&tmp, &target).map_err(cant)?;
                 report.written += 1;
                 report.changed.push(path.clone());
             }
-            if let Some((size, modified)) = stat(&target) {
+            if let Some((size, modified)) = now {
                 self.state.files.insert(id.clone(), Known { path: path.clone(), hash, size, modified_ms: modified });
+                unwritten.remove(id);
             }
         }
+        let files = &self.state.files;
+        self.state.as_filed.retain(|id, _| unwritten.contains(id) && files.contains_key(id));
+        self.state.unwritten = Some(unwritten);
         for (copy, _) in kept {
             let kind = Content::of(&copy);
             let p = self.disk(&copy);
@@ -815,8 +940,8 @@ impl Device {
                 _ => fs::read(&p).map_err(|e| format!("could not read {copy}: {e}"))?,
             };
             let new_id = new_doc_id()?;
-            if let Some(u) = self.doc(&new_id).set_content(kind, &bytes)? {
-                self.dirty.insert(new_id.clone());
+            if let Some(u) = self.doc(&new_id)?.set_content(kind, &bytes)? {
+                self.touched(&new_id);
                 self.queue(&new_id, u);
             }
             let u = self.index.put(&new_id, &copy);
@@ -849,11 +974,13 @@ impl Device {
             }
         }
 
-        // 4. Send. The outbox is saved after each document, so a round cut off sends the rest next time. The list of
+        // 4. Send. The outbox is saved every second and when sending fails, so a round cut off sends the rest next time
+        // (a change sent twice is still one change). The list of
         // shared folders goes first, so a device never sees a folder's files leave before it knows they are shared.
         let spaces_id = self.key.spaces_id();
         let mut outbox: Vec<(String, Vec<String>)> = self.state.outbox.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         outbox.sort_by_key(|(doc, _)| *doc != spaces_id);
+        let mut saved = std::time::Instant::now();
         for (doc, updates) in outbox {
             let mut blobs = Vec::new();
             for u in &updates {
@@ -875,22 +1002,29 @@ impl Device {
             } else {
                 blobs
             };
-            remote.push(&doc, &blobs)?;
+            if let Err(e) = remote.push(&doc, &blobs) {
+                self.save()?;
+                return Err(e);
+            }
             report.sent += blobs.len();
             self.state.outbox.remove(&doc);
-            self.save()?;
+            if saved.elapsed().as_secs() >= 1 {
+                self.save()?;
+                saved = std::time::Instant::now();
+            }
         }
+        self.save()?;
 
         // 5. Compact documents with many changes on the server: one snapshot replaces what this device has pulled.
         let heavy: Vec<(String, u64)> = self
             .state
             .docs
             .iter()
-            .filter(|(id, m)| (m.changes > SNAPSHOT_AFTER || m.bytes > SNAPSHOT_BYTES) && m.last_seq > 0 && (self.docs.contains_key(*id) || **id == index_id))
+            .filter(|(id, m)| (m.changes > SNAPSHOT_AFTER || m.bytes > SNAPSHOT_BYTES) && m.last_seq > 0 && (self.docs.has(id) || **id == index_id))
             .map(|(id, m)| (id.clone(), m.last_seq))
             .collect();
         for (id, through) in heavy {
-            let state = if id == index_id { self.index.state() } else { self.docs.get(&id).map(TextDoc::state).unwrap_or_default() };
+            let state = if id == index_id { self.index.state() } else { self.docs.get(&id)?.map(|d| d.state()).unwrap_or_default() };
             let blob = seal::seal(&seal_key, &vault, &id, &state)?;
             remote.snapshot(&id, through, &blob)?;
             let m = self.state.docs.entry(id).or_default();
@@ -908,7 +1042,7 @@ impl Device {
         // pieces none lists any more (a photo deleted or changed). The server keeps any sent or asked about lately.
         let now = now_ms();
         if now.saturating_sub(self.state.swept_ms) >= SWEEP_EVERY_MS {
-            let keep: Vec<String> = self.pieces_in_use().into_iter().collect();
+            let keep: Vec<String> = self.pieces_in_use()?.into_iter().collect();
             if keep.len() <= MAX_KEPT {
                 // An older server without sweeps keeps every piece; that is no reason to fail the round.
                 report.swept = remote.sweep_chunks(&keep).unwrap_or(0);
@@ -944,7 +1078,7 @@ impl Device {
             .collect();
         for d in due {
             let kind = place.get(&d).map(|p| Content::of(p));
-            let content = match (kind, self.docs.get(&d)) {
+            let content = match (kind, self.docs.get(&d).ok().flatten()) {
                 (Some(kind), Some(doc)) if kind != Content::Whole => doc.content(kind),
                 // Gone, or a whole file: nothing to keep.
                 _ => {
@@ -998,15 +1132,17 @@ impl Device {
     }
 
     /// The pieces of big files the vault's live documents list.
-    pub fn pieces_in_use(&self) -> BTreeSet<String> {
-        self.index
-            .entries()
-            .into_iter()
-            .filter(|(_, e)| !e.gone)
-            .filter_map(|(id, _)| self.docs.get(&id))
-            .filter_map(|d| Descriptor::read(&d.content(Content::Whole)))
-            .flat_map(|d| d.chunks)
-            .collect()
+    pub fn pieces_in_use(&self) -> Res<BTreeSet<String>> {
+        let mut pieces = BTreeSet::new();
+        for (id, e) in self.index.entries() {
+            if e.gone {
+                continue;
+            }
+            if let Some(d) = self.docs.get(&id)?.and_then(|d| Descriptor::read(&d.content(Content::Whole))) {
+                pieces.extend(d.chunks);
+            }
+        }
+        Ok(pieces)
     }
 }
 

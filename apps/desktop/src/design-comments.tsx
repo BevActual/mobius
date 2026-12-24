@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DesignComment, DesignDoc } from './design-format';
+import { apartId } from './apart-id';
 
 /**
  * Comments pinned on the canvas, as in Figma: the Comment tool (C) drops a pin where you click and asks for the words;
@@ -16,9 +17,7 @@ export function commentAt(doc: DesignDoc, c: Pick<DesignComment, 'frame' | 'x' |
 /** A new comment's id, not used by another. */
 export function freshCommentId(doc: DesignDoc): string {
   const used = new Set((doc.comments ?? []).map((c) => c.id));
-  let n = used.size + 1;
-  while (used.has(`c${n}`)) n++;
-  return `c${n}`;
+  return apartId('c', used.size + 1, used);
 }
 
 /** The comments shown: open ones, and resolved ones too when asked, in the order they were left. */

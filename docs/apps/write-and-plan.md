@@ -188,6 +188,11 @@ Your calendars by day, week or month.
   then keeps a change, and Escape takes it back. **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
   once it is kept, and Done closes it). A repeating event keeps a Save button there, as each change asks which times
   it is for.
+- **From an email:** press an underlined time to see your day with the event in its place. Its name, the place the email
+  says and who wrote are filled in; change or untick any of them, then **Add to Calendar**. A guest on a calendar kept
+  on this computer is sent nothing; on an account's calendar the box starts unticked, as its server may email them.
+- **Right-click an event** to email its guests (it starts the email, and you send it) or to **Make a task to prepare**,
+  due that day.
 - **Goes with this** on an event lists the email it came from and the task and document made for it. Each opens where it
   lives. It is kept in the calendar's own file; a Microsoft calendar does not keep it, and an invitation does not carry it.
 - **Alert** in an event's details: none, at the time, or minutes, an hour or a day before (an all-day event: 9:00 on
@@ -562,6 +567,8 @@ under Projects in Knowledge keep their names.
 
 - **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
   it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
+- **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of the space's documents, notes
+  and sheets, beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
 - **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

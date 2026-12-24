@@ -2933,6 +2933,88 @@ fs.copyFileSync(${JSON.stringify(sung)}, at('--out'));`);
   expect(fs.readFileSync(path.join(userData, 'svs-args.txt'), 'utf8')).toContain('control=score');
 });
 
+test('a sung clip has a Singer card: a few words are tried again and kept, then someone else sings it all', async () => {
+  const samples = path.join(path.dirname(file()), 'Samples', 'Processed', 'Sing');
+  fs.mkdirSync(samples, { recursive: true });
+  const take = path.join(samples, 'Hook (Example).wav');
+  fs.writeFileSync(take, chordsWav([[[64], 1], [[67], 1], [[69], 2]]));
+  // A stand-in for the singer: keeps what it was asked, and sings everything on one note.
+  const flat = path.join(userData, 'flat.wav');
+  fs.writeFileSync(flat, chordsWav([[[62], 4]]));
+  const singer = path.join(userData, 'svs-again.js');
+  fs.writeFileSync(singer, `const fs = require('fs');
+const a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1];
+fs.writeFileSync(${JSON.stringify(path.join(userData, 'again.json'))}, fs.readFileSync(a.find((x) => x.startsWith('target_metadata_file=')).slice(21)));
+fs.writeFileSync(${JSON.stringify(path.join(userData, 'again.txt'))}, a.join(' '));
+fs.copyFileSync(${JSON.stringify(flat)}, at('--out'));`);
+  moreEnv = { MOBIUS_VOICE_PROGRAM: process.execPath, MOBIUS_VOICE_MODEL: singer };
+  const notes = [{ start: 0, length: 1, pitch: 64, word: 'who' }, { start: 1, length: 1, pitch: 67, word: 'says' }, { start: 2, length: 2, pitch: 69, word: 'pretty' }];
+  const first = 'Samples/Processed/Sing/Hook (Example).wav';
+  const VOCAL = { id: 't2', name: 'Hook (Example)', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'amber', clips: [{ id: 'v1', start: 0, length: 8, name: 'Hook (Example)', notes: [], audio: { file: first }, sung: { file: first, name: 'Example', seed: 42, notes } }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, tempo: 120, tracks: [...SONG.tracks, VOCAL] }));
+  await start();
+  await tracks().getByRole('listitem', { name: 'Hook (Example)' }).getByRole('button', { name: /^Hook \(Example\), / }).dblclick();
+  await shell().getByRole('radio', { name: 'Sound', exact: true }).click();
+  const card = shell().getByRole('region', { name: 'Singer', exact: true });
+  await expect(card.getByRole('radio', { name: 'Example, comes with singing' })).toBeChecked();
+  await expect(card.getByText('The line is what Example sang')).toBeVisible();
+  await card.getByRole('button', { name: 'says' }).click();
+  await expect(card.getByText('Only the chosen words are sung again. The rest stays as it was.')).toBeVisible();
+  await card.getByRole('button', { name: 'Try again' }).click();
+  const second = card.getByRole('radio', { name: 'Second try: use and hear it' });
+  await expect(second).toBeChecked({ timeout: 30_000 });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'music-singer-again.png') }); }
+  // Only the word and the ones either side are sung.
+  const asked = JSON.parse(fs.readFileSync(path.join(userData, 'again.json'), 'utf8')) as { text: string }[];
+  expect(asked.map((p) => p.text).join(' ')).toContain('who says pretty');
+  expect(fs.readFileSync(path.join(userData, 'again.txt'), 'utf8')).toContain('control=score');
+  type Clip = { name: string; audio: { file: string }; sung: { file: string; name: string; voice?: string } };
+  const clip = () => (saved().tracks[1] as unknown as { clips: Clip[] }).clips[0]!;
+  await expect.poll(() => clip().audio.file).not.toBe(first);
+  const tried = clip().audio.file;
+  // Back to how it was, then the try again, and kept.
+  await card.getByRole('radio', { name: 'As it was: use and hear it' }).click();
+  await expect.poll(() => clip().audio.file).toBe(first);
+  await second.click();
+  await expect.poll(() => clip().audio.file).toBe(tried);
+  expect(clip().sung.file).toBe(tried);
+  await card.getByRole('button', { name: 'Keep' }).click();
+  // Along a line drawn over a word, the singer follows the line.
+  await card.getByRole('button', { name: 'pretty' }).click();
+  await card.getByRole('button', { name: 'Draw the line' }).click();
+  const plot = (await card.locator('.singer-plot').boundingBox())!;
+  await shell().mouse.move(plot.x + plot.width * 0.55, plot.y + plot.height * 0.6);
+  await shell().mouse.down();
+  await shell().mouse.move(plot.x + plot.width * 0.9, plot.y + plot.height * 0.3, { steps: 8 });
+  await shell().mouse.up();
+  await card.getByRole('button', { name: 'Sing the line' }).click();
+  await expect(card.getByRole('radio', { name: 'Second try, to your line: use and hear it' })).toBeChecked({ timeout: 30_000 });
+  expect(fs.readFileSync(path.join(userData, 'again.txt'), 'utf8')).toContain('control=melody');
+  await card.getByRole('button', { name: 'Keep' }).click();
+  // Someone else: Zoe needs Mobius's voice, which isn't set up here, and the card says so.
+  await card.getByRole('radio', { name: 'Zoe, bright' }).click();
+  await expect(card.getByText(/^Sings best from /)).toBeVisible();
+  await card.getByRole('button', { name: 'Sing it as Zoe' }).click();
+  await expect(card.getByRole('alert')).toHaveText('Singing in this voice needs Mobius’s voice. Set it up in Settings, Voice.');
+  // A blend of two singers joins the row under its own name.
+  await card.getByRole('button', { name: 'New singer' }).click();
+  const maker = shell().getByRole('dialog', { name: 'New singer' });
+  await maker.getByRole('radio', { name: 'A blend' }).click();
+  await expect(maker.getByText('Mostly Zoe')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'music-new-singer.png') }); }
+  await maker.getByRole('button', { name: 'Keep this singer' }).click();
+  await expect(card.getByRole('radio', { name: 'Zoe and Victor, made by you' })).toBeChecked();
+  // The same singer with other words.
+  await card.getByRole('radio', { name: 'Example, comes with singing' }).click();
+  await card.getByRole('button', { name: 'Write words' }).click();
+  await card.getByRole('textbox', { name: 'Words' }).fill('who - knows');
+  await expect(card.getByText('3 of 3 notes have words')).toBeVisible();
+  const before = clip().audio.file;
+  await card.getByRole('button', { name: 'Sing it again' }).click();
+  await expect.poll(() => clip().audio.file, { timeout: 30_000 }).not.toBe(before);
+  await expect(card.getByRole('button', { name: 'knows' })).toBeVisible();
+});
+
 test('words are typed onto notes one by one with Tab, kept in the song, and Sing starts from them', async () => {
   const hook = { id: 'h1', start: 0, length: 4, notes: [{ pitch: 64, start: 0, length: 1, velocity: 0.8 }, { pitch: 67, start: 1, length: 1, velocity: 0.8 }, { pitch: 69, start: 2, length: 2, velocity: 0.8 }] };
   const LEAD = { id: 't2', name: 'Lead', instrument: 'piano', volume: 0.7, pan: 0, muted: false, solo: false, color: 'teal', clips: [hook] };
@@ -4019,6 +4101,103 @@ test('Make makes a loop in the song’s tempo, key and signature, cut to exactly
     const take = fs.readFileSync(path.join(folder, 'warm rhodes chords.wav'));
     const frames = take.readUInt32LE(40) / 8;
     expect(Math.abs(frames - Math.round((2 * 4 * 60 / song.tempo) * 48_000))).toBeLessThanOrEqual(1);
+  } finally {
+    server.close();
+  }
+});
+
+test('Make a song: words become a song on tracks of its own with its parts and words, kept or taken back, and one part is sung again', async () => {
+  // A stand-in ace-server: the plan writes the words when none are given and chooses the tempo and key; the song is a
+  // tone as long as the plan says; a part sung again comes back as the whole song, from a form with the old one in it.
+  const LYRICS = '[Intro]\n\n[Verse]\nI came down where the grey sea turned\nTwo waters met and neither gave\n\n[Chorus]\nHold me where the oceans meet\nWhere warm runs in and cold runs deep';
+  const planned: Record<string, unknown>[] = [];
+  const rendered: Record<string, unknown>[] = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const url = req.url ?? '';
+      const body = Buffer.concat(chunks).toString('latin1');
+      const json = (v: unknown) => { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(v)); };
+      if (req.method === 'POST' && url === '/lm') { planned.push(JSON.parse(body) as Record<string, unknown>); json({ id: `l${planned.length}` }); return; }
+      if (url.startsWith('/job?id=l') && url.endsWith('&result=1')) { const ask = planned.at(-1)!; json([{ bpm: 90, keyscale: 'G major', timesignature: '4', duration: 45, ...ask, lyrics: ask.lyrics || LYRICS, audio_codes: '1' }]); return; }
+      if (req.method === 'POST' && url === '/synth') {
+        const form = /name="request"[^]*?\r\n\r\n(\{[^]*?\})\r\n--/.exec(body);
+        rendered.push({ ...(form ? JSON.parse(form[1]!) : JSON.parse(body)) as Record<string, unknown>, form: !!form });
+        json({ id: `s${rendered.length}` });
+        return;
+      }
+      if (url.startsWith('/job?id=s') && url.endsWith('&result=1')) { res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wav(45)); return; }
+      if (url.startsWith('/job?id=')) { json({ status: 'done' }); return; }
+      res.writeHead(404).end('no');
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const splitter = path.join(userData, 'split.js');
+  fs.writeFileSync(splitter, `const fs = require('fs'), path = require('path');
+const [input, out] = process.argv.slice(2);
+for (const s of ['vocals', 'drums', 'bass', 'other']) fs.copyFileSync(input, path.join(out, s + '.wav'));`);
+  moreEnv = { MOBIUS_LOOP_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}`, MOBIUS_STEMS_PROGRAM: process.execPath, MOBIUS_STEMS_MODEL: splitter };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, version: 2, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', clips: [{ id: 'c1', start: 0, length: 4, notes: [] }] }] }));
+  try {
+    await start();
+    type Made = { tempo: number; key: string; tracks: { name: string; kind?: string; clips: { name?: string; audio?: { file: string } }[] }[]; locators?: { beat: number; name: string }[]; sung?: { file: string; parts: { name: string; words: string; from: number }[]; stems: Record<string, string> } };
+    const now = () => saved() as unknown as Made;
+    const lib = shell().locator('.studio-library');
+    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Song' }).click();
+    const form = lib.getByRole('form', { name: 'Make a song' });
+    await form.getByRole('textbox', { name: 'What it is' }).fill('A warm folk song about where two oceans meet');
+    await form.getByRole('combobox', { name: 'Voice' }).click();
+    await shell().getByRole('option', { name: 'A woman' }).click();
+    await form.getByRole('button', { name: 'Make it' }).click();
+    const card = shell().getByRole('group', { name: 'The song Mobius made' });
+    await expect(card).toContainText('It came out in G major at 90 bpm. It is split into four tracks', { timeout: 60_000 });
+    await expect(card).toContainText('Made on this computer, free');
+    // An empty song asks for no tempo or key: the made one's become its own.
+    expect([planned[0]!.caption, planned[0]!.lyrics, planned[0]!.bpm, planned[0]!.keyscale]).toEqual(['A warm folk song about where two oceans meet, a woman singing', '', undefined, undefined]);
+    await expect.poll(() => now().tracks.map((t) => t.name)).toEqual(['Voice', 'Drums', 'Bass', 'Guitar, keys']);
+    expect([now().tempo, now().key]).toEqual([90, 'G major']);
+    expect(now().locators!.map((l) => l.name)).toEqual(['Intro', 'Verse', 'Chorus']);
+    // Its words stand beside the tracks; pressing a part's name goes there.
+    const words = shell().locator('.studio-words');
+    await expect(words.getByRole('region', { name: 'Chorus' })).toContainText('Hold me where the oceans meet');
+    await words.getByRole('button', { name: 'Chorus', exact: true }).click();
+    await expect(words.getByRole('region', { name: 'Chorus' })).toHaveAttribute('aria-current', 'true');
+    // Discard takes all of it back, the tempo too; made again, in two takes, and the second kept.
+    await card.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => [now().tracks.length, now().tempo, !!now().sung]).toEqual([1, SONG.tempo, false]);
+    await expect(words).toBeHidden();
+    await form.getByRole('button', { name: 'Make it' }).click();
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    await expect.poll(() => now().sung?.file).toBeTruthy();
+    const first = now().sung!.file;
+    await card.getByRole('button', { name: 'Try another' }).click();
+    const takes = card.getByRole('radiogroup', { name: 'Take' });
+    await expect(takes.getByRole('radio', { name: 'Take 2' })).toBeChecked({ timeout: 60_000 });
+    await expect.poll(() => now().sung!.file).not.toBe(first);
+    expect(now().tracks).toHaveLength(4);
+    await takes.getByRole('radio', { name: 'Take 1' }).click();
+    await expect.poll(() => now().sung!.file).toBe(first);
+    await card.getByRole('button', { name: 'Keep' }).click();
+    await expect(card).toBeHidden();
+    // One line changed: only the chorus is asked for again, and it is a change to keep.
+    const chorus = words.getByRole('region', { name: 'Chorus' });
+    await chorus.getByRole('button', { name: 'Change the words of Chorus' }).click();
+    await expect(chorus.getByRole('button', { name: 'Sing it again' })).toBeDisabled();
+    await chorus.getByRole('textbox').fill('Hold me where the rivers meet\nWhere warm runs in and cold runs deep');
+    await chorus.getByRole('button', { name: 'Sing it again' }).click();
+    const bar = shell().getByRole('group', { name: 'A change Mobius made' });
+    await expect(bar).toContainText('Chorus sung again', { timeout: 60_000 });
+    const asked = rendered.at(-1)!;
+    expect([asked.form, asked.task_type]).toEqual([true, 'repaint']);
+    expect(asked.repainting_start as number).toBeCloseTo(now().sung!.parts[2]!.from, 1);
+    expect(String(asked.lyrics)).toContain('Hold me where the rivers meet');
+    await expect.poll(() => now().sung!.parts[2]!.words).toContain('rivers');
+    expect(now().tracks[0]!.clips.at(-1)!.audio!.file).toBe(now().sung!.stems.vocals);
+    await bar.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => [now().sung!.file, now().sung!.parts[2]!.words.includes('oceans')]).toEqual([first, true]);
+    await expect(chorus).toContainText('Hold me where the oceans meet');
   } finally {
     server.close();
   }
