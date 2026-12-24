@@ -122,7 +122,7 @@ test('a circuit is parts and wires: put four down, wire them pin to pin, give on
 
 test('the blinker blinks: once a second, faster with a smaller resistor, slower motion for a fast one, and a button held', async () => {
   await start();
-  await expect(shell().getByText('No circuits yet')).toBeVisible();
+  await expect(shell().getByRole('heading', { name: 'No circuits yet' })).toBeVisible();
   await shot('circ-04-empty.png');
   await shell().getByRole('button', { name: 'Blinker' }).click();
   await expect(page()).toBeVisible();
