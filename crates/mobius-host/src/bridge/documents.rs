@@ -489,6 +489,10 @@ impl Bridge {
                 (Some(w), Some(sh), Some(asked)) => s.change_names(w, sh, asked),
                 _ => Err("a sheet and its names are needed".to_owned()),
             },
+            "filtered" => match (text(0), text(1), args.get(2).and_then(|h| serde_json::from_value::<Vec<(usize, usize)>>(h.clone()).ok())) {
+                (Some(w), Some(sh), Some(hidden)) => s.filtered(w, sh, &hidden),
+                _ => Err("a sheet and the rows its filter hides are needed".to_owned()),
+            },
             "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {
                 (Some(w), Some(sh), Some(target), Some(want), Some(changing)) => s.goal_seek(w, sh, target, want, changing),
                 _ => Err("a cell to set, a value and a cell to change are needed".to_owned()),
@@ -501,7 +505,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek") {
+                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek" | "filtered") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "sheet": value.get("sheet"), "version": value.get("version"), "by": "person" }));
                 }

@@ -461,6 +461,53 @@ test('a chart beside the grid never cuts off a column: it narrows, or goes under
   await expect.poll(whole).toBe(true);
 });
 
+test('SUBTOTAL counts only the rows a filter leaves in view, and so do what looks at it, the sum button, copying and Delete', async () => {
+  fs.writeFileSync(file('Budget'), 'Item,Cost,,Weight\nPen,2,,1\nInk,5,,2\nPen,3,,3\n"=SUM(B2:B4)","=SUBTOTAL(9,B2:B4)",=B5*2\n');
+  await start();
+  await expect(cell('B5')).toHaveText('10');
+  await cell('A1').click();
+  await shell().keyboard.press('Control+Shift+L');
+  await grid().getByRole('button', { name: 'Filter Item' }).click();
+  const pop = shell().getByRole('dialog', { name: 'Filter Item' });
+  await pop.getByRole('checkbox', { name: 'Ink' }).uncheck();
+  await pop.getByRole('button', { name: 'OK' }).click();
+  await expect(cell('B5')).toHaveText('5');
+  await expect(cell('C5')).toHaveText('10');
+  await expect(cell('A5')).toHaveText('10');
+  // A number typed in a row in view reaches the total, still without the hidden one.
+  await cell('B2').click();
+  await shell().keyboard.type('4');
+  await shell().keyboard.press('Enter');
+  await expect(cell('B5')).toHaveText('7');
+  await expect(cell('C5')).toHaveText('14');
+  // Delete over the chosen rows leaves the hidden one as it is.
+  await cell('B2').click();
+  await cell('B4').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Ink,5');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Pen,,,3');
+  await shell().keyboard.press('Control+z');
+  await expect(cell('B5')).toHaveText('7');
+  // Copying takes the rows in view, one under the other.
+  await cell('B2').click();
+  await cell('B4').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Control+c');
+  await cell('F1').click();
+  await shell().keyboard.press('Control+v');
+  await expect(cell('F1')).toHaveText('4');
+  await expect(cell('F2')).toHaveText('3');
+  // The sum button puts in a total that follows the filter.
+  await cell('D2').click();
+  await cell('D4').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Alt+=');
+  await expect(cell('D5')).toHaveText('4');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('=SUBTOTAL(9,D2:D4)');
+  // Nothing of the filter is kept with the numbers: every row back, every number counted.
+  await shell().getByRole('button', { name: 'Clear filters' }).click();
+  await expect(cell('B5')).toHaveText('12');
+  await expect(cell('C5')).toHaveText('24');
+});
+
 test('filter on the header row, freeze the first column, and find and replace, as Excel', async () => {
   await start();
   await cell('A1').click();

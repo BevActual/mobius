@@ -60,6 +60,8 @@ export interface SheetsBridge {
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
+    /** What the cells that differ come to while a filter hides `hidden` (rows, first and last of each run): SUBTOTAL and what looks at one. Writes nothing. */
+    filtered?(workbook: string, sheet: string, hidden: readonly (readonly [number, number])[]): Promise<{ version: string; values: [number, number, string][] } | NotesFailure>;
     /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
     goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */

@@ -27,6 +27,7 @@ import './sheets.css';
 import { onSheetWritten, type SheetsState } from './useSheets';
 import { arrive } from './arrive';
 import { rowsOf, useRowsToDraw } from './sheets-rows';
+import { useFiltered } from './sheets-filtered';
 import { COL_W, textWidth, useSheetSums } from './sheets-sums';
 import { ChangeBar, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
@@ -170,6 +171,8 @@ const HEADER_KEY = 'mobius.sheets.header';
 const FORMATS_KEY = 'mobius.sheets.formats';
 /** Per sheet, kept on this device: its filter (each filtered column with the values it hides), and a frozen first column. */
 const FILTERS_KEY = 'mobius.sheets.filters';
+/** SUBTOTAL's number for each quick sum: while a filter hides rows, a sum put in counts the ones in view, as in Excel. */
+const SUBTOTAL_OF = { SUM: 9, AVERAGE: 1, MIN: 5, MAX: 4, COUNT: 2 } as const;
 const FREEZE_KEY = 'mobius.sheets.freeze';
 /** Each sheet's undo and redo, kept while Mobius is open (kept-steps.ts), so its work tab brings them back. */
 const SHEET_STEPS = new KeptSteps<{ undo: Step[]; redo: Step[] }>();
@@ -477,7 +480,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   };
 
   const raw = (r: number, c: number) => data?.cells[r]?.[c] ?? '';
-  const shown = (r: number, c: number) => data?.values[r]?.[c] ?? '';
+  const shown = (r: number, c: number) => values[r]?.[c] ?? '';
   /** A SPARKLINE cell's little chart, drawn from its range's shown numbers (null for any other cell). */
   const sparkAt = (r: number, c: number) => {
     const f = raw(r, c);
@@ -497,6 +500,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // What a cell shows in its column's number format; copying and sums still use the plain value.
   // Automatic columns group their thousands (48,000), except a column of years.
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
+  // Subtotals count only the rows in view; what the filter itself looks at stays the sheet's own.
+  const values = useFiltered(data, hidden);
   const display = (r: number, c: number) => {
     // A day a formula came to reads as one; one that was typed stays as it was.
     if ((formats[c] ?? 'auto') === 'auto' && raw(r, c).startsWith('=') && /^\d{4}-/.test(shown(r, c))) return formatted(shown(r, c), 'date');
@@ -853,19 +858,22 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // ---------- Selecting, filling and clipboard ----------
   const valuesIn = (g: Range) => {
     const out: string[] = [];
-    for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) out.push(shown(r, c));
+    for (let r = g.r0; r <= g.r1; r++) if (!hidden.has(r)) for (let c = g.c0; c <= g.c1; c++) out.push(shown(r, c));
     return out;
   };
   const block = (g: Range, of: (r: number, c: number) => string) => Array.from({ length: g.r1 - g.r0 + 1 }, (_, i) => Array.from({ length: g.c1 - g.c0 + 1 }, (_, j) => of(g.r0 + i, g.c0 + j)));
   const clearRange = (g: Range) => {
     const out: Change[] = [];
-    for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) if (raw(r, c)) out.push({ row: r, col: c, text: '' });
+    // Rows a filter hides are not what the person sees chosen, so they are left as they are.
+    for (let r = g.r0; r <= g.r1; r++) if (!hidden.has(r)) for (let c = g.c0; c <= g.c1; c++) if (raw(r, c)) out.push({ row: r, col: c, text: '' });
     void apply(out);
   };
   const copyRange = (g: Range, e?: ClipboardEvent<HTMLDivElement>) => {
-    const values = block(g, shown);
+    // Only the rows in view are copied; with some left out, formulas would look at the wrong rows, so what they came to is.
+    const inView = (rows: string[][]) => rows.filter((_, i) => !hidden.has(g.r0 + i));
+    const values = inView(block(g, shown));
     const tsv = toTsv(values);
-    clip.current = { tsv, cells: block(g, raw), at: { r: g.r0, c: g.c0 } };
+    clip.current = { tsv, cells: values.length < g.r1 - g.r0 + 1 ? values : block(g, raw), at: { r: g.r0, c: g.c0 } };
     if (e) {
       e.clipboardData.setData('text/plain', tsv);
       const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -936,10 +944,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     const rows = block ? { r0: Math.max(sel.r0, r0), r1: Math.min(sel.r1, r1) } : { r0, r1 };
     void apply(sortedRows(data.cells, data.values, rows.r0, rows.r1, col, ascending));
   };
-  const quick = (fn: string) => {
+  const quick = (fn: keyof typeof SUBTOTAL_OF) => {
     const t = quickTarget(data.cells, data.values, sel);
     if (!t) return;
-    void apply([{ row: t.at.r, col: t.at.c, text: `=${fn}(${rangeName(t.over)})` }]);
+    void apply([{ row: t.at.r, col: t.at.c, text: hidden.size ? `=SUBTOTAL(${SUBTOTAL_OF[fn]},${rangeName(t.over)})` : `=${fn}(${rangeName(t.over)})` }]);
     select(t.at);
   };
   const keepFormats = (next: Record<number, NumberFormat>) => { setFormats(next); writeKept(FORMATS_KEY, place, Object.keys(next).length ? next : undefined); keepView({ formats: next as SheetView['formats'] }); };
@@ -1044,6 +1052,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     const k = e.key;
     if (mod && !e.altKey && !e.shiftKey && k.toLowerCase() === 'f') { openFind(); e.preventDefault(); e.stopPropagation(); return; }
     if (mod && !e.altKey && !e.shiftKey && k.toLowerCase() === 'h') { openFind(true); e.preventDefault(); e.stopPropagation(); return; }
+    // By the key, not the letter: with Alt held, a Mac's = types something else.
+    if (e.altKey && !mod && !e.shiftKey && e.code === 'Equal') { quick('SUM'); e.preventDefault(); e.stopPropagation(); return; }
     if (mod && e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { toggleFilter(); e.preventDefault(); e.stopPropagation(); return; }
     // Bold, italic and underline, as in Excel.
     if (mod && !e.altKey && !e.shiftKey && sheets.canStyle && ['b', 'i', 'u'].includes(k.toLowerCase())) { void styleCells({ toggle: k.toLowerCase() as 'b' | 'i' | 'u' }); e.preventDefault(); e.stopPropagation(); return; }
