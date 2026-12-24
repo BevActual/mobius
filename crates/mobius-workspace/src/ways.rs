@@ -406,6 +406,8 @@ impl Ways {
     /// have is a new one, made this way only.
     pub fn hold(&self, id: &str, thing: &str) -> Res<()> {
         let thing = thing_of(thing).ok_or("Only documents, notes and sheets can be tried another way so far.")?;
+        // All of the thing as it is at one moment: a workbook's sheets, a page and its comments.
+        let _turn = crate::saving::turn();
         let mut list = self.list();
         let way = list.iter_mut().find(|w| w.id == id).ok_or(GONE)?;
         if way.things.contains(&thing) {
@@ -592,6 +594,9 @@ impl Ways {
     pub fn keep(&self, id: &str, mine: &[String]) -> Res<Vec<String>> {
         let way = self.get(id).ok_or(GONE)?;
         crate::files::Workspace::new(self.workspace.clone(), self.checkpoints.clone()).mark(&format!("before keeping {}", way.name))?;
+        // From the look at what each real file holds now to the joined one in its place, no save or change synced from
+        // another computer lands between.
+        let _turn = crate::saving::turn();
         let mut written = Vec::new();
         for thing in &way.things {
             let files = self.threes(id, thing);

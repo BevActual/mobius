@@ -61,6 +61,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Live game bench](live-game-bench.md) | Measuring Live by playing games | In use |
 | [Task speed suite](task-speed-suite.md) | Measuring everyday tasks | In use |
 | [Antigravity](antigravity.md) | Google's agent as a second one | In |
+| [Models in the graphics card's memory](model-memory.md) | Which local model is loaded, and when | In; to be tried on a real card |
 | [Better models](model-tuning.md) | Tuning local models | Plan; one experiment run |
 
 ## Voice and sound

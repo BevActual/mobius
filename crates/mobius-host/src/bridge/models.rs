@@ -1,6 +1,37 @@
 //! Models: the quick and local ones, which models there are, and the calls about them.
 use super::*;
 
+/// The model run on this computer, as the graphics card's memory is looked after.
+struct LocalModel {
+    models: Arc<crate::models::Models>,
+    bridge: std::sync::Weak<Bridge>,
+}
+
+impl crate::model_memory::Loads for LocalModel {
+    fn name(&self) -> &'static str {
+        crate::models::LOCAL
+    }
+
+    fn held(&self) -> Option<crate::model_memory::Held> {
+        self.models.held()
+    }
+
+    fn rest(&self) -> bool {
+        self.models.rest()
+    }
+
+    fn back(&self) -> bool {
+        self.models.wake();
+        true
+    }
+
+    /// Settings, Models on this computer: minutes, or 0 for one that stays loaded.
+    fn rests_after(&self) -> Option<Duration> {
+        let minutes = lock(&self.bridge.upgrade()?.preferences).get()["localRest"].as_u64().unwrap_or(10);
+        (minutes > 0).then(|| Duration::from_secs(minutes * 60))
+    }
+}
+
 /// Where a shot being made is kept: a Video project, or a 3D scene's files.
 struct ShotHome {
     films: mobius_workspace::video::Video,
@@ -37,7 +68,18 @@ impl Bridge {
             (bridge.emit)("mobius:agent-settings", bridge.agent.settings());
             if result.get("ok") == Some(&Value::Bool(true)) { Ok(()) } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned()) }
         });
-        let _ = self.models.set(crate::models::Models::new(self.core.clone(), events, assistant));
+        let models = crate::models::Models::new(self.core.clone(), events, assistant);
+        let memory = Arc::downgrade(&self.model_memory);
+        models.set_room(Box::new(move |needed| {
+            memory.upgrade().is_none_or(|memory| {
+                memory.make_room(crate::models::LOCAL, needed, false);
+                !memory.job_in_the_way(crate::models::LOCAL, needed)
+            })
+        }));
+        if self.models.set(models.clone()).is_ok() {
+            self.model_memory.look_after(Arc::new(LocalModel { models, bridge: Arc::downgrade(self) }));
+            self.model_memory.keep_watch();
+        }
     }
 
     /// The local model last run, and whether to run it again when Mobius opens.
@@ -87,7 +129,19 @@ impl Bridge {
         });
     }
 
-    /// Give the agent the quick model run on this computer while it is ready, and take it away when it is not.
+    /// The core's model needs room on the graphics card to load again: other models not at work rest.
+    pub(super) fn room_wanted(&self, params: &Value) {
+        let (needed, patient) = (params["needed"].as_u64().unwrap_or(0), params["patient"] == true);
+        let (memory, core) = (self.model_memory.clone(), self.core.clone());
+        std::thread::spawn(move || {
+            memory.make_room(crate::models::LOCAL, needed, patient);
+            let job = memory.job_in_the_way(crate::models::LOCAL, needed);
+            let _ = core.call("models.room_made", json!({ "job": job }), Duration::from_secs(5));
+        });
+    }
+
+    /// Give the agent the quick model run on this computer while it is ready or rests, and take it away when it is
+    /// not.
     pub(super) fn follow_quick(&self, runtime: &Value) {
         let Some(id) = self.quick_here() else { return };
         let now = quick_from(runtime, &id);
@@ -106,7 +160,7 @@ impl Bridge {
         let models = self.models.get().ok_or("Models are not ready yet.")?;
         let status = models.status();
         let runtime = &status["runtime"];
-        let runs = matches!(runtime["state"].as_str(), Some("ready" | "starting"));
+        let runs = matches!(runtime["state"].as_str(), Some("ready" | "starting" | "resting" | "waking"));
         if runs && runtime["modelId"] == id {
             return Ok(());
         }
@@ -182,8 +236,9 @@ impl Bridge {
     /// work, so one model has the graphics card.
     fn on_card(&self, shots: bool, model: &str) -> Result<crate::images::Service, String> {
         let (device, other) = if shots { (&self.device_clips, &self.device_pictures) } else { (&self.device_pictures, &self.device_clips) };
+        // Even when the card has room for both: loaded, each also holds up to 10 GB of ordinary memory.
         if device.makes() {
-            other.rest();
+            crate::model_memory::Loads::rest(&**other);
         }
         let address = device.url().ok_or(if shots { "Making shots on this computer is not set up. Set it up in Video, under Make a shot." } else { "Making pictures on this computer is not set up. Set it up in Photo, under Make pictures." })??;
         Ok(crate::images::Service { gateway: crate::on_card::HERE.to_owned(), address, key: None, model: model.to_owned() })
@@ -203,13 +258,19 @@ impl Bridge {
         Ok(crate::images::Service { gateway: gateway.to_owned(), address, key, model: model.to_owned() })
     }
 
+    /// Keeps what makes shots on this computer from being stopped, from before it starts until the shot is done.
+    fn shot_at_work(&self, gateway: &str) -> Option<crate::sound_local::AtWork> {
+        (gateway == crate::on_card::HERE).then(|| self.device_clips.at_work())
+    }
+
     /// Asks for a shot for a Video project, with the model chosen, and follows it until its film is with the footage.
     pub(super) fn make_shot(&self, project: &str, ask: &crate::shots::Ask, by: &'static str) -> Result<Value, String> {
         let chosen = self.providers_call("videoModels", &[])["chosen"].as_str().unwrap_or("").to_owned();
         let (gateway, model) = chosen.split_once('|').ok_or("No service that makes video is connected. OpenRouter, Google Gemini and xAI do: add a key in Settings, AI services.")?;
+        let at_work = self.shot_at_work(gateway);
         let to = self.shot_service(gateway, model)?;
         let take = crate::shots::start(&self.video, project, &to, ask)?;
-        self.follow_shot(ShotHome { films: mobius_workspace::video::Video::new(self.data_dir.join("workspace")), project: project.to_owned(), scene: None }, take.clone(), to, by);
+        self.follow_shot(ShotHome { films: mobius_workspace::video::Video::new(self.data_dir.join("workspace")), project: project.to_owned(), scene: None }, take.clone(), to, by, at_work);
         (self.emit)("mobius:shots-changed", json!({ "project": project }));
         Ok(take)
     }
@@ -223,11 +284,12 @@ impl Bridge {
     /// Finishing a shot of a 3D scene: its film sent to a model that keeps the move and makes the look.
     pub(super) fn finish_shot(&self, path: &str, model: &str, film: &crate::shots::Film, from: &Value) -> Result<Value, String> {
         let (gateway, model) = model.split_once('|').ok_or("Choose what to finish it with.")?;
+        let at_work = self.shot_at_work(gateway);
         let to = self.shot_service(gateway, model)?;
         let home = self.scene_home(path)?;
         home.films.make_project(&home.project)?;
         let take = crate::shots::start_film(&home.films, &home.project, &to, film, from)?;
-        self.follow_shot(home, take.clone(), to, "person");
+        self.follow_shot(home, take.clone(), to, "person", at_work);
         (self.emit)("mobius:scene-shots", json!({ "path": path }));
         Ok(take)
     }
@@ -274,18 +336,17 @@ impl Bridge {
                 continue;
             }
             if let (Ok(home), Ok(to)) = (home(), self.shot_service(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or(""))) {
-                self.follow_shot(home, take.clone(), to, "person");
+                self.follow_shot(home, take.clone(), to, "person", None);
             }
         }
     }
 
-    fn follow_shot(&self, home: ShotHome, take: Value, to: crate::images::Service, by: &'static str) {
+    fn follow_shot(&self, home: ShotHome, take: Value, to: crate::images::Service, by: &'static str, at_work: Option<crate::sound_local::AtWork>) {
         let every = std::time::Duration::from_millis(if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) { 100 } else { 10_000 });
         let emit = self.emit.clone();
         let every = if to.gateway == crate::on_card::HERE { every.min(std::time::Duration::from_secs(2)) } else { every };
-        let held = (to.gateway == crate::on_card::HERE).then(|| self.device_clips.hold());
         std::thread::spawn(move || {
-            let _held = held;
+            let _at_work = at_work;
             crate::shots::follow(&home.films, &home.project, &take, &to, every, &|| {
                 if let Some(path) = &home.scene {
                     emit("mobius:scene-shots", json!({ "path": path }));
@@ -361,8 +422,9 @@ impl Bridge {
     /// Makes a picture and keeps it in `album` at once, so nothing paid for is lost, with its words, model and cost beside
     /// it. Answers with where it is and what it cost.
     pub(super) fn make_picture(&self, prompt: &str, name: Option<&str>, shape: &str, album: &str, references: &[String], by: &str) -> Result<(String, Option<f64>), String> {
+        // From before it starts, so nothing stops it in between.
+        let _at_work = lock(&self.preferences).get()["imageModel"].as_str().is_some_and(|m| m.split_once('|').is_some_and(|(id, _)| id == crate::on_card::HERE)).then(|| self.device_pictures.at_work());
         let to = self.image_model()?;
-        let _held = (to.gateway == crate::on_card::HERE).then(|| self.device_pictures.hold());
         let picture = crate::images::generate(&to, prompt, shape, references)?;
         let album = mobius_workspace::notes::file_name_for(album);
         {

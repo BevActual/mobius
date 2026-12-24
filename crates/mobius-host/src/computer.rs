@@ -1267,7 +1267,9 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
         Some(t) => Some(computer.find(window.id, t)?),
         None => None,
     };
-    let what = control.as_ref().map_or_else(|| "where the keyboard is".to_owned(), described);
+    // Typing with no field named goes to whatever has the keyboard, which is said.
+    let keyboard = if tool == TYPE && target.is_none() { computer.keyboard(window.id) } else { None };
+    let what = control.as_ref().or(keyboard.as_ref()).map_or_else(|| "where the keyboard is".to_owned(), described);
     let point = control.as_ref().map(center);
     match tool {
         TYPE => {
@@ -1278,8 +1280,8 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             if text.chars().count() > MAX_TYPED {
                 return Err(format!("That is more than {MAX_TYPED} characters. Type it in parts."));
             }
-            if control.is_none() && let Some(on) = computer.keyboard(window.id) {
-                takes_text(&on, text)?;
+            if let Some(on) = &keyboard {
+                takes_text(on, text)?;
             }
             computer.show(Some(&Mark { point, label: format!("Typing in {what}") , ..Mark::default() }));
             let before = act_watching(computer, &window, &Action::Type { target, text: text.to_owned() })?;
@@ -2454,7 +2456,8 @@ mod tests {
         }
         // Fields, documents, sheets and what draws itself take text; a calculator's button takes figures.
         for role in ["edit", "document", "combo box", "row", "pane", "control", "window"] {
-            assert!(typed(&on(role, "Garden part"), "Moss Grower").is_ok(), "{role}");
+            let said = typed(&on(role, "Garden part"), "Moss Grower").unwrap();
+            assert!(said.starts_with(&format!("Typed 11 characters in {role} \"Garden part\" in excel.")), "{said}");
         }
         assert!(typed(&on("button", "Seven"), "12+3=").is_ok());
         assert!(typed(&on("button", "Send"), "12 3").is_err());

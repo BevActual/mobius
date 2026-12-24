@@ -587,6 +587,10 @@ impl Bridge {
         if self.asks.on_notification(method, params) {
             return;
         }
+        if method == "models.room_wanted" {
+            self.room_wanted(params);
+            return;
+        }
         if self.models.get().is_some_and(|m| m.handle_notification(method, params)) {
             return;
         }

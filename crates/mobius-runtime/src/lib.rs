@@ -8,4 +8,5 @@ pub mod gguf;
 pub mod hardware;
 pub mod hub;
 pub mod local;
+pub mod room;
 pub mod server;

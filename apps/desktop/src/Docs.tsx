@@ -1026,11 +1026,11 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
     if (docs.text === known.current && placed.current && key && placed.current !== key && pathOfKey(placed.current) === path) placed.current = key;
     if (docs.text === known.current) return;
+    // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
+    if (docs.text !== docs.textNow()) return;
     const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
     known.current = docs.text;
     const opened = placed.current !== key;
-    const was = editor.state.selection.from;
-    const hadFocus = editor.view.hasFocus();
     // The document being left leaves its live copy first: putting the next one in the editor is not an edit of it.
     if (opened) liveLink.to(null);
     // A document left for another keeps its state (undo history) for when its tab brings it back.
@@ -1057,9 +1057,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     const at = untitledHeading(editor);
     if (at) { editor.commands.setTextSelection(at); focusOpened(editor, true); }
     else if (opened) focusOpened(editor); // its cursor was placed above: where it was left, or at the start
-    else if (hadFocus) editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))).run();
-    // Changed while the keyboard was elsewhere (asked from the Ask box): the cursor still waits where it was, not at the end.
-    else if (!opened) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))))).setMeta('mobius-load', true).setMeta('addToHistory', false));
+    // Changed from outside while open: only what changed was put in, so the cursor is still in its words.
   }, [editor, docs.text, key]); // eslint-disable-line react-hooks/exhaustive-deps
   // Once the editor shows the document, it joins the document's live copy.
   useEffect(() => {

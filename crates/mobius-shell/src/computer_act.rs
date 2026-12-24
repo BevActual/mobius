@@ -18,7 +18,7 @@
 //!   person's again ([`borrow`]). The person pauses Mobius by clicking or typing in the window it works in, or while it
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
-use crate::computer::win::{automation, cache_request, control_of, described, focus, hwnd, with_menus};
+use crate::computer::win::{automation, cache_request, control_of, described, elsewhere, focus, hwnd, with_menus};
 use mobius_host::computer::{Action, Button, CHOICES, Control, Hand, Mark, Person, Target, takes_keys, takes_text};
 use crate::computer_keys::{Burst, mark, ours, typed};
 use mobius_host::watching::by_hand;
@@ -96,6 +96,7 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
             // a person acts on are found by the exact name.
             let mut found = Vec::new();
             let mut sure = 0usize;
+            let pid = window_pid(window);
             // SAFETY: COM calls on objects owned here; the walk is bounded as reading is.
             unsafe {
                 let walker = automation.ControlViewWalker().map_err(failed)?;
@@ -125,7 +126,9 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
                     let mut child = walker.GetFirstChildElementBuildCache(&element, &cache).ok();
                     while let Some(c) = child {
                         child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
-                        children.push((c, depth + 1));
+                        if !elsewhere(&c, pid) {
+                            children.push((c, depth + 1));
+                        }
                     }
                     stack.extend(children.into_iter().rev());
                 }
@@ -1671,6 +1674,7 @@ pub fn reveal(window: u64, name: &str) -> Option<Control> {
         let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
         let mut found: Vec<IUIAutomationElement> = Vec::new();
         let mut lists: Vec<IUIAutomationElement> = Vec::new();
+        let pid = window_pid(window);
         let mut seen = 0usize;
         while let Some((element, depth)) = stack.pop() {
             seen += 1;
@@ -1693,7 +1697,9 @@ pub fn reveal(window: u64, name: &str) -> Option<Control> {
             let mut child = walker.GetFirstChildElementBuildCache(&element, &cache).ok();
             while let Some(c) = child {
                 child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
-                stack.push((c, depth + 1));
+                if !elsewhere(&c, pid) {
+                    stack.push((c, depth + 1));
+                }
             }
         }
         // Not made yet: a list that makes its rows as they show can still find one by name (exactly as written).

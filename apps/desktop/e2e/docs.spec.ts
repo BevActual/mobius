@@ -1290,9 +1290,12 @@ async function clash(): Promise<Locator> {
     (window as unknown as { releaseSave: () => void }).releaseSave = () => { docs.save = real; };
     docs.save = () => new Promise(() => {});
   });
-  await shell().keyboard.type(' mine');
-  fs.writeFileSync(file('Work/Offsite brief.md'), '# Offsite brief\n\nFrom another program.\n');
+  // Into the middle of the heading, which the other program replaces: changes to different words would be merged.
+  await shell().keyboard.press('Control+ArrowLeft');
+  await shell().keyboard.type('mine ');
+  fs.writeFileSync(file('Work/Offsite brief.md'), '# Retreat\n\nFrom another program.\n');
   await shell().evaluate(() => (window as unknown as { releaseSave: () => void }).releaseSave());
+  await shell().keyboard.press('End');
   await shell().keyboard.type('!');
   const ask = editor().getByRole('alert').filter({ hasText: 'changed somewhere else' });
   await expect(ask).toBeVisible();
@@ -1320,15 +1323,15 @@ test('a document changed somewhere else while you type asks below the bar, and t
   await clear(ask);
   await ask.getByRole('button', { name: 'Keep mine' }).click();
   await expect(ask).toHaveCount(0);
-  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('# Offsite brief mine!');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('# Offsite mine brief!');
   expect((await kept()).some((v) => v.includes('From another program.'))).toBe(true);
   // The other way round, moments later.
   ask = await clash();
   await ask.getByRole('button', { name: 'Use that version' }).click();
   await expect(ask).toHaveCount(0);
   await expect(page()).toContainText('From another program.');
-  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Offsite brief\n\nFrom another program.\n');
-  expect((await kept()).some((v) => v.includes('# Offsite brief mine! mine!'))).toBe(true);
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Retreat\n\nFrom another program.\n');
+  expect((await kept()).some((v) => /^# Offsite mine briefmine !!/.test(v))).toBe(true);
 });
 
 test('closing the tab of a document that still asks which text to keep keeps what you typed beside it', async () => {
@@ -1341,8 +1344,8 @@ test('closing the tab of a document that still asks which text to keep keeps wha
   await shell().keyboard.press('Control+w');
   const copies = () => fs.readdirSync(file('Work')).filter((f) => f.includes('(your version)'));
   await expect.poll(copies).toHaveLength(1);
-  await expect.poll(() => fs.readFileSync(file(`Work/${copies()[0]}`), 'utf8')).toMatch(/^# Offsite brief mine! \(your version\)\n[^]*Plan on the 13th/);
+  await expect.poll(() => fs.readFileSync(file(`Work/${copies()[0]}`), 'utf8')).toMatch(/^# Offsite mine brief! \(your version\)\n[^]*Plan on the 13th/);
   // The list tells the two apart.
-  await expect.poll(() => shell().evaluate(async () => { const list = await window.mobius.docs!.list(); return Array.isArray(list) ? list.flatMap((nb) => nb.pages.map((p) => p.title)).sort() : []; })).toEqual(['Offsite brief', 'Offsite brief mine! (your version)']);
-  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Offsite brief\n\nFrom another program.\n');
+  await expect.poll(() => shell().evaluate(async () => { const list = await window.mobius.docs!.list(); return Array.isArray(list) ? list.flatMap((nb) => nb.pages.map((p) => p.title)).sort() : []; })).toEqual(['Offsite mine brief! (your version)', 'Retreat']);
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Retreat\n\nFrom another program.\n');
 });
