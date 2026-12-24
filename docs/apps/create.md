@@ -1063,6 +1063,9 @@ A board for thinking out loud. (It was called Board before.)
   **Tidy up** lines them up in a grid.
 - **Mobius…** beside a note gives more ideas like it, says it shorter, or takes any question about it. With several
   chosen it sorts them into themes or sums them up in one note.
+- **Make a task** of a note: right-click it, or look in **Mobius…** beside it. With several chosen, each becomes a task,
+  and a note that holds a list becomes one for each line. A day in the words ("by Friday") is the task's day. They go to
+  your Inbox in Tasks, with one Undo for all, and each task's details lead back to its note.
 - **Sketch it, and hold still.** With the pen, draw a rough box, oval or diamond and keep the pen still at the end: it
   becomes the real shape. A line from one note to another becomes an arrow that stays joined to both, and a loop around
   some notes a section that holds them. Let go without waiting and it stays as you drew it.

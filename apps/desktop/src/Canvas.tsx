@@ -21,6 +21,10 @@ import { MOST_NOTES, addNotes, notesIn } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from './paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
+import { onLanding, takeLanding } from './board-landing';
+import { wordsToDo } from './board-tasks';
+import { tasksSaid } from './said-tasks';
+import { makeTasks, offerUndo } from './make-tasks';
 
 export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
@@ -118,6 +122,8 @@ type BoardProps = { boards: NotesState; review?: { conversation: string } | null
 export function CanvasBoard(props: BoardProps) {
   const { boards } = props;
   const wall = useWall(boards.page?.path);
+  const { hide } = wall;
+  useEffect(() => onLanding(hide), [hide]);
   if (boards.page && !wall.open) return <OpenBoard {...props} onAll={wall.show} />;
   return (
     <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Whiteboard">
@@ -448,10 +454,22 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   // A section taken away while presenting ends the presentation at the last one there is.
   useEffect(() => { if (presenting !== null && presenting >= sections.length) setPresenting(sections.length ? sections.length - 1 : null); }, [presenting, sections.length]);
 
-  // The list's On this board goes to a section and picks it.
+  // The list's On this board goes to a section and picks it; a task made from a note, to that note.
   const goTo = useRef((_: string) => undefined as void);
-  goTo.current = (id) => { const s = sections.find((x) => x.id === id); if (s) { setPresenting(null); setSelected([id]); setEditing(null); setTool('select'); fitTo(s, 200, 1.5); focusView(); } };
+  goTo.current = (id) => {
+    const it = board?.items.find((x) => x.id === id);
+    const at = it && boundsOf(it);
+    if (!at) return;
+    setPresenting(null); setVoting(false); setSelected([id]); setEditing(null); setTool('select'); fitTo(at, 200, it.type === 'section' ? 1.5 : 1); focusView();
+  };
   useEffect(() => { const on = (e: Event) => goTo.current((e as CustomEvent<string>).detail); window.addEventListener(SHOW_SECTION, on); return () => window.removeEventListener(SHOW_SECTION, on); }, []);
+  const openPath = board ? boards.page?.path ?? null : null;
+  useEffect(() => {
+    if (!openPath) return undefined;
+    const land = () => { const id = takeLanding(openPath); if (id) goTo.current(id); };
+    land();
+    return onLanding(land);
+  }, [openPath]);
 
   // Arrange, align, lock: from the bar's Arrange menu and an item's right-click menu.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -587,6 +605,11 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     ];
   };
 
+  /** Right-click: what can become of the notes, then how they lie. */
+  const pointEntries = (): MenuEntry[] => {
+    const tasks = taskEntries(), [first, ...rest] = arrangeEntries();
+    return tasks.length ? [...tasks, { ...first!, separated: true }, ...rest] : [first!, ...rest];
+  };
   const patch = (id: string, fn: (it: BoardItem) => void) => change((b) => { const it = b.items.find((x) => x.id === id); if (it) fn(it); });
   const setArrow = (id: string, key: 'line' | 'route' | 'heads', v: string) => patch(id, (it) => {
     if (it.type !== 'arrow') return;
@@ -614,6 +637,14 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       arrow: one?.type === 'arrow' ? one : null, shape: one?.type === 'shape' ? one.shape : null, size: one?.type === 'text' ? one.size : null,
     };
   };
+  /** The chosen notes as tasks, each leading back to its own note. */
+  const taskEntries = (): MenuEntry[] => {
+    const { path, title } = boards.page!;
+    const now = new Date();
+    const said = wordsToDo(board, new Set(selected)).flatMap(({ item, words }) => tasksSaid(words, now).map((t) => ({ ...t, from: { kind: 'board' as const, id: `${path}#${item}`, title } })));
+    if (!said.length || !window.mobius.tasks) return [];
+    return [{ label: said.length === 1 ? 'Make a task' : `Make ${said.length} tasks`, run: () => { setMenuAt(null); void makeTasks(said).then(offerUndo); } }];
+  };
   const askEntries = (): MenuEntry[] => {
     const said = picked.filter((x) => 'text' in x && x.text.trim());
     if (!onAsk || !said.length) return [];
@@ -626,6 +657,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         { label: 'More ideas like this', run: () => onAsk(`On this board, add three sticky notes beside ${which} with new ideas in the same direction.`, true) },
         { label: 'Say it shorter', run: () => onAsk(`On this board, make the words of ${which} shorter, keeping what they mean.`, true) },
       ]),
+      ...taskEntries().map((t) => ({ ...t, separated: true })),
       { label: 'Ask something else…', separated: true, run: () => onAsk(`About ${which} on this board: `, false) },
     ];
   };
@@ -847,7 +879,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         <div className="canvas-hint" aria-hidden="true">{voting || presenting !== null || (onBar && tool !== 'select') ? '' : hint}</div>
       </div>
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addPictures(files, centre()); }} />
-      {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={arrangeEntries()} />}
+      {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={pointEntries()} />}
       {templatesAt && <PointMenu x={templatesAt.x} y={templatesAt.y} label="Templates" onClose={() => setTemplatesAt(null)} entries={templates} />}
       {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={exports} />}
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
