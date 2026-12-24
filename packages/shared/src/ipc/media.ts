@@ -431,6 +431,8 @@ export interface MediaBridge {
   scene?: NonNullable<MobiusBridge['notes']> & {
     /** Shapes joined, the others cut out of the first, or only where they overlap: closed meshes in one space, one mesh back. */
     combine?(op: 'join' | 'cut' | 'overlap', shapes: { positions: number[]; indices: number[] }[]): Promise<{ positions: number[]; indices: number[] } | NotesFailure>;
+    /** Where what falls is at every frame: seven numbers a frame (a place, and a turn as a quaternion) for each thing that falls, in their order. */
+    fall?(ask: { fps: number; frames: number; floor: number; things: unknown[] }): Promise<{ paths: number[][] } | NotesFailure>;
     /** Mobius wants to see a scene (its `scene.look`): the window draws it and answers with `looked`. */
     onLook?(listener: (ask: { id: string; path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }) => void): () => void;
     looked?(id: string, seen: { picture: string; notes: string[] } | { message: string }): Promise<unknown>;

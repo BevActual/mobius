@@ -23,6 +23,8 @@ pulldown-cmark = { version = "0.13", default-features = false }
 quick-xml = "0.38"
 # Model builds parts with Manifold (C++, the kernel OpenSCAD uses; built by CMake). Apache-2.0 or MIT bindings, Apache-2.0 library.
 manifold3d = { version = "0.4.2", default-features = false }
+# What falls, rolls and bounces in 3D (falls.rs); the same on every computer. Apache-2.0.
+rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std", "enhanced-determinism"] }
 mobius-occt = { path = "../mobius-occt" }
 mobius-stress = { path = "../mobius-stress" }
 # The agent looks at what it made (look.rs): designs and slides drawn to a picture. BSD-3-Clause; Apache-2.0 or MIT.

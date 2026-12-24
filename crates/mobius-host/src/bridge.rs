@@ -1664,6 +1664,11 @@ impl Bridge {
                 (Some(op), Some(shapes)) => mobius_workspace::solids::combine(op, shapes).unwrap_or_else(cad_failed),
                 _ => cad_failed("what to do and the shapes are needed"),
             }),
+            // Where what falls in the scene the window shows is at every frame.
+            ("scene", "fall") => Ok(match args.first() {
+                Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
+                None => cad_failed("what falls is needed"),
+            }),
             // The picture of a scene that `scene.look` waits for. The first window to draw it answers.
             ("scene", "looked") => {
                 if let (Some(id), Some(seen)) = (args.first().and_then(Value::as_str), args.get(1))

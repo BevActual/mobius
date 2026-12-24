@@ -50,6 +50,17 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.tract-data]
 opt-level = 3
+# Things that fall in 3D: a tower takes ten seconds unoptimised, and a twentieth of one here.
+[profile.dev.package.rapier3d-f64]
+opt-level = 3
+[profile.dev.package.parry3d-f64]
+opt-level = 3
+[profile.dev.package.glam]
+opt-level = 3
+[profile.dev.package.glamx]
+opt-level = 3
+[profile.dev.package.simba]
+opt-level = 3
 [profile.dev.package.realfft]
 opt-level = 3
 [profile.dev.package.rustfft]

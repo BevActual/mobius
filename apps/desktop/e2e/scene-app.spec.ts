@@ -1086,6 +1086,71 @@ test('shapes of one\'s own become a character, and a hat put on it goes with its
   expect(object('Head')!.at).toEqual([0, 0, 1.6]);
 });
 
+test('things that fall: a ball pushed into a tower, its push drawn in the view, and the fall kept as keys', async () => {
+  const doc = saved() as unknown as { objects: Record<string, unknown>[]; animation?: unknown };
+  const colours = ['#d9633a', '#e8b04a', '#2f8f83', '#6f8f3a', '#efe6d6'], made = { made: 'wood' };
+  const block = (id: string, name: string, at: number[], scale: number[], colour: string) => ({ id, name, kind: 'cube', at, turn: [0, 0, 0], scale, group: 'Tower', material: { colour, metal: 0, rough: 0.6 }, falls: made });
+  const tower = [0, 1, 2, 3].flatMap((n) => [
+    ...[-0.35, 0, 0.35].map((x, i) => block(`p${n}${i}`, `Post ${n + 1}.${i + 1}`, [x, 0, 0.2 + n * 0.46], [0.07, 0.07, 0.2], colours[(n * 3 + i * 2) % 5]!)), block(`k${n}`, `Shelf ${n + 1}`, [0, 0, 0.43 + n * 0.46], [0.5, 0.12, 0.03], n % 2 ? '#efe6d6' : '#d98a55'),
+  ]);
+  doc.objects = [...doc.objects.filter((o) => o.kind === 'light' || o.kind === 'camera'), { id: 'floor', name: 'Floor', kind: 'plane', at: [0, 0, 0], turn: [0, 0, 0], scale: [6, 6, 1], material: { colour: '#e2bfa4', metal: 0, rough: 0.9 } }, ...tower,
+    { id: 'ball', name: 'Ball', kind: 'sphere', at: [-2.4, 0, 1.6], turn: [0, 0, 0], scale: [0.25, 0.25, 0.25], smooth: true, material: { colour: '#33302e', metal: 1, rough: 0.2 } }];
+  doc.animation = { fps: 24, start: 1, end: 72 };
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await start();
+  const falls = (name: string) => (object(name) as unknown as { falls?: { made: string; kg?: number; push?: number[] } }).falls, keys = (name: string) => (object(name) as unknown as { keys?: { frame: number; at: number[] }[] }).keys;
+  await outliner().getByRole('button', { name: 'Ball, sphere' }).click();
+  await part('Animate');
+  await shell().keyboard.press('1');
+
+  // The bar's tool, or the choice at the right, and it plays as soon as it is known where things go.
+  await expect(inspector().getByRole('radio', { name: /^Stays where it is/ })).toHaveAttribute('aria-checked', 'true');
+  await tool('Falls').click();
+  await expect.poll(() => falls('Ball')).toEqual({ made: 'wood' });
+  await expect(inspector().getByRole('radio', { name: /^Falls, rolls/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(view().getByRole('button', { name: 'Pause' })).toBeVisible();
+  await inspector().getByRole('button', { name: 'Steel' }).click();
+  await expect.poll(() => falls('Ball')).toEqual({ made: 'steel' });
+  await expect(inspector()).toContainText('510 kg');
+
+  // Pushed towards the tower, by a drag from the ball.
+  await inspector().getByRole('button', { name: 'Draw the push in the view' }).click();
+  const paths = view().getByLabel('How things fall'), from = (await paths.locator('.scene-push-end').boundingBox())!;
+  await shell().mouse.move(from.x + 7, from.y + 7);
+  await shell().mouse.down();
+  await shell().mouse.move(from.x + 60, from.y);
+  await shell().mouse.move(from.x + 7 + 18 * 8, from.y - 10);
+  await expect(paths).toContainText(/Pushed at 8(\.\d)? m a second/);
+  await shell().mouse.up();
+  await expect.poll(() => falls('Ball')?.push?.[0]).toBeGreaterThan(7);
+  await expect(view().getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(paths.locator('polyline')).not.toHaveCount(0);
+  await view().getByRole('button', { name: 'Pause' }).click();
+  await view().getByRole('spinbutton', { name: 'Frame', exact: true }).fill('14');
+  await shot('44-falls.png');
+  // Nothing of the fall is in the file: it says where things start.
+  expect(object('Ball')!.at).toEqual([-2.4, 0, 1.6]);
+  expect(keys('Ball')).toBeUndefined();
+
+  // Moved while it is somewhere along its way, it goes back to its start and is put from there.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('g');
+  await shell().keyboard.type('x0.2');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => object('Ball')!.at[0]).toBeCloseTo(-2.2, 3);
+  await expect(view().getByRole('spinbutton', { name: 'Frame', exact: true })).toHaveValue('1');
+
+  await inspector().getByRole('button', { name: 'Keep as keys' }).click();
+  await expect.poll(() => falls('Post 4.1')).toBeUndefined();
+  const top = keys('Shelf 4')!;
+  expect(top[0]!.at[2]).toBeCloseTo(1.81, 2);
+  expect(top.at(-1)!.at[2]).toBeLessThan(1);
+  await expect(inspector().getByRole('radio', { name: /^Follows its keys/ })).toHaveAttribute('aria-checked', 'true');
+  // One step to take back.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => falls('Post 4.1')).toEqual(made);
+});
+
 test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
   await start();
   await runTool(shell(), 'All scenes');

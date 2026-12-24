@@ -5,6 +5,7 @@
 import { isNotesFailure } from '@mobius/shared';
 import { FOV, VIEWS, framing, type ViewName } from './cad-view';
 import { posedScene } from './scene-anim';
+import { fallen, fallsReady } from './scene-falls';
 import { parseScene, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { shapeOf } from './scene-modifiers';
 import { solidProblem, solidsReady } from './scene-solids';
@@ -30,7 +31,8 @@ async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTML
  * The scene from each of `views` ("camera": through its own), side by side two to a row, each `size` large; null when
  * there is nothing in it to see.
  */
-export async function drawScene(path: string, scene: SceneDoc, size: [number, number], views: readonly (ViewName | 'camera')[], look: 'lit' | 'solid', frames: readonly number[] = [scene.animation?.start ?? 1]): Promise<HTMLCanvasElement | null> {
+export async function drawScene(path: string, file: SceneDoc, size: [number, number], views: readonly (ViewName | 'camera')[], look: 'lit' | 'solid', frames: readonly number[] = [file.animation?.start ?? 1]): Promise<HTMLCanvasElement | null> {
+  const begins = file.animation?.start ?? 1, scene = frames.some((f) => f !== begins) ? await fallen(file) : file;
   // As it is at its first frame (a view of its own can have a frame of its own): keys and characters are put where they are then.
   const doc = posedScene(scene, frames[0]!), things = doc.objects.filter(solid);
   if (!things.length) return null;
@@ -70,6 +72,8 @@ export async function lookAtScene(ask: { path: string; from: 'camera' | 'around'
   const canvas = await drawScene(ask.path, doc, around ? [640, 400] : several ? [800, 450] : [1280, 720], around ? ['3d', 'front', 'right', 'top'] : frames.map(() => 'camera' as const), ask.look, frames);
   if (!canvas) return { message: 'There is nothing in this scene to see yet: it has no shapes that are shown.' };
   const notes = doc.objects.flatMap((o) => { const why = solid(o) ? solidProblem(o) : null; return why ? [`${o.name} is drawn without its joins and cuts: ${why}`] : []; });
+  const falling = several ? await fallsReady(doc) : null;
+  if (falling) notes.push(`What falls is shown where it starts: ${falling}`);
   if (noCamera) notes.unshift('The scene has no camera, so it is seen from a corner.');
   return { picture: canvas.toDataURL('image/jpeg', 0.9), notes };
 }

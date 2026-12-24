@@ -1220,6 +1220,15 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   and the frames a second. Keys show as diamonds on it, for the chosen objects or all of them. Cameras and lights can
   be animated too. glTF export carries the animation, and **Bring in glTF…** brings it back as keys (at 24 frames a
   second, with keys kept only where the movement bends).
+- **Things that fall**: in **Animate**, choose shapes and press **Falls**, or pick **Falls, rolls and bounces** at the
+  right. When the scene plays they drop from where they stand at its first frame, hit each other, and roll and bounce off
+  everything else. What follows its keys pushes what is in its way, and things bounce off characters, which do not fall
+  themselves. **Made of** (steel, wood, rubber, stone) sets the weight for the shape's size, the bounce and the grip, not
+  how it looks; each has its own slider too. **Push** starts it moving: set how fast, or **Draw the push in the view** and
+  drag from it the way it should go. The dotted lines show where everything goes.
+- A fall is worked out again after each change and is the same every time, on every computer. The grid is the ground when
+  nothing else is under it. **Keep as keys** turns everything that fell into keys, to slow down, trim or change by hand.
+  Pictures, films, Video and glTF export have the fall in them either way.
 - **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
   scene's files; **Send to Video** adds it to the end of a Video project's cut.

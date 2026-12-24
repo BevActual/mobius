@@ -35,6 +35,7 @@ const ICONS = {
   light: barIcon('M8 14.500h4M8.500 17h3M7.500 12.200a4.500 4.500 0 1 1 5 0v.8h-5z'),
   smooth: barIcon('M10 3.500a6.500 6.500 0 0 1 0 13c3-2.500 3-10.500 0-13z', <circle cx="10" cy="10" r="6.500" />),
   bones: barIcon('M10 7v5M5.500 9 10 7.500 14.500 9M10 12l-3 4.500M10 12l3 4.500', <circle cx="10" cy="4.800" r="1.900" />),
+  fall: barIcon('M10 3.500v9M6.500 9 10 12.500 13.500 9M4 16.500h12'),
   key: barIcon('M10 4l6 6-6 6-6-6z'),
   unkey: barIcon('M10 4l6 6-6 6-6-6zM7.500 10h5'),
   camera: barIcon('m12.500 9 5-2.500v7l-5-2.500', <rect x="2.500" y="6" width="10" height="8" rx="1.500" />),
@@ -45,7 +46,7 @@ const ICONS = {
 export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
-export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
+export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'fall' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
 export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, choose, brushes, lights, add, name, share, more }: {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
@@ -91,7 +92,7 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, sol
       [does('group', act.group.on ? 'Ungroup' : 'Group', act.group.on ? 'Ungroup: each shape on its own again (Ctrl+Shift+G)' : 'Group: the chosen things move as one (Ctrl+G)', ICONS.group)]],
     look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', ICONS.lit), does('rendered', 'Rendered', 'Rendered: soft shadows, reflections and glass, as a photograph (Shift+Z)', ICONS.rendered)], [{ label: 'Add a light', title: 'Add a light: point, sun, spot or soft box', icon: ICONS.light, menu: lights },
       does('picture', 'Picture on it', 'A picture over the chosen shape’s surface', I.picture), does('smooth', 'Shade smooth', 'Shade smooth: the chosen shape without its edges showing', ICONS.smooth)]],
-    animate: [[act.bones.on === undefined ? does('bones', 'Make a character', 'Make a character: bones for what is chosen, or a ready-made one', ICONS.bones) : does('bones', 'Bones', 'Bones: shown over the character, to drag a hand or a foot', ICONS.bones), does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]], // playing it is on the timeline
+    animate: [[act.bones.on === undefined ? does('bones', 'Make a character', 'Make a character: bones for what is chosen, or a ready-made one', ICONS.bones) : does('bones', 'Bones', 'Bones: shown over the character, to drag a hand or a foot', ICONS.bones), does('fall', 'Falls', act.fall.on ? 'Stays: the chosen things stay where they are again' : 'Falls: the chosen things fall, roll and bounce when it plays', ICONS.fall), does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]], // playing it is on the timeline
     render: [[does('through', 'Through the camera', 'Look through the scene’s camera (0)', ICONS.camera)],
       [does('photo', 'Picture', 'Picture: taken through the camera, lit (F12)', I.picture), does('film', 'Film', 'Film: the animation through the camera, lit (Ctrl+F12)', ICONS.film), does('video', 'Send to Video', 'Send a film to a Video project', ICONS.toVideo)]],
   };
