@@ -77,6 +77,9 @@ A new effect gets an id not on the track (`fx2`...).
 - louder without clipping: a `limiter` last, with some `gain`. For a set loudness, or a balanced mix, point the person to **Finish the song** in the bar: it listens and sets them.
 - pumping, breathing with the kick: a `pump`. A trance gate, stutter, tape stop, or a filter or pan in rhythm: a `beatshaper`. A robot or talking synth: a `talkbox`. Movement: an `autofilter` with `depth`, a `chorus` or a `phaser`.
 
+## A song with singing
+`music.make_song` makes a whole sung song as sound, from a description and lyrics (each part under `[Verse]`, `[Chorus]`). On this computer it is free; through a service it costs about $0.10, so say so first. Notes and synths stay the way to write a song the person wants to change note by note. To use what it made, put each file in `stems` (or `file`, when there are none) on an `audio` track, one clip per section with `"audio":{"file","offset"}` (`offset` the section's `from`, in seconds), and name the sections in `locators`. An empty song also takes its `tempo` and `key`. A song's `"sung"` keeps the words and where each part starts: leave it as it is.
+
 ## From a loop to a song
 Name its sections in `"locators":[{"beat","name"}]` ("Intro", "Build", "Drop"), each on a bar: they are the blocks over the tracks, and a request such as "make the drop hit harder" is about the one with that name. Change only that section's bars and what leads into it.
 Things done to the whole song at once go in `"main":{...,"moves":[{"kind":"close"|"stutter"|"echo"|"out"|"slow"|"lift","start" beat,"length" beats}]}`: the filter closing, the last half beat repeating, an echo out, silence, slowing to a stop, the low end lifting away. One or two in a song, in the last bar or two before a section changes.

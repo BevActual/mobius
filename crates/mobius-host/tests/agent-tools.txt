@@ -81,6 +81,7 @@ comments.reply
 comments.resolve
 images.generate
 video.make_shot
+music.make_song
 video.clips
 drives.list
 drives.read

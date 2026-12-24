@@ -179,7 +179,7 @@ impl Bridge {
     }
 
     /// Where shots are made: `gateway`'s address and key, for `model`.
-    fn shot_service(&self, gateway: &str, model: &str) -> Result<crate::images::Service, String> {
+    pub(super) fn shot_service(&self, gateway: &str, model: &str) -> Result<crate::images::Service, String> {
         let provider = crate::providers::find(gateway).ok_or("The video model's gateway is not known.")?;
         let key = self.providers.key(gateway);
         if provider.needs_key && key.is_none() {

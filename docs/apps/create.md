@@ -475,7 +475,8 @@ A studio for writing, recording and mixing songs.
 
 - **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
   beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
-  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **Hum a
+  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **A song
+  from words** makes a whole one with singing (below), **Hum a
   tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
   a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
   the Music menu brings the page back.
@@ -487,6 +488,21 @@ A studio for writing, recording and mixing songs.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
+- **A song from words**, on the first page or under **Make**, **Song** in the Browser, makes a whole song with singing. Say
+  what it is, write the words or leave them empty to have them written, and choose the voice and the length. It opens as
+  tracks of its own (voice, drums, bass, and guitar and keys) with its verses and choruses as sections, so you can mute
+  the drums or play your own bass. A card lets you listen, make another take and switch between takes, and Keep or
+  Discard it. **Words**, at the right, lights the part being sung; press a part's name to go there. **Change** gives one
+  part other words and sings only that part again, its music too; the rest stays the sound it was. In a song that has
+  music already, the new one is made in its tempo and key and starts on the next bar.
+
+  It is made on this computer for free once that is set up (a graphics card with 6 GB or more), or by Lyria 4 through
+  OpenRouter or Google Gemini, about $0.10 a song; the button says the price. What you wrote is sent to the service you
+  choose. Splitting into tracks and singing a part again always happen on this computer, each after its own one-time
+  set-up.
+
+![A song made from words in Music, with its tracks, its words and the card to keep it](../readme/apps/music-song.png)
+
 - **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is for
   trying parts against each other and playing them: tracks are rows, the song's parts (scenes) run across, and a clip is
   a circle of its own notes with a hand that goes round as it plays. Press a clip's circle to start it on the next bar;

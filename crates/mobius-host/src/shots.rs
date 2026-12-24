@@ -220,17 +220,17 @@ pub fn about(m: &ShotModel, seconds: u32, sound: bool) -> f64 {
     f64::from(seconds) * if sound { m.sound } else { m.silent }
 }
 
-fn agent(whole: Duration) -> ureq::Agent {
+pub(crate) fn agent(whole: Duration) -> ureq::Agent {
     ureq::Agent::config_builder().max_redirects(0).http_status_as_error(false).timeout_connect(Some(Duration::from_secs(15))).timeout_global(Some(whole)).build().into()
 }
 
-fn at(to: &Service, path: &str) -> String {
+pub(crate) fn at(to: &Service, path: &str) -> String {
     // Gemini's address in Mobius is its OpenAI-shaped one; films are asked for beside it.
     let base = to.address.trim_end_matches('/');
     format!("{}{path}", if to.gateway == "gemini" { base.trim_end_matches("/openai") } else { base })
 }
 
-fn name(to: &Service) -> &'static str {
+pub(crate) fn name(to: &Service) -> &'static str {
     crate::providers::find(&to.gateway).map_or("The video service", |g| g.name)
 }
 
@@ -243,7 +243,7 @@ fn answer(to: &Service, response: ureq::http::Response<ureq::Body>) -> Result<(u
 }
 
 /// What a service says went wrong: `error` is words, or an object with a message.
-fn said(body: &Value) -> String {
+pub(crate) fn said(body: &Value) -> String {
     body.pointer("/error/message").or_else(|| body.get("error")).or_else(|| body.get("message")).and_then(Value::as_str).unwrap_or("").chars().take(300).collect()
 }
 
@@ -311,7 +311,7 @@ fn submit_gemini(to: &Service, ask: &Ask, words: &str) -> Result<String, String>
 
 /// Starts an interaction with Gemini that goes on by itself. A model that only answers when it is done is waited for
 /// instead; its answer is then there under the same name.
-fn interact(to: &Service, body: &Value) -> Result<String, String> {
+pub(crate) fn interact(to: &Service, body: &Value) -> Result<String, String> {
     let mut body = body.clone();
     body["store"] = json!(true);
     body["background"] = json!(true);
@@ -338,7 +338,7 @@ fn post(to: &Service, path: &str, body: &Value) -> Result<String, String> {
 }
 
 /// The header a service wants its key in.
-fn key_of(to: &Service) -> Option<(&'static str, String)> {
+pub(crate) fn key_of(to: &Service) -> Option<(&'static str, String)> {
     to.key.as_ref().map(|key| if to.gateway == "gemini" { ("x-goog-api-key", key.clone()) } else { ("Authorization", format!("Bearer {key}")) })
 }
 
@@ -355,7 +355,7 @@ enum Now {
     Failed(String),
 }
 
-fn get(to: &Service, url: &str, whole: Duration) -> Result<ureq::http::Response<ureq::Body>, String> {
+pub(crate) fn get(to: &Service, url: &str, whole: Duration) -> Result<ureq::http::Response<ureq::Body>, String> {
     let mut request = agent(whole).get(url);
     // The key goes to the service's own address and nowhere else.
     if let (Some((name, key)), true) = (key_of(to), url.starts_with(&at(to, "/"))) {

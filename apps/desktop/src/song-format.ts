@@ -1052,7 +1052,7 @@ export function readMidiMap(v: unknown): MidiMapping[] {
   return out;
 }
 
-export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number; /** MIDI mappings (Live 12's MIDI Map Mode): which controller moves which setting. */ midiMap?: MidiMapping[] }
+export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** The words of a song Mobius made. */ sung?: Sung; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number; /** MIDI mappings (Live 12's MIDI Map Mode): which controller moves which setting. */ midiMap?: MidiMapping[] }
 
 /**
  * A groove in the Groove Pool (Live 12 manual, 14 "Using Grooves"): its notes (`hits`, in its own beats, going round
@@ -1108,6 +1108,9 @@ export function groupsUp(song: Pick<Song, 'groups'>, from: string | undefined): 
   }
   return out;
 }
+/** What was sung in a song Mobius made (song-made.ts): its whole sound and where that starts in the song (beats), its parts with their words
+ *  and where each starts in that sound (seconds), and its voice, drums, bass and the rest as files. */
+export interface Sung { file: string; start: number; seconds: number; prompt: string; parts: { name: string; words: string; from: number }[]; stems: { vocals?: string; drums?: string; bass?: string; other?: string } }
 /** A named place in the song, at `beat` (Live 12, "Locators"). */
 export interface Locator { beat: number; name: string }
 /** The most locators a song keeps. */
@@ -1529,6 +1532,8 @@ export function parseSong(text: string): { song: Song } | { error: string } {
     return [{ beat, name: typeof lo.name === 'string' ? lo.name.slice(0, 40) : '' }];
   }).sort((a, b) => a.beat - b.beat).slice(0, MAX_LOCATORS);
   if (locators.length > 0) song.locators = locators;
+  const sung = parseSung(o.sung);
+  if (sung) song.sung = sung;
   // MIDI effects that follow the key take the song's (Live 12's "Use Current Scale").
   for (const t of song.tracks) followKey(t.midiFx, song.key);
   return { song };
@@ -1630,12 +1635,25 @@ export const sceneCount = (song: Song): number => Math.min(MAX_SCENES, Math.max(
 /** A scene's name, or its number when it has none. */
 export const sceneName = (song: Song, i: number): string => song.scenes?.[i] || String(i + 1);
 
+function parseSung(v: unknown): Sung | null {
+  const o = obj(v);
+  const number = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+  const start = number(o.start), seconds = number(o.seconds);
+  if (typeof o.file !== 'string' || !o.file || start === null || !seconds || !Array.isArray(o.parts)) return null;
+  const parts = o.parts.slice(0, MAX_LOCATORS).flatMap((p) => { const x = obj(p), from = number(x.from); return from === null || from >= seconds ? [] : [{ name: typeof x.name === 'string' ? x.name.slice(0, 40) : '', words: typeof x.words === 'string' ? x.words.slice(0, 5000) : '', from }]; }).sort((a, b) => a.from - b.from);
+  if (parts.length === 0) return null;
+  const files = obj(o.stems);
+  const stems = Object.fromEntries((['vocals', 'drums', 'bass', 'other'] as const).flatMap((k) => (typeof files[k] === 'string' && files[k] ? [[k, files[k]]] : [])));
+  return { file: o.file, start, seconds, prompt: typeof o.prompt === 'string' ? o.prompt.slice(0, 1000) : '', parts, stems };
+}
+
 /** One note to a line, so a change reads as the notes it touched. */
 export function writeSong(song: Song): string {
   const lines = ['{', '  "version": 2,', `  "tempo": ${song.tempo},`, `  "key": ${JSON.stringify(song.key)},`, `  "bars": ${song.bars},`, ...(song.signature ? [`  "signature": ${JSON.stringify(song.signature)},`] : []), ...(song.scenes && song.scenes.length > 0 ? [`  "scenes": ${JSON.stringify(song.scenes)},`] : []), ...(song.sceneSettings?.some((x) => x) ? [`  "sceneSettings": ${JSON.stringify(song.sceneSettings)},`] : []),
     ...(song.main ? [`  "main": ${JSON.stringify(song.main)},`] : []),
     ...(song.metronome ? [`  "metronome": ${JSON.stringify(song.metronome)},`] : []),
     ...(song.locators && song.locators.length > 0 ? [`  "locators": ${JSON.stringify(song.locators)},`] : []),
+    ...(song.sung ? [`  "sung": ${JSON.stringify(song.sung)},`] : []),
     ...(song.groups && song.groups.length > 0 ? ['  "groups": [', ...song.groups.map((g, i) => `    ${JSON.stringify(g)}${i < song.groups!.length - 1 ? ',' : ''}`), '  ],'] : []),
     ...(song.grooves && song.grooves.length > 0 ? ['  "grooves": [', ...song.grooves.map((g, i) => `    ${JSON.stringify(g)}${i < song.grooves!.length - 1 ? ',' : ''}`), '  ],'] : []),
     ...(song.grooveAmount !== undefined && song.grooveAmount !== 1 ? [`  "grooveAmount": ${song.grooveAmount},`] : []),
