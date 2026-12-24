@@ -366,7 +366,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const [worldBrush, setWorldBrush] = useState(5);
   const plantingWhat = chosen.join();
   useEffect(() => { setPlanting(null); setBrushing(null); setPathing(null); }, [plantingWhat, part, path]);
-  useEffect(() => { setThing(null); const o = saved?.objects.find((x) => x.id === chosen[0]); if (chosen.length === 1 && o?.place) setRule(o.place.part); }, [plantingWhat, path]); // eslint-disable-line react-hooks/exhaustive-deps
+  // By what is chosen, not in which order: a click on another tree of the same place chooses the same things, another last.
+  const chosenThings = [...chosen].sort().join();
+  useEffect(() => { setThing(null); const o = saved?.objects.find((x) => x.id === chosen[0]); if (chosen.length === 1 && o?.place) setRule(o.place.part); }, [chosenThings, path]); // eslint-disable-line react-hooks/exhaustive-deps
   // While its corners are changed a character stands as it was built: that is what the file keeps.
   const built = !!editing || !!sculpting;
   const live = useMemo(() => (falling && trying && (trying.path || trying.moves) ? { ...falling, characters: falling.characters?.map((c) => (c.name === trying.name ? { ...c, ...(trying.path ? { path: trying.path } : {}), ...(trying.moves ? { moves: trying.moves } : {}) } : c)) } : falling), [falling, trying]);
