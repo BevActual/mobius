@@ -960,7 +960,7 @@ test('things grouped are chosen, moved and copied as one, and let go again', asy
 test('Mobius sees the scene it built as a picture, holes and all', async () => {
   await start([callsTool('scene-look', { path: 'scene/Studio/Still life.json', from: 'around' }), says(['The window goes right through the wall.'])]);
   const doc = JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: Record<string, unknown>[] };
-  doc.objects[0] = { ...doc.objects[0], scale: [2, 0.15, 1.25], at: [0, 0, 1.25], modifiers: [{ type: 'combine', op: 'cut', with: [{ kind: 'cylinder', at: [0.8, 0, 0.2], turn: [90, 0, 0], scale: [0.6, 0.6, 1] }] }] };
+  doc.objects[0] = { ...doc.objects[0], scale: [2, 0.15, 1.25], at: [0, 0, 1.25], material: { colour: '#202020', metal: 0, rough: 0.9 }, modifiers: [{ type: 'combine', op: 'cut', with: [{ kind: 'cylinder', at: [0.8, 0, 0.2], turn: [90, 0, 0], scale: [0.6, 0.6, 1] }] }] };
   fs.writeFileSync(file(), JSON.stringify(doc));
   await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('How does it look?');
   await shell().keyboard.press('Enter');
@@ -977,13 +977,13 @@ test('Mobius sees the scene it built as a picture, holes and all', async () => {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
     const at = (x: number, y: number) => { const d = g.getImageData(x, y, 1, 1).data; return d[0]! + d[1]! + d[2]!; };
-    const row = Array.from({ length: 640 }, (_, x) => at(644 + x, 188));
-    const background = row[2]!;
-    // Runs of wall and background along a line through the hole.
-    return { size: [img.width, img.height], runs: row.map((v) => Math.abs(v - background) > 30).filter((v, i, l) => i === 0 || v !== l[i - 1]).length };
+    const row = Array.from({ length: 64 }, (_, i) => at(644 + i * 10, 188));
+    const background = row[1]!;
+    // Runs of wall (dark) and background along a line through the hole.
+    return { size: [img.width, img.height], runs: row.map((v) => background - v > 60).filter((v, i, l) => i === 0 || v !== l[i - 1]).length, row };
   }, `data:image/jpeg;base64,${sent![1]}`);
   expect(seen.size).toEqual([1284, 804]);
-  expect(seen.runs).toBe(5);
+  expect(seen.runs, seen.row.join(' ')).toBe(5);
 });
 
 interface Person { name: string; moves?: { move: string; start: number; end: number; speed?: number }[]; poses?: { frame: number; pose: { limbs: Record<string, number[]> } }[]; path?: number[][]; watch?: boolean; joints: Record<string, number[]> }
