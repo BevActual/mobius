@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskHeading, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
+import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskFrom, type TaskHeading, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
 import { freedBy, SMART_VIEWS, type SmartView } from './tasks-view';
 
 import { freeName } from './starts';
 import { renamePieceItem } from './pieces';
+import { PAGES_MOVED, type PagesMoved } from './useNotes';
 export type TasksView = { kind: 'list'; name: string } | { kind: 'smart'; id: SmartView };
 const UNDO_MS = 8000;
 const RETRY_MS = 1000;
@@ -62,6 +63,8 @@ export function useTasks() {
   live.current = all;
   /** Mobius's starts: the sidebar hands over how to fill the message box, for the page's own starts. */
   const ask = useRef<((prompt: string) => void) | null>(null);
+  /** Opens a new event in Calendar for a task, to be added there; the window sets it (App.tsx). */
+  const setAside = useRef<((list: string, task: TaskItem) => void) | null>(null);
 
   // Changes sent and not yet answered. A reply to an earlier change, or a reload, can land before them;
   // laying them over what came back keeps a switch or field from flicking back to its old value.
@@ -135,6 +138,27 @@ export function useTasks() {
     document.addEventListener('visibilitychange', again);
     return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); };
   }, [refresh]);
+  // A note or document that moved, or whose folder was renamed: the tasks made from it follow.
+  useEffect(() => {
+    const moved = (e: Event) => {
+      const { kind, from, to } = (e as CustomEvent<PagesMoved>).detail;
+      const mine = kind === 'notes' ? 'note' : kind === 'docs' ? 'doc' : null;
+      if (!mine) return;
+      void (async () => {
+        let any = false;
+        for (const [list, all] of Object.entries(live.current)) {
+          for (const t of all) {
+            if (t.from?.kind !== mine) continue;
+            const id = t.from.id === from ? to : t.from.id.startsWith(`${from}/`) ? to + t.from.id.slice(from.length) : null;
+            if (id !== null) { any = true; await api?.update(list, t.line, t.text, { from: { ...t.from, id } }).catch(() => undefined); }
+          }
+        }
+        if (any) await refreshRef.current();
+      })();
+    };
+    window.addEventListener(PAGES_MOVED, moved);
+    return () => window.removeEventListener(PAGES_MOVED, moved);
+  }, [api]);
   // Undo is offered for a few seconds.
   useEffect(() => {
     if (!deleted) return undefined;
@@ -163,7 +187,7 @@ export function useTasks() {
     return true;
   }, [refresh, withPending]);
 
-  const add = useCallback(async (list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }) => {
+  const add = useCallback(async (list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string; from?: TaskFrom }) => {
     if (!(list in live.current)) await refresh();
     return settle(await api?.add(list, text, due, options));
   }, [api, settle, refresh]);
@@ -316,7 +340,7 @@ export function useTasks() {
 
   return {
     available: api !== undefined, loaded: loaded || api === undefined, lists, all, headings, view, setView, message, query, setQuery, picked: pickedTask ? { list: picked!.list, task: pickedTask } : null, pick: setPicked,
-    deleted, undoDelete, dismissDeleted: () => setDeleted(null), ask,
+    deleted, undoDelete, dismissDeleted: () => setDeleted(null), ask, setAside,
     chosen, setChosen, isChosen, bulk,
     finished, undoComplete, dismissFinished: () => setFinished(null),
     /** Undo for whatever was last done that offers it: a delete or a tick. */

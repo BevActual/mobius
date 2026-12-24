@@ -342,7 +342,12 @@ impl Bridge {
                     });
                     // A time on the due date and a repeat ride with the options too.
                     let opt = |k: &str| opts.and_then(|o| o.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
-                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when"), after: &[] };
+                    // What it was made from ({ kind, id, title }).
+                    let from = match opts.and_then(|o| o.get("from")).filter(|f| !f.is_null()).map(mobius_workspace::tasks::From::sent).transpose() {
+                        Ok(from) => from,
+                        Err(message) => return json!({ "ok": false, "message": message }),
+                    };
+                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when"), after: &[], from: from.as_ref() };
                     // Or the heading whose section it goes at the end of ({ line, expect }).
                     let heading = opts.and_then(|o| o.get("heading")).and_then(|h| {
                         let at = h.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?;
@@ -374,7 +379,16 @@ impl Bridge {
                     let (Ok(time), Ok(repeat), Ok(start)) = (cleared("time"), cleared("repeat"), cleared("when")) else {
                         return json!({ "ok": false, "message": "a time is written HH:MM and a repeat is a word" });
                     };
+                    let from = match change.get("from") {
+                        None => None,
+                        Some(Value::Null) => Some(None),
+                        Some(f) => match mobius_workspace::tasks::From::sent(f) {
+                            Ok(from) => Some(Some(from)),
+                            Err(message) => return json!({ "ok": false, "message": message }),
+                        },
+                    };
                     let change = Change {
+                        from,
                         text: change.get("text").and_then(Value::as_str).map(str::to_owned),
                         done: change.get("done").and_then(Value::as_bool),
                         due,

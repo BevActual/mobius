@@ -3,7 +3,7 @@
 //! A task can carry a time on its due date (`(due 2026-11-12 09:30)`), a repeat (`(every week)`), a flag
 //! (`(flagged)` after it), the day it is planned for (`(when 2026-11-10)` or `(when someday)`, apart from its due date,
 //! which is its deadline), the tasks of its list it waits for (`(after "Book the hall")`, once for each), the day it was done
-//! (`(done 2026-11-12)`), notes (lines indented under it), and subtasks (checkbox lines indented under it). Lines that are not tasks are kept as they are. Every change is checked against what the window or the agent last
+//! (`(done 2026-11-12)`), what it was made from (`(from [Meeting](note:Work/Meeting.md))`), notes (lines indented under it), and subtasks (checkbox lines indented under it). Lines that are not tasks are kept as they are. Every change is checked against what the window or the agent last
 //! saw, so a change made elsewhere is never overwritten, and a checkpoint is taken before the agent changes a list.
 use std::fs;
 use std::path::PathBuf;
@@ -45,9 +45,40 @@ pub struct Task {
     /// The tasks it waits for (`(after "Book the hall")`), by their words, in its own list. It waits while one of them
     /// is open; one that is done, gone or in another list holds nothing up.
     pub after: Vec<String>,
+    /// What it was made from elsewhere in Mobius, such as an email or a note.
+    pub from: Option<From>,
     /// Its id on a CalDAV server, in a list mirrored from one (` (id …)` at the end of the line). Never in the
     /// person's own lists, and never shown.
     pub id: Option<String>,
+}
+
+/// Where a task came from: `kind` is one of [`FROM_KINDS`] and `id` is how that app finds it (a note's path, an email's
+/// id, a page's address). In the line it is a Markdown link, ` (from [title](kind:id))`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct From {
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+}
+
+pub const FROM_KINDS: [&str; 7] = ["mail", "note", "doc", "page", "message", "board", "event"];
+const MAX_FROM_ID: usize = 1000;
+const MAX_FROM_TITLE: usize = 200;
+
+impl From {
+    /// As a line can hold it: one line, with no square brackets in the title, which end it there.
+    pub fn new(kind: &str, id: &str, title: &str) -> Option<From> {
+        let id = id.trim();
+        let ok = FROM_KINDS.contains(&kind) && !id.is_empty() && id.len() <= MAX_FROM_ID && !id.contains(char::is_control);
+        let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ").replace('[', "(").replace(']', ")").chars().take(MAX_FROM_TITLE).collect();
+        ok.then(|| From { kind: kind.to_owned(), id: id.to_owned(), title: title.trim().to_owned() })
+    }
+
+    /// As the window sends it: `{ kind, id, title }`.
+    pub fn sent(v: &Value) -> Res<From> {
+        let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
+        From::new(field("kind"), field("id"), field("title")).ok_or_else(|| format!("from is {{ kind, id, title }}, its kind one of {}", FROM_KINDS.join(", ")))
+    }
 }
 
 /// How a task can repeat: ticking it off moves its due date to the next one and leaves it open.
@@ -231,7 +262,19 @@ pub fn parse_line(line: &str) -> Option<Task> {
     let (mut due, mut time, mut repeat, mut flagged) = (None, None, None, false);
     let (mut start, mut done_on): (Option<String>, Option<String>) = (None, None);
     let mut after: Vec<String> = Vec::new();
+    let mut from: Option<From> = None;
     loop {
+        if from.is_none()
+            && let Some((b, f)) = body.strip_suffix("))").and_then(|b| b.rsplit_once(" (from [")).and_then(|(b, w)| {
+                let (title, link) = w.split_once("](")?;
+                let (kind, id) = link.split_once(':').filter(|(_, id)| !id.contains([' ', '(', ')']))?;
+                Some((b, From::new(kind, &percent_decode(id), title)?))
+            })
+        {
+            body = b.trim_end();
+            from = Some(f);
+            continue;
+        }
         // In quotes, so words such as "Walk (after lunch)" stay words. Read from the end, so each goes in front.
         if let Some((b, w)) = body.strip_suffix("\")").and_then(|b| b.rsplit_once(" (after \"")).filter(|(_, w)| !w.trim().is_empty()) {
             body = b.trim_end();
@@ -281,7 +324,7 @@ pub fn parse_line(line: &str) -> Option<Task> {
         break;
     }
     let done_on = done_on.filter(|_| done);
-    (!body.is_empty()).then(|| Task { text: body.to_owned(), done, due, time, repeat, flagged, start, done_on, after, id })
+    (!body.is_empty()).then(|| Task { text: body.to_owned(), done, due, time, repeat, flagged, start, done_on, after, from, id })
 }
 
 pub fn format_line(task: &Task) -> String {
@@ -295,13 +338,18 @@ pub fn format_line(task: &Task) -> String {
     let start = task.start.as_ref().map(|w| format!(" (when {w})")).unwrap_or_default();
     let done_on = task.done_on.as_ref().filter(|_| task.done).map(|d| format!(" (done {d})")).unwrap_or_default();
     let after: String = task.after.iter().map(|a| format!(" (after \"{a}\")")).collect();
+    let from = task.from.as_ref().map(|f| format!(" (from [{}]({}:{}))", f.title, f.kind, encode_but(&f.id, b"@._-:/"))).unwrap_or_default();
     let id = task.id.as_ref().map(|i| format!(" (id {})", percent_encode(i))).unwrap_or_default();
-    format!("- [{}] {}{start}{due}{repeat}{flag}{after}{done_on}{id}", if task.done { "x" } else { " " }, task.text)
+    format!("- [{}] {}{start}{due}{repeat}{flag}{after}{from}{done_on}{id}", if task.done { "x" } else { " " }, task.text)
 }
 
 /// An id as written in a line: anything but letters, digits and `@._-:` as `%XX`.
 fn percent_encode(id: &str) -> String {
-    id.bytes().map(|b| if b.is_ascii_alphanumeric() || b"@._-:".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
+    encode_but(id, b"@._-:")
+}
+
+fn encode_but(id: &str, plain: &[u8]) -> String {
+    id.bytes().map(|b| if b.is_ascii_alphanumeric() || plain.contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 fn percent_decode(text: &str) -> String {
@@ -547,6 +595,8 @@ pub struct Change {
     pub start: Option<Option<String>>,
     /// The words of every task it waits for, in place of those it waited for.
     pub after: Option<Vec<String>>,
+    /// What it was made from: `Some(None)` forgets it.
+    pub from: Option<Option<From>>,
 }
 
 pub struct Tasks {
@@ -802,7 +852,7 @@ impl Tasks {
 
     fn add_placed(&self, list: &str, text: &str, when: When<'_>, flagged: bool, under: Option<(usize, &str)>, heading: Option<(usize, &str)>) -> Res<Value> {
         let text = clean_text(text)?;
-        let When { due, time, repeat, start, after } = when;
+        let When { due, time, repeat, start, after, from } = when;
         if let Some(d) = due
             && !is_date(d)
         {
@@ -820,7 +870,7 @@ impl Tasks {
         }
         let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
         let after = checked_after(&lines, None, &text, after)?;
-        let task = format_line(&Task { text, done: false, due: due.map(str::to_owned), time: time.map(str::to_owned), repeat: repeat.map(str::to_owned), flagged, start: start.map(str::to_owned), done_on: None, after, id: None });
+        let task = format_line(&Task { text, done: false, due: due.map(str::to_owned), time: time.map(str::to_owned), repeat: repeat.map(str::to_owned), flagged, start: start.map(str::to_owned), done_on: None, after, from: from.cloned(), id: None });
         if let Some((at, words)) = heading {
             heading_at(&lines, at, words)?;
         }
@@ -956,6 +1006,9 @@ impl Tasks {
         }
         if let Some(repeat) = change.repeat {
             task.repeat = repeat;
+        }
+        if let Some(from) = change.from {
+            task.from = from;
         }
         if let Some(start) = change.start {
             if start.as_deref().is_some_and(|w| !is_start(w)) {
@@ -1187,7 +1240,7 @@ impl Tasks {
                 let words = text("text").ok_or("text must be text")?;
                 self.checkpoint(&format!("before the agent added a task to {list}"));
                 let after = after_said(args)?.unwrap_or_default();
-                let when = When { after: &after, due: text("due").filter(|d| !d.is_empty()), time: text("time").filter(|t| !t.is_empty()), repeat: text("repeat").filter(|r| !r.is_empty()), start: text("when").filter(|w| !w.is_empty()) };
+                let when = When { after: &after, from: None, due: text("due").filter(|d| !d.is_empty()), time: text("time").filter(|t| !t.is_empty()), repeat: text("repeat").filter(|r| !r.is_empty()), start: text("when").filter(|w| !w.is_empty()) };
                 self.add_task(list, words, when, args.get("flagged").and_then(Value::as_bool).unwrap_or(false), None)?
             }
             "tasks.update" => {
@@ -1209,6 +1262,7 @@ impl Tasks {
                     notes: text("notes").map(str::to_owned),
                     start: text("when").map(|w| (!w.is_empty()).then(|| w.to_owned())),
                     after: after_said(args)?,
+                    from: None,
                 };
                 self.checkpoint(&format!("before the agent changed a task in {list}"));
                 let line = usize::try_from(found["line"].as_u64().unwrap_or(0)).unwrap_or(0);
@@ -1270,6 +1324,8 @@ pub struct When<'a> {
     pub start: Option<&'a str>,
     /// The words of the tasks in its list it waits for (see [`Task::after`]).
     pub after: &'a [String],
+    /// What it was made from (see [`Task::from`]).
+    pub from: Option<&'a From>,
 }
 
 /// Changes what each task in a list waits for; a line whose list of them stays the same is not written again.
@@ -1513,6 +1569,9 @@ fn tasks_of(content: &str) -> Vec<Value> {
             let after: Vec<&String> = t.after.iter().filter(|a| !a.starts_with(UNKNOWN_ID)).collect();
             if !after.is_empty() {
                 out.last_mut().expect("just pushed")["after"] = json!(after);
+            }
+            if let Some(f) = &t.from {
+                out.last_mut().expect("just pushed")["from"] = json!({ "kind": f.kind, "id": f.id, "title": f.title });
             }
             if let Some(h) = section {
                 out.last_mut().expect("just pushed")["heading"] = json!(h);
@@ -1800,7 +1859,7 @@ mod tests {
     #[test]
     fn task_lines_read_and_write_the_same_way() {
         let t = parse_line("- [ ] Call the plumber (due 2026-11-12)").unwrap();
-        assert_eq!(t, Task { text: "Call the plumber".into(), done: false, due: Some("2026-11-12".into()), time: None, repeat: None, flagged: false, start: None, done_on: None, after: Vec::new(), id: None });
+        assert_eq!(t, Task { text: "Call the plumber".into(), done: false, due: Some("2026-11-12".into()), time: None, repeat: None, flagged: false, start: None, done_on: None, after: Vec::new(), from: None, id: None });
         assert_eq!(format_line(&t), "- [ ] Call the plumber (due 2026-11-12)");
         assert!(parse_line("  - [X] Done thing").unwrap().done);
         // Not dates, so they stay part of the words.
@@ -2228,4 +2287,28 @@ mod tests {
         assert_eq!(fs::read_to_string(&file).unwrap(), format!("# Home\n\n- [ ] Water plants (due {in3}) (every 3 days after done)\n- [ ] Gym (due 2026-11-19) (every mon, thu)\n"));
     }
 
+
+    #[test]
+    fn a_task_keeps_what_it_was_made_from() {
+        let dir = tempfile::tempdir().unwrap();
+        let tasks = Tasks::new(dir.path().join("w"), dir.path().join("c"));
+        let from = From::new("note", "Work/Kick-off (May) 50%.md", "Kick-off [May] ").unwrap();
+        tasks.add_task("Inbox", "Call Ruth", When { due: Some("2027-01-07"), from: Some(&from), ..When::default() }, true, None).unwrap();
+        let file = dir.path().join("w/tasks/Inbox.md");
+        assert!(fs::read_to_string(&file).unwrap().contains("- [ ] Call Ruth (due 2027-01-07) (flagged) (from [Kick-off (May)](note:Work/Kick-off%20%28May%29%2050%25.md))\n"));
+        let read = tasks.read("Inbox").unwrap();
+        let task = &read["tasks"][0];
+        assert_eq!((task["text"].as_str(), &task["from"]), (Some("Call Ruth"), &json!({ "kind": "note", "id": "Work/Kick-off (May) 50%.md", "title": "Kick-off (May)" })));
+        // Every other change leaves it, and it can be forgotten.
+        let line = usize::try_from(task["line"].as_u64().unwrap()).unwrap();
+        let done = tasks.update("Inbox", line, "Call Ruth", Change { done: Some(true), ..Change::default() }).unwrap();
+        assert_eq!(done["tasks"][0]["from"]["id"], "Work/Kick-off (May) 50%.md");
+        let gone = tasks.update("Inbox", line, "Call Ruth", Change { from: Some(None), ..Change::default() }).unwrap();
+        assert!(gone["tasks"][0].get("from").is_none());
+        // Words that only look like it stay words, and what cannot be opened is refused.
+        for words in ["Fly (from [Oslo](https://example.com))", "Read (from [x](note:))", "Drive (from home)"] {
+            assert_eq!(parse_line(&format!("- [ ] {words}")).unwrap().text, words);
+        }
+        assert!(From::new("file", "x", "x").is_none() && From::new("note", " ", "x").is_none() && From::new("note", "a\nb", "x").is_none());
+    }
 }

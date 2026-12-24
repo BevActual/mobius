@@ -18,6 +18,8 @@ import { findTools, oneBarNow } from '../ui';
 import type { SelectionAction } from '../NoteEditor';
 import { liveTitle } from '../notes-state';
 import type { ClipPage, WebSelectionAction } from '../SelectionMenu';
+import { taskSaid } from '../days-said';
+import { makeTasks, offerUndo } from '../make-tasks';
 import { clipToNotes } from '../clip';
 import { WORK_WINDOW, ALONE } from './parts';
 import type { WithMenus } from './useMenus';
@@ -53,9 +55,8 @@ export function useRequests(w: WithMenus) {
     if (action === 'task') {
       const list = tasks.lists[0]?.name;
       if (!list) { setNotice('Make a task list first, in Tasks.'); return; }
-      const words = item.text.replace(/\s+/g, ' ').trim().slice(0, 200);
-      const ok = await tasks.add(list, words, null);
-      setNotice(ok ? `Added to ${list}` : 'The task could not be added.');
+      const page = /^https?:\/\//i.test(item.source ?? '') ? item.source : null;
+      offerUndo(await makeTasks(taskSaid(item.text, new Date()), { list, ...(page ? { from: { kind: 'page' as const, id: page, title: item.title } } : {}) }));
       return;
     }
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
