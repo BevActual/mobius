@@ -3107,3 +3107,71 @@ fn a_note_beside_the_notebooks_is_in_notes_from_the_next_start() {
     let listed = call(&b, "notes", "list", json!([]));
     assert!(listed.to_string().contains("Notes/Q3 summary.md"), "{listed}");
 }
+
+/// Try it both ways: a space's document and workbook are changed in a chat of the space, seen both ways in the window,
+/// and one way is kept.
+#[test]
+fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
+    let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let put = |path: &str, text: &str| {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    };
+    put("docs/Work/Plan.md", "# Plan\n\nPacks arrive on 14 January.\n");
+    put("sheets/Budget/Sheet 1.csv", "Item,Cost\nCrew,1200\n");
+    let real = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
+    let space = call(&b, "projects", "create", json!(["Boat house"]))["id"].as_str().unwrap().to_owned();
+    call(&b, "projects", "addItem", json!([space, "docs", r#"{"app":"docs","path":"Work/Plan.md"}"#, "Plan"]));
+    call(&b, "projects", "addItem", json!([space, "sheets", r#"{"app":"sheets","workbook":"Budget"}"#, "Budget"]));
+    let tool = |chat: &str, name: &str, args: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": chat, "tool": name, "arguments": args })).map(|v| v.as_str().unwrap().to_owned());
+
+    assert!(tool("c1", "ways.start", json!({ "name": "In March" })).unwrap_err().contains("not in a space"));
+    call(&b, "projects", "addThread", json!([space, "c1"]));
+    let started = tool("c1", "ways.start", json!({ "name": "In March" })).unwrap();
+    assert!(started.contains("docs/Work/Plan.md") && started.contains("sheets/Budget"), "{started}");
+    let edit = json!({ "path": "docs/Work/Plan.md", "old": "14 January", "new": "11 March" });
+    tool("c1", "files.edit", edit).unwrap();
+    tool("c1", "sheets.write", json!({ "workbook": "Budget", "sheet": "Sheet 1", "cells": { "B2": "900" } })).unwrap();
+    assert!(tool("c1", "files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("11 March"));
+    assert!(real("docs/Work/Plan.md").contains("14 January") && real("sheets/Budget/Sheet 1.csv").contains("1200"));
+    // Another chat still has the real ones, and nothing else can be changed from this one.
+    assert!(tool("c2", "files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("14 January"));
+    for (name, args) in [("tasks.add", json!({ "list": "Inbox", "title": "x" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
+        assert!(tool("c1", name, args).unwrap_err().contains("In March"), "{name}");
+    }
+    let compared = tool("c1", "ways.compare", json!({ "facts": [{ "name": "Cost", "planned": "€1,200", "this": "€900" }] })).unwrap();
+    assert!(compared.contains("11 March"), "{compared}");
+
+    // The window: real until it shows the way, and then the same calls give that way's files.
+    let read = || call(&b, "docs", "read", json!(["Work/Plan.md"]));
+    let way = call(&b, "ways", "of", json!([space]))["ways"][0]["id"].as_str().unwrap().to_owned();
+    let was = read();
+    assert!(was["content"].as_str().unwrap().contains("14 January") && was["way"].is_null());
+    call(&b, "ways", "show", json!([way]));
+    let now = read();
+    assert!(now["content"].as_str().unwrap().contains("11 March"));
+    assert_eq!(now["way"]["name"], "In March");
+    assert_eq!(call(&b, "sheets", "read", json!(["Budget", "Sheet 1"]))["cells"][1][1], "900");
+    assert_eq!(call(&b, "docs", "save", json!(["Work/Plan.md", "typed before the switch", was["modified"]]))["conflict"], true);
+    let typed = now["content"].as_str().unwrap().replace("# Plan", "# Plan for spring");
+    assert!(call(&b, "docs", "save", json!(["Work/Plan.md", typed, now["modified"]]))["modified"].is_number());
+    assert!(call(&b, "docs", "list", json!([])).to_string().contains("Plan for spring"));
+    assert_eq!(call(&b, "docs", "trash", json!(["Work/Plan.md"]))["ok"], false);
+    assert!(real("docs/Work/Plan.md").contains("# Plan\n"));
+    call(&b, "ways", "show", json!([null]));
+    assert!(read()["content"].as_str().unwrap().contains("14 January"));
+
+    let kept = call(&b, "ways", "keep", json!([way, []]));
+    assert_eq!(kept["written"], json!(["docs/Work/Plan.md", "sheets/Budget"]), "{kept}");
+    assert_eq!(real("docs/Work/Plan.md"), "# Plan for spring\n\nPacks arrive on 11 March.\n");
+    assert!(real("sheets/Budget/Sheet 1.csv").contains("900"));
+    assert!(events.lock().unwrap().iter().any(|(n, _)| n == "mobius:ways-changed"));
+    // Kept: the chat is back on the real files, and the other way can be put back.
+    tool("c1", "files.edit", json!({ "path": "docs/Work/Plan.md", "old": "spring", "new": "summer" })).unwrap();
+    assert!(real("docs/Work/Plan.md").contains("summer"));
+    assert_eq!(call(&b, "ways", "of", json!([space]))["ways"][0]["name"], "As planned");
+
+    call(&b, "projects", "remove", json!([space]));
+    assert_eq!(call(&b, "ways", "of", json!([space]))["ways"], json!([]));
+}

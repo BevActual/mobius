@@ -6,6 +6,7 @@ import { type PagesMoved, PAGES_MOVED } from '../useNotes';
 import { type PageMoved, followed as spaceFollowed } from '../space-follow';
 import { keepSpaces, followSpace, watchSpace } from '../Browser';
 import { type WorkProject, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from '../work-tabs';
+import { useWays } from '../useWays';
 import { loadBar } from '../ui/toolbarTabs';
 import { MOVED_KEY, SPACE_KEY } from './parts';
 import type { WithHandedWork } from './useHandedWork';
@@ -125,6 +126,8 @@ export function useSpaces(w: WithHandedWork) {
   }, [projects.list, docs.notebooks, notes.notebooks, slides.notebooks, designs.notebooks, boards.notebooks, ...Object.values(filed).map((kept) => kept.notebooks), movedCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
+  // Try it both ways (docs/design/both-ways.md): the other way of the space, and which one every app shows.
+  const ways = useWays(space);
   // An app's list in a space: narrowed to what the space holds, and a page's menu adds it or takes it out.
   const listSpace = (kind: 'docs' | 'notes' | 'slides' | 'sheets') => {
     if (!spaceInfo) return null;
@@ -163,7 +166,7 @@ export function useSpaces(w: WithHandedWork) {
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   return {
     pageIcons, workProjects, space, movedSeen, seeMoved, chooseSpace, spaceSheet, setSpaceSheet, makeSpace,
-    setWorkGroup, spaceNow, spaceInfo, listSpace, spaceChat, spaceKept, workListed, workMarks,
+    setWorkGroup, spaceNow, spaceInfo, ways, listSpace, spaceChat, spaceKept, workListed, workMarks,
   };
 }
 

@@ -19,6 +19,7 @@ mod songs;
 mod steps;
 mod tools;
 mod voice;
+mod ways;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -193,7 +194,7 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     match (namespace, method) {
         // The Trash's list only looks; a query may change rows, and says so only in its words.
         ("files", "trashList") => false,
-        ("databases", "query") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
+        ("databases", "query") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
 }
@@ -742,6 +743,12 @@ pub struct Bridge {
     wiki: mobius_workspace::notes::Notes,
     wiki_incoming: crate::wiki::Incoming,
     projects: crate::projects::Projects,
+    /// Second copies of what a space holds, being tried (Try it both ways): the one the window shows, the one each
+    /// chat's turn works in, and the workbooks of the last one used.
+    ways: mobius_workspace::ways::Ways,
+    way_showing: Mutex<Option<String>>,
+    turn_ways: Mutex<std::collections::HashMap<String, String>>,
+    way_sheets: Mutex<Option<(String, Arc<mobius_workspace::sheets::Sheets>)>>,
     /// One live copy of each document open in some tab or window (live_docs.rs).
     live: crate::live_docs::LiveDocs,
     databases: crate::database::Databases,
@@ -1179,6 +1186,10 @@ impl Bridge {
             wiki: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "wiki").without_kept_versions(),
             wiki_incoming: crate::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
             projects: crate::projects::Projects::new(data_dir.join("projects.json")),
+            ways: Bridge::ways_in(&data_dir),
+            way_showing: Mutex::new(None),
+            turn_ways: Mutex::new(std::collections::HashMap::new()),
+            way_sheets: Mutex::new(None),
             live: crate::live_docs::LiveDocs::new(),
             databases: crate::database::Databases::new(&data_dir.join("workspace")),
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1555,8 +1566,9 @@ impl Bridge {
             ("browserImport", "sources") => Ok(crate::browser_import::sources_json()),
             ("browserImport", "run") => Ok(self.import_from_browser(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""), arg(2))),
 
-            ("notes", _) => Ok(self.notes_call(&self.notes, "mobius:notes-changed", method, args)),
-            ("docs", _) => Ok(self.notes_call(&self.docs, "mobius:docs-changed", method, args)),
+            ("notes", _) => Ok(self.pages_call("notes", method, args)),
+            ("docs", _) => Ok(self.pages_call("docs", method, args)),
+            ("ways", _) => Ok(self.ways_call(method, args)),
             ("slides", _) => Ok(self.notes_call(&self.slides, "mobius:slides-changed", method, args)),
             // Music saves a song rendered in the window as WAV in the workspace's Exports folder, and shows that folder.
             ("songs", "saveExport") => Ok(match (arg(0).as_str(), arg(1).as_str(), arg(2).as_str()) {
@@ -2014,7 +2026,7 @@ impl Bridge {
             ("wiki", _) => Ok(self.notes_call(&self.wiki, "mobius:wiki-changed", method, args)),
             ("databases", _) => Ok(self.databases_call(method, args)),
             ("terminal", _) => Ok(self.terminal_call(method, args)),
-            ("sheets", _) => Ok(self.sheets_call(method, args)),
+            ("sheets", _) => Ok(self.workbooks_call(method, args)),
             ("code", _) => Ok(self.code_call(method, args)),
             ("photos", _) => Ok(self.photos_call(method, args)),
             ("paint", _) => Ok(self.paint_call(method, args)),
@@ -2675,7 +2687,7 @@ fn circuit_said(said: Result<Value, String>) -> Value {
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

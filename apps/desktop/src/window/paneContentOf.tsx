@@ -45,6 +45,7 @@ import { ContactsView } from '../ContactsApp';
 import { smartView } from '../tasks-view';
 import { TasksGoal, TasksGoalOffer } from '../tasks-goal';
 import { spaceOnHome, comingUp } from '../projects-view';
+import { SpaceWays } from '../SpaceWays';
 import { SpaceCards } from '../SpaceCards';
 import { NoteEditor } from '../NoteEditor';
 import { toDeck, toDraft, toNote } from '../recorder-send';
@@ -54,7 +55,7 @@ import type { WithRequests } from './useRequests';
 export function paneContentOf(w: WithRequests) {
   const {
     cover, onStartPage, launcherOpen, hubOpen, settingsOpen, menuOverPage, active, openApp, reading, browser, notes,
-    app, onNoteSelection, startWithMobius, meetingToken, liveMarks, conversation, projects, spaceInfo, tasks, listFor,
+    ways, app, onNoteSelection, startWithMobius, meetingToken, liveMarks, conversation, projects, spaceInfo, tasks, listFor,
     taskFocus, docs, onWritingTool, onDocComments, slides, deckShares, onSlidesTool, extPlace, openSettingsAt, skills,
     video, openListening, songs, photos, paint, designs, openDesignInCode, askAboutDesign, files, openChangedFile,
     terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
@@ -304,7 +305,7 @@ export function paneContentOf(w: WithRequests) {
             surface={surface}
             onOpenItem={openTarget}
             variant="full"
-            {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: `Message Mobius in ${spaceInfo.name}` } : {})}
+            {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: ways.open ? 'Ask about the two, or change one' : `Message Mobius in ${spaceInfo.name}` } : {})}
             spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
             desk={(starters) => (
               <Desk
@@ -325,6 +326,7 @@ export function paneContentOf(w: WithRequests) {
                 suggested={{ count: mail.counts.suggested, onOpen: () => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); } }}
                 {...(!movedSeen && projects.list.length > 0 ? { moved: { spaces: projects.list.length, onShow: () => chooseSpace(projects.list[0]!.id), onDismiss: seeMoved } } : {})}
                 {...(spaceInfo ? { space: {
+                  ways: { open: ways.open !== null, view: <SpaceWays key={spaceInfo.id} ways={ways} onOpen={(path) => { const target = changeTarget(path); if (target) openTarget(target); }} /> },
                   info: spaceOnHome(spaceInfo, conversation.list, new Date()),
                   cards: <SpaceCards key={spaceInfo.id} project={spaceInfo} conversations={conversation.list}
                     onOpenThing={(id) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); }}
@@ -336,7 +338,8 @@ export function paneContentOf(w: WithRequests) {
                     onNewThread={threadIn}
                     onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
                     onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
-                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onMakingOf={() => setSpaceSheet('making')} onSettings={() => setSpaceSheet('settings')}
+                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onMakingOf={() => setSpaceSheet('making')}
+                    {...(window.mobius.ways && !ways.open ? { onTryAnother: () => startWithMobius('What if ') } : {})} onSettings={() => setSpaceSheet('settings')}
                     onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
                     onOpenMemory={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(spaceInfo), spaceInfo.name); }}
                     onOpenList={(list) => openTarget({ app: 'tasks', list })} />,

@@ -39,7 +39,8 @@ import { onCommand } from './commands';
 import { liveTitle } from './notes-state';
 import { saveToPdfs } from './save-pdf';
 import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
-import type { NotesState } from './useNotes';
+import { pageKey, pathOfKey, type NotesState } from './useNotes';
+import { useWayMarks } from './useWayMarks';
 import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock } from './note-insert';
 import { markdownOf } from './editor-markdown';
 import { redrawMarks, useSteadyEditor } from './editor-steady';
@@ -372,6 +373,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const area = useRef<HTMLTextAreaElement>(null);
   const section = useRef<HTMLElement>(null);
   const path = notes.page?.path;
+  const pageNow = pageKey(notes.page);
   const focusOnOpen = useRef(autoFocus);
   focusOnOpen.current = autoFocus;
   const [source, setSource] = useState(readSource);
@@ -597,9 +599,9 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const followNow = useRef(notes.follow);
   followNow.current = notes.follow;
   // Its copy is known by the app's folder and the page's path (`notes/Home/Garden.md`).
-  const liveLink = useLiveLink(editor, (at, owner, left) => followNow.current(owner ? null : at.slice(at.indexOf('/') + 1), left ? 'left' : 'took'));
+  const liveLink = useLiveLink(editor, (at, owner, left) => followNow.current(owner ? null : pathOfKey(at.slice(at.indexOf('/') + 1)), left ? 'left' : 'took'));
   // The page's text, from the store: put into the editor when it did not come from the editor itself.
-  const placed = useRef<string | null>(firstText.current ? path ?? null : null);
+  const placed = useRef<string | null>(firstText.current ? pageNow : null);
   const keptStates = useRef(NOTE_STATES);
   // A page shown as Notes comes back (its editor is new, made with the page's text): the state it was left in, undo
   // history and all, is put back. Leaving Notes for another app keeps it.
@@ -614,27 +616,31 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     };
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!editor || editor.isDestroyed || source || notes.text === known.current) return;
+    if (!editor || editor.isDestroyed || source) return;
+    // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
+    if (notes.text === known.current && placed.current && pageNow && placed.current !== pageNow && pathOfKey(placed.current) === path) placed.current = pageNow;
+    if (notes.text === known.current) return;
     // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
     if (notes.text !== notes.textNow()) return;
     const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
     known.current = notes.text;
-    const opened = placed.current !== (path ?? null);
+    const opened = placed.current !== pageNow;
     // The page being left leaves its live copy first: putting the next page in the editor is not an edit of it.
     if (opened) liveLink.to(null);
     // A page left for another keeps its state (undo history) for when its tab brings it back.
-    loadIntoEditor(editor, notes.text, opened, { states: keptStates.current, left, key: path ?? null });
-    placed.current = path ?? null;
+    loadIntoEditor(editor, notes.text, opened, { states: keptStates.current, left, key: pageNow });
+    placed.current = pageNow;
     if (opened) backToPlace.current();
-  }, [editor, notes.text, path, source]);
+  }, [editor, notes.text, pageNow, source]);
   // Once the editor shows the page, it joins the page's live copy. Not in Markdown (the text area edits the file as
   // it is) and not for a locked note (its words stay out of anything kept beyond this window).
   const lockedHere = !!path && notes.lock?.path === path;
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    const want = !source && !lockedHere && path && placed.current === path ? path : null;
+    const want = !source && !lockedHere && pageNow && placed.current === pageNow ? pageNow : null;
     liveLink.to(want ? `notes/${want}` : null);
-  }, [editor, liveLink, path, source, lockedHere, notes.text]);
+  }, [editor, liveLink, pageNow, source, lockedHere, notes.text]);
+  useWayMarks(source ? null : editor, path ? `notes/${path}` : null, notes.page?.way, notes.text);
   const scrollerNow = useRef<HTMLDivElement | null>(null);
   scrollerNow.current = scroller;
   // A page that was open before is shown as it was left (doc-places.ts), not from its top.
@@ -643,7 +649,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     const kept = editor && !editor.isDestroyed && path ? placeOf(`notes:${path}`, editor.state.doc.content.size) : null;
     if (!kept || !editor) return;
     try { editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, kept.from, kept.to)).setMeta('addToHistory', false)); } catch { /* the place no longer holds text */ }
-    const here = path;
+    const here = pageNow;
     const box = scrollerNow.current;
     box?.scrollTo({ top: kept.top });
     const top = box?.scrollTop;
@@ -651,20 +657,20 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     requestAnimationFrame(() => { if (placed.current === here && box?.scrollTop === top) box?.scrollTo({ top: kept.top }); });
   };
   // Back in Notes with the page already there: the editor is made with its text, so this is where it is put back.
-  useEffect(() => { if (editor && scroller && placed.current === (path ?? null)) backToPlace.current(); }, [editor, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (editor && scroller && placed.current === pageNow) backToPlace.current(); }, [editor, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!scroller || !editor || !path || source) return undefined;
     const keep = () => {
-      if (editor.isDestroyed || placed.current !== path) return;
+      if (editor.isDestroyed || placed.current !== pageNow) return;
       notePlace(`notes:${path}`, { top: scroller.scrollTop, from: editor.state.selection.from, to: editor.state.selection.to });
     };
     scroller.addEventListener('scroll', keep, { passive: true });
     editor.on('selectionUpdate', keep);
     return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
-  }, [scroller, editor, path, source]);
+  }, [scroller, editor, path, pageNow, source]);
   // Opened from a fact Mobius took from this note: the lines it came from are tinted and brought into view.
   useEffect(() => {
-    if (!editor || editor.isDestroyed || source || !path || placed.current !== path || !notes.text) return;
+    if (!editor || editor.isDestroyed || source || !path || placed.current !== pageNow || !notes.text) return;
     const fact = takeCite(path);
     if (!fact) return;
     const blocks: { pos: number; text: string }[] = [];
@@ -680,7 +686,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     afterPaint(() => { if (!editor.isDestroyed) (editor.view.nodeDOM(at[0]!) as HTMLElement | null)?.scrollIntoView?.({ block: 'center' }); });
     const t = window.setTimeout(() => { redrawMarks(editor, citeKey, null); }, 2000);
     return () => window.clearTimeout(t);
-  }, [editor, notes.text, path, source]);
+  }, [editor, notes.text, pageNow, source]);
   // A page opened from the list takes the cursor, at its end (a new page: under its title).
   useEffect(() => {
     if (!path || !focusOnOpen.current || askingMobius()) return;

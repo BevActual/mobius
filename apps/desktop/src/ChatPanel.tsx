@@ -731,6 +731,8 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
+/** The last of what other places handed to the message box (`incoming`). */
+let taken = 0;
 export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
@@ -981,7 +983,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [focusToken]);
 
   useEffect(() => {
-    if (!incoming) return;
+    // Once each: a panel made again later (back on Home) is not handed what the last one already took.
+    if (!incoming || incoming.token === taken) return;
+    taken = incoming.token;
     const { item, text } = incoming;
     if (text !== undefined) setDraft(text);
     if (item) setContext((items) => (items.some((i) => i.source === item.source && i.text === item.text) ? items : [...items, item].slice(-5)));
