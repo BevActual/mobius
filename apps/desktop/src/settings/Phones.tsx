@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { renderSVG } from 'uqr';
 import type { PhoneDevice, PhoneFailure, PhoneInvite } from '@mobius/shared';
@@ -13,6 +13,10 @@ export const inviteLink = (i: Pick<PhoneInvite, 'computer' | 'relay' | 'code'>) 
 const failed = (r: unknown): r is PhoneFailure => typeof r === 'object' && r !== null && (r as { ok?: unknown }).ok === false;
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 
+/** One after another: a new code ends the one before, so the code shown must be the one asked for last. */
+let turn: Promise<unknown> = Promise.resolve();
+const inTurn = <T,>(run: () => Promise<T>): Promise<T> => { const now = turn.then(run); turn = now.catch(() => undefined); return now; };
+
 /** The code, in a sheet of its own. It closes by itself once a phone has used it. */
 function ConnectPhone({ known, onClose }: { known: readonly string[]; onClose: (connected?: PhoneDevice) => void }) {
   const phone = window.mobius.phone;
@@ -20,12 +24,15 @@ function ConnectPhone({ known, onClose }: { known: readonly string[]; onClose: (
   const [problem, setProblem] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [copied, setCopied] = useState(false);
+  const asked = useRef(0);
   const show = useCallback(async () => {
+    const n = ++asked.current;
     setProblem(null); setOver(false); setInvite(null); setCopied(false);
-    const r = await phone?.invite().catch(() => null);
+    const r = phone ? await inTurn(() => phone.invite()).catch(() => null) : null;
+    if (n !== asked.current) return;
     if (!r || failed(r)) setProblem(r?.message ?? 'A code could not be made.'); else setInvite(r);
   }, [phone]);
-  useEffect(() => { void show(); return () => { void phone?.cancelInvite(); }; }, [phone, show]);
+  useEffect(() => { void show(); return () => { asked.current += 1; if (phone) void inTurn(() => phone.cancelInvite()).catch(() => undefined); }; }, [phone, show]);
   useEffect(() => {
     if (!invite) return undefined;
     const end = window.setTimeout(() => setOver(true), invite.minutes * 60_000);

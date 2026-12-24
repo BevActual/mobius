@@ -5,7 +5,7 @@
  * A phone may allow one thing once, never for good, and only what is waiting right now. A new chat asked from a phone has
  * the permissions the person chose for all chats, and none that belong to one chat on the computer.
  */
-import { MAIN_BOT_ID, conversationIdFor, isNotesFailure, splitContext, type AgentWaiting, type MobiusBridge, type PhoneAnswered, type PhoneChat, type PhoneItem, type PhoneReady } from '@mobius/shared';
+import { MAIN_BOT_ID, conversationIdFor, isNotesFailure, splitContext, splitReads, splitSteps, withSteps, type AgentWaiting, type MobiusBridge, type PhoneAnswered, type PhoneChat, type PhoneItem, type PhoneReady } from '@mobius/shared';
 import { describeAction, finalNote, plainUse, previewArguments } from './actions';
 import { KIND_APP, changeForesight, discard, foresightState, kept, type Ready } from './foresight';
 import { keepWork } from './foresight-keep';
@@ -14,7 +14,7 @@ type Api = Partial<Pick<MobiusBridge, 'mail' | 'docs' | 'notes' | 'calendar' | '
 /** Where a phone's photos are kept, in Files; and its voice notes, in Notes. */
 export const PHOTOS = 'Phone photos', NOTES = 'Phone';
 const MOST_TEXT = 20_000, MOST_CHATS = 20, MOST_MESSAGES = 40, REMEMBERED = 60;
-const ABOUT_PHOTO = 'I took this photo with my phone. In one or two short sentences, say what it shows and the one most useful thing you could do with it in my apps, as a question. Do nothing yet.';
+const ABOUT_PHOTO = withSteps('A photo from my phone', 'I took this photo with my phone. In one or two short sentences, say what it shows and the one most useful thing you could do with it in my apps, as a question. Do nothing yet.');
 
 class Refused extends Error {}
 const refuse = (words: string): never => { throw new Refused(words); };
@@ -33,6 +33,12 @@ function saysOf(r: Ready): string {
 
 const wants = (w: AgentWaiting): string => describeAction(w.tool, w.arguments) ?? plainUse(w.tool, w.arguments);
 
+/** What a step would use, a line for each part, with nothing left out unsaid. */
+function plainly(args: unknown): string {
+  const lines = typeof args === 'object' && args !== null ? Object.entries(args).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n') : JSON.stringify(args ?? '');
+  return lines.length > 4000 ? `${lines.slice(0, 4000)}\n… and more, on your computer` : lines;
+}
+
 function approvalOf(w: AgentWaiting): NonNullable<PhoneChat['approval']> {
   const shown = previewArguments(w.tool, w.arguments);
   const notes = [
@@ -40,7 +46,7 @@ function approvalOf(w: AgentWaiting): NonNullable<PhoneChat['approval']> {
     w.origin ? (w.earlier ? `Mobius read ${w.origin} in this conversation.` : `Asked by text in ${w.origin}, not by you.`) : null,
     finalNote(w.tool),
   ].filter((n): n is string => n !== null);
-  return { requestId: w.requestId, words: wants(w), detail: shown?.text ?? JSON.stringify(w.arguments ?? {}, null, 2).slice(0, 4000), notes };
+  return { requestId: w.requestId, words: wants(w), detail: shown?.text ?? plainly(w.arguments), notes };
 }
 
 async function waiting(api: Api): Promise<{ items: PhoneItem[]; chats: { conversation: string; title: string; at: number }[] }> {
@@ -63,7 +69,7 @@ async function chat(api: Api, id: string): Promise<PhoneChat> {
   const messages: PhoneChat['messages'] = [];
   for (const m of history) {
     if (m.role === 'tool') continue;
-    const text = (m.role === 'user' ? splitContext(m.text).text : m.text).trim();
+    const text = (m.role === 'user' ? splitSteps(splitContext(splitReads(m.text)).text).shown : m.text).trim();
     if (text) messages.push({ from: m.role === 'user' ? 'you' : 'mobius', text: text.slice(0, MOST_TEXT) });
   }
   const state = asks[0] || question ? 'needs_you' : info.activity === 'working' ? 'working' : info.activity === 'failed' ? 'failed' : 'done';

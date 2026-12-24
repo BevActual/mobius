@@ -19,6 +19,19 @@ Your files are sealed on your computer before they leave it, so the server can't
 computers change the same text at once, both changes are kept. When they change the same picture or video, both copies
 are kept side by side. Code projects are left out, because git keeps those in step.
 
+## Connect a phone
+
+See what waits for you, ask Mobius, and send it a photo or a voice note. This needs no server and no account, only this
+computer on with Mobius open.
+
+1. On the computer, open **Settings › Sync and backup** and choose **Connect a phone…**.
+2. Point the phone's camera at the code and open the link.
+3. On an iPhone, choose **Share**, then **Add to Home Screen**. Open Mobius from there and scan the code again.
+
+Photos are kept in Files, in **Phone photos**, and voice notes in Notes, in **Phone**. When the computer can't be reached,
+what you add waits on the phone and goes when you next open Mobius there with the computer on. **Remove…** beside a phone
+ends its connection at once: do that if you lose it.
+
 ## Share a folder
 
 Right-click a folder inside an app's folder in **Files** (such as `docs/Trip`) and choose **Share…**. Invite people with a
