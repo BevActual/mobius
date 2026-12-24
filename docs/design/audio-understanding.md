@@ -79,11 +79,23 @@ Its makers report it ahead of Gemini 3.1 Pro on their average of eight music que
 confirmed that. People who ported it warn that its tempo and key change from one run to the next, which is one more reason
 to measure beside it.
 
-It has not been run by us yet. Before it is built in, it has to pass a check that it hears rather than guesses: the same
-track with one thing broken (made mono, lead out of tune, drop turned down, a section cut), asked blind which version is
-better and what is wrong, against the untouched one. If it passes, it becomes one more program in the Sound workflow
-beside the stems and singing ones (built from pinned source, signed, downloaded only when set up), and "On this computer"
-becomes a choice in Settings, Hearing: free, private, and with nothing sent.
+First listen, 2026-12-24 (Andrew said yes): the film track "Showroom", at 4 bits, without a graphics card, 4 to 5 minutes
+a question.
+
+- **It hears the shape of a song.** Asked for the weakest moment, it named 0:31 to 0:46: the break and build, to the
+  second. With the big drop moved to the front it named 1:02 to 1:18, where that same part had gone.
+- **It has taste to offer, with mistakes in it.** It called the lead catchy and found the drop, but heard singing in a
+  synth lead, said the ending came straight after the drop (it comes 31 seconds later), and gave 128 BPM twice
+  for 123. Asked to describe the version that starts with the drop, it described a quiet intro anyway: a description
+  can be what songs usually do.
+- **It can't find faults.** Asked whether anything was wrong, it reported a dropout in every version, the untouched one
+  included, at the wrong times. A 5 second silence and a run of clashing notes both went unfound. It also takes up the
+  words of the question, which is why the agent is told to ask open ones.
+
+So the two halves need each other: the listener for shape and taste, measuring for tempo, level and faults. (The silence
+showed that measuring missed it too; `loudness.gaps` now reports it.) Next it becomes one more program in the Sound
+workflow beside the stems and singing ones (built from pinned source, signed, downloaded only when set up), and "On this
+computer" becomes a choice in Settings, Hearing: free, private, and with nothing sent.
 
 ## 4. Who spoke when
 

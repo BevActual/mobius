@@ -145,7 +145,7 @@ pub fn analyze(recording: &decode::Recording, from: f64, to: Option<f64>, focus:
     };
     // Times in the report are the file's, not the part's.
     let mut loud = loud;
-    for s in &mut loud.clipped {
+    for s in loud.clipped.iter_mut().chain(&mut loud.gaps) {
         s.from = shift(s.from, from);
         s.to = shift(s.to, from);
     }
@@ -300,6 +300,11 @@ fn notices(r: &Report, cut: bool) -> Vec<String> {
     } else if l.true_peak_dbtp > -1.0 && l.true_peak_dbtp <= 0.5 {
         out.push(format!("True peak {:.1} dBTP: above -1, so it may clip once made into MP3 or AAC.", l.true_peak_dbtp));
     }
+    // A voice pauses all the time; its pauses are counted with the voice.
+    if !l.gaps.is_empty() && r.kind != "speech" {
+        let first: Vec<String> = l.gaps.iter().take(5).map(|s| format!("{} for {:.1} s", at(s.from), s.to - s.from)).collect();
+        out.push(format!("Completely silent in the middle, at {}: a stop on purpose, or a dropout.", first.join(", ")));
+    }
     if l.crest_db < 8.0 && r.kind != "speech" && l.integrated_lufs.is_some() {
         out.push(format!("Very little dynamics (crest {:.1} dB): it sounds heavily limited or squashed.", l.crest_db));
     }
@@ -415,6 +420,16 @@ mod tests {
         assert!((r.rhythm.as_ref().unwrap().bpm.unwrap() - 120.0).abs() < 2.0, "{:?}", r.rhythm);
         assert!(r.chords.iter().any(|c| c.chord == "Am"));
         assert!(r.notices.iter().any(|n| n.contains("BPM")), "{:?}", r.notices);
+        assert!(r.loudness.gaps.is_empty());
+        // The sound drops out from 6 s to 7.5 s: said, with the file's times also when only a part is heard.
+        let mut holed = rec.clone();
+        for side in [&mut holed.sound.left, &mut holed.sound.right] {
+            side[(6.0 * rate) as usize..(7.5 * rate) as usize].fill(0.0);
+        }
+        let h = analyze(&holed, 4.0, None, Focus::Music, false).unwrap();
+        assert_eq!(h.loudness.gaps.len(), 1);
+        assert!((h.loudness.gaps[0].from - 6.0).abs() < 0.05 && (h.loudness.gaps[0].to - 7.5).abs() < 0.05, "{:?}", h.loudness.gaps);
+        assert!(h.notices.iter().any(|n| n.contains("silent in the middle, at 0:06 for 1.5 s")), "{:?}", h.notices);
         // A part: its times are the file's.
         let part = analyze(&rec, 4.0, Some(12.0), Focus::Music, false).unwrap();
         assert!(part.chords.first().unwrap().from >= 4.0);

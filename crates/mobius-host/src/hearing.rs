@@ -195,7 +195,7 @@ fn listen_body(question: &str, heard: &[Heard]) -> Value {
 const LETTERS: [&str; 2] = ["A", "B"];
 
 /// How the agent should read an answer that has both.
-const BOTH: &str = "`answer` is one listener's opinion and can be wrong, or right for the wrong reason; `measured` is what this computer measured in the same stretch. Trust `measured` for tempo, key, loudness, width and clipping. Many listeners hear in mono, so width and phase are only in `measured`. Where the two bear on the same moment, say whether they agree. For taste (catchy, cheap, moving), say it is the listener's opinion.";
+const BOTH: &str = "`answer` is one listener's opinion and can be wrong, or right for the wrong reason; `measured` is what this computer measured in the same stretch. Trust `measured` for tempo, key, loudness, width and clipping. A listener asked whether something is wrong tends to find something, so never report a fault only it heard. Many listeners hear in mono, so width and phase are only in `measured`. Where the two bear on the same moment, say whether they agree. For taste (catchy, cheap, moving), say it is the listener's opinion.";
 
 fn is_song(path: &str) -> bool {
     path.starts_with("studio/") && path.to_ascii_lowercase().ends_with(".json")
