@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../MobiusMark';
 import { Select } from '../ui';
-import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
+import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../site-permissions';
 import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
@@ -277,6 +277,7 @@ export function ModelSection({ subpage, highlight, settings, preferences, onPref
   if (subpage === 'tasks') return (
     <>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
+      <VideoModelRow path={rowPath('model', subpage, 'video-model')} highlight={highlight === 'video-model'} chosen={preferences.videoModel ?? ''} />
       <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
     </>
   );
@@ -525,7 +526,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         )}
         {(everyApp || different.length > 0) && <p className="srow-text">Nothing here loosens what is asked every time, such as deleting files, running commands or typing on a web page. Off holds even in Auto.</p>}
       </Row>
-      <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
+      <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. While this is on it clicks and types there without asking each time, whichever permission you chose, also Ask me first. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
         <Toggle label="Let Mobius use this computer" checked={preferences.computerUse} onChange={(computerUse) => void onPreferences({ computerUse })} />
       </Row>
       <Row path={path('always-allowed')} title="Always allowed" description="Actions you chose to always allow. Remove one to be asked again." highlight={highlight === 'always-allowed'}>
@@ -1190,8 +1191,8 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
         {none ? <p className="srow-text" role="status">No shortcut matches “{filter.trim()}”.</p> : null}
         {changed ? <p className="shortcut-foot"><button type="button" className="btn" onClick={() => change(DEFAULT_KEYBINDINGS)}>Reset all shortcuts</button></p> : null}
       </Row>
-      <Row path={path('launcher-anywhere')} title="Launcher from anywhere" description="Opens the launcher over any app, even when Mobius is in the background, and closes back to where you were. In Mobius it opens the launcher there." highlight={highlight === 'launcher-anywhere'}>
-        <ul className="shortcut-list" aria-label="Launcher from anywhere">
+      <Row path={path('launcher-anywhere')} title="Mobius from anywhere" description="Ask, find or open something over any app, even when Mobius is in the background; Escape goes back to where you were. In Mobius it opens the launcher there." highlight={highlight === 'launcher-anywhere'}>
+        <ul className="shortcut-list" aria-label="Mobius from anywhere">
           <ShortcutRow action="launcherAnywhere" bindings={bindings} onChange={change} />
         </ul>
         {bindings.launcherAnywhere !== '' && launcherWorking === false ? <p role="status" className="srow-text" data-testid="launcher-key-taken">Another program is already using these keys, so this one is not working yet. Choose different keys.</p> : null}

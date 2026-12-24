@@ -132,6 +132,13 @@ pub fn site_of(page: &str) -> Option<String> {
     }
 }
 
+/// The page a request belongs to: the address its tab shows or, for the moment a new page has taken the old one's place
+/// and has no address yet, the origin that asked. Without it, what a page asks for first would never be blocked.
+#[must_use]
+pub fn page_of<'a>(shown: &'a str, asked_by: &'a str) -> &'a str {
+    if site_of(shown).is_some() { shown } else { asked_by }
+}
+
 /// Whether a text is a list of filters, not an error page or a sign-in page sent in its place.
 fn is_list(text: &str) -> bool {
     text.trim_start().starts_with("[Adblock Plus") && text.lines().filter(|l| !l.starts_with('!')).nth(1).is_some()
@@ -353,6 +360,22 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         panic!("the lists were never ready");
+    }
+
+    #[test]
+    fn a_page_with_no_address_yet_goes_by_the_origin_that_asks() {
+        assert_eq!(page_of(PAGE, "https://frame.example"), PAGE);
+        assert_eq!(page_of("", "https://www.news.example"), "https://www.news.example");
+        assert_eq!(page_of("about:blank", "https://www.news.example"), "https://www.news.example");
+        let dir = tempfile::tempdir().unwrap();
+        let block = Arc::new(AdBlock::new(dir.path().join("ads"), Box::new(lists)));
+        block.set(true, &[]);
+        ready(&block);
+        assert!(block.blocks("t1", false, page_of("", "https://www.news.example"), "https://cdn.example/banner/1.png", Kind::Image));
+        assert_eq!(block.state("t1", false, PAGE)["blocked"], 1);
+        // Off for the site is off for what it asks for first, too.
+        block.set(true, &["news.example".to_owned()]);
+        assert!(!block.blocks("t1", false, page_of("", "https://www.news.example"), "https://cdn.example/banner/1.png", Kind::Image));
     }
 
     #[test]

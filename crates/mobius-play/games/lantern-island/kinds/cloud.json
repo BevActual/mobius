@@ -1,0 +1,74 @@
+{
+ "version": 1,
+ "name": "Cloud",
+ "look": {
+  "objects": [
+   {
+    "kind": "sphere",
+    "at": [0,0,0],
+    "scale": [2.125,1.7,1.054],
+    "material": {
+     "colour": "#fff3ea",
+     "rough": 1,
+     "emit": 0.12
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [1.6,0.3,-0.2],
+    "scale": [1.5,1.2,0.744],
+    "material": {
+     "colour": "#fff3ea",
+     "rough": 1,
+     "emit": 0.12
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [-1.6,0.2,-0.15],
+    "scale": [1.563,1.25,0.775],
+    "material": {
+     "colour": "#fff3ea",
+     "rough": 1,
+     "emit": 0.12
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.7,0.8,0.45],
+    "scale": [1.375,1.1,0.682],
+    "material": {
+     "colour": "#fff3ea",
+     "rough": 1,
+     "emit": 0.12
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [2.7,0.1,-0.35],
+    "scale": [0.875,0.7,0.434],
+    "material": {
+     "colour": "#fff3ea",
+     "rough": 1,
+     "emit": 0.12
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [-2.7,0,-0.35],
+    "scale": [0.938,0.75,0.465],
+    "material": {
+     "colour": "#fff3ea",
+     "rough": 1,
+     "emit": 0.12
+    },
+    "smooth": true
+   }
+  ]
+ }
+}

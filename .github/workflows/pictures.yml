@@ -1,0 +1,203 @@
+# mobius-pictures: making pictures and short shots on this computer (docs/design/pictures-on-this-computer.md). One
+# program, sd-server from stable-diffusion.cpp (MIT) on GGML (MIT), built here from pinned source and never from its
+# authors' prebuilt binaries. One Windows build for every graphics card, on Vulkan.
+#
+# A pull request that changes this workflow builds it on Linux, where it makes one small picture with FLUX.2 klein and
+# a few frames with FastWan on the CPU, and on Windows. Run it by hand (Actions > Pictures > Run workflow) to sign the
+# Windows build and publish it as a prerelease that is never Latest. Each publish waits for Andrew's word, as
+# sound-x.y.z does. The models are not included: Mobius downloads them from Hugging Face, pinned by size and SHA-256
+# (crates/mobius-host/src/sound_local.rs).
+name: Pictures
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/pictures.yml
+      - scripts/check-pictures.py
+
+permissions:
+  contents: read
+
+env:
+  PICTURES_VERSION: 0.1.0
+  # Read 2026-12-24. Moving it is a change to this file, so it builds again on its pull request.
+  SD_REPO: leejet/stable-diffusion.cpp
+  SD_SHA: 43c763e8e1ea88b6fa50a0fa32d420c58ae027ff
+  SD_MODULES: ggml thirdparty/libwebp thirdparty/libwebm
+  # Its own web page and TLS are left out: only Mobius talks to it, on this computer.
+  SD_FLAGS: -DGGML_NATIVE=OFF -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_OPENSSL=OFF -DSD_WEBP=ON -DSD_WEBM=ON
+  VULKAN_VERSION: 1.4.313.2
+
+jobs:
+  cpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        make: [picture, shot]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the pinned source
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init -q sd && cd sd
+          git remote add origin "https://github.com/$SD_REPO"
+          git fetch -q --depth 1 origin "$SD_SHA" && git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SD_SHA"
+          git submodule update -q --init --depth 1 -- $SD_MODULES
+          git submodule status
+      - name: Build it on the CPU
+        working-directory: ${{ runner.temp }}/sd
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release $SD_FLAGS
+          cmake --build build -j "$(nproc)" --target sd-server
+      # The same files Mobius downloads, read out of its own source, and asked for in the same way, only smaller.
+      - name: Make one
+        env:
+          MAKE: ${{ matrix.make }}
+        run: python3 -I scripts/check-pictures.py "$MAKE" "$RUNNER_TEMP/sd/build/bin/sd-server" "$RUNNER_TEMP/models" "$RUNNER_TEMP/made"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: made-${{ matrix.make }}
+          path: ${{ runner.temp }}/made*
+          retention-days: 7
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Fetch the pinned source
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init -q sd && cd sd
+          git remote add origin "https://github.com/$SD_REPO"
+          git fetch -q --depth 1 origin "$SD_SHA" && git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SD_SHA"
+          git submodule update -q --init --depth 1 -- $SD_MODULES
+          git submodule status
+      - name: Install the Vulkan SDK ${{ env.VULKAN_VERSION }}
+        shell: pwsh
+        run: |
+          $v = $env:VULKAN_VERSION
+          $installer = "$env:RUNNER_TEMP\vulkan.exe"
+          curl.exe -sSfL -o $installer "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe"
+          & $installer --root "C:\VulkanSDK\$v" --accept-licenses --default-answer --confirm-command install
+          if (-not (Test-Path "C:\VulkanSDK\$v\Bin\glslc.exe")) { throw "glslc is not in C:\VulkanSDK\$v\Bin" }
+          "VULKAN_SDK=C:\VulkanSDK\$v" >> $env:GITHUB_ENV
+          "C:\VulkanSDK\$v\Bin" >> $env:GITHUB_PATH
+      # Nothing beside it: static, and without OpenMP's library.
+      - name: Build it
+        shell: bash
+        working-directory: ${{ runner.temp }}/sd
+        run: |
+          cmake -B build $SD_FLAGS -DSD_VULKAN=ON -DGGML_OPENMP=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
+          cmake --build build --config Release -j 4 --target sd-server
+      - name: Gather it
+        shell: bash
+        working-directory: ${{ runner.temp }}/sd
+        run: |
+          out="$RUNNER_TEMP/pack"
+          mkdir -p "$out/sd"
+          cp build/bin/Release/sd-server.exe "$out/sd/"
+          "$out/sd/sd-server.exe" --help > help.txt 2>&1 || true
+          grep -q -- '--listen-port' help.txt
+          cp LICENSE "$out/LICENSE-stable-diffusion.cpp.txt"
+          cp ggml/LICENSE "$out/LICENSE-ggml.txt"
+          cp thirdparty/libwebp/COPYING "$out/LICENSE-libwebp.txt"
+          cp thirdparty/libwebm/LICENSE.TXT "$out/LICENSE-libwebm.txt"
+          cp thirdparty/LICENSE.darts_clone.txt "$out/LICENSE-darts-clone.txt"
+          cp thirdparty/oniguruma/COPYING "$out/LICENSE-oniguruma.txt"
+          cp thirdparty/utf8proc/LICENSE.md "$out/LICENSE-utf8proc.txt"
+          printf 'stable-diffusion.cpp %s\nbackend vulkan\n' "$SD_SHA" > "$out/SOURCES.txt"
+          ls -laR "$out"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pictures-windows
+          path: ${{ runner.temp }}/pack
+          retention-days: 7
+
+  sign:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: [cpu, windows]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Signing in to Azure through OpenID Connect.
+      id-token: write
+    # Azure trusts this environment for signing (as the release, voice and sound workflows).
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: pictures-windows
+          path: pack
+      - name: Sign in to Azure
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign it
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\pack\sd\sd-server.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Mobius
+          description-url: https://github.com/${{ github.repository }}
+      - name: Check the signature
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        shell: pwsh
+        run: |
+          $check = Get-AuthenticodeSignature pack\sd\sd-server.exe
+          if ($check.Status -ne 'Valid') { throw "sd-server.exe does not verify: $($check.Status) $($check.StatusMessage)" }
+      - name: Pack it
+        id: pack
+        shell: pwsh
+        run: |
+          $name = "mobius-pictures-$env:PICTURES_VERSION-windows-x64.zip"
+          Compress-Archive -Path pack\* -DestinationPath $name
+          Write-Host "SHA-256 ${name}: $((Get-FileHash $name -Algorithm SHA256).Hash.ToLower()) size $((Get-Item $name).Length)"
+          "name=$name" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mobius-pictures
+          path: ${{ steps.pack.outputs.name }}
+          retention-days: 7
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: mobius-pictures
+          path: out
+      - name: Publish as a prerelease that is never Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="pictures-$PICTURES_VERSION"
+          cd out
+          sha256sum *
+          notes="mobius-pictures $PICTURES_VERSION: making pictures and short shots on this computer. sd-server from stable-diffusion.cpp (MIT, https://github.com/$SD_REPO, commit $SD_SHA) on GGML (MIT), with libwebp and libwebm (BSD-3-Clause), Oniguruma (BSD-2-Clause), utf8proc and Darts-clone (their own licences). Built from that commit by this repository's Pictures workflow, for Vulkan, and signed by Mobius. Models are not included. Each licence is inside, as LICENSE-*.txt. Mobius checks the file against the SHA-256 pinned in its own build.
+
+          $(sha256sum *)"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber *
+            gh release edit "$tag" -R "$GITHUB_REPOSITORY" --prerelease --latest=false --notes "$notes"
+          else
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Pictures: mobius-pictures $PICTURES_VERSION" --notes "$notes" *
+          fi

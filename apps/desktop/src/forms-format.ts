@@ -18,6 +18,7 @@
  * question shows its choices in a new order to each person.
  */
 import { parseCsv } from './money-format';
+import { apartId } from './apart-id';
 
 export type Kind = 'text' | 'long' | 'one' | 'many' | 'scale' | 'date' | 'number' | 'file' | 'yesno' | 'rank' | 'times' | 'section';
 export const KINDS: readonly Kind[] = ['text', 'long', 'one', 'many', 'scale', 'date', 'number', 'file', 'yesno', 'rank', 'times', 'section'];
@@ -213,9 +214,7 @@ export function starterForm(): Form {
 /** A fresh id not used in the form: q1, q2, … */
 export function newQuestionId(f: Form): string {
   const used = new Set(f.questions.map((q) => q.id));
-  let n = f.questions.length + 1;
-  while (used.has(`q${n}`)) n += 1;
-  return `q${n}`;
+  return apartId('q', f.questions.length + 1, used);
 }
 
 /** A new question of a kind, ready to edit. */

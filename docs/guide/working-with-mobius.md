@@ -77,8 +77,8 @@ still mislead it, so use it for work you can undo. Turn it off in the same menu.
 Mobius can also read and use other programs' windows on Windows. It is off until you turn it on, with the screen button
 beside the message box or in **Settings › What Mobius can do › Other programs on this computer**.
 
-- While it is on, Mobius opens, reads, clicks and types in other programs without asking each time. Sending, paying,
-  deleting and confirming there still ask.
+- While it is on, Mobius opens, reads, clicks and types in other programs without asking each time, whichever permission
+  you chose, also **Ask me first**. Sending, paying, deleting and confirming there still ask.
 - A frame round the screen shows when Mobius is acting. Moving your mouse or pressing a key pauses it, and **Esc twice**
   stops it from anywhere.
 - It never types into a password field and never reads one, also when its letters are showing: a field marked or named

@@ -68,11 +68,15 @@ export interface BrowserTemplate { id: string; name: string; line: string; own: 
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, templates }: {
+export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, makeSong, openMake, templates }: {
   /** Song templates (Live 12's Templates label), Mobius's and yours: choosing one starts a new song from it. */
   templates?: { items: readonly BrowserTemplate[]; onUse: (id: string) => void };
   /** What Make can do in the arrangement: a part for the time selection, the open audio clip made again or longer. */
   arrange?: MakeArrange;
+  /** Make's form for a whole song. */
+  makeSong?: ReactNode;
+  /** Changed to open Make from outside. */
+  openMake?: number;
   /** The plug-ins on this computer, listed by the Plug-ins place, with why they couldn't be read and a way to look again. */
   plugins?: { all: FoundPlugin[]; message: string | null; rescan: () => void };
   /** A plug-in put on the chosen track (an instrument in place of its own, an effect at the end of its chain); why not,
@@ -134,6 +138,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
   useEffect(() => keep(STORE, collections), [collections]);
   useEffect(() => keep(PREVIEW, preview), [preview]);
   useEffect(() => keep(PLACE, place), [place]);
+  useEffect(() => { if (openMake) setPlace('make'); }, [openMake]);
 
   // Devices saved from the Workbench, read again when one is saved.
   const [saved, setSaved] = useState<readonly LibraryItem[]>(savedDevices);
@@ -298,7 +303,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
           </div>
         ) : place === 'make' ? (
           <StudioMake songPath={songPath} songTime={{ tempo: songTime?.tempo ?? 120, key: songKey, signature: songTime?.signature ?? [4, 4] }} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
-            onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} arrange={arrange} />
+            onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} arrange={arrange} song={makeSong} />
         ) : place === 'songs' && songs ? <div className="studio-browser-songs">{songs}</div> : (
           <div className="studio-browser-main">
             <FilterBar groups={TAG_GROUPS.map((g) => ({ id: g.id, name: g.name, tags: g.tags }))} value={picks} onChange={setPicks} onClear={() => setQuery('')} />

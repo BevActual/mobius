@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseLiveBarPress } from '@mobius/shared';
 import { liveBarView, liveSaying, quietBar } from './LiveBar';
 import { asksToWatch, didAnything, endsWatching, shownItem } from './live-watch';
-import { answersShown } from './shown-once';
+import { answersShown, discardShown, readShown } from './shown-once';
 
 describe('showing Mobius Live a job once', () => {
   it('starts only when they ask it to watch them', () => {
@@ -27,6 +27,29 @@ describe('showing Mobius Live a job once', () => {
 
   it('answers a card only when there is one', () => {
     expect(answersShown('keep it')).toBe(false);
+  });
+
+  it('keeps its card while other things are asked', async () => {
+    const was = { conversation: 'c-1', name: 'friday-report', steps: ['Open the till'], files: ['skills/friday-report/SKILL.md'], turns: ['c-1:aaa'] };
+    const lastTurn = vi.fn(async (): Promise<unknown> => ({ checkpoint: 'bbb', files: [] }));
+    vi.stubGlobal('window', { mobius: { changes: { lastTurn } } });
+    expect(await readShown('c-1', was)).toBe(was);
+    lastTurn.mockRejectedValue(new Error('busy'));
+    expect(await readShown('c-1', was)).toBe(was);
+    vi.unstubAllGlobals();
+  });
+
+  it('discards what was written by the turns that wrote it, whatever was asked since', async () => {
+    const undoTurnFile = vi.fn(async () => ({ ok: true as const }));
+    const undoFiles = vi.fn(async () => ({ ok: true as const }));
+    vi.stubGlobal('window', { mobius: { changes: { undoTurnFile, undoFiles } } });
+    const file = 'skills/friday-report/SKILL.md';
+    expect(await discardShown({ conversation: 'c-1', files: [file], turns: ['c-1:aaa', 'c-1:bbb'] })).toBe(true);
+    expect(undoTurnFile.mock.calls).toEqual([['c-1', 'bbb', file, false], ['c-1', 'aaa', file, true]]);
+    expect(undoFiles).not.toHaveBeenCalled();
+    undoTurnFile.mockResolvedValue({ ok: false, error: 'That turn is not known.' } as never);
+    expect(await discardShown({ conversation: 'c-1', files: [file], turns: ['c-1:aaa'] })).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
 

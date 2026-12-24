@@ -1,0 +1,39 @@
+/* Try it both ways (SpaceWays.tsx, useWayMarks.ts): the two cards and what differs on a space's Home, the switch at the
+   left, and the words that differ in a page. */
+::highlight(mobius-way) { background: color-mix(in srgb, var(--c-violet) 22%, transparent); text-decoration: underline 1.5px var(--c-violet); text-underline-offset: 3px; }
+
+.work-ways { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px 6px 6px; }
+.work-ways .ui-segmented { flex: 1 1 auto; min-width: 0; }
+.work-ways .ui-segment { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ways { margin-bottom: var(--sp-6); }
+.ways-line { margin: calc(-1 * var(--sp-3)) 0 var(--sp-4); color: var(--muted); }
+.ways-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-6); }
+.ways-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--radius-group); background: var(--paper); border: var(--hairline-w) solid var(--line); }
+.ways-card h3 { margin: 0; color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.ways-card dl { width: 100%; margin: 0; }
+.ways-card dl > div { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 7px 0; border-top: var(--hairline-w) solid var(--line); }
+.ways-card dt { color: var(--muted); }
+.ways-card dd { margin: 0; font-weight: var(--fw-medium); text-align: right; font-variant-numeric: tabular-nums; }
+.ways-card .ui-button { margin-top: auto; }
+.ways-rows { margin: 0; padding: 0; list-style: none; border-radius: var(--radius-group); border: var(--hairline-w) solid var(--line); background: var(--paper); overflow: hidden; }
+.ways-rows li + li { border-top: var(--hairline-w) solid var(--line); }
+.ways-row { display: grid; grid-template-columns: 20px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--sp-3); width: 100%; min-height: 44px; padding: 7px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.ways-row:hover { background: var(--wash); }
+.ways-name { font-weight: var(--fw-medium); }
+.ways-name, .ways-was, .ways-now { min-width: 0; overflow-wrap: anywhere; }
+.ways-was { color: var(--muted); }
+@container (max-width: 560px) { .ways-row { grid-template-columns: 20px minmax(0, 1fr); } .ways-was, .ways-now { grid-column: 2; } }
+.ways-last { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-4); color: var(--muted); }
+.ways-problem { margin: var(--sp-2) 0 0; color: var(--danger); }
+
+.ui-dialog.ways-keep { width: min(480px, 94vw); }
+.ways-changes { margin: 0; padding: 0; list-style: none; }
+.ways-changes li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: var(--hairline-w) solid var(--line); }
+.ways-changes .desk-glyph { flex: none; }
+.ways-what { flex: 1 1 auto; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ways-what strong { font-weight: var(--fw-medium); }
+.ways-what span { color: var(--muted); }
+.ways-later { margin-right: auto; align-self: center; color: var(--muted); }
+.app[data-one] :is(.ways-card, .ways-rows) { border: 0; border-radius: 14px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 12%, transparent), 0 10px 30px -20px rgba(80, 50, 20, 0.35); }
+.app[data-one] .ways-row { min-height: 52px; }

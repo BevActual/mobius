@@ -907,11 +907,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .split-divider:hover::after, .split-divider:focus-visible::after { background: var(--muted); }
 .split-divider:focus-visible { outline: none; }
 
-/* Little Mobius: the conversation alone, filling a small window. */
-.mini { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--panel); }
-.mini > .chat { flex: 1; min-height: 0; }
-.mini-controls { display: inline-flex; align-items: center; gap: 2px; }
-
 /* Agent replies: Markdown shown as formatting, on a calm reading rhythm. */
 .msg.assistant { white-space: normal; }
 .msg.assistant > * { margin: 0 0 0.65em; }

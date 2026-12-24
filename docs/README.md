@@ -24,6 +24,7 @@ you want to build or change Mobius, go to **Developers**.
 | [Change it once](guide/change-it-once.md) | Changing a date, a price or a name everywhere it is, from the one place you changed it |
 | [Second look](guide/second-look.md) | What doesn't add up in a message or a document, asked before it goes out |
 | [The making of](guide/the-making-of.md) | A short film of a space's work growing from nothing to finished |
+| [Try it both ways](guide/try-it-both-ways.md) | Trying a space's work another way beside the real one, and keeping one |
 | [The launcher](guide/launcher.md) | Finding, opening, doing and asking anything with Ctrl+K |
 | [Store](guide/abilities.md) | Adding and removing apps, skills and connectors (MCP) |
 | [Models and gateways](guide/models-and-gateways.md) | Signing in to a plan, API keys, local models, and a model for each job |

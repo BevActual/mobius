@@ -32,8 +32,8 @@ land, with no conflict copy. That is also what co-editing needs later, so the sa
 
 ## The CRDT: Yrs
 
-- **Yrs** (the Rust port of Yjs, MIT) holds each document. A Markdown document is one `Y.Text`. Later, apps whose files
-  are JSON (Design, Board, Sheets) get `Y.Map`/`Y.Array` shapes of their own.
+- **Yrs** (the Rust port of Yjs, MIT) holds each document. A Markdown document is one `Y.Text`. Apps whose files
+  are JSON (Design, Whiteboard, Music) are kept as `Y.Map`/`Y.Array` by their values, and a sheet by its cells.
 - **Why Yrs and not Automerge** (also MIT, also good): Yrs's updates are byte-for-byte Yjs updates, so the web view
   for share links can use Yjs in the browser and the editors' existing Yjs bindings (ProseMirror has one) with no
   translation. Yrs is also smaller and faster on long text.
@@ -81,7 +81,7 @@ land, with no conflict copy. That is also what co-editing needs later, so the sa
   - `GET /v1/vaults/{vault}/changes?after={seq}` lists what changed in the whole vault since a point, at most 500 at
     a time, with `more`. One request per round answers "did anything change?".
   - `GET /v1/vaults/{vault}/events` (stage 1b): a server-sent events stream that says "seq N exists", so other devices
-    pull at once instead of every minute.
+    pull at once instead of every minute. A save in the workspace starts a round at once too.
   - Every vault call carries `Authorization: Bearer <token>`; the server compares SHA-256 of it in constant time.
 - **Limits:** a blob at most 8 MB, a vault at most a configured size (default 10 GB), and (stage 1b) a per-token
   rate limit.
@@ -118,8 +118,8 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
      of objects with ids merge by item, anything else is replaced whole); files that can't merge (pictures, audio)
      are sealed whole and the last change wins.
    - 2b: big files in sealed pieces, so Photos, Video and Media come too; a whole file changed on two devices at
-     once keeps both copies. Still to come: a shape of its own where an app's file needs one (a song's clips, a sheet's
-     cells). The server forgets pieces no file uses any more (a daily sweep, done).
+     once keeps both copies. A sheet is kept by its cells
+     (`table.rs`), and what people write inside a JSON file (a note, a comment) merges as text. The server forgets pieces no file uses any more (a daily sweep, done).
 3. **Sharing and co-editing.** Self-hosted, with no Mobius accounts and nothing that costs money (Andrew's go-ahead
    2026-12-10, relayed 11:36 UTC). See [Sharing](#sharing) below.
    - 3a: shared folders in the engine, the server and the host: share a folder, join from a link, two people edit it,
