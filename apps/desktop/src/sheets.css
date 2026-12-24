@@ -5,7 +5,6 @@
 
 .stage .sheet-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--bg); font-size: var(--fs-md); }
 .sheet-page.empty { align-items: center; justify-content: center; }
-.sheet-page .sheet-review { width: auto; margin: var(--sp-2) var(--sp-3) 0; max-width: none; }
 
 /* ---------- Toolbar and formula row ---------- */
 /* The tools are the top bar's tabs (Home, Insert, Formulas, Data, and Chart while one is chosen); the cell reference and
@@ -163,7 +162,7 @@
 /* Charts on the sheet (sheets.write's charts), below the grid: dashed in Mobius's colour while its change is not kept. */
 /* Beside the grid when every used column still shows whole next to them (Sheets measures it and sets
    data-charts and --chart-w, 220 to 320px); otherwise under the grid, so the charts never cut a column off. */
-.sheet-page .sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sheet-page .sheet-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sheet-page .sheet-body > .sheet-scroll { min-width: 0; }
 .sheet-page .sheet-body[data-charts="beside"] { flex-direction: row; }
 .sheet-page .sheet-body[data-charts="beside"] > .sheet-charts { flex-direction: column; flex-wrap: nowrap; width: var(--chart-w, 320px); max-height: none; border-top: 0; border-left: var(--hairline-w) solid var(--line); }
@@ -313,6 +312,8 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-style-line button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; }
 .sheet-style-line .sheet-tone-dot { width: 16px; height: 16px; }
 .sheet-style-none { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 50%; background: linear-gradient(135deg, transparent 46%, var(--red) 46% 54%, transparent 54%); }
-/* What Mobius changed is said in one line over the sheet. */
-.app[data-one] .sheet-page .sheet-review .note-review-text { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; white-space: nowrap; }
-.app[data-one] .sheet-page .sheet-review .note-review-text > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Mobius's change is answered beside the cells it changed (BesideChange), over the sheet, so nothing moves for it. */
+.sheet-change { position: absolute; z-index: 5; max-width: calc(100% - 2 * var(--sp-4)); }
+.sheet-change .change-float { margin: 0; align-items: flex-start; }
+.sheet-change .change-float-why { padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--shadow-2); text-align: left; }

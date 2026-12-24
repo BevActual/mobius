@@ -1038,8 +1038,8 @@ A board for thinking out loud. (It was called Board before.)
 list, among the documents.
 
 - **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
-  the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
-  page strip or the Page layout menu.
+  the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Drag a page in the strip to move it
+  (or Alt+Up and Alt+Down), and right-click it to move or delete it.
 - **Frames:** draw a text frame (T), picture frame (F), rectangle (R), ellipse (E) or line (L) on a page; V picks,
   arrows nudge a millimetre (Shift: 5), Delete removes, Esc goes back to picking. Frames snap to the margins, the
   edges and the middle of the page. Sizes are in millimetres.

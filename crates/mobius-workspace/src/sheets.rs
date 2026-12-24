@@ -554,6 +554,18 @@ impl Sheets {
         Ok(json!({ "value": value, "text": crate::formula::show_number(value) }))
     }
 
+    /// What a sheet's cells come to while the window's filter hides some of its rows, each `(first, last)`: only the
+    /// cells that differ for it (SUBTOTAL and what looks at one), with the version they were worked out from. Nothing
+    /// is written, and nothing else that reads the workbook sees it.
+    pub fn filtered(&self, workbook: &str, sheet: &str, hidden: &[(usize, usize)]) -> Res<Value> {
+        let (mut held, _) = self.opened(workbook)?;
+        let version = held.files.iter().find(|f| f.0 == sheet).map(|f| f.2.clone());
+        let values = held.book.filtered(sheet, hidden);
+        self.keep(held);
+        let version = version.ok_or("that sheet is not there")?;
+        Ok(json!({ "version": version, "values": values }))
+    }
+
     /// Each sheet's worked-out values, in tab order (SQL on a workbook reads these).
     pub fn values(&self, workbook: &str) -> Res<Vec<(String, Vec<Vec<String>>)>> {
         let (held, _) = self.opened(workbook)?;

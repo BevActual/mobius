@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { ContextMenu } from './ContextMenu';
 import { isNotesFailure } from '@mobius/shared';
 import { NotesSidebar, newItemIn } from './NotesSidebar';
 import { PUBLISH_WORDS } from './guest-words';
@@ -203,6 +204,9 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [settingUp, setSettingUp] = useState(false);
+  // The page strip: the page being dragged, and the one whose menu is open.
+  const [lifted, setLifted] = useState<number | null>(null);
+  const [pageMenu, setPageMenu] = useState<{ x: number; y: number; page: number } | null>(null);
   const [printing, setPrinting] = useState(false);
   const [stylesOpen, setStylesOpen] = useState(false);
   /** The check before printing: what it found, and whether Print waits on it. */
@@ -563,6 +567,13 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     return gesture && gesture.kind !== 'draw' && gesture.id === it.id ? { ...it, ...moved(it, gesture, page) } : it;
   };
   const scrollToPage = (i: number) => { setCurrent(i); if (editing) { setEditing(null); window.setTimeout(() => desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest' }), 30); return; } desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  const toPlace = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= pub.pages.length) return;
+    change((p) => movePage(p, from, to));
+    setCurrent(to);
+    // The keyboard goes with the page it moved.
+    requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.pub-pages .pub-thumb')[to]?.focus());
+  };
   const addPageAfter = (story?: string) => {
     let at = -1;
     change((p) => { at = addPage(p, current, story); });
@@ -675,28 +686,33 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
 
       <nav className="pub-pages" aria-label="Pages">
         {pub.pages.map((pg, i) => (
-          <div key={i} className="pub-thumb-row">
-            <button type="button" className="pub-thumb" aria-current={i === current || undefined} aria-label={`Page ${i + 1}`} onClick={() => scrollToPage(i)}>
+          <div key={i} className="pub-thumb-row" data-dragging={lifted === i || undefined}
+            onDragOver={(e) => { if (lifted !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
+            onDrop={(e) => { if (lifted === null) return; e.preventDefault(); toPlace(lifted, i); setLifted(null); }}>
+            <button type="button" className="pub-thumb" draggable={pub.pages.length > 1} title="Drag to move it, or Alt+Up and Alt+Down" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+              onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `Page ${i + 1}`); setLifted(i); }} onDragEnd={() => setLifted(null)}
+              onKeyDown={(e) => { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); toPlace(i, i + (e.key === 'ArrowUp' ? -1 : 1)); } }}
+              onContextMenu={(e) => { e.preventDefault(); scrollToPage(i); setPageMenu({ x: e.clientX, y: e.clientY, page: i }); }} aria-current={i === current || undefined} aria-label={`Page ${i + 1}`} onClick={() => scrollToPage(i)}>
               <Thumb pub={pub} page={i} />
               <span>{i + 1}{pg.master && <small className="pub-thumb-master" title={`Master ${pub.masters.find((m) => m.id === pg.master)?.name ?? pg.master}`}> · {pg.master}</small>}</span>
             </button>
-            {i === current && pub.pages.length > 1 && (
-              <span className="pub-thumb-tools">
-                <button type="button" aria-label="Move the page up" title="Move up" disabled={i === 0} onClick={() => { change((p) => movePage(p, i, i - 1)); setCurrent(i - 1); }}>↑</button>
-                <button type="button" aria-label="Move the page down" title="Move down" disabled={i === pub.pages.length - 1} onClick={() => { change((p) => movePage(p, i, i + 1)); setCurrent(i + 1); }}>↓</button>
-              </span>
-            )}
           </div>
         ))}
-        <button type="button" className="pub-thumb-add" onClick={() => addPageAfter()}>Add page</button>
+        <button type="button" className="pub-master-btn" onClick={() => addPageAfter()}><Icon><path d="M10 4.5v11M4.5 10h11" /></Icon>Add page</button>
         <div className="pub-masters" role="group" aria-label="Masters">
           <strong>Masters</strong>
           {pub.masters.map((m) => (
             <button key={m.id} type="button" className="pub-master-btn" aria-pressed={editing === m.id} title="Change what this master puts on its pages" onClick={() => editMaster(editing === m.id ? null : m.id)}><b>{m.id}</b>{m.name}</button>
           ))}
-          <button type="button" className="pub-master-btn" onClick={newMaster}>+ New master</button>
+          <button type="button" className="pub-master-btn" onClick={newMaster}><Icon><path d="M10 4.5v11M4.5 10h11" /></Icon>New master</button>
         </div>
       </nav>
+
+      {pageMenu && createPortal(<ContextMenu x={pageMenu.x} y={pageMenu.y} label={`Page ${pageMenu.page + 1}`} onClose={() => setPageMenu(null)} items={[
+        { label: 'Move up', disabled: pageMenu.page === 0, run: () => toPlace(pageMenu.page, pageMenu.page - 1) },
+        { label: 'Move down', disabled: pageMenu.page >= pub.pages.length - 1, run: () => toPlace(pageMenu.page, pageMenu.page + 1) },
+        { label: 'Delete this page', disabled: pub.pages.length <= 1, danger: true, separated: true, run: () => change((p) => removePage(p, pageMenu.page)) },
+      ]} />, document.body)}
 
       <div className="pub-desk" ref={desk} tabIndex={-1} onPointerDown={(e) => { if (e.target === e.currentTarget && tool === 'select') setSelected(null); }}>
         {master ? (
@@ -813,7 +829,7 @@ function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMas
                 <Segmented label="Master" value={pub.pages[current]!.master ?? ''} wide
                   onChange={(id) => change((p) => { const pg = p.pages[current]; if (!pg) return; if (id) pg.master = id; else delete pg.master; })}
                   choices={[{ value: '', label: 'None' }, ...pub.masters.map((m) => ({ value: m.id, label: `${m.id} ${m.name}` }))]} />
-                {pub.pages.length > 1 && <Button kind="quiet" onClick={() => change((p) => { const id = p.pages[current]?.master; for (const pg of p.pages) { if (id) pg.master = id; else delete pg.master; } })}>Use this master on every page</Button>}
+                {pub.pages.some((pg) => pg.master !== pub.pages[current]!.master) && <Button kind="quiet" onClick={() => change((p) => { const id = p.pages[current]?.master; for (const pg of p.pages) { if (id) pg.master = id; else delete pg.master; } })}>Use this master on every page</Button>}
               </>
             ) : (
               <>
@@ -823,7 +839,6 @@ function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMas
             )}
           </div>
         )}
-        <p className="muted">Draw a frame with a tool, or choose one to change it here.</p>
       </div>
     );
   }

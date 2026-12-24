@@ -421,7 +421,7 @@ function Editor({ form, title, chosen, onChoose, onChange, onAdd }: { form: Form
       </ol>
       <div className="forms-add-row">
         <Menu label="Add a question" entries={KINDS.map((k) => ({ label: KIND_WORDS[k], run: () => onAdd(k), separated: k === 'section' }))}
-          trigger={<button type="button" className="forms-add">+ Add a question</button>} />
+          trigger={<button type="button" className="forms-add"><Icon><path d="M10 4v12M4 10h12" /></Icon>Add a question</button>} />
       </div>
     </div>
   );
