@@ -1345,7 +1345,7 @@ function FormView({ db }: { db: DatabasesState }) {
 /** The ways a table shows, switched between all day. */
 const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'gallery', name: 'Gallery' }, { id: 'calendar', name: 'Calendar' }];
 /** Pages of a table opened now and then, from its name: each takes the place of the views until Done. */
-const PAGES: { id: DbView; name: string; row: string }[] = [{ id: 'structure', name: 'Columns', row: 'Columns…' }, { id: 'form', name: 'New row', row: 'Fill in a new row…' }, { id: 'sql', name: 'SQL', row: 'Work in SQL…' }];
+const PAGES: { id: DbView; name: string; row: string }[] = [{ id: 'structure', name: 'Columns', row: 'Columns…' }, { id: 'form', name: 'New row', row: 'Fill in a form…' }, { id: 'sql', name: 'SQL', row: 'Work in SQL…' }];
 
 /** The views saved for the open table: open one, save what is on screen under a name, or remove one. A list's are its team's. */
 function SavedViews({ db }: { db: DatabasesState }) {

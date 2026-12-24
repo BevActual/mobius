@@ -446,11 +446,12 @@ function Transactions({ book, txns, month, found, onMonth, showAccount, onFile, 
 }
 
 function AmountField({ label, value, currency, onChange }: { label: string; value: number; currency: string; onChange: (cents: number) => void }) {
-  const [text, setText] = useState(value ? (value / 100).toFixed(2) : '');
-  useEffect(() => setText(value ? (value / 100).toFixed(2) : ''), [value]);
-  const [typing, setTyping] = useState(false);
-  const commit = () => { setTyping(false); const c = text.trim() ? parseAmount(text, '.') : 0; if (c !== null && Math.abs(c) !== value) onChange(Math.abs(c)); else setText(value ? (value / 100).toFixed(2) : ''); };
-  return <input className="money-amount" inputMode="decimal" aria-label={label} placeholder={money(0, currency, { whole: true }).replace(/0$/, '—')} value={typing || !value || text !== (value / 100).toFixed(2) ? text : money(value, currency)} onFocus={() => setTyping(true)} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
+  // Kept as money, "$600.00", and typed over as it stands or as a bare number.
+  const said = value ? money(value, currency) : '';
+  const [text, setText] = useState(said);
+  useEffect(() => setText(said), [said]);
+  const commit = () => { const c = text.trim() ? parseAmount(text, '.') : 0; if (c !== null && Math.abs(c) !== value) onChange(Math.abs(c)); else setText(said); };
+  return <input className="money-amount" inputMode="decimal" aria-label={label} placeholder={money(0, currency, { whole: true }).replace(/0$/, '—')} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
 }
 
 function Budget({ book, txns, month, onMonth, onBook, onFromSpending }: { book: Book; txns: readonly Txn[]; month: string; onMonth: (m: string) => void; onBook: (b: Book) => void; onFromSpending: () => void }) {

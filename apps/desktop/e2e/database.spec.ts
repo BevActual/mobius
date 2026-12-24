@@ -72,7 +72,7 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await expect(casaRooms()).toHaveText('12');
   await page.getByRole('status').filter({ hasText: 'Changed Rooms' }).getByRole('button', { name: 'Undo' }).click();
   await expect(casaRooms()).toHaveText('9');
-  await runTool(shell, 'Row');
+  await runTool(shell, /^Row/);
   await expect(grid.getByRole('row')).toHaveCount(5);
   await cell.fill('Pestana');
   await cell.press('Enter');
@@ -105,8 +105,13 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await record.getByRole('textbox', { name: 'Rooms' }).press('Enter');
   await expect(casaRooms()).toHaveText('10');
   await shell.getByRole('button', { name: 'Hide Record' }).click();
-  await shell.getByRole('radio', { name: 'Structure' }).click();
-  await expect(page.getByRole('table', { name: 'Columns' }).getByRole('row', { name: /Rooms/ })).toContainText('INTEGER');
+  // Columns opens from the table's name and says what each holds in plain words; Done goes back to the view it came from.
+  await runTool(shell, 'Columns…');
+  await expect(page.getByRole('list', { name: 'Columns' }).getByRole('listitem').filter({ hasText: 'Rooms' })).toContainText('Number');
+  await expect(shell.getByRole('radio', { name: 'Data' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(shell.getByRole('radio', { name: 'Data' })).toBeChecked();
+  await runTool(shell, 'Columns…');
   // Query, the bottom panel, runs a statement under the table's columns.
   await runTool(shell, 'Query');
   const query = shell.getByRole('region', { name: 'Query' });
@@ -116,7 +121,7 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await shell.getByRole('button', { name: 'Hide Query' }).click();
 
   // A statement of your own; a mistake says what is wrong.
-  await shell.getByRole('radio', { name: 'SQL' }).click();
+  await runTool(shell, 'Work in SQL…');
   const sql = page.getByRole('textbox', { name: 'SQL' });
   await sql.fill('SELECT Area FROM hotels WHERE Rooms > 30 ORDER BY Area');
   await sql.press('Control+Enter');
@@ -277,7 +282,7 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   await expect(grid.getByRole('row')).toHaveCount(5);
 
   // Columns: added from the toolbar with a kind, renamed and deleted from a heading's menu.
-  await runTool(shell, 'Column');
+  await runTool(shell, /^Column\b/);
   await grid.getByRole('textbox', { name: 'Column name' }).fill('Stars');
   await grid.getByRole('combobox', { name: 'Column kind' }).selectOption('INTEGER');
   await grid.getByRole('button', { name: 'Add column' }).click();
@@ -465,7 +470,7 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await expect(page.getByRole('grid', { name: 'February 2027' })).toBeVisible();
 
   // Form: a new row from fields, one per column.
-  await shell.getByRole('radio', { name: 'Form' }).click();
+  await runTool(shell, 'Fill in a form…');
   const form = page.getByRole('form', { name: 'New row in trips' });
   await form.getByRole('textbox', { name: 'Name' }).fill('Évora');
   await form.getByRole('textbox', { name: 'Day' }).fill('2027-01-20');
@@ -475,6 +480,7 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await expect(form.getByText('Added 1 row.')).toBeVisible();
   await expect(form.getByRole('status').filter({ hasText: 'Added a row' })).toBeVisible();
   await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('');
+  await page.getByRole('button', { name: 'Done' }).click();
   await shell.getByRole('radio', { name: 'Data' }).click();
   await expect(grid.getByRole('row')).toHaveCount(6);
   await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('Jan 7, 2027, 9:30');
