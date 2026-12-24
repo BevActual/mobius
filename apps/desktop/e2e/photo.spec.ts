@@ -622,6 +622,68 @@ test('Make pictures: several at once from words, kept in Made by Mobius with the
   }
 });
 
+test('Make pictures on this computer: set up from the panel, chosen by itself, free, and nothing is sent to a service', async () => {
+  // A stand-in for the program that makes them: each piece of work is asked after once before it is done.
+  const asked: { prompt: string; width: number; height: number; ref_images: string[] }[] = [], looks = new Map<string, number>();
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.method === 'POST') { asked.push(JSON.parse(Buffer.concat(parts).toString('utf8'))); return json(202, { id: `job-${asked.length}`, status: 'queued' }); }
+      const job = req.url ?? '';
+      looks.set(job, (looks.get(job) ?? 0) + 1);
+      return json(200, looks.get(job)! > 1 ? { status: 'completed', result: { images: [{ index: 0, b64_json: RED.toString('base64') }] } } : { status: 'generating' });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  try {
+    await start([], { MOBIUS_PICTURE_URL: `http://127.0.0.1:${(maker.address() as AddressInfo).port}` });
+    const shot = async (name: string) => {
+      if (!process.env.MOBIUS_SCREENS) return;
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await shell().emulateMedia({ colorScheme });
+        await shell().waitForTimeout(400);
+        await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `${name}-${colorScheme}.png`) });
+      }
+      await shell().emulateMedia({ colorScheme: 'light' });
+    };
+    // The program is only published for Windows, so what the download says is played here.
+    await shell().evaluate(() => {
+      const at = { state: 'absent', available: true, bytes: 7_200_000_000, needs: 'a graphics card with 8 GB or more', backend: 'vulkan' } as { state: string; done?: number };
+      let looks = 0;
+      Object.assign(window.mobius.providers!, {
+        deviceStatus: () => { if (at.state === 'downloading' && ++looks > 2) at.state = 'ready'; return Promise.resolve({ ...at }); },
+        deviceSetup: () => { at.state = 'downloading'; at.done = 1_800_000_000; return Promise.resolve({ ...at }); },
+      });
+    });
+    await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
+    await tools().getByRole('button', { name: 'Make pictures' }).click();
+    const made = shell().getByRole('region', { name: 'Made with' }), here = made.getByRole('region', { name: 'Make them on this computer' });
+    await expect(here).toContainText('It needs a graphics card with 8 GB or more, and one download of 7.2 GB.');
+    await shot('photo-here-set-up');
+    await here.getByRole('button', { name: 'Set up' }).click();
+    await expect(here.getByRole('status')).toContainText('1.8 GB of 7.2 GB');
+    await shot('photo-here-download');
+    // Done: it is what makes them from now on, since nothing else was chosen.
+    await expect(here).toHaveCount(0);
+    await expect(made.getByRole('radio', { name: 'FLUX.2 klein free' })).toBeChecked();
+    await expect(made).not.toContainText('They are sent to the service');
+    const box = shell().getByRole('form', { name: 'What to make' });
+    await box.getByRole('textbox', { name: 'What the pictures show' }).fill('A red kite over the hills');
+    await box.getByRole('combobox', { name: 'Shape' }).click();
+    await shell().getByRole('option', { name: 'Wide' }).click();
+    const make = box.getByRole('button', { name: /^Make/ });
+    await expect(make).toHaveText('Make');
+    await make.click();
+    await expect(shell().getByRole('list', { name: 'Pictures made' }).getByRole('button', { name: /^Open / })).toHaveCount(4);
+    await expect(shell().getByRole('status').filter({ hasText: 'Kept in Made by Mobius · free' })).toBeVisible();
+    expect(asked).toHaveLength(4);
+    expect(asked[0]).toMatchObject({ prompt: 'A red kite over the hills', width: 1344, height: 768, ref_images: [] });
+    await shot('photo-here-made');
+  } finally { maker.close(); }
+});
+
 test('the color mixer changes one color of the photo and leaves the others, kept with the adjustment', async () => {
   await start();
   await edit('Adjust');

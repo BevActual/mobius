@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { avcCodec, encodeFrames, encoderSize, h264Config, pcm16, systemMp4 } from './system-mp4';
-import { exportFormat, recordFilm, RecorderFailed, SYSTEM_MP4 } from './video-export';
+import { avcCodec, encodeFrames, encoderSize, h264Config, Mp4Recorder, mp4Pictures, pcm16, systemMp4 } from './system-mp4';
+import { exportFormat, picturesMissed, recordFilm, wholeFilm, RecorderFailed, SYSTEM_MP4 } from './video-export';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -80,6 +80,18 @@ describe('the system’s MP4 encoders', () => {
 });
 
 describe('frames encoded in the window', () => {
+  it('come before the window\u2019s own MP4 recorder, whose beginning can be missing', async () => {
+    fakeMp4({ ok: true, id: 7 }, true);
+    fakeWebCodecs();
+    // A new run: once the system's writer has failed, it is not tried again.
+    vi.resetModules();
+    const { recordFilm } = await import('./video-export');
+    const { format } = await recordFilm((mime) => mime !== 'video/mp4', async () => 'film');
+    expect(format.mime).toBe(SYSTEM_MP4);
+    fakeWebCodecs(false);
+    expect((await recordFilm((mime) => mime !== 'video/mp4', async () => 'film')).format.mime).toBe('video/mp4;codecs=avc1.640028,mp4a.40.2');
+  });
+
   /** WebCodecs as the window has it: each picture comes out as a chunk at once; `card` says whether the graphics card takes the film. */
   function fakeWebCodecs(card = true) {
     const asked: string[] = [];
@@ -135,5 +147,101 @@ describe('frames encoded in the window', () => {
     expect(avcCodec(1920, 1080, 60)).toBe('avc1.64002a');
     expect(avcCodec(3840, 2160, 30)).toBe('avc1.640033');
     expect(h264Config(1920, 1080, 30)).toMatchObject({ avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware', framerate: 30 });
+  });
+});
+
+const word = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const box = (kind: string, ...inside: number[][]) => { const all = inside.flat(); return [...word(all.length + 8), ...[...kind].map((c) => c.charCodeAt(0)), ...all]; };
+const track = (kind: string, id: number, count: number) => box('trak', box('tkhd', word(0), word(0), word(0), word(id)), box('mdia',
+  box('mdhd', word(0), word(0), word(0), word(30_000), word(0)),
+  box('hdlr', word(0), word(0), [...kind].map((c) => c.charCodeAt(0))),
+  box('minf', box('stbl', box('stts', word(0), ...(count ? [word(1), word(count), word(1000)] : [word(0)]))))));
+/** An MP4 with only what `mp4Pictures` reads: a sound track, then a track of `pictures`, 30 a second. */
+const fakeFilm = (pictures: number) => new Uint8Array([...box('ftyp', word(0)), ...box('mdat', word(1), word(2)), ...box('moov', track('soun', 1, 9), track('vide', 2, pictures))]);
+/** The same written in parts: the first says each picture's length (and size), the others one length for all. */
+const fakeParts = (parts: number[]) => new Uint8Array([...box('moov', track('soun', 1, 0), track('vide', 2, 0)), ...parts.flatMap((n, k) => [
+  ...box('moof', box('traf', box('tfhd', word(0x8), word(1), word(5)), box('trun', word(0), word(7))), k === 0
+    ? box('traf', box('tfhd', word(0), word(2)), box('trun', word(0x301), word(n), word(0), ...Array.from({ length: n }, () => [...word(1000), ...word(3)])))
+    : box('traf', box('tfhd', word(0x8), word(2), word(1000)), box('trun', word(0x1), word(n), word(0)))),
+  ...box('mdat', word(0))])]);
+
+describe('a finished film', () => {
+  it('says how many pictures it holds and how long they play', () => {
+    expect(mp4Pictures(fakeFilm(79))).toEqual({ pictures: 79, seconds: 79 / 30 });
+    // As the window's recorder writes it: nothing in the index, the pictures in parts.
+    expect(mp4Pictures(fakeParts([30, 49]))).toEqual({ pictures: 79, seconds: 79 / 30 });
+    expect(mp4Pictures(new Uint8Array([0, 0, 0, 24]))).toBeNull();
+    expect(mp4Pictures(fakeFilm(79).subarray(0, 150))).toBeNull();
+  });
+
+  it('is not given back when it is shorter than it was meant to be', async () => {
+    const make = (pictures: number) => {
+      fakeMp4();
+      systemMp4()!.finish = async () => fakeFilm(pictures);
+      return encodeFrames(fakeCanvas(64, 36), 30, 180, () => undefined, () => undefined, new AbortController().signal);
+    };
+    expect((await make(180))?.type).toBe('video/mp4');
+    await expect(make(79)).rejects.toThrow('The film came out 2.6 seconds long instead of 6.0.');
+  });
+
+  it('from the window\u2019s own recorder is checked too, and a WebM is left as it is', async () => {
+    const film = (type: string) => new Blob([fakeParts([79]) as BlobPart], { type });
+    await expect(wholeFilm(film('video/mp4'), 6)).rejects.toBeInstanceOf(RecorderFailed);
+    expect((await wholeFilm(film('video/mp4'), 2.7)).size).toBeGreaterThan(0);
+    expect((await wholeFilm(film('video/webm'), 6)).size).toBeGreaterThan(0);
+  });
+
+  it('with far fewer pictures than its length asks for says so', () => {
+    expect(picturesMissed({ pictures: 170, meant: 180 })).toBe('');
+    expect(picturesMissed(null)).toBe('');
+    expect(picturesMissed({ pictures: 79, meant: 180 })).toContain('kept 79 of its 180 pictures');
+  });
+});
+
+describe('a film recorded as it plays', () => {
+  /** A recorder for a canvas, with an encoder that takes three seconds to begin, and a film of `pictures` at the end. */
+  function recorder(pictures: number) {
+    vi.useFakeTimers();
+    const got = fakeMp4(), api = systemMp4()!, open = api.open;
+    api.open = async (shape) => { await new Promise((r) => setTimeout(r, 3000)); return open(shape); };
+    api.finish = async () => fakeFilm(pictures);
+    const canvas = Object.assign(fakeCanvas(64, 36), { getContext: () => ({ canvas }) }) as HTMLCanvasElement;
+    const rec = new Mp4Recorder({ getVideoTracks: () => [{ canvas }], getAudioTracks: () => [] } as unknown as MediaStream, 30);
+    const said = { film: null as Blob | null, error: '', stopped: false };
+    rec.ondataavailable = (e) => { said.film = e.data; };
+    rec.onstop = () => { said.stopped = true; };
+    rec.addEventListener('error', (e) => { said.error = (e as Event & { error: Error }).error.message; });
+    return { got, rec, said };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('starts once the encoder is ready, so its beginning is there', async () => {
+    const { got, rec, said } = recorder(180);
+    expect(() => rec.start()).toThrow('not open yet');
+    const ready = rec.ready();
+    await vi.advanceTimersByTimeAsync(3000);
+    await ready;
+    rec.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    rec.stop();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(got.frames[0]).toBe(0);
+    expect(got.frames.length).toBeGreaterThan(170);
+    expect(got.frames.at(-1)!).toBeGreaterThan(5_900_000);
+    expect(said).toMatchObject({ error: '', stopped: true });
+    expect(said.film?.type).toBe('video/mp4');
+    expect(rec.made).toEqual({ pictures: 180, meant: 180 });
+  });
+
+  it('fails when the file is shorter than what was played', async () => {
+    const { rec, said } = recorder(79);
+    const ready = rec.ready();
+    await vi.advanceTimersByTimeAsync(3000);
+    await ready;
+    rec.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    rec.stop();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(said).toMatchObject({ film: null, stopped: true, error: 'The film came out 2.6 seconds long instead of 6.0.' });
   });
 });

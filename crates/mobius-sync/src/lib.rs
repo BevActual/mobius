@@ -5,6 +5,7 @@ pub mod account;
 pub mod chat;
 pub mod chunk;
 pub mod doc;
+mod table;
 pub mod grant;
 pub mod job;
 pub mod json;

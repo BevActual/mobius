@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { WorkTab, WorkTabsSpec } from './AppFrame';
 import { PointMenu, type MenuEntry } from './Menu';
 import { ProfileButton } from './ProfileButton';
+import { Segmented } from './Segmented';
 
 /** What open work offers, the same wherever it is listed: as names (AppFrame's WorkTabs) or as app icons (WorkTiles). */
 
@@ -36,7 +37,7 @@ export function WorkHead({ work, quiet = false, children }: { work: WorkTabsSpec
   const space = spaceOf(work);
   const switcher = work.setSpace && !(quiet && !work.groups?.length);
   if (!switcher && !work.manageProfiles && !children) return null;
-  return (
+  return <>
     <div className="work-head">
       {switcher && (
         <button type="button" className="work-space" aria-haspopup="menu" aria-expanded={spaces !== null} aria-label={`Space: ${space?.name ?? 'Everything'}`} title="The space this list shows. Everything lists every tab, by space."
@@ -56,7 +57,8 @@ export function WorkHead({ work, quiet = false, children }: { work: WorkTabsSpec
         ]} />
       )}
     </div>
-  );
+    {work.ways && <div className="work-ways"><Segmented wide label="Which way every app shows" choices={work.ways.choices} value={work.ways.value} onChange={work.ways.choose} /></div>}
+  </>;
 }
 
 /** What the space showing holds that is not open, and an offer to add what is on screen when it is not the space's. */

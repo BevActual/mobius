@@ -1220,6 +1220,9 @@ impl Workspace {
                 if !file.is_file() {
                     return Err("that file is not there".into());
                 }
+                // Held from reading the text to the changed one in its place: a save or a synced change between the two
+                // would be written over.
+                let _turn = crate::saving::turn();
                 let text = Self::read_text(&file)?;
                 let exact = text.matches(old).count();
                 // Not found as written: the same words with the line breaks and spaces between them laid out

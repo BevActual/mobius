@@ -169,7 +169,7 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   const { head, body } = useMemo(() => splitPage(wiki.text), [wiki.text]);
   const live = useRef({ wiki, head });
   live.current = { wiki, head };
-  const shown = useMemo<NotesState>(() => (head ? { ...wiki, text: body, edit: (text: string) => live.current.wiki.edit(joinPage(live.current.head, text)) } : wiki), [wiki, head, body]);
+  const shown = useMemo<NotesState>(() => (head ? { ...wiki, text: body, textNow: () => splitPage(wiki.textNow()).body, edit: (text: string) => live.current.wiki.edit(joinPage(live.current.head, text)) } : wiki), [wiki, head, body]);
   const setHead = (next: PageHead | null) => { const now = splitPage(live.current.wiki.text); live.current.wiki.edit(joinPage(next, now.body)); };
   const title = /^#\s+(.+)$/m.exec(body)?.[1]?.trim() || wiki.page?.title || '';
   const sections = useMemo(() => pageSections(body), [body]);

@@ -217,7 +217,7 @@ fn held_files_wait_and_a_checkpoint_comes_before_the_first_write() {
     assert!(b.get("docs/Agent.md").is_none(), "not sent before Keep");
     a.sync(&s);
     let checkpoints = Cell::new(0);
-    let cp = || {
+    let cp = |_: bool| {
         checkpoints.set(checkpoints.get() + 1);
         Ok(())
     };
@@ -227,9 +227,61 @@ fn held_files_wait_and_a_checkpoint_comes_before_the_first_write() {
     // A failing checkpoint stops the round before anything is written.
     a.put("docs/Agent.md", "the agent wrote this, then more\n");
     a.sync(&s);
-    let fail = || Err("no checkpoint".to_string());
+    let fail = |_: bool| Err("no checkpoint".to_string());
     assert!(b.dev.round(&s, &RoundOptions { before_here: Some(&fail), ..RoundOptions::default() }).is_err());
     assert_eq!(b.get("docs/Agent.md").unwrap(), "the agent wrote this\n");
+}
+
+#[test]
+fn a_save_made_while_a_change_is_being_written_here_is_merged_not_written_over() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Plan.md", "First part.\n\nLast part.\n");
+    a.put("docs/Old.md", "old\n");
+    a.sync(&s);
+    b.sync(&s);
+    a.put("docs/Plan.md", "First part. ann\n\nLast part.\n");
+    fs::remove_file(a.ws.path().join("docs/Old.md")).unwrap();
+    a.sync(&s);
+    // The checkpoint takes a moment, and Ben's typing is saved in it.
+    let root = b.ws.path().to_path_buf();
+    let cp = |_: bool| {
+        std::fs::write(root.join("docs/Plan.md"), "First part.\n\nLast part. ben\n").unwrap();
+        std::fs::write(root.join("docs/Old.md"), "old, still wanted\n").unwrap();
+        Ok(())
+    };
+    b.dev.round(&s, &RoundOptions { before_here: Some(&cp), ..RoundOptions::default() }).unwrap();
+    assert_eq!(b.get("docs/Plan.md").unwrap(), "First part.\n\nLast part. ben\n");
+    b.sync(&s);
+    a.sync(&s);
+    b.sync(&s);
+    for d in [&a, &b] {
+        assert_eq!(d.get("docs/Plan.md").unwrap(), "First part. ann\n\nLast part. ben\n");
+        assert_eq!(d.get("docs/Old.md").unwrap(), "old, still wanted\n");
+    }
+}
+
+#[test]
+fn a_file_held_back_while_changes_arrive_keeps_both_once_it_goes() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Plan.md", "one\n\ntwo\n\nthree\n");
+    a.sync(&s);
+    b.sync(&s);
+    let held = || RoundOptions { held: HashSet::from(["docs/Plan.md".to_string()]), ..RoundOptions::default() };
+    b.put("docs/Plan.md", "one, from the agent\n\ntwo\n\nthree\n");
+    for words in ["three, Ann", "three, Ann again"] {
+        a.put("docs/Plan.md", &format!("one\n\ntwo\n\n{words}\n"));
+        a.sync(&s);
+        b.dev.round(&s, &held()).unwrap();
+        b.reopen();
+    }
+    b.sync(&s);
+    a.sync(&s);
+    for d in [&a, &b] {
+        assert_eq!(d.get("docs/Plan.md").unwrap(), "one, from the agent\n\ntwo\n\nthree, Ann again\n");
+    }
+    assert!(b.dev.state.as_filed.is_empty());
 }
 
 #[test]
@@ -443,7 +495,7 @@ fn once_a_day_the_server_removes_pieces_no_document_lists_and_keeps_those_in_use
     a.sync(&s);
     b.sync(&s);
     assert_eq!(s.chunks_held(), 3);
-    assert_eq!(a.dev.pieces_in_use().len(), 3);
+    assert_eq!(a.dev.pieces_in_use().unwrap().len(), 3);
     // The video goes; a week later, a's daily sweep lets the server remove its pieces, and only those.
     fs::remove_file(a.ws.path().join("video/Trip.mp4")).unwrap();
     a.sync(&s);
@@ -741,4 +793,63 @@ fn a_job_added_on_one_computer_reaches_the_other_and_its_answer_comes_back() {
     assert_eq!(a["j1"].state, crate::job::State::Done);
     assert_eq!(a.len(), 2);
     assert!(pc.get("Write the weekly update").is_none() && walkdir(pc.ws.path()).is_empty(), "no file for the list");
+}
+
+#[test]
+fn a_round_reads_only_the_documents_that_changed_and_one_held_back_is_written_later() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    for i in 0..30 {
+        a.put(&format!("notes/{i}.md"), &format!("Note {i}\n"));
+    }
+    a.sync(&s);
+    b.sync(&s);
+    a.put("notes/7.md", "Note 7, changed\n");
+    a.sync(&s);
+    b.reopen();
+    let held = RoundOptions { held: ["notes/7.md".to_string()].into(), ..Default::default() };
+    assert_eq!(b.dev.round(&s, &held).unwrap().written, 0);
+    assert_eq!(b.dev.docs.read.lock().unwrap().len(), 1, "only the changed note was read");
+    // Kept waiting over a restart, then written once nothing holds it, with no new change to bring it up.
+    b.reopen();
+    assert_eq!(b.sync(&s).written, 1);
+    assert_eq!(b.get("notes/7.md").unwrap(), "Note 7, changed\n");
+
+    // A document whose state is damaged is an error, never sent as an emptied one.
+    let id = b.dev.doc_at("notes/3.md").unwrap();
+    fs::write(b.st.path().join(format!("docs/{id}.y")), b"broken").unwrap();
+    b.put("notes/3.md", "Note 3, changed\n");
+    b.reopen();
+    assert!(b.dev.round(&s, &RoundOptions::default()).is_err());
+    assert_eq!(b.get("notes/3.md").unwrap(), "Note 3, changed\n");
+    a.sync(&s);
+    assert_eq!(a.get("notes/3.md").unwrap(), "Note 3\n");
+}
+
+#[test]
+fn a_deletion_is_told_to_the_checkpoint_and_a_big_file_still_being_written_waits() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("notes/Old.md", "old\n");
+    a.put("notes/Plan.md", "plan\n");
+    a.sync(&s);
+    b.sync(&s);
+    fs::remove_file(a.ws.path().join("notes/Old.md")).unwrap();
+    a.put("notes/Plan.md", "plan, longer\n");
+    a.sync(&s);
+    let asked = std::cell::RefCell::new(vec![]);
+    let cp = |takes: bool| {
+        asked.borrow_mut().push(takes);
+        Ok(())
+    };
+    b.dev.round(&s, &RoundOptions { before_here: Some(&cp), ..Default::default() }).unwrap();
+    assert_eq!(*asked.borrow(), [true]);
+
+    let film = "x".repeat(INLINE as usize + 1);
+    a.put("video/Take.mp4", &film);
+    let r = a.dev.round(&s, &RoundOptions { settle_ms: 60_000, ..Default::default() }).unwrap();
+    assert!(r.waiting && r.sent == 0);
+    assert!(!a.sync(&s).waiting);
+    b.sync(&s);
+    assert_eq!(b.get("video/Take.mp4").unwrap(), film);
 }

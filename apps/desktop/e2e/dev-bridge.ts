@@ -51,6 +51,10 @@ export async function startDevBridge(userData: string, env: Record<string, strin
 /** Put in the page before anything of its own runs: Tauri's internals, as far as the interface uses them. */
 export function tauriStandIn({ url, token }: { url: string; token: string }): void {
   type Handler = (message: unknown) => void;
+  // These pages run without the window's own rules (bypassCSP in harness.ts), which refuse to fetch a data address
+  // (connect-src in tauri.conf.json). Refused here too, so a local run fails where the app would.
+  const fetched = window.fetch.bind(window);
+  window.fetch = (from, how) => (/^data:/i.test(from instanceof Request ? from.url : String(from)) ? Promise.reject(new TypeError('Failed to fetch')) : fetched(from, how));
   let next = 1;
   const callbacks = new Map<number, Handler>();
   const listeners = new Map<string, Map<number, number>>();

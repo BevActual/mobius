@@ -45,6 +45,7 @@ Shots play in order, each the part of its clip from `in` to `out` seconds (withi
 | `points` | shot | a move of its own, in place of `move`: up to 100 `{at, zoom, x, y}`, sorted. `at` is seconds of the clip (between `in` and `out`), `zoom` 1 (whole picture) to 4, `x` and `y` the part of the picture in the middle of the frame (0 to 1, left to right and top to bottom; 0.5, 0.5 is its centre). The picture glides between points and holds before the first and after the last; one point alone reframes the whole shot, such as filling a `9:16` film with a wide clip at zoom 3.2 | none |
 | `dissolve` | shot | seconds, up to 2: a cross dissolve, the shot before fading out over this one as it starts (the first shot has none; a split keeps it on the first part) | none |
 | `between` | shot | with `dissolve`, another way for the shot before to give way over those seconds: `wipe`, `push`, `zoom`, `iris`, `blur`, `light` (a warm light leak), `white` (flash), `black` (dip to black) | a cross dissolve |
+| `draft` | shot | `true`: a shot Mobius made that the person is trying and has not kept yet. Leave it as it is | none |
 | `music` | cut | `{clip, volume 0 to 1, fadeOut seconds}`: a sound clip that plays under the whole film, looping, and fades out at the end | none |
 | `card` | shot | a title card in place of a clip: `{"id":"c1","card":"#1d2b53","in":0,"out":3,"title":"Day two","titleAt":"middle","titleSize":"l"}`, a plain `#rrggbb` colour for `out` seconds (0.5 to 30) under its title, words dark or light to suit it. Leave `clip` out; `speed`, `volume`, `look` and `adjust` don't apply | none |
 | `sounds` | cut | up to 50 sound clips placed in the film (a voiceover, an effect): each `{id, clip, at, in, out, volume}` plays its clip from `in` to `out` seconds starting `at` seconds into the film, over the shots' sound and the music; a sound past the film's end is not heard. Ids `a1`, `a2`… | none |
@@ -53,6 +54,12 @@ Shots play in order, each the part of its clip from `in` to `out` seconds (withi
 | `bars` | cut | `true`: black bars above and below, the cinema's 2.39 to 1 | none |
 
 A film's length is the sum of each shot's `(out - in) / speed`.
+
+## Making a shot
+`video.make_shot` makes new footage from a description with the person's video model. It costs money by the second, unless that model runs on this computer, so say about how much first when making several. It answers at once; the clip joins the project a minute or more later, and `video/<project>/made.json` (read only) says how each is doing: `state` `making`, `made` (with its `clip`) or `failed` (with a `message`). Put a clip in the cut only once it is made.
+
+## Planning a whole film
+When someone asks for a film rather than a change to one, call `video.plan_film`: they see every part with its price and press Make it themselves, so never make the parts, change the cut or ask for a go-ahead first. Use their footage where it fits (`video.clips`). Build animations (`motion/`) and 3D scenes (`scene/`, with a camera and an `animation`) before planning, then name their files. Keep `new` shots, and `words` on a `scene`, for what nothing free can show: those cost money. Join a new shot to its neighbours with `joins` when it goes between two places. In a cut, a card with `making` stands for a part still being made: leave it alone.
 
 ## Hearing a clip
 `audio.analyze` on a clip (`video/<project>/<clip>`) hears its sound: how loud it is (LUFS, for matching clips), clipping, noise, music's tempo and beats (cut on them), and for speech the pauses (good cut points), pace, and who spoke when (Speaker 1, 2... with turn times, for cutting an interview by speaker). `audio.picture` shows the sound with marked times.

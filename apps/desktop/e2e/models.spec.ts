@@ -207,6 +207,14 @@ test('the context size chosen in settings is the one the model is started with',
   await expect(running.locator('pre')).toContainText('context=32768');
 });
 
+test('how soon an unused model rests can be chosen', async () => {
+  await start();
+  await openLocal();
+  await findSetting(shell(), 'Rest when unused');
+  await choose(page(), 'Rest when unused', 'Never');
+  await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => p?.localRest))).toBe(0);
+});
+
 test('a model downloaded earlier is still there after a restart', async () => {
   await start();
   await openLocal();

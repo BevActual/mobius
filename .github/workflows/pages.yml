@@ -23,6 +23,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+      # The page a phone opens, at /phone/ (docs/design/phone.md).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: npm ci --ignore-scripts
+      - run: npm run link -w @mobius/phone && npm run build -w @mobius/phone && cp -r apps/phone/dist site/phone
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

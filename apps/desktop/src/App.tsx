@@ -131,7 +131,7 @@ export function App() {
     commentThreads, commentFocus, closeLauncher, launcherAgain, newTab, launch, waiting, launcherHome,
     launcherWidgetRows, launcherTasks, onStartTask, taskInCode, launcherAbout, showPage, clipboardHistory,
     systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk,
-    workingTitles, setQuitAsk, spaceSheet, makeSpace,
+    workingTitles, setQuitAsk, spaceSheet, makeSpace, ways,
   } = w;
   // The agent's panel: beside the page, or in the sidebar.
   const chatPanel = (pinned: React.ReactNode) => (
@@ -179,7 +179,7 @@ export function App() {
             onPlace={openHub}
             menuItems={rightOpen ? [{ label: rightFloating ? 'Dock Mobius' : 'Float Mobius', onSelect: () => void appearance.set({ rightSidebar: rightFloating ? 'attached' : 'floating' }) }] : undefined}
             onHide={hideRight}
-            {...(window.mobius.mini ? { onPopOut: toggleMini } : {})}
+            {...(window.mobius.float ? { onPopOut: toggleMini } : {})}
             onOpenVoice={(at) => (at === 'listening' ? openListening() : openSettingsAt('voice'))}
             // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
             {...(spaceChat && spaceInfo ? { hint: askHint ? `${askHint}, in ${spaceInfo.name}` : `Message Mobius in ${spaceInfo.name}` } : askHint ? { hint: askHint } : {})}
@@ -315,6 +315,7 @@ export function App() {
           },
           ...(projects.available ? { newSpace: () => setSpaceSheet('new'), spaceSettings: () => setSpaceSheet('settings'), setSpace: chooseSpace } : {}),
           manageProfiles: () => openSettingsAt('profiles'),
+          ...(ways.open ? { ways: { choices: [{ value: '', label: ways.open.other }, { value: ways.open.id, label: ways.open.name }], value: ways.showing === ways.open.id ? ways.open.id : '', choose: (id: string) => void ways.show(id || null) } } : {}),
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),

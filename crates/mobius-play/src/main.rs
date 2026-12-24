@@ -1,0 +1,135 @@
+//! Play's engine: plays a game (`play-world` holds what a game is) in a window, in a web page, or with nobody watching.
+//!
+//! ```text
+//! mobius-play [game folder]              plays it; Lantern Island when no game is named
+//!   --try                                Mobius plays it without a window, and says whether it can be won
+//!   --measure <seconds> [--out <file>]   plays it by itself in a window and writes how fast it was
+//!   --film <folder> [--seconds n] [--fps n] [--from n]   plays it by itself without a window, a picture each frame
+//!   --many <count>                       puts that many more things under it, to measure
+//!   --size <width>x<height>  --plain     the window's size; without the costlier light
+//! ```
+mod camera;
+mod input;
+mod look;
+mod measure;
+mod person;
+mod show;
+mod sky;
+mod sound;
+mod words;
+
+use bevy::asset::io::{AssetSourceBuilder, memory::{Dir, MemoryAssetReader}};
+use bevy::prelude::*;
+use bevy::window::{ExitCondition, PresentMode, WindowResolution};
+use play_world::{Files, Folder, Held, Pack};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Mobius's files are z up; Bevy draws y up.
+pub fn gl(v: Vec3) -> Vec3 { Vec3::new(v.x, v.z, -v.y) }
+pub fn colour(hex: &str) -> Color { Srgba::hex(hex).map_or(Color::srgb(0.8, 0.8, 0.8), Color::Srgba) }
+
+pub fn built_in() -> Held {
+    const GAME: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/game.rs"));
+    Held(GAME.iter().map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec())).collect())
+}
+
+/// What was asked for when it started.
+#[derive(Resource, Clone, Default)]
+pub struct Asked {
+    pub game: Option<PathBuf>,
+    pub trial: bool,
+    pub measure: Option<f64>,
+    pub out: Option<PathBuf>,
+    pub film: Option<PathBuf>,
+    pub seconds: Option<f64>,
+    pub from: f64,
+    pub fps: f64,
+    pub many: usize,
+    pub size: (u32, u32),
+    /// Without the costlier light: soft shade in corners, glow, and shadows far off.
+    pub plain: bool,
+}
+
+fn asked(mut args: impl Iterator<Item = String>) -> Result<Asked, String> {
+    let mut a = Asked { fps: 30.0, size: (1280, 720), ..Asked::default() };
+    while let Some(arg) = args.next() {
+        let mut next = || args.next().ok_or_else(|| format!("{arg} needs something after it."));
+        fn num<T: std::str::FromStr>(s: &str) -> Result<T, String> { s.parse().map_err(|_| format!("“{s}” is not a number.")) }
+        match arg.as_str() {
+            "--try" => a.trial = true,
+            "--measure" => a.measure = Some(num(&next()?)?),
+            "--out" => a.out = Some(next()?.into()),
+            "--film" => a.film = Some(next()?.into()),
+            "--seconds" => a.seconds = Some(num(&next()?)?),
+            "--from" => a.from = num(&next()?)?,
+            "--fps" => a.fps = num::<f64>(&next()?)?.clamp(1.0, 240.0),
+            "--many" => a.many = num::<usize>(&next()?)?.min(500_000),
+            "--plain" => a.plain = true,
+            "--size" => { let s = next()?; let (w, h) = s.split_once('x').ok_or("A size is written as 1920x1080.")?; a.size = (num::<u32>(w)?.clamp(64, 7680), num::<u32>(h)?.clamp(64, 4320)) }
+            other if other.starts_with('-') => return Err(format!("“{other}” is not something this can do.")),
+            folder => a.game = Some(folder.into()),
+        }
+    }
+    Ok(a)
+}
+
+/// The game, and the files its models and sounds are in.
+fn open(asked: &Asked) -> Result<(Pack, Dir), String> {
+    let files: Box<dyn Files> = match &asked.game { Some(folder) => Box::new(Folder(folder.clone())), None => Box::new(built_in()) };
+    let mut pack = Pack::read(files.as_ref())?;
+    let held = Dir::default();
+    let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
+    for path in models.chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
+        let bytes = files.read(&path).ok_or_else(|| format!("{path} is missing."))?;
+        held.insert_asset(std::path::Path::new(&path), bytes);
+    }
+    if asked.many > 0 { pack = play_world::many::many(&pack, asked.many, 10); pack.check()? }
+    Ok((pack, held))
+}
+
+fn main() {
+    let done = asked(std::env::args().skip(1)).and_then(start);
+    if let Err(why) = done {
+        eprintln!("{why}");
+        std::process::exit(2);
+    }
+}
+
+fn start(asked: Asked) -> Result<(), String> {
+    let (pack, held) = open(&asked)?;
+    let pack = Arc::new(pack);
+    if asked.trial {
+        let report = play_world::trial::play(pack, asked.seconds.unwrap_or(600.0))?;
+        println!("{}", serde_json::json!({ "won": report.won, "seconds": report.seconds, "falls": report.falls, "stuck": report.stuck, "story": report.story.iter().map(|(at, what)| serde_json::json!({ "at": (at * 10.0).round() / 10.0, "what": what })).collect::<Vec<_>>() }));
+        if !report.won { std::process::exit(1) }
+        return Ok(());
+    }
+
+    let mut app = App::new();
+    app.register_asset_source("game", AssetSourceBuilder::new(move || Box::new(MemoryAssetReader { root: held.clone() })));
+    let window = Window {
+        title: pack.game.name.clone(),
+        resolution: WindowResolution::new(asked.size.0, asked.size.1),
+        // Measured without waiting for the screen, so that what is left over shows.
+        present_mode: if asked.measure.is_some() { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
+        canvas: Some("#play".into()), fit_canvas_to_parent: true,
+        ..default()
+    };
+    let plugins = DefaultPlugins.set(AssetPlugin { meta_check: bevy::asset::AssetMetaCheck::Never, ..default() });
+    if asked.film.is_some() {
+        // A film waits for every way of drawing to be ready; a person sees the rest of it meanwhile.
+        let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() });
+        app.add_plugins(plugins.set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() }).disable::<bevy::winit::WinitPlugin>().disable::<bevy::audio::AudioPlugin>());
+        app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO));
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / asked.fps)));
+    } else {
+        app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
+        app.add_plugins(sound::plugin);
+    }
+    play_world::begin(app.world_mut(), pack)?;
+    app.insert_resource(asked);
+    app.add_plugins((show::plugin, sky::plugin, person::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin));
+    app.run();
+    Ok(())
+}

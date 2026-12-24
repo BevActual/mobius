@@ -19,6 +19,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::inbox::Inbox;
+use crate::local_server::{LocalServer, Woken};
 
 const DEFAULT_SYSTEM_PROMPT: &str = "You are Mobius, a careful assistant inside a desktop workspace. Be direct and brief. \
 Use a tool only when it helps, and say plainly when you could not do something. \
@@ -212,6 +213,10 @@ pub struct Agent {
     /// The quick model is reading the instructions and tools for the first time, which takes a model on this computer
     /// some seconds. The chat model does the quick jobs meanwhile.
     quick_warming: Arc<AtomicBool>,
+    /// What it was last told to read ahead, so it reads the same again after resting.
+    quick_reads: Option<String>,
+    /// The model run on this computer, which may rest: asking it something loads it again.
+    local: Option<Arc<LocalServer>>,
     /// Turns Best fit sent to the quick model, each with the rounds it has had.
     quick_turns: VecDeque<(u64, u32)>,
     model: Option<String>,
@@ -388,7 +393,7 @@ fn host_error(error: &HostError) -> ExtensionError {
 impl Agent {
     pub fn new(inbox: SyncSender<Inbox>, store: Box<dyn ConversationStore>) -> Result<Self, mobius_core::model::ModelError> {
         let principal = Principal::new(PrincipalKind::Agent, "mobius-agent")?;
-        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
+        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_reads: None, local: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
     }
 
     pub fn set_claude(&mut self, claude: ClaudeSetup) {
@@ -397,6 +402,25 @@ impl Agent {
 
     pub fn share_windows(&mut self, windows: KnownWindows) {
         self.windows = windows;
+    }
+
+    pub fn share_local(&mut self, local: Arc<LocalServer>) {
+        self.local = Some(local);
+    }
+
+    /// The provider for an address. One that may be the model run here loads it first when it rests; `patient` leaves
+    /// it resting while another program needs the graphics card, as there is another model to ask.
+    fn provider_at(&self, base_url: &str, api_key: Option<String>, patient: bool) -> Result<Arc<dyn Provider>, ExtensionError> {
+        let inner = provider_for(base_url, api_key, &self.claude).map_err(ExtensionError::invalid_params)?;
+        Ok(match &self.local {
+            Some(server) if base_url.trim().starts_with("http://127.0.0.1:") => Arc::new(Woken { inner, server: server.clone(), base_url: base_url.trim().to_owned(), patient }),
+            _ => inner,
+        })
+    }
+
+    /// The quick model is the one run here, and rests or is loading again.
+    fn quick_rests(&self) -> bool {
+        self.quick_here && self.quick.is_some() && self.local.as_ref().is_some_and(|l| l.resting())
     }
 
     /// Work produced while handling a request, to be carried out after its response has been written.
@@ -439,6 +463,7 @@ impl Agent {
     /// Have the quick model read what every new chat starts with, so the first question does not wait for it.
     fn warm_quick(&mut self, core: &Core, extra: Option<&str>) {
         let Some((quick, model)) = self.quick.clone() else { return };
+        self.quick_reads = extra.map(str::to_owned);
         let setup = TurnSetup { system: self.system_for(extra), ..TurnSetup::default() };
         let Some(mut request) = self.host.first_request(core, setup) else { return };
         request.model = model;
@@ -672,7 +697,7 @@ impl Agent {
                 if name.is_empty() || name.chars().count() > MAX_MODEL_NAME_CHARS {
                     return Err(ExtensionError::invalid_params("the model must be a name of 1 to 200 characters"));
                 }
-                (provider_for(&only.base_url, only.api_key.clone(), &self.claude).map_err(ExtensionError::invalid_params)?, name.to_owned(), if p.quick { "quick" } else { "chat" })
+                (self.provider_at(&only.base_url, only.api_key.clone(), p.quick)?, name.to_owned(), if p.quick { "quick" } else { "chat" })
             }
             None => self.model_for_asks(p.quick)?,
         };
@@ -735,7 +760,7 @@ impl Agent {
             Some(_) => return Err(ExtensionError::invalid_params(format!("max_steps must be a whole number from 1 to {MAX_MAX_STEPS}"))),
         };
         let window = window_for(&params.base_url, model, params.context_tokens, &self.windows).map_err(ExtensionError::invalid_params)?;
-        let provider = provider_for(&params.base_url, params.api_key, &self.claude).map_err(ExtensionError::invalid_params)?;
+        let provider = self.provider_at(&params.base_url, params.api_key, false)?;
         let fallback = match params.fallback {
             None => None,
             Some(second) => {
@@ -743,7 +768,7 @@ impl Agent {
                 if name.is_empty() || name.chars().count() > MAX_MODEL_NAME_CHARS {
                     return Err(ExtensionError::invalid_params("the fallback model must be a name of 1 to 200 characters"));
                 }
-                let backup = provider_for(&second.base_url, second.api_key, &self.claude).map_err(ExtensionError::invalid_params)?;
+                let backup = self.provider_at(&second.base_url, second.api_key, false)?;
                 Some((backup, name.to_owned()))
             }
         };
@@ -755,7 +780,7 @@ impl Agent {
                 if name.is_empty() || name.chars().count() > MAX_MODEL_NAME_CHARS {
                     return Err(ExtensionError::invalid_params("the quick model must be a name of 1 to 200 characters"));
                 }
-                Some((provider_for(&q.base_url, q.api_key, &self.claude).map_err(ExtensionError::invalid_params)?, name.to_owned()))
+                Some((self.provider_at(&q.base_url, q.api_key, true)?, name.to_owned()))
             }
         };
         self.provider = Some(provider);
@@ -823,6 +848,11 @@ impl Extension for Agent {
                     return Err(ExtensionError::invalid_params("effort must be none, low, medium or high"));
                 }
                 let reads = p.reads.iter().map(|r| (r.tool.clone(), if r.arguments.is_null() { json!({}) } else { r.arguments.clone() })).collect();
+                // One that rests is loaded again now, and the chat model answers this one.
+                if p.quick && p.model.is_none() && self.quick_rests() && !self.quick_warming.load(Ordering::SeqCst) {
+                    let reads = self.quick_reads.clone();
+                    self.warm_quick(core, reads.as_deref());
+                }
                 let to_quick = p.quick && p.model.is_none() && self.quick.is_some() && !self.quick_warming.load(Ordering::SeqCst);
                 let mut setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
                 // A model on this computer has read what a chat on Home starts with. A question from an
