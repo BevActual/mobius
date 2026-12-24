@@ -202,6 +202,25 @@ fn an_answer_that_claims_a_change_nothing_made_is_sent_back_once() {
 }
 
 #[test]
+fn a_total_that_is_not_the_sum_of_its_list_is_sent_back_once() {
+    let mut w = world(10);
+    let asked = "How much do I still owe on my invoices?";
+    let list = "- Birch: 385.50\n- City Power: 212.75";
+    let provider = ScriptedProvider::new(vec![text(&format!("You owe 698.25 in total:\n{list}")), text(&format!("You owe 598.25 in total:\n{list}"))]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], asked, 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2);
+    let at = checks(&requests[1])[0];
+    assert!(matches!(&requests[1].messages[at], Message::User { text, .. } if text.contains("come to 598.25, but you said 698.25")));
+
+    let provider = ScriptedProvider::new(vec![text(&format!("You owe 598.25 in total:\n{list}"))]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], asked, 2);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 1, "a right one is left alone");
+}
+
+#[test]
 fn a_done_after_a_step_that_may_not_have_worked_is_looked_at_once_before_the_turn_ends() {
     let mut w = world(10);
     for (name, capability, gives) in [

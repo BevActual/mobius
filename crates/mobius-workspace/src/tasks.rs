@@ -1091,10 +1091,22 @@ impl Tasks {
                 None => self.run_one(tool, &args),
             };
         }
-        if tool == "tasks.update"
-            && let Some(all) = crate::batch::run_more(args, "list", |one| self.run_one(tool, one))
-        {
-            return Ok(once_the_list(&all, None));
+        if tool == "tasks.update" {
+            let mut args = args.clone();
+            let one = |task: &mut Value| {
+                if let Some(o) = task.as_object_mut() {
+                    o.remove(ABOUT_DAY);
+                }
+                if let Some(heard) = heard {
+                    without_a_made_up_time(task, heard);
+                }
+            };
+            one(&mut args);
+            args.get_mut("more").and_then(Value::as_array_mut).into_iter().flatten().for_each(one);
+            return match crate::batch::run_more(&args, "list", |one| self.run_one(tool, one)) {
+                Some(all) => Ok(once_the_list(&all, None)),
+                None => self.run_one(tool, &args),
+            };
         }
         self.run_one(tool, args)
     }
@@ -1280,6 +1292,17 @@ fn shared_day(args: &Value, heard: Option<&Heard>) -> Option<String> {
 /// Where a task's answer says what became of its day.
 const ABOUT_DAY: &str = "about_the_day";
 
+/// Takes out a time that nobody gave, and says so in the task's answer.
+fn without_a_made_up_time(task: &mut Value, heard: &Heard) {
+    if !task.get("time").and_then(Value::as_str).is_some_and(|t| crate::said_days::made_up_time(t, heard)) {
+        return;
+    }
+    if let Some(o) = task.as_object_mut() {
+        o.remove("time");
+        o.insert(ABOUT_DAY.into(), json!(crate::said_days::NO_TIME));
+    }
+}
+
 /// The new tasks of one call (the call itself and those in `more`) with each day settled from the words it came from.
 /// Without those words, a day is only worked out where the model named one and set none.
 fn with_settled_days(args: Value, heard: Option<&Heard>) -> Value {
@@ -1301,6 +1324,9 @@ fn with_settled_days(args: Value, heard: Option<&Heard>) -> Value {
         }
     }
     if let Some(heard) = heard {
+        for task in &mut all {
+            without_a_made_up_time(task, heard);
+        }
         let notes = crate::said_days::settle(&mut all, heard, chrono::Local::now().date_naive());
         for (task, note) in all.iter_mut().zip(notes) {
             if let (Some(o), Some(note)) = (task.as_object_mut(), note) {
@@ -1453,9 +1479,20 @@ mod tests {
         assert!(made_up[1][ABOUT_DAY].is_string() && made_up[0].get(ABOUT_DAY).is_none() && made_up[2].get(ABOUT_DAY).is_none(), "{made_up}");
         let alone: Value = serde_json::from_str(&tasks.run("tasks.add", &json!({ "list": "Bins", "tasks": [{ "day_from": "", "text": "Sweep it", "due": "tomorrow" }] })).unwrap()).unwrap();
         assert_eq!(alone["tasks"][0]["due"], json!(tomorrow), "{alone}");
-        // The first only, and all of them were given the day.
+        // The first only, though all of them were given the day.
         let both: Value = serde_json::from_str(&tasks.run_heard("tasks.add", &json!({ "list": "Den", "tasks": [{ "day_from": "tomorrow", "text": "One", "due": "tomorrow" }, { "day_from": "tomorrow", "text": "Two", "due": "tomorrow" }] }), Some(&heard)).unwrap()).unwrap();
-        assert!(both[1]["check"].is_string(), "{both}");
+        let den = tasks.read("Den").unwrap();
+        assert_eq!((&den["tasks"][0]["due"], &den["tasks"][1]["due"]), (&json!(tomorrow), &Value::Null), "{den}");
+        assert!(both[1][ABOUT_DAY].is_string() && both[1].get("check").is_none(), "{both}");
+        // A time nobody gave is left out, when it is added and when it is put in after.
+        let sweep = Heard { said: "Add a task to sweep the shed on Friday".into(), read: String::new() };
+        let timed: Value = serde_json::from_str(&tasks.run_heard("tasks.add", &json!({ "list": "Yard", "tasks": [{ "day_from": "Friday", "text": "Sweep", "due": "Friday", "time": "09:00" }] }), Some(&sweep)).unwrap()).unwrap();
+        assert!(timed["tasks"][0]["due"].is_string() && timed["tasks"][0]["time"].is_null() && timed[ABOUT_DAY].as_str().unwrap().contains("without a time"), "{timed}");
+        let again: Value = serde_json::from_str(&tasks.run_heard("tasks.update", &json!({ "list": "Yard", "task": "Sweep", "time": "09:00" }), Some(&sweep)).unwrap()).unwrap();
+        assert!(again["tasks"][0]["time"].is_null() && again[ABOUT_DAY].is_string(), "{again}");
+        let at_nine = Heard { said: "Make it 9 am".into(), read: String::new() };
+        let given: Value = serde_json::from_str(&tasks.run_heard("tasks.update", &json!({ "list": "Yard", "task": "Sweep", "time": "09:00" }), Some(&at_nine)).unwrap()).unwrap();
+        assert_eq!(given["tasks"][0]["time"], "09:00", "{given}");
         // One task answers as it always has.
         let one: Value = serde_json::from_str(&tasks.run("tasks.add", &json!({ "list": "Home", "tasks": [{ "text": "Water the plants" }] })).unwrap()).unwrap();
         assert_eq!(one["tasks"][0]["text"], "Water the plants");

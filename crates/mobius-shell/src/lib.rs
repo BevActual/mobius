@@ -7,6 +7,7 @@
 //! pages sandboxed (docs/design/cef-sandbox.md).
 mod work_window;
 mod awake;
+mod run_log;
 mod secrets;
 mod tray;
 mod clipboard;
@@ -887,6 +888,8 @@ pub fn run() {
             // and the same on one computer.
             let data_dir = profiles::Profiles::read(&base_dir).folder(&base_dir);
             std::fs::create_dir_all(&data_dir)?;
+            // In the profile's folder, so Remove all data takes it too.
+            run_log::keep(&data_dir, &app.package_info().version.to_string());
             // Chromium kept ending Mobius as it started: say so, and start nothing until the person has chosen.
             #[cfg(windows)]
             if chromium_start::keeps_failing(&data_dir, &app.package_info().version.to_string()) {

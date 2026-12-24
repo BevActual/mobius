@@ -18,6 +18,7 @@ use crate::message::{Message, ToolCall};
 use crate::proof;
 use crate::provider::{ChatRequest, Completion, ProviderError, ToolDef};
 use crate::review::{Verdict, parse_verdict, review_request};
+use crate::sums;
 use crate::untrusted;
 
 /// The most a single tool result may add to the conversation.
@@ -144,8 +145,8 @@ const MAX_CHOICE: usize = 200;
 /// model on this computer does not read the request again from there on.
 fn corrected(mut messages: Vec<Message>, turn: &Turn) -> Vec<Message> {
     // Counted from the end: a summary may stand for the earliest messages.
-    if let Some(place) = turn.corrected.and_then(|(at, _)| messages.len().checked_sub(turn.messages.len() - at)) {
-        messages.insert(place, Message::user(turn.corrected.map_or("", |(_, check)| check)));
+    if let Some((place, check)) = turn.corrected.as_ref().and_then(|(at, check)| Some((messages.len().checked_sub(turn.messages.len() - at)?, check))) {
+        messages.insert(place, Message::user(check.as_str()));
     }
     messages
 }
@@ -550,7 +551,7 @@ pub struct Turn {
     /// The model's last answer did not hold up (it said it changed something and nothing had been, or ended on a step
     /// that may not have worked): where in `messages` it is told so, and what. It is told once a turn, and only in what
     /// the model is sent; the conversation does not keep it.
-    corrected: Option<(usize, &'static str)>,
+    corrected: Option<(usize, String)>,
     /// The person allowed reading the web for this question: web.search and web.read run without asking again
     /// until the turn ends.
     web_for_turn: bool,
@@ -938,12 +939,24 @@ impl Engine {
     }
 
     /// What to say to the model about its last answer: it says it made something when no tool of this turn did, and
-    /// either does it or says it did not; or it ends on a step in another program that may not have worked, and looks.
-    fn check_on_answer(&self, core: &Core, turn: &Turn) -> Option<&'static str> {
+    /// either does it or says it did not; or it ends on a step in another program that may not have worked, and looks;
+    /// or the total it says is not that of the amounts it lists.
+    fn check_on_answer(&self, core: &Core, turn: &Turn) -> Option<String> {
         if self.claims_what_it_did_not_do(core, turn) {
-            return Some(NOTHING_CHANGED);
+            return Some(NOTHING_CHANGED.to_owned());
         }
-        proof::ends_in_doubt(&turn.messages[turn.began..]).then_some(LOOK_FIRST)
+        let since = &turn.messages[turn.began..];
+        if proof::ends_in_doubt(since) {
+            return Some(LOOK_FIRST.to_owned());
+        }
+        let Some(Message::Assistant { text, .. }) = since.last() else { return None };
+        let asked = since.iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.as_str()) } else { None }).unwrap_or_default();
+        let read: Vec<&str> = since.iter().filter_map(|m| if let Message::Tool { content, .. } = m { Some(content.as_str()) } else { None }).chain([asked]).collect();
+        let wrong = match sums::slip(text, asked, &read)? {
+            sums::Slip::Total { listed, said } => format!("The amounts you listed come to {listed}, but you said {said}."),
+            sums::Slip::Paid(line) => format!("You counted \"{}\" in what is still owed, and it says that it is paid.", line.chars().take(120).collect::<String>()),
+        };
+        Some(format!("(A check by Mobius, not written by the person.) {wrong} Look again at which amounts belong to what the person asked, add those up with facts.calc if you have it, and give the whole answer again with the right total. If the total was right because the list was only a part of it, say that. Do not mention this check."))
     }
 
     /// The turn's last answer says something was made or changed, and no tool that could have done it has worked since
@@ -998,6 +1011,15 @@ impl Engine {
             return false;
         }
         core.would_run_in(&self.config.principal, &call.name, &call.arguments, turn.setup.project.as_deref())
+    }
+
+    /// Whether a web search made in this turn may also be answered from the person's own notes: the turn could search
+    /// them without asking anyone, and has not. A small model looks on the web for a phone number that a note holds.
+    pub fn may_add_notes(&self, core: &Core, turn: &Turn, query: &serde_json::Value) -> bool {
+        const NOTES: &str = "notes.search";
+        (turn.setup.tools.is_empty() || turn.setup.tools.iter().any(|t| t == "notes"))
+            && !turn.messages[turn.began..].iter().any(|m| matches!(m, Message::Tool { name, .. } if name == NOTES))
+            && core.would_run_in(&self.config.principal, NOTES, &serde_json::json!({ "query": query }), turn.setup.project.as_deref())
     }
 
     fn start_early(&self, turn: &mut Turn, core: &mut Core, first: ToolCall) -> Step {

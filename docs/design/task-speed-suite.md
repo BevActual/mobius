@@ -181,3 +181,19 @@ where Notes does not show it (it lists pages in a notebook), which the check did
   of `chain` guessed the path first, then searched.
 - `notes.search` says that the first note is there whole, as two of three runs of `chain` read it again.
 - The suite's checks for a new note count only one that Notes shows.
+
+## Round 7: the wrong runs that were left (0.1.48 build in progress)
+
+Nine recorded wrong runs of Qwen3.5 9B on the PC, before 0.1.46, and one of `list-new` after it.
+
+- `event-move`: four of five looked at today only (fixed in PR 1814), one asked when the moved event should end and
+  called a Tuesday a Monday. `calendar.update` says to give only what changes and that the length is kept, and each
+  event the calendar tools give has its `weekday`.
+- `invoices-owed`: one listed the four right invoices with a total that was not theirs, one counted an invoice that says
+  it is paid. An answer that lists amounts is now added up (`crates/mobius-agent/src/sums.rs`): a total that is not the
+  sum of its list, or a line marked paid in what is still owed, goes back to the model once. English only, and quiet when
+  in doubt: more than one total, a word such as tax, discount or biggest, or a total that a tool gave.
+- `note-find`: two went to the web first. A web search now also brings the person's own note that holds nearly all of the
+  words searched for, when the turn may read their notes without asking and has not searched them.
+- `list-new`: all four steps got the first one's day. See [tasks.md](tasks.md): the day goes to the first only, and a
+  time that nobody gave is left out.

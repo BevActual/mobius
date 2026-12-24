@@ -34,6 +34,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 getrandom = "0.3"
+# When each start is written in the log (src/run_log.rs).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Reads the pictures a film is made of (src/mp4_writer.rs); the one the workspace crate uses.
 zune-jpeg = "0.4"
 
@@ -44,7 +46,7 @@ cef = "156.3"
 cef-dll-sys = "156.3"
 # Desktop notices on Windows go straight to notify-rust (the version the notification plugin uses): see src/toast.rs.
 notify-rust = "4.17"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Console"] }
 
 # Placing the window's web views on Linux (see src/linux_views.rs); the same versions Tauri uses.
 [target.'cfg(target_os = "linux")'.dependencies]
