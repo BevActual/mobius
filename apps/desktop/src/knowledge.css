@@ -159,6 +159,8 @@
 
 /* Recent changes: each page a row that opens it. */
 .kn-recent-open { width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* Recent changes is a plain list, like Mail's: no rules between the pages, a rounded fill under the pointer. */
+.wiki-page .wiki-line.kn-recent { padding: 0 var(--sp-2); margin-inline: calc(var(--sp-1) * -1); border-radius: var(--radius-control); box-shadow: none; }
 .wiki-page .kn-recent:hover { background: var(--soft); }
 .kn-recent-open:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--radius-control); }
 

@@ -17,8 +17,9 @@ import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { RulesDialog, type RuleDraft } from './MailRules';
 import { AwayDialog } from './MailAway';
 import { fillSnippet, type Snippet } from './mail-snippets';
-import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
-import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type LookGoing } from '@mobius/shared';
+import { useAddressSuggestions, useContactCard, useMeetingsWith } from './ContactPanel';
+import { keyOf } from './contacts-logic';
+import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type MailPerson, type LookGoing } from '@mobius/shared';
 import { SecondLookCard, useLookMarks, useSecondLook } from './SecondLook';
 import { addressesIn, lookAt, type Check } from './second-look';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
@@ -533,12 +534,12 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
         else if (!d.body.trim()) close(); else setLeaving(true);
       }}>
       {inline ? <p className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg><span className="mail-reply-name">{heading}</span></p> : <h1 className="mail-subject mail-compose-title">{heading}</h1>}
-      <label className="mail-field"><span>To</span><input ref={to} aria-label="To" list="mail-to-people" autoComplete="off" value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} onBlur={() => void keep(d)} /></label>
-      <label className="mail-field"><span>Cc</span><input aria-label="Cc" list="mail-cc-people" autoComplete="off" value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <label className="mail-field"><span>To</span><input ref={to} data-bare aria-label="To" list="mail-to-people" autoComplete="off" value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <label className="mail-field"><span>Cc</span><input data-bare aria-label="Cc" list="mail-cc-people" autoComplete="off" value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* Names from the address book as an address is typed. */}
       <datalist id="mail-to-people">{toPeople.map((v) => <option key={v} value={v} />)}</datalist>
       <datalist id="mail-cc-people">{ccPeople.map((v) => <option key={v} value={v} />)}</datalist>
-      <label className="mail-field"><span>Subject</span><input aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <label className="mail-field"><span>Subject</span><input data-bare aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
       <MailBody handle={body} onMarks={(m) => setMarks((was) => (Object.keys(m).every((k) => !!was[k as keyof MailMarks] === !!m[k as keyof MailMarks]) ? was : m))} value={parts.own} onChange={writeOwn} onBlur={() => void keep(latest.current)} onSnippets={openSnippets} onSend={() => void send()} />
       {parts.tail && <MailTail tail={parts.tail} />}
@@ -788,6 +789,14 @@ function useSenderMail(email: string, id: string): { earlier: number; wrote: num
   return found;
 }
 
+/** Who a message is from. A press opens their card when the address book has one; held, it shows it (Peek.tsx). */
+function From({ from, onOpen }: { from: MailPerson; onOpen?: ((t: HubTarget) => void) | undefined }) {
+  const [card] = useContactCard(from.email);
+  const known = onOpen && card.state === 'known' ? card.contact : null;
+  if (!known) return <b title={from.email}>{shownName(from)}</b>;
+  return <button type="button" className="mail-from-name" title={`${from.email}: open their card`} data-person={known.name} onClick={() => onOpen!({ app: 'contacts', person: keyOf(known) })}><b>{shownName(from)}</b></button>;
+}
+
 /** What Mail knows around the sender, as small pills under their name: earlier mail, your last note, the next meeting. */
 function Facts({ mail, content }: { mail: MailState; content: MailContent }) {
   const { earlier, wrote } = useSenderMail(content.from.email, content.id);
@@ -1026,7 +1035,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
       <header className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><b title={content.from.email}>{shownName(content.from)}</b> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
+          <div><From from={content.from} onOpen={onOpen} /> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
           <Facts mail={mail} content={content} />
         </div>
@@ -1529,7 +1538,7 @@ export function MailThreadPiece({ mail, id, onGone }: { mail: MailState; id: str
       <header className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><b title={content.from.email}>{shownName(content.from)}</b></div>
+          <div><From from={content.from} /></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
         </div>
       </header>

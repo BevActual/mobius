@@ -11,7 +11,7 @@ let mobius: Launched | undefined;
 const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 /** What was asked for, in order. */
 const asked: string[] = [];
-const PAGE = '<!doctype html><title>Story</title><h1 id="h">Story</h1><script src="/ads/show.js"></script><script src="/app.js"></script><img src="/ads/one.png" alt=""><script>fetch("/ads/count").then(() => { window.counted = "yes"; }, () => { window.counted = "no"; });</script>';
+const PAGE = '<!doctype html><title>Story</title><h1 id="h">Story</h1><div class="ad-box" style="height:90px">Advert</div><div data-ad>Advert</div><script src="/ads/show.js"></script><script src="/app.js"></script><img src="/ads/one.png" alt=""><script>fetch("/ads/count").then(() => { window.counted = "yes"; }, () => { window.counted = "no"; });</script>';
 const shell = () => mobius!.shell;
 
 test.beforeEach(async () => {
@@ -19,7 +19,7 @@ test.beforeEach(async () => {
   server = http.createServer((req, res) => {
     const url = req.url ?? '/';
     asked.push(url);
-    if (url.endsWith('/easylist.txt')) { res.end('[Adblock Plus 2.0]\n! Title: Test\n/ads/show.js$script\n/ads/*$image\n'); return; }
+    if (url.endsWith('/easylist.txt')) { res.end('[Adblock Plus 2.0]\n! Title: Test\n/ads/show.js$script\n/ads/*$image\n##.ad-box\n127.0.0.1##div[data-ad]\n'); return; }
     if (url.endsWith('/easyprivacy.txt')) { res.end('[Adblock Plus 2.0]\n! Title: Test\n/ads/count$xmlhttprequest\n/story\n'); return; }
     if (url.endsWith('.js')) { res.setHeader('Content-Type', 'text/javascript'); res.end(url.includes('/ads/') ? 'window.ad = true;' : 'window.app = true;'); return; }
     if (url.endsWith('.png')) { res.setHeader('Content-Type', 'image/png'); res.end(PICTURE); return; }
@@ -39,6 +39,8 @@ test.afterEach(async () => {
 
 const tab = async () => (await views(mobius!.app)).find((t) => t.url.endsWith('/story'))!;
 const inPage = async (script: string) => { const t = await tab(); return t ? runInPage(mobius!.app, t.id, script).catch(() => undefined) : undefined; };
+/** Which of the boxes adverts sit in still take up room, and whether the story does. */
+const boxes = () => inPage('JSON.stringify([".ad-box", "[data-ad]", "h1"].map((s) => document.querySelector(s).offsetHeight > 0))');
 /** What the page ended up with: its own script, the advert's, and whether the tracker answered. */
 const loaded = () => inPage('JSON.stringify([!!window.app, !!window.ad, window.counted])');
 
@@ -53,6 +55,7 @@ test('ads and trackers are left out of a page only when asked for, and one press
   // Off, as it starts: everything loads, no list is fetched, and nothing is said about it.
   await go();
   await expect.poll(loaded, { timeout: 15_000 }).toBe('[true,true,"yes"]');
+  expect(await boxes()).toBe('[true,true,true]');
   expect(asked.some((u) => u.startsWith('/lists/'))).toBe(false);
   await expect(shell().getByRole('button', { name: /ads and trackers on/ })).toHaveCount(0);
 
@@ -68,12 +71,15 @@ test('ads and trackers are left out of a page only when asked for, and one press
   await shell().getByRole('button', { name: 'Reload', exact: true }).click();
   await expect.poll(loaded, { timeout: 15_000 }).toBe('[true,false,"no"]');
   expect(asked.filter((u) => u.startsWith('/ads/'))).toEqual([]);
+  // The boxes the adverts would have been in close too.
+  await expect.poll(boxes, { timeout: 15_000 }).toBe('[false,false,true]');
   const shield = shell().getByRole('button', { name: 'Allow ads and trackers on 127.0.0.1' });
   await expect(shield).toHaveAttribute('title', /^3 ads and trackers blocked on this page/, { timeout: 10_000 });
 
   // One press, and the page is loaded again with them; the next press leaves them out again.
   await shield.click();
   await expect.poll(loaded, { timeout: 15_000 }).toBe('[true,true,"yes"]');
+  expect(await boxes()).toBe('[true,true,true]');
   await shell().getByRole('button', { name: 'Block ads and trackers on 127.0.0.1' }).click();
   await expect.poll(loaded, { timeout: 15_000 }).toBe('[true,false,"no"]');
 });

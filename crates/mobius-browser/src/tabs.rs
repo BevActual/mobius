@@ -965,6 +965,14 @@ impl Browser {
         self.used(id);
         self.engine.eval(id, script)
     }
+
+    /// The same for what Mobius does to a page by itself: the tab is no more in use for it, so it still rests in time.
+    pub fn look_in(&self, id: &str, script: &str) -> Result<Value, String> {
+        if !self.has_tab(id) {
+            return Err("no such tab".into());
+        }
+        self.engine.eval(id, script)
+    }
 }
 
 #[cfg(test)]

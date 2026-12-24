@@ -10,6 +10,7 @@ pub mod voice_design;
 pub mod voice_local;
 pub mod access;
 pub mod ad_block;
+mod ad_hide;
 pub mod computer;
 pub mod antigravity;
 pub mod homeserver;

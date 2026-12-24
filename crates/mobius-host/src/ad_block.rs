@@ -88,6 +88,32 @@ pub struct AdBlock {
     counts: Mutex<HashMap<String, (String, HashSet<u64>)>>,
 }
 
+/// The boxes to close on one page.
+pub struct Hides {
+    /// What to hide there whatever is in it.
+    pub selectors: Vec<String>,
+    exceptions: HashSet<String>,
+    /// The lists ask that only what is written for this site is hidden on it.
+    own_only: bool,
+    engine: Arc<adblock::Engine>,
+}
+
+impl Hides {
+    /// What to hide of the names found in the page: `.class` and `#id`. The lists hold thousands of names, so a page is
+    /// only given the ones it uses.
+    #[must_use]
+    pub fn among(&self, names: &[String]) -> Vec<String> {
+        if self.own_only {
+            return Vec::new();
+        }
+        let of = |mark: char| names.iter().filter_map(move |n| n.strip_prefix(mark));
+        let mut found = self.engine.hidden_class_id_selectors(of('.'), of('#'), &self.exceptions);
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+}
+
 /// A page left open that keeps asking for new addresses is counted no further than this.
 const MOST_COUNTED: usize = 9_999;
 
@@ -114,7 +140,7 @@ fn is_list(text: &str) -> bool {
 fn engine_of(lists: Vec<String>) -> adblock::Engine {
     let mut set = FilterSet::new(false);
     for text in lists {
-        set.add_filter_list(text, ParseOptions { rule_types: RuleTypes::NetworkOnly, ..ParseOptions::default() });
+        set.add_filter_list(text, ParseOptions { rule_types: RuleTypes::All, ..ParseOptions::default() });
     }
     adblock::Engine::new_with_filter_set(set)
 }
@@ -207,6 +233,19 @@ impl AdBlock {
             }
         }
         blocked
+    }
+
+    /// What is hidden on a page because it only holds adverts, for [`crate::ad_hide`]. None where nothing is blocked.
+    #[must_use]
+    pub fn hides(&self, private: bool, page: &str) -> Option<Hides> {
+        if !self.is_on() || self.off_for(&site_of(page)?, private) {
+            return None;
+        }
+        let engine = self.engine.read().unwrap_or_else(PoisonError::into_inner).clone()?;
+        let mut found = engine.url_cosmetic_resources(page);
+        let mut selectors: Vec<String> = std::mem::take(&mut found.hide_selectors).into_iter().collect();
+        selectors.sort_unstable();
+        Some(Hides { selectors, exceptions: found.exceptions, own_only: found.generichide, engine })
     }
 
     /// A tab closed: nothing about it is kept.
@@ -364,6 +403,28 @@ mod tests {
     }
 
     #[test]
+    fn the_boxes_adverts_leave_are_named_for_each_page() {
+        const HIDING: &str = "[Adblock Plus 2.0]\n! Title: Test\n##.ad-box\n###top-ad\n##.promo > .ad\n##div[data-ad]\nnews.example##.sponsor\nshop.example#@#.ad-box\n@@||plain.example^$generichide\nplain.example##.own\n";
+        let dir = tempfile::tempdir().unwrap();
+        let block = Arc::new(AdBlock::new(dir.path().join("ads"), Box::new(|a| Ok(if a.ends_with("easylist.txt") { HIDING } else { PRIVACY }.to_owned()))));
+        assert!(block.hides(false, PAGE).is_none(), "off");
+        block.set(true, &["left.example".to_owned()]);
+        assert!(block.hides(false, PAGE).is_none(), "the lists are not here yet");
+        ready(&block);
+        let names: Vec<String> = [".story", ".ad-box", ".promo", "#top-ad", "#ad-box"].map(str::to_owned).to_vec();
+        let news = block.hides(false, PAGE).unwrap();
+        assert_eq!(news.selectors, [".sponsor", "div[data-ad]"]);
+        assert_eq!(news.among(&names), ["#top-ad", ".ad-box", ".promo > .ad"]);
+        let shop = block.hides(false, "https://shop.example/").unwrap();
+        assert_eq!(shop.selectors, ["div[data-ad]"]);
+        assert_eq!(shop.among(&names), ["#top-ad", ".promo > .ad"], "the list's own exception");
+        let plain = block.hides(false, "https://plain.example/").unwrap();
+        assert_eq!((plain.selectors.clone(), plain.among(&names)), (vec![".own".to_owned()], Vec::new()));
+        assert!(block.hides(false, "https://left.example/").is_none(), "the person allows them there");
+        assert!(block.hides(false, "mobius://start").is_none());
+    }
+
+    #[test]
     fn a_site_can_be_left_alone_and_a_private_tab_writes_nothing_down() {
         let dir = tempfile::tempdir().unwrap();
         let block = Arc::new(AdBlock::new(dir.path().join("ads"), Box::new(lists)));
@@ -421,5 +482,8 @@ mod tests {
             block.blocks("t1", false, PAGE, a, Kind::Script);
         }
         println!("{:?} a request", began.elapsed() / 20_000);
+        let began = std::time::Instant::now();
+        let hides = block.hides(false, PAGE).unwrap();
+        println!("{} selectors for a page in {:?}", hides.selectors.len(), began.elapsed());
     }
 }

@@ -629,7 +629,8 @@ mod chromium {
         impl LoadHandler {
             // A new document in the tab: what was typed into the last one is gone with it.
             fn on_load_start(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
-                if !frame.is_some_and(|f| f.is_main() != 0) || !speaks_for_tab(&self.shared, browser.as_deref()) {
+                let Some(frame) = frame.filter(|f| f.is_main() != 0) else { return };
+                if !speaks_for_tab(&self.shared, browser.as_deref()) {
                     return;
                 }
                 let (shared, id) = (self.shared.clone(), self.tab.clone());
@@ -638,6 +639,7 @@ mod chromium {
                         b.new_page(&id);
                     }
                 });
+                hide_ads(&self.shared, &self.tab, CefString::from(&frame.url()).to_string(), false);
             }
             fn on_loading_state_change(&self, browser: Option<&mut cef::Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
                 if !speaks_for_tab(&self.shared, browser.as_deref()) {
@@ -663,6 +665,7 @@ mod chromium {
                     }
                     b.navigated(&id, &url, back, forward);
                     b.finished(&id);
+                    hide_ads(&shared, &id, url.clone(), true);
                     let page_url = url.clone();
                     std::thread::spawn(move || {
                         b.back_to_place(&id);
@@ -670,6 +673,15 @@ mod chromium {
                     });
                 });
             }
+        }
+    }
+
+    /// Closes the boxes adverts leave in the tab's page, while the person has them blocked (mobius_host's ad_hide.rs).
+    /// Nothing happens otherwise, not even a thread.
+    fn hide_ads(shared: &Arc<Shared>, tab: &str, page: String, loaded: bool) {
+        if let Some(bridge) = shared.links.bridge().filter(|b| b.blocks_ads()) {
+            let tab = tab.to_owned();
+            std::thread::spawn(move || bridge.hide_ads(&tab, &page, loaded));
         }
     }
 
