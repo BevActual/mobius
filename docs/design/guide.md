@@ -538,7 +538,8 @@ moved on to [the new look](#the-new-look).
 - **Destructive actions** are never a one-click inline icon: a context menu, the Delete key with Undo, or red text at
   the end of a sheet. What can't be undone asks first.
 - **Undo:** after a change Ctrl Z can take back, the shared Undo pill (`ui/UndoToast`): one line, Undo and ×, at the
-  bottom, never covering content and never taking focus.
+  bottom, never covering content and never taking focus. Something made in another place (“Added 3 tasks to
+  Inbox”) can have Open before Undo, never something already on screen; two actions is the most a pill has.
 - Use the shared controls in `apps/desktop/src/ui/`; don't draw your own.
 
 ## Lists, grids and empty states

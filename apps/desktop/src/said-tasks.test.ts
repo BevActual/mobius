@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskItem } from '@mobius/shared';
-import { addedIn, tasksSaid } from './said-tasks';
+import { addedIn, madeWords, tasksSaid } from './said-tasks';
 
 // A Thursday.
 const now = new Date(2026, 11, 24, 15, 0);
@@ -37,5 +37,15 @@ describe('addedIn', () => {
   });
   it('leaves one that was ticked off or changed since', () => {
     expect(addedIn([task(2, 'Milk', null, true), task(3, 'Eggs', '2026-12-26')], [{ text: 'Milk', due: null }, { text: 'Eggs', due: null }])).toEqual([]);
+  });
+});
+
+describe('madeWords', () => {
+  it('says how many, where, and the day of one', () => {
+    const t = (due: string | null) => ({ text: 'x', due });
+    expect(madeWords('Inbox', [t(null)], 1, now)).toBe('Added to Inbox');
+    expect(madeWords('Inbox', [t('2026-12-25')], 1, now)).toBe('Added to Inbox, due tomorrow');
+    expect(madeWords('Inbox', [t(null), t(null), t(null)], 3, now)).toBe('Added 3 tasks to Inbox');
+    expect(madeWords('Inbox', [t(null)], 3, now)).toBe('Added 1 of 3 tasks to Inbox');
   });
 });

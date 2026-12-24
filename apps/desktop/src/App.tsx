@@ -124,7 +124,7 @@ export function App() {
     threadIn, split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
     setSettingHit, settingsSlot, setSettingsTitle, focused, panes, setFocused, choosePane, swapPanes, closePane,
     shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, composeTo, setMeetWith, settingsChanged,
-    setSettingsChanged, askHere, closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting,
+    tasksMade, setTasksMade, openTasksMade, undoTasksMade, setSettingsChanged, askHere, closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting,
     setStarting, recordMeeting, rightDock, resizer, learnOpen, closeLearn, openSettingHit, rightFromEdge, setPeeked,
     sheetOpen, setSheetOpen, hubOpen, closeHub, setExtPlace, ownApps, hubStatus, createActions, commentDoc,
     commentThreads, commentFocus, closeLauncher, launcherAgain, newTab, launch, waiting, launcherHome,
@@ -464,6 +464,7 @@ export function App() {
           {/* An alert, unless the meeting's own nudge is already saying it is starting. */}
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
+          {tasksMade && <UndoToast text={tasksMade.text} onOpen={() => { closeSettings(); openTasksMade(); }} onUndo={() => void undoTasksMade()} onDismiss={() => setTasksMade(null)} />}
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
             onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />

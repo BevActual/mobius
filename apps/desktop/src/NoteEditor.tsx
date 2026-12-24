@@ -15,6 +15,7 @@ import { NoteMarks, NotesBar } from './NotesBar';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
+import type { CalendarEvent } from '@mobius/shared';
 import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
 import { FindMarks } from './doc-find';
 import { onPrintKey } from './ui/find-box';
@@ -66,6 +67,11 @@ import { CommentComposer, CommentList, useNoteComments } from './NoteComments';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
 import { fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
 import { KeptLink, keptMarkdown } from './note-kept';
+import { NoteWhen, eventNameIn, saidAt } from './note-when';
+import { TimeGlance, type PickedTime, type TimeSource } from './MailTimes';
+import { callThem } from './contacts-logic';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
+import { linesToDo } from './note-lines';
 import { linkTo, linkedFrom, pageOfLink, pagesMatching } from './note-links';
 import { afterPaint, askingMobius } from './ui/frame';
 
@@ -368,7 +374,7 @@ export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
   return ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
 }
 
-function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
+function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { /** Mail has an account and can take a made file: Share offers Email. */ canEmail?: boolean; /** Shows an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined; notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const section = useRef<HTMLElement>(null);
   const path = notes.page?.path;
@@ -419,6 +425,27 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const metaNow = useRef<NoteMetaLine | null>(null);
   const metaMark = useMemo(() => noteMeta(() => metaNow.current), []);
   const tryAnother = useContext(TryAnotherContext);
+  // A time or a phone number in the page that was clicked: its day in Calendar, or a call.
+  const [pickedTime, setPickedTime] = useState<{ picked: PickedTime; source: TimeSource } | null>(null);
+  const [pickedPhone, setPickedPhone] = useState<{ phone: string; x: number; y: number } | null>(null);
+  useEffect(() => { setPickedTime(null); setPickedPhone(null); }, [path]);
+  const pickSaid = useRef<(view: Editor['view'], pos: number) => boolean>(() => false);
+  pickSaid.current = (view, pos) => {
+    const said = saidAt(view.state, pos);
+    const page = pathNow.current;
+    if (!said || !page) return false;
+    const where = () => { const a = view.coordsAtPos(said.from), b = view.coordsAtPos(said.to, -1); return new DOMRect(a.left, a.top, Math.max(1, a.top === b.top ? b.right - a.left : 1), a.bottom - a.top); };
+    if (said.mark.kind === 'phone') {
+      const at = where();
+      setPickedPhone({ phone: said.mark.phone, x: at.left, y: at.bottom + 4 });
+      return true;
+    }
+    if (!window.mobius.calendar) return false;
+    const title = liveTitle(textNow.current, notes.page?.title || 'Note');
+    const name = eventNameIn(said.line, said.mark, title);
+    setPickedTime({ picked: { time: said.mark.time, where }, source: { name, about: name, with: { kind: 'note', id: page, title }, notes: `From the note “${title}”` } });
+    return true;
+  };
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   // The page already read when the editor is made is its first content, parsed once: made empty and then filled, the
   // editor drew the page twice and laid it out three times on every visit to Notes.
@@ -460,6 +487,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       Placeholder.configure({ placeholder: ({ editor: e, node, pos }) => (node.type.name === 'heading' ? (pos === 0 ? 'Title' : '') : e.state.doc.childCount <= 2 ? 'Start writing, or type # for a tag' : '') }),
       Highlight,
       NoteTags,
+      NoteWhen,
       image,
       commentMarks,
       changeMarks,
@@ -501,7 +529,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
         askForPage.current();
         return true;
       },
-      handleClick: (_view, _pos, event) => {
+      handleClick: (view, pos, event) => {
+        if ((event.target as HTMLElement | null)?.closest('.note-said') && pickSaid.current(view, pos)) return true;
         const a = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
         const href = a?.getAttribute('href') ?? '';
         // A web link shows in the Browser, in its tab if it has one; with Ctrl it opens there and you stay here. (A link
@@ -723,18 +752,20 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   useEffect(() => { if (!shared) return; const t = window.setTimeout(() => setShared(null), 6000); return () => window.clearTimeout(t); }, [shared]);
   const pageTitle = () => liveTitle(notes.text, notes.page?.title || 'Note');
   useEffect(() => onPrintKey(() => document.querySelector('.note-editor:not(.empty, .locked)'), () => { afterPaint(() => window.print()); }), []);
-  const share = async (how: 'markdown' | 'formatted' | 'html' | 'md' | 'print' | 'pdf') => {
+  const share = async (how: 'markdown' | 'formatted' | 'html' | 'md' | 'print' | 'pdf' | 'email-docx' | 'email-pdf') => {
     const page = pathNow.current;
     if (!page) return;
     if (how === 'markdown') { setShared((await copyText(notes.text)) ? 'Copied as Markdown.' : 'The note couldn’t be copied.'); return; }
     if (how === 'formatted') { setShared((await copyFormatted(editor?.getHTML() ?? notes.text, notes.text)) ? 'Copied as formatted text.' : 'The note couldn’t be copied.'); return; }
     if (how === 'print') { afterPaint(() => window.print()); return; }
+    if (how === 'email-pdf') { afterPaint(() => void saveToPdfs(pageTitle(), setShared, true)); return; }
     if (how === 'pdf') { afterPaint(() => void saveToPdfs(pageTitle(), setShared)); return; }
     const exportIt = window.mobius.notes?.export;
     if (!exportIt) return;
     if (notes.status !== 'saved') await new Promise((r) => window.setTimeout(r, 900));
     const html = how === 'html' ? await pageAsHtml(pageTitle(), editor?.getHTML() ?? '', page) : undefined;
-    const done = await exportIt(page, how, html).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
+    const done = await exportIt(page, how === 'email-docx' ? 'docx' : how, html).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
+    if (how === 'email-docx' && 'saved' in done) { emailFile({ file: done.saved, title: pageTitle() }); return; }
     setShared('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
   };
   // A page that opens settles in (see notes.css; off with reduced motion).
@@ -1198,6 +1229,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       { label: 'Export as web page', run: () => void share('html'), separated: true },
       { label: 'Export as Markdown', run: () => void share('md') },
     ] : []),
+    // As in Docs. A locked note's file is sealed, so it goes only as the page that shows.
+    ...(canEmail ? [...(window.mobius.notes?.export && notes.lock?.path !== path ? [{ label: 'Email as Word', run: () => void share('email-docx'), separated: true }] : []), { label: 'Email as PDF', run: () => void share('email-pdf'), separated: notes.lock?.path === path }] : [{ ...EMAIL_NEEDS_ACCOUNT, separated: true }]),
     { label: 'Print or save as PDF…', run: () => void share('print'), separated: true },
     { label: 'Save to PDFs', run: () => void share('pdf') },
   ];
@@ -1425,12 +1458,17 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
           {ACTIONS.map((action) => (
             <button key={action.id} type="button" className="selection-btn" data-action={action.id} title={action.title}
               onPointerDown={(e) => e.preventDefault()}
-              onClick={() => { onSelection(action.id, selection.text); setSelection(null); }}>
+              onClick={() => { onSelection(action.id, action.id === 'task' && editor && !source ? linesToDo(editor.state) || selection.text : selection.text); setSelection(null); }}>
               {action.label}
             </button>
           ))}
         </div>
       )}
+      {pickedTime && <TimeGlance key={`${pickedTime.source.with.id} ${pickedTime.picked.time.start}`} picked={pickedTime.picked} source={pickedTime.source} onClose={() => setPickedTime(null)} onEvent={onEvent} />}
+      {pickedPhone && <PointMenu x={pickedPhone.x} y={pickedPhone.y} label={pickedPhone.phone} onClose={() => setPickedPhone(null)} entries={[
+        { label: `Call ${pickedPhone.phone}`, run: () => void callThem(pickedPhone.phone).then((wrong) => { if (wrong) setShared(wrong); }) },
+        { label: 'Copy number', run: () => void copyText(pickedPhone.phone).then((ok) => setShared(ok ? 'Copied the number.' : 'The number couldn’t be copied.')) },
+      ]} />}
       {composing && (
         <CommentComposer quote={composing.quote} top={composing.top} left={composing.left} add={addComment} onDone={() => setComposing(null)}
           onAsk={onSelection ? (quote, said) => onSelection('ask', `${quote}\n\nMy comment on it: ${said}`) : undefined} />
