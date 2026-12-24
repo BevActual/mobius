@@ -13,6 +13,7 @@ import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
+import { takeFilePastes } from '../file-paste';
 import { OPEN_SOURCE_EVENT } from '../second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
@@ -211,8 +212,15 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Email from Share: the file is on a new message, for the person to write and send.
   const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
-  emailNow.current = async ({ file, title }) => {
-    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email in Share again.'); return; }
+  emailNow.current = async ({ file, title, files }) => {
+    if (files?.length && mail.accounts.length > 0) {
+      const problem = await mail.composeWithWork(files);
+      later.current.closeSettings();
+      if (problem) { setToast(problem); return; }
+      openApp('mail');
+      return;
+    }
+    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email again.'); return; }
     const problem = await mail.composeWith(file, title);
     later.current.closeSettings();
     openApp('mail');
@@ -223,6 +231,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(EMAIL_FILE_EVENT, on);
     return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
   }, []);
+  // A file copied in Files is pasted into any app as the file itself (file-paste.ts).
+  useEffect(() => takeFilePastes(setToast), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Second look opens the place that says something else.
   useEffect(() => {
     const on = (e: Event) => openTarget((e as CustomEvent<HubTarget>).detail);

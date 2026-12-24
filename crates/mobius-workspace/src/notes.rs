@@ -1567,6 +1567,19 @@ impl Notes {
     /// A deck as a PowerPoint file in Exports. `deck` is the deck as the window draws it (pptx.rs says what it holds);
     /// its pictures are read from the deck's own files folder.
     pub fn export_pptx(&self, path: &str, deck: &str) -> Res<Value> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        let folder = self.exports()?;
+        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
+        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+    }
+
+    /// The same as a file to hand on, its name and its bytes: nothing is left in Exports.
+    pub fn powerpoint_copy(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        Ok((format!("{}.pptx", file_name_for(&stem)), bytes))
+    }
+
+    fn pptx_bytes(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
         let page = self.page(path)?;
         if !page.is_file() {
             return Err("that deck is not there".into());
@@ -1578,10 +1591,7 @@ impl Notes {
         let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Deck").to_owned();
         // A picture PowerPoint can't show (a drawing, WebP) comes drawn by the window, by its link.
         let picture = |link: &str| deck["pictures"][link]["png"].as_str().and_then(from_base64).or_else(|| self.asset_bytes(path, link));
-        let bytes = crate::pptx::deck_to_pptx(&deck, &picture)?;
-        let folder = self.exports()?;
-        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
-        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+        Ok((stem, crate::pptx::deck_to_pptx(&deck, &picture)?))
     }
 
     /// A PowerPoint file (base64) made into a new deck of `notebook`, named after the file, its pictures put in the

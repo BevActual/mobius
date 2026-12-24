@@ -1246,6 +1246,19 @@ impl Sheets {
 
     /// A workbook as an Excel file in the workspace's Exports folder, every sheet with its formulas and their values.
     pub fn export_xlsx(&self, workbook: &str) -> Res<Value> {
+        let bytes = self.xlsx_bytes(workbook)?;
+        let folder = self.workspace.join(crate::notes::EXPORTS);
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let name = crate::notes::write_fresh(&folder, &file_name_for(workbook), "xlsx", &bytes)?;
+        Ok(json!({ "workbook": workbook, "saved": format!("{}/{name}", crate::notes::EXPORTS), "name": name }))
+    }
+
+    /// The same as a file to hand on, its name and its bytes: nothing is left in Exports.
+    pub fn excel_copy(&self, workbook: &str) -> Res<(String, Vec<u8>)> {
+        Ok((format!("{}.xlsx", file_name_for(workbook)), self.xlsx_bytes(workbook)?))
+    }
+
+    fn xlsx_bytes(&self, workbook: &str) -> Res<Vec<u8>> {
         let (held, _) = self.opened(workbook)?;
         let styles = self.styles(workbook);
         let looks_of = |n: &str| -> Vec<((usize, usize), crate::xlsx::Look)> {
@@ -1311,11 +1324,7 @@ impl Sheets {
         }).collect();
         let defined: Vec<crate::xlsx::DefinedName> = held.named.iter().filter_map(|n| Some(crate::xlsx::DefinedName { name: n["name"].as_str()?.to_owned(), sheet: n["sheet"].as_str()?.to_owned(), range: n["range"].as_str()?.to_owned() })).collect();
         self.keep(held);
-        let bytes = crate::xlsx::named_sheets_to_xlsx(&sheets, workbook, &defined)?;
-        let folder = self.workspace.join(crate::notes::EXPORTS);
-        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let name = crate::notes::write_fresh(&folder, &file_name_for(workbook), "xlsx", &bytes)?;
-        Ok(json!({ "workbook": workbook, "saved": format!("{}/{name}", crate::notes::EXPORTS), "name": name }))
+        crate::xlsx::named_sheets_to_xlsx(&sheets, workbook, &defined)
     }
 
     pub fn add_sheet(&self, workbook: &str, name: &str) -> Res<Value> {

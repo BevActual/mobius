@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FilePeek, FoundEntry } from '@mobius/shared';
 import { appName } from './apps';
 import { agoLabel } from './desk-view';
-import { appOf } from './review-view';
+import { appOf, ownerOf } from './review-view';
 import { FileIcon } from './file-icons';
 import { RichText } from './RichText';
 import { shownName } from './files-view';
+import { eventsIn, personIn } from './file-cards';
+import { Avatar } from './ui';
 import { parseCsv } from './sheets-view';
 import { isLockedNote } from './note-lock';
 import { DeckCover } from './Slides';
@@ -31,7 +33,7 @@ export function FilesRecent({ onOpen, version }: { onOpen: (path: string) => voi
   return (
     <section className="files-recent" aria-label="Recent work">
       {list.map((e) => {
-        const app = appOf(e.path), name = shownName(e).replace(/\.[a-z0-9]{1,5}$/i, '');
+        const app = ownerOf(e.path), name = shownName(e).replace(/\.[a-z0-9]{1,5}$/i, '');
         const about = [app ? appName(app) : null, e.modified ? agoLabel(e.modified, now) : null].filter(Boolean).join(' · ');
         return (
           <button key={e.path} type="button" className="files-recent-card" data-app={app ?? undefined} title={e.path} onClick={() => onOpen(e.path)}>
@@ -92,6 +94,16 @@ function inside(path: string, peek: FilePeek | null): ReactNode {
   // Data an app keeps (a song, a room) says nothing as text, and a locked note keeps its words to itself: their icon stands for them.
   if (peek?.kind !== 'text' || !peek.text.trim() || (/\.json$/i.test(path) && appOf(path)) || isLockedNote(peek.text)) return <FileIcon path={path} type="file" />;
   if (/\.csv$/i.test(path)) return <Cells path={path} text={peek.text} />;
+  if (/\.ics$/i.test(path)) {
+    const events = eventsIn(peek.text, new Date());
+    if (events.length === 0) return <FileIcon path={path} type="file" />;
+    return <span className="files-recent-page" data-events>{events.map((e, i) => <span key={i}><b>{e.at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</b>{e.title}</span>)}</span>;
+  }
+  if (/\.vcf$/i.test(path)) {
+    const who = personIn(peek.text);
+    if (!who) return <FileIcon path={path} type="file" />;
+    return <span className="files-recent-page" data-person><Avatar name={who.name} size="large" /><b>{who.name}</b>{who.lines.map((l) => <span key={l}>{l}</span>)}</span>;
+  }
   return <span className="files-recent-page">{peek.markdown ? <RichText text={peek.text.slice(0, 700)} /> : peek.text.slice(0, 700)}</span>;
 }
 

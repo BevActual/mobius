@@ -1,6 +1,6 @@
 import type { FileEntry, FoundEntry } from '@mobius/shared';
 import { describeChange } from './ReviewStrip';
-import { appOf } from './review-view';
+import { appOf, ownerOf } from './review-view';
 import { appName } from './apps';
 
 /** How the open folder is sorted: by a column, and which way. Folders stay first, as in Finder and Explorer. */
@@ -32,10 +32,10 @@ export function fileGlyph(path: string): FileGlyph {
 }
 
 /** What an app keeps its own work as; other files in its folder (a picture in a note) go by their whole name. */
-const OWN_WORK = /\.(md|json|csv|ics|ora|ipynb|sqlite)$/i;
+const OWN_WORK = /\.(md|json|csv|ics|vcf|ora|ipynb|sqlite)$/i;
 /**
  * What a file is called where files from everywhere are listed together: as the app that opens it calls it. A document
- * or a note by its title, a sheet by its workbook, and an app's own work without its ending, since many files are
+ * or a note by its title, a person's card by their name, a sheet by its workbook, and an app's own work without its ending, since many files are
  * "Untitled.json" or "Sheet 1.csv". Any other file by its own name.
  */
 export function shownName(e: Pick<FoundEntry, 'name' | 'path' | 'title' | 'type'>): string {
@@ -57,7 +57,7 @@ export const unusedFolder = (e: FileEntry): boolean => e.type === 'folder' && e.
 export function fileKind(path: string, type: FileEntry['type']): string {
   const app = appOf(path);
   if (type === 'folder') return app && !path.includes('/') ? `${appName(app)} folder` : 'Folder';
-  if (app) { const kind = describeChange(path).kind; if (kind !== 'File') return kind; }
+  if (ownerOf(path)) { const kind = describeChange(path).kind; if (kind !== 'File') return kind; }
   const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
   return (ext && BY_EXTENSION[ext]) ?? (ext ? `${ext.toUpperCase()} file` : 'File');
 }

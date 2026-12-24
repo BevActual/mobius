@@ -1054,3 +1054,109 @@ test('the pictures view shows what is inside each file, in a folder and in Recen
   await shell().getByRole('radio', { name: 'List', exact: true }).click();
   await expect(recents.getByRole('columnheader', { name: 'Where' })).toBeVisible();
 });
+
+/** A 2 by 2 red picture. */
+const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==';
+
+test('a picture saved beside a part opens as itself, and copied from Recents it pastes on a slide', async () => {
+  const work = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(work, 'cad', 'Parts', 'Bracket files'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'cad', 'Parts', 'Bracket files', 'Bracket.png'), Buffer.from(DOT, 'base64'));
+  fs.mkdirSync(path.join(work, 'contacts', 'Contacts'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'contacts', 'Contacts', '1a2-0.vcf'), 'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:1a2-0\r\nFN:Jonas Weber\r\nEMAIL:jonas@aldercafe.example\r\nEND:VCARD\r\n');
+  fs.mkdirSync(path.join(work, 'slides', 'Decks'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'slides', 'Decks', 'Launch.md'), '# Launch\n\nHello\n');
+  fs.mkdirSync(path.join(work, 'docs', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'docs', 'Work', 'Site visit.md'), '# Site visit\n\nMounted on Friday\n');
+  // The card is the newest, so it is among the few shown at the top.
+  fs.utimesSync(path.join(work, 'contacts', 'Contacts', '1a2-0.vcf'), new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+  await start();
+  await openFiles();
+  // A person's card goes by their name, and shows them rather than the file's text.
+  const cards = shell().getByRole('region', { name: 'Recent work' });
+  await expect(cards.getByRole('button', { name: /Jonas Weber/ })).toContainText('jonas@aldercafe.example');
+  await expect(cards).not.toContainText('BEGIN:VCARD');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-cards.png') });
+
+  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  const picture = shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Bracket.png' });
+  await picture.dblclick();
+  const look = shell().getByRole('dialog', { name: 'Preview of Bracket.png' });
+  await expect(look.getByRole('img')).toBeVisible();
+  await expect(look.getByRole('button', { name: 'Open' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await expect(look).toHaveCount(0);
+
+  await picture.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Copy Ctrl+C' }).click();
+  await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Launch' }).dblclick();
+  await expect(shell().locator('.slide-page, .slides-stage, [aria-label^="Slide"]').first()).toBeVisible();
+  await shell().keyboard.press('Control+v');
+  await expect.poll(() => fs.readFileSync(path.join(work, 'slides', 'Decks', 'Launch.md'), 'utf8'), { timeout: 15_000 }).toContain('Bracket');
+  // The same copy goes into a document.
+  await openFiles();
+  await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Site visit' }).dblclick();
+  await shell().getByRole('textbox', { name: 'Document text' }).getByText('Mounted on Friday').click();
+  await shell().keyboard.press('Control+v');
+  await expect.poll(() => fs.readFileSync(path.join(work, 'docs', 'Work', 'Site visit.md'), 'utf8'), { timeout: 15_000 }).toContain('Bracket');
+  // A field that takes only words gets where the file is, as other programs do.
+  await openFiles();
+  const search = shell().getByRole('complementary', { name: 'Places' }).getByRole('searchbox');
+  await search.click();
+  await shell().keyboard.press('Control+v');
+  await expect(search).toHaveValue('cad/Parts/Bracket files/Bracket.png');
+});
+
+test('From Mobius offers work as others open it, and answers with real files', async () => {
+  const work = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(work, 'docs', 'Trips'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'docs', 'Trips', 'Untitled.md'), '# Lisbon plan\n\nDay one: Alfama\n');
+  fs.mkdirSync(path.join(work, 'sheets', 'Budget'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'sheets', 'Budget', 'Sheet 1.csv'), 'Item,Cost\nTrain,40\n');
+  fs.mkdirSync(path.join(work, 'slides', 'Decks'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'slides', 'Decks', 'Launch.md'), '# Launch\n\nHello\n');
+  fs.mkdirSync(path.join(work, 'cad', 'Parts', 'Bracket files'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'cad', 'Parts', 'Bracket.json'), '{}');
+  fs.writeFileSync(path.join(work, 'cad', 'Parts', 'Bracket files', 'Bracket.png'), Buffer.from(DOT, 'base64'));
+  await start();
+  // Asked as an app asks (PickFromMobius.tsx): what comes back is kept on the window for the test to read.
+  const ask = (detail: object) => shell().evaluate((d) => {
+    const w = window as unknown as { got?: unknown };
+    w.got = undefined;
+    window.dispatchEvent(new CustomEvent('mobius:pick-from-mobius', { cancelable: true, detail: { ...d, done: async (files: File[]) => {
+      w.got = await Promise.all(files.map(async (f) => ({ name: f.name, type: f.type.split('/')[0], start: [...new Uint8Array(await f.slice(0, 2).arrayBuffer())] })));
+    } } }));
+  }, detail);
+  const got = () => shell().evaluate(() => (window as unknown as { got?: unknown }).got);
+  const picker = shell().getByRole('dialog', { name: 'From Mobius' });
+  await ask({ many: true });
+  await expect(picker.getByRole('option')).toHaveCount(5);
+  await expect(picker.getByRole('option', { name: /Lisbon plan/ })).toContainText('as Word');
+  await picker.getByRole('option', { name: /Lisbon plan/ }).click();
+  await picker.getByRole('option', { name: /Budget/ }).click();
+  await picker.getByRole('option', { name: /Launch/ }).click();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'from-mobius.png') }); }
+  await picker.getByRole('button', { name: 'Add 3' }).click();
+  await expect.poll(got).toEqual([
+    { name: 'Lisbon plan.docx', type: 'application', start: [80, 75] },
+    { name: 'Budget.xlsx', type: 'application', start: [80, 75] },
+    { name: 'Launch.pptx', type: 'application', start: [80, 75] },
+  ]);
+  await expect(picker).toHaveCount(0);
+  // Nothing is left behind in Exports.
+  expect(fs.existsSync(path.join(work, 'Exports')) ? fs.readdirSync(path.join(work, 'Exports')) : []).toEqual([]);
+
+  // Only pictures, found by typing, taken with Enter; closing answers with none.
+  await ask({ accept: 'picture' });
+  await expect(picker.getByRole('option')).toHaveCount(1);
+  await picker.getByRole('searchbox').fill('brack');
+  await picker.getByRole('searchbox').press('Enter');
+  await expect.poll(got).toEqual([{ name: 'Bracket.png', type: 'image', start: [137, 80] }]);
+  await ask({});
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(got).toEqual([]);
+  // One that weighs too much is refused in words, with the picker still open.
+  await ask({ accept: 'picture', most: 10 });
+  await picker.getByRole('option', { name: /Bracket/ }).dblclick();
+  await expect(picker.getByRole('alert')).toContainText('could not be used');
+});
