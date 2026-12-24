@@ -199,7 +199,8 @@ test('only a part of the screen, a voice, and everything in the library by day',
   // Moved to the Trash from its menu.
   await view().getByRole('listitem').first().getByRole('button').click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();
-  await expect.poll(() => kept().length).toBe(1);
+  await expect(view().locator('.rec-toast')).toHaveText(/is in the Trash/, { timeout: 10_000 });
+  await expect.poll(() => kept().map((n) => [n, fs.readdirSync(path.join(userData, 'workspace', 'recordings', n))])).toHaveLength(1);
 });
 
 test('the real screen of a Windows computer is recorded, and only when it is asked for', async () => {
