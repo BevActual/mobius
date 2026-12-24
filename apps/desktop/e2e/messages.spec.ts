@@ -639,7 +639,7 @@ test('a team conversation starts or joins a call, sealed with a key per person, 
   expect(asked.slice(-2)).toEqual([['disconnect'], ['callLeave', 'm', '!general:team.example']]);
 });
 
-test('right-click on a message: save its words to Notes and see them there, and forward them to another conversation, unsent', async () => {
+test('right-click on a message: make a task of it, save its words to Notes and see them there, and forward them, unsent', async () => {
   await start();
   await shell().evaluate(() => {
     const at = Date.now() - 3_600_000;
@@ -664,7 +664,7 @@ test('right-click on a message: save its words to Notes and see them there, and 
   const said = shell().getByRole('log', { name: '#ops' }).getByText('Can you send me the plate drawing');
   await said.click({ button: 'right' });
   const menu = shell().getByRole('menu', { name: 'Message' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Reply in thread', 'Copy text', 'Save to Notes', 'Forward…']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Reply in thread', 'Copy text', 'Make a task', 'Save to Notes', 'Forward…']);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-menu.png') }); }
 
   // Forward: its words wait in the other conversation's box. Nothing is sent until Send.
@@ -689,4 +689,30 @@ test('right-click on a message: save its words to Notes and see them there, and 
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-to-notes.png') }); }
   await saved.getByRole('button', { name: 'Open' }).click();
   await expect(shell().getByText('Mia Hart in #ops')).toBeVisible();
+
+  // Make a task: its deadline is the Tuesday after the message, and Undo takes it out.
+  const inbox = () => { try { return fs.readFileSync(path.join(userData, 'workspace', 'tasks', 'Inbox.md'), 'utf8'); } catch { return ''; } };
+  await openMessages();
+  await said.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Make a task' }).click();
+  const made = shell().getByRole('status').filter({ hasText: 'Added to Inbox, due' });
+  await expect(made).toBeVisible();
+  // It lies over neither the message nor the box to write in.
+  const [line, write] = [(await made.boundingBox())!, (await shell().locator('.messages-page .messages-box').boundingBox())!];
+  expect(line.y + line.height).toBeLessThanOrEqual(write.y);
+  expect(inbox()).toContain('Can you send me the plate drawing for the cafe?');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-task-made.png') }); }
+  await made.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(inbox).not.toContain('plate drawing');
+
+  // "by Tuesday" in its words offers the same, to change first. The task leads back to the message.
+  await shell().getByRole('log', { name: '#ops' }).getByRole('button', { name: 'by Tuesday' }).click();
+  const offer = shell().getByRole('dialog', { name: 'Make a task' });
+  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Can you send me the plate drawing for the cafe?');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-task-offer.png') }); }
+  await offer.getByRole('textbox', { name: 'Task' }).fill('Send Mia the plate drawing');
+  await offer.getByRole('button', { name: 'Add to Tasks' }).click();
+  await expect.poll(inbox).toMatch(/Send Mia the plate drawing.*\(from \[Mia Hart in #ops\]\(message:w\/ops\/m1\)\)/);
+  await offer.getByRole('button', { name: 'Show in Tasks' }).click();
+  await expect(shell().getByText('Send Mia the plate drawing').first()).toBeVisible();
 });

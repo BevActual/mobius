@@ -128,7 +128,7 @@ export function App() {
     threadIn, split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
     setSettingHit, settingsSlot, setSettingsTitle, focused, panes, setFocused, choosePane, swapPanes, closePane,
     shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, composeTo, setMeetWith, settingsChanged,
-    tasksMade, setTasksMade, openTasksMade, undoTasksMade, setSettingsChanged, askHere, closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting,
+    setSettingsChanged, askHere, closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting,
     setStarting, recordMeeting, rightDock, resizer, learnOpen, closeLearn, openSettingHit, rightFromEdge, setPeeked,
     sheetOpen, setSheetOpen, hubOpen, closeHub, setExtPlace, ownApps, hubStatus, createActions, commentDoc,
     commentThreads, commentFocus, closeLauncher, launcherAgain, newTab, launch, waiting, launcherHome,
@@ -467,7 +467,7 @@ export function App() {
               : [pane];
           })}
           {toast && <div className="toast" role="status">{toast}</div>}
-          <MadeTasksToast />
+          <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}
@@ -476,7 +476,6 @@ export function App() {
           {/* An alert, unless the meeting's own nudge is already saying it is starting. */}
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
-          {tasksMade && <UndoToast text={tasksMade.text} onOpen={() => { closeSettings(); openTasksMade(); }} onUndo={() => void undoTasksMade()} onDismiss={() => setTasksMade(null)} />}
           <PickFromMobiusHost />
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}

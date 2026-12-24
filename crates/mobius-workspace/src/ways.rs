@@ -5,8 +5,9 @@
 //! - `base/` holds them as they were when copied, so that keeping a way brings only what it changed and leaves what
 //!   was edited in the real files meanwhile.
 //!
-//! What is copied is a page of Docs or Notes with its comments and its files folder, or a whole workbook: a *thing*,
-//! named by its workspace path (`docs/Work/Plan.md`, `sheets/Budget`).
+//! What is copied is a *thing*, named by its workspace path: a page (a document, a note, a deck, a design or a
+//! whiteboard) with its comments and its files folder (`docs/Work/Plan.md`, `boards/Work/Ideas.json`), a whole workbook
+//! (`sheets/Budget`) or a task list (`tasks/Build.md`).
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,8 +17,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use similar::{Algorithm, DiffOp};
 
-use crate::notes::{Notes, files_folder_name, is_locked, title_of};
+use crate::notes::{Notes, deck_title, files_folder_name, is_locked, title_of};
 use crate::sheets::Sheets;
+use crate::tasks::Tasks;
+
+#[path = "ways_json.rs"]
+mod ways_json;
+use ways_json::{join_json, join_tasks, json_difference, tasks_difference};
 
 type Res<T> = Result<T, String>;
 
@@ -91,6 +97,13 @@ fn safe(path: &str) -> bool {
     !path.is_empty() && !path.contains(['\\', ':']) && path.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
 }
 
+/// The folders of the apps whose files can be tried another way so far, and what their pages end in.
+pub const FOLDERS: [&str; 7] = ["docs", "notes", "sheets", "slides", "designs", "boards", "tasks"];
+
+fn ending(app: &str) -> &'static str {
+    if matches!(app, "designs" | "boards") { ".json" } else { ".md" }
+}
+
 /// The thing a workspace path belongs to, if it is one that can be tried both ways.
 pub fn thing_of(path: &str) -> Option<String> {
     let path = path.trim_start_matches('/');
@@ -104,21 +117,31 @@ pub fn thing_of(path: &str) -> Option<String> {
     }
     match app {
         "sheets" => Some(format!("sheets/{folder}")),
-        "docs" | "notes" => {
-            let file = file?;
-            if file.ends_with(".md") && !file.starts_with('.') && path.split('/').count() == 3 {
+        "tasks" => (file.is_none() && folder.len() > 3 && folder.ends_with(".md")).then(|| path.to_owned()),
+        "docs" | "notes" | "slides" | "designs" | "boards" => {
+            let (file, end) = (file?, ending(app));
+            if file.ends_with(end) && !file.starts_with('.') && path.split('/').count() == 3 {
                 return Some(path.to_owned());
             }
-            file.strip_suffix(" files").map(|stem| format!("{app}/{folder}/{stem}.md"))
+            file.strip_suffix(" files").map(|stem| format!("{app}/{folder}/{stem}{end}"))
         }
         _ => None,
     }
 }
 
+/// A workbook: a folder of sheets. Any other thing is a file, with what is beside it.
+fn is_book(thing: &str) -> bool {
+    thing.starts_with("sheets/")
+}
+
 /// A thing's comments file and files folder, for a page.
 fn beside(thing: &str) -> Option<(String, String)> {
+    let (app, _) = thing.split_once('/')?;
+    if matches!(app, "sheets" | "tasks") {
+        return None;
+    }
     let (folder, file) = thing.rsplit_once('/')?;
-    let stem = file.strip_suffix(".md")?;
+    let stem = file.strip_suffix(ending(app))?;
     Some((format!("{folder}/.comments/{stem}.json"), format!("{folder}/{}", files_folder_name(stem))))
 }
 
@@ -140,7 +163,8 @@ fn files_of(root: &Path, thing: &str) -> Vec<String> {
         }
     };
     match beside(thing) {
-        None => folder(thing.to_owned()),
+        None if is_book(thing) => folder(thing.to_owned()),
+        None => out.extend(root.join(thing).is_file().then(|| thing.to_owned())),
         Some((comments, files)) => {
             folder(files);
             out.extend([thing.to_owned(), comments].into_iter().filter(|p| root.join(p).is_file()));
@@ -238,6 +262,13 @@ impl Three {
         }
         let text = |bytes: &Option<Vec<u8>>| bytes.as_ref().and_then(|b| std::str::from_utf8(b).ok().map(str::to_owned));
         if let (Some(base), Some(now), Some(real)) = (text(&self.base), text(&self.now), text(&self.real)) {
+            if self.path.ends_with(".json") && let Some((joined, clashes)) = join_json(&self.path, &base, &now, &real, mine) {
+                return Joined { bytes: Some(joined.into_bytes()), also: true, clash: clashes > 0 };
+            }
+            if self.path.starts_with("tasks/") {
+                let (joined, clashes) = join_tasks(&base, &now, &real, mine);
+                return Joined { bytes: Some(joined.into_bytes()), also: true, clash: clashes > 0 };
+            }
             let sheet = self.path.ends_with(".csv");
             // A row put in or taken out moves the formulas under it, so two such changes to a sheet are not joined;
             // a locked note is one sealed piece.
@@ -269,7 +300,7 @@ fn short(text: &str) -> String {
 /// How two texts differ: the words of the first difference each way (with the two before them, to know what they are
 /// about), and how many places differ.
 fn first_difference(one: &str, other: &str) -> Option<(String, String, usize)> {
-    let words = |text: &str| -> Vec<String> { text.lines().map(plain_words).filter(|l| !l.is_empty()).collect() };
+    let words = |text: &str| -> Vec<String> { text.lines().filter(|l| !l.trim_start().starts_with("<!--")).map(plain_words).filter(|l| !l.is_empty()).collect() };
     let (a, b) = (words(one), words(other));
     let changes: Vec<DiffOp> = similar::capture_diff_slices(Algorithm::Myers, &a, &b).into_iter().filter(|op| !matches!(op, DiffOp::Equal { .. })).collect();
     let first = changes.first()?;
@@ -358,16 +389,21 @@ impl Ways {
         crate::files::Workspace::new(self.root(id), self.kept(id))
     }
 
-    /// Pages of `folder` ("docs" or "notes") as they are this way. A copy made from one still goes in the person's Exports.
+    /// The task lists as they are this way. It reads and changes only the ones the way holds.
+    pub fn tasks(&self, id: &str) -> Tasks {
+        Tasks::new(self.root(id), self.kept(id))
+    }
+
+    /// Pages of an app's `folder` ("docs", "slides") as they are this way. A copy made from one still goes in the person's Exports.
     pub fn pages(&self, id: &str, folder: &str) -> Notes {
-        Notes::in_folder(self.root(id), self.kept(id), folder).exporting_to(&self.workspace)
+        Notes::of_app(self.root(id), self.kept(id), folder).exporting_to(&self.workspace)
     }
 
     pub fn sheets(&self, id: &str) -> Sheets {
         Sheets::new(self.root(id), self.kept(id)).exporting_to(&self.workspace)
     }
 
-    /// Starts another way of `space`, holding a copy of `things` (what is not a page or a workbook, or is not there,
+    /// Starts another way of `space`, holding a copy of `things` (what cannot be tried, or is not there,
     /// is left out). One is tried at a time.
     ///
     /// # Errors
@@ -405,7 +441,7 @@ impl Ways {
     /// Copies a thing into a way that does not hold it yet, before it is changed there. One the workspace does not
     /// have is a new one, made this way only.
     pub fn hold(&self, id: &str, thing: &str) -> Res<()> {
-        let thing = thing_of(thing).ok_or("Only documents, notes and sheets can be tried another way so far.")?;
+        let thing = thing_of(thing).ok_or("Only documents, notes, sheets, slides, designs, whiteboards and tasks can be tried another way so far.")?;
         // All of the thing as it is at one moment: a workbook's sheets, a page and its comments.
         let _turn = crate::saving::turn();
         let mut list = self.list();
@@ -483,12 +519,10 @@ impl Ways {
             }).collect();
             for (old, new) in gone {
                 for root in [self.root(&way.id), self.base(&way.id)] {
-                    let pairs: Vec<(String, String)> = if old.starts_with("sheets/") {
-                        vec![(old.clone(), new.clone())]
-                    } else {
-                        let ((oc, of), (nc, nf)) = (beside(&old).ok_or(GONE)?, beside(&new).ok_or(GONE)?);
-                        vec![(old.clone(), new.clone()), (oc, nc), (of, nf)]
-                    };
+                    let mut pairs = vec![(old.clone(), new.clone())];
+                    if let (Some((oc, of)), Some((nc, nf))) = (beside(&old), beside(&new)) {
+                        pairs.extend([(oc, nc), (of, nf)]);
+                    }
                     for (a, b) in pairs {
                         if root.join(&a).exists() {
                             fs::create_dir_all(root.join(&b).parent().ok_or(GONE)?).map_err(|e| e.to_string())?;
@@ -517,12 +551,13 @@ impl Ways {
     }
 
     fn title(&self, id: &str, thing: &str) -> String {
-        let name = thing.rsplit('/').next().unwrap_or(thing).trim_end_matches(".md").to_owned();
-        if !thing.ends_with(".md") {
+        let (app, file) = (thing.split('/').next().unwrap_or(""), thing.rsplit('/').next().unwrap_or(thing));
+        let name = if is_book(thing) { file } else { file.strip_suffix(ending(app)).unwrap_or(file) }.to_owned();
+        if !matches!(app, "docs" | "notes" | "slides") {
             return name;
         }
         let text = fs::read_to_string(self.root(id).join(thing)).or_else(|_| fs::read_to_string(self.workspace.join(thing))).unwrap_or_default();
-        title_of(&text, &name)
+        if app == "slides" { deck_title(&text, &name) } else { title_of(&text, &name) }
     }
 
     /// The things this way changed: `{ path, title, fresh, count, about, planned, this }` for each, where `fresh` is one
@@ -539,14 +574,23 @@ impl Ways {
             let mut row = json!({ "path": thing, "title": self.title(id, thing), "fresh": fresh, "count": 0, "about": "", "planned": "", "this": "" });
             let found = if fresh {
                 None
-            } else if thing.starts_with("sheets/") {
+            } else if is_book(thing) {
                 let book = thing.trim_start_matches("sheets/");
                 let planned = Sheets::new(&self.base(id), self.checkpoints.clone()).values(book).unwrap_or_default();
                 cells_difference(&planned, &self.sheets(id).values(book).unwrap_or_default())
             } else {
                 let read = |root: &Path| fs::read_to_string(root.join(thing)).unwrap_or_default();
                 let (planned, this) = (read(&self.base(id)), read(&self.root(id)));
-                if is_locked(&planned) || is_locked(&this) { None } else { first_difference(&planned, &this).map(|(a, b, n)| (String::new(), a, b, n)) }
+                let found = if is_locked(&planned) || is_locked(&this) {
+                    None
+                } else if thing.starts_with("tasks/") {
+                    tasks_difference(&planned, &this)
+                } else if thing.ends_with(".json") {
+                    json_difference(&planned, &this)
+                } else {
+                    first_difference(&planned, &this)
+                };
+                found.map(|(a, b, n)| (String::new(), a, b, n))
             };
             if let Some((about, planned, this, count)) = found {
                 (row["about"], row["planned"], row["this"], row["count"]) = (json!(about), json!(planned), json!(this), json!(count));
@@ -640,24 +684,38 @@ impl Ways {
     fn write(&self, thing: &str, path: &str, bytes: Option<&[u8]>) -> Res<()> {
         let Some(bytes) = bytes else { return fs::remove_file(self.workspace.join(path)).map_err(|e| e.to_string()) };
         if path == thing
+            && !thing.starts_with("tasks/")
             && let Some((folder, page)) = path.split_once('/')
             && let Ok(text) = std::str::from_utf8(bytes)
         {
             fs::create_dir_all(self.workspace.join(path).parent().ok_or(GONE)?).map_err(|e| e.to_string())?;
-            return Notes::in_folder(self.workspace.clone(), self.checkpoints.clone(), folder).save(page, text, None).map(|_| ());
+            return Notes::of_app(self.workspace.clone(), self.checkpoints.clone(), folder).save(page, text, None).map(|_| ());
         }
         put(&self.workspace, path, bytes)
     }
 
-    /// `Notes::list` or `Sheets::list` of the real workspace, with the way's own things in place of theirs.
+    /// `Notes::list`, `Sheets::list` or `Tasks::lists` of the real workspace, with the way's own things in place of theirs.
     pub fn overlaid(&self, id: &str, folder: &str, real: Value) -> Res<Value> {
         let Some(way) = self.get(id) else { return Ok(real) };
         let mut out: Vec<Value> = real.as_array().cloned().unwrap_or_default();
-        let theirs = if folder == "sheets" { self.sheets(id).list()? } else { self.pages(id, folder).list()? };
+        // The thing a workbook or a task list is, which are listed by name.
+        let named = |name: &Value| match folder {
+            "sheets" => Some(format!("sheets/{}", name.as_str().unwrap_or(""))),
+            "tasks" => Some(format!("tasks/{}.md", name.as_str().unwrap_or(""))),
+            _ => None,
+        };
+        if folder == "tasks" && !way.things.iter().any(|t| t.starts_with("tasks/")) {
+            return Ok(real);
+        }
+        let theirs = match folder {
+            "sheets" => self.sheets(id).list()?,
+            "tasks" => self.tasks(id).lists()?,
+            _ => self.pages(id, folder).list()?,
+        };
         for item in theirs.as_array().into_iter().flatten() {
             let at = out.iter().position(|o| o["name"] == item["name"]);
-            if folder == "sheets" {
-                if !way.things.contains(&format!("sheets/{}", item["name"].as_str().unwrap_or(""))) { continue }
+            if let Some(thing) = named(&item["name"]) {
+                if !way.things.contains(&thing) { continue }
                 match at { Some(i) => out[i] = item.clone(), None => out.push(item.clone()) }
                 continue;
             }
@@ -665,6 +723,8 @@ impl Ways {
             let Some(pages) = out[i]["pages"].as_array_mut() else { continue };
             for page in item["pages"].as_array().into_iter().flatten() {
                 let mut page = page.clone();
+                // For what draws the page as a small picture, to draw it again.
+                page["way"] = json!(format!("{id}/{}", page["modified"]));
                 match pages.iter_mut().find(|p| p["path"] == page["path"]) {
                     // Its dates stay the real page's, so that the list does not jump when the person switches.
                     Some(p) => { page["modified"] = p["modified"].clone(); page["created"] = p["created"].clone(); *p = page; }
@@ -687,7 +747,7 @@ impl Ways {
 
 /// Whether a way does not have a thing the workspace has: it was made by the other way, which was kept.
 fn lacks(thing: &str, files: &[Three]) -> bool {
-    if thing.ends_with(".md") { files.iter().any(|f| f.path == thing && f.now.is_none() && f.real.is_some()) } else { files.iter().all(|f| f.now.is_none()) }
+    if is_book(thing) { files.iter().all(|f| f.now.is_none()) } else { files.iter().any(|f| f.path == thing && f.now.is_none() && f.real.is_some()) }
 }
 
 #[cfg(test)]

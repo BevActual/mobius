@@ -26,7 +26,9 @@ Quick pages, saved as you type.
   undone the same way).
 - **Make a task**, in the bar over chosen words, makes a task of each line you chose, with the day and time it says ("Call
   Ruth by January 7" is due that day). Lines already ticked are left out. The notice has **Open**, to see them in Tasks,
-  and **Undo**, which takes them all out again.
+  and **Undo**, which takes them all out again. Each task keeps the note it came from: its details open the note, and
+  ticking the task or its line in the note ticks the other. Reword one of them and they stand on their own. The
+  line of a task that repeats stays open for the next time.
 - **Times and phone numbers** are underlined. A time ("January 7 at 3pm") shows that day in your calendar, with the event
   ready to add; a number offers to call it or copy it. "Tomorrow" and "Friday" count only in a line you wrote since you
   opened Mobius, as a note doesn't say when each of its lines was written.
@@ -580,8 +582,8 @@ under Projects in Knowledge keep their names.
 
 - **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
   it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
-- **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of the space's documents, notes
-  and sheets, beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
+- **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of what the space holds
+  (documents, sheets, slides, designs, whiteboards, tasks), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
 - **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

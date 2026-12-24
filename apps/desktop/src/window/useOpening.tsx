@@ -12,6 +12,7 @@ import { type LauncherAbout, selectionNow } from '../launcher-ask';
 import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
+import { landOnItem } from '../board-landing';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
 import { bringIn, type OpenFile, OPEN_FILE_EVENT } from '../open-file';
 import { takeFilePastes } from '../file-paste';
@@ -155,7 +156,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'mail') { openApp('mail'); mail.setView({ kind: 'box', box: target.id.split('/')[1] === 'sent' ? 'sent' : 'inbox', category: 'all' }); void mail.read(target.id); }
     else if (target.app === 'tasks') { tasks.setView({ kind: 'list', name: target.list }); openApp('tasks'); if (target.task) focusTaskRow(target.task); }
     else if (target.app === 'design') { openApp('design'); void designs.open(target.path, target.title); }
-    else if (target.app === 'board') { openApp('board'); void boards.open(target.path, target.title); }
+    else if (target.app === 'board') { openApp('board'); if (target.item) landOnItem(target.path, target.item); void boards.open(target.path, target.title); }
     else if (target.app === 'publish') { openApp('publish'); void publish.open(target.path, target.title); }
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
     else if (target.app === 'cad') { openApp('cad'); void cad.open(target.path, target.title); }

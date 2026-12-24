@@ -1167,7 +1167,7 @@ impl Bridge {
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
-            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").decks().with_files(),
+            slides: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides"),
             photos: mobius_workspace::photos::Photos::new(data_dir.join("workspace")),
             paint: mobius_workspace::paint::Paint::new(data_dir.join("workspace")),
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1189,8 +1189,8 @@ impl Bridge {
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
-            designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files().with_versions(),
-            boards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards").of_files("json", mobius_workspace::notes::board_starter).with_files(),
+            designs: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs"),
+            boards: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards"),
             publish: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "publish").of_files("json", mobius_workspace::notes::publication_starter).with_files(),
             motion: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "motion").of_files("json", mobius_workspace::notes::composition_starter).with_files(),
             cad: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cad").of_files("json", mobius_workspace::cad::part_starter).with_files(),
@@ -1609,7 +1609,7 @@ impl Bridge {
             ("notes", _) => Ok(self.pages_call("notes", method, args)),
             ("docs", _) => Ok(self.pages_call("docs", method, args)),
             ("ways", _) => Ok(self.ways_call(method, args)),
-            ("slides", _) => Ok(self.notes_call(&self.slides, "mobius:slides-changed", method, args)),
+            ("slides", _) => Ok(self.pages_call("slides", method, args)),
             // Music saves a song rendered in the window as WAV in the workspace's Exports folder, and shows that folder.
             ("songs", "saveExport") => Ok(match (arg(0).as_str(), arg(1).as_str(), arg(2).as_str()) {
                 (Some(path), Some(name), Some(data)) => self.songs.save_sound_export(path, name, data),
@@ -1727,14 +1727,15 @@ impl Bridge {
             ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
             // A design saved as a website, in the person's own web pages, where the Browser opens it.
             ("designs", "saveSite") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), _) if let Some(not) = self.site_not_here(path) => not,
                 (Some(path), Some(name)) => crate::design_site::read_files(args.get(2).unwrap_or(&Value::Null))
                     .and_then(|files| crate::design_site::save(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path, name, &files))
                     .unwrap_or_else(|message| json!({ "ok": false, "message": message })),
                 _ => json!({ "ok": false, "message": "a design, a name and its pages are needed" }),
             }),
             ("designs", "site") => Ok(args.first().and_then(Value::as_str).map_or(Value::Null, |path| crate::design_site::site_of(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path))),
-            ("designs", _) => Ok(self.notes_call(&self.designs, "mobius:designs-changed", method, args)),
-            ("boards", _) => Ok(self.notes_call(&self.boards, "mobius:boards-changed", method, args)),
+            ("designs", _) => Ok(self.pages_call("designs", method, args)),
+            ("boards", _) => Ok(self.pages_call("boards", method, args)),
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
             // Scene and Rooms: a picture, a plan or a glTF file saved with the item's files, taking the place of the one saved before.
@@ -2109,7 +2110,7 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("mail", _) => Ok(self.mail_call(method, args)),
-            ("tasks", _) => Ok(self.tasks_call(method, args)),
+            ("tasks", _) => Ok(self.task_lists_call(method, args)),
             ("follow", _) => Ok(self.follow_call(method, args)),
             // A call to someone, started in the computer's own app for calls.
             ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
