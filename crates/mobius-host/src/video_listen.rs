@@ -32,7 +32,25 @@ struct Kept {
 pub struct ClipSound(Mutex<Option<Kept>>);
 
 impl ClipSound {
+    /// Holds a sound that is no file of its own (a voice in one of Paint's pictures), to be asked for by `key`.
+    ///
+    /// # Errors
+    /// When it has no sound Mobius can hear.
+    pub fn hold(&self, key: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let samples = Arc::new(heard(bytes, name)?);
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept { file: key.to_path_buf(), changed: None, samples });
+        Ok(())
+    }
+
+    /// Whether the sound held is the one kept by `key`.
+    pub fn holds(&self, key: &Path) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|k| k.file == key)
+    }
+
     fn samples(&self, file: &Path, name: &str) -> Result<Arc<Vec<i16>>, String> {
+        if let Some(k) = self.0.lock().unwrap_or_else(PoisonError::into_inner).as_ref().filter(|k| k.file == file && k.changed.is_none()) {
+            return Ok(k.samples.clone());
+        }
         let about = std::fs::metadata(file).map_err(|e| e.to_string())?;
         let changed = about.modified().ok();
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -45,11 +63,7 @@ impl ClipSound {
         // The last clip goes before the next is read, so only one is in memory.
         *kept = None;
         let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-        let sound = mobius_audio::hear::decode::read(&bytes, name)?.sound;
-        drop(bytes);
-        let mid: Vec<f32> = sound.left.iter().zip(&sound.right).map(|(l, r)| 0.5 * (l + r)).collect();
-        let samples: Vec<i16> = mobius_audio::hear::frames::resample(&mid, sound.rate, f64::from(RATE)).iter().map(|s| (s.clamp(-1.0, 1.0) * 32_767.0) as i16).collect();
-        let samples = Arc::new(samples);
+        let samples = Arc::new(heard(&bytes, name)?);
         *kept = Some(Kept { file: file.to_path_buf(), changed, samples: samples.clone() });
         Ok(samples)
     }
@@ -80,6 +94,13 @@ impl ClipSound {
     pub fn forget(&self) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
+}
+
+/// A sound file as listeners take it: one channel, 16 kHz.
+fn heard(bytes: &[u8], name: &str) -> Result<Vec<i16>, String> {
+    let sound = mobius_audio::hear::decode::read(bytes, name)?.sound;
+    let mid: Vec<f32> = sound.left.iter().zip(&sound.right).map(|(l, r)| 0.5 * (l + r)).collect();
+    Ok(mobius_audio::hear::frames::resample(&mid, sound.rate, f64::from(RATE)).iter().map(|s| (s.clamp(-1.0, 1.0) * 32_767.0) as i16).collect())
 }
 
 fn round(t: f64) -> f64 {
@@ -206,6 +227,26 @@ mod tests {
         let s = sound(&[(false, 1.0), (true, 2.0), (false, 0.5), (true, 1.5), (false, 0.5), (true, 0.4), (false, 1.0)]);
         near(&spoken(&s, false), &[(0.88, 6.02)]);
         near(&spoken(&s, true), &[(0.88, 3.12), (3.38, 6.02)]);
+    }
+
+    #[test]
+    fn a_sound_held_for_paint_is_heard_without_a_file_until_forgotten() {
+        let samples = sound(&[(false, 1.0), (true, 1.0), (false, 1.0)]);
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + samples.len() as u32 * 2).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend_from_slice(&RATE.to_le_bytes());
+        wav.extend_from_slice(&(RATE * 2).to_le_bytes());
+        wav.extend_from_slice(b"\x02\0\x10\0data");
+        wav.extend_from_slice(&(samples.len() as u32 * 2).to_le_bytes());
+        wav.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+        let (held, key) = (ClipSound::default(), Path::new("paint:Talk/a1"));
+        held.hold(key, "voice.wav", &wav).unwrap();
+        assert!(held.holds(key) && !held.holds(Path::new("paint:Talk/a2")));
+        assert_eq!(held.stretches(key, "Talk", 0.0, 3.0, true).unwrap().len(), 1);
+        held.forget();
+        assert!(!held.holds(key) && held.stretches(key, "Talk", 0.0, 3.0, true).is_err());
     }
 
     #[test]
