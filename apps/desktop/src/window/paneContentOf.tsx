@@ -262,7 +262,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' })]);
         }} />;
       case 'board':
-        return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
+        return <CanvasBoard boards={boards} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!send || !ready || !boards.page) { startWithMobius(prompt); return; }

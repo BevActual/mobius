@@ -1158,7 +1158,7 @@ fn made_file(workspace: &std::path::Path, file: &str) -> Result<(std::path::Path
     if name.contains(['/', '\\', ':']) || name.starts_with('.') {
         return Err(gone());
     }
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf")).ok_or_else(gone)?;
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf" | "jpg" | "png" | "webp")).ok_or_else(gone)?;
     let path = workspace.join(file);
     let new = std::fs::symlink_metadata(&path).ok().filter(std::fs::Metadata::is_file).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 120);
     if new { Ok((path, ext)) } else { Err(gone()) }

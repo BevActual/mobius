@@ -1277,7 +1277,7 @@ test('Email in Share, with no mail account yet, opens Mail to add one', async ()
   await expect(shell().getByRole('menuitem', { name: 'Email as Word' })).toHaveCount(0);
   await shell().getByRole('menuitem', { name: /^Email…/ }).click();
   await expect(shell().getByRole('button', { name: 'Add a mail account…' })).toBeVisible();
-  await expect(shell().getByText('Add a mail account here, then choose Email in Share again.')).toBeVisible();
+  await expect(shell().getByText('Add a mail account here, then choose Email again.')).toBeVisible();
 });
 
 /** Types in the open document while another program writes its file, so the person is asked which to keep. */
