@@ -130,13 +130,14 @@ function Add-Result($program, $how, $what, $worked, $note = '') {
   [void]$results.Add($r)
   '{0,-9} {1,-8} {2,-6} worked={3,-5} your window lost the front {4}x, pointer moved {5}x {6}' -f $program, $how, $what, $r.worked, $r.frontLost, $r.pointerMoved, $note
 }
+# High up in the button: on a screen at 175 % the text box takes more of the made-up window than its 40 %.
 # Clicks, then types, and reads in the title what reached the window.
 function Try-Titled($program, $h) {
   foreach ($how in 'control', 'window', 'told') {
     if (-not (Wait-Front)) { Add-Result $program $how 'click' $false 'NOT TRIED: your window was not in front'; continue }
     $before = [Mp]::Title($h); $n = if ($before -match 'clicks=(\d+)') { [int]$Matches[1] } else { 0 }
     [Mp]::Watch($front)
-    $class = [Mp]::Click($h, [Mp]::Spot($h, 0.5, 0.4), $how)
+    $class = [Mp]::Click($h, [Mp]::Spot($h, 0.5, 0.15), $how)
     [Mp]::Rest()
     $after = [Mp]::Title($h)
     Add-Result $program $how 'click' ($after -match "clicks=$($n + 1)( |$)") "($class)"
@@ -150,7 +151,7 @@ function Try-Titled($program, $h) {
 }
 # Your window has to be in front for a fair try. The script never forces it: click in "MPTRY front" when it asks.
 function Wait-Front {
-  $until = (Get-Date).AddSeconds(20); $asked = $false
+  $until = (Get-Date).AddSeconds(90); $asked = $false
   while ([Mp]::GetForegroundWindow() -ne $front) {
     if (-not $asked) { Write-Host 'Click once in the window "MPTRY front", then leave the mouse alone.'; $asked = $true }
     if ((Get-Date) -gt $until) { return $false }
