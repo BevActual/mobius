@@ -252,7 +252,7 @@ test('glTF out and in: the scene exported as one .glb with its files, and brough
   const bytes = fs.readFileSync(glb);
   expect(bytes.subarray(0, 4).toString()).toBe('glTF');
   const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()) as { nodes: { name: string }[]; extensionsUsed?: string[] };
-  expect(json.nodes.map((n) => n.name)).toEqual(['Cube', 'Light', 'Camera']);
+  expect(json.nodes.map((n) => n.name)).toEqual(['Cube', 'Light', 'Camera', 'Sun']);
   expect(json.extensionsUsed).toContain('KHR_lights_punctual');
   // Exported again, it takes the old file's place.
   await shell().getByRole('button', { name: 'Export', exact: true }).click();
@@ -1385,12 +1385,12 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   await expect.poll(() => falls('Post 4.1')).toEqual(made);
 });
 
-test('places: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
+test('things that grow: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
+  fs.copyFileSync(path.join(import.meta.dirname, 'scene-forest.json'), file());
   await start();
+  await outliner().getByRole('button', { name: /^Pines, / }).first().click();
   type Doc = { places?: { name: string; many: number; off?: object; paint?: number[][] }[]; world: { mist?: number; sky?: string } };
   const doc = () => saved() as unknown as Doc, pines = () => doc().places?.find((p) => p.name === 'Pines');
-  await tool('Grow').click();
-  await shell().getByRole('menuitem', { name: /^Forest on a hill/ }).click();
   await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Pines', 'Rocks', 'Flowers', 'Grass']);
   await expect(inspector()).toContainText('4 kinds, scattered over “Hill”');
   await expect(inspector().getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true');
@@ -1432,6 +1432,102 @@ test('places: a forest on a hill, fewer pines, painted and rubbed out, in the mo
   await shot('53-morning.png');
   await inspector().getByRole('button', { name: 'Stop growing' }).click();
   await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Rocks', 'Flowers', 'Grass']);
+});
+
+test('a place made by rule: water, thicker pines, one tree moved, a clearing, a cube stood on it, and all of it taken back', async () => {
+  test.setTimeout(120_000);
+  await start();
+  type Hand = { moved?: Record<string, number[]>; gone?: string[]; dabs?: unknown[]; raised?: unknown[]; yours?: { id: string }[] };
+  type Rules = { name: string; chance: number; land: { form: string; high: number }; water?: { level: number }; paths?: { goes: string | number[][] }[]; grows: { what: string; thick: number }[]; hand?: Hand };
+  const place = () => (saved() as unknown as { places?: Rules[] }).places?.[0], pines = () => place()?.grows.find((g) => g.what === 'pines');
+  const rule = (name: string) => inspector().getByRole('button', { name: new RegExp(`^${name}`) });
+  await tool('Grow').click();
+  await shell().getByRole('menuitem', { name: /^Place/ }).click();
+  await expect.poll(() => place()?.name).toBe('Forest');
+  // Only the rules are in the file: not a tree of it.
+  expect(saved().objects.map((o) => o.name)).toEqual(['Cube', 'Light', 'Camera', 'Sun']);
+  await rule('Pines').click();
+  const many = async () => Number(((await inspector().getByText(/^[\d,]+ of them$/).textContent()) ?? '0').replace(/\D/g, ''));
+  await expect.poll(many, { timeout: 30_000 }).toBeGreaterThan(50);
+  await shot('60-place.png');
+
+  // A rule changed: more pines, the same place.
+  const before = await many(), thick = pines()!.thick;
+  await inspector().getByRole('slider', { name: 'How thick' }).fill('1');
+  await expect.poll(() => pines()!.thick).toBeGreaterThan(thick);
+  await expect.poll(many, { timeout: 30_000 }).toBeGreaterThan(before);
+  await rule('Land').click();
+  await inspector().getByRole('slider', { name: 'Height' }).fill('20');
+  await expect.poll(() => place()!.land.high).toBe(20);
+
+  // Water, from Add.
+  await inspector().getByRole('combobox', { name: 'Add' }).click();
+  await shell().getByRole('option', { name: 'Water' }).click();
+  await expect.poll(() => place()!.water?.level).toBeGreaterThan(0);
+  await shot('61-water.png');
+
+  // A clearing painted with the brush, one step to take back; then painted again.
+  await rule('By you').click();
+  await inspector().getByRole('button', { name: 'Paint a clearing' }).click();
+  const brush = view().getByLabel('Clear what grows', { exact: true }), box = (await brush.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.55;
+  await shell().mouse.move(x, y);
+  await expect(brush.locator('polygon')).toBeVisible();
+  await shell().mouse.down();
+  await shell().mouse.move(x + 60, y, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => place()!.hand?.dabs?.length ?? 0).toBeGreaterThan(0);
+  await shell().keyboard.press('Escape');
+  await expect(rule('By you')).toContainText('A clearing');
+  await shot('62-clearing.png');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => place()!.hand?.dabs?.length ?? 0).toBe(0);
+
+  // The cube stood on the land: when the land goes up, so does the cube, and it can be taken back.
+  await inspector().getByRole('combobox', { name: 'Stand on it' }).click();
+  await shell().getByRole('option', { name: 'Cube' }).click();
+  await expect.poll(() => place()!.hand?.yours?.map((v) => v.id)).toEqual(['cube']);
+  const stood = object('Cube')!.at[2]!;
+  await rule('Land').click();
+  await inspector().getByRole('slider', { name: 'Height' }).fill('40');
+  await expect.poll(() => object('Cube')!.at[2]!, { timeout: 30_000 }).toBeGreaterThan(stood + 2);
+  await shot('63-stood.png');
+  // One step back takes both the land and the cube.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => [place()!.land.high, object('Cube')!.at[2]]).toEqual([20, stood]);
+
+  // A click on a tree of the place takes that one: dragged by its foot, then taken away.
+  const bar = view().locator('.scene-thing-bar');
+  await expect(async () => {
+    const at = (await canvas().boundingBox())!;
+    for (let i = 0; i < 40 && !(await bar.isVisible()); i++) { await shell().mouse.click(at.x + at.width * (0.3 + 0.05 * (i % 8)), at.y + at.height * (0.4 + 0.05 * Math.floor(i / 8))); await shell().waitForTimeout(60); }
+    await expect(bar).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 30_000 });
+  await shot('64-tree.png');
+  const knob = (await view().locator('.scene-thing circle').boundingBox())!;
+  await shell().mouse.move(knob.x + 13, knob.y + 13);
+  await shell().mouse.down();
+  await shell().mouse.move(knob.x + 53, knob.y + 23, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => Object.keys(place()!.hand?.moved ?? {}).length).toBe(1);
+  await expect(bar).toBeVisible();
+  await shell().keyboard.press('x');
+  await expect.poll(() => place()!.hand?.gone?.length).toBe(1);
+  await rule('By you').click();
+  await inspector().getByRole('button', { name: /^Take back: .*taken away$/ }).click();
+  await expect.poll(() => place()!.hand?.gone?.length ?? 0).toBe(0);
+
+  // Another like it: the same rules, another chance; what was done by hand stays.
+  const chance = place()!.chance;
+  await inspector().getByRole('button', { name: 'Another like it' }).click();
+  await expect.poll(() => place()!.chance).toBe(chance + 1);
+  expect(place()!.hand?.yours).toHaveLength(1);
+
+  // Deleted, all of it goes and the cube stays.
+  await outliner().getByRole('button', { name: /^Forest, place/ }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => (saved() as unknown as { places?: Rules[] }).places?.length ?? 0).toBe(0);
+  expect(object('Cube')).toBeTruthy();
 });
 
 test('All scenes shows each scene through its camera, and a click goes back into it', async () => {

@@ -159,6 +159,7 @@ export function mediaCalls(): MediaBridge {
       asset: (path, reference) => call('scene', 'asset', [path, reference], () => ({ ok: false as const, message: '3D is not available.' })),
       letters: (ask) => call('scene', 'letters', [ask], () => ({ ok: false as const, message: '3D is not available.' })),
       combine: (op, shapes) => call('scene', 'combine', [op, shapes], () => ({ ok: false as const, message: '3D is not available.' })),
+      place: (rules) => call('scene', 'place', [rules], () => ({ ok: false as const, message: '3D is not available.' })),
       fall: (ask) => call('scene', 'fall', [ask], () => ({ ok: false as const, message: '3D is not available.' })),
       onLook: (listener) => on<{ id: string; path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }>('mobius:scene-look', listener),
       looked: (id, seen) => call('scene', 'looked', [id, seen], () => null),

@@ -236,3 +236,24 @@ input.scene-name:hover { background: var(--soft); }
 .scene-inspector .scene-grow .ui-slider, .scene-inspector .scene-light .ui-slider { grid-template-columns: 74px minmax(0, 1fr) minmax(44px, max-content); }
 .scene-light .ui-segment { min-width: 0; padding-inline: 4px; }
 .scene-grow .ui-button { flex: 1; }
+
+/* A place made by rule: each rule a line that opens, and one tree of it chosen in the view. */
+.scene-world { gap: 14px; }
+.scene-rules { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.scene-rule { border-bottom: 1px solid var(--line); }
+.scene-rule > button { display: grid; grid-template-columns: 82px minmax(0, 1fr) 16px; align-items: start; gap: 8px; width: 100%; padding: 10px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.scene-rule > button strong { font-weight: 550; }
+.scene-rule > button span { color: var(--muted); }
+.scene-rule > button svg { width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.scene-rule > button:hover svg { stroke: var(--ink); }
+.scene-rule-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 0 14px; }
+.scene-rule-body .ui-slider { grid-template-columns: 82px minmax(0, 1fr) minmax(52px, max-content); }
+.scene-many { margin: 0; font-size: var(--fs-sm); }
+.scene-by-hand { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.scene-by-hand li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scene-lost { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--soft); }
+.scene-lost p { margin: 0; }
+.scene-thing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 3; }
+.scene-thing polygon { fill: rgb(255 167 51 / 0.2); stroke: #ffa733; stroke-width: 2.5; }
+.scene-thing circle { fill: #ffa733; stroke: #fff; stroke-width: 2; pointer-events: auto; cursor: grab; }
+.scene-thing-bar { position: absolute; z-index: 4; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; border-radius: 999px; background: var(--bg); color: var(--ink); box-shadow: 0 2px 14px rgb(0 0 0 / 0.3); translate: -50% 0; white-space: nowrap; }

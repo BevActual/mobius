@@ -6,7 +6,7 @@
 import { geometryKey } from './scene-view';
 import { KIND_NAMES, freshGroup, freshId, freshName, matrixOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { shapeOf } from './scene-modifiers';
-import { madeWorlds, worldHeight } from './scene-worlds';
+import { madeWorlds, worldHeight, type World } from './scene-worlds';
 
 /** A dab of the brush: where on the ground, how wide, and whether it grows there (1) or is rubbed out (-1). */
 export type Dab = [x: number, y: number, r: number, way: 1 | -1];
@@ -440,10 +440,15 @@ export function setTime(doc: SceneDoc, time: Time): void {
 export const mistOf = (world: SceneDoc['world']): number => (world.mist ?? 0) ** 2 * 0.03;
 export const mistWords = (m: number): string => (m <= 0 ? 'None' : m < 0.45 ? 'Light' : m < 0.75 ? 'Some' : 'Thick');
 
-/** What Mobius is asked when the person says what a place should be. */
-export function placePrompt(words: string, doc: SceneDoc): string {
+/** What Mobius is asked when the person says what a place should be, or what to change in one made by rule. */
+export function placePrompt(words: string, doc: SceneDoc, world: World | null = null): string {
+  const others = `Its objects: ${doc.objects.filter((o) => !o.group).map((o) => `${o.name} (${KIND_NAMES[o.kind].toLowerCase()}, id ${o.id})`).join(', ') || 'none yet'}.`;
+  if (world) return [
+    `About the place “${world.name}” in the scene: "${words.trim()}".`, 'It is made by rule: change its entry in "places" in the scene\'s file (skills.read app:scene says how), its land, water, paths, what grows and the look, and the sun and sky for the light. Never write out trees or ground.',
+    'Leave its "hand" as it is: that is what the person changed. Keep "chance" unless they want another one.', others, 'Then look at it with scene.look, through the camera and from around, and fix what does not look right.',
+  ].join('\n');
   return [
-    `Make this place in the scene: "${words.trim()}".`, `Its objects: ${doc.objects.filter((o) => !o.group).map((o) => `${o.name} (${KIND_NAMES[o.kind].toLowerCase()}, id ${o.id})`).join(', ') || 'none yet'}.`,
+    `Make this place in the scene: "${words.trim()}".`, others,
     'What grows or lies about in numbers goes in "places" in the scene\'s file (skills.read app:scene says how): the pattern once, as a group, and how many of it, never the copies. Keep what is there unless the words ask for something else. Then look at it with scene.look, through the camera and from around, and fix what does not look right.',
   ].join('\n');
 }

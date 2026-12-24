@@ -70,8 +70,10 @@ export function PlaceInspector({ place, doc, title, change, planting, onPlant, b
 }
 
 /** The brush over the ground: a ring where it would paint, and a dab for every half of it the pointer goes. */
-export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, onLeave }: {
-  name: string; way: 1 | -1; /** Metres from its middle to its edge. */ size: number; onSize: (r: number) => void;
+/** Each stroke of a brush has its own number, so that each is one step to take back. */
+let strokes = 0;
+export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, onLeave, says }: {
+  name: string; /** What it does, where that is not painting or rubbing out plants. */ says?: string; way: 1 | -1; /** Metres from its middle to its edge. */ size: number; onSize: (r: number) => void;
   /** Where the pointer is on the ground, or null beside it. */ ground: (clientX: number, clientY: number) => Vec3 | null; toScreen: (p: Vec3) => [number, number];
   onDabs: (dabs: Dab[], drag: string) => void; onLeave: () => void;
 }) {
@@ -85,14 +87,13 @@ export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, 
     const stop = leave;
     return () => { window.removeEventListener('keydown', key, true); stop.current(); };
   }, []);
-  const strokes = useRef(0);
   const press = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     const first = now.current.ground(e.clientX, e.clientY);
     if (!first) return;
     e.preventDefault(); e.stopPropagation();
     // One stroke is one step to take back; what it grows is shown at most ten times a second.
-    const drag = `paint ${++strokes.current}`, r = size;
+    const drag = `paint ${++strokes}`, r = size;
     let last = first, waiting: Dab[] = [], timer = 0;
     const dab = (p: Vec3) => { waiting.push([Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100, r, way]); last = p; };
     const send = () => { timer = 0; if (waiting.length) { const all = waiting; waiting = []; now.current.onDabs(all, drag); } };
@@ -111,7 +112,7 @@ export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, 
   };
   const ring = at && Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return toScreen([at[0] + Math.cos(a) * size, at[1] + Math.sin(a) * size, at[2] + 0.02]); });
   const c = at && toScreen(at), low = ring && Math.max(...ring.map((p) => p[1]));
-  const words = way > 0 ? `Paint where ${name} grows` : `Rub out ${name}`;
+  const words = says ?? (way > 0 ? `Paint where ${name} grows` : `Rub out ${name}`);
   return (
     <svg className="scene-plant" aria-label={words} onPointerMove={(e) => setAt(ground(e.clientX, e.clientY))} onPointerLeave={() => setAt(null)} onPointerDown={press}
       onWheel={(e) => { if (e.shiftKey || e.ctrlKey) { e.stopPropagation(); onSize(Math.min(20, Math.max(0.1, Math.round(size * (e.deltaY + e.deltaX < 0 ? 1.15 : 1 / 1.15) * 100) / 100))); } }}>

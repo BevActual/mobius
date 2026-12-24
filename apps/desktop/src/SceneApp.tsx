@@ -49,8 +49,10 @@ import { MODIFIER_TYPES, ReshapeLines, modifierEntries } from './SceneReshape';
 import { SurfaceBalls, SurfaceLines } from './SceneSurface';
 import { withSurface } from './scene-surface';
 import { FallInspector, FallPaths } from './SceneFalls';
-import { GROWN, GROUNDS, grownScene, groundFor, newForest, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
+import { GROWN, GROUNDS, grownScene, groundFor, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
 import { LightAndMist, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
+import { PlaceRules, ThingLayer, brushWords, type Brushing } from './SceneWorld';
+import { groundAt, madeWorld, movedGround, newWorld, partsOfWorld, shareShown, thingAt, worldProblem, type World } from './scene-worlds';
 import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, onFalls, withFalls } from './scene-falls';
 import { FinishCompare, FinishShot } from './SceneFinish';
 import { SENT, useFinish } from './scene-finish';
@@ -95,7 +97,7 @@ const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = 
 const AXES = ['X', 'Y', 'Z'] as const;
 const UNIT: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-type Gesture = { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean; pick?: { id: string | null; add: boolean }; corners?: number[] };
+type Gesture = { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean; pick?: { id: string | null; add: boolean; /** The tree or stone of a place that was pressed. */ thing?: string | null }; corners?: number[] };
 /** G, R or S as Blender has them: the chosen objects follow the pointer until a click or Enter keeps it, Escape puts them back. */
 interface Modal {
   kind: 'move' | 'turn' | 'scale' | 'inset' | 'bevel'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera;
@@ -352,15 +354,24 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const [clip, setClip] = useState<number | null>(null);
   /** The brush for where something grows (Paint more) or does not (Rub out), and how wide it is: metres across the ground, from its middle. */
   const [planting, setPlanting] = useState<1 | -1 | null>(null);
+  /** In a place made by rule: the rule that is open, the brush, the one tree that is chosen, and the path being drawn (null: one more). */
+  const [rule, setRule] = useState<string | null>('land');
+  const [brushing, setBrushing] = useState<Brushing | null>(null);
+  const [thing, setThing] = useState<string | null>(null);
+  const [pathing, setPathing] = useState<{ at: number | null } | null>(null);
+  const worldNow = useRef<World | null>(null);
   const [plantSize, setPlantSize] = useState(1.5);
+  const [worldBrush, setWorldBrush] = useState(5);
   const plantingWhat = chosen.join();
-  useEffect(() => setPlanting(null), [plantingWhat, part, path]);
+  useEffect(() => { setPlanting(null); setBrushing(null); setPathing(null); }, [plantingWhat, part, path]);
+  useEffect(() => { setThing(null); const o = saved?.objects.find((x) => x.id === chosen[0]); if (chosen.length === 1 && o?.place) setRule(o.place.part); }, [plantingWhat, path]); // eslint-disable-line react-hooks/exhaustive-deps
   // While its corners are changed a character stands as it was built: that is what the file keeps.
   const built = !!editing || !!sculpting;
   const live = useMemo(() => (falling && trying && (trying.path || trying.moves) ? { ...falling, characters: falling.characters?.map((c) => (c.name === trying.name ? { ...c, ...(trying.path ? { path: trying.path } : {}), ...(trying.moves ? { moves: trying.moves } : {}) } : c)) } : falling), [falling, trying]);
-  const doc = useMemo(() => (live ? posedScene(live, frameNo, built, trying?.pose ? { name: trying.name, pose: trying.pose } : null) : null), [live, frameNo, built, trying]);
+  const solids = useSyncExternalStore(onSolids, solidsVersion), worldsIn = live?.worlds?.length ? solids : 0;
+  const doc = useMemo(() => (live ? posedScene(live, frameNo, built, trying?.pose ? { name: trying.name, pose: trying.pose } : null) : null), [live, frameNo, built, trying, worldsIn]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Something as the file keeps it: a character's shapes where they were built, not where its bones have them now, and what falls where it starts. */
-  const asBuilt = useCallback((o: SceneObject): SceneObject => (saved && (o.falls || (o.group && (saved.characters?.some((c) => c.name === o.group) || saved.places?.some((p) => p.name === o.group)))) ? saved.objects.find((x) => x.id === o.id) ?? o : o), [saved]);
+  const asBuilt = useCallback((o: SceneObject): SceneObject => (saved && (o.falls || o.place || (o.group && (saved.characters?.some((c) => c.name === o.group) || saved.places?.some((p) => p.name === o.group)))) ? saved.objects.find((x) => x.id === o.id) ?? o : o), [saved]);
   const ring = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -369,7 +380,6 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const geometry = useMemo(() => geometryCache(shapeOf), []);
   /** Moves on when a join or a cut has been worked out: the view is drawn again with it. */
-  const solids = useSyncExternalStore(onSolids, solidsVersion);
   /** Pictures on materials, loaded from the scene's files as they are first needed; the view is drawn again as each comes. */
   const pictures = useRef(new Map<string, HTMLImageElement | 'loading' | 'failed'>());
   const [picturesIn, setPicturesIn] = useState(0);
@@ -400,7 +410,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
    * A change to the scene. It starts from the scene at the frame shown; an animated object moved, turned or scaled
    * there gets a key at this frame (as Blender's auto keying), and the rest keep their place in the file as it was.
    */
-  const change = useCallback((fn: (d: SceneDoc) => void, drag?: string) => {
+  const change = useCallback((fn: (d: SceneDoc) => void, drag?: string, /** Part of the change before it, to be taken back with it. */ joined = false) => {
     if (!doc || !saved) return;
     const { run: _run, ...plain } = doc, base: SceneDoc = { ...plain, objects: doc.objects.map(asBuilt), ...(saved.characters ? { characters: saved.characters } : {}) };
     const next = structuredClone(base);
@@ -413,12 +423,14 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       if (movedFrom(o, was)) o.keys = setKey(o.keys, frameNo, o);
       else { o.at = file.at; o.turn = file.turn; o.scale = file.scale; }
     }
+    // A place goes with its land.
+    if (next.worlds) { next.worlds = next.worlds.filter((w) => next.objects.some((o) => o.place?.of === w.name && o.place.part === 'land')); if (!next.worlds.length) delete next.worlds; }
     // A character goes with the last of its things.
     if (next.characters) { next.characters = next.characters.filter((c) => next.objects.some((o) => o.group === c.name)); if (!next.characters.length) delete next.characters; }
     const text = writeScene(next);
     // A slider's drag is one step: its changes a moment apart are taken back together.
     const now = performance.now(), was = lastDrag.current;
-    history.record(scene.text, text, !!drag && drag === was.of && now - was.at < 700);
+    history.record(scene.text, text, joined || (!!drag && drag === was.of && (drag.startsWith('paint ') || now - was.at < 700)));
     lastDrag.current = { of: drag ?? '', at: now };
     scene.edit(text);
   }, [doc, saved, frameNo, scene, history, asBuilt]);
@@ -969,7 +981,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     }
     const hit = pickObject(doc.objects, geometry, rayFor(e.clientX, e.clientY));
     // A click chooses (Shift or Ctrl adds or takes away); a drag turns the view.
-    setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, pick: { id: hit?.id ?? null, add: e.shiftKey || e.ctrlKey || e.metaKey } });
+    const ray = rayFor(e.clientX, e.clientY), far = hit?.place && hitObject(hit, geometry(hit), ray);
+    setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, pick: { thing: hit && far ? thingOf(hit, add3(ray.o, scale3(ray.d, far))) : null, id: hit?.id ?? null, add: e.shiftKey || e.ctrlKey || e.metaKey } });
   };
   const docNow = useRef(doc);
   docNow.current = doc;
@@ -1004,8 +1017,11 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       setGesture(null);
       if (g?.corners && !g.moved) setPicked(g.corners);
       if (g?.pick && !g.moved) {
-        const { id, add } = g.pick;
+        const { id, add, thing: pressed } = g.pick;
+        setThing(null);
         if (!id) { if (!add) setChosen([]); return; }
+        // In a place that is chosen already, a click takes the one tree or stone.
+        if (pressed && !add && worldNow.current) setThing(pressed);
         // A click takes the whole group; a double click, or its row at the left, one thing in it.
         const all = withGroups(docNow.current?.objects ?? [], [id]);
         setChosen((c) => (add ? (c.at(-1) === id ? c.filter((x) => !all.includes(x)) : [...c.filter((x) => !all.includes(x)), ...all]) : all));
@@ -1021,7 +1037,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const pressTwice = (e: ReactMouseEvent) => {
     if (!doc || editing || sculpting || modal) return;
     const hit = pickObject(doc.objects, geometry, rayFor(e.clientX, e.clientY));
-    if (hit?.group) setChosen([hit.id]);
+    if (hit?.group && !hit.place) setChosen([hit.id]);
   };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -1301,13 +1317,51 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     setChosen(ones.map((o) => o.id));
     keysToView();
   };
-  const addForest = () => {
+  // ---- Places made by rule: land, water, paths and what grows, from a few numbers. ----
+  const changeWorld = (name: string, fn: (w: World) => void, drag?: string) => change((d) => { const w = d.worlds?.find((x) => x.name === name); if (w) fn(w); }, drag && `${drag} ${name}`);
+  const addWorld = () => {
     if (!saved || !doc) return;
-    // Beside what is there already, when that is large.
-    const box = boxOf(doc.objects.filter((o) => shaped(o) && !o.hidden)), made = newForest(saved, [box && box.max[0] - box.min[0] > 6 ? round(box.max[0] + 16, 0.1) : 0, 0]);
-    growOn(made, made.objects.filter((o) => o.group === made.places[0]!.name).map((o) => o.id), (d) => setTime(d, 'evening'));
-    window.setTimeout(() => frameNow.current('3d', true), 0);
+    // Beside another place; round what is there when there is none.
+    const box = saved.worlds?.length ? boxOf(doc.objects.filter((o) => shaped(o) && !o.hidden)) : null, w = newWorld(saved, box ? [round(box.max[0] + 70, 0.1), 0, 0] : [0, 0, 0]), parts = partsOfWorld(w);
+    change((d) => { d.worlds = [...(d.worlds ?? []), w]; d.objects.push(...parts); setTime(d, 'evening'); });
+    setChosen(parts.map((o) => o.id));
+    setRule(null);
+    showLight();
+    keysToView();
+    frameWhenMade.current = w.name;
   };
+  /** The tree or stone of a place that stands where one of its things was pressed. */
+  const thingOf = (o: SceneObject, p: Vec3): string | null => {
+    const w = saved?.worlds?.find((x) => x.name === o.place?.of), m = w && madeWorld(w, saved!.objects);
+    return w && m && !['land', 'side', 'water'].includes(o.place!.part) ? thingAt(w, m, p[0], p[1], 5, o.place!.part)?.id ?? null : null;
+  };
+  const takeThing = () => { const id = thing; setThing(null); if (id && worldNow.current) changeWorld(worldNow.current.name, (w) => { delete w.hand.moved[id]; if (!w.hand.gone.includes(id)) w.hand.gone.push(id); }); };
+  /** Something of the scene stood on a place's ground, where it is seen from above; its whole group with it. */
+  const standOn = (w: World, id: string) => {
+    const o = saved?.objects.find((x) => x.id === id), m = madeWorld(w, saved?.objects ?? []);
+    if (!o || !m || !doc) return;
+    const all = doc.objects.filter((x) => x.id === id || (o.group && x.group === o.group)), box = boxOf(all);
+    if (!box) return;
+    const half = ((m.across - 1) * m.step) / 2, mid = [0, 1].map((k) => (box.min[k]! + box.max[k]!) / 2) as [number, number];
+    // Beside the place, it is brought to its middle.
+    const by = [0, 1].map((k) => (Math.abs(mid[k]! - w.at[k]!) > half ? w.at[k]! - mid[k]! : 0)) as [number, number], z = groundAt(w, m, o.at[0] + by[0], o.at[1] + by[1]) ?? w.at[2];
+    change((d) => {
+      for (const x of d.objects) if (all.some((y) => y.id === x.id)) x.at = [x.at[0] + by[0], x.at[1] + by[1], x.at[2] + z - box.min[2]];
+      d.worlds?.find((x) => x.name === w.name)?.hand.yours.push({ id, r: round(Math.max(0.3, Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1]) / 2), 0.01), z });
+    });
+  };
+  // What stands on a place goes up and down with its ground when a rule changes, in the same step to take back.
+  useEffect(() => {
+    if (!saved?.worlds?.length || modal) return;
+    const moved = movedGround(saved);
+    if (moved.length) change((d) => { for (const m of moved) { const o = d.objects.find((x) => x.id === m.id), y = d.worlds?.find((w) => w.name === m.world)?.hand.yours.find((x) => x.id === m.id); if (!o || !y) continue; for (const x of d.objects) if (x.id === o.id || (o.group && x.group === o.group)) x.at = [x.at[0], x.at[1], x.at[2] + m.by]; y.z = m.z; } }, lastDrag.current.of || undefined, true);
+  }, [saved, solids, modal]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** A place just added, to be seen whole once it is there. */
+  const frameWhenMade = useRef<string | null>(null);
+  useEffect(() => {
+    const w = frameWhenMade.current && saved?.worlds?.find((x) => x.name === frameWhenMade.current);
+    if (w && madeWorld(w, saved!.objects, false)) { frameWhenMade.current = null; frameNow.current('3d'); }
+  }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Bones for what is chosen: worked out from where its shapes are, standing upright and facing the front. */
   const makePerson = () => {
     if (!doc) return;
@@ -1427,8 +1481,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       if (!t?.closest?.('.scene-view, .scene-inspector, .scene-objects')) return;
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable;
       if (e.key === 'Escape' && typing) { wrap.current?.focus(); return; }
-      if (typing || !doc) return;
       const k = e.key.toLowerCase();
+      // A slider that was just moved has the keys, and takes no words: its change is taken back from there.
+      if ((typing && !((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y') && (t as HTMLInputElement).type === 'range')) || !doc) return;
       if (filmingNow.current) { if (e.key === 'Escape') { e.preventDefault(); filmingNow.current.stop.abort(); } return; }
       if (taking && e.key === 'Escape') { e.preventDefault(); taking.stop.abort(); return; }
       if (e.key === 'F12' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void makeFilm(); return; }
@@ -1503,7 +1558,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       if (byKey) { e.preventDefault(); turnTo(byKey.id as ViewName); return; }
       if (!chosen.length || sculpting) return;
       if (k === 'g' || k === 'r' || k === 's') { e.preventDefault(); startModal(({ g: 'move', r: 'turn', s: 'scale' } as const)[k]); return; }
-      if (k === 'x' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(chosen); return; }
+      if (thing && e.key === 'Escape') { e.preventDefault(); setThing(null); return; }
+      if (k === 'x' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (thing) takeThing(); else remove(chosen); return; }
       if (k === 'h') { e.preventDefault(); edit(chosen, (o) => { o.hidden = true; }); setChosen([]); return; }
     };
     window.addEventListener('keydown', onKey);
@@ -1716,6 +1772,12 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const personNow = person && doc ? { pose: trying?.name === person.name && trying.pose ? trying.pose : poseOf(person, frameNo, anim.fps), way: wayIn(doc, person, frameNo, anim), joints: characterAt(doc, person, frameNo, anim, trying?.name === person.name ? trying.pose : undefined).joints } : null;
   const keepPose = (pose: BodyPose, drag?: string) => { if (person) { setPlaying(false); changePerson(person.name, (c) => { c.poses = withPose(c, frameNo, pose).poses; }, drag); } };
   const place = !person && !built && active?.group && sel.every((o) => o.group === active.group) ? saved?.places?.find((p) => p.name === active.group) ?? null : null;
+  const ruled = !person && !built && active?.place && sel.every((o) => o.group === active.group) ? saved?.worlds?.find((w) => w.name === active.place!.of) ?? null : null;
+  worldNow.current = ruled;
+  const worldMade = ruled && madeWorld(ruled, saved!.objects);
+  const spotNow = thing && worldMade ? [...worldMade.grown.values()].flatMap((g) => { const i = g.ids.indexOf(thing); return i < 0 ? [] : [g.spots[i]!]; })[0] ?? null : null;
+  /** Where the pointer is on the place's ground, looking through what stands on it. */
+  const onLand = (x: number, y: number): Vec3 | null => { const g = doc.objects.find((o) => o.place?.of === ruled?.name && o.place?.part === 'land'), ray = rayFor(x, y), t = g && hitObject(g, geometry(g), ray); return t ? add3(ray.o, scale3(ray.d, t)) : null; };
   const light: Light = { time: timeOf(doc), mist: doc.world.mist ?? 0, onTime: (t: Time) => { change((d) => setTime(d, t)); showLight(); }, onMist: (v: number) => { change((d) => { if (v > 0) d.world.mist = v; else delete d.world.mist; }, 'mist'); showLight(); } };
   const fallingNow = sel.some((o) => o.falls);
   const focusTarget = active && aim ? { name: aim.name, far: round(Math.max(0.01, lookOf(active).reduce((n, v, k) => n + v * (aim.at[k]! - active.at[k]!), 0)), 0.01) } : null;
@@ -1736,7 +1798,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     { label: 'Camera', icon: <Icon>{KIND_ICON.camera}</Icon>, run: () => addObject('camera') },
     { label: 'Person', detail: 'Any age and build, dressed and ready to move', icon: PERSON_ICON, separated: true, run: addPerson },
     { label: 'Explorer', detail: 'A little figure in a wool hat, ready to move', icon: PERSON_ICON, run: addFigure },
-    { label: 'Forest on a hill', detail: 'Pines, grass, flowers and a path, in evening light', icon: SCENE_ICONS.tree, run: addForest },
+    { label: 'Place', detail: 'Hills, water, paths and woods, made by rules you can change', icon: SCENE_ICONS.tree, run: addWorld },
     { label: 'Model from a picture…', detail: 'A photo, a drawing or words made into a shape', icon: SCENE_ICONS.model, run: openModel },
   ];
   const editMore: MenuEntry[] = [
@@ -1829,7 +1891,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
         modifiers={modifierEntries(MODIFIER_NAMES, !canModify, addModifier)}
         solids={solidEntries}
         grow={[...(Object.keys(GROWN) as Grown[]).map((k) => ({ label: GROWN[k].label, detail: GROWN[k].about, disabled: built, run: () => grow(k) })),
-          { label: 'What is chosen', detail: 'Many copies of it over the ground', separated: true, disabled: built || !sel.some(shaped) || !!place, run: growChosen }, { label: 'Forest on a hill', detail: 'A whole place to start from', separated: true, run: addForest }]}
+          { label: 'What is chosen', detail: 'Many copies of it over the ground', separated: true, disabled: built || !sel.some(shaped) || !!place, run: growChosen }, { label: 'Place', detail: 'A whole one to start from: hills, a path and a forest', separated: true, run: addWorld }]}
         choose={[...EDIT_MODES.map((m) => ({ label: m.label, keys: m.key, checked: m.id === editMode, run: () => setEditMode(m.id) })), { label: 'Whole loop', keys: 'Alt+click', separated: true, run: wholeLoop }, { label: 'One more all round', keys: ']', run: () => moreOrLess(true) }, { label: 'One less all round', keys: '[', run: () => moreOrLess(false) }, { label: 'All that hangs together', keys: 'L', run: linkedNow }, { label: 'Everything', keys: 'A', run: allCorners }]}
         cuts={editMore}
         brushes={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, checked: b.id === brush, run: () => setBrush(b.id) }))}
@@ -1912,6 +1974,14 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           {place && planting && !modal && !filming && !taking && <PlantBrush key={place.name + planting} name={place.name} way={planting} size={plantSize} onSize={setPlantSize} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
             ground={(x, y) => { const g = saved?.objects.find((o) => o.id === place.on), ray = rayFor(x, y), t = g && hitObject(g, geometry(g), ray); return t ? add3(ray.o, scale3(ray.d, t)) : null; }}
             onDabs={(dabs: Dab[], drag) => changePlace(place.name, (p) => { p.paint = [...(p.paint ?? []), ...dabs].slice(-2000); }, drag)} onLeave={() => { setPlanting(null); keysToView(); }} />}
+          {ruled && brushing && !modal && !filming && !taking && <PlantBrush key={brushWords(brushing)} name={ruled.name} says={brushWords(brushing)} way={brushing.way === 'clear' || brushing.way === 'lower' ? -1 : 1} size={worldBrush} onSize={setWorldBrush} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)} ground={onLand}
+            onDabs={(dabs: Dab[], drag) => changeWorld(ruled.name, (x) => {
+              for (const [a, b, r] of dabs) { const at: [number, number] = [a - x.at[0], b - x.at[1]]; if (brushing.way === 'raise' || brushing.way === 'lower') x.hand.raised.push([...at, r, (brushing.way === 'raise' ? 1 : -1) * r * 0.08]); else x.hand.dabs.push({ at, r, more: brushing.way === 'grow', ...(brushing.way === 'grow' ? { what: brushing.what } : {}) }); }
+            }, drag)} onLeave={() => { setBrushing(null); keysToView(); }} />}
+          {ruled && pathing && !modal && <LineDraw on={onLand} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)} onLeave={() => { setPathing(null); keysToView(); }}
+            onDone={(points) => { const at = pathing.at, goes = points.map((p): [number, number] => [round(p[0] - ruled.at[0], 0.01), round(p[1] - ruled.at[1], 0.01)]); setPathing(null); keysToView(); changeWorld(ruled.name, (x) => { const had = at === null ? null : x.paths[at]; if (had) had.goes = goes; else x.paths.push({ goes, wide: 1.8 }); }); }} />}
+          {ruled && thing && spotNow && !brushing && !pathing && !modal && !filming && !taking && <ThingLayer key={thing} id={thing} at={[spotNow.x + ruled.at[0], spotNow.y + ruled.at[1], spotNow.z + ruled.at[2]]} ground={onLand} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
+            onMove={(p) => changeWorld(ruled.name, (x) => { x.hand.moved[thing] = [p[0] - x.at[0], p[1] - x.at[1]]; })} onGone={takeThing} onLeave={() => setThing(null)} />}
           {!!lines.length && <svg className="scene-lines" aria-hidden="true">{lines.map((l) => {
             const a = toScreen(l.from, viewCam, w, h, viewFov), b = toScreen(l.to, viewCam, w, h, viewFov);
             return <line key={l.axis} data-axis={l.axis} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
@@ -1964,6 +2034,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
           : person && personNow ? <CharacterInspector key={person.name} character={person} frame={frameNo} anim={anim} clip={clip} onClip={setClip} change={(fn, drag) => changePerson(person.name, fn, drag)} onMove={(m) => giveMove(person, m)} pose={personNow.pose} onPose={keepPose} onUnpose={() => unkey(chosen)}
               {...(onAsk ? { onAsk: (words: string) => onAsk(movePrompt(words, person)) } : {})} onTake={() => { change((d) => { d.characters = d.characters?.filter((c) => c.name !== person.name); }); setNote(`${person.name} is a group of shapes again.`); }} />
+          : ruled ? <PlaceRules key={ruled.name} world={ruled} doc={saved!} title={<GroupName group={{ name: ruled.name, names: groupsOf(doc.objects), rename: (name) => { change((d) => { for (const o of d.objects) if (o.place && o.place.of === ruled.name) { o.place.of = name; o.id = `${name}/${o.place.part}`; o.group = name; } for (const w of d.worlds ?? []) if (w.name === ruled.name) w.name = name; }, `group ${ruled.name}`); setChosen((ids) => ids.map((id) => (id.startsWith(`${ruled.name}/`) ? `${name}/${id.slice(ruled.name.length + 1)}` : id))); } }} />}
+              open={rule} onOpen={(r) => { setRule(r); setBrushing(null); }} change={(fn, drag) => changeWorld(ruled.name, fn, drag)} light={light} brushing={brushing} onBrushing={(b) => { setBrushing(b); setPathing(null); setThing(null); if (b) keysToView(); }} brush={worldBrush} onBrush={setWorldBrush}
+              onDrawPath={(at) => { setBrushing(null); setPathing({ at }); keysToView(); }} onStand={(id) => standOn(ruled, id)} lost={worldMade?.lost ?? []} many={new Map([...(worldMade?.grown ?? [])].map(([k, g]) => [k, g.ids.length]))} less={worldMade ? shareShown(ruled, worldMade) : 1} problem={worldProblem(ruled, saved!.objects)}
+              {...(onAsk ? { onAsk: (words: string) => onAsk(placePrompt(words, saved!, ruled)) } : {})} />
           : place ? <PlaceInspector key={place.name} place={place} doc={saved!} title={<GroupName group={{ name: place.name, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === place.name) o.group = name; for (const p of d.places ?? []) if (p.name === place.name) p.name = name; }, `group ${place.name}`) }} />}
               change={(fn, drag) => changePlace(place.name, fn, drag)} planting={planting} onPlant={(way) => { setPlanting(way); if (way) keysToView(); }} brush={plantSize} onBrush={setPlantSize} light={light}
               onGround={(to: GroundLook) => { change((d) => { for (const o of d.objects) if (o.id === place.on) o.material = { ...GROUNDS[to] }; }); }}

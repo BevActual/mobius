@@ -390,7 +390,7 @@ export function writeScene(doc: SceneDoc): string {
     return JSON.stringify(out);
   };
   const own = doc.objects.filter((o) => !o.person && !o.place);
-  const places = [...(doc.worlds ?? []).map(writeWorld), ...(doc.places ?? []).map((p) => ({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) }))];
+  const places = [...(doc.worlds ?? []).map((w) => writeWorld(w, doc.objects)), ...(doc.places ?? []).map((p) => ({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) }))];
   const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters, doc.objects).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${places.length ? `\n  "places": [\n    ${places.map((p) => JSON.stringify(p)).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
   return `${head}${own.length ? `\n    ${own.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
 }

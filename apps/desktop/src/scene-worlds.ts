@@ -120,13 +120,15 @@ export function readWorlds(v: unknown, objects: readonly SceneObject[]): World[]
 }
 const tidy = (v: number) => Math.round(v * 1000) / 1000;
 /** A place as the file has it: without what is as it usually is. */
-export function writeWorld(w: World): Record<string, unknown> {
+export function writeWorld(w: World, objects: readonly SceneObject[] = []): Record<string, unknown> {
+  // Moved by hand, all its things go with its land.
+  const at = objects.find((o) => o.place?.of === w.name && o.place.part === 'land')?.at ?? w.at;
   const h = w.hand, hand = {
     ...(Object.keys(h.moved).length ? { moved: Object.fromEntries(Object.entries(h.moved).map(([id, p]) => [id, p.map(tidy)])) } : {}), ...(h.gone.length ? { gone: h.gone } : {}),
     ...(h.dabs.length ? { dabs: h.dabs.map((d) => ({ ...d, at: d.at.map(tidy), r: tidy(d.r) })) } : {}), ...(h.raised.length ? { raised: h.raised.map((r) => r.map(tidy)) } : {}), ...(h.yours.length ? { yours: h.yours.map((y) => ({ ...y, r: tidy(y.r), z: tidy(y.z) })) } : {}),
   };
   return {
-    name: w.name, version: w.version, chance: w.chance, wide: tidy(w.wide), ...(w.at.some(Boolean) ? { at: w.at.map(tidy) } : {}), look: w.look, land: w.land, ...(w.water ? { water: w.water } : {}), paths: w.paths,
+    name: w.name, version: w.version, chance: w.chance, wide: tidy(w.wide), ...(at.some((v) => Math.abs(v) > 5e-4) ? { at: at.map(tidy) } : {}), look: w.look, land: w.land, ...(w.water ? { water: w.water } : {}), paths: w.paths,
     grows: w.grows.map((g) => { const d = HABITS[g.what]; return { ...Object.fromEntries(Object.entries(g).filter(([k, v]) => k === 'what' || k === 'thick' || k === 'apart' || d[k as keyof typeof d] !== v)), ...(!g.near && d.near ? { near: '' } : {}) }; }),
     ...(Object.keys(hand).length ? { hand } : {}),
   };
@@ -176,7 +178,7 @@ const byShell: WorldMaker = async (ask) => {
 };
 let maker: WorldMaker = byShell;
 /** Another way to work places out, for tests; null goes back to the shell. */
-export function setWorldMaker(m: WorldMaker | null) { maker = m ?? byShell; answers.clear(); lastOf.clear(); pictures.clear(); }
+export function setWorldMaker(m: WorldMaker | null) { maker = m ?? byShell; answers.clear(); asking.clear(); lastOf.clear(); pictures.clear(); }
 
 const answers = new Map<string, Made | { problem: string }>(), lastOf = new Map<string, Made>(), pictures = new Map<string, string>();
 /** The rules as the library is asked about them, and what its answer is known by. */
@@ -189,11 +191,16 @@ function askOf(w: World, objects: readonly SceneObject[]) {
 export function madeWorld(w: World, objects: readonly SceneObject[], last = true): Made | null {
   const ask = askOf(w, objects), key = JSON.stringify(ask), had = answers.get(key);
   if (had) { if ('problem' in had) return null; lastOf.set(w.name, had); return had; }
-  fromRust(`place:${key}`, async () => {
+  // One at a time: while a slider moves, the numbers in between are left out, and whoever draws asks again once this one is in.
+  const busy = asking.get(w.name);
+  if (busy) { fromRust(busy, () => Promise.reject(new Error('It is being worked out.'))); return last ? lastOf.get(w.name) ?? null : null; }
+  const name = `place:${++made}`;
+  asking.set(w.name, name);
+  fromRust(name, async () => {
     const got = await maker(ask).catch((e: unknown) => ({ problem: e instanceof Error ? e.message : 'This place could not be worked out.' }));
+    asking.delete(w.name);
     if (answers.size >= 12) answers.delete(answers.keys().next().value!);
     if ('problem' in got) { answers.set(key, got); return got; }
-    const name = `place:${++made}`;
     if (pictures.size >= 16) pictures.delete(pictures.keys().next().value!);
     pictures.set(name, got.picture);
     const grown = new Map(got.grown.map((g) => [g.what as Grown, { ids: g.ids, spots: g.ids.map((_, i): Spot => { const [x, y, z, turn, size, lean, way, kind] = g.spots.slice(i * 9, i * 9 + 8) as [number, number, number, number, number, number, number, number]; return { x, y, z, turn, size, lean, way, kind }; }), byHand: g.ids.map((_, i) => !!g.spots[i * 9 + 8]) }] as const));
@@ -203,6 +210,7 @@ export function madeWorld(w: World, objects: readonly SceneObject[], last = true
   return last ? lastOf.get(w.name) ?? null : null;
 }
 let made = 0;
+const asking = new Map<string, string>();
 /** Why a place could not be made, or null. */
 export function worldProblem(w: World, objects: readonly SceneObject[]): string | null { const had = answers.get(JSON.stringify(askOf(w, objects))); return had && 'problem' in had ? had.problem : null; }
 /** The picture painted over a place's ground, by its address in a material. */
@@ -293,9 +301,9 @@ export function worldHeight(doc: SceneDoc, x: number, y: number): number | null 
   return high;
 }
 /** What of a place is under this point of its ground, or stands nearest to it within a metre or so: a tree, a stone. */
-export function thingAt(w: World, m: Made, x: number, y: number, reach = 1.5): { id: string; what: Grown; spot: Spot } | null {
+export function thingAt(w: World, m: Made, x: number, y: number, reach = 1.5, only?: string): { id: string; what: Grown; spot: Spot } | null {
   let best: { id: string; what: Grown; spot: Spot } | null = null, far = reach;
-  for (const [what, g] of m.grown) g.spots.forEach((spot, i) => { const d = Math.hypot(spot.x + w.at[0] - x, spot.y + w.at[1] - y); if (d < far) { far = d; best = { id: g.ids[i]!, what, spot }; } });
+  for (const [what, g] of m.grown) if (!only || only === what) g.spots.forEach((spot, i) => { const d = Math.hypot(spot.x + w.at[0] - x, spot.y + w.at[1] - y); if (d < far) { far = d; best = { id: g.ids[i]!, what, spot }; } });
   return best;
 }
 /** Things of the person's own whose ground has moved since they were last seen, and how high it is under them now. */
@@ -321,9 +329,11 @@ export const growsWords = (g: Grows): string => `${thickWords(g.thick)}${g.near 
 export function handWords(h: Hand, objects: readonly SceneObject[]): string[] {
   const moved = Object.keys(h.moved).filter((id) => !h.gone.includes(id)).length, out: string[] = [], many = (n: number, one: string, more: string) => { if (n) out.push(`${n} ${n === 1 ? one : more}`); };
   many(moved, 'thing moved', 'things moved'); many(h.gone.length, 'thing taken away', 'things taken away');
-  many(h.dabs.filter((d) => !d.more).length ? 1 : 0, 'clearing', 'clearings'); many(h.dabs.filter((d) => d.more).length ? 1 : 0, 'planted by brush', 'planted by brush');
-  many(h.raised.length ? 1 : 0, 'change to the ground', 'changes to the ground');
-  for (const y of h.yours) { const o = objects.find((v) => v.id === y.id); if (o) out.push(o.name); }
+  if (h.dabs.some((d) => !d.more)) out.push('a clearing');
+  if (h.dabs.some((d) => d.more)) out.push('planting');
+  if (h.raised.length) out.push('ground raised or lowered');
+  for (const y of h.yours) { const o = objects.find((v) => v.id === y.id); if (o) out.push(o.group ?? o.name); }
+  // Said as a sentence is: "Hut, 2 things moved, a clearing".
   return out;
 }
 export const GROWN_NAMES = Object.keys(HABITS) as Grown[];
