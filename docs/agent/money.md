@@ -34,6 +34,10 @@ so they open in Sheets or any spreadsheet as they are.
 - A goal is something saved up for: `target` in cents, `by` a month (YYYY-MM, optional). With `account` it fills
   from that account's balance; without one, `saved` (cents) is what the person says they have put by. Leave `goals`
   out when there are none.
+- `things` is what the person owns or owes that no account holds: `{"id":"w1","name":"House","worth":[{"on":"2026-03-15","amount":30000000}]}`,
+  with `"owe":true` for a loan or a mortgage. `worth` lists what it was worth on a day, in cents above zero, oldest first; it
+  counts towards net worth from its first day. Add a day for a new worth, never change an old one. Only the person knows
+  these figures: never guess one. Leave `things` out when there are none.
 - `"tax":true` on a category means it counts for taxes (gifts to charity, work costs, medical): a year's report
   lists its payments apart. `fine` (a list of transaction ids) holds the charges the person looked at and called fine;
   leave it as it is.

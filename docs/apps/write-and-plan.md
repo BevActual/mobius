@@ -434,9 +434,10 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   yearly, with what each costs a year, when the next is due, and which **went up** or **look stopped**. **Coming up**
   looks 30 days, 3 months or 12 months ahead: what your everyday accounts may hold, counting the charges and the pay
   that repeat and your usual other spending, and the day they are lowest.
-- **Reports**: money in and spent for the last 12 months, what you have at the end of each month (all accounts, less
-  what is owed on cards), and where it went by group. Press the period at the top
-  to pick a year, for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
+- **Reports**: money in and spent for the last 12 months, your net worth at the end of each month, and where the money
+  went by group. **Net worth** is all your accounts less what is owed on cards; **+ Something you own or owe** adds a
+  house, a car, a pension or a loan. Press one to say what it is worth now, and its earlier worths stay in the line. Press
+  the period at the top for **All years**, or pick a year, for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
   with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
 - **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
@@ -447,7 +448,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals), with each year's
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe), with each year's
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 
