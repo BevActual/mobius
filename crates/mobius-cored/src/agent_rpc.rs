@@ -377,6 +377,7 @@ fn host_error(error: &HostError) -> ExtensionError {
         HostError::Empty => "empty",
         HostError::TooLong => "too_long",
         HostError::ConversationFull => "conversation_full",
+        HostError::NotDeleted => "conversation_not_deleted",
         HostError::Unreadable => "conversation_unreadable",
         HostError::InvalidConversation => "invalid_conversation",
         HostError::NothingToRewind => "nothing_to_rewind",

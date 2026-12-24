@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use std::sync::{Arc, Mutex};
 
-use mobius_agent::conversations::{ConversationStore, MemoryStore, SavedConversation, StoreError};
+use mobius_agent::conversations::{ConversationStore, MemoryStore, SavedConversation, SqliteStore, StoreError};
 use mobius_agent::engine::TurnSetup;
 use mobius_agent::host::{Activity, ConversationInfo, Host, HostError, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, Out, Waiting};
 use mobius_agent::message::{Message, ToolCall};
@@ -1010,7 +1010,7 @@ impl ConversationStore for Flaky {
         if self.1.lock().unwrap().1 { Err(StoreError::Encode) } else { self.0.save(id, messages, updated_ms) }
     }
     fn delete(&mut self, id: &str) -> Result<(), StoreError> {
-        self.0.delete(id)
+        if self.1.lock().unwrap().1 { Err(StoreError::Encode) } else { self.0.delete(id) }
     }
 }
 
@@ -1038,4 +1038,47 @@ fn one_that_cannot_be_read_is_never_replaced_and_one_that_cannot_be_saved_stays_
         say_and_finish(&mut core, &mut host, &format!("later{i}"), "hi");
     }
     assert_eq!(first_words(&host.history("only-here")), "precious");
+}
+
+#[test]
+fn a_delete_that_storage_refuses_is_said_and_the_conversation_stays() {
+    let (store, clock) = (SharedStore::default(), Arc::new(Mutex::new(0)));
+    let (_, _) = many(&store, &clock, 70);
+    let flaky = Flaky(store.clone(), Arc::new(Mutex::new((false, true))));
+    let mut host = Host::with_store(agent(), Box::new(flaky.clone()), Box::new(|| 1));
+    for id in ["c0", "c69"] {
+        assert_eq!(host.delete(id).err(), Some(HostError::NotDeleted), "{id}");
+    }
+    assert_eq!(host.conversations().len(), 70);
+    *flaky.1.lock().unwrap() = (false, false);
+    assert!(host.delete("c0").is_ok());
+    assert_eq!((host.conversations().len(), store.load_all(1_000).unwrap().len()), (69, 69));
+}
+
+#[test]
+fn all_of_three_hundred_in_a_file_are_listed_and_found_and_a_deleted_old_one_is_gone_for_good() {
+    let dir = std::env::temp_dir().join(format!("mobius-host-300-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("conversations.db");
+    let open = || Host::with_store(agent(), Box::new(SqliteStore::open(&path).unwrap()), Box::new(|| 1));
+    let found = |words: &str| mobius_agent::sessions::search(&SqliteStore::open(&path).unwrap(), words, None).unwrap()["matches"].as_array().unwrap().len();
+    {
+        let mut raw = SqliteStore::open(&path).unwrap();
+        for i in 0..300u64 {
+            raw.save(&format!("c{i}"), &[Message::user(format!("about topic{i}x"))], i).unwrap();
+        }
+    }
+    let mut host = open();
+    assert_eq!(host.conversations().len(), 300);
+    assert!((0..300).all(|i| found(&format!("topic{i}x")) == 1), "every one is found by its own words");
+
+    host.delete("c0").unwrap();
+    assert!(!host.conversations().iter().any(|c| c.id == "c0"));
+    assert_eq!(found("topic0x"), 0);
+    drop(host);
+    let host = open();
+    assert_eq!(host.conversations().len(), 299, "still gone after a restart, and only that one");
+    assert!(host.history("c0").is_empty());
+    drop(host);
+    std::fs::remove_dir_all(&dir).ok();
 }

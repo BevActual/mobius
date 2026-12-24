@@ -48,6 +48,8 @@ pub enum HostError {
     ConversationFull,
     #[error("this conversation could not be read from storage; try again, or start a new one")]
     Unreadable,
+    #[error("this conversation could not be deleted from storage; try again")]
+    NotDeleted,
     #[error("that is not a valid conversation id")]
     InvalidConversation,
     #[error("nothing in this conversation is waiting for that answer")]
@@ -627,15 +629,19 @@ impl Host {
         if self.is_busy(conversation) {
             return Err(HostError::Busy);
         }
+        // Storage first: said to be deleted while still there, it would be back at the next start.
+        if let Err(error) = self.store.delete(conversation) {
+            eprintln!("mobius-agent: cannot delete a saved conversation: {error}");
+            if self.older.contains_key(conversation) || (self.histories.contains_key(conversation) && !self.unsaved.contains(conversation)) {
+                return Err(HostError::NotDeleted);
+            }
+        }
         self.histories.remove(conversation);
         self.older.remove(conversation);
         self.unsaved.remove(conversation);
         self.updated.remove(conversation);
         self.compactions.remove(conversation);
         self.failed.remove(conversation);
-        if let Err(error) = self.store.delete(conversation) {
-            eprintln!("mobius-agent: cannot delete a saved conversation: {error}");
-        }
         Ok(())
     }
 
