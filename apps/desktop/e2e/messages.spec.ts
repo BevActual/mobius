@@ -93,6 +93,12 @@ test('channels by account, a channel read and its thread, Send only from the per
   const person = shell().getByLabel('Contact', { exact: true });
   await expect(person).toContainText('Priya Nair');
   await expect(person).toContainText('Not in your contacts.');
+  // Added from here by name, with an address typed in; the panel then shows the card.
+  await person.getByRole('textbox', { name: 'Email' }).fill('priya@northway.example');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'add-from-chat.png') }); }
+  await person.getByRole('button', { name: 'Add to contacts' }).click();
+  await expect(person).not.toContainText('Not in your contacts.');
+  await expect(person).toContainText('priya@northway.example');
   await shell().getByRole('button', { name: 'Hide Person' }).click();
   // Only the person's own Send sends.
   const box = shell().getByRole('textbox', { name: 'Message #general' });

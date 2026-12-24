@@ -464,7 +464,8 @@ impl Bridge {
         let m = &self.mail;
         let result = match method {
             "accounts" => Ok(m.accounts()),
-            "correspondents" => Ok(m.correspondents(200)),
+            // Enough that someone written to once is still among them (an address field looks here as you type).
+            "correspondents" => Ok(m.correspondents(2000)),
             "connect" => {
                 let a = args.first().cloned().unwrap_or(Value::Null);
                 let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_owned();

@@ -27,12 +27,28 @@ List with letter heads and search; card with Email, coming meetings and latest m
 included; address books (new, move between); groups; Birthdays soon; Duplicates with Merge; Bring in and Export `.vcf`;
 multi-choose with Ctrl/Shift; Undo and Redo for every change.
 
+## Adding someone where you meet them
+
+Other apps use one piece, so that nobody gets a second card:
+
+- `ContactPanel` (`ContactPanel.tsx`): the person card. Give it `person` (a name, and an email or `''`), and a `phone` if
+  they gave one. It shows their card, or **Add to contacts**. With no email it goes by the exact name and has room to
+  type an address or a number. `onOpenCard` adds Open card.
+- `AddPerson` with `useKnownPerson`: the button alone, for an app that shows the person its own way.
+- `findPerson` and `addPerson` (`add-person.ts`): the same without a window. `addPerson` answers the card and an `undo`.
+- `useAddressSuggestions`: names for an address field, from Contacts and then from people you have written to in Mail.
+
+A card with the same name but another address may be someone else, so the person is asked: Add to their card, or Someone
+new. An address that is on a card already is never added to a second one.
+
+In use: a sender's name and the number in their signature in Mail, a guest in Calendar, a writer in Messages.
+
 ## Later
 
 - Anniversaries in Calendar are done too (round 2), beside birthdays ( `birthday-events.ts`, read-only, never written to a
   file, reminder on the day or the day before).
 - Custom fields and phonetic names (related people, anniversaries and nicknames: round 2).
 - Suggestions from Mail beyond Sent (people who write to you often); round 2 suggests people you write to.
-- Mobius fills in a card from an email signature, shown dashed to keep or discard.
+- More of an email signature than its phone number: the company, the job, an address.
 - vCard 4 writing where a book's server prefers it; contact photos from Gravatar only when asked.
 - QR code of a card to share with a phone.

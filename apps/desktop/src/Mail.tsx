@@ -1,4 +1,4 @@
-import type { CalendarEvent } from '@mobius/shared';
+import type { CalendarEvent, Contact } from '@mobius/shared';
 import { assignEntries, mailAssignment } from './assign';
 import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
@@ -10,16 +10,17 @@ import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
 import type { HubTarget } from './search-hub';
 import { TimedText, TimeGlance, underlineTimes, type PickedTime } from './MailTimes';
-import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from './ui';
+import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from './ui';
 import { MailDay } from './MailDay';
 import { EmailMore, MailBar, MailDraftBar } from './MailBar';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { RulesDialog, type RuleDraft } from './MailRules';
 import { AwayDialog } from './MailAway';
 import { fillSnippet, type Snippet } from './mail-snippets';
-import { useAddressSuggestions, useContactCard, useMeetingsWith } from './ContactPanel';
+import { ContactPanel, useAddressSuggestions, useKnownPerson, useMeetingsWith } from './ContactPanel';
+import { newNumber } from './signature-news';
 import { keyOf } from './contacts-logic';
-import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type MailPerson, type LookGoing } from '@mobius/shared';
+import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type LookGoing } from '@mobius/shared';
 import { SecondLookCard, useLookMarks, useSecondLook } from './SecondLook';
 import { addressesIn, lookAt, namesIn, type Check } from './second-look';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
@@ -789,12 +790,28 @@ function useSenderMail(email: string, id: string): { earlier: number; wrote: num
   return found;
 }
 
-/** Who a message is from. A press opens their card when the address book has one; held, it shows it (Peek.tsx). */
-function From({ from, onOpen }: { from: MailPerson; onOpen?: ((t: HubTarget) => void) | undefined }) {
-  const [card] = useContactCard(from.email);
-  const known = onOpen && card.state === 'known' ? card.contact : null;
-  if (!known) return <b title={from.email}>{shownName(from)}</b>;
-  return <button type="button" className="mail-from-name" title={`${from.email}: open their card`} data-person={known.name} onClick={() => onOpen!({ app: 'contacts', person: keyOf(known) })}><b>{shownName(from)}</b></button>;
+/**
+ * Who a message is from. A press opens their card in Contacts when they have one (held, it shows it: Peek.tsx), and
+ * otherwise shows who they are here, with Add to contacts.
+ */
+function From({ content, onOpen }: { content: MailContent; onOpen?: ((t: HubTarget) => void) | undefined }) {
+  const { from } = content;
+  const mine = content.id.split('/')[1] === 'sent';
+  const [known] = useKnownPerson(mine ? null : from);
+  const [open, setOpen] = useState(false);
+  const name = <b>{shownName(from)}</b>;
+  const card = known.state === 'known' ? known.contact : null;
+  const openCard = onOpen && ((c: Contact) => onOpen({ app: 'contacts', person: keyOf(c) }));
+  // Once added, the card stays under the name until it is closed.
+  if (open || known.state === 'unknown' || known.state === 'namesake') {
+    return (
+      <Popover label={shownName(from)} open={open} onOpenChange={setOpen} className="mail-from-card" trigger={<button type="button" className="mail-from-name" title={from.email}>{name}</button>}>
+        <ContactPanel person={from} phone={newNumber(content.text, { name: from.name, phones: [] })} {...(openCard ? { onOpenCard: openCard } : {})} />
+      </Popover>
+    );
+  }
+  if (!card || !openCard) return <b title={from.email}>{shownName(from)}</b>;
+  return <button type="button" className="mail-from-name" title={`${from.email}: open their card`} data-person={card.name} onClick={() => openCard(card)}>{name}</button>;
 }
 
 /** What Mail knows around the sender, as small pills under their name: earlier mail, your last note, the next meeting. */
@@ -1035,7 +1052,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
       <header className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><From from={content.from} onOpen={onOpen} /> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
+          <div><From content={content} onOpen={onOpen} /> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
           <Facts mail={mail} content={content} />
         </div>
@@ -1538,7 +1555,7 @@ export function MailThreadPiece({ mail, id, onGone }: { mail: MailState; id: str
       <header className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><From from={content.from} /></div>
+          <div><From content={content} /></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
         </div>
       </header>

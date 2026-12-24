@@ -212,7 +212,7 @@ export interface Correspondent { email: string; name: string; count: number; las
 export function suggestionsFrom(found: readonly Correspondent[], people: readonly Contact[], notNow: readonly string[], least = 2): Correspondent[] {
   const known = new Set(people.flatMap((p) => p.emails.map((e) => e.value.trim().toLowerCase())));
   const aside = new Set(notNow.map((e) => e.toLowerCase()));
-  return found.filter((c) => c.count >= least && !known.has(c.email.toLowerCase()) && !aside.has(c.email.toLowerCase()));
+  return found.filter((c) => c.count >= least && !known.has(c.email.toLowerCase()) && !aside.has(c.email.toLowerCase())).slice(0, 200);
 }
 
 /** A name for someone known only by an address: what Mail had, else the address's first part in words. */
