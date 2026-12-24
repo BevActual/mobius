@@ -851,6 +851,11 @@ impl Bridge {
                 (Some(a), Some(f)) => accounts.file(a, f),
                 _ => Err("an attachment is needed".to_owned()),
             },
+            // An attachment, saved where the Browser's downloads go.
+            "saveFile" => match (text(0), args.get(1).filter(|f| f.is_object())) {
+                (Some(a), Some(f)) => accounts.file_bytes(a, f).and_then(|bytes| self.save_download(f.get("name").and_then(Value::as_str).unwrap_or("file"), &bytes)),
+                _ => Err("an attachment is needed".to_owned()),
+            },
             // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
             "teamPeople" | "makeChannel" | "startDirect" | "callJoin" | "callLeave" | "callPeople" | "callKey" | "callKeys" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
                 Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {

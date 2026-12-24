@@ -44,6 +44,9 @@ export interface MessagesBridge {
     sendFile?(account: string, channel: string, file: { name: string; mime: string; data: string; thread?: string }): Promise<ChatMessage | NotesFailure>;
     /** An attachment's bytes (base64), decrypted when it came from an encrypted room. */
     file?(account: string, file: ChatFile): Promise<{ data: string } | NotesFailure>;
+    /** Saves an attachment where the Browser's downloads go. `id` opens it or shows it in its folder (`downloads`); a
+     * `risky` one, a program, is only ever shown. */
+    saveFile?(account: string, file: ChatFile): Promise<{ ok: true; id: string; name: string; folder: string; risky: boolean } | NotesFailure>;
     markRead(account: string, channel: string, upTo: string): Promise<void>;
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
