@@ -56,17 +56,13 @@ function Offer({ preferences, onPreferences, onChooseModel }: ForesightOnHome) {
   return (
     <li className="desk-row fs" data-offer>
       <div className="fs-offer">
-        <b>Let Mobius get things ready before you ask</b>
-        <p>It looks at new mail, today’s meetings and your bills, and puts up to three finished things here each day. You edit, keep or discard them. It never sends, pays or deletes.</p>
-        <div className="fs-cost">
-          <span>{choice ? `With ${choice.id === 'here' ? choice.label.replace(/^On this computer, /, '').concat(', on this computer') : choice.label}` : models ? 'It needs a model to work with' : 'With your model'}</span>
-          {choice && <b>{choice.cost}</b>}
-          <button type="button" className="desk-act" onClick={onChooseModel}>{choice || !models ? 'Change…' : 'Choose…'}</button>
+        <div className="fs-offer-words">
+          <b>Let Mobius get things ready before you ask</b>
+          <p>Up to three a day, from new mail, meetings and bills. You keep or discard them; it never sends, pays or deletes.</p>
+          <p>{choice ? `With ${choice.id === 'here' ? choice.label.replace(/^On this computer, /, '').concat(', on this computer') : choice.label}. ${choice.cost}.` : models ? 'It needs a model to work with.' : 'With your model.'} <button type="button" className="fs-change" onClick={onChooseModel}>{choice || !models ? 'Change…' : 'Choose…'}</button></p>
         </div>
-        <div className="fs-acts">
-          <button type="button" className="desk-act" onClick={() => onPreferences({ foresight: 'off' })}>Not now</button>
-          <button type="button" className="desk-act" data-primary disabled={!choice} onClick={() => { if (choice) onPreferences({ foresight: 'on', foresightModel: choice.look, foresightWriter: choice.write }); }}>Turn on</button>
-        </div>
+        <button type="button" className="desk-act fs-quiet" onClick={() => onPreferences({ foresight: 'off' })}>Not now</button>
+        <button type="button" className="desk-act" data-primary disabled={!choice} onClick={() => { if (choice) onPreferences({ foresight: 'on', foresightModel: choice.look, foresightWriter: choice.write }); }}>Turn on</button>
       </div>
     </li>
   );

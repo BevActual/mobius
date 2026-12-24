@@ -454,6 +454,10 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   const { grants, remove } = useGrants();
   const [apply, setApply] = useApply();
   const permission = permissionOf(preferences.approvalMode, apply);
+  // The page lists the apps that do not follow the permission; every app comes up when asked for.
+  const [everyApp, setEveryApp] = useState(false);
+  const levelOf = (id: keyof AppAccess): AccessLevel => preferences.appAccess[id] ?? 'follow';
+  const different = ACCESS_APPS.filter((a) => levelOf(a.id) !== 'follow');
   const choosePermission = (id: Permission) => {
     const next = PERMISSIONS.find((p) => p.id === id) ?? PERMISSIONS[1]!;
     setApply(next.id === 'apply');
@@ -496,30 +500,33 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <Choice label="Permission" name="approval-mode" value={permission.id} options={PERMISSION_CHOICES} onChange={choosePermission} />
         <p className="srow-text" data-testid="approval-mode-help">{PERMISSION_HELP[permission.id]}</p>
       </Row>
-      <Row path={path('app-access')} title="What Mobius may do in each app" description="For each app: follow your permission, always ask you, or off. Paying, sending, deleting and running commands keep their own, stricter rules, under Asked every time." highlight={highlight === 'app-access'}>
-        <div className="access-all" role="group" aria-label="Every app at once">
-          <span>Set every app to</span>
-          {ACCESS_OPTIONS.map((o) => (
-            <button key={o.id} type="button" className="btn" onClick={() => void onPreferences({ appAccess: Object.fromEntries(ACCESS_APPS.map((a) => [a.id, o.id])) as typeof preferences.appAccess })}>{o.label}</button>
-          ))}
-        </div>
-        <div className="access-grid">
-          {ACCESS_APPS.map((app) => (
-            <div key={app.id} className="access-row">
-              <span className="access-app"><svg viewBox="0 0 20 20" aria-hidden="true" data-app={app.id}>{APP_ICONS[app.id]}</svg>{app.label}</span>
-              <Choice label={`${app.label}: what Mobius may do`} name={`access-${app.id}`} value={preferences.appAccess[app.id] ?? 'follow'} options={ACCESS_OPTIONS}
-                onChange={(level) => void onPreferences({ appAccess: { ...preferences.appAccess, [app.id]: level } })} />
-              {/* Only a choice that differs from the permission says what it means here; the rest read the same, and
-                  saying it seventeen times made the page four screens long. */}
-              {(preferences.appAccess[app.id] ?? 'follow') !== 'follow' && <p className="srow-text access-help">{accessHelp(app.help, preferences.appAccess[app.id]!, permission)}</p>}
-            </div>
-          ))}
-        </div>
-        <p className="srow-text">Nothing here loosens what is asked every time, such as deleting files, running commands or typing on a web page. Off holds even in Auto.</p>
+      <Row path={path('app-access')} title="What Mobius may do in each app" description={different.length === 0 ? 'Every app follows your permission.' : 'Every app follows your permission, except these.'} highlight={highlight === 'app-access'}>
+        <button type="button" className="btn" aria-expanded={everyApp} onClick={() => setEveryApp((v) => !v)}>{everyApp ? 'Show fewer' : 'Choose for an app'}</button>
+        {(everyApp || different.length > 0) && (
+          <div className="access-grid">
+            {(everyApp ? ACCESS_APPS : different).map((app) => (
+              <div key={app.id} className="access-row">
+                <span className="access-app"><svg viewBox="0 0 20 20" aria-hidden="true" data-app={app.id}>{APP_ICONS[app.id]}</svg>{app.label}</span>
+                <Choice label={`${app.label}: what Mobius may do`} name={`access-${app.id}`} value={levelOf(app.id)} options={ACCESS_OPTIONS}
+                  onChange={(level) => void onPreferences({ appAccess: { ...preferences.appAccess, [app.id]: level } })} />
+                {/* Only a choice that differs from the permission says what it means here; the rest read the same. */}
+                {levelOf(app.id) !== 'follow' && <p className="srow-text access-help">{accessHelp(app.help, levelOf(app.id), permission)}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+        {everyApp && (
+          <div className="access-all" role="group" aria-label="Every app at once">
+            <span>Set every app to</span>
+            {ACCESS_OPTIONS.map((o) => (
+              <button key={o.id} type="button" className="btn" onClick={() => void onPreferences({ appAccess: Object.fromEntries(ACCESS_APPS.map((a) => [a.id, o.id])) as typeof preferences.appAccess })}>{o.label}</button>
+            ))}
+          </div>
+        )}
+        {(everyApp || different.length > 0) && <p className="srow-text">Nothing here loosens what is asked every time, such as deleting files, running commands or typing on a web page. Off holds even in Auto.</p>}
       </Row>
-      <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. The same switch is the screen button beside the message box." highlight={highlight === 'computer-use'}>
+      <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
         <Toggle label="Let Mobius use this computer" checked={preferences.computerUse} onChange={(computerUse) => void onPreferences({ computerUse })} />
-        <p className="srow-text">Sending, paying, deleting and confirming in another program still ask every time. Password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it.</p>
       </Row>
       <Row path={path('always-allowed')} title="Always allowed" description="Actions you chose to always allow. Remove one to be asked again." highlight={highlight === 'always-allowed'}>
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
@@ -912,9 +919,8 @@ function BrowserPrivacy({ highlight }: { highlight?: string | null }) {
   };
   return (
     <>
-      <Row path={rowPath('browser', 'privacy', 'block-ads')} title="Block ads and trackers" description="Pages load without adverts and without what follows you from site to site. The shield beside the address turns it off for a site that needs them." highlight={highlight === 'block-ads'}>
+      <Row path={rowPath('browser', 'privacy', 'block-ads')} title="Block ads and trackers" description="Pages load without ads and without what follows you from site to site. The shield beside the address turns it off for a site. The lists are EasyList and EasyPrivacy, fetched from easylist.to every few days; no page you open is sent anywhere." highlight={highlight === 'block-ads'}>
         <Toggle label="Block ads and trackers" checked={settings.blockAds} onChange={(blockAds) => change({ blockAds })} />
-        <p className="srow-text">What to block comes from EasyList and EasyPrivacy, by the EasyList authors (easylist.to). While this is on, Mobius fetches both lists from there every few days. The matching happens on this computer, and no page you open is sent anywhere for it.</p>
         {settings.blockAds && settings.adsAllowedOn.length > 0 && (
           <ul className="slist" aria-label="Sites where ads are allowed">
             {[...settings.adsAllowedOn].sort().map((site) => (
