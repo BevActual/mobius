@@ -12,6 +12,7 @@ serde_json.workspace = true
 serde.workspace = true
 mobius-store = { path = "../mobius-store" }
 mobius-sync = { path = "../mobius-sync" }
+mobius-phone = { path = "../mobius-phone" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
 mobius-circuit = { path = "../mobius-circuit" }

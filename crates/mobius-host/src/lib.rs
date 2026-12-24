@@ -105,6 +105,7 @@ pub mod dropbox;
 pub mod onedrive;
 pub mod drive_sync;
 pub mod server_sync;
+pub mod phone;
 pub mod team_chat;
 pub mod sync_pairs;
 pub mod bass;

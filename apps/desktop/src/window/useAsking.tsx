@@ -14,6 +14,7 @@ import { OPEN_BOOKMARKS_MANAGER } from '../BookmarksBar';
 import { setChatMode } from '../chat-mode';
 import { useMorningBrief, BRIEF_TOOLS, BRIEF_TITLE } from '../brief';
 import { useForesight } from '../useForesight';
+import { usePhone } from '../usePhone';
 import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../assign';
 import { START_BRANCH_EVENT } from '../code-branch';
 import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../AskHere';
@@ -35,7 +36,7 @@ export function useAsking(w: WithSidePanels) {
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
     showPage, inBrowser, inNotes, inTasks, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inNotebook,
     inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inStudio, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
-    setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, openTarget, databases,
+    setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, docs, openTarget, databases,
     terminal,
   } = w;
   // Settings Mobius changed because the person asked: said once, with Undo, wherever they are.
@@ -160,6 +161,8 @@ export function useAsking(w: WithSidePanels) {
   });
   // Foresight: a few things found and got ready before the person asks, shown on Home (docs/design/foresight.md).
   useForesight(preferences.value, preferences.loaded && !WORK_WINDOW);
+  // A phone the person connected asks what waits, or to do one of these things (docs/design/phone.md).
+  usePhone(!WORK_WINDOW, (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } });
   useEffect(() => {
     const onAssign = (event: Event) => { const a = (event as CustomEvent<Assignment>).detail; if (a && typeof a.ask === 'string' && a.ask.trim()) assignNow.current(a); };
     window.addEventListener(ASSIGN_EVENT, onAssign);

@@ -5133,6 +5133,7 @@ dependencies = [
  "mobius-claude",
  "mobius-core",
  "mobius-mcp",
+ "mobius-phone",
  "mobius-plugin-link",
  "mobius-runtime",
  "mobius-server",
