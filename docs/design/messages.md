@@ -69,6 +69,9 @@ one only, while teams wait on Andrew), and Details. Icons have tooltips that nam
 - **Links and files** become cards inside the run: the title, the site in the faint tone and a small picture if it
   has one. A file card shows its kind, name and size. Save puts it where the Browser's downloads go, and the line that says
   so has Open (Show in folder for a program).
+- **Sending a file:** the paperclip opens a small menu, From this computer… and From Mobius… (Files' picker, whose
+  button says Send here). Files can also be dropped on the box or pasted, a file copied in Files too. They go to the
+  conversation that was open when they were chosen, even if another is opened before they are all sent.
 - **Encrypted rooms this device can't read** show one centred line ("Encrypted: verify this device in Settings ›
   Messages to read") with a Verify button, not a placeholder per message.
 
