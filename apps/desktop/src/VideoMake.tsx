@@ -56,7 +56,7 @@ export function MakeShot({ showing, video, shots: s, cut, index, t, aspect, fram
   };
   if (s.models?.length === 0) return (
     <section className="video-inspector" aria-label="Make a shot">
-      <p className="video-note">Nothing connected here makes video yet. OpenRouter and xAI do.</p>
+      <p className="video-note">Nothing connected here makes video yet. OpenRouter, Google Gemini and xAI do.</p>
       {onServices && <Button onClick={onServices}>Connect a service…</Button>}
     </section>
   );
@@ -148,4 +148,26 @@ function StartPicture({ video, shots: s, here, t, busy }: { video: VideoState; s
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture to start on" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void use(async () => ({ dataUrl: await shrunk(await readPicture(f)), name: f.name })); }} />
     </div>
   );
+}
+
+/** A shot finished in 3D: the way back to its scene, and the newest one made there since. */
+export function FromScene({ take, onOpen, onUse }: { take: ShotTake; onOpen: ((path: string) => void) | undefined; onUse: (newest: ShotTake) => void }) {
+  const [newest, setNewest] = useState<ShotTake | null>(null);
+  const scene = take.from?.scene;
+  useEffect(() => {
+    if (!scene) return undefined;
+    let live = true;
+    const look = () => void window.mobius.scene?.takes?.(scene).then((got) => { if (live && got.ok) setNewest(got.takes.find((t) => t.state === 'made' && t.at > take.at && t.from?.camera === take.from?.camera) ?? null); }).catch(() => undefined);
+    look();
+    const off = window.mobius.scene?.onShots?.((c) => { if (c.path === scene) look(); });
+    return () => { live = false; off?.(); };
+  }, [scene, take.at, take.from?.camera]);
+  if (!scene) return null;
+  return <>
+    <p className="video-note">{`From ${scene.split('/').pop()!.replace(/\.json$/, '')} in 3D.`}</p>
+    <div className="video-pair">
+      {onOpen && <Button onClick={() => onOpen(scene)}>Open the scene</Button>}
+      {newest && <Button onClick={() => onUse(newest)}>Use the newest</Button>}
+    </div>
+  </>;
 }

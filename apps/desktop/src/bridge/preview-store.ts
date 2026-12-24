@@ -4,7 +4,7 @@
  * memory for as long as the preview is open, so the apps can be used, not only looked at. Nothing is saved.
  */
 import { sampleContacts, sampleFiles, sampleMedia, samplePdfs, SAMPLE_CHECKS, SAMPLE_ENTRIES, SAMPLE_GROUPS, SAMPLE_MEDIA_FOLDERS, SAMPLE_SECRETS, SAMPLE_VAULT } from './preview-samples';
-import type { Contact, ContactDraft, ContactValue } from '@mobius/shared';
+import type { Contact, ContactDraft, ContactValue, ShotTake } from '@mobius/shared';
 
 type Answers = Record<string, (...args: never[]) => unknown>;
 const now = Date.now();
@@ -158,4 +158,33 @@ const MEDIA: Answers = {
   'media.chapters': (() => ({ chapters: [] })) as never,
 };
 
-export const PREVIEW_STORES: Answers = { ...STORES, ...PDF_ANSWERS, ...CONTACTS, ...PASSWORDS, ...MEDIA };
+// ---- 3D's Finish this shot: the preview's "model" films the scene itself in warmer light, and says it is done --------
+
+const SCENE_TAKES = new Map<string, { takes: ShotTake[]; film: Map<string, Blob> }>();
+let tellScene: (change: { path: string }) => void = () => undefined;
+const takesOf = (path: string) => { let got = SCENE_TAKES.get(path); if (!got) { got = { takes: [], film: new Map() }; SCENE_TAKES.set(path, got); } return got; };
+async function filmWarm(text: string): Promise<Blob> {
+  const [{ parseScene }, { recordScene }, { shapeOf }, { geometryCache }] = await Promise.all([import('../scene-format'), import('../scene-film'), import('../scene-modifiers'), import('../scene-view')]);
+  const doc = parseScene(text);
+  doc.world = { colour: '#e9b98a', strength: 1.4 };
+  for (const o of doc.objects) { if (o.name === 'Floor' && o.material) o.material.colour = '#c98f5f'; if (o.light?.type === 'sun') o.light.colour = '#ffb46b'; }
+  const camera = doc.objects.find((o) => o.kind === 'camera')!;
+  const film = await recordScene(doc, doc.animation ?? { fps: 24, start: 1, end: 48 }, camera, geometryCache(shapeOf), () => undefined, new AbortController().signal, () => null, 'lit', [960, 540]);
+  return film.blob;
+}
+const FINISHING: Answers = {
+  'scene.onShots': ((listener: typeof tellScene) => { tellScene = listener; return () => { tellScene = () => undefined; }; }) as never,
+  'scene.takes': ((path: string) => ({ ok: true, takes: takesOf(path).takes.map((t) => ({ ...t })) })) as never,
+  'scene.finish': ((path: string, model: string, ask: { words: string; seconds: number; camera: string }) => {
+    const kept = takesOf(path), n = kept.takes.length + 1;
+    const take: ShotTake = { id: `t${n}`, state: 'making', words: ask.words, label: 'Gemini Omni 1.2 Flash', service: 'gemini', model: model.split('|')[1]!, seconds: ask.seconds, shape: '16:9', sound: false, about: ask.seconds * 0.07, at: Date.now(), from: { scene: path, camera: ask.camera } };
+    kept.takes.unshift(take);
+    void Promise.resolve((STORES['scene.read'] as (p: string) => { content: string })(path)).then((page) => filmWarm(page.content)).then((film) => { take.state = 'made'; take.clip = `Finished ${n}.mp4`; kept.film.set(take.clip, film); tellScene({ path }); })
+      .catch((e: Error) => { take.state = 'failed'; take.message = e.message; tellScene({ path }); });
+    return { ok: true, take };
+  }) as never,
+  'scene.forgetTake': ((path: string, id: string) => { const kept = takesOf(path); kept.takes = kept.takes.filter((t) => t.id !== id); return { ok: true }; }) as never,
+  'scene.clipUrl': ((path: string, clip: string) => { const film = takesOf(path).film.get(clip); return film ? URL.createObjectURL(film) : null; }) as never,
+};
+
+export const PREVIEW_STORES: Answers = { ...STORES, ...FINISHING, ...PDF_ANSWERS, ...CONTACTS, ...PASSWORDS, ...MEDIA };

@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -56,9 +58,9 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('3D');
@@ -1163,4 +1165,68 @@ test('All scenes shows each scene through its camera, and a click goes back into
   await wall.getByRole('button', { name: /^Still life/ }).click();
   await expect(canvas()).toBeVisible();
   await expect(wall).toHaveCount(0);
+});
+
+test('Finish this shot: a film of the scene goes to the model that follows it, what comes back stays with the scene, and is added to a film in Video', async () => {
+  // A stand-in for Google Gemini: the finished film is in the answer once it has been asked after twice.
+  const asked: { input: { type: string; data?: string; text?: string }[] }[] = [];
+  let looks = 0;
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (body: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.method === 'POST') { asked.push(JSON.parse(Buffer.concat(parts).toString('utf8'))); return json({ id: 'v1_abc', status: 'in_progress' }); }
+      return json(++looks < 2 ? { id: 'v1_abc', status: 'in_progress' } : { id: 'v1_abc', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', data: Buffer.from('\0\0\0\x18ftypmp42 finished').toString('base64') }] }] });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  try {
+    fs.writeFileSync(file(), JSON.stringify({ ...STARTER, animation: { fps: 12, start: 1, end: 24 } }));
+    fs.mkdirSync(path.join(userData, 'workspace', 'video', 'Trip'), { recursive: true });
+    await start([], { MOBIUS_TEST_PROVIDER: `gemini=http://127.0.0.1:${(maker.address() as AddressInfo).port}/v1beta/openai` });
+    // A stand-in for the system's MP4 encoders.
+    await shell().evaluate(() => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+      const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+      MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+      const got = { shape: null as unknown, frames: 0 };
+      (window as unknown as { got: typeof got }).got = got;
+      (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+        open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; }, frame: async () => { got.frames++; }, sound: async () => undefined,
+        finish: async () => new TextEncoder().encode('the scene as a film'), cancel: async () => undefined,
+      };
+    });
+    await part('Animate');
+    await tool('Finish this shot').click();
+    const panel = shell().getByRole('region', { name: 'Finish this shot' });
+    await expect(panel.getByRole('button', { name: 'Connect a service…' })).toBeVisible();
+    await shell().evaluate(async () => { await window.mobius.providers!.setKey('gemini', 'e2e-gemini-12345678'); });
+    await panel.getByRole('textbox', { name: 'How the finished shot looks' }).fill('Low sun, mist off the sea');
+    const make = panel.getByRole('button', { name: /^Make it ·/ });
+    await expect(make).toHaveText('Make it · about $0.14');
+    await make.click();
+    const takes = panel.getByRole('region', { name: 'Takes' });
+    await expect(takes.getByRole('button', { name: /^Show / })).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+    // Every frame went into the film, at the size the model works in, and the film went with the words.
+    expect(await shell().evaluate(() => (window as unknown as { got: { shape: { width: number }; frames: number } }).got)).toMatchObject({ shape: { width: 1280, height: 720, fps: 12 }, frames: 24 });
+    expect(Buffer.from(asked[0]!.input[0]!.data!, 'base64').toString()).toBe('the scene as a film');
+    expect(asked[0]!.input.at(-1)!.text).toContain('Low sun, mist off the sea.');
+    const files = path.join(folder(), 'Still life files');
+    const clip = (fs.readdirSync(files)).find((f) => f.endsWith('.mp4'))!;
+    expect(fs.readFileSync(path.join(files, clip), 'utf8')).toContain('finished');
+    // Beside the scene, through the camera, with a line to move between the two.
+    const line = view().getByRole('slider', { name: 'Your scene and the finished shot' });
+    await expect(line).toHaveAttribute('aria-valuenow', '50');
+    await line.press('ArrowRight');
+    await expect(line).toHaveAttribute('aria-valuenow', '55');
+    await takes.getByRole('button', { name: 'Send to Video…' }).click();
+    await shell().getByRole('dialog', { name: 'Send to Video' }).getByRole('button', { name: 'Add', exact: true }).click();
+    const cut = path.join(userData, 'workspace', 'video', 'Trip', 'cut.json');
+    await expect.poll(() => (fs.existsSync(cut) ? JSON.parse(fs.readFileSync(cut, 'utf8')).shots.length : 0)).toBe(1);
+    expect(JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'video', 'Trip', 'made.json'), 'utf8')).takes[0]).toMatchObject({ kept: true, from: { scene: 'Studio/Still life.json', camera: 'camera' } });
+    await takes.getByRole('button', { name: 'Discard' }).click();
+    await expect(line).toHaveCount(0);
+    expect(fs.existsSync(path.join(files, 'Discarded', clip))).toBe(true);
+  } finally { maker.close(); }
 });

@@ -2422,6 +2422,94 @@ fn openrouter_and_xai_are_asked_for_pictures_in_their_own_words() {
 /// Make a shot in Video: the service is asked, asked after until it is done, and the film is kept with the project's
 /// footage, also when Mobius was closed while it was being made.
 #[test]
+fn a_scenes_film_is_finished_by_a_model_kept_with_the_scene_and_put_in_a_project() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let seen: Arc<std::sync::Mutex<Vec<(String, String, String)>>> = Arc::default();
+    let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1beta/openai", site.local_addr().unwrap());
+    let heard = seen.clone();
+    std::thread::spawn(move || {
+        let mut looks = 0;
+        for stream in site.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut length, mut line, mut key) = (0usize, String::new(), String::new());
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header.trim().is_empty() {
+                    break;
+                }
+                let lower = header.to_ascii_lowercase();
+                if let Some(v) = lower.strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                if lower.starts_with("x-goog-api-key:") || lower.starts_with("authorization:") {
+                    key = header.trim().to_ascii_lowercase();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let sent = String::from_utf8_lossy(&body).into_owned();
+            let (status, reply) = if line.starts_with("POST") && sent.contains(r#""background":true"#) {
+                // This model only answers when it is done: it is asked again and waited for.
+                ("400 Bad Request", r#"{"error":{"message":"Background execution is not supported for this model."}}"#)
+            } else if line.starts_with("POST") {
+                ("200 OK", r#"{"id":"v1_abc","status":"completed"}"#)
+            } else {
+                looks += 1;
+                // "\0\0\0\x18ftypmp42 a film" as base64.
+                if looks == 1 { ("200 OK", r#"{"id":"v1_abc","status":"in_progress"}"#) } else { ("200 OK", r#"{"id":"v1_abc","status":"completed","steps":[{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","data":"AAAAGGZ0eXBtcDQyIGEgZmlsbQ=="}]}]}"#) }
+            };
+            heard.lock().unwrap().push((line.trim().to_owned(), key, sent));
+            let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+        }
+    });
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    b.enable_test_hooks();
+    b.redirect_provider_for_tests("gemini", &url);
+    call(&b, "video", "createProject", json!(["Trip"]));
+    call(&b, "scene", "createNotebook", json!(["Coast"]));
+    let path = call(&b, "scene", "createPage", json!(["Coast", "Headland"]))["path"].as_str().unwrap().to_owned();
+    // Looking for takes makes no folder.
+    assert_eq!(call(&b, "scene", "takes", json!([path]))["takes"], json!([]));
+    let files = dir.path().join("workspace/scene/Coast/Headland files");
+    assert!(!files.exists());
+    let ask = json!({ "words": "Low sun, mist", "film": "data:video/mp4;base64,AAAA", "seconds": 4.0, "pictures": ["data:image/jpeg;base64,BBBB"], "camera": "c1" });
+    let model = "gemini|gemini-omni-1.2-flash";
+    assert_eq!(call(&b, "scene", "finish", json!([path, model, ask]))["ok"], false, "no key yet");
+    assert_eq!(call(&b, "providers", "setKey", json!(["gemini", "e2e-gemini-12345678"]))["ok"], true);
+    assert_eq!(call(&b, "providers", "videoModels", json!([]))["followers"][0]["longest"], 15.0);
+    let made = call(&b, "scene", "finish", json!([path, model, ask]));
+    assert_eq!((&made["take"]["state"], &made["take"]["about"], &made["take"]["from"]["scene"]), (&json!("making"), &json!(0.28), &json!(path)), "{made}");
+    let (line, key, body) = seen.lock().unwrap().iter().rfind(|(l, _, _)| l.starts_with("POST")).cloned().unwrap();
+    assert_eq!((line.as_str(), key.as_str()), ("POST /v1beta/interactions HTTP/1.1", "x-goog-api-key: e2e-gemini-12345678"));
+    let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!((&sent["input"][0]["data"], &sent["input"][1]["type"], &sent["generation_config"]["video_config"]["task"]), (&json!("AAAA"), &json!("image"), &json!("edit")));
+    assert!(sent["input"][2]["text"].as_str().unwrap().contains("Low sun, mist."));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let take = loop {
+        let take = call(&b, "scene", "takes", json!([path]))["takes"][0].clone();
+        if take["state"] != "making" || std::time::Instant::now() > until {
+            break take;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let clip = take["clip"].as_str().unwrap_or_else(|| panic!("{take}"));
+    assert!(files.join(clip).is_file());
+    assert!(b.media_part("@scene", &format!("{path}\n{clip}"), None).is_ok());
+    assert!(b.media_part("@scene", &format!("{path}\n../Headland.json"), None).is_err());
+    // Put in a film: a copy with what it was made from. The scene keeps its own until it is discarded.
+    let there = call(&b, "scene", "takeTo", json!([path, take["id"], "Trip"]));
+    assert_eq!(there["take"]["from"]["scene"], json!(path), "{there}");
+    assert!(dir.path().join("workspace/video/Trip").join(there["take"]["clip"].as_str().unwrap()).is_file());
+    assert_eq!(call(&b, "video", "takes", json!(["Trip"]))["takes"][0]["kept"], true);
+    assert_eq!(call(&b, "scene", "forgetTake", json!([path, take["id"]]))["ok"], true);
+    assert!(!files.join(clip).exists() && files.join("Discarded").join(clip).is_file());
+}
+
+#[test]
 fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

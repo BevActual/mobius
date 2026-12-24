@@ -135,6 +135,11 @@ export function mediaCalls(): MediaBridge {
       onChanged: (listener) => on<NotesChange>('mobius:motion-changed', listener),
     },
     scene: {
+      finish: (path, model, ask) => call('scene', 'finish', [path, model, ask], () => ({ ok: false as const, message: '3D is not available.' })),
+      takes: (path) => call('scene', 'takes', [path], () => ({ ok: false as const, message: '3D is not available.' })),
+      forgetTake: (path, id) => call('scene', 'forgetTake', [path, id], () => ({ ok: false as const, message: '3D is not available.' })),
+      takeTo: (path, id, project) => call('scene', 'takeTo', [path, id, project], () => ({ ok: false as const, message: '3D is not available.' })),
+      onShots: (listener) => on<{ path: string }>('mobius:scene-shots', listener),
       keep: (path, file, base64) => call('scene', 'keep', [path, file, base64], () => ({ ok: false as const, message: '3D is not available.' })),
       list: () => call('scene', 'list', [], () => []),
       read: (path) => call('scene', 'read', [path], () => ({ ok: false as const, message: '3D is not available.' })),

@@ -114,7 +114,7 @@ export interface VideoProject { name: string; clips: { name: string; bytes: numb
 /** What a shot is to be. `first` and `last` are the pictures it starts and ends on, as `data:` addresses. */
 export interface ShotAsk { words: string; seconds: number; shape: string; sound: boolean; first?: string; last?: string }
 /** A shot asked for: being made, made (its `clip` is with the footage) or failed. Costs are in US dollars; `cost` only when the service said. */
-export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; service: string; model: string; seconds: number; shape: string; sound: boolean; about: number; at: number; clip?: string; cost?: number | null; message?: string; /** Kept in the film, so no longer one to choose from. */ kept?: boolean }
+export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; service: string; model: string; seconds: number; shape: string; sound: boolean; about: number; at: number; clip?: string; cost?: number | null; message?: string; /** Kept in the film, so no longer one to choose from. */ kept?: boolean; /** The 3D scene it was made from, and the camera's id there. */ from?: { scene: string; camera: string } }
 export interface VideoChanged { project: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
@@ -480,6 +480,16 @@ export interface MediaBridge {
     looked?(id: string, seen: { picture: string; notes: string[] } | { message: string }): Promise<unknown>;
     /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+    /** Sends a film of the scene to a model (`gateway|model`) that keeps its camera, shapes and timing and makes the look. Costs money. Answers as soon as it is being made. */
+    finish?(path: string, model: string, ask: { words: string; /** `data:video/mp4;base64,…` */ film: string; seconds: number; camera: string; pictures: string[] }): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
+    /** The scene's finished shots, the newest first. They are kept with its files. */
+    takes?(path: string): Promise<{ ok: true; takes: ShotTake[] } | NotesFailure>;
+    forgetTake?(path: string, id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Copies one into a Video project's footage; the take as it is there. */
+    takeTo?(path: string, id: string, project: string): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
+    onShots?(listener: (change: { path: string }) => void): () => void;
+    /** Where one plays from, when it is not the `media` address (the preview). */
+    clipUrl?(path: string, clip: string): Promise<string | null>;
   };
   /** The Media app: the person's films, shows, music, podcasts and audiobooks, in folders they added. Only the Tauri shell has it. */
   media?: {

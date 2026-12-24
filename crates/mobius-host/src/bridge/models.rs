@@ -1,6 +1,13 @@
 //! Models: the quick and local ones, which models there are, and the calls about them.
 use super::*;
 
+/// Where a shot being made is kept: a Video project, or a 3D scene's files.
+struct ShotHome {
+    films: mobius_workspace::video::Video,
+    project: String,
+    scene: Option<String>,
+}
+
 impl Bridge {
     /// Starts the models service. Needs the bridge to be shared, because pointing the agent at a model it has loaded goes back
     /// through the bridge.
@@ -185,21 +192,83 @@ impl Bridge {
     /// Asks for a shot for a Video project, with the model chosen, and follows it until its film is with the footage.
     pub(super) fn make_shot(&self, project: &str, ask: &crate::shots::Ask, by: &'static str) -> Result<Value, String> {
         let chosen = self.providers_call("videoModels", &[])["chosen"].as_str().unwrap_or("").to_owned();
-        let (gateway, model) = chosen.split_once('|').ok_or("No service that makes video is connected. OpenRouter and xAI do: add a key in Settings, AI services.")?;
+        let (gateway, model) = chosen.split_once('|').ok_or("No service that makes video is connected. OpenRouter, Google Gemini and xAI do: add a key in Settings, AI services.")?;
         let to = self.shot_service(gateway, model)?;
         let take = crate::shots::start(&self.video, project, &to, ask)?;
-        self.follow_shot(project, take.clone(), to, by);
+        self.follow_shot(ShotHome { films: mobius_workspace::video::Video::new(self.data_dir.join("workspace")), project: project.to_owned(), scene: None }, take.clone(), to, by);
         (self.emit)("mobius:shots-changed", json!({ "project": project }));
         Ok(take)
     }
 
-    fn follow_shot(&self, project: &str, take: Value, to: crate::images::Service, by: &'static str) {
+    /// Where a scene's finished shots are kept: with its files, as a Video project's are.
+    fn scene_home(&self, path: &str) -> Result<ShotHome, String> {
+        let (folder, project) = self.scene.as_project(path)?;
+        Ok(ShotHome { films: mobius_workspace::video::Video::in_folder(self.data_dir.join("workspace"), &folder), project, scene: Some(path.to_owned()) })
+    }
+
+    /// Finishing a shot of a 3D scene: its film sent to a model that keeps the move and makes the look.
+    pub(super) fn finish_shot(&self, path: &str, model: &str, film: &crate::shots::Film, from: &Value) -> Result<Value, String> {
+        let (gateway, model) = model.split_once('|').ok_or("Choose what to finish it with.")?;
+        let to = self.shot_service(gateway, model)?;
+        let home = self.scene_home(path)?;
+        home.films.make_project(&home.project)?;
+        let take = crate::shots::start_film(&home.films, &home.project, &to, film, from)?;
+        self.follow_shot(home, take.clone(), to, "person");
+        (self.emit)("mobius:scene-shots", json!({ "path": path }));
+        Ok(take)
+    }
+
+    pub(super) fn scene_takes(&self, path: &str) -> Result<Value, String> {
+        let home = self.scene_home(path)?;
+        if home.films.project(&home.project).is_err() {
+            return Ok(json!({ "ok": true, "takes": [] }));
+        }
+        let takes = crate::shots::takes(&home.films, &home.project)?;
+        self.follow_again(&takes, || self.scene_home(path));
+        Ok(json!({ "ok": true, "takes": takes }))
+    }
+
+    pub(super) fn forget_scene_take(&self, path: &str, id: &str) -> Result<Value, String> {
+        let home = self.scene_home(path)?;
+        crate::shots::forget(&home.films, &home.project, id)?;
+        (self.emit)("mobius:scene-shots", json!({ "path": path }));
+        Ok(json!({ "ok": true }))
+    }
+
+    /// A finished shot put with a Video project's footage. Answers with the take as it is there.
+    pub(super) fn scene_take_to(&self, path: &str, id: &str, project: &str) -> Result<Value, String> {
+        let home = self.scene_home(path)?;
+        let take = crate::shots::copy(&home.films, &home.project, id, &self.video, project)?;
+        (self.emit)("mobius:shots-changed", json!({ "project": project }));
+        (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
+        Ok(json!({ "ok": true, "take": take }))
+    }
+
+    /// A scene's finished shot, for playing.
+    pub(super) fn scene_clip(&self, path: &str, clip: &str) -> Result<std::path::PathBuf, String> {
+        let home = self.scene_home(path)?;
+        home.films.clip_path(&home.project, clip)
+    }
+
+    fn follow_again(&self, takes: &[Value], home: impl Fn() -> Result<ShotHome, String>) {
+        for take in takes.iter().filter(|t| t["state"] == "making") {
+            if let (Ok(home), Ok(to)) = (home(), self.shot_service(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or(""))) {
+                self.follow_shot(home, take.clone(), to, "person");
+            }
+        }
+    }
+
+    fn follow_shot(&self, home: ShotHome, take: Value, to: crate::images::Service, by: &'static str) {
         let every = std::time::Duration::from_millis(if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) { 100 } else { 10_000 });
-        let (video, project, emit) = (mobius_workspace::video::Video::new(self.data_dir.join("workspace")), project.to_owned(), self.emit.clone());
+        let emit = self.emit.clone();
         std::thread::spawn(move || {
-            crate::shots::follow(&video, &project, &take, &to, every, &|| {
-                emit("mobius:shots-changed", json!({ "project": project }));
-                emit("mobius:video-changed", json!({ "project": project, "by": by }));
+            crate::shots::follow(&home.films, &home.project, &take, &to, every, &|| {
+                if let Some(path) = &home.scene {
+                    emit("mobius:scene-shots", json!({ "path": path }));
+                    return;
+                }
+                emit("mobius:shots-changed", json!({ "project": home.project }));
+                emit("mobius:video-changed", json!({ "project": home.project, "by": by }));
             });
         });
     }
@@ -207,21 +276,20 @@ impl Bridge {
     /// The shots made for a project. Any still being made from before Mobius was last closed are asked after again.
     pub(super) fn shot_takes(&self, project: &str) -> Result<Value, String> {
         let takes = crate::shots::takes(&self.video, project)?;
-        for take in takes.iter().filter(|t| t["state"] == "making") {
-            if let Ok(to) = self.shot_service(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or("")) {
-                self.follow_shot(project, take.clone(), to, "person");
-            }
-        }
+        self.follow_again(&takes, || Ok(ShotHome { films: mobius_workspace::video::Video::new(self.data_dir.join("workspace")), project: project.to_owned(), scene: None }));
         Ok(json!({ "ok": true, "takes": takes }))
     }
 
     /// Shots asked for before Mobius was last closed: the service keeps them for a short while only, so they are fetched
-    /// without waiting for Video to be opened.
+    /// without waiting for Video or 3D to be opened.
     pub fn resume_shots(self: &std::sync::Arc<Self>) {
         let bridge = std::sync::Arc::clone(self);
         std::thread::spawn(move || {
             for project in bridge.video.projects_making() {
                 let _ = bridge.shot_takes(&project);
+            }
+            for scene in bridge.scene.pages_with(mobius_workspace::video::MADE) {
+                let _ = bridge.scene_takes(&scene);
             }
         });
     }
@@ -593,7 +661,11 @@ impl Bridge {
                 let chosen = lock(&self.preferences).get()["videoModel"].as_str().unwrap_or("").to_owned();
                 let key = |c: &Value| format!("{}|{}", c["gateway"].as_str().unwrap_or(""), c["model"].as_str().unwrap_or(""));
                 let chosen = choices.iter().map(key).find(|k| *k == chosen).or_else(|| choices.first().map(key)).unwrap_or_default();
-                json!({ "choices": choices, "chosen": chosen })
+                let followers: Vec<Value> = crate::shots::FOLLOWERS
+                    .iter()
+                    .filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| json!({ "gateway": m.gateway, "gatewayName": g.name, "model": m.id, "label": m.label, "longest": m.longest, "second": m.second, "pictures": m.pictures })))
+                    .collect();
+                json!({ "choices": choices, "chosen": chosen, "followers": followers })
             }
             "useVideo" => {
                 let (Some(id), Some(model)) = (text(0), text(1).map(str::trim)) else { return failed("Choose a model.") };

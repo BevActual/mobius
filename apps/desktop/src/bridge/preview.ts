@@ -265,6 +265,9 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
     { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'google/veo-3.1-lite', label: 'Veo 3.1 Lite', seconds: [4, 6, 8], shapes: ['16:9', '9:16'], silent: 0.03, sound: 0.05, ends: true },
     { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'google/veo-3.1-fast', label: 'Veo 3.1 Fast', seconds: [4, 6, 8], shapes: ['16:9', '9:16'], silent: 0.08, sound: 0.1, ends: true },
     { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'alibaba/wan-3.0', label: 'Wan 3.0', seconds: [4, 6, 8, 10, 15], shapes: ['16:9', '9:16', '1:1'], silent: 0.1, sound: 0.1, ends: true },
+  ], followers: [
+    { gateway: 'gemini', gatewayName: 'Google Gemini', model: 'gemini-omni-1.2-flash', label: 'Gemini Omni 1.2 Flash', longest: 15, second: 0.07, pictures: 6 },
+    { gateway: 'xai', gatewayName: 'xAI', model: 'grok-imagine-video', label: 'Grok Imagine', longest: 8.7, second: 0.08, pictures: 0 },
   ] }),
   'providers.useVideo': (id, model) => { PICTURES.video = `${String(id)}|${String(model)}`; return { ok: true }; },
   'providers.imageModels': () => ({ chosen: PICTURES.chosen, choices: [
