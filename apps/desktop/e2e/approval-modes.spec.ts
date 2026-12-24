@@ -169,6 +169,7 @@ test('per app: Tasks following Propose changes a list without asking, Always ask
   expect(fs.readFileSync(path.join(userData, 'workspace', 'tasks', 'Inbox.md'), 'utf8')).toContain('Water the plants');
   await openSettings(shell());
   await goToSection(shell(), 'What Mobius can do');
+  await page().getByRole('button', { name: 'Choose for an app' }).click();
   await page().getByRole('radiogroup', { name: 'Tasks: what Mobius may do' }).getByRole('radio', { name: 'Always ask' }).check();
   await expect(page()).toContainText('Mobius asks you every time before it reads or changes your tasks.');
   await shell().keyboard.press('Escape');
