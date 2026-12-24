@@ -120,8 +120,9 @@ function Wait-Window([scriptblock]$Which, [int]$Seconds = 20) {
   do { foreach ($h in [Mp]::Windows()) { if (& $Which $h) { return $h } }; Start-Sleep -Milliseconds 200 } while ((Get-Date) -lt $until)
   return [IntPtr]::Zero
 }
+# No -WindowStyle Hidden: Windows would apply it to the first window the host shows, and that is the made-up one.
 function Start-Host($kind, $x, $y) {
-  $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\host.ps1`"", '-Kind', $kind, '-X', $x, '-Y', $y
+  $p = Start-Process powershell -PassThru -NoNewWindow -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\host.ps1`"", '-Kind', $kind, '-X', $x, '-Y', $y
   [void]$started.Add($p)
 }
 function Add-Result($program, $how, $what, $worked, $note = '') {
