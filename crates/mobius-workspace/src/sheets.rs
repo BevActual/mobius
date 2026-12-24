@@ -5,6 +5,7 @@
 //! `.rules.json`: each rule colours the cells of a range on a sheet that meet it (Excel's and Sheets' highlight rules).
 //!
 //! As with notes and tasks, a checkpoint is taken before the agent changes a workbook, so it can be put back.
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -13,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::checkpoints::Checkpoints;
 use crate::formula::{Names, cell_name, parse_cell};
+use crate::sheet_refs::{Shift, renamed};
 use crate::notes::file_name_for;
 use crate::workbook::Workbook;
 
@@ -228,6 +230,23 @@ fn block_of(range: &str) -> Option<((usize, usize), (usize, usize))> {
     Some(((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))))
 }
 
+/// Names, rules or charts after a row or column is put in or taken out: each `range` on that sheet moves along, and one
+/// taken out whole goes. A chart's corner stays on the sheet.
+fn pieces_moved(pieces: &[Value], moved: Shift<'_>) -> Vec<Value> {
+    pieces.iter().filter_map(|piece| {
+        let mut piece = piece.clone();
+        if piece["sheet"] == moved.sheet {
+            if let Some(range) = piece["range"].as_str() {
+                piece["range"] = json!(moved.block(range)?);
+            }
+            if let Some(at) = piece["at"].as_str() {
+                piece["at"] = json!(moved.block(at).unwrap_or_else(|| at.to_owned()));
+            }
+        }
+        Some(piece)
+    }).collect()
+}
+
 /// The kept names as formulas read them.
 fn names_of(kept: &[Value]) -> Names {
     kept.iter().filter_map(|v| {
@@ -376,7 +395,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet." } }, "required": ["workbook"] } }),
         json!({ "name": "sheets.write", "capability": "sheets.write", "resource_arg": "workbook",
-            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. When the change depends on what the sheet holds (a total, a new row, a fix), read it with sheets.read first, for the right cells. A value starting with = is a formula (Excel's usual functions: SUM, AVERAGE, COUNT, ROUND, IF, IFS, IFERROR, AND, OR, SUMIF(S), COUNTIF(S), AVERAGEIF(S), SUMPRODUCT, MEDIAN, STDEV, VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, LEFT, MID, FIND, SUBSTITUTE, TEXTJOIN, DATE, TODAY, YEAR, MONTH, DAY, WEEKDAY, EDATE, DAYS, PMT, PV, FV, NPER, RATE, NPV, IRR and more; dates are serial numbers; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
+            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. When the change depends on what the sheet holds (a total, a new row, a fix), read it with sheets.read first, for the right cells. A value starting with = is a formula (Excel's usual functions: SUM, AVERAGE, COUNT, ROUND, IF, IFS, IFERROR, AND, OR, SUMIF(S), COUNTIF(S), AVERAGEIF(S), SUMPRODUCT, MEDIAN, STDEV, T.TEST, F.TEST, CHISQ.TEST, CORREL, VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, LEFT, MID, FIND, SUBSTITUTE, TEXTJOIN, DATE, TODAY, YEAR, MONTH, DAY, WEEKDAY, EDATE, DAYS, PMT, PV, FV, NPER, RATE, NPV, IRR and more; dates are serial numbers; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet (or Sheet 1 in a new workbook)." },
                 "cells": { "type": "object", "description": "Address to value, such as {\"E1\": \"Per person\", \"E2\": \"=D2/People!B1\"}.", "additionalProperties": { "type": "string" } },
@@ -554,13 +573,13 @@ impl Sheets {
         Ok(json!({ "value": value, "text": crate::formula::show_number(value) }))
     }
 
-    /// What a sheet's cells come to while the window's filter hides some of its rows, each `(first, last)`: only the
-    /// cells that differ for it (SUBTOTAL and what looks at one), with the version they were worked out from. Nothing
-    /// is written, and nothing else that reads the workbook sees it.
-    pub fn filtered(&self, workbook: &str, sheet: &str, hidden: &[(usize, usize)]) -> Res<Value> {
+    /// What a sheet's cells come to while the window's filters hide some of its rows, each `(first, last)`, or some of
+    /// the workbook's other sheets': only the cells that differ for it (SUBTOTAL and what looks at one), with the
+    /// version they were worked out from. Nothing is written, and nothing else that reads the workbook sees it.
+    pub fn filtered(&self, workbook: &str, sheet: &str, hidden: &[(usize, usize)], others: &crate::workbook::Filters) -> Res<Value> {
         let (mut held, _) = self.opened(workbook)?;
         let version = held.files.iter().find(|f| f.0 == sheet).map(|f| f.2.clone());
-        let values = held.book.filtered(sheet, hidden);
+        let values = held.book.filtered(sheet, hidden, others);
         self.keep(held);
         let version = version.ok_or("that sheet is not there")?;
         Ok(json!({ "version": version, "values": values }))
@@ -1004,7 +1023,10 @@ impl Sheets {
     }
 
     /// Puts a row (or column) in before `at`, or takes it out. Formulas are not moved with it.
-    pub fn shift(&self, workbook: &str, sheet: &str, what: &str, at: usize, insert: bool) -> Res<Value> {
+    /// Formulas on every sheet, names, conditional formatting and charts go on pointing at the same cells. When one was
+    /// taken out, the answer's `lost` is what can't be told from the cells left; given as `back` when it is put in
+    /// again (Undo), that is as it was.
+    pub fn shift(&self, workbook: &str, sheet: &str, what: &str, at: usize, insert: bool, back: Option<&Value>) -> Res<Value> {
         let mut rows = self.load(workbook, sheet)?;
         self.unprotected(workbook, sheet)?;
         match (what, insert) {
@@ -1019,10 +1041,112 @@ impl Sheets {
             ("row", _) => {}
             _ => return Err("a row or a column".into()),
         }
+        let moved = Shift { sheet, rows: what == "row", at, insert };
+        let mut lost: Vec<Value> = Vec::new();
+        self.each_formula(workbook, Some((sheet, &mut rows)), &mut |on, r, c, text| {
+            let now = moved.formula(on, text);
+            let then = moved.back().formula(on, &now);
+            if !insert && then != text {
+                // Where it stands once the row or column is back, and what it says then, if nothing else changes it.
+                let (r, c) = if on != sheet { (r, c) } else if moved.rows { (r + usize::from(r >= at), c) } else { (r, c + usize::from(c >= at)) };
+                lost.push(json!({ "sheet": on, "row": r, "col": c, "was": text, "then": then }));
+            }
+            now
+        })?;
         trim(&mut rows);
         self.store(workbook, sheet, &rows)?;
         self.shift_styles(workbook, sheet, what, at, insert)?;
-        self.read(workbook, sheet)
+        let mut kept = serde_json::Map::new();
+        for (part, was) in self.pieces(workbook) {
+            let now = pieces_moved(&was, moved);
+            let then = pieces_moved(&now, moved.back());
+            if !insert && then != was {
+                kept.insert(part.to_owned(), json!({ "was": was, "then": then }));
+            }
+            if now != was {
+                self.set_piece(workbook, part, &now)?;
+            }
+        }
+        if let Some(back) = back {
+            self.put_back(workbook, back)?;
+        }
+        let mut read = self.read(workbook, sheet)?;
+        if !lost.is_empty() || !kept.is_empty() {
+            read["lost"] = json!({ "cells": lost, "pieces": kept });
+        }
+        Ok(read)
+    }
+
+    /// Goes over every formula of a workbook and writes the sheets where `change` makes one another. The sheet in
+    /// `open` is changed in place of its file, for whoever is about to write it.
+    fn each_formula(&self, workbook: &str, mut open: Option<(&str, &mut Vec<Vec<String>>)>, change: &mut dyn FnMut(&str, usize, usize, &str) -> String) -> Res<()> {
+        for on in self.sheets_of(workbook)? {
+            let mut go = |rows: &mut Vec<Vec<String>>| {
+                let mut any = false;
+                for (r, row) in rows.iter_mut().enumerate() {
+                    for (c, text) in row.iter_mut().enumerate().filter(|(_, t)| t.starts_with('=')) {
+                        let now = change(&on, r, c, text);
+                        if now != *text {
+                            *text = now;
+                            any = true;
+                        }
+                    }
+                }
+                any
+            };
+            match &mut open {
+                Some((sheet, rows)) if *sheet == on => {
+                    go(rows);
+                }
+                _ => {
+                    let mut rows = self.load(workbook, &on)?;
+                    if go(&mut rows) {
+                        self.store(workbook, &on, &rows)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What a workbook keeps that stands at cells: its names, conditional formatting and charts.
+    fn pieces(&self, workbook: &str) -> [(&'static str, Vec<Value>); 3] {
+        [("names", self.names(workbook)), ("rules", self.rules(workbook)), ("charts", self.charts(workbook))]
+    }
+    fn set_piece(&self, workbook: &str, part: &str, now: &[Value]) -> Res<()> {
+        match part {
+            "names" => self.set_names(workbook, now),
+            "rules" => self.set_rules(workbook, now),
+            _ => self.set_charts(workbook, now),
+        }
+    }
+
+    /// Undo of a row or column taken out: the references it broke, as [`Sheets::shift`] told them, where they still
+    /// stand as it left them.
+    fn put_back(&self, workbook: &str, back: &Value) -> Res<()> {
+        let mut by_sheet: HashMap<&str, Vec<&Value>> = HashMap::new();
+        for cell in back["cells"].as_array().into_iter().flatten() {
+            by_sheet.entry(cell["sheet"].as_str().unwrap_or_default()).or_default().push(cell);
+        }
+        let there = self.sheets_of(workbook)?;
+        for (sheet, cells) in by_sheet.into_iter().filter(|(s, _)| there.iter().any(|t| t == s)) {
+            let mut rows = self.load(workbook, sheet)?;
+            for cell in cells {
+                let at = |k: &str| cell[k].as_u64().and_then(|n| usize::try_from(n).ok());
+                let (Some(r), Some(c), Some(was)) = (at("row"), at("col"), cell["was"].as_str()) else { continue };
+                if let Some(text) = rows.get_mut(r).and_then(|row| row.get_mut(c)).filter(|t| cell["then"] == **t) {
+                    was.clone_into(text);
+                }
+            }
+            self.store(workbook, sheet, &rows)?;
+        }
+        for (part, now) in self.pieces(workbook) {
+            let kept = &back["pieces"][part];
+            if let Some(was) = kept["was"].as_array().filter(|_| kept["then"] == json!(now)) {
+                self.set_piece(workbook, part, was)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn create_workbook(&self, name: &str) -> Res<Value> {
@@ -1346,6 +1470,7 @@ impl Sheets {
             }
         }
         self.set_order(workbook, &order)?;
+        self.each_formula(workbook, None, &mut |_, _, _, text| renamed(text, sheet, &name))?;
         let mut charts = self.charts(workbook);
         if charts.iter().any(|c| c["sheet"] == sheet) {
             for c in &mut charts {
@@ -1678,6 +1803,43 @@ mod tests {
     }
 
     #[test]
+    fn formulas_names_rules_and_charts_follow_a_row_a_column_and_a_new_name() {
+        let (_d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "sheet": "Costs", "cells": { "A1": "Item", "B1": "Cost", "A2": "Hotel", "B2": "10", "A3": "Lunch", "B3": "4", "A4": "Taxi", "B4": "6", "A5": "Total", "B5": "=SUM(B2:B4)", "C2": "=B2*Rate" },
+            "charts": [{ "kind": "column", "range": "A1:B4", "at": "D2" }], "rules": [{ "range": "B2:B4", "when": "gt", "value": "5", "fill": "red" }] })).unwrap();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "sheet": "Sum", "cells": { "A1": "=Costs!B5", "A2": "=Costs!B3+1", "A3": "2" } })).unwrap();
+        s.change_names("Trip", "Sum", &[json!({ "name": "Rate", "range": "A3" }), json!({ "name": "Meals", "sheet": "Costs", "range": "B3" })]).unwrap();
+        let all = || (s.load("Trip", "Costs").unwrap(), s.load("Trip", "Sum").unwrap(), json!([s.names("Trip"), s.rules("Trip"), s.charts("Trip")]));
+        let was = all();
+        // A row in: everything points where it did, and works out to the same.
+        let got = s.shift("Trip", "Costs", "row", 2, true, None).unwrap();
+        assert_eq!((got["cells"][5][1].clone(), got["values"][5][1].clone(), got.get("lost")), (json!("=SUM(B2:B5)"), json!("20"), None));
+        assert_eq!(s.read("Trip", "Sum").unwrap()["cells"], json!([["=Costs!B6"], ["=Costs!B4+1"], ["2"]]));
+        assert_eq!((s.charts("Trip")[0]["range"].clone(), s.rules("Trip")[0]["range"].clone()), (json!("A1:B5"), json!("B2:B5")));
+        s.shift("Trip", "Costs", "row", 2, false, None).unwrap();
+        assert_eq!(all(), was);
+        // Lunch goes: what looked at it says so, and Undo has every formula and name again.
+        let got = s.shift("Trip", "Costs", "row", 2, false, None).unwrap();
+        assert_eq!(got["values"][3][1], "16");
+        let sum = s.read("Trip", "Sum").unwrap();
+        assert_eq!((sum["values"][0][0].clone(), sum["cells"][1][0].clone(), sum["values"][1][0].clone()), (json!("16"), json!("=#REF!+1"), json!("#REF!")));
+        assert_eq!(s.names("Trip").len(), 1);
+        s.shift("Trip", "Costs", "row", 2, true, Some(&got["lost"])).unwrap();
+        s.set_cells("Trip", "Costs", &[(2, 0, "Lunch".into()), (2, 1, "4".into())], None).unwrap();
+        assert_eq!(all(), was);
+        // The last row of a sum taken out and put back is in it again; a formula changed meanwhile keeps its change.
+        let got = s.shift("Trip", "Costs", "row", 3, false, None).unwrap();
+        s.set_cells("Trip", "Sum", &[(1, 0, "=1".into())], None).unwrap();
+        s.shift("Trip", "Costs", "row", 3, true, Some(&got["lost"])).unwrap();
+        assert_eq!(s.load("Trip", "Costs").unwrap()[4][1], "=SUM(B2:B4)");
+        assert_eq!(s.load("Trip", "Sum").unwrap()[1][0], "=1");
+        s.shift("Trip", "Costs", "column", 0, true, None).unwrap();
+        assert_eq!(s.load("Trip", "Sum").unwrap()[0][0], "=Costs!C5");
+        s.rename_sheet("Trip", "Costs", "What we spent").unwrap();
+        assert_eq!(s.load("Trip", "Sum").unwrap()[0][0], "='What we spent'!C5");
+    }
+
+    #[test]
     fn dropdowns_go_out_to_excel_and_come_back_in() {
         let (d, s) = store();
         s.run("sheets.write", &json!({ "workbook": "Plan", "cells": { "A1": "Status", "A2": "Booked" }, "styles": { "A2:A3": { "pick": ["Booked", "Waiting"], "b": true }, "B2": { "check": true } } })).unwrap();
@@ -1821,7 +1983,7 @@ mod tests {
         assert!(s.is_protected("Trip", "Sheet 1"));
         let said = s.set_cells("Trip", "Sheet 1", &[(1, 1, "20".into())], None).unwrap_err();
         assert!(said.contains("protected"), "{said}");
-        assert!(s.shift("Trip", "Sheet 1", "row", 0, true).is_err());
+        assert!(s.shift("Trip", "Sheet 1", "row", 0, true, None).is_err());
         assert!(s.set_sheet_styles("Trip", "Sheet 1", &json!({ "A1": { "b": true } })).is_err());
         assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "B2": "30" } })).is_err());
         assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A1": { "b": true } } })).is_err());
@@ -1850,7 +2012,7 @@ mod tests {
         let said = s.set_cells("Trip", "Sheet 1", &[(1, 1, "40".into()), (1, 0, "Feb".into())], None).unwrap_err();
         assert!(said.contains("A2"), "{said}");
         assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A2": { "open": true } } })).is_err(), "what is open cannot be widened while it is protected");
-        assert!(s.shift("Trip", "Sheet 1", "row", 0, true).is_err());
+        assert!(s.shift("Trip", "Sheet 1", "row", 0, true, None).is_err());
         let now = s.read("Trip", "Sheet 1").unwrap();
         assert_eq!((&now["cells"][1], &now["cells"][2][1]), (&json!(["Jan", "20"]), &json!("30")));
         // Excel keeps the same cells unlocked, an empty one too.
@@ -1875,9 +2037,9 @@ mod tests {
         }
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"]["A1"]["b"], true);
         // A row put in above moves them down; a column taken out takes its styles with it.
-        let got = s.shift("Trip", "Sheet 1", "row", 0, true).unwrap();
+        let got = s.shift("Trip", "Sheet 1", "row", 0, true, None).unwrap();
         assert_eq!(got["styles"], json!({ "A2": { "b": true, "fill": "yellow" }, "B3": { "align": "right", "ink": "red" } }));
-        let got = s.shift("Trip", "Sheet 1", "column", 0, false).unwrap();
+        let got = s.shift("Trip", "Sheet 1", "column", 0, false, None).unwrap();
         assert_eq!(got["styles"], json!({ "A3": { "align": "right", "ink": "red" } }));
         // Renamed with the sheet, and gone with it.
         s.run("sheets.write", &json!({ "workbook": "Trip", "sheet": "Other", "cells": { "A1": "x" } })).unwrap();
@@ -1966,7 +2128,7 @@ mod tests {
         let after = s.set_cells("Offsite budget", "Budget", &[(0, 0, "Total".into()), (0, 1, "6000".into()), (1, 0, "Each".into()), (1, 1, "=B1/People!B1".into())], Some(&v)).unwrap();
         assert_eq!(after["values"][1][1], "750");
         assert!(s.set_cells("Offsite budget", "Budget", &[(0, 0, "x".into())], Some(&v)).unwrap_err().contains("changed elsewhere"));
-        s.shift("Offsite budget", "Budget", "row", 0, true).unwrap();
+        s.shift("Offsite budget", "Budget", "row", 0, true, None).unwrap();
         assert_eq!(s.read("Offsite budget", "Budget").unwrap()["cells"][1][0], "Total");
         assert!(s.remove_sheet("Offsite budget", "People").is_ok());
         assert!(s.remove_sheet("Offsite budget", "Budget").is_err(), "one sheet stays");

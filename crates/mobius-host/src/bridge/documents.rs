@@ -435,7 +435,7 @@ impl Bridge {
                 _ => Err("those cells cannot be set".to_owned()),
             },
             "shift" => match (text(0), text(1), text(2), num(3), args.get(4).and_then(Value::as_bool)) {
-                (Some(w), Some(sh), Some(what), Some(at), Some(insert)) => s.shift(w, sh, what, at, insert),
+                (Some(w), Some(sh), Some(what), Some(at), Some(insert)) => s.shift(w, sh, what, at, insert, args.get(5).filter(|b| b.is_object())),
                 _ => Err("that cannot be done".to_owned()),
             },
             "createWorkbook" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| s.create_workbook(n)),
@@ -490,7 +490,11 @@ impl Bridge {
                 _ => Err("a sheet and its names are needed".to_owned()),
             },
             "filtered" => match (text(0), text(1), args.get(2).and_then(|h| serde_json::from_value::<Vec<(usize, usize)>>(h.clone()).ok())) {
-                (Some(w), Some(sh), Some(hidden)) => s.filtered(w, sh, &hidden),
+                (Some(w), Some(sh), Some(hidden)) => {
+                    // The other sheets' filters are not there from an older window, which counts all their rows.
+                    let others = args.get(3).and_then(|f| serde_json::from_value(f.clone()).ok()).unwrap_or_default();
+                    s.filtered(w, sh, &hidden, &others)
+                }
                 _ => Err("a sheet and the rows its filter hides are needed".to_owned()),
             },
             "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {

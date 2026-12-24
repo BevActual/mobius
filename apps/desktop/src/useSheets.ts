@@ -1,9 +1,10 @@
-import { freeName, type SheetStart } from './starts';
+import { freeName, type SheetStart, startCell } from './starts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
+import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetLost, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
 import { changedCells } from './sheets-view';
 import { formsFollow } from './forms-follow';
 import { withCells, withReached } from './sheets-change';
+import { filtersFollow } from './sheets-filtered';
 
 const LAST_KEY = 'mobius.sheets.last';
 /** How long what Mobius just wrote counts as just come: long enough to be drawn once, too short to play on opening Sheets later. */
@@ -24,7 +25,7 @@ function remembered(): Place | null {
 }
 
 /** A start's filled cells, as the changes that write them. */
-const cellsOf = (start: Pick<SheetStart, 'cells'>) => start.cells.flatMap((r, row) => r.flatMap((text, col) => (text ? [{ row, col, text }] : [])));
+const cellsOf = (start: Pick<SheetStart, 'cells'>) => start.cells.flatMap((r, row) => r.flatMap((text, col) => (text ? [{ row, col, text: startCell(text) }] : [])));
 
 /** The Sheets app's state: the workbooks, the open sheet as typed and worked out, and changes shown at once. */
 export function useSheets(active = true) {
@@ -169,13 +170,15 @@ export function useSheets(active = true) {
     });
   }, [api, reload, inTurn, put, putOurs]);
 
-  const shift = useCallback(async (what: 'row' | 'column', at: number, insert: boolean) => inTurn(async () => {
+  /** Puts in or takes out a row or column; answers what taking it out broke, for Undo to hand back as `lost`. */
+  const shift = useCallback(async (what: 'row' | 'column', at: number, insert: boolean, lost?: SheetLost) => inTurn(async () => {
     const d = live.current;
-    if (!api || !d) return false;
-    const got = await api.shift(d.workbook, d.sheet, what, at, insert);
-    if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    putOurs(got);
-    return true;
+    if (!api || !d) return undefined;
+    const got = await api.shift(d.workbook, d.sheet, what, at, insert, lost);
+    if (isNotesFailure(got)) { setMessage(got.message); return undefined; }
+    const { lost: broke, ...sheet } = got;
+    putOurs(sheet);
+    return broke;
   }), [api, inTurn, putOurs]);
 
   /** Adds, changes or removes charts on the open sheet (Insert › Chart and the Chart tab). */
@@ -242,6 +245,7 @@ export function useSheets(active = true) {
     const done = await api?.renameWorkbook?.(name, next);
     if (!done) return 'This workbook can’t be renamed here.';
     if (isNotesFailure(done)) return done.message;
+    filtersFollow({ workbook: name }, { workbook: done.name });
     const d = live.current;
     await refresh();
     if (d?.workbook === name) await open(done.name, d.sheet);
@@ -291,8 +295,8 @@ export function useSheets(active = true) {
     await open(name, list.find((w) => w.name === name)?.sheets[0] ?? 'Sheet 1');
   }, [justTrashed, refresh, open]);
 
-  /** A new sheet in the open workbook, opened: empty, or already holding cells and looking as it should (a pivot table). */
-  const addSheet = useCallback(async (name: string, start?: Pick<SheetStart, 'cells' | 'styles' | 'view'>) => {
+  /** A new sheet in the open workbook, opened: empty, or already holding cells and looking as it should (a pivot table, a comparison). */
+  const addSheet = useCallback(async (name: string, start?: Pick<SheetStart, 'cells' | 'styles' | 'view' | 'charts'>) => {
     const d = live.current;
     if (!api || !d) return false;
     const made = await api.addSheet(d.workbook, name);
@@ -303,6 +307,7 @@ export function useSheets(active = true) {
       const styled = await api.styles?.(made.workbook, made.sheet, start.styles);
       if (styled && isNotesFailure(styled)) setMessage(styled.message);
       await api.view?.(made.workbook, made.sheet, start.view);
+      if (start.charts) await api.charts?.(made.workbook, made.sheet, [...start.charts]);
     }
     await refresh();
     return open(made.workbook, made.sheet);
@@ -313,6 +318,7 @@ export function useSheets(active = true) {
     if (!api || !d) return;
     const done = await api.renameSheet(d.workbook, sheet, name);
     if (isNotesFailure(done)) { setMessage(done.message); return; }
+    filtersFollow({ workbook: d.workbook, sheet }, { workbook: d.workbook, sheet: done.sheet });
     await refresh();
     if (d.sheet === sheet) await open(d.workbook, done.sheet); else await reload();
     sayStuck(await formsFollow({ workbook: d.workbook, sheet }, { workbook: d.workbook, sheet: done.sheet }));
@@ -331,6 +337,7 @@ export function useSheets(active = true) {
     if (!api || !d) return;
     const done = await api.removeSheet(d.workbook, sheet);
     if (isNotesFailure(done)) { setMessage(done.message); return; }
+    filtersFollow({ workbook: d.workbook, sheet }, null);
     const list = await refresh();
     const left = list.find((w) => w.name === d.workbook)?.sheets[0];
     if (left) await open(d.workbook, left);
