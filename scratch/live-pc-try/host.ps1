@@ -23,7 +23,9 @@ if ($Kind -eq 'wpf') {
   [void]$w.ShowDialog()
 } else {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-  $f = New-Object Windows.Forms.Form
+  # Shown without coming to the front, unless it stands for your window.
+  Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition 'public class MpBeside : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } }'
+  $f = if ($Kind -eq 'front') { New-Object Windows.Forms.Form } else { New-Object MpBeside }
   $f.StartPosition = 'Manual'; $f.Location = New-Object Drawing.Point($X, $Y)
   $f.ClientSize = New-Object Drawing.Size(520, 420)
   $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.Dock = 'Bottom'; $t.Height = 168

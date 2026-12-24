@@ -8,7 +8,8 @@ Never open a real mailbox, document, browser profile or password manager for thi
 `powershell -NoProfile -ExecutionPolicy Bypass -File separate-pointer.ps1`
 
 - About two minutes. Read both scripts first. It opens its own windows, Edge with an empty profile of its own, Paint only if none is open, and one made-up folder; it closes them afterwards.
-- If it asks, click once in the window "MPTRY front", then leave the mouse and keyboard alone: the script counts every pointer move, also yours.
+- Any program may be in front meanwhile, also one of Andrew's: it is only watched (whether it stays in front), never touched or named beyond its window class. Leave the mouse alone: the script counts every pointer move, also a person's.
+- To repeat only some programs: `-Only forms` (or wpf, browser, paint, explorer).
 - Send back `separate-pointer-result.json` and the three `paint-*.png`.
 - It answers: in which programs a click, typing and drawing arrive while the window lies behind yours, and whether your window or pointer was ever touched. Paint counts only if the picture shows the line.
 - Not covered: programs run as administrator, games, Office, Qt and Electron programs.
@@ -60,6 +61,18 @@ Record the screen (60 frames a second) while Live does each of these from one sp
 
 1. Fill in a made-up form of five fields in a web page (Edge, empty profile).
 2. Sort a made-up folder of twelve files into three folders in File Explorer.
-3. Draw a simple house in Paint (only if no Paint is open).
+3. Draw a simple house in Paint (only if no Paint is open). Here Mobius has to borrow the real pointer: Paint takes nothing sent to it from behind (part A).
 
 Write down for each: seconds from the end of the sentence to the first movement, to the end of the job, the longest pause in between, which model answered, and whether your own pointer or window was taken. Keep the best recording of each.
+
+## What part A found (Andrew's PC, 24 December, sent by the Launch thread)
+
+In every row that was tried, the front window was never lost and the real pointer never moved.
+
+| Program | Click | Type or draw |
+|---|---|---|
+| Edge | works, all three ways | works, all three ways |
+| File Explorer | works sent to the control (also "told"), not sent to the window | not tried |
+| WPF | does not work | does not work |
+| Paint | | does not work |
+| WinForms | not settled, being run again | works by "told"; the other two not tried |

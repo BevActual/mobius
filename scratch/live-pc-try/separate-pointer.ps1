@@ -3,7 +3,8 @@
 # About two minutes. It opens its own made-up windows, a browser with an empty profile of its own, Paint (only if no
 # Paint is open) and one made-up folder, sends clicks and letters straight to those windows, and closes them again.
 # It never moves the real pointer, presses a real key, or touches a window it did not open.
-param([string]$Out = (Join-Path $PSScriptRoot 'separate-pointer-result.json'))
+# -Only forms, wpf, browser, paint or explorer tries just those, for a repeat.
+param([string]$Out = (Join-Path $PSScriptRoot 'separate-pointer-result.json'), [string[]]$Only = @('forms', 'wpf', 'browser', 'paint', 'explorer'))
 $ErrorActionPreference = 'Stop'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices;
@@ -120,7 +121,6 @@ function Wait-Window([scriptblock]$Which, [int]$Seconds = 20) {
   do { foreach ($h in [Mp]::Windows()) { if (& $Which $h) { return $h } }; Start-Sleep -Milliseconds 200 } while ((Get-Date) -lt $until)
   return [IntPtr]::Zero
 }
-# No -WindowStyle Hidden: Windows would apply it to the first window the host shows, and that is the made-up one.
 function Start-Host($kind, $x, $y) {
   $p = Start-Process powershell -PassThru -NoNewWindow -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\host.ps1`"", '-Kind', $kind, '-X', $x, '-Y', $y
   [void]$started.Add($p)
@@ -130,7 +130,6 @@ function Add-Result($program, $how, $what, $worked, $note = '') {
   [void]$results.Add($r)
   '{0,-9} {1,-8} {2,-6} worked={3,-5} your window lost the front {4}x, pointer moved {5}x {6}' -f $program, $how, $what, $r.worked, $r.frontLost, $r.pointerMoved, $note
 }
-# High up in the button: on a screen at 175 % the text box takes more of the made-up window than its 40 %.
 # Clicks, then types, and reads in the title what reached the window.
 function Try-Titled($program, $h) {
   foreach ($how in 'control', 'window', 'told') {
@@ -149,11 +148,13 @@ function Try-Titled($program, $h) {
     Add-Result $program $how 'type' ([Mp]::Title($h).Contains($words))
   }
 }
-# Your window has to be in front for a fair try. The script never forces it: click in "MPTRY front" when it asks.
+# Any window that isn't being tried may be in front, and becomes the one that is watched. The script never forces it.
 function Wait-Front {
   $until = (Get-Date).AddSeconds(90); $asked = $false
-  while ([Mp]::GetForegroundWindow() -ne $front) {
-    if (-not $asked) { Write-Host 'Click once in the window "MPTRY front", then leave the mouse alone.'; $asked = $true }
+  while ($true) {
+    $now = [Mp]::GetForegroundWindow()
+    if ($now -ne [IntPtr]::Zero -and $tried -notcontains $now) { $script:front = $now; break }
+    if (-not $asked) { Write-Host 'Bring any program forward that is not one of the windows being tried.'; $asked = $true }
     if ((Get-Date) -gt $until) { return $false }
     Start-Sleep -Milliseconds 100
   }
@@ -161,7 +162,8 @@ function Wait-Front {
   return $true
 }
 try {
-  Start-Host 'forms' 160 140; Start-Host 'wpf' 160 140
+  if ($Only -contains 'forms') { Start-Host 'forms' 160 140 }
+  if ($Only -contains 'wpf') { Start-Host 'wpf' 160 140 }
   $page = Join-Path $scratch 'page.html'
   @'
 <!doctype html><meta charset="utf-8"><title>MPTRY browser clicks=0 text=</title>
@@ -171,15 +173,15 @@ try {
 document.querySelector('button').onclick=()=>{n++;say()};t.oninput=say</script>
 '@ | Set-Content -Encoding UTF8 $page
   $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-  if ($edge) {
+  if ($edge -and $Only -contains 'browser') {
     [void]$started.Add((Start-Process $edge -PassThru -ArgumentList "--user-data-dir=`"$scratch\browser`"", '--no-first-run', '--no-default-browser-check', '--disable-sync', '--window-size=520,420', '--window-position=160,140', "--app=file:///$($page -replace '\\','/')"))
   }
-  $forms = Wait-Window { param($h) [Mp]::Title($h) -like 'MPTRY forms*' }
-  $wpf = Wait-Window { param($h) [Mp]::Title($h) -like 'MPTRY wpf*' }
-  $browser = if ($edge) { Wait-Window { param($h) [Mp]::Title($h) -like 'MPTRY browser*' } } else { [IntPtr]::Zero }
+  $forms = if ($Only -contains 'forms') { Wait-Window { param($h) [Mp]::Title($h) -like 'MPTRY forms*' } } else { [IntPtr]::Zero }
+  $wpf = if ($Only -contains 'wpf') { Wait-Window { param($h) [Mp]::Title($h) -like 'MPTRY wpf*' } } else { [IntPtr]::Zero }
+  $browser = if ($edge -and $Only -contains 'browser') { Wait-Window { param($h) [Mp]::Title($h) -like 'MPTRY browser*' } } else { [IntPtr]::Zero }
   # Paint only when none is open: nobody's picture is touched.
   $paint = [IntPtr]::Zero; $paintNote = 'NOT TRIED: a Paint was already open'
-  if (-not (Get-Process mspaint -ErrorAction SilentlyContinue)) {
+  if ($Only -contains 'paint' -and -not (Get-Process mspaint -ErrorAction SilentlyContinue)) {
     $paintNote = 'NOT TRIED: no Paint window came'
     try { [void](Start-Process mspaint); $paint = Wait-Window { param($h) [Mp]::Class($h) -eq 'MSPaintApp' } } catch { $paintNote = "NOT TRIED: $($_.Exception.Message)" }
     if ($paint -ne [IntPtr]::Zero) { [void]$started.Add((Get-Process -Id ([Mp]::Pid($paint)))) }
@@ -187,13 +189,23 @@ document.querySelector('button').onclick=()=>{n++;say()};t.oninput=say</script>
   $files = Join-Path $scratch 'mptry-folder'; [void](New-Item -ItemType Directory $files)
   1..3 | ForEach-Object { "made up $_" | Set-Content (Join-Path $files "file $_.txt") }
   $shell = New-Object -ComObject Shell.Application
-  $shell.Open($files)
-  $folderWindow = Wait-Window { param($h) [Mp]::Class($h) -eq 'CabinetWClass' -and [Mp]::Title($h) -like 'mptry-folder*' }
+  $folderWindow = [IntPtr]::Zero
+  if ($Only -contains 'explorer') {
+    $shell.Open($files)
+    $folderWindow = Wait-Window { param($h) [Mp]::Class($h) -eq 'CabinetWClass' -and [Mp]::Title($h) -like 'mptry-folder*' }
+  }
   if ($folderWindow -ne [IntPtr]::Zero) { $folder = $shell.Windows() | Where-Object { [IntPtr][int64]$_.HWND -eq $folderWindow } | Select-Object -First 1 }
 
-  Start-Host 'front' 100 80
-  $front = Wait-Window { param($h) [Mp]::Title($h) -eq 'MPTRY front' }
-  if ($front -eq [IntPtr]::Zero) { throw 'The window that stands for yours did not open.' }
+  # Whatever program is in front stands for yours: it is only watched, never touched. A window of the script's own is
+  # opened for that only when one of the windows to be tried came to the front.
+  $script:tried = @($forms, $wpf, $browser, $paint, $folderWindow) | Where-Object { $_ -ne [IntPtr]::Zero }
+  Start-Sleep 1
+  $front = [Mp]::GetForegroundWindow()
+  if ($front -eq [IntPtr]::Zero -or $tried -contains $front) {
+    Start-Host 'front' 100 80
+    $front = Wait-Window { param($h) [Mp]::Title($h) -eq 'MPTRY front' }
+    if ($front -eq [IntPtr]::Zero) { throw 'The window that stands for yours did not open.' }
+  }
   foreach ($h in $forms, $wpf, $browser) { if ($h -ne [IntPtr]::Zero) { [Mp]::Behind($h, $front, 160, 140, 560, 460) } }
   foreach ($h in $paint, $folderWindow) { if ($h -ne [IntPtr]::Zero) { [Mp]::Behind($h, $front, 130, 120, 860, 640) } }
   Start-Sleep 1
@@ -203,6 +215,7 @@ document.querySelector('button').onclick=()=>{n++;say()};t.oninput=say</script>
   if ($browser -ne [IntPtr]::Zero) { Try-Titled 'browser' $browser }
 
   foreach ($how in 'control', 'window', 'told') {
+    if ($Only -notcontains 'paint') { break }
     if ($paint -eq [IntPtr]::Zero) { [Mp]::FrontLost = 0; [Mp]::PointerMoved = 0; [Mp]::Took = ''; Add-Result 'paint' $how 'draw' $false $paintNote; continue }
     if (-not (Wait-Front)) { Add-Result 'paint' $how 'draw' $false 'NOT TRIED: your window was not in front'; continue }
     $a = [Mp]::Picture($paint); $down = @{ control = 0.5; window = 0.55; told = 0.6 }[$how]
