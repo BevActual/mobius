@@ -6,14 +6,16 @@ import { MOTION_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type MenuEntry } from './ui';
 import {
-  EASES, MAX_LAYERS, NUM_PROPS, PRESETS, PROP_NAMES, SIZES, applyPreset, boxOf, frameAt, isAnimated, keyTimes, kindName, moveKey, newLayer, parseComposition,
-  setEase, setValue, toFrame, toggleAnimated, toggleKey, valueAt, writeComposition, type Composition, type Drawn, type Ease, type Layer, type LayerKind,
-  type NumProp, type PropName, type Prop, type Stage,
+  MAX_LAYERS, PRESETS, SIZES, applyPreset, boxOf, frameAt, newLayer, parseComposition, setValue, toFrame, toggleKey, valueAt, writeComposition,
+  type Composition, type Drawn, type Layer, type LayerKind, type PropName, type Stage,
 } from './motion-format';
 import './motion-app.css';
 import { fromLottie, reId, toLottie } from './motion-lottie';
+import { MotionPanel, usePanelPage } from './MotionPanel';
+import { Timeline, shortTime } from './MotionTimeline';
+import { moveOf, type Phase } from './motion-moves';
 import { ANIMATE_IDEAS, animatePrompt, fromSlide } from './motion-from';
 import { cutWithClip, loadPictures, recordMotion } from './motion-render';
 import { parseDeck, parseTheme } from './slides-format';
@@ -29,14 +31,6 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
 /** A shape with its trail: a ready-made move. */
 const MOVE = <><path d="M13 5.500 17.500 10 13 14.500 8.500 10z" /><path d="M2.500 8h3.500M3.500 12H6" /></>;
 const FONTS = { sans: 'var(--font, Inter), system-ui, sans-serif', serif: "'Iowan Old Style', Charter, Georgia, serif", mono: "'JetBrains Mono', ui-monospace, monospace" } as const;
-
-/** The time as m:ss.ff (frames). */
-export function timeText(stage: Stage, t: number): string {
-  const frames = Math.round(t * stage.fps);
-  const secs = Math.floor(frames / stage.fps);
-  const f = frames % stage.fps;
-  return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}.${String(f).padStart(2, '0')}`;
-}
 
 /** Bytes as base64, in pieces so a big file does not overflow the call stack. */
 function toBase64(bytes: Uint8Array): string {
@@ -93,6 +87,25 @@ function LayerShape({ d, path, onPress }: { d: Drawn; path: string; onPress?: (e
   );
 }
 
+/** Where a layer goes in the move being looked at: itself, faint, on the way, and the way as a dotted line. */
+function MoveGhosts({ layer, phase, time, path, zoom }: { layer: Layer; phase: Phase; time: number; path: string; zoom: number }) {
+  const m = moveOf(layer, phase);
+  if (!m || !(m.props.includes('x') || m.props.includes('y'))) return null;
+  const at = (t: number): Drawn => { const p = layer.props; return { layer, x: valueAt(p.x, t), y: valueAt(p.y, t), w: valueAt(p.w, t), h: valueAt(p.h, t), scale: valueAt(p.scale, t), rotation: valueAt(p.rotation, t), opacity: 0.2, fill: valueAt(p.fill, t) }; };
+  const a = at(m.start), b = at(m.start + m.len), now = at(time), box = boxOf(now), k = 1 / zoom;
+  const flat = Math.abs(b.x - a.x) > Math.abs(b.y - a.y);
+  // The line stands beside the layer, not over it.
+  const side = flat ? { x: 0, y: box.h / 2 + 18 * k } : { x: box.w / 2 + 18 * k, y: 0 };
+  const far = phase === 'out' ? b : a, home = phase === 'out' ? a : b;
+  return (
+    <g className="mo-ghosts" aria-hidden="true">
+      <LayerShape d={{ ...far, opacity: 0.13 }} path={path} /><LayerShape d={at(m.start + m.len * (phase === 'out' ? 0.6 : 0.25))} path={path} />
+      <path d={`M${a.x + side.x} ${a.y + side.y}L${b.x + side.x} ${b.y + side.y}`} strokeWidth={2 * k} strokeDasharray={`${0.1 * k} ${5 * k}`} />
+      <circle cx={far.x + side.x} cy={far.y + side.y} r={5 * k} strokeWidth={2 * k} data-far="" /><circle cx={home.x + side.x} cy={home.y + side.y} r={5 * k} strokeWidth={2 * k} />
+    </g>
+  );
+}
+
 type Gesture =
   | { kind: 'draw'; x0: number; y0: number; x1: number; y1: number }
   | { kind: 'move'; id: string; x0: number; y0: number; dx: number; dy: number }
@@ -101,7 +114,10 @@ type Gesture =
 export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (prompt: string) => void }) {
   const path = motion.page?.path ?? null;
   const parsed = useMemo(() => (motion.page ? parseComposition(motion.text) : null), [motion.page, motion.text]);
-  const comp = parsed && 'comp' in parsed ? parsed.comp : null;
+  /** The animation as a slider being dragged has it, before it is let go and kept. */
+  const [draft, setDraft] = useState<Composition | null>(null);
+  const kept = parsed && 'comp' in parsed ? parsed.comp : null;
+  const comp = kept && (draft ?? kept);
   const one = useOneBar();
   const [tool, setTool] = useState<Tool>('select');
   const [selected, setSelected] = useState<string | null>(null);
@@ -116,24 +132,29 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   const [fromSlides, setFromSlides] = useState(false);
   const [toVideo, setToVideo] = useState(false);
   const [recording, setRecording] = useState<{ project: string; done: number; stop: AbortController } | null>(null);
+  const { page, setPage, phase, setPhase } = usePanelPage();
+  /** Where playing stops, when only one move is being shown. */
+  const [until, setUntil] = useState<number | null>(null);
   const showPanel = useShowPanelTab();
   const [note, setNote] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const stageEl = useRef<SVGSVGElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const lottiePicker = useRef<HTMLInputElement>(null);
-  useEffect(() => { setSelected(null); setKeySel(null); setTime(0); setPlaying(false); setOpened(new Set()); }, [path]);
+  useEffect(() => { setSelected(null); setKeySel(null); setTime(0); setPlaying(false); setOpened(new Set()); setDraft(null); setPage('moves'); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo('motion', path, motion.text, motion.edit);
-  const change = useCallback((fn: (c: Composition) => void) => {
-    if (!comp) return;
-    const next = structuredClone(comp);
+  const change = useCallback((fn: (c: Composition) => void, live?: boolean) => {
+    if (!kept) return;
+    const next = structuredClone(kept);
     fn(next);
+    setDraft(live ? next : null);
+    if (live) return;
     const text = writeComposition(next);
     history.record(motion.text, text);
     motion.edit(text);
-  }, [comp, motion, history]);
+  }, [kept, motion, history]);
   const historyNow = useRef(history);
   historyNow.current = history;
   useEffect(() => {
@@ -148,7 +169,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   useEffect(() => {
     const el = wrap.current;
     if (!el || !sw || !sh) return undefined;
-    const fit = () => setZoom(Math.max(0.05, Math.min((el.clientWidth - 48) / sw, (el.clientHeight - 48) / sh)));
+    const fit = () => { const c = getComputedStyle(el); setZoom(Math.max(0.05, Math.min((el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)) / sw, (el.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)) / sh))); };
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
@@ -160,16 +181,18 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   useEffect(() => {
     if (!playing) return undefined;
     let last = performance.now();
-    let raf = 0;
+    let raf = 0, stop = false;
     const step = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      setTime((t) => { const n = t + dt; return n >= duration ? n % duration : n; });
+      setTime((t) => { const n = t + dt; if (until !== null && t <= until && n >= until) { stop = true; return until; } return n >= duration ? n % duration : n; });
+      if (stop) { setPlaying(false); return; }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [playing, duration]);
+  }, [playing, duration, until]);
+  useEffect(() => { if (!playing) setUntil(null); }, [playing]);
 
   const toStage = (clientX: number, clientY: number) => {
     const r = stageEl.current?.getBoundingClientRect();
@@ -386,15 +409,15 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.key === 'Escape' && t?.closest?.('.mo-view, .mo-inspector') && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) { wrap.current?.focus(); return; }
+      if (e.key === 'Escape' && t?.closest?.('.mo-view, .mo-panel') && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) { wrap.current?.focus(); return; }
       const typing = !!t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
       const k = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y') && t?.closest?.('.mo-view, .mo-inspector') && !typing) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y') && t?.closest?.('.mo-view, .mo-panel') && !typing) {
         e.preventDefault();
         if (k === 'y' || e.shiftKey) historyNow.current.redo(); else historyNow.current.undo();
         return;
       }
-      if (!t?.closest?.('.mo-view, .mo-inspector') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || e.ctrlKey || e.metaKey || e.altKey || !comp) return;
+      if (!t?.closest?.('.mo-view, .mo-panel') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || e.ctrlKey || e.metaKey || e.altKey || !comp) return;
       if (e.key === ' ' && t.tagName !== 'BUTTON') { e.preventDefault(); setPlaying((p) => !p); return; }
       if (e.key === 'Escape') { setSelected(null); setKeySel(null); setTool('select'); return; }
       if (e.key === 'Home') { e.preventDefault(); setTime(0); return; }
@@ -437,7 +460,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     return { ...d, ...v };
   };
   const selDrawn = sel ? frame.find((d) => d.layer.id === sel.id) : undefined;
-  const presetEntries: MenuEntry[] = PRESETS.map((p) => ({ label: p.name, disabled: !sel, run: () => { if (!sel) return; const id = sel.id; change((c) => { const l = c.layers.find((x) => x.id === id); if (l) applyPreset(c.stage, l, p.id, time); }); setOpened((o) => new Set(o).add(id)); } }));
+  const presetEntries: MenuEntry[] = PRESETS.map((p) => ({ label: p.name, disabled: !sel, run: () => { if (!sel) return; const id = sel.id; change((c) => { const l = c.layers.find((x) => x.id === id); if (l) applyPreset(c.stage, l, p.id, time); }); setPhase(p.id === 'fade-out' ? 'out' : 'in'); } }));
   const fileEntries: MenuEntry[] = [
     { label: 'Animation settings…', run: () => setSettingUp(true) },
     { label: 'Add a picture…', run: () => picker.current?.click() },
@@ -456,9 +479,9 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     { label: 'Export as Lottie…', run: () => void exportLottie() },
   ];
   const transport = <>
-    <button type="button" className="strip-btn doc-bar-btn" aria-label="Go to the start" title="Go to the start (Home)" onClick={() => { setTime(0); }}><Icon><path d="M5 4v12M15 4l-8 6 8 6z" /></Icon></button>
-    <button type="button" className="strip-btn doc-bar-btn" aria-label={playing ? 'Stop' : 'Play'} title={`${playing ? 'Stop' : 'Play'} (Space)`} aria-pressed={playing} onClick={() => setPlaying((p) => !p)}><Icon>{playing ? <path d="M6 4h3v12H6zM11 4h3v12h-3z" /> : <path d="M6 4l10 6-10 6z" />}</Icon></button>
-    <span className="mo-clock" aria-label="Time">{timeText(comp.stage, time)} <span className="muted">/ {timeText(comp.stage, comp.stage.duration)}</span></span>
+    <button type="button" className="mo-start" aria-label="Go to the start" title="Go to the start (Home)" onClick={() => { setTime(0); }}><Icon><path d="M5.5 5v10M15 5.5 8.5 10l6.5 4.5z" /></Icon></button>
+    <button type="button" className="mo-play" aria-label={playing ? 'Stop' : 'Play'} title={`${playing ? 'Stop' : 'Play'} (Space)`} aria-pressed={playing} onClick={() => setPlaying((p) => !p)}><Icon>{playing ? <path d="M6.5 5h2.5v10H6.5zM11 5h2.5v10H11z" /> : <path d="M7 4.800 15 10l-8 5.200z" />}</Icon></button>
+    <span className="mo-clock" aria-label="Time">{playing ? time.toFixed(1) : shortTime(time)} <span className="muted">of {shortTime(comp.stage.duration)} s</span></span>
   </>;
   const draw = gesture?.kind === 'draw' ? gesture : null;
 
@@ -496,6 +519,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
       <div className="mo-stage-wrap" ref={wrap} tabIndex={-1}>
         <svg ref={stageEl} className="mo-stage" role="application" aria-label="Stage" viewBox={`0 0 ${comp.stage.w} ${comp.stage.h}`} style={{ width: comp.stage.w * zoom, height: comp.stage.h * zoom }} onPointerDown={pressStage}>
           <rect width={comp.stage.w} height={comp.stage.h} fill={comp.stage.background} />
+          {sel && !playing && !gesture && page === 'moves' && <MoveGhosts layer={sel} phase={phase} time={time} path={path!} zoom={zoom} />}
           {frame.map((d) => <LayerShape key={d.layer.id} d={drawn(d)} path={path!} onPress={pressLayer} />)}
           {selDrawn && (() => {
             const d = drawn(selDrawn);
@@ -503,8 +527,8 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
             const k = 1 / zoom;
             return (
               <g className="mo-selection" transform={`translate(${d.x} ${d.y}) rotate(${d.rotation})`}>
-                <rect x={-box.w / 2} y={-box.h / 2} width={box.w} height={box.h} strokeWidth={1.5 * k} />
-                {d.layer.kind !== 'text' && <rect className="mo-handle" x={box.w / 2 - 5 * k} y={box.h / 2 - 5 * k} width={10 * k} height={10 * k} strokeWidth={1.5 * k} onPointerDown={(e) => pressSize(e, d.layer)} />}
+                <rect x={-box.w / 2} y={-box.h / 2} width={box.w} height={box.h} rx={8 * k} strokeWidth={2 * k} />
+                {d.layer.kind !== 'text' && <rect className="mo-handle" x={box.w / 2 - 5 * k} y={box.h / 2 - 5 * k} width={10 * k} height={10 * k} rx={5 * k} strokeWidth={1.5 * k} onPointerDown={(e) => pressSize(e, d.layer)} />}
               </g>
             );
           })()}
@@ -513,9 +537,9 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
       </div>
       {one && <div className="mo-transport glass-over" role="group" aria-label="Play">{transport}</div>}
 
-      <Timeline comp={comp} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} selected={selected} keySel={keySel} opened={opened}
+      <Timeline comp={comp} time={time} all={page === 'all'} setTime={(t) => { setPlaying(false); setTime(t); }} selected={selected} keySel={keySel} opened={opened}
         onSelect={(id) => { setSelected(id); setKeySel(null); }} onOpen={(id) => setOpened((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
-        onKey={(k) => { setSelected(k.layer); setKeySel(k); }} change={change} />
+        onKey={(k) => { setKeySel(k); if (k) { setSelected(k.layer); setPage('all'); } }} change={change} />
 
       <input ref={lottiePicker} type="file" accept=".json,application/json" hidden aria-label="Lottie file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringInLottie(f); }} />
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture for a layer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
@@ -529,8 +553,9 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
       {note && <div className="mo-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
       <PanelTab id="inspector" name="Inspector" shown>
-        <MotionInspector comp={comp} sel={sel} time={time} keySel={keySel} change={change} onSettings={() => setSettingUp(true)} onSlide={() => setFromSlides(true)} onMobius={onAsk ? () => setAsking(true) : undefined}
-          onPreset={(p) => presetEntries.find((x) => x.label === PRESETS.find((q) => q.id === p)?.name)?.run()} onKeyGone={() => setKeySel(null)} />
+        <MotionPanel comp={comp} sel={sel} time={time} keySel={keySel} page={page} phase={phase} onPage={setPage} onPhase={setPhase} change={change} onKey={setKeySel}
+          onPlay={(from, to) => { setTime(Math.max(0, from - 0.15)); setUntil(Math.min(comp.stage.duration, to + 0.15)); setPlaying(true); }}
+          onSettings={() => setSettingUp(true)} onSlide={() => setFromSlides(true)} onMobius={onAsk ? () => setAsking(true) : undefined} />
       </PanelTab>
       <AnimateDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => {
         setAsking(false);
@@ -549,111 +574,6 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   );
 }
 
-/** Layers back to front as rows (the front one at the top, as After Effects lists them), each with its bar and keys. */
-function Timeline({ comp, time, setTime, selected, keySel, opened, onSelect, onOpen, onKey, change }: {
-  comp: Composition; time: number; setTime: (t: number) => void; selected: string | null; keySel: { layer: string; prop: PropName; t: number } | null;
-  opened: ReadonlySet<string>; onSelect: (id: string) => void; onOpen: (id: string) => void; onKey: (k: { layer: string; prop: PropName; t: number }) => void;
-  change: (fn: (c: Composition) => void) => void;
-}) {
-  const track = useRef<HTMLDivElement>(null);
-  const { stage } = comp;
-  const pct = (t: number) => `${(t / stage.duration) * 100}%`;
-  const timeAt = (clientX: number) => {
-    const r = track.current?.getBoundingClientRect();
-    if (!r) return 0;
-    return toFrame(stage, ((clientX - r.left) / r.width) * stage.duration);
-  };
-  const perPx = () => stage.duration / (track.current?.getBoundingClientRect().width || 1);
-  /** Drags with the pointer; `done` gets how far it went, in seconds. */
-  const drag = (e: ReactPointerEvent, moving: (dt: number) => void, done: (dt: number) => void) => {
-    e.stopPropagation();
-    e.preventDefault();
-    const x0 = e.clientX;
-    const k = perPx();
-    const move = (ev: PointerEvent) => moving((ev.clientX - x0) * k);
-    const up = (ev: PointerEvent) => { window.removeEventListener('pointermove', move); done((ev.clientX - x0) * k); };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up, { once: true });
-  };
-  const [shift, setShift] = useState<{ id: string; what: 'bar' | 'in' | 'out' | string; dt: number } | null>(null);
-  const scrub = (e: ReactPointerEvent) => {
-    if (e.button !== 0) return;
-    setTime(timeAt(e.clientX));
-    const move = (ev: PointerEvent) => setTime(timeAt(ev.clientX));
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true });
-  };
-  const ticks = useMemo(() => {
-    const every = stage.duration <= 5 ? 0.5 : stage.duration <= 20 ? 1 : stage.duration <= 60 ? 5 : 10;
-    return Array.from({ length: Math.floor(stage.duration / every) + 1 }, (_, i) => i * every);
-  }, [stage.duration]);
-  const rows = [...comp.layers].reverse();
-  return (
-    <div className="mo-timeline" role="group" aria-label="Timeline">
-      <div className="mo-tl-head">
-        <span className="mo-tl-name muted">Layers</span>
-        <div className="mo-tl-track mo-ruler" ref={track} onPointerDown={scrub} role="slider" aria-label="Playhead" aria-valuemin={0} aria-valuemax={stage.duration} aria-valuenow={Math.round(time * 100) / 100} aria-valuetext={timeText(stage, time)} tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setTime(toFrame(stage, time + (e.key === 'ArrowRight' ? 1 : -1) / stage.fps)); } }}>
-          {ticks.map((t) => <span key={t} className="mo-tick" style={{ left: pct(t) }}>{Number.isInteger(t) ? `${t}s` : ''}</span>)}
-        </div>
-      </div>
-      <div className="mo-tl-rows">
-        {rows.map((l) => {
-          const bar = shift?.id === l.id ? shift : null;
-          const start = Math.max(0, Math.min(stage.duration, l.in + (bar && (bar.what === 'bar' || bar.what === 'in') ? bar.dt : 0)));
-          const end = Math.max(start, Math.min(stage.duration, l.out + (bar && (bar.what === 'bar' || bar.what === 'out') ? bar.dt : 0)));
-          const props = (Object.keys(l.props) as PropName[]).filter((p) => isAnimated(l.props[p] as Prop<number | string>));
-          return (
-            <div key={l.id} className="mo-tl-layer" data-selected={selected === l.id || undefined}>
-              <div className="mo-tl-row">
-                <span className="mo-tl-name">
-                  <button type="button" className="mo-caret" aria-label={`${opened.has(l.id) ? 'Hide' : 'Show'} the keys of ${l.name}`} aria-expanded={opened.has(l.id)} disabled={!props.length} onClick={() => onOpen(l.id)}>{opened.has(l.id) ? '▾' : '▸'}</button>
-                  <button type="button" className="mo-layer-name" aria-pressed={selected === l.id} onClick={() => onSelect(l.id)}><span className="mo-kind" data-kind={l.kind} aria-hidden="true" />{l.name}</button>
-                </span>
-                <div className="mo-tl-track" onPointerDown={scrub}>
-                  <div className="mo-bar" style={{ left: pct(start), width: pct(end - start) }} aria-label={`${l.name} shows from ${timeText(stage, start)} to ${timeText(stage, end)}`}
-                    onPointerDown={(e) => { onSelect(l.id); drag(e, (dt) => setShift({ id: l.id, what: 'bar', dt }), (dt) => { setShift(null); if (Math.abs(dt) < 1 / stage.fps / 2) return; change((c) => { const x = c.layers.find((y) => y.id === l.id); if (!x) return; const len = x.out - x.in; x.in = toFrame(c.stage, Math.max(0, Math.min(c.stage.duration - len, x.in + dt))); x.out = toFrame(c.stage, x.in + len); }); }); }}>
-                    <span className="mo-bar-end" data-end="in" onPointerDown={(e) => drag(e, (dt) => setShift({ id: l.id, what: 'in', dt }), (dt) => { setShift(null); change((c) => { const x = c.layers.find((y) => y.id === l.id); if (x) x.in = toFrame(c.stage, Math.max(0, Math.min(x.out, x.in + dt))); }); })} />
-                    <span className="mo-bar-end" data-end="out" onPointerDown={(e) => drag(e, (dt) => setShift({ id: l.id, what: 'out', dt }), (dt) => { setShift(null); change((c) => { const x = c.layers.find((y) => y.id === l.id); if (x) x.out = toFrame(c.stage, Math.min(c.stage.duration, Math.max(x.in, x.out + dt))); }); })} />
-                  </div>
-                  {keyTimes(l).map((t) => <span key={t} className="mo-key mo-key-sum" style={{ left: pct(t) }} aria-hidden="true" />)}
-                </div>
-              </div>
-              {opened.has(l.id) && props.map((p) => {
-                const keys = l.props[p] as { t: number; v: unknown; ease?: Ease }[];
-                return (
-                  <div key={p} className="mo-tl-row mo-tl-prop">
-                    <span className="mo-tl-name mo-prop-name">{PROP_NAMES[p]}</span>
-                    <div className="mo-tl-track" onPointerDown={scrub}>
-                      {keys.map((k) => {
-                        const moving = shift?.id === l.id && shift.what === `${p}@${k.t}`;
-                        const at = moving ? Math.max(0, Math.min(stage.duration, k.t + shift.dt)) : k.t;
-                        const chosen = keySel?.layer === l.id && keySel.prop === p && Math.abs(keySel.t - k.t) < 1e-6;
-                        return (
-                          <button key={k.t} type="button" className="mo-key" data-ease={k.ease ?? 'linear'} aria-pressed={chosen} aria-label={`${PROP_NAMES[p]} key at ${timeText(stage, k.t)}`} style={{ left: pct(at) }}
-                            onPointerDown={(e) => drag(e, (dt) => setShift({ id: l.id, what: `${p}@${k.t}`, dt }), (dt) => {
-                              setShift(null);
-                              if (Math.abs(dt) < 1 / stage.fps / 2) { onKey({ layer: l.id, prop: p, t: k.t }); setTime(k.t); return; }
-                              const to = toFrame(stage, Math.max(0, Math.min(stage.duration, k.t + dt)));
-                              change((c) => { const x = c.layers.find((y) => y.id === l.id); if (x) moveKey(c.stage, x, p, k.t, to); });
-                              onKey({ layer: l.id, prop: p, t: to });
-                            })} />
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          );
-        })}
-        {!rows.length && <p className="mo-tl-empty muted">Draw a shape or write some words on the stage to start.</p>}
-      </div>
-      {rows.length > 0 && <div className="mo-playhead" style={{ left: `calc(var(--mo-names) + 6px + (100% - var(--mo-names) - 20px) * ${time / stage.duration})` }} aria-hidden="true" />}
-    </div>
-  );
-}
-
 function NumberField({ label, value, onChange, step = 1, min, max, hideLabel }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; hideLabel?: boolean }) {
   return (
     <label className="mo-field">
@@ -663,102 +583,7 @@ function NumberField({ label, value, onChange, step = 1, min, max, hideLabel }: 
   );
 }
 
-const SHOWN_PROPS = (kind: LayerKind): NumProp[] => NUM_PROPS.filter((p) => !(kind === 'text' && (p === 'w' || p === 'h')));
-const PROP_STEP: Record<NumProp, number> = { x: 1, y: 1, w: 1, h: 1, scale: 0.05, rotation: 1, opacity: 0.05 };
-
-/** The Inspector: the chosen layer's words and look, and each property with its stopwatch and key; or the animation's. */
-function MotionInspector({ comp, sel, time, keySel, change, onSettings, onSlide, onMobius, onPreset, onKeyGone }: {
-  comp: Composition; sel: Layer | null; time: number; keySel: { layer: string; prop: PropName; t: number } | null;
-  change: (fn: (c: Composition) => void) => void; onSettings: () => void; onSlide: () => void; onMobius?: () => void; onPreset: (p: (typeof PRESETS)[number]['id']) => void; onKeyGone: () => void;
-}) {
-  const { stage } = comp;
-  if (!sel) {
-    return (
-      <div className="mo-inspector" aria-label="This animation">
-        <strong>This animation</strong>
-        <dl className="mo-facts">
-          <div><dt>Size</dt><dd>{stage.w} × {stage.h}</dd></div>
-          <div><dt>Frames a second</dt><dd>{stage.fps}</dd></div>
-          <div><dt>Length</dt><dd>{timeText(stage, stage.duration)}</dd></div>
-          <div><dt>Layers</dt><dd>{comp.layers.length}</dd></div>
-        </dl>
-        <div className="mo-row">
-          <Button onClick={onSettings}>Settings…</Button>
-          <Button onClick={onSlide}>Start from a slide…</Button>
-        </div>
-        {onMobius && <Button onClick={onMobius}>Animate with Mobius…</Button>}
-        <p className="muted">Draw a shape with a tool, or choose a layer to change it here. Turn on a property’s stopwatch to animate it: each change then sets a key at the playhead.</p>
-      </div>
-    );
-  }
-  const id = sel.id;
-  const edit = (fn: (l: Layer, c: Composition) => void) => change((c) => { const l = c.layers.find((x) => x.id === id); if (l) fn(l, c); });
-  const key = keySel && keySel.layer === id ? keySel : null;
-  const keyNow = key ? (sel.props[key.prop] as Prop<number | string>) : null;
-  const keyHere = key && keyNow && isAnimated(keyNow) ? keyNow.find((k) => Math.abs(k.t - key.t) < 1e-6) : undefined;
-  const fill = valueAt(sel.props.fill, time);
-  return (
-    <div className="mo-inspector" aria-label={`About the ${kindName(sel.kind).toLowerCase()}`}>
-      <TextField label="Layer name" value={sel.name} maxLength={80} onChange={(name) => edit((l) => { l.name = name.slice(0, 80) || kindName(l.kind); })} />
-      {sel.kind === 'text' && (
-        <>
-          <label className="mo-words">
-            <span>Words</span>
-            <textarea rows={3} value={sel.text ?? ''} maxLength={2000} onChange={(e) => { const v = e.target.value; edit((l) => { l.text = v; }); }} />
-          </label>
-          <div className="mo-row">
-            <NumberField label="Size" value={sel.size ?? 96} min={4} max={1000} onChange={(v) => edit((l) => { l.size = Math.round(Math.min(1000, Math.max(4, v))); })} />
-            <Switch label="Bold" checked={!!sel.bold} onChange={(b) => edit((l) => { if (b) l.bold = true; else delete l.bold; })} />
-          </div>
-          <Segmented label="Font" wide value={sel.font ?? 'sans'} onChange={(f) => edit((l) => { if (f === 'sans') delete l.font; else l.font = f; })} choices={[{ value: 'sans', label: 'Sans' }, { value: 'serif', label: 'Serif' }, { value: 'mono', label: 'Mono' }]} />
-        </>
-      )}
-      {sel.kind === 'rect' && <NumberField label="Corner radius" value={sel.radius ?? 0} min={0} onChange={(v) => edit((l) => { if (v > 0) l.radius = Math.round(v); else delete l.radius; })} />}
-      <div className="mo-props" role="group" aria-label="Properties">
-        <strong>Properties <span className="muted">at {timeText(stage, time)}</span></strong>
-        {[...SHOWN_PROPS(sel.kind), ...(sel.kind === 'picture' ? [] : ['fill' as const])].map((p) => {
-          const prop = sel.props[p] as Prop<number | string>;
-          const animated = isAnimated(prop);
-          const keyed = animated && prop.some((k) => Math.abs(k.t - time) < 0.5 / stage.fps);
-          return (
-            <div key={p} className="mo-prop" data-animated={animated || undefined}>
-              <button type="button" className="mo-watch" aria-pressed={animated} aria-label={`Animate ${PROP_NAMES[p]}`} title={animated ? `Stop animating ${PROP_NAMES[p]}` : `Animate ${PROP_NAMES[p]}: changes set keys at the playhead`}
-                onClick={() => { edit((l, c) => toggleAnimated(c.stage, l, p, time)); onKeyGone(); }}>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="6" /><path d="M10 11V8M8.5 3.5h3" /></svg>
-              </button>
-              {p === 'fill'
-                ? <label className="mo-field"><span>{PROP_NAMES[p]}</span><input type="color" aria-label={PROP_NAMES[p]} value={String(fill)} onChange={(e) => { const v = e.target.value; edit((l, c) => setValue(c.stage, l, 'fill', time, v)); }} /></label>
-                : <NumberField label={PROP_NAMES[p]} value={Number(valueAt(prop, time))} step={PROP_STEP[p]} onChange={(v) => edit((l, c) => setValue(c.stage, l, p, time, p === 'opacity' ? Math.min(1, Math.max(0, v)) : v))} />}
-              <button type="button" className="mo-keybtn" aria-pressed={keyed} aria-label={`${keyed ? 'Remove the' : 'Add a'} ${PROP_NAMES[p]} key here`} title={keyed ? 'Remove the key at the playhead' : 'Add a key at the playhead'} onClick={() => edit((l, c) => toggleKey(c.stage, l, p, time))}>{keyed ? '◆' : '◇'}</button>
-            </div>
-          );
-        })}
-      </div>
-      {key && keyHere && (
-        <div className="mo-keybox" role="group" aria-label="The chosen key">
-          <strong>{PROP_NAMES[key.prop]} key at {timeText(stage, key.t)}</strong>
-          <span className="mo-field-name">From here to the next key</span>
-          <Segmented label="Ease" value={keyHere.ease ?? 'linear'} onChange={(ease: Ease) => edit((l, c) => setEase(c.stage, l, key.prop, key.t, ease))} choices={EASES.map((e) => ({ value: e, label: EASE_SHORT[e] }))} />
-          <Button kind="quiet" onClick={() => { edit((l, c) => toggleKey(c.stage, l, key.prop, key.t)); onKeyGone(); }}>Delete the key</Button>
-        </div>
-      )}
-      <div className="mo-row">
-        <NumberField label="Shows from (s)" value={sel.in} step={1 / stage.fps} min={0} max={sel.out} onChange={(v) => edit((l, c) => { l.in = toFrame(c.stage, Math.min(l.out, Math.max(0, v))); })} />
-        <NumberField label="To (s)" value={sel.out} step={1 / stage.fps} min={sel.in} max={stage.duration} onChange={(v) => edit((l, c) => { l.out = toFrame(c.stage, Math.max(l.in, Math.min(c.stage.duration, v))); })} />
-      </div>
-      <div className="mo-presets" role="group" aria-label="Ready-made moves">
-        <span className="mo-field-name">Ready-made moves, at the playhead</span>
-        <div className="mo-preset-row">
-          {PRESETS.map((p) => <Button key={p.id} kind="quiet" onClick={() => onPreset(p.id)}>{p.name}</Button>)}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const FPS = [24, 25, 30, 60] as const;
-const EASE_SHORT: Record<Ease, string> = { linear: 'Steady', in: 'In', out: 'Out', inout: 'In‑out', hold: 'Hold' };
-
 /** Say how things should move; Mobius sets the keys, as a change to keep or discard. */
 function AnimateDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; chosen: string | null; onAsk: (words: string) => void }) {
   const [words, setWords] = useState('');

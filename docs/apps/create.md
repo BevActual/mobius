@@ -1039,14 +1039,21 @@ in [Video](#video), under its projects: New animation is beside New project, and
 - **The stage** in the middle at the animation's size (16:9, square, 9:16 or 720p), the **timeline** under it and the
   [inspector](../getting-started/tour.md#the-inspector) for the chosen layer.
 - **Layers:** draw a rectangle (R) or ellipse (E), click to write words (T), or add a **Picture…**. V picks; drag to
-  move, drag the corner to size; arrows nudge (Shift: 10); Delete removes. Layers are listed front first in the
-  timeline, each with a bar for when it shows: drag the bar to move it in time, or its ends to shorten it.
-- **Animate** a property (place, size, scale, rotation, opacity, colour) with its **stopwatch** in the inspector: from
-  then on each change sets a key at the playhead. ◇ adds a key where the playhead is, ◆ removes it. Open a layer in the
-  timeline to see its keys; drag a key to move it in time, or choose it to set its **ease**: Steady, In, Out, In‑out or
-  Hold.
-- **Ready-made moves** (the **Animate** menu, or the inspector): fade in or out, slide in from any side, pop, spin in,
-  half a second from the playhead.
+  move, drag the corner to size; arrows nudge (Shift: 10); Delete removes.
+- **How a layer moves:** choose it, then a picture under **Comes in** (fade, slide, pop, spin, grow), **Moves** (drift,
+  grow, beat, sway, turn) or **Goes out**. It plays once to show you. **Going** sets the way it goes; **Starts at** and
+  **Takes** set when. No move takes it away and leaves the layer where it was. On the stage, a sliding layer shows
+  faintly where it comes from.
+- **The timeline:** a colored strip for each layer, front first, with a line for how much of it is there and its moves
+  in words. Drag a strip to change when the layer shows, or its ends to shorten it. ˅ beside a name opens a lane for
+  each setting that moves: drag its points in time.
+- **Look:** the words, font, size and color, round corners, the layer's name and when it shows.
+- **All settings:** place, size, scale, turn, opacity and color, each with a ◇. Click it to make the setting move:
+  from then on each change sets a point at the time shown. Click again to add or remove a point there. Choose a point
+  in the timeline to set how the layer gets to it: Even, Speeds, Settles, Both or Holds. × beside a lane stops that
+  setting moving.
+- **Ready-made moves** (the **Animate** menu): fade in or out, slide in from any side, pop, spin in, half a second
+  from the playhead.
 - **Play** with Space; Home and End go to the start and the end, comma and full stop step a frame; click or drag the
   ruler to scrub.
 - **Settings…** sets the size, frames a second (24, 25, 30 or 60), the length and the background.
