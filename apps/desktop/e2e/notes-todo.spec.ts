@@ -224,6 +224,9 @@ test('a time in a note opens its day and goes to Calendar with a way back; a pho
 
   // A line written now can say tomorrow. None of the marks are in the file.
   await text().getByText('was written long ago').click();
+  // The editor takes the caret from the page a moment after a press; a key sent in the same instant would still go
+  // where the caret was before, by the phone number.
+  await expect.poll(() => text().evaluate((el) => (el as unknown as { editor: { state: { selection: { $from: { parent: { textContent: string } } } } } }).editor.state.selection.$from.parent.textContent)).toContain('was written long ago');
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');
   await shell().keyboard.type('Paint tomorrow at 11:30');
