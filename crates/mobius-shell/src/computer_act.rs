@@ -20,7 +20,7 @@
 use crate::computer::MAX_DEPTH;
 use crate::computer::win::{automation, cache_request, control_of, described, elsewhere, focus, hwnd, with_menus};
 use mobius_host::computer::{Action, Button, CHOICES, Control, Hand, Mark, Person, Target, takes_keys, takes_text};
-use crate::computer_keys::{Burst, mark, ours, typed};
+use crate::computer_keys::{Burst, landed, mark, ours, typed};
 use mobius_host::watching::by_hand;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -251,14 +251,46 @@ fn press(element: &IUIAutomationElement) -> bool {
 /// be asked. A field given the keyboard a moment ago may not have it yet, so a no is asked again for a short while.
 fn type_at_keyboard(text: &str) -> Result<(), String> {
     let started = Instant::now();
+    let mut field = None;
     while let Some(on) = has_keyboard() {
         match takes_text(&on, text) {
-            Ok(()) => break,
+            Ok(()) => {
+                field = Some(on);
+                break;
+            }
             Err(e) if started.elapsed() >= Duration::from_millis(300) => return Err(e),
             Err(_) => std::thread::sleep(Duration::from_millis(30)),
         }
     }
-    type_text(text)
+    type_text(text)?;
+    field.map_or(Ok(()), |field| shown_in(&field, text))
+}
+
+/// How long a field that doesn't show all the text yet may go without changing.
+const STUCK: Duration = Duration::from_millis(700);
+
+/// Waits until the field shows what was typed in it, and says so when only the first part came. A program can answer
+/// (`taken_in`) while it still has keys to take: a form that waited 100 ms at each took 14 of 47 letters on the PC, and
+/// the step said 47. Only a field that gives its text; one that moved or closed meanwhile is left alone.
+fn shown_in(field: &Control, text: &str) -> Result<(), String> {
+    let Some(before) = field.value.as_deref().filter(|_| matches!(field.role.as_str(), "edit" | "combo box")) else { return Ok(()) };
+    let all = text.chars().count();
+    let (started, mut changed) = (Instant::now(), Instant::now());
+    let mut last = before.to_owned();
+    loop {
+        let Some(now) = has_keyboard().filter(|c| c.role == field.role && c.name == field.name).and_then(|c| c.value) else { return Ok(()) };
+        let shows = landed(text, before, &now);
+        if shows == Some(all) || let_go() {
+            return Ok(());
+        }
+        if now != last {
+            (last, changed) = (now, Instant::now());
+        }
+        if changed.elapsed() >= STUCK || started.elapsed() >= TAKES {
+            return shows.map_or(Ok(()), |n| Err(format!("The field shows the first {n} of the {all} characters as Mobius typed them. The rest is missing or reads differently: read the field before carrying on.")));
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
 }
 
 /// The control that has the keyboard, whichever program's it is.
