@@ -1,0 +1,7 @@
+{
+ "version": 1,
+ "name": "Explorer",
+ "look": {
+  "model": "models/explorer.glb"
+ }
+}

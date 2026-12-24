@@ -11,7 +11,7 @@ see every shortcut it has.
 | Ctrl+, | Open Settings |
 | Ctrl+Shift+\ | Show two apps side by side, or one |
 | Ctrl+Alt+M | Talk to Mobius from any program; press again to stop |
-| Ctrl+Alt+O | Open Little Mobius over any program, ready to type in |
+| Ctrl+Alt+O | Open your chat over any program, ready to type in |
 | Ctrl+Shift+Space | Dictate in the message box: hold and let go to stop, or tap to start and tap again to stop |
 | Shift+Tab (in the message box) | Next mode: Agent, Ask, Plan, Research, then the app's own mode |
 | Alt+Enter (in the message box) | Send in the background: the result waits on Home |
@@ -32,9 +32,15 @@ Mobius keeps a few keys for itself, the same in every app; no shortcut can take 
 them: Ctrl+Shift+M shows and hides Mobius beside the work, Ctrl+\\, Ctrl+Alt+\\ and Ctrl+J show and hide the panels on
 the left, right and bottom, and Ctrl+N makes something new in the open app.
 
-**Launcher from anywhere** (Ctrl+Space) opens the launcher in its own small window over whatever app you are in. Pick
-something and Mobius comes forward with it open; press Esc or click elsewhere and you are back where you were. In Mobius,
-Ctrl+Space opens the launcher there, like Ctrl+K. Change or turn off its key in **Settings › Keyboard and shortcuts**. See
+**Mobius from anywhere** (Ctrl+Space) opens one field at the top of the screen, over whatever app you are in. Pick
+something and Mobius comes forward with it open. Ask something and the field grows into the answer, where you can go on
+talking, keep it above your other windows, or open it in Mobius. Press Esc and you are back where you were; the field also
+goes when you click elsewhere, and an answer stays until you close it. In Mobius, Ctrl+Space opens the launcher there,
+like Ctrl+K.
+
+Words you had selected go with your question (× takes them away), and so does a file you drop on it. **Insert** puts the
+answer in the box you were typing in; you send it yourself. The selected words and Insert need **Let Mobius use this computer** in Settings, and
+neither ever touches a password field. Change or turn off its key in **Settings › Keyboard and shortcuts**. See
 [The launcher](launcher.md).
 
 **Quick entry from anywhere** brings Mobius up and starts a message even when Mobius is in the background. It has no

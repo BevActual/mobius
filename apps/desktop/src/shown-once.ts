@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LiveAsk } from '@mobius/shared';
 import type { LiveAskHandle } from './LiveBar';
-import { KEPT_EVENT, fileKept, keepTurn, turnId, undoAt } from './ReviewStrip';
+import { KEPT_EVENT, fileKept, keepTurn, turnId } from './ReviewStrip';
 import { parseSkill } from './skill-format';
 
 /**
@@ -35,9 +35,10 @@ export function answersShown(said: string): boolean {
 /** "friday-report" as a person writes it: "Friday report". */
 const titled = (name: string) => { const words = name.replace(/-/g, ' ').trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
 
-async function readShown(conversation: string, was: Shown | null): Promise<Shown | null> {
+export async function readShown(conversation: string, was: Shown | null): Promise<Shown | null> {
   const got = await window.mobius.changes?.lastTurn(conversation).catch(() => null);
-  if (!got || !('files' in got)) return null;
+  // Not answered for now: the card stays until it is.
+  if (!got || !('files' in got)) return was;
   const turn = turnId(conversation, got.checkpoint);
   const files = got.files.filter((f) => /^skills\/[^/]+\//.test(f.replace(/\\/g, '/')) && !(turn && fileKept(turn, f)));
   const name = files.map((f) => f.replace(/\\/g, '/').split('/')[1]!)[0];
@@ -47,6 +48,23 @@ async function readShown(conversation: string, was: Shown | null): Promise<Shown
   if (!skill || !('text' in skill)) return null;
   const same = was?.name === name ? was : null;
   return { conversation, name, steps: parseSkill(skill.text).steps, files: [...new Set([...(same?.files ?? []), ...files])], turns: [...new Set([...(same?.turns ?? []), turn])] };
+}
+
+/**
+ * Puts the Ability's files back as they were before the first of the turns that wrote it: gone, or the one they had
+ * before. By those turns themselves, never "the last turn": once something else was asked, that is another turn, and
+ * the Ability stayed on disk while its card said it was discarded. False when something was not put back.
+ */
+export async function discardShown(shown: Pick<Shown, 'conversation' | 'files' | 'turns'>): Promise<boolean> {
+  for (const [i, turn] of [...shown.turns].reverse().entries()) {
+    const start = turn.slice(shown.conversation.length + 1);
+    // Only what the person changed after the last of them stops it; between two of them it is the turns' own.
+    for (const file of shown.files) {
+      const back = await window.mobius.changes.undoTurnFile(shown.conversation, start, file, i > 0).catch(() => null);
+      if (!back?.ok) return false;
+    }
+  }
+  return true;
 }
 
 export function useShownOnce(conversation: string, busy: boolean): LiveAskHandle | null {
@@ -77,12 +95,7 @@ export function useShownOnce(conversation: string, busy: boolean): LiveAskHandle
     if (!up) return;
     setShown(null);
     void (async () => {
-      // Written in one turn, it is put back as the strip does it. Changed since, that would bring back only the version
-      // before the change, so the whole Ability goes.
-      if (!keep) {
-        const gone = up.turns.length === 1 ? (await undoAt(conversation, up.files)).ok : !!await window.mobius.skills?.remove(up.name).then((r) => 'removed' in r, () => false);
-        if (!gone) { setShown(up); return; }
-      }
+      if (!keep && !(await discardShown(up))) { setShown(up); return; }
       for (const turn of up.turns) keepTurn(turn, 'skills');
     })();
   };

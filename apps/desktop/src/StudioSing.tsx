@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react';
 import type { DeviceSoundStatus, MyVoice } from '@mobius/shared';
 import { Button, Select } from './ui';
 import { Dialog } from './ui/Dialog';
-import { lyricWords, movedBy, noteLyrics, singers, type SungNote } from './studio-sing';
+import { lyricWords, movedBy, noteLyrics, singers, wordsOnNotes, type SungNote } from './studio-sing';
+import type { Sung } from './song-format';
 import type { VoiceSource } from './studio-voice';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
@@ -17,7 +18,7 @@ type Status = DeviceSoundStatus | null;
 type Music = NonNullable<NonNullable<typeof window.mobius>['music']>;
 
 /** One add-on's set-up: what it needs, its download, and trying again when it failed. */
-function SetUp({ status, what, onSetup, onStop }: { status: DeviceSoundStatus; what: string; onSetup: () => void; onStop: () => void }) {
+export function SetUp({ status, what, onSetup, onStop }: { status: DeviceSoundStatus; what: string; onSetup: () => void; onStop: () => void }) {
   const failed = status.state === 'failed';
   return (
     <div className="studio-make-device" data-testid="sing-device">
@@ -36,7 +37,7 @@ function SetUp({ status, what, onSetup, onStop }: { status: DeviceSoundStatus; w
 }
 
 /** An add-on's status, kept up to date while the window is open. */
-function useStatus(open: boolean, read: (() => Promise<DeviceSoundStatus | { ok: false; message: string }>) | undefined, listen: ((l: (s: DeviceSoundStatus) => void) => () => void) | undefined): [Status, (s: Status) => void] {
+export function useStatus(open: boolean, read: (() => Promise<DeviceSoundStatus | { ok: false; message: string }>) | undefined, listen: ((l: (s: DeviceSoundStatus) => void) => () => void) | undefined): [Status, (s: Status) => void] {
   const [status, setStatus] = useState<Status>(null);
   useEffect(() => {
     if (!open || !read) return;
@@ -64,7 +65,8 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
   notes: SungNote[];
   sources: VoiceSource[];
   onClose: () => void;
-  onDone: (file: string, name: string) => void;
+  /** `sung` is what was sung and by whom, when it can be sung again (not once moved into another clip's voice). */
+  onDone: (file: string, name: string, sung?: Omit<Sung, 'file' | 'from'>) => void;
 }) {
   const music: Music | undefined = typeof window === 'undefined' ? undefined : window.mobius?.music;
   // The words written on the notes come first; else what was typed here for this clip this session.
@@ -97,7 +99,11 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
     try {
       const got = await music.sing(songPath, { notes, lyrics, name: voice ? `${clipName} (Sung)` : name, seed: useSeed, ...(singer ? { singer: singer.singer } : {}) });
       if (!got.ok) { setProblem(got.message); return; }
-      if (!voice) { onDone(got.file, singer ? `${clipName} (${singer.short}${movedBy(got.octaves ?? 0)})` : name); return; }
+      if (!voice) {
+        onDone(got.file, singer ? `${clipName} (${singer.short}${movedBy(got.octaves ?? 0)})` : name,
+          { name: singer?.short ?? 'Example', ...(singer ? singer.singer : {}), seed: useSeed, ...(got.octaves ? { octaves: got.octaves } : {}), notes: wordsOnNotes(notes, lyrics) });
+        return;
+      }
       if (!music.changeVoice) { setProblem('Changing a voice needs the Mobius desktop app.'); return; }
       setWorking(`Moving it into ${voice.short}’s voice…`);
       const end = notes.reduce((m, n) => Math.max(m, n.start + n.length), 0) + 0.5;

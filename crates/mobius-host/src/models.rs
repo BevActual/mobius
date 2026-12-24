@@ -2,7 +2,7 @@
 //! program, waits for the core's background jobs, and points the agent at a model once it has loaded.
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -13,6 +13,9 @@ const CORE_UNREACHABLE: &str = "Mobius cannot reach its core right now.";
 const RESULTS: u64 = 12;
 const EARLY_RESULTS: usize = 16;
 const FITS: [&str; 4] = ["gpu", "split", "cpu", "too_big"];
+
+/// What the model run here is called where the graphics card's memory is looked after.
+pub const LOCAL: &str = "local";
 
 pub const CONTEXT_SIZES: [u64; 5] = [4096, 8192, 16384, 32768, 65536];
 
@@ -82,7 +85,7 @@ fn as_hardware(v: &Value) -> bool {
 
 /// The runtime as the window sees it, or none when the core's answer is not one.
 fn as_runtime(v: &Value) -> Option<Map<String, Value>> {
-    let state = v.get("state")?.as_str().filter(|s| ["starting", "ready", "failed", "stopped"].contains(s))?;
+    let state = v.get("state")?.as_str().filter(|s| ["starting", "ready", "failed", "stopped", "resting", "waking"].contains(s))?;
     let (model_id, model, base_url) = (v.get("model_id")?.as_str()?, v.get("model")?.as_str()?, v.get("base_url")?.as_str()?);
     let log: Vec<Value> = v.get("log").and_then(Value::as_array).map(|l| l.iter().filter(|x| x.is_string()).cloned().collect::<Vec<_>>()).unwrap_or_default();
     let tail = log.len().saturating_sub(30);
@@ -91,6 +94,7 @@ fn as_runtime(v: &Value) -> Option<Map<String, Value>> {
     m.insert("reason".into(), v.get("reason").filter(|r| r.is_string()).cloned().unwrap_or(Value::Null));
     m.insert("modelId".into(), json!(model_id));
     m.insert("model".into(), json!(model));
+    m.insert("instead".into(), v.get("instead").filter(|n| n.is_string()).cloned().unwrap_or(Value::Null));
     m.insert("baseUrl".into(), json!(base_url));
     m.insert("log".into(), Value::Array(log[tail..].to_vec()));
     m.insert("usingForAssistant".into(), json!(false));
@@ -150,6 +154,8 @@ pub struct Models {
     use_for_assistant: UseForAssistant,
     poll: Duration,
     job_timeout: Duration,
+    /// Makes room on the graphics card for a model about to run, given the bytes it needs. Whether it may run now.
+    room: OnceLock<Box<dyn Fn(u64) -> bool + Send + Sync>>,
     state: Mutex<State>,
 }
 
@@ -159,7 +165,12 @@ impl Models {
     }
 
     pub fn with_timing(core: Arc<CoreProcess>, emit: Emit, use_for_assistant: UseForAssistant, poll: Duration, job_timeout: Duration) -> Arc<Models> {
-        Arc::new(Models { core, emit, use_for_assistant, poll, job_timeout, state: Mutex::new(State::default()) })
+        Arc::new(Models { core, emit, use_for_assistant, poll, job_timeout, room: OnceLock::new(), state: Mutex::new(State::default()) })
+    }
+
+    /// Who makes room on the graphics card before a model runs.
+    pub fn set_room(&self, room: Box<dyn Fn(u64) -> bool + Send + Sync>) {
+        let _ = self.room.set(room);
     }
 
     fn call(&self, method: &str, params: Value) -> Result<Value, CallError> {
@@ -335,6 +346,12 @@ impl Models {
             Some(c) => json!({ "id": model_id, "context": c }),
             None => json!({ "id": model_id }),
         };
+        if let Some(room) = self.room.get()
+            && let Some(needed) = self.local().as_array().into_iter().flatten().find(|e| e["model"]["id"] == model_id.as_str()).and_then(|e| e["assessment"]["needed"].as_u64())
+            && !room(needed)
+        {
+            return json!({ "ok": false, "error": "A picture or a shot is being made on this computer, and the graphics card has no room for this model beside it. Try again when it is done." });
+        }
         let started = match self.call("models.start", params) {
             Ok(v) => v,
             Err(e) => return json!({ "ok": false, "error": Self::describe(&e) }),
@@ -359,6 +376,27 @@ impl Models {
         lock(&self.state).last_runtime = None;
         (self.emit)(json!({ "kind": "runtime", "snapshot": self.status() }));
         json!({ "ok": true })
+    }
+
+    /// What the model holds on the graphics card, when it is loaded.
+    pub fn held(&self) -> Option<crate::model_memory::Held> {
+        let raw = self.call("models.status", json!({})).ok()?;
+        let runtime = raw.get("runtime").filter(|r| matches!(r["state"].as_str(), Some("starting" | "waking" | "ready")))?;
+        Some(crate::model_memory::Held { bytes: runtime["needed"].as_u64()?, idle: runtime["idle_ms"].as_u64().map(Duration::from_millis) })
+    }
+
+    /// Frees the model's memory, unless it is loading or answering. It loads again when it is asked something.
+    pub fn rest(&self) -> bool {
+        let rests = self.call("models.rest", json!({})).is_ok_and(|r| r["resting"] == true);
+        if rests {
+            (self.emit)(json!({ "kind": "runtime", "snapshot": self.status() }));
+        }
+        rests
+    }
+
+    /// Loads a resting model again in the background, if it has the room it usually has.
+    pub fn wake(&self) {
+        let _ = self.call("models.wake", json!({}));
     }
 
     /// The core has gone away, and with it the model it was running.
@@ -458,8 +496,8 @@ impl Models {
                 (me.emit)(json!({ "kind": "runtime", "snapshot": snapshot }));
                 // Look often while it loads, and now and then afterwards, so a server that dies later is noticed.
                 let wait = match state.as_str() {
-                    "starting" => me.poll,
-                    "ready" => me.poll * 5,
+                    "starting" | "waking" => me.poll,
+                    "ready" | "resting" => me.poll * 5,
                     _ => return,
                 };
                 std::thread::sleep(wait);

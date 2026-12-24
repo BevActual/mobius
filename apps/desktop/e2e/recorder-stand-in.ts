@@ -17,7 +17,7 @@ export async function standInForScreen(page: Page, userData: string): Promise<vo
       const [, name, file] = /\/%40recorder\/(.+)%0A(.+)$/.exec(String(what)) ?? [];
       if (!name || !file) return plain(what, init);
       const got = await (window as unknown as { recorderFile: (name: string, file: string) => Promise<string | null> }).recorderFile(decodeURIComponent(name), decodeURIComponent(file));
-      return got === null ? new Response(null, { status: 404 }) : plain(`data:video/webm;base64,${got}`);
+      return got === null ? new Response(null, { status: 404 }) : new Response(Uint8Array.from(atob(got), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'video/webm' } });
     };
     const drawScreen = (g: CanvasRenderingContext2D, t: number) => {
       g.fillStyle = '#e9ecf2'; g.fillRect(0, 0, 1280, 720);

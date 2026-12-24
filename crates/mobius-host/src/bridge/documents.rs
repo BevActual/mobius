@@ -49,6 +49,7 @@ impl Bridge {
             },
             "remove" => text(0).ok_or_else(|| "a project is needed".to_owned()).and_then(|id| {
                 p.remove(id)?;
+                self.ways.remove_space(id);
                 let _ = self.core.call("permissions.set_project_rules", json!({ "project": id, "rules": [] }), Duration::from_secs(5));
                 Ok(json!({ "ok": true }))
             }),
@@ -530,10 +531,9 @@ impl Bridge {
 
     /// The Sheets app. Every answer is the sheet as it is now (typed and worked out) or `{ ok: false, message }`; a
     /// change to a sheet that changed meanwhile also says `conflict: true`, so the window reloads it.
-    pub(super) fn sheets_call(&self, method: &str, args: &[Value]) -> Value {
+    pub(super) fn sheets_call(&self, s: &mobius_workspace::sheets::Sheets, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let num = |i: usize| args.get(i).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-        let s = &self.sheets;
         let result = match method {
             "list" => s.list(),
             "read" => match (text(0), text(1)) {

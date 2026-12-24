@@ -41,6 +41,9 @@ pub const MODELS: &[ImageModel] = &[
     model("xai", "grok-imagine-image-2.0", "Grok Imagine 2", 0.04, 3),
 ];
 
+/// The one that runs on this computer, for nothing (on_card.rs). Offered once it is set up.
+pub const HERE: ImageModel = model(crate::on_card::HERE, crate::on_card::PICTURE_MODEL, "FLUX.2 klein", 0.0, 4);
+
 /// The model to use for one chosen before: services close old models, and a choice kept from then goes to the one that
 /// took its place on the same service. Anything else is used as it was chosen.
 pub fn current<'a>(gateway: &str, model: &'a str) -> &'a str {
@@ -54,20 +57,20 @@ pub fn current<'a>(gateway: &str, model: &'a str) -> &'a str {
 }
 
 pub fn find(gateway: &str, id: &str) -> Option<&'static ImageModel> {
-    MODELS.iter().find(|m| m.gateway == gateway && m.id == id)
+    MODELS.iter().chain([&HERE]).find(|m| m.gateway == gateway && m.id == id)
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({
         "name": "images.generate",
-        "description": "Make a picture from a description, with the image model chosen in Settings, AI model, Pictures, and keep it in the Photo app (album Made by Mobius unless another is named). Answers with the picture's path, such as photos/Made by Mobius/Harbour at dawn.png, to use in a design, a deck or a document, and what it cost when the service says. Each picture may cost money on the person's account.",
+        "description": "Make a picture from a description, with the image model chosen in Settings, AI model, Pictures, and keep it in the Photo app (album Made by Mobius unless another is named). Answers with the picture's path, such as photos/Made by Mobius/Harbour at dawn.png, to use in a design, a deck or a document, and what it cost when the service says. Each picture may cost money on the person's account, unless the model chosen runs on this computer.",
         "capability": "images.generate",
         "input_schema": { "type": "object", "properties": {
             "prompt": { "type": "string", "description": "What the picture shows, its style and its mood, in a few sentences." },
             "name": { "type": "string", "description": "A short name for the file, without the extension." },
             "album": { "type": "string", "description": "The Photo album to keep it in." },
             "shape": { "type": "string", "enum": ["square", "wide", "tall"], "description": "Square when left out." },
-            "like": { "type": "array", "items": { "type": "string" }, "description": "Photos to work from, such as photos/Lisbon/Coastline.jpg: to keep to the same person or thing, or to change a picture as the prompt says. They are sent to the image service." }
+            "like": { "type": "array", "items": { "type": "string" }, "description": "Photos to work from, such as photos/Lisbon/Coastline.jpg: to keep to the same person or thing, or to change a picture as the prompt says. They are sent to the image service, if the model is on one." }
         }, "required": ["prompt"] }
     })]
 }
@@ -159,6 +162,11 @@ pub fn generate(to: &Service, prompt: &str, shape: &str, references: &[String]) 
             1 => "This model works from one picture. Take the others away, or choose another model.".to_owned(),
             _ => format!("This model works from {most} pictures at most. Take some away, or choose another model."),
         });
+    }
+    if to.gateway == crate::on_card::HERE {
+        let data = crate::on_card::picture(&to.address, prompt, shape, references)?;
+        let ext = ending(&data).ok_or("What came out of it on this computer is not a picture.")?;
+        return Ok(Made { data, ext, cost: Some(0.0) });
     }
     let aspect = match shape { "wide" => "16:9", "tall" => "9:16", _ => "1:1" };
     let model = to.model.as_str();

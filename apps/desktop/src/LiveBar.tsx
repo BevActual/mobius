@@ -283,11 +283,14 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
   );
 }
 
-/** The bar at rest over other programs: only the mark, at the edge of the screen. Pressing it opens the card. */
+/** The bar at rest over other programs: only the mark with a small microphone, at the edge of the screen. Pressing it opens the card. */
 export function LiveMarkFace({ view, act }: { view: LiveBarView; act: (action: LiveBarAction) => void }) {
+  const now = view.muted ? 'Mobius Live is muted' : 'Mobius Live is listening';
   return (
-    <button type="button" className="live-mark" aria-label="Mobius Live is listening. Open the conversation" title="Mobius Live is listening. Talk any time, or press to see the conversation" onClick={() => act('card')}>
+    <button type="button" className="live-mark" aria-label={`${now}. Open the conversation`} title={view.muted ? `${now}. Press to see the conversation` : `${now}. Talk any time, or press to see the conversation`} onClick={() => act('card')}>
       <LivingTrefoil className="live-mark-trefoil" mode={view.mode} voice={view.voice} />
+      {/* What it is doing there: hearing you, or not. */}
+      <svg className="live-mark-mic" viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3.5" width="5" height="8.5" rx="2.5" /><path d="M5 10a5 5 0 0 0 10 0M10 15v2" />{view.muted ? <path d="M4 4l12 12" /> : null}</svg>
     </button>
   );
 }

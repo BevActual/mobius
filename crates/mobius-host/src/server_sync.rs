@@ -9,6 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mobius_sync::account;
+use mobius_sync::doc::Content;
 use mobius_sync::grant::{self, BoxKey};
 use mobius_sync::key::VaultKey;
 use mobius_sync::pair::{CODE_MINUTES, PairCode};
@@ -25,6 +26,11 @@ use crate::secrets::Secrets;
 type Res<T> = Result<T, String>;
 
 const SECRET: &str = "server-sync:key";
+/// The turn saves in the workspace take, for a round to take too.
+fn turn() -> Box<dyn std::any::Any> {
+    Box::new(mobius_workspace::saving::turn())
+}
+
 /// The team this computer is signed in to, its device token among it (docs/design/mobius-accounts.md).
 const TEAM_SECRET: &str = "server-sync:team";
 
@@ -80,6 +86,12 @@ mod jobs;
 mod runner_chat;
 
 const EVERY: Duration = Duration::from_secs(60);
+/// A saved file is sent this long after the save, so files saved together go together.
+const SAVED: Duration = Duration::from_millis(100);
+/// A big file (a recording, a film) is sent once nothing was written to it for this long.
+const SETTLE_MS: u64 = 3_000;
+/// While edits keep coming in, a checkpoint is kept at most this often. A round that takes something away keeps one always.
+const CHECKPOINT_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// The group name a shared folder gives to mean everyone in the team.
 const EVERYONE: &str = "*";
@@ -159,6 +171,14 @@ pub trait Host: Send + Sync {
     fn root(&self) -> Res<PathBuf>;
     /// Workspace paths in `folder` the agent changed and the person hasn't kept, from turns since `since` (ms).
     fn held(&self, folder: &str, since: u64) -> Res<std::collections::HashSet<String>>;
+    /// The same for every synced folder at once, as workspace paths.
+    fn held_everywhere(&self, since: u64) -> Res<std::collections::HashSet<String>> {
+        let mut held = std::collections::HashSet::new();
+        for folder in FOLDERS {
+            held.extend(self.held(folder, since)?.into_iter().map(|p| format!("{folder}/{p}")));
+        }
+        Ok(held)
+    }
     fn checkpoint(&self, reason: &str) -> Res<()>;
     /// The status changed: tell the window.
     fn changed(&self, status: &Value);
@@ -214,6 +234,12 @@ struct Inner {
     failures: usize,
     next: u64,
     now: bool,
+    /// A round is due by then (ms) for a big file that was still being written.
+    soon: Option<u64>,
+    /// When a round last also asked the team's server for new shared folders and groups; None makes the next one ask.
+    asked_team: Option<std::time::Instant>,
+    /// When a checkpoint was last taken before a round wrote.
+    checkpointed: Option<std::time::Instant>,
     started: bool,
     /// A round is running (set up runs one itself, so the worker waits).
     busy: bool,
@@ -400,6 +426,7 @@ impl ServerSync {
                 return Err("Sync is off.".into());
             }
             i.now = true;
+            i.asked_team = None;
             i.failures = 0;
         }
         self.wake.notify_all();
@@ -812,14 +839,18 @@ impl ServerSync {
         let root = self.host.root()?;
         let remote = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
         let mut device = Device::open(&root, &self.state_dir, key.clone())?;
-        let mut held = std::collections::HashSet::new();
         // A runner's changes go out at once: they are kept or discarded per job, from the person's other computers.
         let runner = self.lock().runner.is_some();
-        for folder in FOLDERS.iter().filter(|_| !runner) {
-            held.extend(self.host.held(folder, config.since)?.into_iter().map(|p| format!("{folder}/{p}")));
-        }
-        let checkpoint = || self.host.checkpoint("Before sync from the Mobius server");
-        let opts = RoundOptions { held, invite, before_here: Some(&checkpoint) };
+        let held = if runner { Default::default() } else { self.host.held_everywhere(config.since)? };
+        let checkpoint = |takes: bool| {
+            if !takes && self.lock().checkpointed.is_some_and(|at| at.elapsed() < CHECKPOINT_EVERY) {
+                return Ok(());
+            }
+            self.host.checkpoint("Before sync from the Mobius server")?;
+            self.lock().checkpointed = Some(std::time::Instant::now());
+            Ok(())
+        };
+        let opts = RoundOptions { held, invite, before_here: Some(&checkpoint), settle_ms: SETTLE_MS, turn: Some(&turn) };
         self.host.before_round(&root);
         let report = device.round(&remote, &opts);
         self.host.after_round(&root);
@@ -829,9 +860,21 @@ impl ServerSync {
         }
         // Folders people in the team shared with this person since the last round, and the people of groups this
         // person's own shared folders are shared with.
-        self.take_grants(&root, &mut device, &config.address);
+        // Asked at most once in the usual time between rounds: a round for one saved edit is about that edit.
+        let every = if testing() { Duration::from_secs(2) } else { EVERY };
+        let ask = {
+            let mut i = self.lock();
+            let ask = i.asked_team.is_none_or(|at| at.elapsed() >= every);
+            if ask {
+                i.asked_team = Some(std::time::Instant::now());
+            }
+            ask
+        };
+        if ask {
+            self.take_grants(&root, &mut device, &config.address);
+            self.keep_groups(&mut device, &config.address);
+        }
         self.keep_busy(&root, &mut device, &remote, &config.address);
-        self.keep_groups(&mut device, &config.address);
         self.run_jobs(&mut device, &remote);
         self.keep_chat(&config.address);
         self.keep_runner_chat(&mut device);
@@ -839,11 +882,12 @@ impl ServerSync {
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
         let mut spaces = spaces;
+        let mut report = report;
         let round_space = |id: &str, space: &Space| {
             space.remote().and_then(|remote| {
                 let scope = Scope { folder: Some(space.folder.clone()), read_only: !space.role.writes() };
                 let mut d = Device::open_space(&root, self.space_dir(id), space.space_key()?, scope)?;
-                d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint) })
+                d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint), settle_ms: SETTLE_MS, turn: Some(&turn) })
             })
         };
         for (id, space) in spaces.clone() {
@@ -861,8 +905,12 @@ impl ServerSync {
             }
             let (id, space) = (&id, &space);
             match r {
-                Ok(r) if !r.changed.is_empty() => self.host.brought_in(&r.changed),
-                Ok(_) => {}
+                Ok(r) => {
+                    report.waiting |= r.waiting;
+                    if !r.changed.is_empty() {
+                        self.host.brought_in(&r.changed);
+                    }
+                }
                 Err(e) => {
                     let e = if e.contains("isn't signed in") { format!("{} is no longer shared with you.", space.name) } else { e };
                     errors.insert(id.clone(), e);
@@ -1085,7 +1133,7 @@ impl ServerSync {
     /// old key, never learns the new one. Kept versions stay behind on the old space and go.
     pub fn change_key(&self, id: &str) -> Res<Value> {
         let root = self.host.root()?;
-        let checkpoint = || self.host.checkpoint("Before changing a shared folder's key");
+        let checkpoint = |_: bool| self.host.checkpoint("Before changing a shared folder's key");
         let new_id = self.own(|config, key, d| {
             let old = d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string())?;
             if old.role != Role::Owner {
@@ -1094,11 +1142,11 @@ impl ServerSync {
             let scope = || Scope { folder: Some(old.folder.clone()), read_only: false };
             // This computer first takes everything the old space has, and sends what it has.
             let mut was = Device::open_space(&root, self.space_dir(id), old.space_key()?, scope())?;
-            was.round(&old.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint) })?;
+            was.round(&old.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0, turn: Some(&turn) })?;
             let own = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
             let (new_id, new) = share::new_key(&own, &old)?;
             let mut now = Device::open_space(&root, self.space_dir(&new_id), new.space_key()?, scope())?;
-            now.round(&new.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint) })?;
+            now.round(&new.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0, turn: Some(&turn) })?;
             d.set_space(id, None)?;
             d.set_space(&new_id, Some(&new))?;
             old.remote()?.set_moved(&share::moved_note(&old, &new)?)?;
@@ -1252,6 +1300,48 @@ impl ServerSync {
         }
     }
 
+    /// Something the person made may be sent now: a file was saved, or the agent's changes were kept. While the server
+    /// can't be reached the wait between tries stays as it is, and the next try sends it.
+    pub fn saved(&self) {
+        {
+            let mut i = self.lock();
+            if i.config.is_none() || (i.failures > 0 && now_ms() < i.next) {
+                return;
+            }
+            i.now = true;
+        }
+        self.wake.notify_all();
+    }
+
+    /// Watches the synced folders while sync is on, so an edit goes as soon as it is saved, whichever program saved it.
+    /// Where a folder can't be watched, the timed rounds still find its changes.
+    fn watch_saves(self: &Arc<Self>) -> Option<crate::code_watch::CodeWatch> {
+        let root = self.host.root().ok()?.canonicalize().ok()?;
+        let me = Arc::downgrade(self);
+        let (top, within) = (root.clone(), root.clone());
+        let inside = move |p: &std::path::Path, root: &std::path::Path| {
+            let rel = p.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
+            mobius_sync::round::path_ok(&rel).then_some(rel)
+        };
+        crate::code_watch::watch_tree(
+            &root,
+            SAVED,
+            move |dir| inside(&dir.join("x"), &within).is_some(),
+            move |paths| {
+                let Some(s) = me.upgrade() else { return };
+                // Pages and lists go at once, and so does anything deleted. A picture, a recording or a film may still
+                // be being written, and a folder that came whole may still be being copied.
+                let at_once = paths.iter().any(|p| inside(p, &top).is_some_and(|f| (Content::of(&f) != Content::Whole && !p.is_dir()) || !p.exists()));
+                if at_once {
+                    s.saved();
+                } else if paths.iter().any(|p| inside(p, &top).is_some()) {
+                    s.lock().soon = Some(now_ms() + SETTLE_MS);
+                    s.wake.notify_all();
+                }
+            },
+        )
+    }
+
     fn start(self: &Arc<Self>) {
         {
             let mut i = self.lock();
@@ -1263,12 +1353,25 @@ impl ServerSync {
         self.listen();
         let me = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("mobius-server-sync".into()).spawn(move || {
+            let _watch = me.upgrade().and_then(|s| s.watch_saves());
+            let mut last = std::time::Instant::now();
             loop {
                 let Some(s) = me.upgrade() else { return };
                 let every = if testing() { Duration::from_secs(2) } else { EVERY };
                 let due = {
                     let i = s.lock();
-                    let (i, _) = s.wake.wait_timeout_while(i, every, |i| !i.now && i.config.is_some()).unwrap_or_else(PoisonError::into_inner);
+                    let wait = i.soon.map_or(every, |at| every.min(Duration::from_millis(at.saturating_sub(now_ms()))));
+                    let soon = i.soon;
+                    let (mut i, _) = s.wake.wait_timeout_while(i, wait, |i| !i.now && i.soon == soon && i.config.is_some()).unwrap_or_else(PoisonError::into_inner);
+                    if !i.now && i.soon.is_some_and(|at| at > now_ms()) && last.elapsed() < every {
+                        // Still being written: wait again, from its last change.
+                        continue;
+                    }
+                    i.soon = None;
+                    if i.config.as_ref().is_some_and(|c| c.paused) {
+                        // Nothing goes until it is resumed, which starts a round itself.
+                        i.now = false;
+                    }
                     match &i.config {
                         Some(c) if !c.paused && !i.busy && (i.now || now_ms() >= i.next) => Some(c.clone()),
                         Some(_) => None,
@@ -1287,13 +1390,17 @@ impl ServerSync {
                     i.state = "syncing".into();
                 }
                 s.tell();
+                last = std::time::Instant::now();
                 let result = s.key().and_then(|k| s.run_round(&k, &config, None));
                 s.listen_spaces();
                 {
                     let mut i = s.lock();
                     i.busy = false;
                     match &result {
-                        Ok(_) => {
+                        Ok(r) => {
+                            if r.waiting {
+                                i.soon.get_or_insert(now_ms() + SETTLE_MS);
+                            }
                             i.state = "upToDate".into();
                             i.message = None;
                             i.failures = 0;
@@ -1336,6 +1443,47 @@ mod tests {
         }
         fn delete(&self, name: &str) {
             self.0.lock().unwrap().remove(name);
+        }
+    }
+
+    #[test]
+    fn a_way_being_tried_never_syncs_and_what_is_kept_does() {
+        const PLAN: &str = "docs/Work/Plan.md";
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config::default()).unwrap();
+        let k = mobius_sync::key::VaultKey::generate().unwrap();
+        let remote = mobius_sync::remote::HttpRemote::new(&format!("http://{addr}"), &k.vault_id(), &k.token()).unwrap();
+        // As on a real computer: the ways and what sync keeps are beside the workspace.
+        let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let device = |d: &std::path::Path| mobius_sync::round::Device::open(&d.join("workspace"), &d.join("sync"), k.clone()).unwrap();
+        std::fs::create_dir_all(da.path().join("workspace/docs/Work")).unwrap();
+        std::fs::create_dir_all(db.path().join("workspace")).unwrap();
+        let read = |d: &std::path::Path| std::fs::read_to_string(d.join("workspace").join(PLAN)).unwrap();
+        std::fs::write(da.path().join("workspace").join(PLAN), "# Plan\n\nIn January.\n\nFour people.\n").unwrap();
+        let (mut a, mut b) = (device(da.path()), device(db.path()));
+        let mut both = || for _ in 0..2 {
+            a.round(&remote, &mobius_sync::round::RoundOptions::default()).unwrap();
+            b.round(&remote, &mobius_sync::round::RoundOptions::default()).unwrap();
+        };
+        both();
+
+        // Tried in March on one computer, while the other changes the real page.
+        let ways = mobius_workspace::ways::Ways::new(da.path().join("ways"), da.path().join("workspace"));
+        let way = ways.start("s1", "In March", "As planned", &[PLAN.to_owned()], 1000).unwrap();
+        ways.workspace(&way.id).run("files.edit", &json!({ "path": PLAN, "old": "January", "new": "March" })).unwrap();
+        std::fs::write(db.path().join("workspace").join(PLAN), "# Plan\n\nIn January.\n\nFive people.\n").unwrap();
+        both();
+        for d in [&da, &db] {
+            assert_eq!(read(d.path()), "# Plan\n\nIn January.\n\nFive people.\n");
+            assert_eq!(std::fs::read_dir(d.path().join("workspace/docs/Work")).unwrap().filter(|f| f.as_ref().unwrap().path().is_file()).count(), 1);
+        }
+        assert!(!db.path().join("ways").exists());
+        assert_eq!(std::fs::read_to_string(ways.root(&way.id).join(PLAN)).unwrap(), "# Plan\n\nIn March.\n\nFour people.\n", "the copy is not synced into either");
+
+        // Kept, it is the real page, with what the other computer changed, and both have it.
+        ways.keep(&way.id, &[]).unwrap();
+        both();
+        for d in [&da, &db] {
+            assert_eq!(read(d.path()), "# Plan\n\nIn March.\n\nFive people.\n");
         }
     }
 
@@ -1524,6 +1672,39 @@ mod tests {
         assert_eq!(b.status()["on"], false);
         assert!(!db.path().join("server-sync").exists());
         assert!(wb.path().join("notes/Shopping.md").exists(), "files stay");
+    }
+
+    /// Nobody asks for a round here and the timed ones are a minute apart: only the save itself can send it.
+    #[test]
+    fn a_saved_edit_reaches_another_computer_in_about_a_second() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), Default::default()).unwrap();
+        let server = format!("http://{addr}");
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for i in 0..50 {
+            let dir = wa.path().join(format!("notes/Book {}", i % 5));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("{i}.md")), "a note\n").unwrap();
+        }
+        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), Arc::new(H(wa.path().into())));
+        let recovery = a.set_up(&server, None, None).unwrap()["recoveryKey"].as_str().unwrap().to_string();
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(H(wb.path().into())));
+        b.set_up(&server, None, Some(&recovery)).unwrap();
+        // The watching and the lines to the server start in the background.
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut slowest = Duration::ZERO;
+        for (n, (from, to)) in [(&wa, &wb), (&wb, &wa), (&wa, &wb)].into_iter().enumerate() {
+            // The last in a folder made only now, as a new notebook is.
+            let file = if n == 2 { "boards/New/Plan.json".to_string() } else { format!("notes/Book {n}/{n}.md") };
+            let word = format!("edit {n}");
+            let text = format!("{{\"text\":\"{word}\"}}");
+            std::fs::create_dir_all(from.path().join(&file).parent().unwrap()).unwrap();
+            let at = std::time::Instant::now();
+            std::fs::write(from.path().join(&file), &text).unwrap();
+            wait_for(&format!("edit {n} to arrive"), || std::fs::read_to_string(to.path().join(&file)).is_ok_and(|t| t.contains(&word)));
+            slowest = slowest.max(at.elapsed());
+        }
+        eprintln!("the slowest edit took {slowest:?}");
+        assert!(slowest < Duration::from_secs(5), "took {slowest:?}");
     }
 
     /// A host whose Browser keeps bookmarks outside the workspace, carried by browser_sync around each round.

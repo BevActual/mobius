@@ -10,8 +10,8 @@ const FRAME = VOICE_RATE / 50;
 /** How loud the talking in the kept stretch is made, so a quiet microphone copies as well as a loud one. */
 const LEVEL = 0.07;
 
-/** The stretch of a recording (24 kHz) with the most talking in it, starting in a pause, at an even level. Null when there is too little talking. */
-export function bestStretch(samples: Float32Array): Float32Array | null {
+/** The stretch of a recording (24 kHz) with the most talking in it, starting in a pause, at an even level, and where it starts. Null when there is too little talking. */
+export function bestPart(samples: Float32Array): { from: number; kept: Float32Array } | null {
   const loud: number[] = [];
   for (let at = 0; at + FRAME <= samples.length; at += FRAME) {
     let sum = 0;
@@ -47,11 +47,12 @@ export function bestStretch(samples: Float32Array): Float32Array | null {
     }
   }
   const gain = Math.min(LEVEL / Math.sqrt(sum / count), 0.95 / peak);
-  return kept.map((v) => v * gain);
+  return { from: best * FRAME, kept: kept.map((v) => v * gain) };
 }
+export const bestStretch = (samples: Float32Array): Float32Array | null => bestPart(samples)?.kept ?? null;
 
-/** A recording in any format the window can play, as the stretch a voice is made from: base64 of a 24 kHz WAV. Null when there is too little talking. */
-export async function voiceWav(audio: ArrayBuffer): Promise<string | null> {
+/** A recording in any format the window can play, as one channel at 24 kHz. */
+export async function readRecording(audio: ArrayBuffer): Promise<Float32Array> {
   const context = new OfflineAudioContext(1, 1, VOICE_RATE);
   // Decoding in a 24 kHz context resamples to 24 kHz.
   const decoded = await context.decodeAudioData(audio);
@@ -60,10 +61,19 @@ export async function voiceWav(audio: ArrayBuffer): Promise<string | null> {
     const channel = decoded.getChannelData(c);
     for (let i = 0; i < mixed.length; i++) mixed[i]! += channel[i]! / decoded.numberOfChannels;
   }
-  const kept = bestStretch(mixed);
-  if (!kept) return null;
-  const bytes = new Uint8Array(encodeWav(kept, VOICE_RATE));
+  return mixed;
+}
+
+/** 24 kHz sound as base64 of a WAV. */
+export function wavText(samples: Float32Array): string {
+  const bytes = new Uint8Array(encodeWav(samples, VOICE_RATE));
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
+}
+
+/** A recording as the stretch a voice is made from: base64 of a 24 kHz WAV. Null when there is too little talking. */
+export async function voiceWav(audio: ArrayBuffer): Promise<string | null> {
+  const kept = bestStretch(await readRecording(audio));
+  return kept && wavText(kept);
 }
