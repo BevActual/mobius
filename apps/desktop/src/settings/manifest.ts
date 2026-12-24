@@ -93,6 +93,7 @@ const SECTIONS: readonly SettingsSection[] = [
       ] },
       { id: 'tasks', label: 'Pictures and sound', rows: [
         row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
+        row('video-model', 'Video', 'Makes shots for Video when you ask.', 'video generation', 'generate video', 'shots', 'veo', 'seedance', 'wan', 'grok imagine', 'text to video', 'models by task', 'video model'),
         row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
       ] },
     ],
@@ -266,14 +267,15 @@ const SECTIONS: readonly SettingsSection[] = [
   {
     id: 'sync',
     label: 'Sync and backup',
-    description: 'Your files the same on every computer you use.',
-    keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
+    description: 'Your files the same on every computer you use, and the phones you connect.',
+    keywords: ['server', 'phone', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
       { id: 'computers', label: 'Your computers', rows: [
         row('in-step', 'Keep my computers in step', 'Keep the same files on every computer you use, with no account and no server to set up. How it is going, Sync now and Pause.', 'sync', 'devices', 'computers', 'laptop', 'same files', 'pause', 'sync now', 'encrypted'),
         row('join', 'Join with a code', 'Type the code your other computer shows, so this one is kept in step too.', 'join', 'code', 'another computer', 'laptop'),
         row('computers', 'Your computers', 'The computers kept in step: when each was last here, and remove one or leave.', 'devices', 'list', 'remove', 'leave', 'disconnect'),
         row('add-computer', 'Add a computer', 'Show a code to type on another computer. It works once, for ten minutes.', 'pairing code', 'pair', 'add computer', 'another computer', 'laptop', 'link'),
+        row('phones', 'Phones', 'Connect a phone to see what waits, ask Mobius and send it photos and voice notes, or remove one.', 'phone', 'mobile', 'iphone', 'android', 'qr', 'scan', 'code', 'camera', 'connect a phone', 'home screen'),
       ] },
       { id: 'server', label: 'Other people and servers', rows: [
         row('team', 'Team', 'Sign in to your team on its Mobius server with email and password, make a team, or join one from an invitation. Admins invite people, change who is an admin and remove people.', 'team', 'account', 'sign in', 'log in', 'email', 'password', 'organization', 'company', 'invite', 'admin', 'members', 'people', 'sign out'),

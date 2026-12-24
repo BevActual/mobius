@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { isNotesFailure, type VideoProject } from '@mobius/shared';
+import { isNotesFailure, type PaintInfo, type VideoProject } from '@mobius/shared';
+import { onPaint, paintClip, paintOf, renamedIn } from './paint-link';
 import { mediaUrl, parseCut, writeCut, type Cut } from './cut-format';
 import { mergeFile } from './text-merge';
+import { setOpenFilm } from './film-maker';
 
 const LAST_KEY = 'mobius.video.last';
 const SAVE_DELAY_MS = 400;
@@ -119,6 +121,14 @@ export function useVideo(active = true) {
     timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
   }, [save]);
 
+  // A planned film's parts go in through what is being edited here (film-maker.ts); from another window, the film is
+  // read again as each goes in.
+  useEffect(() => {
+    setOpenFilm(project ? { project, cut: () => live.current.cut, change: (next) => { live.current.cut = next; change(next); } } : null);
+    return () => setOpenFilm(null);
+  }, [project, change]);
+  useEffect(() => (active ? api?.onPlan?.((c) => { const now = live.current; if (c.project === now.project && now.saved) void loadCut(c.project); void refresh(); }) : undefined), [active, api, loadCut, refresh]);
+
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
@@ -135,6 +145,42 @@ export function useVideo(active = true) {
       if (now.project && (c.project === null || c.project === now.project) && c.by !== 'person' && now.saved) void loadCut(now.project);
     });
   }, [active, api]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Paint's animations, to be put over the shots: read again when one is kept there, or Mobius changes one.
+  const [animations, setAnimations] = useState<PaintInfo[]>([]);
+  useEffect(() => {
+    if (!active) return undefined;
+    let live = true;
+    const read = () => void window.mobius.paint?.list().then((got) => { if (live && !isNotesFailure(got)) setAnimations(got.filter((p) => p.animation)); }).catch(() => undefined);
+    read();
+    const own = onPaint(read);
+    const mobius = window.mobius.paint?.onChanged?.(read);
+    return () => { live = false; own(); mobius?.(); };
+  }, [active]);
+  // A picture given a new name in Paint is still the one in the film: every cut that has it follows.
+  useEffect(() => onPaint(({ name, to }) => {
+    if (!api || !to) return;
+    const now = live.current;
+    const next = renamedIn(now.cut, name, to);
+    if (now.project && next !== now.cut) change(next);
+    void (async () => {
+      const list = await api.projects();
+      if (isNotesFailure(list)) return;
+      for (const p of list) {
+        if (p.name === live.current.project) continue;
+        const got = await api.readCut(p.name);
+        if (isNotesFailure(got) || !got.text?.includes('@paint/')) continue;
+        const was = parseCut(got.text), renamed = renamedIn(was, name, to);
+        if (renamed !== was) await api.saveCut(p.name, writeCut(renamed), got.modified);
+      }
+    })().catch(() => undefined);
+  }), [api, change]);
+  /** How a clip goes over the shots: a drawing falls on them with a shadow, and is heard when it has a sound. */
+  const drawnAs = useCallback((clip: string) => (paintOf(clip) ? { shadow: true, volume: animations.find((a) => paintClip(a.name) === clip)?.sound ? 1 : 0 } : {}), [animations]);
+  /** Puts a clip over the shots at the playhead; there while the film is on screen. */
+  const place = useRef<((clip: string) => void) | null>(null);
+  /** Where the open film is, in seconds. */
+  const playhead = useRef(0);
 
   const createProject = useCallback(async (name: string) => {
     const made = await api?.createProject(name);
@@ -161,7 +207,7 @@ export function useVideo(active = true) {
     await refresh();
   }, [api, refresh]);
 
-  const lengthOf = useCallback((clip: string) => (project ? lengths[`${project}/${clip}`] : undefined), [project, lengths]);
-  return { available: api !== undefined, projects, project, clips, cut, base, change, saved, message, setMessage, open, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
+  const lengthOf = useCallback((clip: string) => (paintOf(clip) ? animations.find((a) => paintClip(a.name) === clip)?.animation : project ? lengths[`${project}/${clip}`] : undefined), [project, lengths, animations]);
+  return { drawnAs, animations, place, playhead, available: api !== undefined, projects, project, clips, cut, base, change, saved, message, setMessage, open, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
 }
 export type VideoState = ReturnType<typeof useVideo>;

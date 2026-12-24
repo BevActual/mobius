@@ -1491,6 +1491,47 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_way_being_tried_never_syncs_and_what_is_kept_does() {
+        const PLAN: &str = "docs/Work/Plan.md";
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config::default()).unwrap();
+        let k = mobius_sync::key::VaultKey::generate().unwrap();
+        let remote = mobius_sync::remote::HttpRemote::new(&format!("http://{addr}"), &k.vault_id(), &k.token()).unwrap();
+        // As on a real computer: the ways and what sync keeps are beside the workspace.
+        let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let device = |d: &std::path::Path| mobius_sync::round::Device::open(&d.join("workspace"), &d.join("sync"), k.clone()).unwrap();
+        std::fs::create_dir_all(da.path().join("workspace/docs/Work")).unwrap();
+        std::fs::create_dir_all(db.path().join("workspace")).unwrap();
+        let read = |d: &std::path::Path| std::fs::read_to_string(d.join("workspace").join(PLAN)).unwrap();
+        std::fs::write(da.path().join("workspace").join(PLAN), "# Plan\n\nIn January.\n\nFour people.\n").unwrap();
+        let (mut a, mut b) = (device(da.path()), device(db.path()));
+        let mut both = || for _ in 0..2 {
+            a.round(&remote, &mobius_sync::round::RoundOptions::default()).unwrap();
+            b.round(&remote, &mobius_sync::round::RoundOptions::default()).unwrap();
+        };
+        both();
+
+        // Tried in March on one computer, while the other changes the real page.
+        let ways = mobius_workspace::ways::Ways::new(da.path().join("ways"), da.path().join("workspace"));
+        let way = ways.start("s1", "In March", "As planned", &[PLAN.to_owned()], 1000).unwrap();
+        ways.workspace(&way.id).run("files.edit", &json!({ "path": PLAN, "old": "January", "new": "March" })).unwrap();
+        std::fs::write(db.path().join("workspace").join(PLAN), "# Plan\n\nIn January.\n\nFive people.\n").unwrap();
+        both();
+        for d in [&da, &db] {
+            assert_eq!(read(d.path()), "# Plan\n\nIn January.\n\nFive people.\n");
+            assert_eq!(std::fs::read_dir(d.path().join("workspace/docs/Work")).unwrap().filter(|f| f.as_ref().unwrap().path().is_file()).count(), 1);
+        }
+        assert!(!db.path().join("ways").exists());
+        assert_eq!(std::fs::read_to_string(ways.root(&way.id).join(PLAN)).unwrap(), "# Plan\n\nIn March.\n\nFour people.\n", "the copy is not synced into either");
+
+        // Kept, it is the real page, with what the other computer changed, and both have it.
+        ways.keep(&way.id, &[]).unwrap();
+        both();
+        for d in [&da, &db] {
+            assert_eq!(read(d.path()), "# Plan\n\nIn March.\n\nFive people.\n");
+        }
+    }
+
     struct H(PathBuf);
     impl Host for H {
         fn root(&self) -> Res<PathBuf> {

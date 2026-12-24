@@ -414,6 +414,14 @@ impl Bridge {
             "undoFiles" => {
                 let asked: Vec<String> = arg(1).as_array().map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
                 match (&end, turn_files()) {
+                    // None of them is this turn's (another was asked since): nothing would go back, so it isn't said to.
+                    (Some(end), Ok(files))
+                        if !asked.is_empty()
+                            && !files.iter().any(|f| asked.contains(f))
+                            && !self.workspace.left_out_moves(&mark, Some(end), &files).unwrap_or_default().iter().any(|(from, to)| asked.contains(from) || asked.contains(to)) =>
+                    {
+                        failed("That turn did not change it.")
+                    }
                     (Some(end), Ok(files)) => {
                         let (kept, back): (Vec<String>, Vec<String>) = files.iter().filter(|f| asked.contains(f)).cloned().partition(|path| changed_later(path));
                         let whole = files.iter().all(|f| asked.contains(f) || changed_later(f) || f.starts_with(".comments/"));

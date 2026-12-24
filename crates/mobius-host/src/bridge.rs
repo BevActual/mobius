@@ -15,9 +15,11 @@ mod media;
 mod models;
 mod people;
 mod schedules;
+mod songs;
 mod steps;
 mod tools;
 mod voice;
+mod ways;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -192,7 +194,7 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     match (namespace, method) {
         // The Trash's list only looks; a query may change rows, and says so only in its words.
         ("files", "trashList") => false,
-        ("databases", "query") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
+        ("databases", "query") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
 }
@@ -766,6 +768,12 @@ pub struct Bridge {
     wiki: mobius_workspace::notes::Notes,
     wiki_incoming: crate::wiki::Incoming,
     projects: crate::projects::Projects,
+    /// Second copies of what a space holds, being tried (Try it both ways): the one the window shows, the one each
+    /// chat's turn works in, and the workbooks of the last one used.
+    ways: mobius_workspace::ways::Ways,
+    way_showing: Mutex<Option<String>>,
+    turn_ways: Mutex<std::collections::HashMap<String, String>>,
+    way_sheets: Mutex<Option<(String, Arc<mobius_workspace::sheets::Sheets>)>>,
     /// One live copy of each document open in some tab or window (live_docs.rs).
     live: crate::live_docs::LiveDocs,
     databases: crate::database::Databases,
@@ -790,6 +798,9 @@ pub struct Bridge {
     device_studio: Arc<crate::sound_local::DeviceSound>,
     /// The listening model on this computer (Settings, AI model, Hearing).
     device_listener: Arc<crate::sound_local::DeviceSound>,
+    /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
+    device_pictures: Arc<crate::sound_local::DeviceSound>,
+    device_clips: Arc<crate::sound_local::DeviceSound>,
     /// While the Studio voice loads in the background.
     studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
@@ -840,6 +851,8 @@ pub struct Bridge {
     syncs: Arc<crate::sync_pairs::Syncs>,
     /// Docs and Notes kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
     server_sync: Arc<crate::server_sync::ServerSync>,
+    /// The phones the person connected (docs/design/phone.md).
+    phone: Arc<crate::phone::PhoneLink>,
     /// Address books on CardDAV servers, each synced with its folder under `contacts/`.
     contact_accounts: Arc<crate::contact_accounts::ContactAccounts>,
     mail: Arc<crate::mail::store::Mail>,
@@ -1047,6 +1060,8 @@ impl Bridge {
         let sync_host = Arc::new(SyncHost { ended_turns: Mutex::default(), browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
+        let phone = crate::phone::PhoneLink::new(&data_dir, secrets.clone(), emit.clone());
+        phone.start();
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
@@ -1164,6 +1179,8 @@ impl Bridge {
             device_sing: Arc::new(crate::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
             device_studio: Arc::new(crate::sound_local::DeviceSound::studio(data_dir.join("studio-voice"), emit.clone())),
             device_listener: Arc::new(crate::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
+            device_pictures: Arc::new(crate::sound_local::DeviceSound::pictures(data_dir.join("pictures"), emit.clone())),
+            device_clips: Arc::new(crate::sound_local::DeviceSound::clips(data_dir.join("pictures"), emit.clone())),
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
@@ -1194,6 +1211,10 @@ impl Bridge {
             wiki: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "wiki").without_kept_versions(),
             wiki_incoming: crate::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
             projects: crate::projects::Projects::new(data_dir.join("projects.json")),
+            ways: Bridge::ways_in(&data_dir),
+            way_showing: Mutex::new(None),
+            turn_ways: Mutex::new(std::collections::HashMap::new()),
+            way_sheets: Mutex::new(None),
             live: crate::live_docs::LiveDocs::new(),
             databases: crate::database::Databases::new(&data_dir.join("workspace")),
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1229,6 +1250,7 @@ impl Bridge {
             contact_accounts,
             syncs,
             server_sync,
+            phone,
             mail: Arc::new(crate::mail::store::Mail::new(&data_dir, secrets.clone())),
             memory: crate::memory::Memory::new(data_dir.join("memory.md")),
             schedules: crate::schedules::Schedules::open(data_dir.join("schedules.json")),
@@ -1569,8 +1591,9 @@ impl Bridge {
             ("browserImport", "sources") => Ok(crate::browser_import::sources_json()),
             ("browserImport", "run") => Ok(self.import_from_browser(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""), arg(2))),
 
-            ("notes", _) => Ok(self.notes_call(&self.notes, "mobius:notes-changed", method, args)),
-            ("docs", _) => Ok(self.notes_call(&self.docs, "mobius:docs-changed", method, args)),
+            ("notes", _) => Ok(self.pages_call("notes", method, args)),
+            ("docs", _) => Ok(self.pages_call("docs", method, args)),
+            ("ways", _) => Ok(self.ways_call(method, args)),
             ("slides", _) => Ok(self.notes_call(&self.slides, "mobius:slides-changed", method, args)),
             // Music saves a song rendered in the window as WAV in the workspace's Exports folder, and shows that folder.
             ("songs", "saveExport") => Ok(match (arg(0).as_str(), arg(1).as_str(), arg(2).as_str()) {
@@ -1652,6 +1675,8 @@ impl Bridge {
                 Some(Err(e)) => failed(e),
                 None => failed("a song is needed"),
             }),
+            // Make, a whole song with singing, and one part of it sung again with other words (bridge/songs.rs).
+            ("music", "songMakers" | "makeSong" | "singAgain") => Ok(self.songs_call(method, args)),
             // Separate Stems to New Audio Tracks (Live 12 manual, ch. 22): a clip's stretch of its file, split (stems.rs).
             ("music", "separateStems") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::stems::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
@@ -1673,7 +1698,7 @@ impl Bridge {
             // Sing (docs/design/voice-designer.md): a MIDI clip's notes sung to a line of lyrics (sing.rs).
             ("music", "sing") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::sing::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => crate::sing::sing(&self.device_sing, &folder, &ask),
+                    Ok(ask) => crate::sing::sing(&self.device_sing, &folder, &ask, |voice, line| self.device_voice.say(line, &voice.name, &voice.tune)),
                     Err(e) => failed(e),
                 },
                 Some(Err(e)) => failed(e),
@@ -1716,6 +1741,11 @@ impl Bridge {
                 Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
                 None => cad_failed("what falls is needed"),
             }),
+            // Words as a solid shape, for the scene the window shows.
+            ("scene", "letters") => Ok(match args.first() {
+                Some(ask) => mobius_workspace::letters::make(ask).unwrap_or_else(cad_failed),
+                None => cad_failed("the words are needed"),
+            }),
             // The picture of a scene that `scene.look` waits for. The first window to draw it answers.
             ("scene", "looked") => {
                 if let (Some(id), Some(seen)) = (args.first().and_then(Value::as_str), args.get(1))
@@ -1725,6 +1755,7 @@ impl Bridge {
                 }
                 Ok(Value::Null)
             }
+            ("scene", "finish" | "takes" | "forgetTake" | "takeTo") => Ok(self.scene_shots(method, args)),
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
             // A circuit from the window's text (it may not be saved yet): what is joined to what and what is wrong, how
             // fast it goes round, and what it does over the next stretch of time.
@@ -1925,6 +1956,7 @@ impl Bridge {
                 Ok(json!(sync.elsewhere(&device).iter().map(|e| json!({ "device": e.device, "name": e.name, "at": e.at, "tabs": e.tabs.iter().map(|(url, title)| json!({ "url": url, "title": title })).collect::<Vec<_>>() })).collect::<Vec<_>>()))
             }
             ("serverSync", _) => Ok(self.server_sync_call(method, args)),
+            ("phone", _) => self.phone.call(method, args).ok_or_else(|| BridgeError::NotAvailable(format!("phone.{method} is not available in this build yet."))),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
@@ -2019,7 +2051,7 @@ impl Bridge {
             ("wiki", _) => Ok(self.notes_call(&self.wiki, "mobius:wiki-changed", method, args)),
             ("databases", _) => Ok(self.databases_call(method, args)),
             ("terminal", _) => Ok(self.terminal_call(method, args)),
-            ("sheets", _) => Ok(self.sheets_call(method, args)),
+            ("sheets", _) => Ok(self.workbooks_call(method, args)),
             ("code", _) => Ok(self.code_call(method, args)),
             ("photos", _) => Ok(self.photos_call(method, args)),
             ("paint", _) => Ok(self.paint_call(method, args)),
@@ -2051,6 +2083,16 @@ impl Bridge {
             ("drives", _) => Ok(self.drives_call(method, args)),
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
             ("accounts", _) => Ok(self.accounts_call(method, args)),
+            // Pictures and shots on this computer: `pictures` or `clips` first.
+            ("providers", "deviceStatus" | "deviceSetup" | "deviceCancel" | "deviceRemove") => {
+                let device = if arg(0) == "clips" { &self.device_clips } else { &self.device_pictures };
+                Ok(match method {
+                    "deviceStatus" => device.status(),
+                    "deviceSetup" => device.setup(),
+                    "deviceCancel" => device.cancel(),
+                    _ => device.remove(),
+                })
+            }
             ("providers", _) => Ok(self.providers_call(method, args)),
             // A reminder the person set (a task's time, an event's alert): told by the system while Mobius is in the
             // background; the window shows its own pill while it has the focus.
@@ -2215,6 +2257,11 @@ impl Bridge {
             ("voice", "fromRecording") => Ok(match base64::Engine::decode(&base64::engine::general_purpose::STANDARD, arg(0).as_str().unwrap_or("")) {
                 Ok(wav) => self.device_voice.voice_from(&wav),
                 Err(_) => json!({ "ok": false, "error": "The recording did not arrive whole." }),
+            }),
+            // A line heard in a voice that isn't kept yet, such as a blend for a new singer.
+            ("voice", "say") => Ok(match self.device_voice.say(&arg(0).as_str().unwrap_or("").chars().take(300).collect::<String>(), arg(1).as_str().unwrap_or(""), &arg(2)) {
+                Ok(wav) => json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, wav)) }),
+                Err(e) => json!({ "ok": false, "error": e }),
             }),
             ("voice", "forget") => Ok(self.device_voice.forget_voice(arg(0).as_str().unwrap_or(""))),
             // Comments on anything in the workspace, kept per document in `.comments/` (see mobius_workspace::comments).
@@ -2444,6 +2491,8 @@ impl Bridge {
         self.device_voice.stop();
         self.device_sound.stop();
         self.device_loop.stop();
+        self.device_pictures.stop();
+        self.device_clips.stop();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();
@@ -2668,7 +2717,7 @@ fn circuit_said(said: Result<Value, String>) -> Value {
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

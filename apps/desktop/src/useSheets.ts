@@ -1,6 +1,7 @@
 import { freeName, type SheetStart } from './starts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
+import { saveTypedOnHandBack } from './saveBeforeQuit';
 import { changedCells } from './sheets-view';
 import { formsFollow } from './forms-follow';
 import { withCells, withReached } from './sheets-change';
@@ -22,6 +23,9 @@ function remembered(): Place | null {
   } catch { /* Nothing kept. */ }
   return null;
 }
+
+/** A start's filled cells, as the changes that write them. */
+const cellsOf = (start: Pick<SheetStart, 'cells'>) => start.cells.flatMap((r, row) => r.flatMap((text, col) => (text ? [{ row, col, text }] : [])));
 
 /** The Sheets app's state: the workbooks, the open sheet as typed and worked out, and changes shown at once. */
 export function useSheets(active = true) {
@@ -77,6 +81,8 @@ export function useSheets(active = true) {
     chain.current = next.catch(() => undefined);
     return next;
   }, []);
+  // What is being written lands before Mobius takes over, or another way is shown.
+  useEffect(() => saveTypedOnHandBack(() => chain.current), []);
   // The changes this window made that it has not yet been told of.
   const ours = useRef<string[]>([]);
   /** Reads the open sheet again after a change to its workbook, unless this window made it and so has it. */
@@ -130,6 +136,20 @@ export function useSheets(active = true) {
       void readAgain(change);
     });
   }, [active, api, refresh, open, readAgain, tell]);
+
+  // Another way of the space shown, or the real one again (useWays.ts): the open sheet is read from it, or closed when
+  // only the other way has it.
+  useEffect(() => {
+    if (!active) return undefined;
+    return window.mobius.ways?.onChanged(() => { void inTurn(async () => {
+      const list = await refresh();
+      const d = live.current;
+      if (!d) return;
+      const book = list.find((w) => w.name === d.workbook);
+      if (!book) { live.current = null; setData(null); return; }
+      await open(book.name, book.sheets.includes(d.sheet) ? d.sheet : book.sheets[0] ?? 'Sheet 1');
+    }); });
+  }, [active, inTurn, refresh, open]);
 
   const put = useCallback((got: SheetData) => { live.current = got; setData(got); for (const f of written) f(got); }, []);
 
@@ -252,8 +272,7 @@ export function useSheets(active = true) {
     const made = await api.createWorkbook(freeName(start.name, workbooks));
     if (isNotesFailure(made)) { setMessage(made.message); return null; }
     const { name, sheet } = made;
-    const cells = start.cells.flatMap((r, row) => r.flatMap((text, col) => (text ? [{ row, col, text }] : [])));
-    const put = await api.set(name, sheet, cells, null);
+    const put = await api.set(name, sheet, cellsOf(start), null);
     if (isNotesFailure(put)) setMessage(put.message);
     await api.styles?.(name, sheet, start.styles);
     await api.view?.(name, sheet, start.view);
@@ -289,11 +308,19 @@ export function useSheets(active = true) {
     await open(name, list.find((w) => w.name === name)?.sheets[0] ?? 'Sheet 1');
   }, [justTrashed, refresh, open]);
 
-  const addSheet = useCallback(async (name: string) => {
+  /** A new sheet in the open workbook, opened: empty, or already holding cells and looking as it should (a pivot table). */
+  const addSheet = useCallback(async (name: string, start?: Pick<SheetStart, 'cells' | 'styles' | 'view'>) => {
     const d = live.current;
     if (!api || !d) return false;
     const made = await api.addSheet(d.workbook, name);
     if (isNotesFailure(made)) { setMessage(made.message); return false; }
+    if (start) {
+      const put = await api.set(made.workbook, made.sheet, cellsOf(start), null);
+      if (isNotesFailure(put)) setMessage(put.message);
+      const styled = await api.styles?.(made.workbook, made.sheet, start.styles);
+      if (styled && isNotesFailure(styled)) setMessage(styled.message);
+      await api.view?.(made.workbook, made.sheet, start.view);
+    }
     await refresh();
     return open(made.workbook, made.sheet);
   }, [api, refresh, open]);

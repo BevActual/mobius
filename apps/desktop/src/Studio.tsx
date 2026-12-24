@@ -14,7 +14,7 @@ import { heights, loudest } from './studio-sections';
 import { addSection, copySection, deleteSection, moveSection, sectionName, sectionsOf } from './studio-sections';
 import { takeWay, type Way } from './studio-start';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, instrumentName as playedName, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, MAX_UNLINKED, builtinDevice, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, freshEffectId, newEffect, type Effect, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, instrumentName as playedName, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, MAX_UNLINKED, builtinDevice, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, freshEffectId, newEffect, type Effect, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type Sung, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -22,9 +22,15 @@ import { layerTrack, type LayerKind } from './studio-pitch';
 import { CONVERSIONS, converted, type Conversion } from './studio-convert';
 import { addStemTracks, stretchOf, type MadeStem } from './studio-stems';
 import { StudioStems } from './StudioStems';
+import type { MadeSong } from '@mobius/shared';
+import { SongCard, SongForm, SongWords, useSongMaker, type SongAsk } from './StudioSung';
+import { isEmpty, partAt, partSpanOf, putSong, putSungAgain } from './song-made';
+import { openAtSong } from './StudioMake';
 import { StudioVoice } from './StudioVoice';
 import { StudioSing } from './StudioSing';
-import { addSungTrack, singNotes } from './studio-sing';
+import { StudioSinger, SungArrivals } from './StudioSinger';
+import { addSungTrack, singNotes, type SungNote } from './studio-sing';
+import { putSung, sungClip } from './studio-singer';
 import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime, type TimePiece } from './studio-time';
 import { addTake, compFrom, forEngine, keepNotesTake, keepTake, loopPasses, removeTake, renameTake, swapComp } from './studio-takes';
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
@@ -907,7 +913,9 @@ function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder }: { t
  * The chosen track's devices, in the bottom area beside its notes (Shift+Tab switches): the track's own colour and
  * level first, then its instrument, then its effects, left to right in the order the sound goes.
  */
-export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin, instruments = [], onPluginInstrument, chips }: {
+export function StudioDevice({ singer, track, tempo = 120, onNotesInOrder, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin, instruments = [], onPluginInstrument, chips }: {
+  /** Who sings the track's sung clip, in the place of an instrument. */
+  singer?: ReactNode;
   track: Track | null;
   /** The song's tempo, which a sampler slices at by Beat and plays its slices back at in order. */
   tempo?: number;
@@ -1002,6 +1010,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
       <div className="studio-dev-lock" inert={!!track.frozen} data-frozen={track.frozen ? true : undefined}>
       {/* Its MIDI effects first, as the notes go through them before the instrument (Live 12, 30). */}
       {track.kind !== 'audio' && <MidiEffectsChain track={track} songKey={songKey} onTrack={onTrack} folded={folded} onFold={fold} onOpen={onOpen ? (i) => onOpen(`midi:${i}`) : undefined} openButton={(name, open) => <BenchButton name={name} onOpen={open} />} />}
+      {singer}
       {/* Then the instrument, as sound flows: its switch bypasses it alone, as each effect's does (M mutes the track). */}
       <DeviceFrame className="studio-instrument" title={instrumentName} index={0} meter={levelOf && fx.length > 0 && !track.stack ? meter('@in') : undefined} on={track.instrumentOn !== false} onToggle={(on) => onTrack((t) => { if (on) delete t.instrumentOn; else t.instrumentOn = false; })}
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
@@ -1229,7 +1238,7 @@ type Gesture =
   | { kind: 'paint'; row: number; erase: boolean; done: Set<number>; tag: string };
 
 /** One song: transport, tracks laid out by bar, and the chosen track's notes on a piano roll to draw, move and stretch. */
-export function StudioEditor({ songs, review, working = false, listPanels = [] }: { songs: NotesState; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean }) {
+export function StudioEditor({ songs, review, working = false, listPanels = [], onServices }: { /** Settings, AI services. */ onServices?: () => void; songs: NotesState; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
   const parsed = useMemo(() => (songs.page ? parseSong(songs.text) : null), [songs.page, songs.text]);
   const song = parsed && 'song' in parsed ? parsed.song : null;
@@ -1336,7 +1345,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
   const [transforming, setTransforming] = useState(false);
-  const [made, setMade] = useState<{ before: string; who: string; tracks: string[] } | null>(null);
+  const [made, setMade] = useState<{ before: string; who: string; tracks: string[]; /** A whole song, with every take made of it. */ song?: { takes: MadeSong[]; at: number; ask: SongAsk; bar: number } } | null>(null);
+  const [wordsReveal, setWordsReveal] = useState(0);
+  const [makeReveal, setMakeReveal] = useState(0);
   // Automation (A): a line under each track in the Arrange view, drawn with points.
   const [showAuto, setShowAuto] = useState(false);
   // The setting each track's automation lane shows, by track id (Volume when not chosen).
@@ -1652,6 +1663,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     following.current = true;
     setPlaying(true);
   }, [sounding, cycleFor, click]);
+  // A few words being heard on their own: where the song stops after them, unless it was stopped or moved first.
+  const hearEnd = useRef<number | null>(null);
+  useEffect(() => {
+    if (hearEnd.current === null) return;
+    if (!playing) hearEnd.current = null;
+    else if (beat >= hearEnd.current) { hearEnd.current = null; stop(); }
+  }, [playing, beat, stop]);
   const start = useCallback(() => (view === 'session' ? startSession() : startAt(Math.floor(beat))), [view, startSession, startAt, beat]);
   // Where Arrange's playhead was last: a Session jam recorded into Arrange lands from its bar, as in Live.
   const arrangeBeat = useRef(0);
@@ -2082,6 +2100,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [humming, setHumming] = useState<{ track: string; at: 'arming' | 'singing' } | null>(null);
   const hum = useRef<() => void>(() => {});
   const openPath = song ? songs.page?.path : undefined;
+  // A whole song from words: made while anything else is done here, then opened as tracks (song-made.ts).
+  const songIn = useRef<(made: MadeSong, ask: SongAsk) => void>(() => undefined);
+  // An empty song takes the made one's tempo and key; one with music in it asks for its own.
+  const making = useSongMaker(openPath ?? null, () => (song && (made?.song ? made.song.bar > 0 : !isEmpty(song)) ? { tempo: song.tempo, key: song.key, signature: meterOf(song) } : {}), (got, ask) => songIn.current(got, ask));
   useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
   useEffect(() => { hum.current(); });
   // Sections are drawn with how loud the song is through them, and with a change to look over, how loud it was.
@@ -2158,6 +2180,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // Where the playhead is in what the bottom area shows: the clip's own time round, or nowhere when it is not playing.
   const clipPlaying = clip && track ? sessionNow.playing[track.id] : undefined;
   const rollBeat = view === 'arrange' ? beat : clip && clipPlaying && clipPlaying.slot === clipAt ? (((beat - clipPlaying.start) % span) + span) % span : -1;
+  /** The sung clip the track's Singer card is about. */
+  const sungHere = view === 'arrange' && track?.kind === 'audio' && !track.frozen ? sungClip(track.clips, openClip) : null;
   const arrClip = !clip && view === 'arrange' && track ? track.clips.find((c) => c.id === openClip) ?? null : null;
   const inKey = keyPitches(song.key);
   const drums = track?.instrument === 'drums';
@@ -2238,6 +2262,20 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     s.tracks.splice(i + 1, 0, copy);
     setSelected(copy.id);
   });
+  /** A sung clip's new take, in the song as it is by then. */
+  const arriveSung = (trackId: string, clipId: string, sung: Sung, tag: string) => change((s) => putSung(s, trackId, clipId, sung), tag);
+  /** The notes a sung clip was sung from, as they are now; null when that clip is gone. */
+  const sungFrom = (clip: { sung: Sung }): SungNote[] | null => {
+    const from = clip.sung.from && song?.tracks.find((t) => t.id === clip.sung.from!.track)?.clips.find((c) => c.id === clip.sung.from!.clip);
+    return from && !from.audio && song ? singNotes(from, song.tempo) : null;
+  };
+  /** Plays the song over a stretch of a sung clip, then stops. */
+  const hearSung = (clip: ArrangeClip, from: number, to: number) => {
+    if (!song || view !== 'arrange') return;
+    const beats = (s: number) => (s * song.tempo) / 60;
+    hearEnd.current = clip.start + beats(to);
+    startAt(clip.start + beats(from));
+  };
   /** A voice layer (studio-pitch.ts): a copy of the track with only this clip, its notes moved for the layer, after it. */
   const addVoiceLayer = (id: string, clipId: string, kind: LayerKind, tune: Tune[] | undefined) => change((s) => {
     const i = s.tracks.findIndex((x) => x.id === id);
@@ -2912,17 +2950,51 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       onPlay={() => { if (playing) stop(); else if (view === 'session') startSession(); else startAt(hearFrom.beat); }}
       onEdit={marks.length ? editChange : undefined} onKeep={keep} onDiscard={discard} />
   ) : null;
+  /** The song as it was before Make, with take `at` of the made song in it; without one, as it was. */
+  const showTake = (before: string, takes: MadeSong[], at: number, bar: number): string[] => {
+    const was = parseSong(before);
+    if (!('song' in was)) return [];
+    let ids: string[] = [];
+    change((s) => {
+      for (const k of Object.keys(s)) delete (s as unknown as Record<string, unknown>)[k];
+      Object.assign(s, was.song);
+      if (takes[at]) ids = putSong(s, takes[at], bar);
+    }, `song:${Date.now()}`);
+    return ids;
+  };
+  songIn.current = (got, ask) => {
+    const last = made?.song, before = last ? made.before : songs.text;
+    const takes = [...(last?.takes ?? []), got], bar = last?.bar ?? (isEmpty(song) ? 0 : beat);
+    const ids = showTake(before, takes, takes.length - 1, bar);
+    stop();
+    seek(0);
+    setMade({ before, who: `“${got.name}”`, tracks: ids, song: { takes, at: takes.length - 1, ask, bar } });
+    setView('arrange');
+    setSelected(ids[0] ?? null);
+    // The whole song is what there is to look at now, not one track's notes or sound.
+    setEditing(false);
+    if (got.sections.some((p) => p.words)) setWordsReveal((n) => n + 1);
+  };
+  const madeSong = made?.song;
+  const songCard = madeSong && !proposal ? (
+    <SongCard takes={madeSong.takes} at={madeSong.at} ask={madeSong.ask} making={making} maker={making.who?.makers.find((m) => m.with === madeSong.ask.with)} playing={playing}
+      onPlay={() => { if (playing) stop(); else startAt(song.sung?.start ?? 0); }}
+      onTake={(i) => { stop(); const ids = showTake(made.before, madeSong.takes, i, madeSong.bar); setMade({ ...made, tracks: ids, song: { ...madeSong, at: i } }); }}
+      onWords={() => setWordsReveal((n) => n + 1)} onAnother={() => void making.make(madeSong.ask)}
+      onSplit={() => { const of = madeSong.takes[madeSong.at]!; void making.split(of, (stems) => { const takes = madeSong.takes.map((t) => (t === of ? { ...t, stems, splits: true } : t)); const ids = showTake(made.before, takes, madeSong.at, madeSong.bar); setMade({ ...made, tracks: ids, song: { ...madeSong, takes } }); }); }}
+      onKeep={() => setMade(null)} onDiscard={() => { stop(); showTake(made.before, [], 0, 0); setMade(null); }} />
+  ) : null;
   // What Make put in the arrangement (studio-make.ts): dashed with Keep and Discard, as Mobius's changes are, until one
   // is chosen. Discard puts the tracks back as they were before the first of them.
-  const madeBar = made && !proposal ? (
+  const madeBar = songCard ?? (made && !proposal ? (
     <ChangeBar floating who={`Mobius made ${made.who}`} why={<span>Made on this computer with ACE-Step from your words; the take is kept in the song’s Samples, under Made.</span>}
       onKeep={() => setMade(null)}
       onDiscard={() => {
         const was = parseSong(made.before);
-        if ('song' in was) change((s) => { s.tracks = was.song.tracks; s.bars = was.song.bars; }, 'make:discard');
+        if ('song' in was) change((s) => { s.tracks = was.song.tracks; s.bars = was.song.bars; if (was.song.sung) s.sung = was.song.sung; else delete s.sung; }, 'make:discard');
         setMade(null);
       }} />
-  ) : null;
+  ) : null);
   const floatBar = proposal ?? madeBar;
   const stopOrRewind = () => { if (playing || counting.current) stop(); else seek(0); };
   // Capture hears notes on the chosen track, placed by the clock that is playing.
@@ -3045,6 +3117,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     void bar.done.then(() => { if (counting.current !== bar) return; counting.current = null; go(); });
   };
   onWay.current = (way) => {
+    if (way.kind === 'song') { openAtSong(); setMakeReveal((n) => n + 1); return; }
     if (way.kind === 'keys') { askToAddTrack('piano'); setKeyboard(true); page.current?.focus({ preventScroll: true }); return; }
     if (way.kind === 'sound' && /\.midi?$/i.test(way.file.name)) { void importMidi(way.file); return; }
     const id = freshTrackId(song);
@@ -3501,11 +3574,27 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
-  const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', render: () => (
-    <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange}
+  const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', reveal: makeReveal, render: () => (
+    <StudioLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
       templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
+  const sung = song.sung;
+  const wordsPanel: PanelSpec | null = sung ? { id: 'words', name: 'Words', dock: 'right', shown: true, size: 320, reveal: wordsReveal, render: () => (
+    <SongWords sung={sung} now={partAt(sung, song.tempo, beat)} making={making} onGo={(i) => seek(sung.start + (partSpanOf(sung, i).from * song.tempo) / 60)}
+      onSing={(i, words) => void making.sing(sung, i, words, { tempo: song.tempo, key: song.key, signature: meterOf(song) }, (got) => {
+        // Shown dashed like any change Mobius made. A song not kept yet takes it as part of what is being tried.
+        const name = sung.parts[i]!.name;
+        if (made?.song) {
+          const m = made.song;
+          let ids: string[] = [];
+          change((s) => { ids = putSungAgain(s, got, i, words); }, `sing:${got.file}`);
+          setMade({ ...made, tracks: [...new Set([...made.tracks, ...ids])], song: { ...m, takes: m.takes.map((t, k) => (k === m.at ? { ...t, file: got.file, stems: got.stems.length ? got.stems : t.stems, sections: t.sections.map((p) => (p.name === name && p.words === sung.parts[i]!.words ? { ...p, words } : p)) } : t)) } });
+          return;
+        }
+        tryMade(`${name} sung again`, (s) => putSungAgain(s, got, i, words)[0] ?? null);
+      })} />
+  ) } : null;
   const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && detail === 'notes') ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: detail === 'notes' ? 340 : 440, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
       <div className="studio-roll-bar" role="toolbar" aria-label={detail === 'notes' ? 'Notes' : 'Sound'}>
@@ -3657,7 +3746,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         t.fx[at] = { id: benchFx.id, kind: 'device', on: benchFx.on, device: made, ...(side ? { sidechain: side } : {}) };
       })} />
   ) : detail === 'device' ? (
-    <StudioDevice chips={chips} track={track} tempo={song.tempo} onNotesInOrder={(notes) => slicesClip(track.id, notes)} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
+    <StudioDevice singer={sungHere && <StudioSinger key={sungHere.id} clip={sungHere} trackId={track.id} songPath={songs.page?.path ?? ''} notesNow={sungFrom(sungHere)} onHear={(from, to) => hearSung(sungHere, from, to)} />} chips={chips} track={track} tempo={song.tempo} onNotesInOrder={(notes) => slicesClip(track.id, notes)} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
       plugins={pluginList.found} onAddPlugin={async (found) => {
         const made = await newPluginEffect(freshPluginId(song), found);
         if (typeof made === 'string') return made;
@@ -4008,7 +4097,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {keysAt}
       </ToolbarControls>
       </>}
-      <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel, midiMapPanel]}>
+      <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel, midiMapPanel, ...(wordsPanel ? [wordsPanel] : [])]}>
       <div className="studio-main">
         {(one || (view === 'arrange' && song.tracks.length > 0)) && (
           <header className="studio-arrange-head" data-over={one || undefined}>
@@ -4032,7 +4121,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onStopAll={stopAll} onSceneMenu={sceneMenu} onIdea={putIdea} onTrackMenu={trackMenu} onOpenSound={openDevice} onTrack={(id, fn, tag) => setTrack(id, fn, tag ? `${tag}:${id}` : '')} level={(id) => (playing ? session.current?.meter?.(id) : stoppedMeter(id)) ?? null} songPath={openPath} busy={playing} onSceneName={setSceneName} onAddScene={addScene} onClipMenu={clipMenu}
               onDropClip={(from, to, copy) => change((s) => { moveSlot(s, from, to, copy); })}
               armed={track && (recordsNotes(track) || (recordsAudio(track) && armedAudio.includes(track.id))) ? track.id : null} armedInputs={armedAudio} onArm={(id, several) => { toggleArm(id, several); setClipAt(null); }} take={sessionTake} onRecord={recordSlot} dropDevice={deviceDrop} />
-            {floatBar && <div className="studio-float" data-card={!!proposal || undefined}>{floatBar}</div>}
+            {floatBar && <div className="studio-float" data-card={!!proposal || !!songCard || undefined}>{floatBar}</div>}
           </>) : <>
           <div className="studio-ruler-row">
             <div className="studio-ruler-head" />
@@ -4236,7 +4325,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="studio-playhead" style={{ left: HEAD_W + beat * bw }} aria-hidden="true" />
           </div>
           {/* Under the tracks, outside them so the playhead never crosses it, centred on what is in view. */}
-          {floatBar && <div className="studio-float" data-card={!!proposal || undefined} style={{ width: laneW + HEAD_W }}>{floatBar}</div>}
+          {floatBar && <div className="studio-float" data-card={!!proposal || !!songCard || undefined} style={proposal || songCard ? undefined : { width: laneW + HEAD_W }}>{floatBar}</div>}
           </>}
         </div>
         {view === 'session' && !detailPanel && song.tracks.length > 0 && <PerformStrip song={song} jam={whole.current} beat={wholeEnd ?? beat} recording={jamming} playing={playing} kept={wholeKept}
@@ -4272,8 +4361,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         if (!source || !clip || clip.audio) return null;
         return <StudioSing open clipKey={`${songs.page?.path ?? ''}#${singFor.track}/${singFor.clip}`} clipName={clip.name ?? source.name} songPath={songs.page?.path ?? ''}
           notes={singNotes(clip, song.tempo)} sources={voiceSources(song, singFor.track, singFor.clip)} onClose={() => setSingFor(null)}
-          onDone={(file: string, name: string) => { const at = singFor; setSingFor(null); change((s) => { const id = addSungTrack(s, at.track, at.clip, file, name); if (id) setSelected(id); }, 'sing'); }} />;
+          onDone={(file, name, sung) => { const at = singFor; setSingFor(null); change((s) => { const id = addSungTrack(s, at.track, at.clip, file, name, sung); if (id) setSelected(id); }, 'sing'); }} />;
       })()}
+      <SungArrivals songPath={songs.page?.path ?? ''} onSung={arriveSung} />
       {undoText && <UndoToast text={undoText} onUndo={() => { undo(); setUndoText(null); }} onDismiss={() => setUndoText(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}
     </section>

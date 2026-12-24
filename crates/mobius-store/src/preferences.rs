@@ -130,7 +130,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 57] = [
+static FIELDS: [Field; 58] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -208,6 +208,8 @@ static FIELDS: [Field; 57] = [
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
     Field { name: "imageModel", default: || json!(""), check: is_quick_model },
+    // The model that makes shots for Video: empty (the first the person's services have) or `gateway|model`.
+    Field { name: "videoModel", default: || json!(""), check: is_quick_model },
     // The model that listens to recordings (audio.listen): empty (none: no sound is sent) or `gateway|model`.
     Field { name: "hearingModel", default: || json!(""), check: is_quick_model },
     // The address of the person's own listening server, used when the model above is `own|model`.

@@ -1,0 +1,59 @@
+# mobius-play: Play's game engine (docs/design/play.md). It is its own workspace, like mobius-plugins, so the main
+# checks do not build it. A pull request that changes it is linted and tested here on Linux and Windows; the tests play
+# Lantern Island to its end. The Windows program is kept for a few days, to try and to measure on a real computer.
+name: Play
+
+on:
+  pull_request:
+    paths:
+      - crates/mobius-play/**
+      - .github/workflows/play.yml
+  push:
+    branches: [main]
+    paths:
+      - crates/mobius-play/**
+      - .github/workflows/play.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/mobius-play
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.1
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/mobius-play
+      - name: Sound, gamepads and windows on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test, playing Lantern Island to its end
+        run: cargo test --locked --workspace
+      - name: Build the program
+        if: runner.os == 'Windows'
+        run: cargo build --locked --release
+      - name: Keep the program
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobius-play-windows
+          path: crates/mobius-play/target/release/mobius-play.exe
+          retention-days: 7

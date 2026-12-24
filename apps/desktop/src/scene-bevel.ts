@@ -324,3 +324,42 @@ export function sharpEdges(m: MeshData, angle: number): [number, number][] {
     return tris.length === 2 && dot(normals[tris[0]!]!, normals[tris[1]!]!) < cos;
   });
 }
+
+/**
+ * A round cut that ends at a side leaves its last flat piece as thin as chance has it, and a bevel can be no wider than
+ * half of it. Such a piece, when it is thinner than `width`, is folded into the corner beside it: the round edge's last
+ * point goes to where the edge ends, and every other face stays the way it faces.
+ */
+export function withoutSlivers(m: MeshData, width: number, angle: number): MeshData {
+  const ends = new Map<number, number[]>();
+  for (const [a, b] of sharpEdges(m, angle)) for (const [x, y] of [[a, b], [b, a]] as const) { const l = ends.get(x); if (l) l.push(y); else ends.set(x, [y]); }
+  const pos = (i: number) => P(m.positions, i), trisAt = new Map<number, number[]>();
+  m.indices.forEach((v, i) => { const l = trisAt.get(v), t = Math.floor(i / 3); if (l) l.push(t); else trisAt.set(v, [t]); });
+  const to = new Map<number, number>(), kept = new Set<number>();
+  const normal = (t: number, swap?: readonly [number, number]) => { const [a, b, c] = [0, 1, 2].map((k) => { const v = m.indices[t * 3 + k]!; return pos(swap && v === swap[0] ? swap[1] : v); }) as [Vec3, Vec3, Vec3]; return cross(sub(b, a), sub(c, a)); };
+  for (const [s, near] of ends) {
+    if (near.length !== 2 || kept.has(s)) continue;
+    const [p, q] = near as [number, number];
+    // It goes nearly straight on there: a point of a round edge, not a corner of its own.
+    if (dot(unit(sub(pos(p), pos(s))), unit(sub(pos(s), pos(q)))) < 0.8) continue;
+    const corner = near.filter((c) => (ends.get(c)?.length ?? 0) > 2 && !to.has(c) && Math.hypot(...sub(pos(c), pos(s))) < width).sort((a, b) => Math.hypot(...sub(pos(a), pos(s))) - Math.hypot(...sub(pos(b), pos(s))))[0];
+    if (corner === undefined) continue;
+    const safe = trisAt.get(s)!.every((t) => {
+      if ([0, 1, 2].some((k) => m.indices[t * 3 + k] === corner)) return true;
+      const a = normal(t), b = normal(t, [s, corner]);
+      return Math.hypot(...b) > 1e-12 && dot(unit(a), unit(b)) > 0.7;
+    });
+    if (!safe) continue;
+    to.set(s, corner);
+    kept.add(corner);
+  }
+  if (!to.size) return m;
+  const indices: number[] = [], faces: number[] = [];
+  for (let t = 0; t < m.indices.length / 3; t++) {
+    const [a, b, c] = [0, 1, 2].map((k) => { const v = m.indices[t * 3 + k]!; return to.get(v) ?? v; }) as [number, number, number];
+    if (a === b || b === c || c === a) continue;
+    indices.push(a, b, c);
+    if (m.faces) faces.push(m.faces[t]!);
+  }
+  return compact({ positions: m.positions, indices, ...(m.faces ? { faces } : {}) });
+}

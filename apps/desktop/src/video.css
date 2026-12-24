@@ -104,6 +104,8 @@
 /* The second picture track: its lane above the shots, in the accent's colour so it reads as picture, not sound. */
 .video-overlays { margin-top: var(--sp-2); }
 .video-overlay-block { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--accent) 45%, transparent); }
+.video-overlay-block[data-missing] { background: color-mix(in srgb, var(--danger) 12%, var(--panel)); box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
+.video-overlay-thumb { flex: none; width: 34px; height: calc(100% - 4px); margin: 0 var(--sp-1) 0 calc(var(--sp-1) * -1); pointer-events: none; }
 .video-track-wrap:has(> .video-overlays) .video-track { height: calc(100% - var(--panel-head-h) - 34px); }
 .video-track-wrap:has(> .video-overlays):has(> .video-sounds:not(.video-overlays)) .video-track { height: calc(100% - var(--panel-head-h) - 68px); }
 .video-trim { position: absolute; top: -2px; bottom: -2px; width: var(--sp-2); background: var(--ink); cursor: ew-resize; touch-action: none; }
@@ -161,6 +163,19 @@
 .video-stand { display: contents; }
 .video-stand[data-on] { position: absolute; inset: 0; display: block; width: min(87cqh * var(--clip), 100cqw - 13cqh); aspect-ratio: var(--clip); margin: auto; border-radius: 1.8cqh; overflow: hidden; box-shadow: 0 1.2cqh 4cqh rgb(0 0 0 / 0.4); }
 .video-overlay[hidden] { display: none; }
+/* A drawing from Paint, chosen: a box round what is painted, to drag, and its corners to size it by. */
+.video-place { position: absolute; box-shadow: 0 0 0 1.5px var(--film-text), 0 0 0 2.5px rgb(0 0 0 / 0.35); cursor: move; touch-action: none; }
+.video-place:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--film-text), 0 0 0 5px color-mix(in srgb, var(--accent) 70%, transparent); }
+.video-place > span { position: absolute; width: var(--sp-3); height: var(--sp-3); margin: calc(var(--sp-3) / -2); border-radius: 50%; background: var(--film-text); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.4); touch-action: none; }
+.video-place > span::after { content: ""; position: absolute; inset: -6px; }
+.video-place > [data-corner="tl"] { top: 0; left: 0; cursor: nwse-resize; }
+.video-place > [data-corner="tr"] { top: 0; left: 100%; cursor: nesw-resize; }
+.video-place > [data-corner="bl"] { top: 100%; left: 0; cursor: nesw-resize; }
+.video-place > [data-corner="br"] { top: 100%; left: 100%; cursor: nwse-resize; }
+.video-drawn { display: grid; gap: var(--sp-2); }
+.video-drawn-thumb { width: 100%; max-height: 180px; object-fit: contain; border-radius: var(--radius-panel); background: var(--sel); }
+.video-drawn .video-slider > span { color: var(--ink); font-size: var(--fs-md); }
+.video-drawn-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-md); }
 
 /* The inspector's sliders and choices: a label, the slider, the value at the right. */
 .video-field select { width: 100%; height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-md); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }

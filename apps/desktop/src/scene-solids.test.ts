@@ -86,3 +86,19 @@ describe('groups', () => {
     near(objects.find((o) => o.name === b.name)!.at, [3, 0, 1]);
   });
 });
+
+describe('meshes that are kept', () => {
+  it('keeps every one that is still asked for, however many, and lets go of the rest', () => {
+    let now = 0;
+    const made = vi.fn(shapeOf), drawn = geometryCache(made, () => now);
+    const mesh = (n: number): SceneObject => ({ ...newObject([], 'cube', [0, 0, 0]), id: `m${n}`, kind: 'mesh', mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, n], indices: [0, 1, 2] } });
+    const all = Array.from({ length: 200 }, (_, n) => mesh(n));
+    for (let k = 0; k < 3; k++) for (const o of all) drawn(o);
+    expect(made).toHaveBeenCalledTimes(200);
+    now = 15_000; for (const o of all.slice(1)) drawn(o);
+    now = 30_000; drawn(mesh(500)); drawn(all[1]!);
+    expect(made).toHaveBeenCalledTimes(201);
+    drawn(all[0]!);
+    expect(made).toHaveBeenCalledTimes(202);
+  });
+});

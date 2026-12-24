@@ -103,6 +103,7 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
     await bar.push({ state: 'Listening', step: '', mode: 'listening', voice: 0, line: null, countdown: null, canTakeOver: false, canHandBack: false, canStop: false, rest: true });
     await bar.show();
   }, on);
+  const working = (on: boolean) => shell.evaluate((on) => window.mobius.liveBar!.push({ state: on ? 'Working' : 'Listening', step: '', mode: on ? 'working' : 'listening', voice: 0, line: null, countdown: null, canTakeOver: on, canHandBack: false, canStop: on, rest: !on }), on);
   try {
     await expect.poll(() => { press(other.at); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
     let typed = other.typed();
@@ -127,6 +128,27 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
     typed += 'beside';
     await expect.poll(other.typed).toBe(typed);
     expect((await windows()).mini).toEqual({ visible: true, front: false });
+    // Live's buttons at the card's top are pressed where they are drawn: nothing may lie over them. The presses are only
+    // noted, so Live stays as it is.
+    const pages = await otherWindows(mobius.app);
+    const card = pages[(await Promise.all(pages.map((page) => page.locator('.mini').count()))).indexOf(1)]!;
+    await working(true);
+    await expect(card.locator('.mini-live').getByRole('button', { name: 'Take over' })).toBeVisible();
+    await card.evaluate(() => {
+      const pressed: string[] = [];
+      Object.assign(window, { pressed });
+      window.addEventListener('click', (event) => { event.stopPropagation(); const at = event.target as Element, button = at.closest('button'); pressed.push(button ? button.getAttribute('aria-label') ?? button.textContent! : at.className); }, true);
+    });
+    const buttons = await card.locator('.mini-live button').all();
+    const drawn: string[] = [];
+    for (const button of buttons) {
+      const at = (await button.boundingBox())!;
+      drawn.push(await button.evaluate((el) => el.getAttribute('aria-label') ?? el.textContent!));
+      await card.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    }
+    expect(drawn).toEqual(expect.arrayContaining(['Take over', 'Stop Mobius', 'Mute Mobius Live', 'End Mobius Live']));
+    expect(await card.evaluate(() => (window as unknown as { pressed: string[] }).pressed)).toEqual(drawn);
+    await working(false);
     await shell.evaluate(() => window.mobius.mini.close());
     await expect.poll(async () => (await windows()).mini).toBeUndefined();
     await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });

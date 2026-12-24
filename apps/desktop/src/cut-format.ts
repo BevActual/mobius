@@ -19,6 +19,7 @@
  *   `titleIn` (how it comes in) and `titleColor` (video-title.ts),
  * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
  *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
+ * - `draft`: true on a shot Mobius made that the person is trying in the film (Make a shot): dashed until they keep it,
  * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
  *   left out, the first clip's own shape),
  * - the cut's `sounds`: sound clips placed at a moment of the film (a voiceover, an effect), each
@@ -68,6 +69,10 @@ export interface Shot {
   /** A move of its own, in place of `move`. */
   points?: MovePoint[];
   grade?: Grade;
+  /** A shot being tried in the film: dashed until kept. */
+  draft?: boolean;
+  /** On a card: it stands for this part of the film's plan (film-plan.ts) until that is made. */
+  making?: string;
   /** How the shot before gives way over the `dissolve` seconds, when not by dissolving. */
   between?: Between;
   /** A smaller line under the title, how the words are set and come in, and the style's own color. */
@@ -80,7 +85,9 @@ export interface Sound { id: string; clip: string; at: number; in: number; out: 
 /** Where an overlay sits: over the whole picture, or small in a corner. */
 export type Place = 'full' | 'tl' | 'tr' | 'bl' | 'br';
 /** A clip over the shots (the second picture track): its clip from `in` to `out` seconds, starting `at` seconds in. */
-export interface Overlay { id: string; clip: string; at: number; in: number; out: number; place: Place; volume: number; /** A small one as a circle. */ round?: boolean }
+export interface Overlay { id: string; clip: string; at: number; in: number; out: number; place: Place; volume: number; /** A small one as a circle. */ round?: boolean;
+  /** Of a clip drawn in Paint (`@paint/Name`), placed freely: how large it is (1: as large as fits) and how far its middle is from the film's, in shares of the film. */ scale?: number; x?: number; y?: number;
+  /** Starts again at its end; falls with a soft shadow; with its still layers too. */ loop?: boolean; shadow?: boolean; whole?: boolean }
 export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; background?: BackgroundId; sounds?: Sound[]; overlays?: Overlay[]; captions?: Caption[]; size?: FilmSize; bars?: boolean }
 /** What a film's picture can stand on: colours from the top left to the bottom right. */
 export const BACKGROUNDS = [
@@ -167,6 +174,7 @@ export function parseCut(text: string | null): Cut {
       if (dv) card_.dissolve = dv;
       if (o.titleAt === 'top' || o.titleAt === 'middle') card_.titleAt = o.titleAt;
       if (o.titleSize === 's' || o.titleSize === 'l') card_.titleSize = o.titleSize;
+      if (typeof o.making === 'string' && o.making) card_.making = o.making.slice(0, 40);
       readDressing(card_, o);
       return [card_];
     }
@@ -186,6 +194,7 @@ export function parseCut(text: string | null): Cut {
     if (fadeOut) shot.fadeOut = fadeOut;
     if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
     if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
+    if (o.draft === true) shot.draft = true;
     readDressing(shot, o);
     const grade = readGrade(o.grade);
     if (grade) shot.grade = grade;
@@ -221,7 +230,7 @@ export function parseCut(text: string | null): Cut {
     overlayIds.add(id);
     const start = secs(o.in, 0);
     const place = typeof o.place === 'string' && PLACE_IDS.includes(o.place) ? (o.place as Place) : 'full';
-    return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, place, volume: clampNum(o.volume, 0, 1) ?? 0, ...(o.round === true && place !== 'full' ? { round: true } : {}) }];
+    return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, place, volume: clampNum(o.volume, 0, 1) ?? 0, ...(o.round === true && place !== 'full' ? { round: true } : {}), ...placing({ scale: Number(o.scale ?? 1), x: Number(o.x ?? 0), y: Number(o.y ?? 0) }), ...(o.loop === true ? { loop: true } : {}), ...(o.shadow === true ? { shadow: true } : {}), ...(o.whole === true ? { whole: true } : {}) }];
   });
   if (overlays.length) cut.overlays = overlays;
   const captionIds = new Set<string>();
@@ -252,12 +261,12 @@ export function writeCut(cut: Cut): string {
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
     ...(s.dissolve && s.between ? { between: s.between } : {}), ...(s.titleUnder ? { titleUnder: s.titleUnder } : {}),
     ...(s.title || s.titleUnder ? { ...(s.titleStyle ? { titleStyle: s.titleStyle } : {}), ...(s.titleIn ? { titleIn: s.titleIn } : {}), ...(s.titleColor ? { titleColor: s.titleColor } : {}) } : {}),
-    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}),
+    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}), ...(s.draft ? { draft: true } : {}), ...(isCard(s) && s.making ? { making: s.making } : {}),
     ...(isCard(s) ? {} : s.points?.length ? { points: s.points } : s.move ? { move: s.move } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
   const sounds = cut.sounds?.length ? `,\n  "sounds": [\n${cut.sounds.map((a) => `    ${JSON.stringify({ id: a.id, clip: a.clip, at: a.at, in: a.in, out: a.out, volume: a.volume })}`).join(',\n')}\n  ]` : '';
-  const overlays = cut.overlays?.length ? `,\n  "overlays": [\n${cut.overlays.map((v) => `    ${JSON.stringify({ id: v.id, clip: v.clip, at: v.at, in: v.in, out: v.out, place: v.place, volume: v.volume, ...(v.round && v.place !== 'full' ? { round: true } : {}) })}`).join(',\n')}\n  ]` : '';
+  const overlays = cut.overlays?.length ? `,\n  "overlays": [\n${cut.overlays.map((v) => `    ${JSON.stringify({ id: v.id, clip: v.clip, at: v.at, in: v.in, out: v.out, place: v.place, volume: v.volume, ...(v.round && v.place !== 'full' ? { round: true } : {}), ...placing(v), ...(v.loop ? { loop: true } : {}), ...(v.shadow ? { shadow: true } : {}), ...(v.whole ? { whole: true } : {}) })}`).join(',\n')}\n  ]` : '';
   const captions = cut.captions?.length ? `,\n  "captions": [\n${cut.captions.map((c) => `    ${JSON.stringify({ id: c.id, at: c.at, end: c.end, text: c.text })}`).join(',\n')}\n  ]` : '';
   const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${cut.size && cut.size !== 1080 ? `,\n  "size": ${cut.size}` : ''}${cut.bars ? ',\n  "bars": true' : ''}${cut.background ? `,\n  "background": ${JSON.stringify(cut.background)}` : ''}${sounds}${overlays}${captions}`;
   return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]${extra}\n}\n`;
@@ -425,13 +434,13 @@ function withOverlays(cut: Cut, overlays: Overlay[]): Cut {
   return overlays.length ? { ...rest, overlays } : rest;
 }
 /** A clip put over the shots at `at` seconds, all of it (or 5 seconds when its length is not known yet), over the whole picture and silent. */
-export function addOverlay(cut: Cut, clip: string, at: number, length: number | undefined, place: Place = 'full'): { cut: Cut; id: string } | null {
+export function addOverlay(cut: Cut, clip: string, at: number, length: number | undefined, place: Place = 'full', more: Partial<Pick<Overlay, 'shadow' | 'loop' | 'whole' | 'volume'>> = {}): { cut: Cut; id: string } | null {
   const list = cut.overlays ?? [];
   if (list.length >= MAX_OVERLAYS) return null;
   const used = new Set(list.map((v) => v.id));
   const id = apartId('v', list.length + 1, used);
   const out = length && length > 0.1 ? r2(length) : 5;
-  return { cut: withOverlays(cut, [...list, { id, clip, at: r2(Math.max(0, at)), in: 0, out, place, volume: 0 }]), id };
+  return { cut: withOverlays(cut, [...list, { id, clip, at: r2(Math.max(0, at)), in: 0, out, place, volume: 0, ...more }]), id };
 }
 /** An overlay changed: moved, trimmed (kept inside its clip of `max` seconds), placed elsewhere, or louder or softer. */
 export function changeOverlay(cut: Cut, id: string, patch: Partial<Pick<Overlay, 'at' | 'in' | 'out' | 'volume' | 'place'>>, max?: number): Cut {
@@ -467,6 +476,45 @@ export function overlayRect(place: Place, ratio: number, w: number, h: number): 
   if (oh > h * 0.5) { oh = h * 0.5; ow = oh * r; }
   const m = h * CORNER_MARGIN;
   return { x: place === 'tl' || place === 'bl' ? m : w - m - ow, y: place === 'tl' || place === 'tr' ? m : h - m - oh, w: ow, h: oh };
+}
+
+export const MIN_SCALE = 0.05;
+export const MAX_SCALE = 4;
+/** A drawn overlay's size and place as the cut keeps them: in range, and left out where they are the plain ones. */
+export function placing(v: Pick<Overlay, 'scale' | 'x' | 'y'>): Pick<Overlay, 'scale' | 'x' | 'y'> {
+  const near = (n: number | undefined, lo: number, hi: number, plain: number) => (Number.isFinite(n) ? Math.round(Math.min(hi, Math.max(lo, n!)) * 10000) / 10000 : plain);
+  const scale = near(v.scale, MIN_SCALE, MAX_SCALE, 1), x = near(v.x, -2, 2, 0), y = near(v.y, -2, 2, 0);
+  return { ...(scale !== 1 ? { scale } : {}), ...(x ? { x } : {}), ...(y ? { y } : {}) };
+}
+/** An overlay drawn in Paint changed: its size and place, and how it plays. */
+export function changeDrawn(cut: Cut, id: string, patch: Partial<Pick<Overlay, 'scale' | 'x' | 'y' | 'loop' | 'shadow' | 'whole'>>): Cut {
+  return withOverlays(cut, (cut.overlays ?? []).map((v) => {
+    if (v.id !== id) return v;
+    const { scale, x, y, loop, shadow, whole, ...rest } = { ...v, ...patch };
+    return { ...rest, ...placing({ scale, x, y }), ...(loop ? { loop } : {}), ...(shadow ? { shadow } : {}), ...(whole ? { whole } : {}) };
+  }));
+}
+/** Where a drawn overlay's whole picture (of `ratio`) goes in a frame of `w` × `h`. */
+export function drawnRect(v: Pick<Overlay, 'scale' | 'x' | 'y'>, ratio: number, w: number, h: number): { x: number; y: number; w: number; h: number } {
+  const fit = overlayRect('full', ratio, w, h), k = v.scale ?? 1;
+  const dw = fit.w * k, dh = fit.h * k;
+  return { x: w / 2 + (v.x ?? 0) * w - dw / 2, y: h / 2 + (v.y ?? 0) * h - dh / 2, w: dw, h: dh };
+}
+/**
+ * A drawn overlay made larger or smaller by a corner of `box` (the painted part, in shares of its picture) pulled by
+ * `dx`, `dy` pixels: the corner across from it stays where it is, and its shape is kept.
+ */
+export function pullCorner(v: Overlay, ratio: number, box: { x: number; y: number; w: number; h: number }, corner: 'tl' | 'tr' | 'bl' | 'br', dx: number, dy: number, w: number, h: number): Pick<Overlay, 'scale' | 'x' | 'y'> {
+  const r = drawnRect(v, ratio, w, h), was = v.scale ?? 1;
+  const sx = corner.endsWith('r') ? 1 : -1, sy = corner.startsWith('b') ? 1 : -1;
+  const bw = box.w * r.w * sx, bh = box.h * r.h * sy;
+  const across = bw * bw + bh * bh;
+  if (across <= 0) return placing(v);
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, was * (1 + (dx * bw + dy * bh) / across)));
+  // The corner across from it, from the picture's middle, in shares of the picture.
+  const ax = box.x + (sx > 0 ? 0 : box.w) - 0.5, ay = box.y + (sy > 0 ? 0 : box.h) - 0.5;
+  const k = scale / was;
+  return placing({ scale, x: (v.x ?? 0) + (ax * r.w * (1 - k)) / w, y: (v.y ?? 0) + (ay * r.h * (1 - k)) / h });
 }
 
 /** A round overlay's circle: a little larger than a corner picture is high, so a face reads well. */

@@ -50,7 +50,7 @@ import type { Start } from './SideNew';
 import { CalendarBar, CalendarOver } from './CalendarBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { onPrintKey } from './ui/find-box';
-import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch } from './ui';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from './ui';
 import { GoesWith } from './GoesWith';
 import { EventCard, type EventField } from './EventCard';
 import type { HubTarget } from './search-hub';
@@ -1865,6 +1865,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
                 onKeep={proposal.keep} onDiscard={proposal.discard} keepTitle="Keep what Mobius changed in your calendar in that turn" discardTitle="Put your calendar back as it was before that turn" />
             ) } : null} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}
+      {undoable && <ToolbarUndoFrom undo={() => void takeBack()} canRedo={false} />}
       {undoable && <UndoToast text={undoable.text} onUndo={() => void takeBack()} onDismiss={() => setUndoable(null)} />}
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
       {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} edit={asking.edit} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}

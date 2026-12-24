@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::computer::{Computer, Control, Hand, Target, Window, secret};
+use crate::computer::{Computer, Control, Hand, NOT_TICKED, TICKED, Target, Window, secret};
 
 /// The most steps kept: longer than this is more than one job.
 const MOST: usize = 60;
@@ -18,6 +18,19 @@ const LONGEST: usize = 200;
 const SAID: &str = "Said";
 /// How long after a click the field it went to has the keyboard.
 const SETTLED: Duration = Duration::from_millis(150);
+
+/// Whether a click or a key counts as the person's own while they show a job. One made by a program (`injected`) never
+/// does, except in a test that asks for it: nothing but a program can press keys there.
+#[must_use]
+pub fn by_hand(injected: bool) -> bool {
+    static TESTED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| hands_tested(|name| std::env::var(name).ok()));
+    !injected || *TESTED
+}
+
+/// Both settings, and both exactly "1": a test copy alone is not enough.
+fn hands_tested(setting: impl Fn(&str) -> Option<String>) -> bool {
+    ["MOBIUS_TEST", "MOBIUS_TEST_HANDS"].iter().all(|name| setting(name).as_deref() == Some("1"))
+}
 
 /// One thing the person did, or said while doing it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -131,6 +144,8 @@ struct Field {
 struct Steps {
     did: Vec<Did>,
     field: Option<Field>,
+    /// The check box just clicked: which step that was, and where. What the click did to it shows once it has settled.
+    ticking: Option<(usize, (i32, i32))>,
 }
 
 impl Steps {
@@ -160,6 +175,7 @@ impl Steps {
                     None => windows.into_iter().find(|w| w.focused).filter(|w| on.is_some() && computer.find(w.id, &Target::Point { x: at.0, y: at.1 }).is_ok())?,
                 };
                 let place = place_of(&window);
+                self.ticking = None;
                 if *double {
                     // The first click of two was kept as one: it becomes the double click.
                     if let Some(last) = self.did.last_mut().filter(|d| d.place == place && d.what.starts_with("Clicked")) {
@@ -167,6 +183,7 @@ impl Steps {
                         return Some(window);
                     }
                 }
+                let is_box = on.as_ref().is_some_and(|c| c.role == "check box");
                 let how = if *right { "Right-clicked" } else { "Clicked" };
                 let what = match on {
                     Some(c) if secret(&c) => format!("{how} the password field (the person types passwords themselves)"),
@@ -174,6 +191,9 @@ impl Steps {
                     Some(c) => format!("{how} {} with no name, at {},{} on the screen", c.role, at.0, at.1),
                     None => format!("{how} at {},{} on the screen", at.0, at.1),
                 };
+                if !*right && is_box {
+                    self.ticking = Some((self.did.len(), *at));
+                }
                 self.add(Did { place, what });
                 Some(window)
             }
@@ -189,6 +209,18 @@ impl Steps {
 
     /// Remember the field the keyboard went to, to see later what was typed there.
     fn field_now(&mut self, computer: &dyn Computer, window: Window) {
+        if let Some((step, (x, y))) = self.ticking.take()
+            && let Some(did) = self.did.get_mut(step)
+            && let Ok(now) = computer.find(window.id, &Target::Point { x, y })
+            && now.role == "check box"
+        {
+            let done = match now.value.as_deref() {
+                Some(TICKED) => "Ticked",
+                Some(NOT_TICKED) => "Unticked",
+                _ => "Clicked",
+            };
+            did.what = did.what.replacen("Clicked", done, 1);
+        }
         self.field = computer.focused(window.id).filter(|c| !secret(c) && matches!(c.role.as_str(), "edit" | "document" | "combo box")).map(|control| Field { window, control });
     }
 
@@ -208,6 +240,8 @@ impl Steps {
         // A long document: only what is new in it.
         let what = match added(before, after) {
             "" => format!("Cleared {name}"),
+            // Picked from its list or typed, it comes to the same.
+            new if was.role == "combo box" => format!("Chose \"{}\" in {name}", short(new)),
             new => format!("Typed \"{}\" in {name}", short(new)),
         };
         self.add(Did { place: place_of(&field.window), what });
@@ -243,17 +277,20 @@ mod tests {
     /// A program with an amount, a password and a Save button. `value` is what the amount holds.
     struct Shop {
         value: Mutex<String>,
+        ticked: Mutex<bool>,
+        plant: Mutex<String>,
         keyboard: Mutex<&'static str>,
         hand: Mutex<Option<Arc<dyn Fn(Hand) + Send + Sync>>>,
     }
 
     impl Shop {
         fn new() -> Arc<Shop> {
-            Arc::new(Shop { value: Mutex::new("10".into()), keyboard: Mutex::new(""), hand: Mutex::new(None) })
+            Arc::new(Shop { value: Mutex::new("10".into()), ticked: Mutex::new(false), plant: Mutex::new("Fern".into()), keyboard: Mutex::new(""), hand: Mutex::new(None) })
         }
         fn controls(&self) -> Vec<Control> {
             let c = |role: &str, name: &str, x, value: Option<String>, password| Control { depth: 1, role: role.into(), name: name.into(), value, bounds: (x, 0, 90, 20), enabled: true, focused: false, password };
-            vec![c("edit", "Amount", 0, Some(self.value.lock().unwrap().clone()), false), c("edit", "PIN", 100, Some("1234".into()), true), c("button", "Save", 200, None, false)]
+            let on = if *self.ticked.lock().unwrap() { TICKED } else { NOT_TICKED };
+            vec![c("check box", "Gift", 300, Some(on.into()), false), c("combo box", "Plant", 400, Some(self.plant.lock().unwrap().clone()), false), c("edit", "Amount", 0, Some(self.value.lock().unwrap().clone()), false), c("edit", "PIN", 100, Some("1234".into()), true), c("button", "Save", 200, None, false)]
         }
         fn click(&self, x: i32, keyboard: &'static str) {
             self.does(Hand::Click { at: (x, 10), window: 7, right: false, double: false });
@@ -298,6 +335,17 @@ mod tests {
     }
 
     #[test]
+    fn what_a_program_presses_counts_only_in_a_test_that_asks_for_it() {
+        let set = |on: &'static [(&str, &str)]| hands_tested(|name| on.iter().find(|(n, _)| *n == name).map(|(_, v)| (*v).to_owned()));
+        assert!(set(&[("MOBIUS_TEST", "1"), ("MOBIUS_TEST_HANDS", "1")]));
+        for on in [&[] as &[_], &[("MOBIUS_TEST", "1")], &[("MOBIUS_TEST_HANDS", "1")], &[("MOBIUS_TEST", "1"), ("MOBIUS_TEST_HANDS", "0")], &[("MOBIUS_TEST", ""), ("MOBIUS_TEST_HANDS", "1")]] {
+            assert!(!set(on), "{on:?}");
+        }
+        // As it is for everyone: the person's own counts, a program's does not.
+        assert!(by_hand(false) && !by_hand(true));
+    }
+
+    #[test]
     fn what_the_person_does_becomes_steps_in_words() {
         let shop = Shop::new();
         let watching = Watching::default();
@@ -319,6 +367,23 @@ mod tests {
         assert!(watching.stop().is_empty());
         watching.told("Said", "nothing hears this");
         assert!(watching.stop().is_empty());
+    }
+
+    #[test]
+    fn a_ticked_box_and_a_choice_from_a_list_are_told_as_what_they_became() {
+        let shop = Shop::new();
+        let watching = Watching::default();
+        watching.start(Some(shop.clone()), |_| ());
+        // The box changes as the button is let go, after the click was heard.
+        for now in [true, false] {
+            shop.does(Hand::Click { at: (310, 10), window: 7, right: false, double: false });
+            std::thread::sleep(SETTLED / 5);
+            *shop.ticked.lock().unwrap() = now;
+            std::thread::sleep(SETTLED * 2);
+        }
+        shop.click(410, "Plant");
+        *shop.plant.lock().unwrap() = "Hedge".into();
+        assert_eq!(told(&watching.stop()), ["Ticked check box \"Gift\"", "Unticked check box \"Gift\"", "Clicked combo box \"Plant\"", "Chose \"Hedge\" in combo box \"Plant\""]);
     }
 
     #[test]

@@ -12,7 +12,7 @@ pub const LOOK_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
 
 /// The picture F12 takes, as the 3D app's (scene-view.ts PICTURE).
 const PICTURE: [f64; 2] = [1920.0, 1080.0];
-const KINDS: [&str; 9] = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "mesh", "light", "camera"];
+const KINDS: [&str; 10] = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "text", "mesh", "light", "camera"];
 
 pub fn is_scene_tool(name: &str) -> bool {
     name == CHECK || name == LOOK
@@ -105,6 +105,10 @@ fn own_box(o: &Value, kind: &str) -> Result<Option<(V3, V3)>, String> {
         "cube" | "sphere" | "cylinder" | "cone" => ([-1.0; 3], [1.0; 3]),
         "plane" => ([-1.0, -1.0, 0.0], [1.0, 1.0, 0.0]),
         "torus" => ([-1.25, -1.25, -0.25], [1.25, 1.25, 0.25]),
+        "text" => {
+            let made = mobius_workspace::letters::make(o.get("letters").ok_or("text with no letters")?)?;
+            return own_box(&json!({ "mesh": made }), "mesh");
+        }
         "mesh" => {
             let mesh = o.get("mesh").ok_or("a mesh with no corners")?;
             let p: Vec<f64> = mesh.get("positions").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();

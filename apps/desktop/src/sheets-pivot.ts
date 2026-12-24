@@ -1,3 +1,4 @@
+import type { SheetStyles } from '@mobius/shared';
 import { columnName, numberIn, type Range } from './sheets-view';
 
 /**
@@ -119,4 +120,11 @@ export function pivotCells(sheet: string, values: readonly (readonly string[])[]
   };
   out.push(['Total', ...across.map((_, j) => whole(columnName(j + 1))), whole(totalCol)]);
   return out;
+}
+
+/** How a pivot looks: its title in bold, its headings on a tint over a line, their numbers' at the right, as the numbers are. */
+export function pivotStyles(cells: readonly (readonly string[])[]): SheetStyles {
+  const styles: SheetStyles = { A1: { b: true } };
+  (cells[2] ?? []).forEach((_, c) => { styles[`${columnName(c)}3`] = { b: true, fill: 'stone', border: 'b', ...(c > 0 ? { align: 'right' as const } : {}) }; });
+  return styles;
 }
