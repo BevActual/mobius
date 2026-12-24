@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type Recording, type RecordingAbout, type RecordingFilm, type RecordingKind, type RecordingPicture, type RecordingSource } from '@mobius/shared';
+import { windowPlays } from './clip-play';
 import { cutLength, mediaUrl, writeCut, type Cut } from './cut-format';
 import { cutVoice, partRect, pictureOfSource, startRecording, toBase64, whyNot, type Part, type RecordingWish, type RunningRecording } from './recorder-capture';
 import { filmFrom, mainTrack } from './recorder-film';
@@ -79,6 +80,8 @@ export function trackSource(name: string, file: string): Promise<string> {
 }
 
 const fromBase64 = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+/** What a film shown in this window can be made as: Chromium as shipped makes MP4 with Windows' help but cannot play it. */
+const playedHere = (mime: string): boolean => recorderSupports(mime) && (windowPlays('film.mp4') || !mime.startsWith('video/mp4'));
 const waitFor = (ms: number) => new Promise<void>((r) => { window.setTimeout(r, ms); });
 const base64Of = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(',') + 1);
 
@@ -377,22 +380,25 @@ export function useRecorder(active: boolean) {
   const [exporting, setExporting] = useState<{ name: string; done: number } | null>(null);
   const exporter = useRef<AbortController | null>(null);
   const made = useRef<{ key: string; film: Blob; ext: string } | null>(null);
-  /** The film as one file. Making it takes as long as the film; the last one made is kept while nothing about it changes. */
-  const makeFilm = useCallback(async (rec: Recording): Promise<{ film: Blob; ext: string } | null> => {
+  /**
+   * The film as one file. Making it takes as long as the film; the last one made is kept while nothing about it changes.
+   * `here`: it goes to a page in Mobius, so it must be one this window plays; elsewhere MP4 plays in most places.
+   */
+  const makeFilm = useCallback(async (rec: Recording, here = false): Promise<{ film: Blob; ext: string } | null> => {
     const seconds = rec.about.seconds;
     if (!seconds || exporter.current) return null;
     const cut: Cut = filmFrom(rec, seconds);
-    // A voice as it was said needs no making: it is the file it was recorded in.
-    if (rec.kind === 'voice' && cut.shots.length === 1) return { film: await (await fetch(await trackSource(rec.name, 'Voice.webm'))).blob(), ext: 'webm' };
-    const key = `${rec.name}\n${writeCut(cut)}`;
+    const key = `${rec.name}\n${here ? 'here' : 'anywhere'}\n${writeCut(cut)}`;
     if (made.current?.key === key) return made.current;
     const mine = new AbortController();
     exporter.current = mine;
     setExporting({ name: rec.name, done: 0 });
     try {
+      // A voice as it was said needs no making: it is the file it was recorded in.
+      if (rec.kind === 'voice' && cut.shots.length === 1) return { film: await (await fetch(await trackSource(rec.name, 'Voice.webm'))).blob(), ext: 'webm' };
       const far = (done: number) => setExporting({ name: rec.name, done });
       const { film, ext } = rec.kind === 'voice' ? { film: await cutVoice(await trackSource(rec.name, 'Voice.webm'), cut.shots, far, mine.signal), ext: 'webm' }
-        : await recordFilm(recorderSupports, (f) => renderCut(cut, (clip) => trackSource(rec.name, clip), f, far, mine.signal)).then((r) => ({ film: r.film, ext: r.format.ext }));
+        : await recordFilm(here ? playedHere : recorderSupports, (f) => renderCut(cut, (clip) => trackSource(rec.name, clip), f, far, mine.signal)).then((r) => ({ film: r.film, ext: r.format.ext }));
       const whole = ext === 'webm' ? await api?.wholeFilm(await toBase64(film)).catch(() => null) : null;
       made.current = { key, ext, film: whole && !isNotesFailure(whole) ? new Blob([fromBase64(whole.film)], { type: film.type }) : film };
       return made.current;
