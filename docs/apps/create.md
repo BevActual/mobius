@@ -428,12 +428,23 @@ library and for adjusting photos.
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
-- **Animation frames**: **Image › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
-  strip along the foot shows the frames: click one to draw on it, or press **+** for a new frame after it. The frames
-  either side show faint behind it (**onion skin**: earlier ones red, later ones green; up to 3 each way, or off).
-  **Play** runs them at the **Speed** set (1 to 24 frames a second). The bottom layer stays under every frame as the
-  **Background** (untick it to make it a frame too), and hidden layers are left out. **Export animation to
-  Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
+- **Animation**: **Image › Animation** puts a **Timeline** under the picture, to draw frame by frame. The marked layer
+  becomes the first drawing of a row; every other layer stays still, showing on every frame, as a background does. A
+  drawing is a card as wide as it is held: drag its right edge to hold it for longer, or drag the card to move it, and
+  what follows makes room. Go to an empty frame and paint, and a drawing starts there; **New drawing** (**N**) puts one
+  after this one. **New row** is for something that moves on its own, such as dust behind a runner.
+  - The drawings either side show faint behind the one you are on (**onion skin**: earlier ones red, later ones green),
+    as many as **Before** and **After** say. They are only a guide: the eyedropper, the paint bucket and exports see
+    the frame without them.
+  - **Enter** plays and pauses, at 6 to 60 frames a second, over and over unless **Loop** is off. **,** and **.** step
+    a frame, and with Shift a drawing. The animation ends with its last drawing; click **Frame 1 of 48** to end it on
+    another frame.
+  - Right-click a drawing to duplicate it, hold every drawing in its row alike, or show it on every frame.
+    Right-click a still layer's name to make it a drawing.
+  - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
+    The other exports, and **Save back to Photo**, take the frame you are on.
+  - Each drawing is a layer, so a picture holds up to 100 of them. Pictures animated before the timeline, with a layer
+    for each frame, open as a row of drawings.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks, clipping, groups, drop shadows and outlines come across. A group inside
   a group becomes part of the outer one, as Paint's groups are one level deep. Text, adjustment and smart-object

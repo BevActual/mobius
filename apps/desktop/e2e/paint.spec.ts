@@ -1012,7 +1012,7 @@ test('a PSD opens with its layers, groups, blend modes, opacity and hidden layer
   await expect.poll(() => fs.existsSync(path.join(paintDir(), 'Leaf.ora'))).toBe(true);
 });
 
-test('animation frames: layers become frames with onion skin, play, and export as an animated PNG', async () => {
+test('the timeline: drawings held on frames, onion skin, painting on an empty frame, playing, and an animated PNG', async () => {
   await start();
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
@@ -1022,71 +1022,99 @@ test('animation frames: layers become frames with onion skin, play, and export a
   await sheet.getByRole('button', { name: 'Create' }).click();
   const file = path.join(paintDir(), 'Bounce.ora');
   await expect.poll(() => fs.existsSync(file)).toBe(true);
-  await runTool(shell(), 'Animation frames');
-  const strip = shell().getByRole('group', { name: 'Animation frames' });
-  const frames = strip.getByRole('listbox', { name: 'Frames' });
-  // Layer 1 is the one frame; Paper is the background under every frame.
-  await expect(frames.getByRole('option')).toHaveText(['1']);
-  await expect(strip.getByRole('checkbox', { name: 'Background' })).toBeChecked();
-  await expect.poll(() => entryText(file, 'stack.xml')).toContain('mobius:animation');
+  /** Image › Animation: turns it on or off. */
+  const animate = async () => {
+    await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name: 'Image', exact: true }).click();
+    await shell().locator('.one-bar').getByRole('button', { name: 'Animation', exact: true }).click();
+  };
+  await animate();
+  const timeline = shell().getByRole('group', { name: 'Timeline' });
+  // Layer 1 is the first drawing, held for two frames; Paper is still, under every frame.
+  const cards = timeline.getByRole('listbox', { name: 'Layer 1' }).getByRole('option');
+  const places = () => cards.evaluateAll((all) => all.map((c) => (c.getAttribute('aria-label') ?? '').replace(/^.*?, /, '')));
+  await expect.poll(places).toEqual(['frame 1, held for 2 frames']);
+  await expect(timeline.locator('.paint-tl-row[data-kind="still"]')).toHaveText(['Paper']);
+  await expect(timeline.getByRole('button', { name: /^Frame/ })).toHaveText('Frame 1 of 2');
+  await expect.poll(() => entryText(file, 'stack.xml')).toContain('mobius:cel="1 2"');
 
-  // A stroke on frame 1, then a new frame: frame 1 shows behind it faint and red.
+  // The picture's middle, wherever the stage is laid out now.
   const screen = shell().getByRole('img', { name: 'Bounce, 400 × 300' });
-  const box = await still(screen);
-  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const at = () => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
-    const r = c.getBoundingClientRect();
-    const s = c.width / r.width;
-    return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
-  }, middle);
-  await shell().mouse.move(middle.x - 60, middle.y);
-  await shell().mouse.down();
-  for (let i = 1; i <= 12; i++) await shell().mouse.move(middle.x - 60 + i * 10, middle.y);
-  await shell().mouse.up();
-  await expect.poll(async () => (await at())[0]!).toBeLessThan(100);
-  await strip.getByRole('button', { name: 'New frame' }).click();
-  await expect(frames.getByRole('option')).toHaveText(['1', '2']);
-  await expect(frames.getByRole('option', { name: /^Frame 2/ })).toHaveAttribute('aria-selected', 'true');
-  // The faint red of the frame behind, at its strongest across the stroke, read at the middle of the stage as it is
-  // now: the stroke was drawn through the picture's middle, and if the stage was laid out again since (the strip, the
-  // list of open work at the left) the point taken before may no longer be on it.
-  const tint = () => screen.evaluate((c: HTMLCanvasElement) => {
-    const x = Math.round(c.width / 2), y = Math.round(c.height / 2);
-    const d = c.getContext('2d')!.getImageData(x, y - 4, 1, 9).data;
-    let most = -255;
-    for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i]! - d[i + 1]!);
-    return most;
-  });
-  await expect.poll(tint).toBeGreaterThan(30);
-  await expect(shell().locator('.paint-foot')).toContainText('Frame 2 of 2');
-  // Onion skin off: frame 2 alone over the paper.
-  await strip.getByRole('combobox', { name: 'Onion skin' }).click();
-  await shell().getByRole('option', { name: 'No onion skin' }).click();
-  await expect.poll(at).toEqual([255, 255, 255]);
-  // Frame 1 picked again shows its stroke, read at the middle of the stage as it is now (as for the tint above).
-  await frames.getByRole('option', { name: /^Frame 1/ }).click();
-  const darkest = () => screen.evaluate((c: HTMLCanvasElement) => {
+  const middle = () => screen.evaluate((c: HTMLCanvasElement) => {
     const d = c.getContext('2d')!.getImageData(Math.round(c.width / 2), Math.round(c.height / 2) - 4, 1, 9).data;
-    let least = 255;
-    for (let i = 0; i < d.length; i += 4) least = Math.min(least, d[i]!);
-    return least;
+    let dark = 255, red = -255;
+    for (let i = 0; i < d.length; i += 4) { dark = Math.min(dark, d[i]!); red = Math.max(red, d[i]! - d[i + 1]!); }
+    return dark < 100 ? 'ink' : red > 30 ? 'red' : 'paper';
   });
-  await expect.poll(darkest).toBeLessThan(100);
+  const strokeAt = async (dy: number) => {
+    const box = await still(screen);
+    const x = box.x + box.width / 2, y = box.y + box.height / 2 + dy;
+    await shell().mouse.move(x - 60, y);
+    await shell().mouse.down();
+    for (let i = 1; i <= 12; i++) await shell().mouse.move(x - 60 + i * 10, y);
+    await shell().mouse.up();
+  };
+  await strokeAt(0);
+  await expect.poll(middle).toBe('ink');
 
-  // Play and pause.
-  await strip.getByRole('button', { name: 'Play' }).click();
-  await expect(strip.getByRole('button', { name: 'Pause' })).toBeVisible();
-  await strip.getByRole('button', { name: 'Pause' }).click();
+  // Two frames on, nothing is drawn yet: the first drawing is there faint and red. Painting starts a drawing there.
+  await shell().keyboard.press('.');
+  await expect.poll(middle).toBe('ink');
+  await shell().keyboard.press('.');
+  await expect.poll(middle).toBe('red');
+  await expect(timeline.getByRole('button', { name: 'Draw on frame 3' })).toBeVisible();
+  await strokeAt(50);
+  await expect.poll(places).toEqual(['frame 1, held for 2 frames', 'frame 3, held for 2 frames']);
+  await expect(cards.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(middle).toBe('red');
+  await timeline.getByRole('combobox', { name: 'Drawings shown faint before this one' }).click();
+  await shell().getByRole('option', { name: '0', exact: true }).click();
+  await expect.poll(middle).toBe('paper');
 
-  // Export: one animated PNG of both frames in Photo's Paint album.
+  // The first drawing's right edge dragged two frames on: held for four, and the second moves along.
+  const first = (await cards.first().boundingBox())!;
+  await shell().mouse.move(first.x + first.width - 2, first.y + first.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(first.x + first.width + 20, first.y + first.height / 2, { steps: 4 });
+  await shell().mouse.move(first.x + first.width + 38, first.y + first.height / 2);
+  await shell().mouse.up();
+  await expect.poll(places).toEqual(['frame 1, held for 4 frames', 'frame 5, held for 2 frames']);
+  await expect.poll(() => entryText(file, 'stack.xml')).toContain('mobius:cel="5 2"');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(places).toEqual(['frame 1, held for 2 frames', 'frame 3, held for 2 frames']);
+  await shell().keyboard.press('Control+Shift+z');
+  await expect.poll(places).toEqual(['frame 1, held for 4 frames', 'frame 5, held for 2 frames']);
+
+  // Picking a drawing goes to it; N makes a new one after it and moves the rest along.
+  await cards.first().click();
+  await expect.poll(middle).toBe('ink');
+  await shell().keyboard.press('n');
+  await expect.poll(places).toEqual(['frame 1, held for 4 frames', 'frame 5, held for 2 frames', 'frame 7, held for 2 frames']);
+  await expect.poll(middle).toBe('paper');
+
+  // Playing moves the frame; stopping leaves it there. Then it opens again as it was left.
+  await timeline.getByRole('button', { name: 'Play' }).click();
+  await expect(timeline.getByRole('button', { name: 'Pause' })).toBeVisible();
+  const at = () => timeline.getByRole('slider', { name: 'Frame' }).getAttribute('aria-valuenow');
+  const was = await at();
+  await expect.poll(at).not.toBe(was);
+  await timeline.getByRole('button', { name: 'Pause' }).click();
+  await expect(shell().locator('.paint-foot')).toContainText('Saved');
+
+  // Export: one animated PNG in Photo's Paint album, each drawing once and held.
   await runTool(shell(), 'Export animation to Photo');
   const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Bounce.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   const bytes = fs.readFileSync(exported);
   const actl = bytes.indexOf('acTL', 0, 'latin1');
   expect(actl).toBeGreaterThan(0);
-  expect(bytes.readUInt32BE(actl + 4)).toBe(2);
-  await expect(shell().locator('.paint-message')).toContainText('Exported 2 frames');
+  expect(bytes.readUInt32BE(actl + 4)).toBe(3);
+  await expect(shell().locator('.paint-message')).toContainText('Exported 8 frames');
+
+  // Turned off and on again, the drawings are where they were.
+  await animate();
+  await expect(timeline).toBeHidden();
+  await animate();
+  await expect.poll(places).toHaveLength(3);
 });
 
 test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up', async () => {
