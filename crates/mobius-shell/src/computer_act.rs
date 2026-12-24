@@ -873,7 +873,10 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, menu_wait: Duration, work: im
                     Answer::NotNow => format!("The person said not now: they are using {}. Do the steps that need neither, then try this one again later, or find another way.", needs.words()),
                 });
             }
-            if hands_still(needs) {
+            // The window comes forward for a click too, and what the person is typing elsewhere would land in it.
+            // SAFETY: a plain query.
+            let in_front = unsafe { GetForegroundWindow() } == hwnd(window);
+            if hands_still(needs) && (in_front || still(&LAST_KEY, STILL_KEYS)) {
                 break;
             }
             if waited.elapsed() >= WAIT {
