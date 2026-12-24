@@ -143,7 +143,7 @@ test('the agent adds a task from the panel beside the list, and it appears witho
   await start([callsTool('tasks-add', { list: 'Inbox', text: 'Book the dentist', due: '2001-02-03' }), says(['Added it to your Inbox.'])]);
   await lists().getByRole('button', { name: /^Inbox/ }).click();
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
-  await composer.fill('Remind me to book the dentist');
+  await composer.fill('Remind me to book the dentist, it was due 3 February 2001');
   await composer.press('Enter');
   await shell().getByRole('button', { name: 'Allow once' }).click();
   await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('Added it to your Inbox.');

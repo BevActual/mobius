@@ -7,6 +7,8 @@ import { launch, removeTestData, runInPage, views, type Launched } from './harne
 let server: http.Server;
 let origin: string;
 let mobius: Launched | undefined;
+/** A real picture: one that can't be shown is asked for twice, by the page's look ahead and then by the page itself. */
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 /** What was asked for, in order. */
 const asked: string[] = [];
 const PAGE = '<!doctype html><title>Story</title><h1 id="h">Story</h1><script src="/ads/show.js"></script><script src="/app.js"></script><img src="/ads/one.png" alt=""><script>fetch("/ads/count").then(() => { window.counted = "yes"; }, () => { window.counted = "no"; });</script>';
@@ -20,6 +22,7 @@ test.beforeEach(async () => {
     if (url.endsWith('/easylist.txt')) { res.end('[Adblock Plus 2.0]\n! Title: Test\n/ads/show.js$script\n/ads/*$image\n'); return; }
     if (url.endsWith('/easyprivacy.txt')) { res.end('[Adblock Plus 2.0]\n! Title: Test\n/ads/count$xmlhttprequest\n/story\n'); return; }
     if (url.endsWith('.js')) { res.setHeader('Content-Type', 'text/javascript'); res.end(url.includes('/ads/') ? 'window.ad = true;' : 'window.app = true;'); return; }
+    if (url.endsWith('.png')) { res.setHeader('Content-Type', 'image/png'); res.end(PICTURE); return; }
     res.setHeader('Content-Type', 'text/html');
     res.end(url === '/story' ? PAGE : 'ok');
   });
@@ -58,6 +61,8 @@ test('ads and trackers are left out of a page only when asked for, and one press
   await shell().evaluate(() => window.mobius.browserSettings!.set({ blockAds: true }));
   await shell().getByRole('button', { name: 'Reload', exact: true }).click();
   await expect.poll(async () => (await shell().evaluate(async (id) => window.mobius.browserSettings!.blocking!(id), (await tab()).id)).ready, { timeout: 15_000 }).toBe(true);
+  // That page may still be loading what it asked for before the lists were ready.
+  await expect.poll(() => inPage('document.readyState + window.counted'), { timeout: 15_000 }).toMatch(/^complete(yes|no)$/);
   asked.length = 0;
   await shell().getByRole('button', { name: 'Reload', exact: true }).click();
   await expect.poll(loaded, { timeout: 15_000 }).toBe('[true,false,"no"]');
