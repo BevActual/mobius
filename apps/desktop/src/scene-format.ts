@@ -13,7 +13,7 @@ import { readWeather, setHour, type Falls } from './scene-weather';
 import { partsOfWorld, readWorlds, writeWorld, type PlacePart, type World } from './scene-worlds';
 import { readSurface, type Surface } from './scene-surface';
 import { letterShapes, lineShapes } from './scene-letter-shapes';
-import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
+import { readAnimation, readFall, readHang, readKeys, type Animation, type Fall, type Hang, type Key, type Run } from './scene-anim';
 
 export type Vec3 = [number, number, number];
 export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'text' | 'line' | 'mesh' | 'person' | 'light' | 'camera';
@@ -146,6 +146,8 @@ export interface SceneObject {
   keys?: Key[];
   /** It falls, rolls and bounces from where it stands at the first frame (scene-falls.ts); its keys rest meanwhile. */
   falls?: Fall;
+  /** It hangs and folds like cloth, or swings like a rope, from how it stands at the first frame (scene-cloth.ts). */
+  hangs?: Hang;
 }
 
 export interface SceneDoc {
@@ -207,7 +209,7 @@ export function readModifier(v: unknown, scale: Vec3 = [1, 1, 1], deep = 0): Mod
     case 'combine': {
       if (deep >= MAX_DEEP || !Array.isArray(r.with)) return null;
       const parts = r.with.slice(0, MAX_PARTS).map((p) => readObject(p, new Set(), deep + 1)).filter((p): p is SceneObject => p !== null && p.kind !== 'light' && p.kind !== 'camera')
-        .map(({ id: _id, group: _group, keys: _keys, hidden: _hidden, falls: _falls, ...part }): SolidPart => part);
+        .map(({ id: _id, group: _group, keys: _keys, hidden: _hidden, falls: _falls, hangs: _hangs, ...part }): SolidPart => part);
       const from = vec(r.from, scale).map((v) => Math.max(1e-6, Math.abs(v))) as Vec3;
       return parts.length ? { type: 'combine', op: r.op === 'join' || r.op === 'overlap' ? r.op : 'cut', with: parts, from, ...off } : null;
     }
@@ -320,7 +322,8 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
   }
   const keys = readKeys(r.keys, out);
   if (keys) out.keys = keys;
-  const falls = kind !== 'light' && kind !== 'camera' && !deep ? readFall(r.falls) : undefined;
+  const hangs = kind !== 'light' && kind !== 'camera' && !deep ? readHang(r.hangs) : undefined, falls = kind !== 'light' && kind !== 'camera' && !deep && !hangs ? readFall(r.falls) : undefined;
+  if (hangs) out.hangs = hangs;
   if (falls) out.falls = falls;
   if (r.hidden === true) out.hidden = true;
   if (typeof r.group === 'string' && r.group.trim()) out.group = r.group.trim().slice(0, 80);
@@ -392,6 +395,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.group) out.group = o.group;
     if (o.modifiers?.length) out.modifiers = o.modifiers.map(modifier);
     if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
+    if (o.hangs) out.hangs = { ...o.hangs, ...(o.hangs.wind ? { wind: o.hangs.wind.map(round) } : {}) };
     if (o.falls) out.falls = { ...o.falls, ...(o.falls.push ? { push: o.falls.push.map(round) } : {}) };
     if (o.mesh) out.mesh = mesh(o.mesh);
     return JSON.stringify(out);

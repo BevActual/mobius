@@ -273,6 +273,17 @@ mod tests {
     }
 
     #[test]
+    fn a_flag_goes_along_with_the_post_it_touches() {
+        let path: Vec<f64> = (0..48).flat_map(|f| [-0.52, 0.02 * f64::from(f), 1.0, 0.0, 0.0, 0.0, 1.0]).collect();
+        let post = json!({ "as": "moves", "shape": { "kind": "cylinder", "r": 0.01, "half": 1.0 }, "pose": path[..7], "path": path });
+        let mut flag = cloth(15, 0.5, 1.5, &[]);
+        flag["touching"] = json!(0.03);
+        let end = last(&json!({ "fps": 24, "frames": 48, "things": [post], "cloths": [flag] }));
+        assert!((end[7 * 15][1] - 0.94).abs() < 1e-3 && (end[7 * 15][2] - 1.5).abs() < 1e-3, "{:?}", end[7 * 15]);
+        assert!(end[7 * 15 + 14][2] < 1.3, "{:?}", end[7 * 15 + 14]);
+    }
+
+    #[test]
     fn a_rope_hangs_as_long_as_it_is_and_a_ball_falls_through_cloth_it_pushes() {
         let rope = json!({ "positions": (0..21).flat_map(|i| [f64::from(i) * 0.05, 0.0, 3.0]).collect::<Vec<_>>(), "kg": 0.1, "bend": 0.005, "thick": 0.01, "held": [{ "corner": 0, "path": [0, 0, 3] }] });
         let end = last(&json!({ "fps": 24, "frames": 240, "things": [], "cloths": [rope] }));

@@ -182,7 +182,7 @@ export const standingAt = (spots: readonly Spot[], { tall }: Pattern): Copies =>
 });
 /** A thing as it is drawn where it grows: `mesh` in each of the places. */
 export const asGrown = (o: SceneObject, { mesh, copies }: Growth, at: Vec3 = [0, 0, 0]): SceneObject => {
-  const { modifiers: _modifiers, keys: _keys, falls: _falls, ...rest } = o;
+  const { modifiers: _modifiers, keys: _keys, falls: _falls, hangs: _hangs, ...rest } = o;
   return { ...rest, kind: 'mesh', at, turn: [0, 0, 0], scale: [1, 1, 1], mesh, copies };
 };
 export interface Growth { mesh: NonNullable<SceneObject['mesh']>; copies: Copies }

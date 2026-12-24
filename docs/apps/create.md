@@ -1412,6 +1412,13 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - A fall is worked out again after each change and is the same every time, on every computer. The grid is the ground when
   nothing else is under it. **Keep as keys** turns everything that fell into keys, to slow down, trim or change by hand.
   Pictures, films, Video and glTF export have the fall in them either way.
+- **Cloth and rope**: choose a shape and pick **Hangs like cloth** at the right in **Animate** (a pipe drawn as a line
+  **Swings like a rope**). A sheet over a table falls over it and folds down round it, a flag blows in the wind, a cushion
+  lies on the floor. **Made of** (silk, cotton, wool, leather, rubber) says how heavy it is and how it folds, not how it
+  looks. **Held by** its top edge, its corners, or what it touches, which takes it along: a flag on its post, a cape on
+  someone's shoulders. **Wind** blows from where you look, across the view; a closed shape can be **Blown up**. It lies over what
+  is there, and over what falls and walks, but pushes nothing itself. **Keep this shape** stops it as it hangs at the frame
+  you are at, to go on building with. A file for other 3D apps has it as it hangs at that frame, not moving.
 - **Grow** (in **Build**) puts many of one thing over the ground: pines, grass, flowers, rocks, or **What is chosen**. It
   grows on the shape you chose, or the widest one there is. At the right: what it grows on, what it **keeps off** and by how
   much (a path), how many, how far **apart**, how much their size varies, how far they lean, and fewer on steep ground.

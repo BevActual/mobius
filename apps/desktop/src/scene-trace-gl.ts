@@ -342,10 +342,10 @@ void main() {
   vec3 d = look + right * q.x + up * q.y, o = eye + (right * lens.x + up * lens.y) * open * 0.5;
   d = normalize(eye + d * focus - o);
   vec3 albedo; vec4 face; vec3 c = follow(o, d, albedo, face);
-  // Mist: the further away, the more of the sky's own light at its edge there is in front. The surface's color goes with it, so smoothing keeps its edges.
+  // Mist: the further away, the more of the sky's own light at its edge there is in front (at the very edge: higher up there are clouds). The surface's color goes with it, so smoothing keeps its edges.
   if (mist > 0.0) {
     float far = dot(face.xyz, face.xyz) > 0.0 ? face.w : 15.0 / max(d.z, 0.004), clear = exp(-mist * far);
-    vec3 air = skyKind == 2 ? skyLight(normalize(vec3(d.xy, 0.03 * length(d.xy)))) : backdrop;
+    vec3 air = skyKind == 2 ? skyLight(vec3(d.xy, 0.0)) : backdrop;
     c = c * clear + air * (1.0 - clear); albedo = albedo * clear + clamp(air, 0.02, 1.0) * (1.0 - clear);
   }
   if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);

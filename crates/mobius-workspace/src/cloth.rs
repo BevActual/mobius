@@ -84,8 +84,9 @@ fn gust(t: f64, x: f64) -> f64 {
 
 /**
  * Each cloth's corners at every frame (three numbers a corner), in their order. A cloth is `{ positions, indices, kg,
- * stretch, bend, thick, grip, wind?, puff?, held? }`, in metres where it is at the first frame; a rope has no
- * `indices`: its corners follow each other. `held` is `[{ corner, path }]`, three numbers a frame. `kg` is for a square
+ * stretch, bend, thick, grip, wind?, puff?, held?, touching? }`, in metres where it is at the first frame; a rope has no
+ * `indices`: its corners follow each other. `held` is `[{ corner, path }]`, three numbers a frame; `touching` holds
+ * what is no further than that from something solid at the start. `kg` is for a square
  * metre, or for a metre of rope.
  */
 pub fn hang(cloths: &[Value], solids: &[Solid], floor: Option<f64>, fps: f64, frames: usize, began: Instant) -> Result<Vec<Vec<f64>>, String> {
@@ -144,6 +145,17 @@ pub fn hang(cloths: &[Value], solids: &[Solid], floor: Option<f64>, fps: f64, fr
             let corner = from + held.num("corner", 0.0).max(0.0) as usize;
             if corner < to && !path.is_empty() {
                 pins.push(Pin { corner, path });
+            }
+        }
+        // What it touches as it starts holds it, and takes it along.
+        let reach = cloth.num("touching", 0.0).min(1.0);
+        if reach > 0.0 {
+            for corner in from..to {
+                let near = |s: &&Solid| s.shape.distance_to_point(&s.poses[0], p[corner], true) <= reach;
+                if let Some(solid) = solids.iter().find(near) {
+                    let on = solid.poses[0].inverse_transform_point(p[corner]);
+                    pins.push(Pin { corner, path: solid.poses.iter().map(|at| at.transform_point(on)).collect() });
+                }
             }
         }
         // How soft it is goes by its own weight, so that a finer cloth of the same stuff hangs the same: `bend` is how far a

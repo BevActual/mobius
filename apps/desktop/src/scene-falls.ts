@@ -4,6 +4,7 @@
  * written down: the same scene falls the same way every time, until it is kept as keys.
  */
 import { DEFAULT_ANIMATION, poseAt, posedScene, withoutFall, type Animation, type Fall, type Key, type Made, type Run } from './scene-anim';
+import { clothAsk, clothRun, hangers, type ClothAsk } from './scene-cloth';
 import { BONE_NAMES, BONE_PAIRS, characterAt, type Character } from './scene-character';
 import type { Geometry, SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { shapeOf } from './scene-modifiers';
@@ -27,8 +28,11 @@ const bony = (doc: SceneDoc) => new Set((doc.characters ?? []).map((c) => c.name
 /** The objects that fall: shapes that say so and are not part of a character. */
 export function fallers(doc: SceneDoc): SceneObject[] {
   const bones = bony(doc);
-  return doc.objects.filter((o) => o.falls && !o.place && solid(o) && !(o.group && bones.has(o.group)));
+  return doc.objects.filter((o) => o.falls && !o.hangs && !o.place && solid(o) && !(o.group && bones.has(o.group)));
 }
+
+/** What needs working out before the scene can play: what falls, and what hangs. */
+export const loose = (doc: SceneDoc): SceneObject[] => [...fallers(doc), ...hangers(doc)];
 
 /** An object's volume in cubic metres, from its triangles; an open shape's is that of a thin sheet. */
 export function volumeOf(o: SceneObject, g: Geometry | null = shapeOf(o)): number {
@@ -54,8 +58,8 @@ export function stuffOf(o: SceneObject): { made: Made; kg: number; bounce: numbe
 // ---- Asking the shell. ----
 type Shape = { kind: 'ball'; r: number } | { kind: 'box'; half: Vec3 } | { kind: 'cylinder' | 'capsule'; r: number; half: number } | { kind: 'mesh'; positions: number[]; indices: number[] };
 interface Thing { as: 'falls' | 'stays' | 'moves'; shape: Shape; pose: number[]; path?: number[]; kg?: number; bounce?: number; grip?: number; push?: Vec3 }
-export interface FallAsk { fps: number; frames: number; floor: number; things: Thing[] }
-type Faller = (ask: FallAsk) => Promise<{ paths: number[][] } | { problem: string }>;
+export interface FallAsk { fps: number; frames: number; floor: number; things: Thing[]; cloths?: ClothAsk[] }
+type Faller = (ask: FallAsk) => Promise<{ paths: number[][]; cloths?: number[][] } | { problem: string }>;
 const byShell: Faller = async (ask) => {
   const got = await window.mobius?.scene?.fall?.(ask);
   if (!got) return { problem: 'Falling needs the Mobius app.' };
@@ -132,12 +136,14 @@ function bonesOf(doc: SceneDoc, c: Character, anim: Animation): Thing[] {
 
 /** The scene as the shell is asked about it: what falls first, in its order, then what stays and what goes by its keys. */
 export function fallAsk(doc: SceneDoc): FallAsk {
-  const anim = doc.animation ?? DEFAULT_ANIMATION, start = posedScene(doc, anim.start, false, null, false), bones = bony(doc), grow = patterns(doc), falling = new Set(fallers(doc).map((o) => o.id));
+  const anim = doc.animation ?? DEFAULT_ANIMATION, start = posedScene(doc, anim.start, false, null, false), bones = bony(doc), grow = patterns(doc), falling = new Set(fallers(doc).map((o) => o.id)), hung = hangers(doc), hanging = new Set(hung.map((o) => o.id));
   const frames = anim.end - anim.start + 1, first: Thing[] = [], rest: Thing[] = [];
   let low = 0;
   for (const o of start.objects) {
     // What grows over the ground is not met: thousands of copies would take minutes.
     if (!solid(o) || (o.place && o.place.part !== 'land') || (o.group && (bones.has(o.group) || grow.has(o.group)))) continue;
+    // Cloth is not solid: things fall through it, and it lands on them.
+    if (hanging.has(o.id)) continue;
     const made = shapeFor(o), m = turnMatrix(o.turn);
     if (made?.shape.kind === 'mesh') for (let i = 0; i < made.shape.positions.length; i += 3) low = Math.min(low, o.at[2] + m[6] * made.shape.positions[i]! + m[7] * made.shape.positions[i + 1]! + m[8] * made.shape.positions[i + 2]!);
     else if (made) low = Math.min(low, o.at[2] - (made.shape.kind === 'box' ? Math.abs(m[6]) * made.shape.half[0] + Math.abs(m[7]) * made.shape.half[1] + (made.down ? 0 : Math.abs(m[8]) * made.shape.half[2]) : Math.max(made.shape.r, made.shape.kind === 'ball' ? 0 : made.shape.half)));
@@ -152,7 +158,7 @@ export function fallAsk(doc: SceneDoc): FallAsk {
   }
   for (const c of doc.characters ?? []) if (doc.objects.some((o) => o.group === c.name && solid(o))) rest.push(...bonesOf(doc, c, anim));
   // The ground under it all, so that nothing falls for ever: the grid, or lower where something stands lower.
-  return { fps: anim.fps, frames, floor: Math.round(low * 1e4) / 1e4, things: [...first, ...rest] };
+  return { fps: anim.fps, frames, floor: Math.round(low * 1e4) / 1e4, things: [...first, ...rest], ...(hung.length ? { cloths: hung.map((o) => clothAsk(o, anim)) } : {}) };
 }
 
 // ---- The runs worked out, by what they were worked out from. ----
@@ -166,7 +172,7 @@ export const fallsVersion = () => version;
 /** All that how things fall depends on: not colours, names or lights. */
 function keyOf(doc: SceneDoc): string {
   const people = doc.characters ?? [], watched = people.some((c) => c.watch) ? doc.objects.find((o) => o.id === doc.camera) : undefined;
-  return JSON.stringify([doc.animation ?? DEFAULT_ANIMATION, people, watched && [watched.at, watched.keys], doc.objects.filter(solid).map((o) => [o.id, o.kind, o.at, o.turn, o.scale, o.group, o.falls, o.keys, o.modifiers, o.mesh?.positions, o.mesh?.indices])]);
+  return JSON.stringify([doc.animation ?? DEFAULT_ANIMATION, people, watched && [watched.at, watched.keys], doc.objects.filter(solid).map((o) => [o.id, o.kind, o.at, o.turn, o.scale, o.group, o.falls, o.hangs, o.hangs && [o.line, o.letters], o.keys, o.modifiers, o.mesh?.positions, o.mesh?.indices])]);
 }
 function runOf(paths: number[][], ids: string[], start: number, doc: SceneDoc): Run {
   const byId = new Map(doc.objects.map((o) => [o.id, o]));
@@ -187,17 +193,17 @@ let last: Run | null = null;
  * worked out it goes on falling as it last did, so the view does not jump.
  */
 export function withFalls(doc: SceneDoc): SceneDoc {
-  const ones = fallers(doc);
+  const ones = loose(doc);
   if (!ones.length) return doc;
   const had = runs.get(keyOf(doc));
   if (had && 'paths' in had) last = had;
-  const run = had && 'paths' in had ? had : had && 'problem' in had ? null : last && ones.some((o) => last!.paths.has(o.id)) ? last : null;
+  const run = had && 'paths' in had ? had : had && 'problem' in had ? null : last && ones.some((o) => last!.paths.has(o.id) || last!.cloths?.has(o.id)) ? last : null;
   return run ? { ...doc, run } : doc;
 }
 /** Works out how the scene falls, once: null when it is there, or why it cannot be. */
 export async function fallsReady(doc: SceneDoc): Promise<string | null> {
-  const ones = fallers(doc);
-  if (!ones.length) return null;
+  const ones = fallers(doc), hung = hangers(doc);
+  if (!ones.length && !hung.length) return null;
   const key = keyOf(doc);
   if (!runs.has(key)) {
     if (runs.size >= KEEP) for (const [k, v] of runs) if (!(v instanceof Promise)) { runs.delete(k); break; }
@@ -206,7 +212,7 @@ export async function fallsReady(doc: SceneDoc): Promise<string | null> {
       await solidsReady(doc);
       const got = await asked(fallAsk(doc)).catch((e: unknown) => ({ problem: e instanceof Error ? e.message : 'How it falls could not be worked out.' }));
       if (asked !== faller) return;
-      runs.set(key, 'problem' in got ? got : runOf(got.paths, ones.map((o) => o.id), (doc.animation ?? DEFAULT_ANIMATION).start, doc));
+      runs.set(key, 'problem' in got ? got : { ...runOf(got.paths, ones.map((o) => o.id), (doc.animation ?? DEFAULT_ANIMATION).start, doc), ...(hung.length ? { cloths: new Map(hung.map((o, i) => [o.id, clothRun(o, got.cloths?.[i] ?? [], doc.animation ?? DEFAULT_ANIMATION)])) } : {}) });
       version += 1;
       for (const l of [...listeners]) l();
     })());
@@ -230,6 +236,8 @@ export function keptAsKeys(doc: SceneDoc): SceneDoc {
     for (let i = 0; i * 6 < p.length; i++) keys.push({ frame: run.start + i, at: [p[i * 6]!, p[i * 6 + 1]!, p[i * 6 + 2]!], turn: [p[i * 6 + 3]!, p[i * 6 + 4]!, p[i * 6 + 5]!], scale: [...o.scale], ease: 'linear' });
     return { ...withoutFall(o), keys: thinKeys(keys) };
   });
+  // What hangs has no keys: it still needs its run.
+  if (run.cloths?.size) return { ...doc, objects };
   const { run: _run, ...rest } = doc;
   return { ...rest, objects };
 }

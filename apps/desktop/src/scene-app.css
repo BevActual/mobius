@@ -205,6 +205,11 @@ input.scene-name:hover { background: var(--soft); }
 .scene-made [data-made="wood"] i { background: radial-gradient(circle at 34% 28%, #e0ab78, #b0743f 50%, #7f4f27); }
 .scene-made [data-made="rubber"] i { background: radial-gradient(circle at 34% 28%, #ef7a6b, #cf3b32 50%, #96241d); }
 .scene-made [data-made="stone"] i { background: radial-gradient(circle at 34% 28%, #c9c6bd, #97948b 50%, #67645d); }
+.scene-made[data-five] { grid-template-columns: repeat(5, 1fr); }
+.scene-made [data-made="cloth-silk"] i { background: linear-gradient(150deg, #fdf3f6 8%, #d99fb4 34%, #f6d9e2 52%, #b8748c 88%); }
+.scene-made [data-made="cloth-cotton"] i { background: radial-gradient(circle at 34% 28%, #ffffff, #e4e2dc 55%, #b4b0a6); }
+.scene-made [data-made="cloth-wool"] i { background: radial-gradient(circle at 34% 28%, #93a8c0, #5d7590 50%, #37495e); }
+.scene-made [data-made="cloth-leather"] i { background: radial-gradient(circle at 34% 28%, #a86f49, #6f4128 50%, #40220f); }
 .scene-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 2; }
 .scene-lines line { stroke: #ff4fa3; stroke-width: 1.5; stroke-dasharray: 5 4; }
 .scene-knife { pointer-events: auto; cursor: crosshair; touch-action: none; }

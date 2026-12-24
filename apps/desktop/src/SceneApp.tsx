@@ -56,7 +56,8 @@ import { hourOf, setHour, setWeather } from './scene-weather';
 import { LightAndWeather, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
 import { PlaceRules, ThingLayer, brushWords, type Brushing } from './SceneWorld';
 import { groundAt, madeWorld, movedGround, newWorld, partsOfWorld, standsAt, thingAt, worldProblem, type World } from './scene-worlds';
-import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, onFalls, withFalls } from './scene-falls';
+import { hangers, keptHanging, startsHanging } from './scene-cloth';
+import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, loose, onFalls, withFalls } from './scene-falls';
 import { FinishCompare, FinishShot } from './SceneFinish';
 import { SENT, useFinish } from './scene-finish';
 import './scene-app.css';
@@ -376,7 +377,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const solids = useSyncExternalStore(onSolids, solidsVersion), worldsIn = live?.worlds?.length ? solids : 0;
   const doc = useMemo(() => (live ? posedScene(live, frameNo, built, trying?.pose ? { name: trying.name, pose: trying.pose } : null) : null), [live, frameNo, built, trying, worldsIn]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Something as the file keeps it: a character's shapes where they were built, not where its bones have them now, and what falls where it starts. */
-  const asBuilt = useCallback((o: SceneObject): SceneObject => (saved && (o.falls || o.place || (o.group && (saved.characters?.some((c) => c.name === o.group) || saved.places?.some((p) => p.name === o.group)))) ? saved.objects.find((x) => x.id === o.id) ?? o : o), [saved]);
+  const asBuilt = useCallback((o: SceneObject): SceneObject => (saved && (o.falls || o.hangs || o.place || (o.group && (saved.characters?.some((c) => c.name === o.group) || saved.places?.some((p) => p.name === o.group)))) ? saved.objects.find((x) => x.id === o.id) ?? o : o), [saved]);
   const ring = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -611,7 +612,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     const grows = patterns(base);
     if (ids.length && base.objects.every((o) => !ids.includes(o.id) || (o.group && grows.has(o.group)))) { setNote('It stands where it grows. Paint more, rub out, or change how many there are.'); return; }
     // What falls is put where it starts from: the view goes back to the start for it.
-    if (falling && frameNo !== anim.start && base.objects.some((o) => o.falls && ids.includes(o.id))) { setPlaying(false); setFrameNo(anim.start); base = posedScene(base === doc ? falling : base, anim.start, true); }
+    if (falling && frameNo !== anim.start && base.objects.some((o) => (o.falls || o.hangs) && ids.includes(o.id))) { setPlaying(false); setFrameNo(anim.start); base = posedScene(base === doc ? falling : base, anim.start, true); }
     const start = base.objects.filter((o) => ids.includes(o.id));
     if (!start.length) return;
     const pivot = scale3(start.reduce<Vec3>((s, o) => add3(s, o.at), [0, 0, 0]), 1 / start.length);
@@ -1176,7 +1177,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
 
   // ---- Things that fall. ----
   useEffect(() => {
-    if (!saved || !fallers(saved).length) return undefined;
+    if (!saved || !loose(saved).length) return undefined;
     let gone = false;
     // A moment's rest first, so that a slider's drag is worked out once.
     const t = window.setTimeout(() => void fallsReady(saved).then((problem) => {
@@ -1192,10 +1193,29 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     const which = new Set(ones.map((o) => o.id));
     playFall.current = on;
     // It falls from where it is at the start.
-    changeNow.current((d) => { d.objects = d.objects.map((o) => { if (!which.has(o.id)) return o; if (!on) return withoutFall(o); const from = posed(saved!.objects.find((x) => x.id === o.id)!, anim.start); return { ...o, at: from.at, turn: from.turn, scale: from.scale, falls: o.falls ?? { made: 'wood' } }; }); });
+    changeNow.current((d) => { d.objects = d.objects.map((o) => { if (!which.has(o.id)) return o; if (!on) return withoutFall(o); const from = posed(saved!.objects.find((x) => x.id === o.id)!, anim.start); return { ...withoutFall(o), at: from.at, turn: from.turn, scale: from.scale, falls: o.falls ?? { made: 'wood' } }; }); });
     setPushing(null);
     if (!on) { setPlaying(false); setFrameNo(anim.start); }
   };
+  /** The chosen shapes hanging like cloth, or like rope, when it plays. Upright they start held at the top; level, by nothing, so that they lie down over what is under them. */
+  const setHangs = (ids: readonly string[]) => {
+    const people = new Set((saved?.characters ?? []).map((c) => c.name)), which = new Set((saved?.objects ?? []).filter((o) => ids.includes(o.id) && shaped(o) && !o.person && !(o.group && people.has(o.group))).map((o) => o.id));
+    if (!which.size) { setNote(ids.length ? 'A character moves by its bones, so it cannot hang. A shape beside it can, held where it touches it.' : 'Choose a shape first.'); return; }
+    playFall.current = true;
+    changeNow.current((d) => { d.objects = d.objects.map((o) => (which.has(o.id) && !o.hangs ? { ...withoutFall(o), hangs: startsHanging(saved!.objects.find((x) => x.id === o.id)!) } : o)); });
+    setPushing(null);
+  };
+  /** The chosen cloths and ropes kept as they hang now: shapes that no longer move. */
+  const keepHanging = async () => {
+    if (!saved) return;
+    const problem = await fallsReady(saved), run = withFalls(saved).run, ones = new Set(hangers(saved).filter((o) => chosen.includes(o.id)).map((o) => o.id));
+    if (problem || !run?.cloths) { setNote(problem ?? 'How it hangs is still being worked out.'); return; }
+    const kept = new Map(keptHanging(saved, run, frameNo, ones).objects.map((o) => [o.id, o]));
+    setPlaying(false);
+    changeNow.current((d) => { d.objects = d.objects.map((o) => (ones.has(o.id) ? { ...kept.get(o.id)! } : o)); });
+    setNote('It keeps this shape now, and no longer moves.');
+  };
+  const keptHangingNow = (d: SceneDoc) => keptHanging(d, d.run, frameNo);
   const playAgain = () => { setPushing(null); setFrameNo(anim.start); setPlaying(true); };
   /** Every fall made into keys, which the things then follow. */
   const keepFalls = async () => {
@@ -1318,7 +1338,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     if (!ones.length || !ground) { setNote(ones.length ? 'There is no ground to grow on yet. Add a plane under it.' : 'Choose a shape or a group first.'); return; }
     const group = groupChosen(saved.objects, ones.map((o) => o.id)), name = group ?? freshGroup(saved.objects, ones[0]!.name), box = boxOf(ones)!, wide = Math.max(0.05, box.max[0] - box.min[0], box.max[1] - box.min[1]) / (group ? 1 : ones.length);
     change((d) => {
-      for (const o of d.objects) if (ones.some((x) => x.id === o.id)) { o.group = name; delete o.falls; delete o.keys; }
+      for (const o of d.objects) if (ones.some((x) => x.id === o.id)) { o.group = name; delete o.falls; delete o.hangs; delete o.keys; }
       d.places = [...(d.places ?? []), { name, on: ground.id, many: 40, apart: round(wide * 1.1, 0.01), vary: 0.2, lean: 0, ...(group || ones.length < 2 ? {} : { kinds: ones.map((o) => [o.id]) }) }];
     });
     setChosen(ones.map((o) => o.id));
@@ -1727,7 +1747,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
     }
     // Characters go out as they were built, with their bones, their weights and every frame of what they do.
-    const goes = grownScene(posedScene(keptAsKeys(await fallen(saved!)), frameNo, true));
+    const goes = grownScene(posedScene(keptHangingNow(keptAsKeys(await fallen(saved!))), frameNo, true));
     // Wood, brick and the rest become pictures, so they look the same there.
     const { bakeSurfaces } = await import('./scene-bake');
     const bytes = toGlb(goes, geometry, scene.page.title, (ref) => kept.get(ref) ?? null, await bakeSurfaces(goes, geometry));
@@ -2063,7 +2083,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           : active ? <ObjectInspector key={active.id} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} sidesOf={(x) => { const b = boxOf([{ ...x, at: [0, 0, 0], turn: [0, 0, 0] }]); return b ? (b.max.map((v, i) => v - b.min[i]!) as Vec3) : x.scale; }} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
-              falls={shaped(active) && (!one || part === 'animate') ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
+              falls={shaped(active) && (!one || part === 'animate') ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} hang={() => setHangs(chosen)} changeHang={(fn, drag) => edit(chosen, (o) => { if (o.hangs) fn(o.hangs); }, drag && `hang ${drag}`)} onKeepShape={() => void keepHanging()} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
                 drawing={!!pushing} onDraw={() => { setPlaying(false); setFrameNo(anim.start); setPushing((p) => (p ? null : active.id)); }} onPlay={playAgain} onKeep={() => void keepFalls()} sideways={[round(-Math.sin(viewCam.yaw), 0.001), round(Math.cos(viewCam.yaw), 0.001), 0]} /> : null}
               frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} focus={focusTarget} />
           : <WorldInspector doc={doc} light={light} onWorld={(world) => change((d) => { d.world = world; })} />}

@@ -1386,6 +1386,44 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   await expect.poll(() => falls('Post 4.1')).toEqual(made);
 });
 
+test('cloth and rope: a tablecloth over a table, held and blown, its shape kept, and a rope by its ends', async () => {
+  const doc = saved() as unknown as { objects: Record<string, unknown>[]; animation?: unknown }, still = { turn: [0, 0, 0], scale: [1, 1, 1] };
+  doc.objects = [...doc.objects.filter((o) => o.kind === 'light' || o.kind === 'camera'), { ...still, id: 'table', name: 'Table', kind: 'cube', at: [0, 0, 0.5], scale: [0.5, 0.5, 0.5], material: { colour: '#7a4f30', metal: 0, rough: 0.6 } },
+    { ...still, id: 'cloth', name: 'Cloth', kind: 'plane', at: [0, 0, 1.03], scale: [0.8, 0.8, 1], material: { colour: '#c8443c', metal: 0, rough: 0.8 } },
+    { ...still, id: 'rope', name: 'Rope', kind: 'line', at: [0, 1.5, 2], line: { points: [{ at: [-1, 0, 0] }, { at: [0, 0.4, 0] }, { at: [1, 0, 0] }], form: 'pipe', thick: 0.04 }, material: { colour: '#c9a66b', metal: 0, rough: 0.8 } }];
+  doc.animation = { fps: 24, start: 1, end: 14 };
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await start();
+  const hangs = (name: string) => (object(name) as unknown as { hangs?: Record<string, unknown> }).hangs, mesh = (name: string) => (object(name) as unknown as { mesh?: { positions: number[] } }).mesh;
+  await outliner().getByRole('button', { name: 'Cloth, plane' }).click();
+  await part('Animate');
+  await inspector().getByRole('radio', { name: /^Hangs like cloth/ }).click();
+  // It lies level, so nothing holds it; and it plays once it is known how it falls.
+  await expect.poll(() => hangs('Cloth')).toEqual({ made: 'cotton' });
+  await expect(view().getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 60_000 });
+  await view().getByRole('button', { name: 'Pause' }).click();
+  await view().getByRole('spinbutton', { name: 'Frame', exact: true }).fill('14');
+  await shot('47-cloth.png');
+  await inspector().getByRole('button', { name: 'Keep this shape' }).click();
+  await expect.poll(() => hangs('Cloth')).toBeUndefined();
+  // Its middle is on the table, its corners hang beside it.
+  const z = mesh('Cloth')!.positions.filter((_, i) => i % 3 === 2);
+  expect(Math.max(...z) + 1.03).toBeLessThan(1.06);
+  expect(Math.min(...z) + 1.03).toBeLessThan(0.9);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => hangs('Cloth')).toEqual({ made: 'cotton' });
+  await inspector().getByRole('button', { name: 'Silk', exact: true }).click();
+  await expect.poll(() => hangs('Cloth')).toEqual({ made: 'silk' });
+
+  await outliner().getByRole('button', { name: 'Rope, line' }).click();
+  await inspector().getByRole('radio', { name: /^Swings like a rope/ }).click();
+  await expect.poll(() => hangs('Rope')).toEqual({ made: 'cotton', held: 'edge' });
+  await expect(inspector().getByRole('group', { name: 'Made of' })).toHaveCount(0);
+  await inspector().getByRole('radio', { name: /^Stays where it is/ }).click();
+  await expect.poll(() => hangs('Rope')).toBeUndefined();
+});
+
 test('things that grow: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
   fs.copyFileSync(path.join(import.meta.dirname, 'scene-forest.json'), file());
   await start();

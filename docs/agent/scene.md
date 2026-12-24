@@ -98,6 +98,15 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `"push": [7, 0, 0]` starts it moving, in metres a second. Do not write keys for it: how it falls is worked out by the
   app. Leave out `falls` on floors, walls and tables. Things that fall must not start inside each other: they would burst
   apart. Rest them exactly on each other, or a millimetre apart, and look at two or three frames with `scene.look`.
+- **Cloth and rope**: `"hangs": {"made": "cotton"}` on a shape makes it hang, fold and lie over what is under it when the
+  scene plays: a tablecloth, a flag, a curtain, a cape, a cushion. `made` is `silk`, `cotton`, `wool`, `leather` or
+  `rubber`. `held` is what holds it: `edge` (its top edge), `corners` (its top corners; all four when it lies level) or
+  `touching` (everything within 3 cm of something solid, and it goes along with that: a flag on its post, a cape on
+  shoulders); leave it out and nothing does. `"wind": [6, 0, 0]` blows, in metres a second. A closed shape can be blown up:
+  `"puff": 1.5` is one and a half times its room, for cushions and balloons. Use a plain `plane` for a sheet: it is made fine
+  enough to fold by itself. A `line` with form `pipe` hangs as a rope, `edge` being one end and `corners` both. With `keys`,
+  what holds it follows them. Start a tablecloth level, a few centimetres over the table, larger than it. Cloth pushes
+  nothing. A sheet lies still after about two seconds, so give the scene that long, and look at a late frame.
 - **Whole places** (a forest hill, a bay, a snowy valley): never write ground or trees. Give the rules, and Mobius makes the
   land, the still water, the paths and what grows, the same every time: `"places": [{"name": "Lake", "at": [0, 0, 0],
   "chance": 7, "wide": 160, "look": "meadow", "land": {"form": "valley", "high": 18, "rough": 0.35, "worn": 0.4},
