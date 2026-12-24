@@ -519,7 +519,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
       </Row>
       <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. The same switch is the screen button beside the message box." highlight={highlight === 'computer-use'}>
         <Toggle label="Let Mobius use this computer" checked={preferences.computerUse} onChange={(computerUse) => void onPreferences({ computerUse })} />
-        <p className="srow-text">Sending, paying, deleting and confirming in another program still ask every time. Password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it.</p>
+        <p className="srow-text">While this is on, Mobius reads, clicks and types there without asking each time, whichever permission you chose, also Ask me first. Sending, paying, deleting and confirming in another program still ask every time. Password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it.</p>
       </Row>
       <Row path={path('always-allowed')} title="Always allowed" description="Actions you chose to always allow. Remove one to be asked again." highlight={highlight === 'always-allowed'}>
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
