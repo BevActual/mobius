@@ -110,10 +110,74 @@ pull request of its own:
 
 1. **The timeline** (done): drawings held for as many frames as they need, rows of them over still layers, onion skin by
    the number before and after, painting on an empty frame.
-2. **Into Video**: an animation as a see-through clip that follows its picture, and as a film.
-3. **Sound** under the drawings, with the beats marked.
-4. **In-between drawings** made from the strokes of the two either side, to keep or discard.
-5. **Mouths** picked to follow a voice.
+2. **Into Video** (done): an animation as a see-through clip that follows its picture, and as a film.
+3. **Sound** (done) under the drawings, with the beats marked, in Paint and in the film.
+4. **In-between drawings** (done) made from the strokes of the two either side, to keep or discard.
+5. **Mouths** (done) picked to follow a voice.
+
+How step 5 is built:
+
+- **Each mouth is drawn once** and is one canvas, however many frames it is on: the layers on frames share it, so a change
+  to one shows on all. As drawn, it is a layer with `pose` and no `cel` (`isMaster` in paint-timeline.ts), which shows on
+  no frame but while it is being drawn on. In the file it is one PNG that several layers name, each with `mobius:mouth`;
+  another app sees the drawings on frames and the ones as drawn hidden. The limit of 100 layers counts pictures, so a long
+  speech fits (1,000 places in all, `roomIn`).
+- **What is said** is written down by the listener chosen in Settings, a phrase at a time, with the calls Video uses
+  (`paint.spoken`, `paint.writeDown`), or is typed. It is kept with the sound (`said`). The panel says who the sound goes
+  to when the listener is not on this computer.
+- **When it is said** is worked out here (paint-mouths.ts, no model): the words are turned into mouths by how English is
+  spelled, with a list of common exceptions, then fitted to the sound's loudness so the vowels fall on the loud parts and
+  closed lips on the quiet. It is close, not exact: a listener that gave each word's time would be better, and other
+  languages follow the same spelling rules for now.
+- **On frames**, closed lips and teeth on the lip win over what is beside them, a mouth is seen just before it is heard,
+  and none flickers past in a single frame at 20 a second or more. A mouth not drawn is stood in for by the nearest one
+  that is. Blinks fall at the ends of phrases, brows on the loudest word of each.
+- Placed mouths are tried like in-betweens (`Mouthing` beside `Between` in usePaint.ts). Placing again takes the place of
+  the mouths there, and leaves a drawing of the person's own where it is.
+
+How step 4 is built:
+
+- **A drawing keeps what it is made of** (paint-marks.ts) beside its pixels: each line as it was drawn, with its brush, and
+  each area filled, with its outline. In the file it is `data/marks0.json`, named by the layer's `mobius:marks`. Moving,
+  sizing or turning the whole drawing moves its lines too. Anything that isn't drawing (a filter, smudge, painting inside
+  a selection, another app) drops them, and Paint then says there is nothing to follow.
+- **No model** (paint-between.ts): each line is paired with the one it became, whatever the order or the way they were
+  drawn, along with the turn and growth of the whole that make the pairs closest. Between the two, the whole goes along
+  the path, turning as it goes, while each line changes from its one shape to its other. Lines that meet in both
+  drawings go on meeting. A line only one drawing has is there for that half.
+- **The path** carries on the way the drawings before and after go, so a leap is an arc. A dot dragged takes it through there.
+- paint-replay.ts paints the lines with their own brushes. A filled area is filled again where the lines still hold it in,
+  and is its own outline, moved, where they have come apart.
+- While tried, they are in the timeline but not in the file (`Between` in usePaint.ts). Any other change keeps them first,
+  as a step of its own. Kept, they are drawings like any other, with lines of their own to go between.
+- **Where it stops**: it works for poses near each other. A body that turns round, or a line drawn as one in one drawing
+  and as three in the next, needs another drawing between. "Try another" from the drawn design is left out, as the
+  same two drawings always give the same result; the path and the spacing are what there is to change.
+
+How step 3 is built:
+
+- **A sound is kept in the picture**: its file is an entry beside the layers, `data/sound-a1.wav`, and `mobius:sounds` on
+  the image says, as JSON, its name, the frame it starts on (`at`), how many seconds into itself (`from`), and its
+  volume. It is sent to the core once; later saves name it, and the core copies the entry from the file as it was.
+- **Beats** come from the listening Mobius already does for Music (`paint.hear`): on this computer, nothing sent. What it
+  hears as a voice gets no beats and a teal row. `paint-sound.ts` turns seconds into frames, all pure.
+- **Playing** (paint-sound-player.ts) starts the sounds against the audio clock when the animation starts or comes round
+  again; the drawings go by the clock too, so neither waits for the other. Stepping a frame plays that frame's bit.
+- **In Video**, a drawing's sounds are placed in the film as sounds (`soundsUnder`), again on each loop, so the viewer
+  and the export hear them as they hear any other. Sent as a film, each becomes a sound of the cut.
+
+How step 2 is built:
+
+- **The cut names the picture, not a film of it**: a clip over the shots whose `clip` is `@paint/The leap`
+  (paint-link.ts). Nothing is encoded, so it stays see-through, and a drawing changed in Paint changes in the film. A
+  picture renamed in Paint is renamed in every cut. One deleted shows nothing, and the panel says so.
+- **What it looks like at a moment** is behind one interface, `ClipPicture` (clip-picture.ts): `at(t)` gives the picture
+  and where it goes. The viewer, Save still frame and the export draw it with the same `drawPicture`. Paint's side
+  (paint-clip.ts) puts each run of frames that look the same together once, cut down to its painted part. Motion and 3D
+  can be drawn over the shots the same way later.
+- Its place is the overlay's own `scale`, `x` and `y` (shares of the film), with `loop`, `shadow` and `whole`. Without
+  `whole`, only the drawings and what is clipped to them show; still layers are left out.
+- As a film, the whole picture is drawn frame by frame through the recorder Motion uses (`recordDrawn`), on white.
 
 How step 1 is built:
 

@@ -1648,7 +1648,7 @@ impl Bridge {
             // Sing (docs/design/voice-designer.md): a MIDI clip's notes sung to a line of lyrics (sing.rs).
             ("music", "sing") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::sing::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => crate::sing::sing(&self.device_sing, &folder, &ask),
+                    Ok(ask) => crate::sing::sing(&self.device_sing, &folder, &ask, |voice, line| self.device_voice.say(line, &voice.name, &voice.tune)),
                     Err(e) => failed(e),
                 },
                 Some(Err(e)) => failed(e),
@@ -1690,6 +1690,11 @@ impl Bridge {
             ("scene", "fall") => Ok(match args.first() {
                 Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
                 None => cad_failed("what falls is needed"),
+            }),
+            // Words as a solid shape, for the scene the window shows.
+            ("scene", "letters") => Ok(match args.first() {
+                Some(ask) => mobius_workspace::letters::make(ask).unwrap_or_else(cad_failed),
+                None => cad_failed("the words are needed"),
             }),
             // The picture of a scene that `scene.look` waits for. The first window to draw it answers.
             ("scene", "looked") => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeGroup, groupSpan, groupsOf, moveGroup, moveInStack, putInNewGroup, shownAs, toggleReference, ungroup, type PaintGroup } from './paint-groups';
+import { changeGroup, groupSpan, groupsOf, moveGroup, moveInStack, placeGroup, placeLayer, putInNewGroup, shownAs, toggleReference, ungroup, type PaintGroup } from './paint-groups';
 
 type L = { id: string; group?: PaintGroup; visible: boolean; opacity: number; reference?: boolean };
 const G: PaintGroup = { id: 'g', name: 'Head', visible: true, opacity: 1 };
@@ -33,6 +33,25 @@ describe('layer groups', () => {
     expect(shape(moveGroup(stack(), 'h', 1))).toBe('a b:g c:g d g e:h f:h');
     expect(groupSpan(stack(), 'h')).toEqual([4, 5]);
     expect(groupSpan(stack(), 'z')).toBeNull();
+  });
+
+  it('a layer dragged beside another joins that one\'s group, or leaves its own', () => {
+    expect(shape(placeLayer(stack(), 'a', { layer: 'c' }, 'above'))).toBe('b:g a:g c:g d e:h f:h g');
+    expect(shape(placeLayer(stack(), 'b', { layer: 'g' }, 'below'))).toBe('a c:g d e:h f:h g b');
+    expect(shape(placeLayer(stack(), 'b', { layer: 'f' }, 'above'))).toBe('a c:g d e:h b:h f:h g');
+    // On a group's own row: the upper half is outside it, the lower half is its top.
+    expect(shape(placeLayer(stack(), 'g', { group: 'g' }, 'above'))).toBe('a g b:g c:g d e:h f:h');
+    expect(shape(placeLayer(stack(), 'g', { group: 'g' }, 'below'))).toBe('a g:g b:g c:g d e:h f:h');
+    expect(shape(placeLayer([l('x', G), l('y')], 'x', { group: 'g' }, 'above'))).toBe('x y');
+    expect(shape(placeLayer([l('x', G), l('y')], 'x', { group: 'g' }, 'below'))).toBe('x:g y');
+    expect(shape(placeLayer(stack(), 'a', { layer: 'a' }, 'below'))).toBe(shape(stack()));
+  });
+
+  it('a group dragged goes whole, and never inside another', () => {
+    expect(shape(placeGroup(stack(), 'h', { layer: 'a' }, 'above'))).toBe('e:h f:h a b:g c:g d g');
+    expect(shape(placeGroup(stack(), 'h', { layer: 'c' }, 'above'))).toBe('a e:h f:h b:g c:g d g');
+    expect(shape(placeGroup(stack(), 'g', { group: 'h' }, 'below'))).toBe('a d e:h f:h b:g c:g g');
+    expect(shape(placeGroup(stack(), 'g', { layer: 'b' }, 'below'))).toBe(shape(stack()));
   });
 
   it('is made, changed in every layer of it, and let go', () => {

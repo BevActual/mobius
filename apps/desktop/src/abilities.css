@@ -84,7 +84,7 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 .store-group-title { margin: 0; padding: var(--sp-6) 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--ink); }
 .store-group:first-child .store-group-title { padding-top: var(--sp-4); }
 .store-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); column-gap: var(--sp-6); }
-.store-card { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-height: 72px; border-bottom: var(--hairline-w, 1px) solid var(--line); }
+.store-card { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-height: 60px; border-bottom: var(--hairline-w, 1px) solid var(--line); }
 .store-card-main { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--sp-3); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
 .store-card-main:hover:not(:disabled), .store-card-main:active { background: none; }
 .store-card-main:focus-visible { outline: var(--focus-w, 2px) solid var(--ink); outline-offset: -2px; }
@@ -100,6 +100,11 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 .store-card .abl-more { position: absolute; right: 64px; background: var(--paper, var(--bg)); opacity: 0; }
 .store-card:hover .abl-more, .store-card:focus-within .abl-more, .store-card .abl-more[aria-expanded="true"] { opacity: 1; }
 @media (hover: none) { .store-card .abl-more { opacity: 1; } }
+/* Open comes up with the row (hover, or the keyboard in it), so the list at rest is the apps; Add always shows. */
+@media (hover: hover) {
+  .store-card[data-added] .store-get { opacity: 0; }
+  .store-card[data-added]:is(:hover, :focus-within, :has([aria-expanded="true"])) .store-get { opacity: 1; }
+}
 .store-inside { display: flex; align-items: center; gap: var(--sp-3); }
 .store-inside > span { display: grid; gap: 1px; }
 .store-inside > span > span { color: var(--muted); }

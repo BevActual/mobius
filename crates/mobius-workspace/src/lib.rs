@@ -20,6 +20,7 @@ pub mod files;
 pub mod facts;
 pub mod follow;
 pub mod formula;
+pub mod letters;
 pub mod look;
 pub mod index;
 pub mod making;

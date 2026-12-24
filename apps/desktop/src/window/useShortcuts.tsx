@@ -29,8 +29,8 @@ export function useShortcuts(w: WithOpening) {
   const {
     setSettingsOpen, setSettingsSection, setFindOpen, address, homeTab, narrow, split, closePane, focused, openSplit,
     miniOpen, setChatOpen, openLauncher, active, openSettings, openFind, setLauncherOpen, setFocusToken, setTalkToken,
-    preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, draft, inReader, settings,
-    setNotice, setDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
+    preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, addressDraft, inReader, settings,
+    setNotice, setAddressDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
     publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, setTerminalFocus, setAskingResearch,
     songs, setExtPlace, skills, cardsDue, pdfs,
   } = w;
@@ -140,7 +140,7 @@ export function useShortcuts(w: WithOpening) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!active) return;
-    const typed = draft ?? active.url;
+    const typed = addressDraft ?? active.url;
     // Going somewhere from reader mode leaves it, for the page.
     if (inReader) openApp('browser');
     // An address the person typed is theirs: Air Traffic Control never moves the tab for it.
@@ -156,14 +156,14 @@ export function useShortcuts(w: WithOpening) {
       // A question is for the agent, not the web.
       setChatOpen(true);
       setNotice('');
-      setDraft(null);
+      setAddressDraft(null);
       address.current?.blur();
       void conversation.send(typed.trim());
       return;
     }
     if (outcome === 'ask') setChatOpen(true);
     setNotice(NOTICES[outcome] ?? '');
-    if (outcome === 'navigated') { setDraft(null); address.current?.blur(); }
+    if (outcome === 'navigated') { setAddressDraft(null); address.current?.blur(); }
   };
 
   // Apps lead: the open workbook saved as an Excel file to Exports, from the App menu and Sheets' Share.

@@ -2905,7 +2905,15 @@ fs.copyFileSync(${JSON.stringify(sung)}, at('--out'));`);
   await expect(dialog.getByText('3 notes, sung to “la” with no words.')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Lyrics' }).fill('who says -');
   await expect(dialog.getByText('3 of 3 notes have words.')).toBeVisible();
-  await expect(dialog.getByRole('combobox', { name: 'Voice' })).toContainText('Example singer');
+  const voice = dialog.getByRole('combobox', { name: 'Voice' });
+  await expect(voice).toContainText('Example singer');
+  // A voice Mobius speaks in can sing too, once Mobius's voice is set up; here it isn't, and it says so.
+  await voice.click();
+  await shell().getByRole('option', { name: 'Zoe (woman, bubbly, young)' }).click();
+  await dialog.getByRole('button', { name: 'Sing', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Singing in this voice needs Mobius’s voice. Set it up in Settings, Voice.');
+  await voice.click();
+  await shell().getByRole('option', { name: 'Example singer' }).click();
   await dialog.getByRole('button', { name: 'Sing', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   type Made = { name: string; kind?: string; color: string; clips: { start: number; length: number; muted?: boolean; audio?: { file: string } }[] };

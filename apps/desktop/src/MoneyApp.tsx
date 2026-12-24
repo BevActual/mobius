@@ -33,6 +33,7 @@ const KIND_WORD: Record<AccountKind, string> = { checking: 'Checking', savings: 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'INR', 'ZAR', 'BRL', 'MXN', 'SGD', 'HKD'];
 /** How many transactions the list draws at first; more on asking. */
 const FIRST_ROWS = 300;
+const CARRY = 'Carry over what is left each month';
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** What Mobius is asked when the person says what they want with their money, with what it needs to start. */
@@ -251,6 +252,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   };
   const bal = balances(book, all);
   const shown = account ? all.filter((t) => t.account === account) : all;
+  const setRollover = () => { const { rollover, ...rest } = book; change({ book: rollover ? rest : { ...rest, rollover: true } }); };
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Money with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Bring in a bank file…', run: () => picker.current?.click(), separated: !!onAsk },
@@ -258,18 +260,35 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     { label: 'Add a receipt…', run: () => receiptPicker.current?.click() },
     { label: 'File what is not filed', run: fileAllNow },
     { label: 'Budgets from the last 3 months', run: budgetsFromSpending, separated: true },
+    { label: CARRY, checked: !!book.rollover, run: setRollover },
     { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
   ];
 
+  /** What each account holds, across the top: the one pressed is what every view below is about. */
+  const accounts = (
+    <aside className="money-accounts" aria-label="Accounts">
+      <button type="button" className="money-account" aria-pressed={account === null} onClick={() => setAccount(null)}>
+        <small>All accounts</small>
+        <span className="money-account-sum">{money([...bal.values()].reduce((a, b) => a + b, 0), cur)}</span>
+      </button>
+      {book.accounts.map((a) => (
+        <button key={a.id} type="button" className="money-account" aria-pressed={account === a.id} title={a.name === KIND_WORD[a.kind] ? undefined : KIND_WORD[a.kind]} onClick={() => setAccount(a.id)}>
+          <small><AccountIcon kind={a.kind} /><span>{a.name}</span></small>
+          <span className="money-account-sum" data-low={(a.kind !== 'credit' && (bal.get(a.id) ?? 0) < 0) || undefined}>{money(bal.get(a.id) ?? 0, cur)}</span>
+        </button>
+      ))}
+    </aside>
+  );
   const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'goals', label: 'Goals' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />;
   return (
     <section {...dropped} className="money-view" aria-label={`Money: ${notes.page.title}`}>
-      <ToolbarUndoFrom undo={undo} redo={redo} />
+      <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
       {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }]}
         name={[
           { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
           { label: 'File what is not filed', run: fileAllNow },
           { label: 'Budgets from the last 3 months', run: budgetsFromSpending },
+          { label: CARRY, checked: !!book.rollover, run: setRollover },
           ...(onAsk ? [{ label: 'Money with Mobius…', run: () => setAsking(true) }] : []),
         ]} />}
       {!one && <>
@@ -292,22 +311,9 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       {bankFile}
       <input ref={receiptPicker} type="file" hidden multiple aria-label="Receipt to find the payment of" accept="image/*,.pdf" onChange={(e) => { drop([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
-      <aside className="money-accounts" aria-label="Accounts">
-        <button type="button" className="money-account money-account-all" aria-pressed={account === null} onClick={() => setAccount(null)}>
-          <span className="money-account-name">All accounts</span>
-          <span className="money-account-sum money-account-total">{money([...bal.values()].reduce((a, b) => a + b, 0), cur)}</span>
-        </button>
-        {book.accounts.map((a) => (
-          <button key={a.id} type="button" className="money-account" aria-pressed={account === a.id} onClick={() => setAccount(a.id)}>
-            <AccountIcon kind={a.kind} /><span className="money-account-name" title={a.name}><span>{a.name}</span><small>{KIND_WORD[a.kind]}</small></span>
-            <span className="money-account-sum" data-low={(a.kind !== 'credit' && (bal.get(a.id) ?? 0) < 0) || undefined}>{money(bal.get(a.id) ?? 0, cur)}</span>
-          </button>
-        ))}
-        <Button kind="quiet" onClick={() => setEditingAccounts(true)}>Accounts…</Button>
-      </aside>
-
       <div className="money-main">
         {one && <OverViews>{views}</OverViews>}
+        {accounts}
         {txns === null ? null
           : all.length === 0 && view !== 'budget' && view !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
           : view === 'transactions' ? <Transactions book={book} txns={shown} month={month} found={found} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} onSoon={() => setView('subscriptions')} />
@@ -347,8 +353,8 @@ function MonthBar({ month, onMonth, children }: { month: string; onMonth: (m: st
   const step = (n: number) => { const [m] = monthsTo(month, 1); const y = +m!.slice(0, 4); const k = y * 12 + +m!.slice(5, 7) - 1 + n; onMonth(`${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`); };
   return (
     <div className="money-month">
-      <button type="button" className="money-month-step" aria-label="Previous month" onClick={() => step(-1)}>‹</button>
       <h2 className="money-month-name">{monthName(month)}</h2>
+      <button type="button" className="money-month-step" aria-label="Previous month" onClick={() => step(-1)}>‹</button>
       <button type="button" className="money-month-step" aria-label="Next month" onClick={() => step(1)}>›</button>
       <div className="money-month-end">{children}</div>
     </div>
@@ -367,6 +373,11 @@ function CategorySelect({ book, value, label, onChange }: { book: Book; value: s
 }
 
 /** The heading of a day's transactions: "Today", "Mon, Dec 21", with the year once it is not this one. */
+/** A date in a line of its own: "Dec 9", with its year when that is not this one. */
+function shortDay(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(date.slice(0, 4) === todayText().slice(0, 4) ? {} : { year: 'numeric' }), timeZone: 'UTC' });
+}
+
 function dayName(date: string, today: string): string {
   if (date === today) return 'Today';
   const d = new Date(`${date}T00:00:00Z`);
@@ -435,9 +446,11 @@ function Transactions({ book, txns, month, found, onMonth, showAccount, onFile, 
 }
 
 function AmountField({ label, value, currency, onChange }: { label: string; value: number; currency: string; onChange: (cents: number) => void }) {
-  const [text, setText] = useState(value ? (value / 100).toFixed(2) : '');
-  useEffect(() => setText(value ? (value / 100).toFixed(2) : ''), [value]);
-  const commit = () => { const c = text.trim() ? parseAmount(text, '.') : 0; if (c !== null && Math.abs(c) !== value) onChange(Math.abs(c)); else setText(value ? (value / 100).toFixed(2) : ''); };
+  // Kept as money, "$600.00", and typed over as it stands or as a bare number.
+  const said = value ? money(value, currency) : '';
+  const [text, setText] = useState(said);
+  useEffect(() => setText(said), [said]);
+  const commit = () => { const c = text.trim() ? parseAmount(text, '.') : 0; if (c !== null && Math.abs(c) !== value) onChange(Math.abs(c)); else setText(said); };
   return <input className="money-amount" inputMode="decimal" aria-label={label} placeholder={money(0, currency, { whole: true }).replace(/0$/, '—')} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
 }
 
@@ -458,8 +471,7 @@ function Budget({ book, txns, month, onMonth, onBook, onFromSpending }: { book: 
   return (
     <div className="money-pane">
       <MonthBar month={month} onMonth={onMonth}>
-        <Checkbox label="Carry over what is left" checked={!!book.rollover} onChange={(on) => { const { rollover: _r, ...rest } = book; onBook(on ? { ...rest, rollover: true } : rest); }} />
-        <Button kind="quiet" onClick={onFromSpending}>Budgets from the last 3 months</Button>
+        {budgeted === 0 && <Button onClick={onFromSpending}>Set budgets from the last 3 months</Button>}
       </MonthBar>
       <div className="money-stats" role="group" aria-label="This month">
         <Stat label="Came in" value={money(s.income, book.currency)} />
@@ -479,7 +491,7 @@ function Budget({ book, txns, month, onMonth, onBook, onFromSpending }: { book: 
               <div key={r.category.id} className="money-budget-row" data-over={over || undefined} style={{ '--of': groupColor(book, g) } as CSSProperties}>
                 <CategoryTile book={book} id={r.category.id} /><span className="money-budget-name">{r.category.name}</span>
                 <span className="money-bar" role="meter" aria-label={`${r.category.name} spent of budget`} aria-valuemin={0} aria-valuemax={Math.max(avail, 1)} aria-valuenow={Math.max(0, r.spent)}><span style={{ width: `${part * 100}%` }} /></span>
-                <span className="money-budget-spent">{money(r.spent, book.currency)}</span>
+                <span className="money-budget-spent">{money(r.spent, book.currency)} of</span>
                 <AmountField label={`Budget for ${r.category.name}`} value={r.budget} currency={book.currency} onChange={(c) => setBudget(r.category, c)} />
                 <span className="money-budget-left" data-low={r.budget > 0 && r.left < 0 || undefined}>{r.budget > 0 ? (r.left >= 0 ? `${money(r.left, book.currency)} left` : `${money(-r.left, book.currency)} over`) : ''}
                   {r.budget > 0 && r.carried !== 0 && <small>{r.carried > 0 ? `${money(r.carried, book.currency)} carried in` : `${money(-r.carried, book.currency)} overspent before`}</small>}</span>
@@ -529,7 +541,7 @@ function Subscriptions({ book, txns, balance, onFile }: { book: Book; txns: read
         <ul className="money-subs" aria-label="Repeating charges">
           {list.map((s) => (
             <li key={s.key} className="money-sub" data-stopped={s.stopped || undefined}>
-              <CategoryTile book={book} id={of(s)} /><span className="money-sub-name">{s.payee}<small>{EVERY_WORD[s.every]} · {s.count} charges · last {s.last}</small></span>
+              <CategoryTile book={book} id={of(s)} /><span className="money-sub-name">{s.payee}<small>{EVERY_WORD[s.every]} · {s.count} charges · last {shortDay(s.last)}</small></span>
               <span className="money-sub-tags">
                 {s.rose && <span className="money-tag" data-kind="rose">Went up</span>}
                 {s.stopped && <span className="money-tag">Looks stopped</span>}
@@ -544,7 +556,7 @@ function Subscriptions({ book, txns, balance, onFile }: { book: Book; txns: read
       {ahead.coming.length > 0 && (
         <section className="money-group" aria-label="Coming up">
           <div className="money-month"><h3>Coming up</h3>
-            <select className="money-period" aria-label="Look ahead" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <select className="money-period money-ahead" aria-label="Look ahead" value={days} onChange={(e) => setDays(Number(e.target.value))}>
               <option value={30}>The next 30 days</option><option value={91}>The next 3 months</option><option value={365}>The next 12 months</option>
             </select>
           </div>
@@ -598,11 +610,11 @@ function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: {
   return (
     <div className="money-pane">
       <div className="money-month">
-        <h2 className="money-month-name">{year ? `The year ${year}` : 'The last 12 months'}</h2>
-        <select className="money-period" aria-label="Period" value={year ?? 'last'} onChange={(e) => setPeriod(e.target.value)}>
+        <h2 className="sr-only">{year ? `The year ${year}` : 'The last 12 months'}</h2>
+        <span className="money-period-pick"><select className="money-period" aria-label="Period" value={year ?? 'last'} onChange={(e) => setPeriod(e.target.value)}>
           <option value="last">The last 12 months</option>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
-        </select>
+        </select><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg></span>
         {report && <Button kind="quiet" onClick={() => void saveCsv()} title="A line a category, a column a month, then what counts for taxes: for a spreadsheet or an accountant">Save as CSV</Button>}
       </div>
       {odd.length > 0 && (
@@ -610,9 +622,9 @@ function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: {
           <h3>Worth a look</h3>
           {odd.map((o) => (
             <div key={o.txn.id} className="money-odd-row" data-kind={o.kind}>
-              <span className="money-odd-date">{o.txn.date}</span>
+              <span className="money-odd-date">{shortDay(o.txn.date)}</span>
               <button type="button" className="money-link" onClick={() => onOpen(o.txn)}>{o.txn.payee}</button>
-              <span className="money-odd-why">{o.kind === 'twice' ? 'Charged twice? ' : o.kind === 'bigger' ? 'Bigger than usual: ' : 'Went up: '}{o.why}</span>
+              <span className="money-odd-why">{o.kind === 'twice' ? 'Charged twice? ' : o.kind === 'bigger' ? 'Bigger than usual: ' : ''}{o.why}</span>
               <span className="money-odd-amount">{money(o.txn.amount, book.currency)}</span>
               <Button kind="quiet" onClick={() => onBook({ ...book, fine: [...(book.fine ?? []), o.txn.id] })}>Looks fine</Button>
             </div>
@@ -664,7 +676,7 @@ function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: {
             : report.tax.map((t) => (
               <details key={t.category.id} className="money-tax">
                 <summary><span>{t.category.name}</span><span>{t.lines.length} payment{t.lines.length === 1 ? '' : 's'}</span><span className="money-tax-total">{money(-t.total, book.currency)}</span></summary>
-                <ul>{t.lines.map((l, i) => <li key={i}><span>{l.date}</span><span>{l.payee}{l.memo ? ` · ${l.memo}` : ''}</span><span>{l.receipt ? 'Receipt kept' : ''}</span><span>{money(-l.amount, book.currency)}</span></li>)}</ul>
+                <ul>{t.lines.map((l, i) => <li key={i}><span>{shortDay(l.date)}</span><span>{l.payee}{l.memo ? ` · ${l.memo}` : ''}</span><span>{l.receipt ? 'Receipt kept' : ''}</span><span>{money(-l.amount, book.currency)}</span></li>)}</ul>
               </details>
             ))}
         </section>

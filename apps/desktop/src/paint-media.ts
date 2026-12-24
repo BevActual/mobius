@@ -55,9 +55,24 @@ function bumps(cells: number, seed: number): Float32Array {
   }
   return out;
 }
+/** The places of `v`'s numbers, smallest first; equal ones stay as they were. Sorted by their bits, a byte at a time: a quarter of a million of them hold up the first stroke otherwise. */
+function inOrder(v: Float32Array): Uint32Array {
+  const n = v.length, bits = new Uint32Array(Float32Array.from(v, (x) => x + 0).buffer);
+  // As whole numbers, in the same order: negative ones run backward.
+  for (let i = 0; i < n; i++) { const b = bits[i]!; bits[i] = b >>> 31 ? ~b : b | 0x80000000; }
+  let from = Uint32Array.from({ length: n }, (_, i) => i), to = new Uint32Array(n);
+  for (let shift = 0; shift < 32; shift += 8) {
+    const starts = new Uint32Array(257);
+    for (let i = 0; i < n; i++) starts[((bits[i]! >>> shift) & 255) + 1]!++;
+    for (let k = 0; k < 256; k++) starts[k + 1]! += starts[k]!;
+    for (let i = 0; i < n; i++) { const p = from[i]!; to[starts[(bits[p]! >>> shift) & 255]!++] = p; }
+    [from, to] = [to, from];
+  }
+  return from;
+}
 /** Spread evenly from 0 to 1, so "a third of the paper shows" is a third whatever made it. */
-function even(v: Float32Array): Float32Array {
-  const order = Uint32Array.from(v, (_, i) => i).sort((a, b) => v[a]! - v[b]!);
+export function even(v: Float32Array): Float32Array {
+  const order = inOrder(v);
   const out = new Float32Array(v.length);
   for (let i = 0; i < order.length; i++) out[order[i]!] = i / (order.length - 1);
   return out;
@@ -89,6 +104,8 @@ export const canvasTile = (): Float32Array => keep('canvas', () => {
 });
 /** Slow unevenness: where a wash pools, and where paint lies thicker. */
 export const poolTile = (): Float32Array => keep('pool', () => add([[bumps(5, 17), 0.5], [bumps(11, 19), 0.3], [bumps(31, 23), 0.2]]));
+/** Makes what a brush of `medium` reads from, so its first stroke does not wait for it. */
+export function readyMedium(medium: Medium): void { if (medium === 'oil') canvasTile(); else paperTile(); poolTile(); }
 const at = (tile: Float32Array, x: number, y: number): number => tile[(y & (TILE - 1)) * TILE + (x & (TILE - 1))]!;
 
 /** One brush on the picture (symmetry paints with several at once): where it is, and what each hair carries. */

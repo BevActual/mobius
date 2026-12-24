@@ -161,7 +161,7 @@ function useSchedules(): ScheduleInfo[] {
 const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" aria-hidden="true" className="desk-glyph" data-app={app}>{APP_ICONS[app]}</svg>;
 
 /** How many rows a group shows before the rest fold under "Show more". */
-const SHORT = 5;
+const SHORT = 3;
 
 /** A group of rows on Home: a small heading over one card. Past a few rows the rest wait under one button. */
 function Group({ label, rows, short = SHORT, onKeyDown }: { label: string; rows: readonly ReactNode[]; short?: number; onKeyDown?: (e: KeyboardEvent<HTMLUListElement>) => void }) {
@@ -378,7 +378,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
       </li>,
     ] : []),
     ...noReply.map((f) => (
-      <li key={`noreply:${f.messageId}`} className="desk-row">
+      <li key={`noreply:${f.messageId}`} className="desk-row" data-kind="noreply">
         <button type="button" className="desk-open" aria-label={`Open ${f.subject || 'the message'}, no reply from ${waitingOn(f.to)}`} disabled={!f.sentId || !onOpenTarget} onClick={() => { if (f.sentId && onOpenTarget) onOpenTarget({ app: 'mail', id: f.sentId }); }}>
           <Icon app="mail" />
           <span className="desk-name">{f.subject || '(no subject)'}</span>

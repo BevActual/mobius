@@ -27,6 +27,11 @@ Tables, columns and rows are lists of objects that each carry a string `id`, so 
 a row's `cells` is an object, so it merges cell by cell. No server work was needed, and a list in a shared folder
 gets version history and activity like any other JSON file there.
 
+Columns that work themselves out are kept in a `works` part beside `links`, by table: how each is worked out, never its
+values, so there is nothing in them to merge or to go stale. A plain database keeps the same in `<name>.works.json`.
+`crates/mobius-host/src/db_works.rs` turns each into SQL that is read with the rows; a formula can only name columns and
+the functions listed there, so none of it is run as SQL a person wrote.
+
 | Two people at once | What happens |
 | --- | --- |
 | change different rows | both changes stay |
@@ -55,7 +60,7 @@ copy of a list in `databases/.lists/` (a dot folder, which never syncs) and the 
 ## What a list keeps, and what it does not
 
 A list keeps tables with their columns (name, type, a numbered key, a plain default), rows, pick-list choices and
-links. It does not keep views, triggers, indexes, `NOT NULL`, `UNIQUE` or other keys: a merge must never be refused
+links, and how its worked-out columns work out. It does not keep views, triggers, indexes, `NOT NULL`, `UNIQUE` or other keys: a merge must never be refused
 because a rule broke, so the rules are not there to break. A database with views or triggers cannot be made a list.
 A list holds at most 20,000 rows and pictures in cells up to 256 KB each; larger data belongs in a plain database.
 

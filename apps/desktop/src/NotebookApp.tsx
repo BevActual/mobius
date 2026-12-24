@@ -144,7 +144,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
     const exports = menu.filter((m) => m.label.startsWith('Export'));
     return (
       <>
-        <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+        <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
         {one && <>
           <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }]}
             fixed={[c.busy ? { label: 'Stop', icon: STOP_ICON, run: c.stop } : { label: 'Run all', title: 'Run every cell, top to bottom', icon: RUN_ICON, run: c.runAll }]}
