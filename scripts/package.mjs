@@ -47,11 +47,11 @@ const exe = process.platform === 'win32' ? '.exe' : '';
 if (stage !== 'bundle') {
   console.log('› the interface');
   run('npm', ['run', 'build', '-w', '@mobius/desktop']);
-  console.log('› the core, and the inert tool server the Claude Code and Copilot connections start beside it');
-  run('cargo', ['build', '--release', '-p', 'mobius-cored', '--bin', 'mobius-cored', '-p', 'mobius-claude', '--bin', 'mobius-inert-mcp']);
+  console.log('› the core, the inert tool server the Claude Code and Copilot connections start beside it, and the program CAD’s kernel runs in');
+  run('cargo', ['build', '--release', '-p', 'mobius-cored', '--bin', 'mobius-cored', '-p', 'mobius-claude', '--bin', 'mobius-inert-mcp', '-p', 'mobius-occt', '--bin', 'mobius-cad']);
   fs.mkdirSync(path.join(shell, 'binaries'), { recursive: true });
   // Each goes in under the name the bundler looks for; it installs them beside the shell without the target.
-  for (const bin of ['mobius-cored', 'mobius-inert-mcp']) {
+  for (const bin of ['mobius-cored', 'mobius-inert-mcp', 'mobius-cad']) {
     fs.copyFileSync(path.join(root, 'target', 'release', `${bin}${exe}`), path.join(shell, 'binaries', `${bin}-${host}${exe}`));
   }
   // The plug-in host (docs/design/plugins.md): its own workspace, so it builds into its own target folder.
@@ -167,7 +167,7 @@ const sandboxShell = async () => {
   console.log('› the sandboxed shell: bootstrap.exe as mobius-shell.exe, the shell as mobius-shell.dll');
 };
 
-// The shell's program alone; the core, mobius-inert-mcp and mobius-plugins are already in binaries/, where the bundler takes them from.
+// The shell's program alone; the core, mobius-inert-mcp, mobius-cad and mobius-plugins are already in binaries/, where the bundler takes them from.
 if (stage === 'build' || stage === 'all') {
   run('npx', ['tauri', 'build', '--no-bundle', ...configs, ...(process.platform === 'win32' ? ['--', '--lib'] : [])], shell, env);
   stageChromium();

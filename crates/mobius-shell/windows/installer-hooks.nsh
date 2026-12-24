@@ -32,6 +32,8 @@
   !insertmacro MOBIUS_FIND "mobius-cored.exe" ${RESULT}
   StrCmp ${RESULT} 0 mobius_found
   !insertmacro MOBIUS_FIND "mobius-inert-mcp.exe" ${RESULT}
+  StrCmp ${RESULT} 0 mobius_found
+  !insertmacro MOBIUS_FIND "mobius-cad.exe" ${RESULT}
   mobius_found:
 !macroend
 
@@ -53,6 +55,8 @@
       nsExec::Exec 'taskkill /F /T /IM "mobius-cored.exe"'
       Pop $R9
       nsExec::Exec 'taskkill /F /T /IM "mobius-inert-mcp.exe"'
+      Pop $R9
+      nsExec::Exec 'taskkill /F /T /IM "mobius-cad.exe"'
       Pop $R9
     IntCmp $R7 30 mobius_still_running 0 mobius_still_running
     mobius_wait_more:
