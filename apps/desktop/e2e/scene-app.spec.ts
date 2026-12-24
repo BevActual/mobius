@@ -957,7 +957,8 @@ test('things grouped are chosen, moved and copied as one, and let go again', asy
 test('Mobius sees the scene it built as a picture, holes and all', async () => {
   await start([callsTool('scene-look', { path: 'scene/Studio/Still life.json', from: 'around' }), says(['The window goes right through the wall.'])]);
   const doc = JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: Record<string, unknown>[] };
-  doc.objects[0] = { ...doc.objects[0], scale: [2, 0.15, 1.25], at: [0, 0, 1.25], modifiers: [{ type: 'combine', op: 'cut', with: [{ kind: 'cylinder', at: [0.8, 0, 0.2], turn: [90, 0, 0], scale: [0.6, 0.6, 1] }] }] };
+  // It glows, so that the wall stands out from the background from every side, whatever draws it.
+  doc.objects[0] = { ...doc.objects[0], scale: [2, 0.15, 1.25], at: [0, 0, 1.25], material: { colour: '#ffffff', metal: 0, rough: 1, emit: 1 }, modifiers: [{ type: 'combine', op: 'cut', with: [{ kind: 'cylinder', at: [0.8, 0, 0.2], turn: [90, 0, 0], scale: [0.6, 0.6, 1] }] }] };
   fs.writeFileSync(file(), JSON.stringify(doc));
   await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('How does it look?');
   await shell().keyboard.press('Enter');
