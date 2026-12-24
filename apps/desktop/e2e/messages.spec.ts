@@ -398,7 +398,7 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   expect(await shell().evaluate(() => (window as unknown as { chatCalls: string[] }).chatCalls)).toEqual(['edit m3 Fixed the build', 'delete m3']);
 });
 
-test('a Matrix room: a file sent from the paperclip, a picture shown in the log, and a file saved to Downloads', async () => {
+test('a Matrix room: a file sent from the paperclip or from Mobius, a picture shown in the log, and a file saved to Downloads', async () => {
   const matrix = await startMatrix([
     { id: '$1', sender: '@sam:x', name: 'Sam', body: 'The board from today', at: 1_000 },
     { id: '$2', sender: '@sam:x', name: 'Sam', body: 'whiteboard.png', at: 2_000, file: { kind: 'm.image', media: 'pic', mime: 'image/png', size: 70 } },
@@ -409,6 +409,9 @@ test('a Matrix room: a file sent from the paperclip, a picture shown in the log,
   matrix.media.set('doc', Buffer.from('Minutes: ship.\n'));
   try {
     const downloads = path.join(userData, 'Downloads');
+    const trips = path.join(userData, 'workspace', 'docs', 'Trips');
+    fs.mkdirSync(trips, { recursive: true });
+    fs.writeFileSync(path.join(trips, 'Lisbon plan.md'), '# Lisbon plan\n\nDay one: Alfama\n');
     await start([], { MOBIUS_DOWNLOADS_DIR: downloads });
     const signedIn = await shell().evaluate((server) => window.mobius.messages!.matrixSignIn!(server, 'ana', 'pw'), matrix.origin);
     expect(signedIn).toMatchObject({ service: 'matrix' });
@@ -436,12 +439,37 @@ test('a Matrix room: a file sent from the paperclip, a picture shown in the log,
     await card.getByRole('button', { name: 'Save minutes.txt' }).click();
     await expect.poll(() => fs.readdirSync(downloads).length).toBe(2);
     // The paperclip sends a file the person chose: uploaded, then posted as a file.
-    await shell().getByRole('button', { name: 'Send a file' }).isVisible();
     await shell().locator('input[aria-label="Files to send"]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF plan') });
     await expect(log.getByRole('group', { name: 'plan.pdf' })).toBeVisible();
     expect(matrix.sentContent.at(-1)).toMatchObject({ msgtype: 'm.file', body: 'plan.pdf', url: 'mxc://x/up1', info: { mimetype: 'application/pdf', size: 9 } });
     expect(matrix.media.get('up1')?.toString()).toBe('%PDF plan');
     if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-files.png') }); }
+    // Its other choice is work made in Mobius: a document goes as Word, and only once the person says Send.
+    await shell().getByRole('button', { name: 'Send a file' }).click();
+    await expect(shell().getByRole('menuitem', { name: 'From this computer…' })).toBeVisible();
+    if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-attach.png') }); }
+    await shell().getByRole('menuitem', { name: 'From Mobius…' }).click();
+    const pickWork = shell().getByRole('dialog', { name: 'From Mobius' });
+    await pickWork.getByRole('option', { name: /Lisbon plan/ }).click();
+    if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-from-mobius.png') }); }
+    expect(matrix.sentContent.at(-1)).toMatchObject({ body: 'plan.pdf' });
+    await pickWork.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(log.getByRole('group', { name: 'Lisbon plan.docx' })).toHaveCount(1);
+    expect(matrix.sentContent.at(-1)).toMatchObject({ msgtype: 'm.file', body: 'Lisbon plan.docx' });
+    expect(matrix.media.get('up2')?.subarray(0, 2).toString()).toBe('PK');
+    // Copied in Files, it pastes into the box to write in, and goes the same way.
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Files');
+    await shell().keyboard.press('Enter');
+    await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+    await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Lisbon plan' }).click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: 'Copy Ctrl+C' }).click();
+    await openMessages();
+    const write = shell().getByRole('textbox', { name: 'Message #Ops' });
+    await write.click();
+    await write.press('Control+v');
+    await expect(log.getByRole('group', { name: 'Lisbon plan.docx' })).toHaveCount(2);
+    await expect(write).toHaveValue('');
   } finally {
     await matrix.close();
   }

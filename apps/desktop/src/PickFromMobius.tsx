@@ -10,7 +10,7 @@ import { agoLabel } from './desk-view';
 import './pick-from-mobius.css';
 
 /** What an app asks for: anything or only pictures, one or several, and the most each may weigh. */
-export interface FromMobiusAsk { accept?: Accept; many?: boolean; /** In bytes; one over it is refused before it is read. */ most?: number }
+export interface FromMobiusAsk { accept?: Accept; many?: boolean; /** In bytes; one over it is refused before it is read. */ most?: number; /** What the button does with them, where it is more than adding: "Send". */ action?: string }
 const ASK_EVENT = 'mobius:pick-from-mobius';
 interface Asked extends FromMobiusAsk { done: (files: File[]) => void }
 
@@ -43,7 +43,7 @@ const called = (e: FoundEntry): string => workbookOf(e.path) ?? shownName(e);
 const SHOWN = 60;
 
 function Picker({ ask, onDone }: { ask: FromMobiusAsk; onDone: (files: File[]) => void }) {
-  const { accept = 'any', many = false, most = MOST_BYTES } = ask;
+  const { accept = 'any', many = false, most = MOST_BYTES, action = 'Add' } = ask;
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<FoundEntry[] | null>(null);
   const [named, setNamed] = useState<FoundEntry[]>([]);
@@ -98,7 +98,7 @@ function Picker({ ask, onDone }: { ask: FromMobiusAsk; onDone: (files: File[]) =
   const when = new Date();
   return (
     <Dialog open wide className="pick-mobius" title="From Mobius" initialFocus={field} onOpenChange={(o) => { if (!o) onDone([]); }}
-      actions={<><Button onClick={() => onDone([])}>Cancel</Button><Button kind="primary" disabled={busy || picked.length === 0} onClick={() => void use(picked)}>{busy ? 'Adding…' : picked.length > 1 ? `Add ${picked.length}` : 'Add'}</Button></>}>
+      actions={<><Button onClick={() => onDone([])}>Cancel</Button><Button kind="primary" disabled={busy || picked.length === 0} onClick={() => void use(picked)}>{busy ? 'Getting ready…' : picked.length > 1 ? `${action} ${picked.length}` : action}</Button></>}>
       <input ref={field} type="search" className="side-search" aria-label="Search your work" placeholder={accept === 'picture' ? 'Search pictures' : 'Search your work'} value={query}
         onChange={(e) => { setQuery(e.target.value); setPicked([]); }}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); go(1); } else if (e.key === 'Enter' && list[0]) { e.preventDefault(); void use(picked.length ? picked : [list[0].path]); } else if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }} />
