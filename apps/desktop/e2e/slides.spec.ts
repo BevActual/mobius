@@ -753,7 +753,7 @@ test('Ctrl+B and Ctrl+I mark words bold and italic on the slide, and the marks g
 test('a picture behind a slide is kept beside the deck, drawn under the words, and goes to PowerPoint and back', async () => {
   await start();
   const chooser = shell().waitForEvent('filechooser');
-  await runTool(shell(), 'Background picture…');
+  await runTool(shell(), 'Background from this computer…');
   await (await chooser).setFiles(path.resolve(import.meta.dirname, 'fixtures', 'dusk.png'));
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/^<!-- style: warm -->\n<!-- background: Offsite%20kickoff%20files\/dusk\.png -->\n### Offsite 2027/);
   expect(fs.existsSync(path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff files', 'dusk.png'))).toBe(true);
@@ -807,6 +807,57 @@ test('Ctrl+N makes a new deck with the deck list put away', async () => {
   await shell().keyboard.press('Control+n');
   await expect(nav().getByRole('button')).toHaveCount(1);
   expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md'))).toHaveLength(2);
+});
+
+test('a part saved in CAD goes on a slide from Mobius, a second one replaces it, and closing the picker changes nothing', async () => {
+  const parts = path.join(userData, 'workspace', 'cad', 'Parts', 'Bracket files');
+  fs.mkdirSync(parts, { recursive: true });
+  fs.writeFileSync(path.join(parts, '..', 'Bracket.json'), '{}');
+  for (const name of ['Bracket.png', 'Bracket back.png']) fs.copyFileSync(path.resolve(import.meta.dirname, 'fixtures', 'dusk.png'), path.join(parts, name));
+  await start();
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  const picker = shell().getByRole('dialog', { name: 'From Mobius' });
+  const from = async (entry: string) => { await expect(shell().locator('.ui-menu:visible')).toHaveCount(0); await tool('Picture').click(); await shell().getByRole('menuitem', { name: entry }).click(); };
+  await from('Picture from Mobius…');
+  await expect(picker.getByRole('option')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-from-mobius-picker.png') }); }
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toHaveCount(0);
+  expect(fs.readFileSync(file(), 'utf8')).toBe(DECK);
+  await from('Picture from Mobius…');
+  await picker.getByRole('option', { name: /^Bracket(?! back)/ }).dblclick();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/!\[\]\(Offsite%20kickoff%20files\/Bracket\.png\)/);
+  await expect(page().locator('.slides-canvas img.slide-picture')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await tool('Picture').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-from-mobius.png') }); await shell().keyboard.press('Escape'); }
+  // The slide has its picture now: the same place offers another in its stead.
+  await from('Replace picture from Mobius…');
+  await picker.getByRole('searchbox').fill('back');
+  await picker.getByRole('searchbox').press('Enter');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/Bracket%20back.png)');
+  expect(fs.readFileSync(file(), 'utf8').match(/!\[\]/g)).toHaveLength(1);
+  // Behind the slide too.
+  await runTool(shell(), 'Background from Mobius…');
+  await picker.getByRole('option').first().dblclick();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- background: Offsite%20kickoff%20files/');
+});
+
+test('a picture pasted after a background was not chosen goes on the slide, not behind it', async () => {
+  await start();
+  // The file dialog for a background is closed with nothing chosen: the browser then says nothing at all.
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Background from this computer…');
+  await chooser;
+  // A picture on the clipboard as Photo's Copy puts it there, then a real Ctrl+V.
+  await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await shell().evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]);
+  }, fs.readFileSync(path.resolve(import.meta.dirname, 'fixtures', 'dusk.png')).toString('base64'));
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await shell().keyboard.press('Control+v');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/image.png)');
+  expect(fs.readFileSync(file(), 'utf8')).not.toContain('<!-- background:');
+  await expect(page().locator('.slides-canvas img.slide-picture')).toBeVisible();
 });
 
 test('a drawing (SVG) on a slide shows when its deck is opened, and goes to PowerPoint as a picture', async () => {

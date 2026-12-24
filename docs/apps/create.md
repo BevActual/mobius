@@ -28,7 +28,8 @@ Presentations, played as Keynote plays them.
   mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
 - **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**. Tables and
   charts stay tables and charts both ways, so their numbers can still be changed.
-- **Pictures:** add one with **Picture** in the bar, or paste or drop it on the slide. It sits beside the words, or
+- **Pictures:** add one with **Picture** in the bar, from this computer or from Mobius (a part saved as a picture in
+  CAD, a photo, a drawing), or paste or drop it on the slide. It sits beside the words, or
   fills a slide that has none, and is kept in a `<deck> files` folder beside the deck. A second one is a box you can
   move, size and **Crop** (double-click it); **Show all of it** takes the crop off, and the file never changes.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
