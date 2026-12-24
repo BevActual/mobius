@@ -199,6 +199,46 @@ pub fn analyze(recording: &decode::Recording, from: f64, to: Option<f64>, focus:
     Ok(report)
 }
 
+/// One part of a piece as measured, to set beside what someone heard in it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Moment {
+    pub from: f64,
+    pub to: f64,
+    /// Its section's letter (the same letter sounds alike).
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lufs: Option<f64>,
+    /// Sides against middle in dB: under about -40 is mono, around -10 is wide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width_db: Option<f64>,
+    /// How the spectrum falls, dB per octave: lower is darker.
+    pub tilt_db_per_octave: f64,
+}
+
+/// The most moments given.
+const MAX_MOMENTS: usize = 12;
+
+/// The parts of the piece `report` found, each measured by itself.
+#[must_use]
+pub fn moments(report: &Report, recording: &decode::Recording) -> Vec<Moment> {
+    let mono = recording.channels == 1;
+    // A last part under a second is a tail, not a moment.
+    let parts = report.sections.iter().filter(|s| s.to - s.from >= 1.0).take(MAX_MOMENTS);
+    parts
+        .map(|s| {
+            let part = slice(&recording.sound, s.from, s.to);
+            Moment {
+                from: s.from,
+                to: s.to,
+                label: s.label.clone(),
+                lufs: loudness::measure(&part, mono).integrated_lufs,
+                width_db: (!mono).then(|| loudness::stereo(&part).width_db),
+                tilt_db_per_octave: loudness::balance(&part).tilt_db_per_octave,
+            }
+        })
+        .collect()
+}
+
 /// Adds who spoke when to `report` (the same part of `recording` it heard), with a notice that says how many people
 /// talked and for how long each. Music is left alone: singers are not speakers.
 pub fn add_speakers(report: &mut Report, recording: &decode::Recording, prints: &speakers::Prints) -> Result<(), String> {

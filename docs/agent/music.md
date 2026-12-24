@@ -130,4 +130,6 @@ When none of the instruments makes the sound ("a two-operator bell", "a noisy pl
 
 
 ## Hearing a song
+Measure and listen. `audio.analyze` measures; `audio.listen` (when the person chose a hearing model) has a model hear the song and says what numbers can't: is the hook catchy, does the build work, what sounds cheap. It answers with both for the same parts of the song, so hold one against the other. After changing the sound, keep the version before beside it and ask `audio.compare` which works better and why, instead of trusting that the change helped. Ask open questions; a leading one gets the answer it hints at.
+
 `audio.analyze` with `path` set to a song (`studio/<folder>/<name>.json`, rendered as it plays) or a sound in its folder (a sample, a recording, a stem) gives tempo, beats, key, chords, sections, loudness (LUFS), true peak, clipping, stereo and tonal balance, with times in seconds. Give `from`/`to` for a part. To judge one part of a mix (the vocal's tuning, the bass), separate stems first and hear the stem: the pitch reading follows one voice. `audio.picture` shows it with `marks` on the times you talk about; `kind: "spectrum"` for the mix's balance. Song times are seconds; beats are `seconds * tempo / 60`.
