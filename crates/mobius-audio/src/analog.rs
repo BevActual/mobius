@@ -56,6 +56,8 @@ pub struct AnalogSound {
     pub glide: f64,
     /// One note at a time: a new one takes over from the last.
     pub mono: bool,
+    /// How loud it comes out against the other instruments, in dB.
+    pub level: f64,
 }
 
 impl Default for AnalogSound {
@@ -84,6 +86,7 @@ impl Default for AnalogSound {
             drift: 0.35,
             glide: 0.0,
             mono: false,
+            level: 0.0,
         }
     }
 }
@@ -118,6 +121,7 @@ impl AnalogSound {
             drift: fit(self.drift, 0.0, 1.0, d.drift),
             glide: fit(self.glide, 0.0, 2.0, d.glide),
             mono: self.mono,
+            level: fit(self.level, -24.0, 12.0, 0.0),
         }
     }
 }
@@ -127,6 +131,8 @@ const EVERY: u32 = 32;
 /// The most the two oscillators sit off by, and wander by, in cents, with all of the drift.
 const OFF: f64 = 7.0;
 const WANDER: f64 = 9.0;
+/// What brings it level with the other instruments, in dB.
+const MAKEUP: f64 = 6.0;
 
 /// Random numbers from -1 to 1, the same for the same note of a song each time it plays.
 #[derive(Debug, Clone, Copy)]
@@ -158,6 +164,7 @@ pub struct Analog {
     ratio: [f64; 2],
     wait: u32,
     filter: Ladder,
+    gain: f64,
     /// What came out last, before and after the steady push a driven, lopsided wave leaves is taken out.
     settled: [f64; 2],
 }
@@ -185,6 +192,7 @@ impl Analog {
             ratio: [1.0; 2],
             wait: 0,
             filter: Ladder::new(FilterType::LowPass),
+            gain: 10f64.powf((sound.level + MAKEUP) / 20.0),
             settled: [0.0; 2],
             sound,
             dice,
@@ -234,7 +242,7 @@ impl Analog {
         let y = self.filter.one(x, followed, (s.resonance * 20.0 + more).clamp(0.0, 20.0), s.drive * 24.0, rate);
         let out = y - self.settled[0] + (1.0 - 30.0 / rate) * self.settled[1];
         self.settled = [y, out];
-        out
+        out * self.gain
     }
 }
 

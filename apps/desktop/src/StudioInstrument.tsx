@@ -407,7 +407,8 @@ function cardOf(track: Track, { songPath, onTrack, proposed }: { songPath: strin
           { k: 'filterSustain', name: 'Sustain', format: pct, help: 'How open it stays while the key is held.' },
           { k: 'track', name: 'Follows keys', format: pct, help: 'How much brighter higher notes are.' },
         ] },
-        { name: 'How it is played', cells: [{ k: 'glide', name: 'Glide', format: (v) => (v < 0.005 ? 'Off' : secs(v)), help: 'How long a note slides from the one before it.' }],
+        { name: 'How it is played', cells: [{ k: 'glide', name: 'Glide', format: (v) => (v < 0.005 ? 'Off' : secs(v)), help: 'How long a note slides from the one before it.' },
+          { k: 'level', name: 'Level', step: 0.5, origin: 0, format: (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)} dB`, help: 'How loud it comes out, before its effects.' }],
           after: <Switch label="One note at a time" checked={analog.mono} onChange={(on) => set({ mono: on }, 'mono')} /> },
       ],
     };

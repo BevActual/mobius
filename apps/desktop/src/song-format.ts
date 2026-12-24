@@ -178,26 +178,26 @@ export type AnalogWave = (typeof ANALOG_WAVES)[number];
  * `interval` semitones away and `detune` cents apart, a pulse's `width`, a `sub` and `noise`, into a warm filter (its
  * `cutoff` Hz, `resonance`, `drive`, its own envelope moving it by `filterEnv` of five octaves up or down, and `track`,
  * how far it follows the keys), then the loudness envelope. `drift` 0 to 1 is how unsteady it all is, `glide` the
- * seconds a note slides from the last, and `mono` plays one note at a time.
+ * seconds a note slides from the last, `mono` plays one note at a time, and `level` is its loudness in dB.
  */
 export interface AnalogSound {
   wave1: AnalogWave; wave2: AnalogWave; second: number; interval: number; detune: number; width: number; sub: number; noise: number;
   cutoff: number; resonance: number; drive: number; filterEnv: number; filterAttack: number; filterDecay: number; filterSustain: number; track: number;
   attack: number; decay: number; sustain: number; release: number;
-  drift: number; glide: number; mono: boolean;
+  drift: number; glide: number; mono: boolean; level: number;
 }
 export const ANALOG_DEFAULTS: AnalogSound = {
   wave1: 'saw', wave2: 'saw', second: 0.8, interval: 0, detune: 10, width: 0.5, sub: 0.25, noise: 0,
   cutoff: 900, resonance: 0.25, drive: 0.3, filterEnv: 0.35, filterAttack: 0.005, filterDecay: 0.45, filterSustain: 0.25, track: 0.4,
   attack: 0.005, decay: 0.5, sustain: 0.75, release: 0.25,
-  drift: 0.35, glide: 0, mono: false,
+  drift: 0.35, glide: 0, mono: false, level: 0,
 };
 export type AnalogKnob = Exclude<keyof AnalogSound, 'wave1' | 'wave2' | 'mono'>;
 export const ANALOG_RANGE: Record<AnalogKnob, { lo: number; hi: number; whole?: true }> = {
   second: { lo: 0, hi: 1 }, interval: { lo: -24, hi: 24, whole: true }, detune: { lo: 0, hi: 50 }, width: { lo: 0.05, hi: 0.95 }, sub: { lo: 0, hi: 1 }, noise: { lo: 0, hi: 1 },
   cutoff: { lo: 40, hi: 16000 }, resonance: { lo: 0, hi: 1 }, drive: { lo: 0, hi: 1 }, filterEnv: { lo: -1, hi: 1 }, filterAttack: { lo: 0.001, hi: 5 }, filterDecay: { lo: 0.01, hi: 10 }, filterSustain: { lo: 0, hi: 1 }, track: { lo: 0, hi: 1 },
   attack: { lo: 0.001, hi: 5 }, decay: { lo: 0.01, hi: 10 }, sustain: { lo: 0, hi: 1 }, release: { lo: 0.005, hi: 10 },
-  drift: { lo: 0, hi: 1 }, glide: { lo: 0, hi: 2 },
+  drift: { lo: 0, hi: 1 }, glide: { lo: 0, hi: 2 }, level: { lo: -24, hi: 12 },
 };
 /** An analog track's settings: its own, or the synth's own. */
 export const analogOf = (t: Pick<Track, 'instrument' | 'analog'>): AnalogSound | null => (t.instrument === 'analog' ? { ...ANALOG_DEFAULTS, ...t.analog } : null);

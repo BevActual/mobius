@@ -303,7 +303,7 @@ impl Modes {
             stiff: if s.join > 0.0 { (bounce * bounce).min(4.0) } else { 0.0 },
             pulled: 0.0,
             // A longer rub pushes more often: as loud a sample, whatever the note.
-            rub: s.noise * s.noise * level * (hz / rate).sqrt() * 3.0,
+            rub: s.noise * s.noise * level * (hz / rate).sqrt() * 0.5,
             rub_keep: 10f64.powf(-3.0 / (rate * s.noise_length)),
             rub_tone: 1.0 - (-std::f64::consts::TAU * 150.0 * 80f64.powf(s.noise_tone) / rate).exp(),
             rub_lp: 0.0,

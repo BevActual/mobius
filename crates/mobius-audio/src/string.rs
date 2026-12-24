@@ -404,7 +404,8 @@ impl Played {
     /// The next sample. A real bow plays at `hz`, held or not, pressed by `press`; the others were tuned as they began.
     pub fn sample(&mut self, hz: f64, on: bool, press: f64, rate: f64) -> f64 {
         let dry = if let Some(b) = &mut self.bowed {
-            b.sample(&self.s, &self.stroke, hz, on, press, rate)
+            // A bow that grips drives the string far harder than one stroke does: brought level with the others.
+            0.34 * b.sample(&self.s, &self.stroke, hz, on, press, rate)
         } else if let Some(second) = &mut self.second {
             let (a, b) = (self.first.sample(), second.sample());
             let lost = (a + b) * 0.5 * self.bridge;

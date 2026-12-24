@@ -191,8 +191,8 @@ const MODELLED_PRESETS: Partial<Record<Instrument, Preset[]>> = {
     fx('Robot Lead', { wave2: 'pulse', width: 0.3, second: 0.9, detune: 14, sub: 0.2, cutoff: 1400, resonance: 0.35, drive: 0.6, filterEnv: 0.4, filterDecay: 0.3, filterSustain: 0.45, sustain: 0.9, release: 0.15, glide: 0.09, mono: true }),
     fx('Slow Strings', { second: 1, detune: 16, sub: 0, cutoff: 1500, resonance: 0.1, drive: 0.15, filterEnv: 0.15, filterAttack: 0.9, filterDecay: 2, filterSustain: 0.7, attack: 0.7, decay: 1, sustain: 0.9, release: 1.4, drift: 0.5 }),
     fx('Brass Stab', { second: 1, detune: 12, sub: 0.15, cutoff: 500, resonance: 0.15, drive: 0.35, filterEnv: 0.55, filterAttack: 0.05, filterDecay: 0.35, filterSustain: 0.45, attack: 0.02, sustain: 0.85, release: 0.2 }),
-    fx('Funk Pluck', { wave1: 'pulse', width: 0.35, second: 0.4, detune: 8, cutoff: 500, resonance: 0.5, drive: 0.4, filterEnv: 0.55, filterDecay: 0.16, filterSustain: 0, decay: 0.3, sustain: 0, release: 0.15 }),
-    fx('Squelch', { second: 0, sub: 0, cutoff: 260, resonance: 0.85, drive: 0.7, filterEnv: 0.6, filterDecay: 0.2, filterSustain: 0.05, sustain: 0.6, release: 0.08, glide: 0.06, mono: true, drift: 0.15 }),
+    fx('Funk Pluck', { wave1: 'pulse', width: 0.35, second: 0.4, detune: 8, cutoff: 500, resonance: 0.5, drive: 0.4, filterEnv: 0.55, filterDecay: 0.16, filterSustain: 0, decay: 0.3, sustain: 0, release: 0.15, level: 3 }),
+    fx('Squelch', { second: 0, sub: 0, cutoff: 260, resonance: 0.85, drive: 0.7, filterEnv: 0.6, filterDecay: 0.2, filterSustain: 0.05, sustain: 0.6, release: 0.08, glide: 0.06, mono: true, drift: 0.15, level: 7 }),
     fx('Worn Keys', { wave1: 'triangle', wave2: 'pulse', second: 0.35, width: 0.25, detune: 9, sub: 0, cutoff: 1800, resonance: 0.1, drive: 0.25, filterEnv: 0.2, filterDecay: 0.8, decay: 1.6, sustain: 0.25, release: 0.5, drift: 0.8 }),
   ],
   // Operators: ratio, level, attack, decay, sustain, release.
