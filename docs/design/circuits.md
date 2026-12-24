@@ -54,12 +54,17 @@ something, an amplifier. It is not for chips, radio or mains wiring.
 **Make a case in CAD** makes a base and a lid from the board as it stands: its outline, its screw holes, how high each
 part is, and what has to be reached from outside. It is an ordinary part in CAD, in the folder Cases, to change and print
 there; making it again makes a new one, so nothing changed in CAD is lost. Circuits gives CAD a description of the board
-(`Done::solid`, `src/board/solid.rs`), and CAD does the rest (`crates/mobius-workspace/src/cad_case.rs`).
+(`Done::solid`, `crates/mobius-circuit/src/board/solid.rs`), and CAD does the rest (`crates/mobius-workspace/src/cad_case.rs`).
 
 - **Wires come in at an edge** where the terminal is near one and nothing tall stands between; else from above. A
   terminal's wire side is put toward the nearest edge for that reason.
 - **Lights show, buttons can be pressed, knobs turned**, and what senses light, warmth or makes a sound has an opening.
-- How high parts are is what is usual for each package, not a certain maker's: check a tall one before printing.
+- **What it is made of:** a base that holds the board, a lid that clips on, a cap for each button too deep for a finger, and
+  the board itself, there only to see the fit. Every shape follows named sizes (`wall`, `room`, `clear`, `inside`…), so
+  a thicker wall is one number. Every piece is shaped to print without supports.
+- Sizes handed over (`CaseBoard`) are those of the thing itself, in millimeters; CAD adds the clearance.
+- How high parts are is what is usual for each package, not a certain maker's. No case has been printed yet either: the
+  clearances are the usual ones, not measured ones. Check a tall part before printing.
 
 ## KiCad files
 
@@ -96,15 +101,6 @@ says to check the data sheet.
 
 We looked at ngspice (BSD, but a second program with its own language) and at tscircuit (MIT, but React components
 rather than a drawing). KiCad's symbols are CC BY-SA, so ours are drawn here.
-
-## A case
-
-CAD makes a case round a board: `mobius_workspace::cad_case` takes a `CaseBoard` (its outline, thickness, screw holes, how
-high and how wide its parts are, and the openings: which side, where, what size and what for) and gives back an ordinary
-part, a base, a lid that clips on, a cap for each button that lies too deep for a finger, and the board itself, there only
-to see the fit. Every shape follows named sizes (`wall`, `room`, `clear`, `inside`…), so a thicker wall is one number.
-Sizes handed over are those of the thing itself; CAD adds the clearance. Every piece is shaped to print without supports.
-No case has been printed yet: the clearances are the usual ones, not measured ones.
 
 ## Next
 

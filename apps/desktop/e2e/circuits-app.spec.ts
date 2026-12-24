@@ -244,7 +244,7 @@ test('a circuit goes to KiCad and comes back, and one from elsewhere says what i
   await expect(list()).toContainText('R1');
   const kinds = (name: string) => saved(name).parts.map((p) => `${p.kind} ${p.value ?? ''}`).sort();
   await expect.poll(() => kinds('Back again')).toEqual(kinds('Blinker'));
-  await expect(list()).toContainText('Everything is joined');
+  await expect(list()).toContainText('Everything is connected');
 
   // A chip it does not know, from another library.
   await open('Board of theirs.kicad_sch', `(kicad_sch (version 20230121) (lib_symbols
@@ -279,8 +279,7 @@ test('a case for the board is a new part in CAD, and a second one never replaces
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Circuits');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('application', { name: 'Board' }).or(page()).first()).toBeVisible();
-  if (await page().isVisible()) await shell().keyboard.press('3');
+  await shell().getByRole('radio', { name: 'Board' }).click();
   await inspector().getByRole('button', { name: 'Make a case in CAD' }).click();
   await expect.poll(() => cases().length).toBe(2);
   expect(fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', cases().find((f) => fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', f), 'utf8') === first)!), 'utf8')).toBe(first);
