@@ -3,7 +3,7 @@
  * film, then added to a Video project as a clip at the end of its cut. Recording runs as long as the animation.
  */
 import { freshShotId, parseCut, writeCut } from './cut-format';
-import { newRecorder, recordFilm, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderReady, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, wholeFilm, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, encoderSize, framesHere, systemMp4 } from './system-mp4';
 import { frameAt, type Composition, type Drawn } from './motion-format';
 
@@ -110,6 +110,7 @@ export async function recordDrawn(what: Drawing, progress: (u: number) => void, 
     recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
     const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
     const watch = watchRecorder(recorder);
+    await recorderReady(recorder);
     watch.run(() => recorder.start(again ? 100 : 500));
     // The system's writer hands everything over at the end, so there is nothing to wait for.
     if (again && format.mime !== SYSTEM_MP4) await untilRecording(() => what.draw(g, 0), () => parts.length > 0 || watch.failed(), signal);
@@ -136,7 +137,7 @@ export async function recordDrawn(what: Drawing, progress: (u: number) => void, 
     if (!watch.failed()) await stopped;
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
     watch.check();
-    return new Blob(parts, { type: format.mime.split(';')[0] });
+    return wholeFilm(new Blob(parts, { type: format.mime.split(';')[0] }), what.seconds);
   }
 }
 

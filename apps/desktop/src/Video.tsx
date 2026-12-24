@@ -323,6 +323,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const [exporting, setExporting] = useState<number | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const [exportError, setExportError] = useState('');
+  /** What the film just saved lacks, if anything. */
+  const [exportMissed, setExportMissed] = useState('');
   const stopExport = useRef<AbortController | null>(null);
   const titleField = useRef<HTMLInputElement>(null);
   // The chosen shot's details: a tab in the right panel, before Mobius.
@@ -537,16 +539,18 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     if (playing) { player.current?.pause(); setPlaying(false); }
     const stop = new AbortController();
     stopExport.current = stop;
-    setExported(null); setExportError(''); setExporting(0);
+    setExported(null); setExportError(''); setExportMissed(''); setExporting(0);
     await titleFonts(cut.shots);
     const project = video.project;
+    let missed = '';
     try {
       // MP4 first; if this window's MP4 recorder fails part way, the film is made again as WebM.
-      const { film, format: made } = await recordFilm(recorderSupports, (f) => renderCut(cut, video.playable, f, (done) => setExporting(done), stop.signal));
+      const { film, format: made } = await recordFilm(recorderSupports, (f) => renderCut(cut, video.playable, f, (done) => setExporting(done), stop.signal, (what) => { missed = what; }));
       const saved = await video.saveExport(exportName(project, made), await toBase64(film));
       if (!saved) throw new Error('Video is not available here.');
       if (isNotesFailure(saved)) throw new Error(saved.message);
       setExported(saved.file);
+      setExportMissed(missed);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setExportError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1402,7 +1406,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       <footer className="video-status">
         {exported ? (
           <span className="video-done" role="status">
-            <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : exported.endsWith('.srt') ? `Saved the captions as ${exported}.` : `Saved the film as ${exported}.`}</span>
+            <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : exported.endsWith('.srt') ? `Saved the captions as ${exported}.` : `Saved the film as ${exported}.${exportMissed ? ` ${exportMissed}` : ''}`}</span>
             <button type="button" className="video-link" onClick={() => void video.showExports()}>Show in folder</button>
             <button type="button" className="video-link" onClick={() => setExported(null)}>Done</button>
           </span>
