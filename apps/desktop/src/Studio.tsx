@@ -1014,6 +1014,12 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
           <Select label="Right" value={right.value} choices={right.choices} disabled={!effect.sync || effect.link} onChange={(v) => onChange((e) => { (e as Echo).right = Number(v); }, 'fx:right')} />
         </>;
       })()}
+      {effect.kind === 'limiter' && (
+        <div className="studio-fx-switches">
+          <Switch label="True peak" detail="Holds the wave between samples too, and eases into each peak" checked={effect.truePeak} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'limiter' }>).truePeak = on; }, 'fx:truePeak')} />
+          <Switch label="Soft clip" detail="Rounds the sharpest peaks off, so a beat gets louder before it gets flat" checked={effect.softClip} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'limiter' }>).softClip = on; }, 'fx:softClip')} />
+        </div>
+      )}
       {effect.kind === 'drumbuss' && (
         <div className="studio-fx-switches">
           <Switch label="Comp" checked={effect.comp} onChange={(on) => onChange((e) => { (e as Extract<Effect, { kind: 'drumbuss' }>).comp = on; }, 'fx:comp')} />
@@ -3578,10 +3584,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return moved ? `Balanced the tracks: ${moved} ${moved === 1 ? 'fader' : 'faders'} moved.` : 'The tracks were balanced already.';
   });
   const finishSong = (to: (typeof FINISHES)[number]) => listenTo('Listening to the whole song…', async (music, path) => {
-    const got = await music.finish!(path, readyToFinish(song), to.lufs, FINISH_PEAK, FINISH_RELEASE);
+    const got = await music.finish!(path, readyToFinish(song), to.lufs, FINISH_PEAK, FINISH_RELEASE, (song.locators ?? []).map((l) => l.beat));
     if (!got.ok) throw new Error(got.message);
     change((s) => { applyFinish(s, got.made); });
-    return `Finished: ${lufsText(got.made.lufs)}, its highest peak ${got.made.true_peak.toFixed(1).replace('-', '−')} dB.`;
+    const short = got.made.lufs < to.lufs - 0.5 ? ' That is as loud as it goes without being flattened.' : '';
+    return `Finished: ${lufsText(got.made.lufs)}, its highest peak ${got.made.true_peak.toFixed(1).replace('-', '−')} dB.${short}`;
   });
   const nothingYet = song.tracks.length === 0;
   const finishEntries: MenuEntry[] = [

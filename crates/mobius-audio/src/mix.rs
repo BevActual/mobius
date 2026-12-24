@@ -137,71 +137,162 @@ pub fn balance(song: &Song, parts: &BTreeMap<String, f64>) -> Vec<Set> {
     by.into_iter().map(|(id, by)| Set { before: before[&id], after: now.get(&id).copied().unwrap_or(before[&id]), id, by }).collect()
 }
 
-/// How a song is finished: how far the limiter is pushed (dB) and its ceiling, and how loud the song was and is.
+/// How a song is finished: how far the limiter is pushed (dB) and its ceiling, how far in each of its sections where they
+/// are not all pushed alike, and how loud the song was and is.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Finish {
     pub gain: f64,
     pub ceiling: f64,
+    /// Whether it clips peaks softly: only for a song made louder than [`CLEAN`].
+    pub soft: bool,
+    pub steps: Vec<Step>,
     pub before: f64,
     pub lufs: f64,
     pub true_peak: f64,
 }
+/// The limiter's gain (dB) from `beat` on.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Step {
+    pub beat: f64,
+    pub gain: f64,
+}
 
 /// The furthest a song is pushed into the limiter, in dB.
 const PUSH: f64 = 24.0;
+/// The most times the limiter is tried.
+const TRIES: usize = 10;
+/// The most it is pushed further from one try to the next, in dB, so it can tell when more stops helping.
+const FURTHER: f64 = 3.0;
+/// How much of a step up between two sections is kept, and at most how many dB: enough to hear the drop land. All of it
+/// would leave the loudest section to make up for the rest, crushed.
+const STEP_KEPT: f64 = 0.9;
+const STEP_MOST: f64 = 3.0;
+/// Once a dB more into the limiter makes a song less than this much louder (dB), it is as loud as it gets: more only
+/// flattens it.
+/// Up to this loud (LUFS) a song needs no peaks clipped.
+pub const CLEAN: f64 = -12.0;
+const WORTH: f64 = 0.3;
+/// How long before a section its gain is reached, in beats: too short to hear as a fade.
+pub const STEP_BEATS: f64 = 0.02;
 
 /// Finds the limiter for the end of Main's effects, letting go in `release` seconds, that makes `song` (as it is without
-/// it) `target` LUFS with no peak over `peak` dBTP. None for a song that makes no sound.
+/// it) `target` LUFS with no peak over `peak` dBTP. A limiter pushed hard brings the quiet parts of a song up to the loud
+/// ones, so a drop stops being one: each of the `sections` (the beats they start at) is pushed only so far that it stays under
+/// the loudest as it was, by most of what it was. The song may stay under `target`, where more would only flatten it. None for a song that makes no sound.
 #[must_use]
-pub fn finish(song: &Song, target: f64, peak: f64, release: f64) -> Option<Finish> {
-    let rate = 44_100;
+pub fn finish(song: &Song, target: f64, peak: f64, release: f64, sections: &[f64]) -> Option<Finish> {
     // Main's level comes after its effects: found without it, and put on again after the limiter.
     let mut open = song.clone();
     let line = song.main_auto_of("volume");
     open.main.auto.remove("volume");
     open.main.volume = 1.0;
-    let (left, right) = render_song(&open, rate);
+    let (left, right) = render_song(&open, RATE);
+    let rate = f64::from(RATE);
     let tempo: Vec<(f64, f64)> = song.main_auto_of("tempo").iter().map(|p| (p.beat, p.value)).collect();
-    let clock = Clock::with_tempo_line(rate, song.tempo, &tempo);
-    let level: Vec<f32> = if line.is_empty() { Vec::new() } else { (0..song_frames(song, rate)).map(|i| auto_value_at(&line, clock.beat(i as u64), song.main.volume) as f32).collect() };
-    let at_level = |mut s: Sound| {
-        for (i, (l, r)) in s.left.iter_mut().zip(&mut s.right).enumerate() {
+    let clock = Clock::with_tempo_line(RATE, song.tempo, &tempo);
+    let level: Vec<f32> = if line.is_empty() { Vec::new() } else { (0..song_frames(song, RATE)).map(|i| auto_value_at(&line, clock.beat(i as u64), song.main.volume) as f32).collect() };
+    let at_level = |mut l: Vec<f32>, mut r: Vec<f32>| {
+        for (i, (l, r)) in l.iter_mut().zip(&mut r).enumerate() {
             let v = if level.is_empty() { song.main.volume as f32 } else { level.get(i).copied().unwrap_or(0.0) };
             *l *= v;
             *r *= v;
         }
-        s
+        Sound { rate, left: l, right: r }
     };
-    let before = measure(&at_level(Sound { rate: f64::from(rate), left: left.clone(), right: right.clone() }), false).integrated_lufs?;
-    let limited = |gain: f64, ceiling: f64| {
-        let fx = [serde_json::json!({ "id": "limit", "kind": "limiter", "gain": gain, "ceiling": ceiling, "release": release })];
-        let (mut l, mut r) = (left.clone(), right.clone());
-        if let Some(mut chain) = Chain::new(&fx, rate, 0.5, true) {
-            chain.process(&mut l, &mut r, f64::from(rate));
+    let was = at_level(left.clone(), right.clone());
+    let before = measure(&was, false).integrated_lufs?;
+
+    // The sections, in frames, and how loud each is.
+    let mut starts: Vec<f64> = sections.iter().copied().filter(|b| *b > 1e-6 && *b < song.beats()).collect();
+    starts.push(0.0);
+    starts.sort_by(f64::total_cmp);
+    starts.dedup_by(|a, b| (*a - *b).abs() < 0.25);
+    let frames: Vec<usize> = {
+        let mut out = Vec::with_capacity(starts.len() + 1);
+        let mut i = 0usize;
+        for &b in &starts {
+            while i < left.len() && clock.beat(i as u64) < b {
+                i += 1;
+            }
+            out.push(i);
         }
-        measure(&at_level(Sound { rate: f64::from(rate), left: l, right: r }), false)
+        out.push(song_frames(song, RATE).min(left.len()));
+        out
     };
-    // The limiter holds samples to its ceiling; between them the sound can go a little over, so the ceiling comes down by
+    let by_section = |s: &Sound| -> Vec<Option<f64>> {
+        if starts.len() < 2 {
+            return Vec::new();
+        }
+        frames.windows(2).map(|w| if w[1] <= w[0] { None } else { measure(&Sound { rate, left: s.left[w[0]..w[1]].to_vec(), right: s.right[w[0]..w[1]].to_vec() }, false).integrated_lufs }).collect()
+    };
+    let steps_before = by_section(&was);
+    let loudest = steps_before.iter().enumerate().filter_map(|(i, v)| v.map(|v| (i, v))).max_by(|a, b| a.1.total_cmp(&b.1));
+    drop(was);
+
+    let limited = |gain: f64, ceiling: f64, under: &[f64]| {
+        let fx = [serde_json::json!({ "id": "limit", "kind": "limiter", "gain": gain, "ceiling": ceiling, "release": release, "truePeak": true, "softClip": target > CLEAN })];
+        let (mut l, mut r) = (left.clone(), right.clone());
+        if under.iter().any(|u| *u < 0.0) {
+            for (k, w) in frames.windows(2).enumerate() {
+                let g = 10f64.powf(under[k] / 20.0) as f32;
+                // What rings on after the last section is as far down as it.
+                let end = if k + 1 == starts.len() { l.len() } else { w[1] };
+                l[w[0]..end].iter_mut().chain(&mut r[w[0]..end]).for_each(|v| *v *= g);
+            }
+        }
+        if let Some(mut chain) = Chain::new(&fx, RATE, 0.5, true) {
+            chain.process(&mut l, &mut r, rate);
+        }
+        let sound = at_level(l, r);
+        (measure(&sound, false), by_section(&sound))
+    };
+    // The limiter holds the sound to its ceiling, give or take what is read between samples, so the ceiling comes down by
     // what is found. The louder it is pushed the less each dB adds, so it steps towards the target and looks again.
-    let (mut gain, mut ceiling) = ((target - before).clamp(-PUSH, PUSH), peak.min(0.0));
-    let mut made = limited(gain, ceiling);
-    let mut last: Option<(f64, f64)> = None;
-    for _ in 0..7 {
+    let (mut gain, mut ceiling) = ((target - before).clamp(-PUSH, FURTHER), peak.min(0.0));
+    let mut under = vec![0.0; steps_before.len()];
+    let (mut made, mut steps) = limited(gain, ceiling, &under);
+    let (mut last, mut full): (Option<(f64, f64)>, bool) = (None, false);
+    for _ in 0..TRIES {
         let lufs = made.integrated_lufs.unwrap_or(before);
         let (off, over) = (target - lufs, made.true_peak_dbtp - peak);
-        if off.abs() < 0.15 && over < 0.05 {
+        // How far each section has come up on the loudest.
+        let mut risen: f64 = 0.0;
+        if let Some((top, was)) = loudest
+            && let Some(now) = steps[top]
+        {
+            for (k, u) in under.iter_mut().enumerate() {
+                if let (Some(a), Some(b)) = (steps_before[k], steps[k]) {
+                    let up = (b - now) + ((was - a) * STEP_KEPT).min(STEP_MOST);
+                    let next = (*u - up).clamp(-PUSH, 0.0);
+                    risen = risen.max((next - *u).abs());
+                    *u = next;
+                }
+            }
+        }
+        if off.abs() < 0.15 && over < 0.05 && risen < 0.4 {
             break;
         }
-        // How much louder a dB of gain made it last time, so a hard-pushed song is not left short.
-        let slope = last.filter(|(g, _)| (gain - g).abs() > 0.05).map_or(1.0, |(g, was)| ((lufs - was) / (gain - g)).clamp(0.25, 1.0));
-        last = Some((gain, lufs));
-        gain = (gain + off / slope).clamp(-PUSH, PUSH);
+        // How much louder a dB of gain made its loudest section last time: a hard-pushed song is not left short, and one
+        // that only gets flatter goes back a step and stays there.
+        let top = loudest.and_then(|(k, _)| steps[k]).unwrap_or(lufs);
+        let slope = last.filter(|(g, _)| (gain - g).abs() > 0.05).map_or(1.0, |(g, was)| (top - was) / (gain - g));
+        if !full && off > 0.0 && slope < WORTH {
+            full = true;
+            gain = last.map_or(gain, |(g, _)| g);
+        } else if full && over < 0.05 && risen < 0.4 {
+            break;
+        } else if !full {
+            last = Some((gain, top));
+            gain = (gain + (off / slope.clamp(WORTH, 1.0)).min(FURTHER)).clamp(-PUSH, PUSH);
+        }
         if over > 0.0 {
             ceiling = (ceiling - over - 0.05).max(-12.0);
         }
-        made = limited(gain, ceiling);
+        (made, steps) = limited(gain, ceiling, &under);
     }
-    Some(Finish { gain: (gain * 10.0).round() / 10.0, ceiling: (ceiling * 10.0).floor() / 10.0, before, lufs: made.integrated_lufs.unwrap_or(before), true_peak: made.true_peak_dbtp })
+    let tenth = |v: f64| (v * 10.0).round() / 10.0;
+    let steps = if under.iter().any(|u| *u <= -0.3) { starts.iter().zip(&under).map(|(&beat, u)| Step { beat, gain: tenth(gain + u).clamp(-PUSH, PUSH) }).collect() } else { Vec::new() };
+    Some(Finish { gain: tenth(gain), ceiling: (ceiling * 10.0).floor() / 10.0, soft: target > CLEAN, steps, before, lufs: made.integrated_lufs.unwrap_or(before), true_peak: made.true_peak_dbtp })
 }
 
 #[cfg(test)]
@@ -237,10 +328,10 @@ mod tests {
     fn a_finished_song_is_as_loud_as_asked_and_under_its_ceiling() {
         for (main, target) in [(r#"{"volume":0.5}"#, -14.0), (r#"{"volume":1}"#, -9.0)] {
             let s = song(main);
-            let f = finish(&s, target, -1.0, 0.1).unwrap();
+            let f = finish(&s, target, -1.0, 0.1, &[]).unwrap();
             // With that limiter on Main, it is what it says.
             let mut with = s.clone();
-            with.main.fx.push(serde_json::json!({ "id": "l", "kind": "limiter", "gain": f.gain, "ceiling": f.ceiling, "release": 0.1 }));
+            with.main.fx.push(serde_json::json!({ "id": "l", "kind": "limiter", "gain": f.gain, "ceiling": f.ceiling, "release": 0.1, "truePeak": true, "softClip": f.soft }));
             let (left, right) = render_song(&with, 44_100);
             let made = measure(&Sound { rate: 44_100.0, left, right }, false);
             assert!((made.integrated_lufs.unwrap() - f.lufs).abs() < 0.2, "{f:?} {made:?}");
@@ -248,6 +339,37 @@ mod tests {
             assert!((f.lufs - target).abs() < 0.5, "{f:?}");
         }
         let silent = Song::parse(r#"{"version":2,"tempo":120,"bars":1,"tracks":[]}"#).unwrap();
-        assert_eq!(finish(&silent, -14.0, -1.0, 0.1), None);
+        assert_eq!(finish(&silent, -14.0, -1.0, 0.1, &[]), None);
+    }
+
+    #[test]
+    fn a_drop_stays_as_far_over_what_leads_into_it_when_the_song_is_pushed() {
+        // The same bass, 2 dB louder from the third bar on.
+        let mut s = song(r#"{"volume":1}"#);
+        s.tracks.retain(|t| t.id == "b");
+        s.tracks[0].auto.insert("volume".to_owned(), serde_json::from_str(r#"[{"beat":0,"value":0.4},{"beat":7.98,"value":0.4},{"beat":8,"value":0.5}]"#).unwrap());
+        s.tracks[0].fx.clear();
+        let halves = |s: &Song| {
+            let (left, right) = render_song(s, 44_100);
+            let of = |from: usize, to: usize| measure(&Sound { rate: 44_100.0, left: left[from..to].to_vec(), right: right[from..to].to_vec() }, false).integrated_lufs.unwrap();
+            (of(0, 176_400), of(176_400, 352_800))
+        };
+        let step = |s: &Song| { let (a, b) = halves(s); b - a };
+        let was = step(&s);
+        assert!(was > 1.5, "{was}");
+        let with = |f: &Finish| {
+            let mut with = s.clone();
+            with.main.fx.push(serde_json::json!({ "id": "l", "kind": "limiter", "gain": f.gain, "ceiling": f.ceiling, "release": 0.1, "truePeak": true, "softClip": f.soft }));
+            let line: Vec<serde_json::Value> = f.steps.iter().enumerate().flat_map(|(i, x)| [Some(serde_json::json!({ "beat": x.beat, "value": x.gain })), f.steps.get(i + 1).map(|n| serde_json::json!({ "beat": n.beat - STEP_BEATS, "value": x.gain }))]).flatten().collect();
+            if !line.is_empty() {
+                with.main.auto.insert("fx:l:gain".to_owned(), serde_json::from_value(serde_json::Value::Array(line)).unwrap());
+            }
+            with
+        };
+        let flat = step(&with(&finish(&s, -5.0, -1.0, 0.1, &[]).unwrap()));
+        let f = finish(&s, -5.0, -1.0, 0.1, &[0.0, 8.0]).unwrap();
+        assert_eq!(f.steps.len(), 2, "{f:?}");
+        let kept = step(&with(&f));
+        assert!(kept > flat + 0.2 && kept > was * 0.6, "was {was}, flat {flat}, kept {kept}: {f:?}");
     }
 }

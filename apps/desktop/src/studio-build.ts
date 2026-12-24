@@ -1,22 +1,22 @@
-import { barBeats, freshEffectId, freshTrackId, newDrumSynth, newEffect, type ArrangeClip, type AutoPoint, type Effect, type Song, type SongNote, type Track } from './song-format';
+import { barBeats, freshEffectId, freshTrackId, newDrumSynth, newEffect, trackNotes, type ArrangeClip, type AutoPoint, type Effect, type Song, type SongNote, type Track } from './song-format';
 import { barsUsed, partOf, type Part } from './studio-mix';
 
 /**
  * Build a song from a loop: the loop laid out as dance records are, so it rises, drops, rests and drops harder. The
  * tracks, sounds and notes stay as they are; what is added is where each one plays, a filter opening and closing on the
- * parts that carry the harmony, drum rolls, risers and crashes into each drop, and the lead an octave up in the last one.
+ * parts that carry the harmony, drum rolls, risers and crashes into each drop, the kick through a wall before the last, and the lead an octave up in the last one.
  */
-interface Section { name: string; /** In lengths of four bars (short) or eight (full). */ size: number; parts: readonly Part[]; /** How open the filter is as it starts and as it ends, 0 to 1. */ open: readonly [number, number]; /** A roll and a riser through it, up to the next section. */ rise?: true; /** A crash and a boom on its first beat. */ drop?: true; /** The lead doubled an octave up. */ high?: true }
+interface Section { name: string; /** In lengths of four bars (short) or eight (full). */ size: number; parts: readonly Part[]; /** How open the filter is as it starts and as it ends, 0 to 1. */ open: readonly [number, number]; /** A roll and a riser through it, up to the next section. */ rise?: true; /** A crash and a boom on its first beat. */ drop?: true; /** The lead doubled an octave up. */ high?: true; /** The kick heard as through a wall, coming nearer. */ wall?: true; /** How loud it is as it starts and as it ends, against the last drop (dB). */ level: readonly [number, number] }
 const ALL: readonly Part[] = ['drums', 'bass', 'lead', 'voice', 'chords', 'pad', 'pattern', 'effect'];
 export const SECTIONS: readonly Section[] = [
-  { name: 'Intro', size: 1, parts: ['drums', 'chords', 'effect'], open: [0.12, 0.4] },
-  { name: 'Groove', size: 1, parts: ['drums', 'bass', 'chords', 'effect'], open: [0.45, 0.65] },
-  { name: 'Rise', size: 1, parts: ['drums', 'bass', 'chords', 'pattern'], open: [0.3, 1], rise: true },
-  { name: 'Drop', size: 2, parts: ALL, open: [1, 1], drop: true },
-  { name: 'Break', size: 1, parts: ['lead', 'voice', 'pad', 'chords'], open: [0.75, 0.2] },
-  { name: 'Second rise', size: 1, parts: ['lead', 'voice', 'pad', 'chords', 'pattern'], open: [0.2, 1], rise: true },
-  { name: 'Big drop', size: 2, parts: ALL, open: [1, 1], drop: true, high: true },
-  { name: 'Outro', size: 1, parts: ['drums', 'bass', 'chords'], open: [0.8, 0.12] },
+  { name: 'Intro', size: 1, parts: ['drums', 'chords', 'effect'], open: [0.12, 0.4], level: [-3.5, -3] },
+  { name: 'Groove', size: 1, parts: ['drums', 'bass', 'chords', 'effect'], open: [0.45, 0.65], level: [-2.5, -2.5] },
+  { name: 'Rise', size: 1, parts: ['drums', 'bass', 'chords', 'pattern'], open: [0.3, 1], rise: true, level: [-2.5, -4] },
+  { name: 'Drop', size: 2, parts: ALL, open: [1, 1], drop: true, level: [-1, -1] },
+  { name: 'Break', size: 1, parts: ['lead', 'voice', 'pad', 'chords'], open: [0.75, 0.2], level: [-2, -2] },
+  { name: 'Second rise', size: 1, parts: ['lead', 'voice', 'pad', 'chords', 'pattern'], open: [0.2, 1], rise: true, level: [-2, -4], wall: true },
+  { name: 'Big drop', size: 2, parts: ALL, open: [1, 1], drop: true, high: true, level: [0, 0] },
+  { name: 'Outro', size: 1, parts: ['drums', 'bass', 'chords'], open: [0.8, 0.12], level: [-1.5, -3] },
 ];
 export type SongSize = 'short' | 'full';
 /** How many bars a song of a size has. */
@@ -75,6 +75,8 @@ export function buildSong(song: Song, size: SongSize): void {
   const plan = SECTIONS.map((s) => { const start = at; at += s.size * unit; return { ...s, start, length: s.size * unit }; });
   const total = at;
   const playing = song.tracks.filter((t) => t.clips.some((c) => !c.muted));
+  const drums = playing.find((t) => t.instrument === 'drums' && t.kind === undefined);
+  const drumLoop = structuredClone(drums?.clips.filter((c) => !c.muted && c.start < loop - 1e-6) ?? []);
   const parts = new Map(playing.map((t) => [t.id, partOf(t)]));
   // A loop with nothing the breaks are made for keeps its harmony, or whatever it has but the drums, playing through them.
   const has = (p: Part) => [...parts.values()].includes(p);
@@ -119,7 +121,6 @@ export function buildSong(song: Song, size: SongSize): void {
   }
 
   // Rolls into the drops, and a crash and a boom on them.
-  const drums = playing.find((t) => t.instrument === 'drums' && t.kind === undefined);
   const rolls: Track = {
     id: freshTrackId(song), name: 'Rolls and crashes', instrument: 'drums', volume: r4((drums?.volume ?? 0.8) * 0.6), pan: 0, muted: false, solo: false, color: 'stone', clips: [],
     ...(drums?.kit ? { kit: { ...drums.kit } } : {}),
@@ -132,6 +133,31 @@ export function buildSong(song: Song, size: SongSize): void {
   for (const s of plan) {
     if (s.rise) rolls.clips.push({ id: `c${rolls.clips.length + 1}`, name: 'Roll', start: s.start, length: s.length, notes: roll(s.length) });
     if (s.drop) rolls.clips.push({ id: `c${rolls.clips.length + 1}`, name: 'Crash', start: s.start, length: 2 * perBar, notes: [{ pitch: 49, start: 0, length: 1, velocity: 0.9 }, { pitch: 41, start: 0, length: 1, velocity: 1 }] });
+  }
+  song.tracks.push(rolls);
+  // The kick through the wall: only the kick, dull and far off, opening up as the drop comes.
+  const kicks = drums ? lay(drumLoop, loop, 0, loop, (() => { let n = 0; return () => `k${n += 1}`; })()).flatMap((c) => trackNotes({ ...drums, clips: [c] }, true)).filter((x) => (x.pitch === 36 || x.pitch === 35) && x.start < loop - 1e-6) : [];
+  const walled = plan.filter((s) => s.wall);
+  if (drums && kicks.length && walled.length) {
+    const wall: Track = {
+      id: freshTrackId(song), name: 'Kick through the wall', instrument: 'drums', volume: r4(drums.volume * 0.9), pan: 0, muted: false, solo: false, color: 'stone', clips: [],
+      ...(drums.kit ? { kit: { ...drums.kit } } : {}), ...(drums.pads ? { pads: Object.fromEntries(Object.entries(drums.pads).filter(([k]) => k === '36' || k === '35').map(([k, v]) => [k, structuredClone(v)])) } : {}),
+      fx: [{ ...newEffect('autofilter', 'fx1'), filter: 'lowpass', cutoff: 150, resonance: 1.2, depth: 0 } as Effect, { ...newEffect('reverb', 'fx2'), size: 1.2, mix: 0.12 } as Effect],
+      auto: { 'fx:fx1:cutoff': walled.flatMap((s) => [{ beat: s.start, value: 150 }, { beat: r4(s.start + s.length / 2), value: 260 }, { beat: r4(s.start + s.length - perBar), value: 1400 }]) },
+    };
+    for (const s of walled) {
+      // It leaves the last bar to the roll, as the drums do.
+      const length = s.length - perBar, notes: SongNote[] = [];
+      for (let from = 0; from < length - 1e-6; from += loop) for (const x of kicks) if (from + x.start < length - 1e-6) notes.push({ pitch: x.pitch, start: r4(from + x.start), length: x.length, velocity: x.velocity });
+      wall.clips.push({ id: `c${wall.clips.length + 1}`, name: 'Kick', start: s.start, length, notes });
+    }
+    song.tracks.push(wall);
+  }
+  // Each section a step louder or quieter than the last, so the drops land; Main's own line is kept where it has one.
+  const main = { volume: 0.8, ...song.main };
+  if (!main.auto?.volume?.length) {
+    const at = (db: number) => r4(main.volume * 10 ** (db / 20));
+    song.main = { ...main, auto: { ...main.auto, volume: plan.flatMap((s) => [{ beat: s.start, value: at(s.level[0]) }, { beat: r4(s.start + s.length - 0.02), value: at(s.level[1]) }]) } };
   }
   // The riser: noise through a filter that climbs, from nothing to its loudest as the drop lands.
   const riser: Track = {
@@ -147,7 +173,6 @@ export function buildSong(song: Song, size: SongSize): void {
     riser.auto!.volume!.push({ beat: s.start, value: 0 }, { beat: r4(s.start + s.length / 2), value: r4(loud * 0.25) }, { beat: r4(end - 0.02), value: loud }, { beat: end, value: 0 });
     riser.auto!['fx:fx1:cutoff']!.push({ beat: s.start, value: 400 }, { beat: r4(end - 0.02), value: 9000 }, { beat: end, value: 400 });
   }
-  song.tracks.push(rolls);
   riser.id = freshTrackId(song);
   song.tracks.push(riser);
   song.bars = Math.round(total / perBar);

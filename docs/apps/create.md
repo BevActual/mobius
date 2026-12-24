@@ -505,7 +505,8 @@ A studio for writing, recording and mixing songs.
   band across for its frequency and up for its level, and scroll on the bell to make it wider or narrower), a
   Compressor (Threshold, Ratio, Attack, Release, Makeup), a Delay (a time in notes, Feedback, Mix) or a Reverb (Size,
   Damp, Mix) at the end of the track's chain. After Live 12's (26), there are also a Gate (Threshold, Return, Floor,
-  Attack, Hold, Release), a Limiter (Gain, Ceiling, Release), a Saturator (Drive, Shape, Output, Dry/Wet), an Auto
+  Attack, Hold, Release), a Limiter (Gain, Ceiling, Release, and switches for True peak, which holds the wave between samples too, and Soft
+  clip, which rounds the sharpest peaks off), a Saturator (Drive, Shape, Output, Dry/Wet), an Auto
   Filter (a filter type, Frequency and Resonance, swept by an LFO of a Shape, Rate and Amount), a Chorus (Delay, Rate,
   Amount, Dry/Wet), a Phaser (Frequency, Rate, Amount, Dry/Wet) and a Beat Repeat (Live 12's, 29.5: every Interval,
   Offset sixteenths in and by Chance, it takes a Grid of what comes in and repeats it for its Gate, each repeat
@@ -530,10 +531,11 @@ A studio for writing, recording and mixing songs.
   `sidechain`.
 - **Finish the song** (in the bar, beside Mixer) takes a loop to a finished song. **Build a short song** or **a full
   song from the loop** (40 or 80 bars) lays it out as an intro, a groove, a rise, a drop, a break, a second rise, a
-  bigger drop and an outro: filters open into each drop, drum rolls and a riser lead up to it, a crash lands on it and
-  the last drop has the lead an octave up. **Balance the tracks** listens to each track and sets its volume by what it is
+  bigger drop and an outro: filters open into each drop, drum rolls and a riser lead up to it, a crash lands on it,
+  the kick is heard as through a wall before the last one, and that has the lead an octave up. Each drop is louder than what leads into it. **Balance the tracks** listens to each track and sets its volume by what it is
   for (drums, bass, chords, a lead, a voice); how it moves is kept. **Finish for streaming** (−14 LUFS) and **Finish loud** (−9) listen to the whole
-  song and put a limiter at the end of Main, with no peak over −1 dB. Each is one Undo.
+  song and put a limiter at the end of Main, with no peak over −1 dB.
+  Sections named by locators stay apart in loudness, and a song is not pushed on once more would only flatten it. Each is one Undo.
 - **Stack** (Live's Audio Effect Rack, 22): in Add effect, a Stack runs chains of effects side by side, each with its
   own Volume, Pan, mute and effects (Add chain for another, up to 16). Its eight macros each have a **Map** menu of the
   settings in its chains; a mapped setting moves between From and To as the macro turns. Automation and modulators can

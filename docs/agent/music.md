@@ -46,7 +46,7 @@ Starting points: piano shape 0.2 cutoff 5000 attack 0.005 decay 0.8 sustain 0.3 
 - `delay`: `time` 0.25-2 beats, `feedback` 0-0.9, `mix` 0-1.
 - `reverb`: `size` 0.3-8 s, `damp` 0-1 (darker tail), `mix` 0-1.
 - `gate`: `threshold` -80-0 dB (opens above it), `return` 0-24 dB (closes that far below), `attack` 0.0001-0.15 s, `hold` 0.001-3 s, `release` 0.001-4 s, `floor` -90-0 dB (how far it shuts). It may have a `sidechain` as the compressor does.
-- `limiter`: `gain` -24 to 24 dB in, `ceiling` -24-0 dB it never goes over, `release` 0.001-3 s.
+- `limiter`: `gain` -24 to 24 dB in, `ceiling` -24-0 dB it never goes over, `release` 0.001-3 s; `truePeak` true also holds the wave between samples (for a finished song), `softClip` true rounds the sharpest peaks off, so a beat gets louder before it gets flat.
 - `saturator`: `drive` -36 to 36 dB, `shape` 0-1 (harder clipping), `output` -36 to 36 dB, `mix` 0-1.
 - `autofilter`: `filter` lowpass|highpass|bandpass|notch, `cutoff` 20-20000 Hz, `resonance` 0.1-20, an LFO of `shape` sine|triangle|square|sawtooth at `rate` 0.01-40 Hz sweeping the cutoff by `depth` 0-10000 Hz.
 - `chorus` (Live's Chorus-Ensemble): `mode` "chorus" (with the dry sound), "ensemble" (three voices a side, wide, with the lows left in the middle; no `feedback`) or "vibrato" (the moving copy alone, pitch wobble; starts at delay 0.005, rate 5, depth 0.002), `delay` 0.001-0.05 s, moved by `depth` 0-0.01 s at `rate` 0.01-10 Hz, `feedback` 0-0.95 (Chorus only; `invert` true flips it, hollower), `highpass` 0 (off) or 20-2000 Hz (keeps the lows steady), `mix` 0-1 (Chorus only).
@@ -68,7 +68,7 @@ A new effect gets an id not on the track (`fx2`...).
 - pumping, breathing with the kick: a `pump`. A robot or talking synth: a `talkbox`. Movement: an `autofilter` with `depth`, a `chorus` or a `phaser`.
 
 ## From a loop to a song
-Give a song a shape, not one loop repeated: an intro without the bass, a rise (an `autofilter` cutoff opening, drum rolls doubling in speed, a riser), a drop on a crash with every part in, a break without drums and bass, a second longer rise, a bigger drop with the lead an octave up, and an outro. Name them with `locators`. **Finish the song** > Build a song from the loop does the same in one step.
+Give a song a shape, not one loop repeated: an intro without the bass, a rise (an `autofilter` cutoff opening, drum rolls doubling in speed, a riser, the kick alone under a lowpass opening from 150 Hz), a drop on a crash with every part in, a break without drums and bass, a second longer rise, a bigger drop with the lead an octave up, and an outro. Make each drop 1-3 dB louder than what leads into it, with a `volume` line on `main`. Name them with `locators`. **Finish the song** > Build a song from the loop does the same in one step.
 
 ## Writing a part
 Stay in the song's `key`. A bassline sits around MIDI 33-52, on the chord roots of the other tracks on bar lines, with passing notes between; leave room for the kick. Make a new track for a new part (a new id, a free colour), and don't change the others' notes.

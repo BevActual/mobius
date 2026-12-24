@@ -227,7 +227,7 @@ impl Music {
                 _ => Err("a song and how loud each track should be are needed".to_owned()),
             },
             "finish" => match (arg(0).as_str(), arg(2).as_f64()) {
-                (Some(path), Some(target)) => self.finish(arg(1), path, target.clamp(-30.0, -5.0), arg(3).as_f64().unwrap_or(-1.0).clamp(-12.0, 0.0), arg(4).as_f64().unwrap_or(0.08).clamp(0.001, 3.0), songs),
+                (Some(path), Some(target)) => self.finish(arg(1), path, target.clamp(-30.0, -5.0), arg(3).as_f64().unwrap_or(-1.0).clamp(-12.0, 0.0), arg(4).as_f64().unwrap_or(0.08).clamp(0.001, 3.0), &arg(5).as_array().map(|a| a.iter().filter_map(Value::as_f64).collect::<Vec<_>>()).unwrap_or_default(), songs),
                 _ => Err("a song and how loud it should be are needed".to_owned()),
             },
             "renderStems" => match (arg(0).as_str(), arg(1).as_str()) {
@@ -758,11 +758,12 @@ impl Music {
         Ok(json!({ "ok": true, "tracks": sets }))
     }
 
-    /// The limiter that makes the song `target` LUFS with no peak over `peak` dBTP (mobius-audio mix.rs).
-    fn finish(&self, value: &Value, path: &str, target: f64, peak: f64, release: f64, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+    /// The limiter that makes the song `target` LUFS with no peak over `peak` dBTP, its `sections` as far apart in loudness as
+    /// they were (mobius-audio mix.rs).
+    fn finish(&self, value: &Value, path: &str, target: f64, peak: f64, release: f64, sections: &[f64], songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
         let mut song = song_of(value)?;
         self.attach(&mut song, Some(path), songs);
-        let made = mobius_audio::mix::finish(&song, target, peak, release).ok_or("There is nothing to hear yet, so nothing to finish.")?;
+        let made = mobius_audio::mix::finish(&song, target, peak, release, sections).ok_or("There is nothing to hear yet, so nothing to finish.")?;
         Ok(json!({ "ok": true, "made": made }))
     }
 
@@ -1073,7 +1074,7 @@ mod tests {
         assert_eq!(sets.len(), 2, "{balanced}");
         // The quiet one comes up against the other.
         assert!(sets[1]["by"].as_f64().unwrap() / sets[0]["by"].as_f64().unwrap() > 3.0, "{balanced}");
-        let finished = m.call("finish", &[path.clone(), song.clone(), json!(-14), json!(-1), json!(0.08)], &songs);
+        let finished = m.call("finish", &[path.clone(), song.clone(), json!(-14), json!(-1), json!(0.08), json!([0, 8])], &songs);
         assert!((finished["made"]["lufs"].as_f64().unwrap() + 14.0).abs() < 0.5, "{finished}");
         assert!(finished["made"]["true_peak"].as_f64().unwrap() <= -0.9, "{finished}");
         // Nothing to hear, and nothing asked for, are said.

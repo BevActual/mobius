@@ -276,7 +276,8 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  * - `reverb`: a room that rings for `size` seconds, its highs softened by `damp` (0 to 1), blended in by `mix`.
  * - After Live 12's (manual, 26 "Live Audio Effect Reference"): `gate` (opens over `threshold` dB, closes `return` dB
  *   under it, in `attack`, `hold` and `release` seconds, down to `floor` dB; keyable as the compressor is), `limiter`
- *   (`gain` dB in, never over `ceiling` dB, letting go in `release` s), `saturator` (`drive` dB into soft clipping of
+ *   (`gain` dB in, never over `ceiling` dB, letting go in `release` s; `truePeak` holds the wave between samples too,
+ *   `softClip` rounds the sharpest peaks off instead of turning everything down with them), `saturator` (`drive` dB into soft clipping of
  *   `shape` 0 to 1, then `output` dB, blended by `mix`), `autofilter` (a `filter` of `cutoff` Hz and `resonance`, swept
  *   by an LFO of `shape` at `rate` Hz by `depth` Hz), `chorus` (Live 12's Chorus-Ensemble, 29.8: a copy `delay` seconds
  *   late, its delay moved by `depth` seconds at `rate` Hz, fed back into itself by `feedback` (0 to 0.95, its sign
@@ -316,7 +317,7 @@ export type Effect = AbState & (
   | { id: string; kind: 'delay'; on: boolean; time: number; feedback: number; mix: number }
   | { id: string; kind: 'reverb'; on: boolean; size: number; damp: number; mix: number }
   | { id: string; kind: 'gate'; on: boolean; threshold: number; return: number; attack: number; hold: number; release: number; floor: number; sidechain?: Sidechain }
-  | { id: string; kind: 'limiter'; on: boolean; gain: number; ceiling: number; release: number }
+  | { id: string; kind: 'limiter'; on: boolean; gain: number; ceiling: number; release: number; truePeak: boolean; softClip: boolean }
   | { id: string; kind: 'saturator'; on: boolean; drive: number; shape: number; output: number; mix: number }
   | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; shape: LfoShape; cutoff: number; resonance: number; rate: number; depth: number }
   | { id: string; kind: 'chorus'; on: boolean; mode: ChorusMode; delay: number; rate: number; depth: number; feedback: number; invert: boolean; highpass: number; mix: number }
@@ -481,7 +482,7 @@ export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: 
   chorus: { mode: { choices: CHORUS_MODES, start: 'chorus' } },
 };
 /** Effects with settings that are on or off, and where they start. */
-export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, drumbuss: { comp: false, force: false },
+export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, limiter: { truePeak: false, softClip: false }, drumbuss: { comp: false, force: false },
   echo: { link: true, sync: true, distort: false, invert: false, filter: true, modSync: false, x4: false, gate: false, duck: false, repitch: false } };
 /** The effects another track can key (Live 12, 29.9.1). */
 export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate', 'pump', 'talkbox'];

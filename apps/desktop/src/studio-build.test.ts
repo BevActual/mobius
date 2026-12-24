@@ -60,6 +60,17 @@ describe('building a song from a loop', () => {
     expect(heard(rolls, 23, 24).length).toBeGreaterThan(heard(rolls, 16, 17).length);
     expect(heard(rolls, 24, 25).map((n) => n.pitch).sort()).toEqual([41, 49]);
     expect(riser.auto!.volume!.find((p) => p.beat === 96)!.value).toBe(0);
+    // Only the kick, dull, comes nearer through the second rise, and leaves its last bar.
+    const wall = named(s, 'Kick through the wall');
+    expect(new Set(heard(wall, 0, 80).map((n) => n.pitch))).toEqual(new Set([36]));
+    expect([heard(wall, 0, 48).length, heard(wall, 55, 80).length]).toEqual([0, 0]);
+    expect(heard(wall, 48, 49)).toHaveLength(4);
+    const dull = wall.auto!['fx:fx1:cutoff']!.map((p) => p.value);
+    expect(dull).toEqual([...dull].sort((a, b) => a - b));
+    // Each drop is louder than what leads into it, the last the loudest.
+    const level = (bar: number) => s.main!.auto!.volume!.filter((p) => p.beat <= bar * 4 + 1e-6).at(-1)!.value;
+    expect(level(24)).toBeGreaterThan(level(20));
+    expect(level(56)).toBeGreaterThan(level(24));
     const high = named(s, 'Robot Hook high'), lead = named(s, 'Robot Hook');
     expect(heard(high, 0, 56)).toEqual([]);
     expect(heard(high, 56, 57).map((n) => n.pitch - 12)).toEqual(heard(lead, 56, 57).map((n) => n.pitch));
@@ -100,6 +111,13 @@ describe('balancing and finishing', () => {
     for (const gain of [4, 2]) applyFinish(s, { gain, ceiling: -1.4, before: -16, lufs: -14, true_peak: -1 });
     expect(s.main!.fx!.map((e) => e.kind)).toEqual(['compressor', 'eq', 'limiter']);
     expect(s.main!.fx!.at(-1)).toMatchObject({ gain: 2, ceiling: -1.4 });
+    // Sections pushed by their own amounts are a line on the limiter's gain, gone when it is finished evenly again.
+    const got = { gain: 6, ceiling: -1, before: -18, lufs: -12, true_peak: -1 };
+    applyFinish(s, { ...got, steps: [{ beat: 0, gain: 4 }, { beat: 16, gain: 6 }] });
+    expect(s.main!.auto!['fx:finish-limit:gain']).toEqual([{ beat: 0, value: 4 }, { beat: 15.98, value: 4 }, { beat: 16, value: 6 }]);
+    expect(s.main!.fx!.at(-1)).toMatchObject({ truePeak: true });
+    applyFinish(s, got);
+    expect(s.main!.auto).toEqual({});
     // Without a compressor of its own, Main gets a gentle one.
     const bare: Song = { ...house(), main: { volume: 1 } };
     applyFinish(bare, { gain: 1, ceiling: -1, before: -15, lufs: -14, true_peak: -1 });

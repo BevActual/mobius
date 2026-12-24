@@ -413,24 +413,136 @@ struct Limiter {
     at: usize,
     gain: f64,
     held: usize,
+    between: Option<Box<Between>>,
+    soft: Option<Soft>,
+}
+
+/// A limiter's soft clip: peaks are let half as far again over the ceiling and rounded off under it, for each sample on
+/// its own, instead of turning everything down with them. A kick then costs the rest of a song far less, so a song gets
+/// louder before it gets flat. Read as the slope of the curve's integral between samples, which keeps the rounding from
+/// adding tones of its own below what it should.
+struct Soft {
+    ceiling: f64,
+    last: [f64; 2],
+}
+impl Soft {
+    /// How far over the ceiling a peak may come in, as a ratio: where the curve is level.
+    const OVER: f64 = 1.5;
+    /// The curve: straight to half the ceiling, then bending until it is level at the ceiling.
+    fn curve(&self, x: f64) -> f64 {
+        let (k, a) = (self.ceiling / 2.0, x.abs());
+        let u = (a - k).clamp(0.0, 2.0 * k);
+        (a.min(k) + u - u * u / (4.0 * k)).copysign(x)
+    }
+    /// The integral of the curve from 0 to `x`.
+    fn area(&self, x: f64) -> f64 {
+        let (k, a) = (self.ceiling / 2.0, x.abs());
+        let (inner, u, past) = (a.min(k), (a - k).clamp(0.0, 2.0 * k), (a - 3.0 * k).max(0.0));
+        inner * inner / 2.0 + k * u + u * u / 2.0 - u * u * u / (12.0 * k) + 2.0 * k * past
+    }
+    fn next(&mut self, side: usize, x: f64) -> f64 {
+        let last = std::mem::replace(&mut self.last[side], x);
+        if (x - last).abs() < 1e-4 { self.curve((x + last) / 2.0) } else { (self.area(x) - self.area(last)) / (x - last) }
+    }
+}
+
+/// What a limiter that minds the peaks between samples keeps: a converter draws the wave through the samples, and it can
+/// rise past them. It also eases into each peak over the time it looks ahead, so a song pushed hard into it is held down
+/// and not chopped.
+struct Between {
+    /// The last samples in, newest last, twice over so any run of them is one slice.
+    seen: [[f32; 2 * BETWEEN_TAPS]; 2],
+    seen_at: usize,
+    /// The gain wanted at each of the last samples, going round.
+    wanted: Vec<f64>,
+    /// The gains let go of slowly, going round, and their sum.
+    eased: Vec<f64>,
+    at: usize,
+    sum: f64,
+    lowest: f64,
+}
+/// How many samples the wave between two of them is drawn from.
+const BETWEEN_TAPS: usize = 12;
+/// The wave a quarter, a half and three quarters of the way from one sample to the next (a windowed sinc).
+static BETWEEN: std::sync::LazyLock<[[f32; BETWEEN_TAPS]; 3]> = std::sync::LazyLock::new(|| {
+    std::array::from_fn(|p| {
+        let taps: [f64; BETWEEN_TAPS] = std::array::from_fn(|k| {
+            let t = std::f64::consts::PI * (k as f64 - (BETWEEN_TAPS / 2 - 1) as f64 - (p + 1) as f64 / 4.0);
+            t.sin() / t * (0.5 + 0.5 * (t / (BETWEEN_TAPS / 2) as f64).cos())
+        });
+        let whole: f64 = taps.iter().sum();
+        taps.map(|v| (v / whole) as f32)
+    })
+});
+
+impl Between {
+    fn new(ahead: usize) -> Between {
+        let n = ahead.saturating_sub(BETWEEN_TAPS / 2).max(2) + 1;
+        Between { seen: [[0.0; 2 * BETWEEN_TAPS]; 2], seen_at: 0, wanted: vec![1.0; n], eased: vec![1.0; n], at: 0, sum: n as f64, lowest: 1.0 }
+    }
+    /// The gain for the sample that leaves as this one comes in.
+    fn gain(&mut self, l: f32, r: f32, ceiling: f64, recover: f64) -> f64 {
+        let k = self.seen_at;
+        self.seen_at = (k + 1) % BETWEEN_TAPS;
+        let mut peak = 0f32;
+        for (seen, x) in self.seen.iter_mut().zip([l, r]) {
+            seen[k] = x;
+            seen[k + BETWEEN_TAPS] = x;
+            let run = &seen[self.seen_at..self.seen_at + BETWEEN_TAPS];
+            let near = run.iter().fold(0f32, |a, v| a.max(v.abs()));
+            // The wave can't rise to the ceiling between samples all far under it.
+            if f64::from(near) * 2.0 < ceiling {
+                continue;
+            }
+            peak = peak.max(run[BETWEEN_TAPS / 2 - 1].abs()).max(run[BETWEEN_TAPS / 2].abs());
+            for taps in BETWEEN.iter() {
+                peak = peak.max(run.iter().zip(taps).map(|(a, b)| a * b).sum::<f32>().abs());
+            }
+        }
+        let wanted = if f64::from(peak) > ceiling { ceiling / f64::from(peak) } else { 1.0 };
+        // The lowest gain wanted over the time ahead, let go of slowly, and that averaged over the same time: it is down
+        // to what a peak wants just as the peak leaves.
+        let n = self.wanted.len();
+        let gone = std::mem::replace(&mut self.wanted[self.at], wanted);
+        if wanted <= self.lowest {
+            self.lowest = wanted;
+        } else if gone <= self.lowest {
+            self.lowest = self.wanted.iter().copied().fold(1.0, f64::min);
+        }
+        let last = self.eased[(self.at + n - 1) % n];
+        let eased = if self.lowest < last { self.lowest } else { last + (self.lowest - last) * recover };
+        self.sum += eased - std::mem::replace(&mut self.eased[self.at], eased);
+        self.at = (self.at + 1) % n;
+        if self.at == 0 {
+            // Adding and taking away drifts: summed afresh each time round.
+            self.sum = self.eased.iter().sum();
+        }
+        self.sum / n as f64
+    }
 }
 
 impl Limiter {
-    fn new(ceiling_db: f64, release: f64, rate: f64) -> Limiter {
+    fn new(ceiling_db: f64, release: f64, between: bool, soft: bool, rate: f64) -> Limiter {
+        let ahead = ((0.0015 * rate).round() as usize).max(1);
         Limiter {
             ceiling: linear(ceiling_db.min(0.0)),
             recover: 1.0 - (-1.0 / (release.max(0.001) * rate)).exp(),
-            ahead: vec![(0.0, 0.0); ((0.0015 * rate).round() as usize).max(1)],
+            ahead: vec![(0.0, 0.0); ahead],
             at: 0,
             gain: 1.0,
             held: 0,
+            between: between.then(|| Box::new(Between::new(ahead))),
+            soft: soft.then(|| Soft { ceiling: linear(ceiling_db.min(0.0)), last: [0.0; 2] }),
         }
     }
 
     fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
         let peak = f64::from(l.abs().max(r.abs()));
-        let wanted = if peak > self.ceiling { self.ceiling / peak } else { 1.0 };
-        if wanted < self.gain {
+        let most = if self.soft.is_some() { self.ceiling * Soft::OVER } else { self.ceiling };
+        let wanted = if peak > most { most / peak } else { 1.0 };
+        if let Some(between) = &mut self.between {
+            self.gain = between.gain(l, r, most, self.recover);
+        } else if wanted < self.gain {
             self.gain = wanted;
             self.held = self.ahead.len();
         } else if self.held > 0 {
@@ -442,7 +554,11 @@ impl Limiter {
         self.at = (self.at + 1) % self.ahead.len();
         let c = self.ceiling as f32;
         let g = self.gain as f32;
-        ((dl * g).clamp(-c, c), (dr * g).clamp(-c, c))
+        let (l, r) = match &mut self.soft {
+            Some(soft) => (soft.next(0, f64::from(dl * g)) as f32, soft.next(1, f64::from(dr * g)) as f32),
+            None => (dl * g, dr * g),
+        };
+        (l.clamp(-c, c), r.clamp(-c, c))
     }
 }
 
@@ -927,7 +1043,7 @@ impl Device {
                     Kind::Lfo { rate: num(p, "rate", 1.0).clamp(0.0, 40.0), wave, phase: num(p, "phase", 0.0).rem_euclid(1.0) }
                 }
                 "gate" => Kind::Gate(Box::new(Gate::new(num(p, "threshold", -40.0), num(p, "return", 3.0), num(p, "attack", 0.001), num(p, "hold", 0.01), num(p, "release", 0.1), num(p, "floor", -90.0), rate))),
-                "limiter" => Kind::Limiter(Box::new(Limiter::new(num(p, "ceiling", -0.3), num(p, "release", 0.05), rate))),
+                "limiter" => Kind::Limiter(Box::new(Limiter::new(num(p, "ceiling", -0.3), num(p, "release", 0.05), p.get("truePeak") == Some(&Value::Bool(true)), p.get("softClip") == Some(&Value::Bool(true)), rate))),
                 "drive" => Kind::Drive { amount: num(p, "amount", 0.3).clamp(0.0, 1.0) },
                 "compressor" => Kind::Compressor(Box::new(Compressor::new(num(p, "threshold", -18.0), num(p, "knee", 6.0), num(p, "ratio", 4.0), num(p, "attack", 0.01), num(p, "release", 0.2), rate))),
                 "reverb" => {
@@ -1448,7 +1564,7 @@ fn builtin(e: &Value) -> Option<Value> {
             vec![
                 part("in", "input", serde_json::json!({})),
                 part("gain", "gain", serde_json::json!({ "gain": 10f64.powf(n("gain", 0.0) / 20.0) })),
-                part("limit", "limiter", serde_json::json!({ "ceiling": n("ceiling", -0.3), "release": n("release", 0.05) })),
+                part("limit", "limiter", serde_json::json!({ "ceiling": n("ceiling", -0.3), "release": n("release", 0.05), "truePeak": e.get("truePeak"), "softClip": e.get("softClip") })),
                 part("out", "output", serde_json::json!({})),
             ],
             vec![["in", "gain"], ["gain", "limit"], ["limit", "out"]],
@@ -2589,6 +2705,45 @@ mod tests {
         let quiet = sine(220.0, 4_800);
         let (l, _) = run(json!([{ "id": "m", "kind": "limiter", "ceiling": -1 }]), &quiet);
         assert!(l[72..].iter().zip(&quiet).all(|(a, b)| (a - b).abs() < 1e-6));
+    }
+
+    #[test]
+    fn a_limiter_minding_true_peaks_holds_the_wave_between_samples_too_and_eases_into_a_peak() {
+        // A tone at a quarter of the rate, met 45 degrees off its peaks: its samples stay 3 dB under the wave.
+        let rate = 44_100;
+        let off: Vec<f32> = (0..rate).map(|i| 3.0 * (std::f32::consts::FRAC_PI_2 * i as f32 + std::f32::consts::FRAC_PI_4).sin()).collect();
+        let drums: Vec<f32> = (0..rate).map(|i| { let t = (i % 11_025) as f32 / rate as f32; 6.0 * (-t * 18.0).exp() * (t * 9_000.0).sin() + 0.4 * (t * 1_300.0).sin() }).collect();
+        let true_peak = |x: &[f32]| crate::hear::loudness::measure(&crate::wav::Sound { rate: 44_100.0, left: x.to_vec(), right: x.to_vec() }, false).true_peak_dbtp;
+        for sound in [&off, &drums] {
+            let run = |on: bool| {
+                let mut chain = Chain::new(&[json!({ "id": "m", "kind": "limiter", "ceiling": -1, "truePeak": on })], rate as u32, 0.5, true).unwrap();
+                let (mut l, mut r) = (sound.clone(), sound.clone());
+                chain.process(&mut l, &mut r, f64::from(rate as u32));
+                l
+            };
+            let (plain, minded) = (true_peak(&run(false)), true_peak(&run(true)));
+            assert!(minded <= -0.8, "{minded} against {plain}");
+            assert!(std::ptr::eq(sound, &drums) || plain > minded + 0.5, "{minded} against {plain}");
+            assert!(minded > -2.0, "not held far under it: {minded}");
+        }
+    }
+
+    #[test]
+    fn a_limiter_that_clips_softly_makes_a_beat_over_a_chord_louder_for_the_same_peak() {
+        let rate = 44_100;
+        let sound: Vec<f32> = (0..2 * rate).map(|i| { let t = i as f32 / rate as f32; let k = t % 0.5; 2.5 * (-k * 30.0).exp() * (k * 380.0).sin() + 0.3 * ((t * 1_382.0).sin() + (t * 1_741.0).sin()) }).collect();
+        let heard = |soft: bool| {
+            let (l, r) = run(json!([{ "id": "m", "kind": "limiter", "gain": 6, "ceiling": -1, "truePeak": true, "softClip": soft }]), &sound);
+            crate::hear::loudness::measure(&crate::wav::Sound { rate: 44_100.0, left: l, right: r }, false)
+        };
+        let (clean, soft) = (heard(false), heard(true));
+        assert!(soft.integrated_lufs.unwrap() > clean.integrated_lufs.unwrap() + 1.0, "{clean:?} {soft:?}");
+        assert!(soft.true_peak_dbtp <= -0.6, "{soft:?}");
+        // Well under the ceiling nothing is rounded off.
+        let quiet = sine(220.0, 4_800);
+        let quiet: Vec<f32> = quiet.iter().map(|x| x * 0.3).collect();
+        let (l, _) = run(json!([{ "id": "m", "kind": "limiter", "ceiling": -1, "softClip": true }]), &quiet);
+        assert!(l[72..].iter().zip(quiet.windows(2)).skip(1).all(|(a, b)| (a - b[0]).abs() < 0.01));
     }
 
     #[test]

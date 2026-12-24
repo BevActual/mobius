@@ -72,13 +72,22 @@ function readyFx(fx: readonly Effect[]): Effect[] {
   return kept;
 }
 /** The song as the engine listens to it for finishing: without the limiter it is about to be given. */
-export const readyToFinish = (song: Song): Song => ({ ...song, main: { volume: 0.8, ...song.main, fx: readyFx(song.main?.fx ?? []) } });
+export const readyToFinish = (song: Song): Song => { const main = { volume: 0.8, ...song.main, fx: readyFx(song.main?.fx ?? []) }; return { ...song, main: { ...main, ...withoutLines(main) } }; };
+/** Main's automation less the lines of effects it no longer has (the limiter of the last time it was finished). */
+function withoutLines(main: NonNullable<Song['main']>): Pick<NonNullable<Song['main']>, 'auto'> {
+  if (!main.auto) return {};
+  const has = new Set((main.fx ?? []).map((e) => e.id));
+  return { auto: Object.fromEntries(Object.entries(main.auto).filter(([k]) => !k.startsWith('fx:') || has.has(k.split(':')[1]!))) };
+}
 
 /** What the engine found: how far to push the limiter, its ceiling, and how loud that makes the song. */
-export interface Finished { gain: number; ceiling: number; before: number; lufs: number; true_peak: number }
+export interface Finished { gain: number; ceiling: number; /** Whether peaks are clipped softly, for a loud song. */ soft?: boolean; /** How far each section is pushed, where they are not pushed alike. */ steps?: { beat: number; gain: number }[]; before: number; lufs: number; true_peak: number }
 export function applyFinish(song: Song, got: Finished): void {
-  const fx = readyFx(song.main?.fx ?? []);
-  song.main = { volume: 0.8, ...song.main, fx: [...fx, { ...newEffect('limiter', LIMIT), gain: got.gain, ceiling: got.ceiling, release: FINISH_RELEASE } as Effect] };
+  const main = readyToFinish(song).main!;
+  song.main = { ...main, fx: [...main.fx!, { ...newEffect('limiter', LIMIT), gain: got.gain, ceiling: got.ceiling, release: FINISH_RELEASE, truePeak: true, softClip: got.soft === true } as Effect] };
+  const steps = got.steps ?? [];
+  // Held through each section, and at the next one's just as it starts (mobius-audio mix.rs STEP_BEATS).
+  if (steps.length) song.main.auto = { ...song.main.auto, [`fx:${LIMIT}:gain`]: steps.flatMap((s, i) => [{ beat: s.beat, value: s.gain }, ...(steps[i + 1] ? [{ beat: Math.round((steps[i + 1]!.beat - 0.02) * 1e4) / 1e4, value: s.gain }] : [])]) };
 }
 
 /** How loud, in words: "−14.0 LUFS". */
