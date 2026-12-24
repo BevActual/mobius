@@ -238,29 +238,42 @@ impl Bridge {
     /// the mesh. Exported again, the new file takes the old one's place, as a CAD app's export does, so the folder keeps
     /// one copy of each kind (and a link to it stays good). The window's Export and Mobius's `cad.export` both come here.
     pub(super) fn cad_export(&self, path: &str, kind: &str, text: &str) -> Value {
-        let bytes = match kind {
-            "step" => mobius_workspace::cad::step(text, &self.cad_files(Some(path))),
-            "stl" | "obj" | "3mf" => mobius_workspace::cad::build_with(text, &self.cad_files(Some(path))).and_then(|built| {
-                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
-                match kind {
-                    "stl" => Ok(mobius_workspace::cad::stl(&built, name)),
-                    "obj" => Ok(mobius_workspace::cad::obj(&built, name)),
-                    _ => mobius_workspace::cad::three_mf(&built, name),
-                }
+        use mobius_workspace::cad;
+        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
+        let load = self.cad_files(Some(path));
+        let files: Result<Vec<(String, Vec<u8>)>, String> = match kind {
+            "step" => cad::step(text, &load).map(|b| vec![(format!("{name}.step"), b)]),
+            "obj" => cad::build_with(text, &load).map(|built| vec![(format!("{name}.obj"), cad::obj(&built, &name))]),
+            // For a printer, an assembly comes apart: one 3MF with every component side by side, or an STL for each.
+            "3mf" => cad::prints(text, &load).and_then(|all| cad::three_mf_plate(&all, &name)).map(|b| vec![(format!("{name}.3mf"), b)]),
+            "stl" => cad::prints(text, &load).map(|all| {
+                let mut taken: Vec<String> = Vec::new();
+                all.iter().map(|p| {
+                    if p.ids.is_empty() { return (format!("{name}.stl"), cad::stl(&p.built, &name)) }
+                    let own: String = p.name.chars().map(|c| if c.is_control() || "\\/:*?\"<>|%#".contains(c) { ' ' } else { c }).collect();
+                    let own = match own.trim().trim_end_matches('.') { "" => "Component", o => o };
+                    let mut file = format!("{name} - {own}.stl");
+                    let mut k = 2;
+                    while taken.contains(&file.to_lowercase()) { file = format!("{name} - {own} {k}.stl"); k += 1; }
+                    taken.push(file.to_lowercase());
+                    (file, cad::stl(&p.built, &p.name))
+                }).collect()
             }),
             _ => Err("the kind is stl, obj, 3mf or step".to_owned()),
         };
-        match bytes {
-            Ok(bytes) => {
-                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
-                let file = format!("{name}.{kind}");
-                if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
-                    let _ = std::fs::remove_file(old);
-                }
-                self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
+        let files = match files { Ok(f) => f, Err(e) => return cad_failed(e) };
+        let mut last = cad_failed("there is nothing to export");
+        let mut saved = Vec::new();
+        for (file, bytes) in &files {
+            if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
+                let _ = std::fs::remove_file(old);
             }
-            Err(e) => cad_failed(e),
+            last = self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(bytes))]);
+            if last.get("ok") == Some(&Value::Bool(false)) { return last }
+            saved.push(json!({ "name": last["name"], "ref": last["ref"] }));
         }
+        if saved.len() > 1 { last["saved"] = json!(saved); }
+        last
     }
 
     /// Toolpaths' G-code kept with the part's files, each file in the place of an earlier one with its name.

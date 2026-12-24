@@ -621,8 +621,10 @@ export interface MediaBridge {
     /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
     /** `path` is the part, whose files folder holds the meshes it brought in. */
     mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
-    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. */
-    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. For a printer an assembly comes apart: an STL for each component (all of them in `saved`), or one 3MF with them side by side. */
+    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<(NoteAttachment & { saved?: { name: string; ref: string }[] }) | NotesFailure>;
+    /** What there is to print, each lying as the export has it: the part, or an assembly's components (`ids`: the ones it stands for). */
+    prints?(text: string, path?: string): Promise<{ ok: true; prints: { ids: string[]; name: string; mesh: CadMeshData }[] } | NotesFailure>;
     /** The solids in a STEP file that is in the part's files (`file` is its `ref`), before they are brought in. */
     stepSolids?(path: string, file: string): Promise<{ ok: true; solids: CadStepSolid[] } | NotesFailure>;
     /** The stress check the part's text sets up in `stress`, worked out by finite elements: seconds, not at once. */

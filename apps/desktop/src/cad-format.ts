@@ -64,7 +64,7 @@ export interface Shape {
   solid?: number;
   /** Mirrored copies across x = 0, y = 0 or both. */
   mirror?: ('x' | 'y')[];
-  /** Round or bevel edges: which (all when left out). The radius of a rounding is `r`. */
+  /** Round or bevel edges: which (all when left out). The radius of a rounding is `r`. A box with `round`: `upright` rounds only its four corners as seen from above. */
   edges?: EdgePick;
   /** Bevel edges: how far back each face is cut, in mm. */
   d?: number;
@@ -107,6 +107,8 @@ export interface Component {
   turn?: Vec3;
   /** Left whole when the part is seen in section, as shafts, gears and bolts are. */
   whole?: boolean;
+  /** Only there to see that the rest fits it (a circuit board in its case): not printed, not in the parts list. */
+  fit?: boolean;
   /** How far it moves when the assembly is taken apart, in mm; worked out when left out. */
   apart?: Vec3;
   /** How it runs: turns round its own axis (upright, through `about`) for each turn of the machine, and turns round the
@@ -161,6 +163,7 @@ function readComponent(raw: unknown, i: number): Component | null {
   if (typeof o.like === 'string' && o.like && o.like !== c.id) c.like = o.like.slice(0, 40);
   for (const key of ['at', 'turn', 'apart'] as const) if (Array.isArray(o[key])) { const v = triple(o[key], [0, 0, 0], -3600, 3600); if (key === 'apart' || v.some(Boolean)) c[key] = v; }
   if (o.whole === true) c.whole = true;
+  if (o.fit === true) c.fit = true;
   const runs = o.runs as { turns?: unknown; about?: unknown; orbits?: unknown } | undefined;
   if (runs && typeof runs === 'object') {
     const about = Array.isArray(runs.about) ? ([num(runs.about[0], 0, -MAX_LEN), num(runs.about[1], 0, -MAX_LEN)] as [number, number]) : null;
@@ -272,6 +275,7 @@ function readShape(raw: unknown, i: number): Shape | null {
   if (o.hidden === true) s.hidden = true;
   if (typeof o.sides === 'number' && Number.isFinite(o.sides)) s.sides = Math.round(Math.min(512, Math.max(3, o.sides)));
   if ((kind === 'box' || kind === 'cylinder') && typeof o.round === 'number' && Number.isFinite(o.round) && o.round > 0) s.round = Math.min(MAX_LEN, o.round);
+  if (kind === 'box' && s.round && o.edges === 'upright') s.edges = 'upright';
   const rep = o.repeat as { count?: unknown; step?: unknown } | undefined;
   if (rep && typeof rep === 'object') {
     const count = Math.round(num(rep.count, 1, 1, 100));
@@ -390,7 +394,7 @@ export function writePart(part: Part): string {
 function componentOut(c: Component): Record<string, unknown> {
   return {
     id: c.id, name: c.name, ...(c.colour ? { colour: c.colour } : {}), ...(c.finish ? { finish: c.finish } : {}), ...(c.like ? { like: c.like } : {}), ...(c.at ? { at: c.at.map(round) } : {}), ...(c.turn ? { turn: c.turn.map(round) } : {}),
-    ...(c.whole ? { whole: true } : {}), ...(c.apart ? { apart: c.apart.map(round) } : {}), ...(c.runs ? { runs: { ...c.runs, turns: Math.round(c.runs.turns * 1e6) / 1e6, ...(c.runs.orbits ? { orbits: Math.round(c.runs.orbits * 1e6) / 1e6 } : {}) } } : {}), ...(c.hidden ? { hidden: true } : {}),
+    ...(c.whole ? { whole: true } : {}), ...(c.fit ? { fit: true } : {}), ...(c.apart ? { apart: c.apart.map(round) } : {}), ...(c.runs ? { runs: { ...c.runs, turns: Math.round(c.runs.turns * 1e6) / 1e6, ...(c.runs.orbits ? { orbits: Math.round(c.runs.orbits * 1e6) / 1e6 } : {}) } } : {}), ...(c.hidden ? { hidden: true } : {}),
   };
 }
 

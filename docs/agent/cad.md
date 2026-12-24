@@ -31,7 +31,8 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   a tooth of one must face a gap of the other (a tooth stands at 0 degrees; turn one by 180 / teeth when both have one
   there). Meshing outer gears slant opposite ways; a ring and the gear in it the same way.
 - **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
-- **round** (box and cylinder): rounds every edge by that many mm.
+- **round** (box and cylinder): rounds every edge by that many mm. A box with `edges` "upright" rounds only its four upright
+  corners, up to half its width: a plate or a case that lies flat.
 - **Drawings**: the person makes them from the part (CAD > Make a drawing…): front, top, right and corner views with
   sizes, saved beside the part as `<name> drawing.dxf` or `.svg`. Change the part, not the drawing file.
   `drawing` beside `shapes` holds its tolerances: `{"sizes":{"d20":"H7","width":"±0.1","height":"+0.2/-0"},"general":"m",
@@ -58,6 +59,8 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   of the machine, and round the middle. `apart` [x, y, z]: how far it goes when taken apart (left out: worked out).
 - **section** {`x`, `y`, `z`} shows the part cut away, right of x, in front of y and above z (only in the view; it is made
   whole). A component with `whole: true` is not cut: shafts, gears, balls and bolts.
+- `fit: true` on a component: there only to see that the rest fits, as a circuit board in its case. It is drawn, but not
+  printed, weighed or counted.
 - **Copies**, made after the shape is placed, all doing its `op`: `repeat` {`count`, `step` [x, y, z]} in a row;
   `around` {`count`, `angle`} round the z axis (360 spreads them evenly round the circle, less spreads them from 0 to
   the angle); `mirror` ["x"] also makes it mirrored across x = 0, ["y"] across y = 0, both for four. Four holes in the
@@ -92,4 +95,6 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - Keep ids (`s1`, `s2`…) of shapes you leave alone; new shapes get new ids. Up to 300 shapes.
 - After writing or changing a part, run `cad.check` on it: it builds the part as CAD does and gives its size, volume,
   pieces, the shapes left out and why, and how it would print. Fix what it finds. `cad.export` saves it as STL, 3MF,
-  OBJ or STEP beside the part when the person wants a file for a printer or another CAD app.
+  OBJ or STEP beside the part when the person wants a file for a printer or another CAD app. An assembly is checked piece
+  by piece (`components`, each with its own `printing`), and STL and 3MF have each piece by itself, turned the way it
+  prints best: an STL for each, or one 3MF with them side by side. OBJ and STEP keep it put together.
