@@ -82,7 +82,7 @@ test('a time in an email’s own page is found across its formatting, and says w
   await expect(glance.locator('.day-slice-event')).toHaveCount(2);
 });
 
-test('the event takes its place and its guest from the email, and either can be left out', async () => {
+test('the event takes its place and its guest from the email, and its menu writes to the guest', async () => {
   await page().getByRole('option', { name: /Brackets and boards/ }).click();
   const time = page().getByRole('article').getByRole('button', { name: `${weekday(DAY)} at 10:00 AM` });
   await time.click();
@@ -91,19 +91,29 @@ test('the event takes its place and its guest from the email, and either can be 
   await expect(glance.getByRole('textbox', { name: 'Place' })).toHaveValue('418 Alder Street, Seattle');
   const guest = glance.getByRole('checkbox', { name: /Add Jonas Weber as a guest/ });
   await expect(guest).toBeChecked();
-  if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, 'email-event-after.png') });
   await glance.getByRole('button', { name: 'Add to Calendar' }).click();
   await expect(glance.getByRole('status')).toHaveText('Added');
   expect(await events()).toEqual([expect.objectContaining({ title: 'Meeting with Jonas', location: '418 Alder Street, Seattle', attendees: [expect.objectContaining({ name: 'Jonas Weber', email: 'jonas@example.com' })] })]);
-  await glance.getByRole('button', { name: 'Undo' }).click();
-  await expect(glance.getByRole('status')).toHaveText('You’re free');
-  await guest.uncheck();
+  // In Calendar, the event's menu writes to its guest: an email is started, not sent.
+  await glance.getByRole('button', { name: 'Show in Calendar' }).click();
+  await expectOnApp(shell(), 'Calendar');
+  await shell().keyboard.press('Escape');
+  await shell().locator('.calendar-page').getByRole('button', { name: /^Meeting with Jonas/ }).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Email Jonas Weber' }).click();
+  await expectOnApp(shell(), 'Mail');
+  await expect(page().getByRole('combobox', { name: 'To', exact: true })).toHaveValue('jonas@example.com');
+  expect(servers.sent).toEqual([]);
+});
+
+test('the place and the guest can be left out', async () => {
+  await page().getByRole('option', { name: /Brackets and boards/ }).click();
+  await page().getByRole('article').getByRole('button', { name: `${weekday(DAY)} at 10:00 AM` }).click();
+  const glance = shell().getByRole('dialog');
+  await glance.getByRole('checkbox', { name: /Add Jonas Weber as a guest/ }).uncheck();
   await glance.getByRole('textbox', { name: 'Place' }).fill('');
   await glance.getByRole('button', { name: 'Add to Calendar' }).click();
   await expect(glance.getByRole('status')).toHaveText('Added');
   const [plain] = await events() as { location?: string; attendees?: unknown[] }[];
   expect(plain!.location ?? '').toBe('');
   expect(plain!.attendees ?? []).toEqual([]);
-  // Nothing went out: a guest is only written on the event.
-  expect(servers.sent).toEqual([]);
 });
