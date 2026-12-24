@@ -16,8 +16,8 @@ Read from each project's own page on 2026-12-24. Sizes and SHA-256s are pinned i
 
 About 6.5 GB in one download, for a graphics card with 12 GB or more.
 
-DINOv3 is the one part that is not MIT or Apache. The set-up card says so and links to its licence before anything is
-downloaded, and the program's zip carries a copy. **Do not publish the program until Andrew has said yes to that part.**
+DINOv3 is the one part that is not MIT or Apache. Andrew allowed it on 2026-12-24, with its licence shown: the set-up card
+says so and links to it before anything is downloaded, and the program's zip carries a copy.
 
 ## How it runs
 
