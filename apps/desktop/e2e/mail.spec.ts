@@ -1010,3 +1010,34 @@ test('Email from Share: a document goes as Word, a workbook as Excel, a deck as 
   expect(left()).toEqual([]);
   expect(servers.sent).toHaveLength(1);
 });
+
+test('something made in Mobius goes on a message from its Attach button, or copied in Files and pasted', async () => {
+  const workspace = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(workspace, 'docs', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'docs', 'Work', 'Autumn plan.md'), '# Autumn plan\n\nWe go on the 13th.\n');
+  await start();
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
+  await page().getByRole('button', { name: /^Reply to Rui/ }).click();
+  const reply = page().getByRole('form', { name: 'Reply' });
+  const attached = reply.getByRole('list', { name: 'Attached' });
+  await reply.getByRole('button', { name: 'Attach files' }).click();
+  await expect(shell().getByRole('menu', { name: 'Attach' }).getByRole('menuitem')).toHaveText(['From this computer…', 'From Mobius…']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'attach-light.png') }); }
+  await shell().getByRole('menuitem', { name: 'From Mobius…' }).click();
+  const picker = shell().getByRole('dialog', { name: 'From Mobius' });
+  await picker.getByRole('option', { name: /Autumn plan/ }).click();
+  await picker.getByRole('button', { name: /^(Add|Attach|Choose)/ }).click();
+  await expect(attached).toContainText('Autumn plan.docx');
+  await attached.getByRole('button', { name: 'Remove Autumn plan.docx' }).click();
+  await expect(attached).toHaveCount(0);
+  // Copied in Files, it is pasted in the message as the file.
+  await openApp('Files');
+  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Autumn plan' }).click();
+  await shell().keyboard.press('Control+c');
+  await openApp('Mail');
+  await reply.getByRole('textbox', { name: 'Message' }).click();
+  await shell().keyboard.press('Control+v');
+  await expect(attached).toContainText('Autumn plan.docx');
+  expect(servers.sent).toHaveLength(0);
+});

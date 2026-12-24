@@ -37,6 +37,16 @@ The opening is shared: `openFile` in `open-file.ts` takes a file's name and byte
 
 A picture or files on the clipboard, pasted in a message being written, are attached to it, as dropped ones are.
 
+The Attach button asks where from: this computer, or Mobius, which shows recent work and a search. A document goes as Word, a
+workbook as Excel, a deck as PowerPoint. The original is not touched.
+
+## Deadlines
+
+A deadline in an email ("by Wednesday", "due Jan 6") is underlined like a time (`mail-days.ts`), until its day has gone by. A
+press offers a task: what the sentence asks for, without the day, and the day as its deadline. Nothing is made until Add, and
+Undo takes it back. The task leads back to the email. **Make a task…** under the ⋯ does the same for the whole email, named
+after its subject.
+
 ## Done and Later on hover
 
 As in Superhuman, hovering a row in the Inbox shows Done and Later over its time, with their keys in the tooltips. They

@@ -68,7 +68,9 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **Attachments** are chips under the message with their size. Click a picture, PDF, list (CSV) or text to look at it there; the
   arrow keys go to the next. A Word, Excel or PowerPoint file opens in Docs, Sheets or Slides, as your own copy. Anything
   else is saved to Downloads. Right-click for all of these. Programs are never opened or saved. In a message you write,
-  paste a picture to attach it.
+  paste a picture to attach it, or choose **Attach** and then **From Mobius…** for a document, workbook or deck of yours.
+- **Deadlines** such as "by Wednesday" are underlined. Click one to make a task of what is asked, due that day. For any
+  email, **Make a task…** is under its ⋯.
 - **Labels:** Mobius sorts the Inbox into Primary, Transactions and Updates; the Inbox shows them all. Move a message to another from its ⋯ or its right-click menu. Labels are folded at the end of the list until you open them.
 - **The bar** has what you do all day, as icons: Write, Reply, Done, Later and Delete. The rest is under the **⋯** on the email itself: Reply all, Forward, Flag, Mark as unread, Print, moving it, and making a rule. Checking for mail, rules and the away reply are under the mailbox's name at the top left. Done, Later and Delete can be undone from the note that appears at the bottom. Right-click a message in the list for the same actions without opening it.
 - **With nothing open**, the right side shows your day: what is on the calendar and what waits for a reply.
