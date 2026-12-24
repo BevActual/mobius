@@ -42,8 +42,17 @@ Hidden, the window is kept for ten minutes so it opens at once, and then let go 
 
 To see it in a browser with the preview: `?view=float`, `?view=float&shows=chat`, `?view=live-bar&live=rest`.
 
-## Next
+## What it knows, and what it can put in
 
-- A tag with what is selected in the program you were in, which you can remove.
-- Insert, which types an answer into the box you were in and never sends.
-- Dropping files and pictures on it.
+- **What you had selected** in the program under it shows as a tag above the field, and goes with your question. × takes
+  it away. It is read only as the field opens, and only with "Let Mobius use this computer" on, as
+  [pointing](mobius-live.md#this-and-that) is. A password field is never read, and with nothing selected there is no tag.
+- **Insert**, on the last answer, puts it in the box you were in. It shows only when you were in one. The box is looked at
+  again first, and a password field is refused. Mobius never presses Enter there, so nothing is sent: words on several
+  lines are pasted, and the clipboard then gets back what it held. A command window runs what is pasted, so there only
+  one plain line goes in. When the answer holds one draft (a quote or a block), only the draft goes in.
+- **Files and pictures dropped on it** go with your question: pictures, PDFs that hold words, and text files. Others are
+  refused with where to put them instead. In an answer they go into its message box.
+
+Windows only, so far: the tag and Insert (`crates/mobius-shell/src/float_here.rs`). What is dropped is read in
+`apps/desktop/src/float-things.ts`. In the preview, `?view=float&here=1` shows the tag.

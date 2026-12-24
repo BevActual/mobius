@@ -25,6 +25,7 @@ mod system;
 mod autostart;
 mod default_browser;
 mod float;
+mod float_here;
 mod front;
 mod live_float;
 mod recorder;

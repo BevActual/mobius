@@ -93,7 +93,13 @@ export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'setti
 export interface WindowState { maximized: boolean; fullScreen: boolean; focused: boolean; platform: string }
 
 /** What the floating Mobius shows: the field alone, or the conversation; `keys`: it has the keyboard. */
-export interface FloatShown { shows: 'field' | 'chat'; keys: boolean }
+export interface FloatShown { shows: 'field' | 'chat'; keys: boolean; /** What the person was doing in the program it opened over; null when that can't be seen. */ here?: FloatHere | null }
+
+/**
+ * The program the floating Mobius opened over: the words selected there, and whether they were in a box that takes
+ * words. Seen only with "Let Mobius use this computer" on, and never in a password field.
+ */
+export interface FloatHere { app: string; title: string; selected: string; writes: boolean }
 
 /** What was chosen in the floating Mobius's field, for the main window to open. */
 export type LaunchChoice =
@@ -399,6 +405,8 @@ export interface ShellBridge {
     chat(): Promise<void>;
     /** In its own window: how big it is as drawn, so the window is no bigger. */
     fit(width: number, height: number): Promise<void>;
+    /** In its own window: puts these words in the box the person was typing in, and never sends them. It closes, unless they could not be put in. */
+    insert(text: string): Promise<{ ok: true } | { ok: false; error: string }>;
     /** In its own window: the person dragged it, so it keeps its place until it is opened again. */
     moved(): Promise<void>;
     run(chosen: LaunchChoice): Promise<void>;

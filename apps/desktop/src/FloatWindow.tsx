@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { BrowserTabState, FloatShown, LaunchChoice, LauncherAnswer, LiveBarView } from '@mobius/shared';
+import { type DragEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { MAX_CONTEXT_ITEMS } from '@mobius/shared';
+import type { BrowserTabState, ContextItem, FloatHere, FloatShown, LaunchChoice, LauncherAnswer, LiveBarView } from '@mobius/shared';
 import { ChatPanel } from './ChatPanel';
 import { Launcher, type FoundItem } from './Launcher';
 import { LiveBarFace } from './LiveBar';
@@ -7,6 +8,8 @@ import { findApp, type AppId } from './apps';
 import { useDictation } from './composer/useDictation';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
+import { selectedItem, thingFrom, wordsToInsert, type Thing } from './float-things';
+import { MAX_PICTURES } from './picture';
 import { isWidgetId } from './launcher-widgets';
 import { LivingTrefoil } from './ui/DotMatrix';
 import { useAgentSettings } from './useAgentSettings';
@@ -75,7 +78,7 @@ const close = () => void window.mobius.float?.close();
  * window, which comes forward and opens it; a question is answered here. What it finds in your apps, and the commands,
  * come from the main window, which holds them: it asks as you type, and what is chosen goes back by id.
  */
-function Field({ shown, onAsk }: { shown: boolean; onAsk: (text: string) => void }) {
+function Field({ shown, onAsk, chips }: { shown: boolean; onAsk: (text: string) => void; chips: ReactNode }) {
   const appearance = useAppearance();
   const [tabs, setTabs] = useState<BrowserTabState[]>([]);
   const clipboard = useClipboardHistory();
@@ -113,6 +116,7 @@ function Field({ shown, onAsk }: { shown: boolean; onAsk: (text: string) => void
         inline
         fieldAlone
         floating={{
+          with: chips,
           mark: <LivingTrefoil className="float-mark" mode={listening ? 'listening' : 'rest'} />,
           actions: (typed) => (
             <span className="float-actions">
@@ -171,6 +175,13 @@ export function FloatWindow() {
   const [opened, setOpened] = useState(0);
   const [focusToken, setFocusToken] = useState(0);
   const [onTop, setOnTop] = useState(true);
+  // What was asked in the field, until its own chat is the open one.
+  const [asking, setAsking] = useState<{ text: string; items: ContextItem[]; images: string[] } | null>(null);
+  // What goes with it: the words selected in the program it opened over, and what was dropped on it.
+  const [here, setHere] = useState<FloatHere | null>(null);
+  const [selected, setSelected] = useState<ContextItem | null>(null);
+  const [things, setThings] = useState<Thing[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
   const live = useLiveView();
   const frame = useRef<HTMLDivElement>(null);
   useFollowMain(conversation.select, conversation.id);
@@ -181,6 +192,9 @@ export function FloatWindow() {
       setShows(shown.shows);
       setOpened((n) => n + 1);
       if (shown.keys) setFocusToken((n) => n + 1);
+      // Opened with its key, it knows afresh what is under it; opened from Live's bar, nothing was looked at.
+      setHere(shown.here ?? null);
+      if (shown.shows === 'field') { setSelected(selectedItem(shown.here ?? null)); setThings([]); setProblem(null); }
     };
     const stop = window.mobius.float?.onShown(show);
     void window.mobius.float?.shows().then(show);
@@ -189,7 +203,6 @@ export function FloatWindow() {
   }, []);
 
   // A question from the field starts a chat of its own; it is sent once that chat is the open one.
-  const [asking, setAsking] = useState<string | null>(null);
   const { startFresh, send, id, state } = conversation;
   const from = useRef(id);
   const ask = useCallback((text: string) => {
@@ -198,13 +211,16 @@ export function FloatWindow() {
     setShows('chat');
     from.current = id;
     startFresh();
-    setAsking(text.trim());
+    setAsking({ text: text.trim(), items: [...(selected ? [selected] : []), ...things.flatMap((t) => (t.kind === 'words' ? [t.item] : []))].slice(0, MAX_CONTEXT_ITEMS), images: things.flatMap((t) => (t.kind === 'picture' ? [t.picture] : [])).slice(0, MAX_PICTURES) });
+    setSelected(null);
+    setThings([]);
+    setProblem(null);
     setFocusToken((n) => n + 1);
-  }, [startFresh, id]);
+  }, [startFresh, id, selected, things]);
   useEffect(() => {
     if (asking === null || id === from.current) return;
     setAsking(null);
-    void send(asking);
+    void send(asking.text, asking.items, asking.images.length > 0 ? { images: asking.images } : {});
   }, [asking, id, send]);
 
   // Just opened, the message box can't be typed in until Mobius has started: it gets the keyboard then, unless
@@ -231,6 +247,39 @@ export function FloatWindow() {
     return () => window.removeEventListener('keydown', away);
   }, [stops, shows]);
 
+  // Files and pictures dropped anywhere on it go with the question. In the conversation they go in its message box.
+  const [over, setOver] = useState(false);
+  const [incoming, setIncoming] = useState<{ token: number; item?: ContextItem; pictures?: string[] } | null>(null);
+  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+  const take = async (files: readonly File[]) => {
+    const got = await Promise.all(files.slice(0, MAX_CONTEXT_ITEMS).map(thingFrom));
+    const fine = got.filter((t): t is Thing => !('problem' in t));
+    setProblem(got.flatMap((t) => ('problem' in t ? [t.problem] : []))[0] ?? (files.length > MAX_CONTEXT_ITEMS ? `At most ${MAX_CONTEXT_ITEMS} things go with one message.` : null));
+    if (shows === 'field') { setThings((was) => [...was, ...fine].slice(-MAX_CONTEXT_ITEMS)); frame.current?.querySelector('input')?.focus(); return; }
+    const pictures = fine.flatMap((t) => (t.kind === 'picture' ? [t.picture] : []));
+    if (pictures.length > 0) setIncoming({ token: Date.now(), pictures });
+    // One at a time: each is taken in as it arrives.
+    for (const t of fine) if (t.kind === 'words') { setIncoming({ token: Date.now(), item: t.item }); await new Promise((next) => window.setTimeout(next, 0)); }
+  };
+  const chip = (key: string, name: string, note: string, remove: () => void, picture?: string) => (
+    <li key={key} className="chip float-chip">
+      {picture && <img src={picture} alt="" />}
+      <span className="chip-title">{name}</span>
+      {note && <span className="chip-kind">{note}</span>}
+      <button type="button" className="chip-remove" aria-label={`Remove ${name.slice(0, 60)}`} onClick={() => { remove(); frame.current?.querySelector('input')?.focus(); }}><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m2 2 6 6M8 2 2 8" /></svg></button>
+    </li>
+  );
+  const chips = (selected || things.length > 0) ? (
+    <ul className="chips float-chips" aria-label="Goes with your question">
+      {selected && chip('selected', selected.text.replace(/\s+/g, ' ').slice(0, 200), 'Selected', () => setSelected(null))}
+      {things.map((t, i) => chip(`${i}`, t.kind === 'words' ? t.item.title : t.name, t.kind === 'words' ? t.note ?? '' : '', () => setThings((was) => was.filter((o) => o !== t)), t.kind === 'picture' ? t.picture : undefined))}
+    </ul>
+  ) : null;
+  const insert = async (answer: string): Promise<string | null> => {
+    const done = await window.mobius.float?.insert(wordsToInsert(answer));
+    return done && !done.ok ? done.error : null;
+  };
+
   const toMain = () => void window.mobius.float?.showMain();
   const putAway = () => { void window.mobius.liveBar?.act('wake'); close(); };
   const controls = (
@@ -248,8 +297,13 @@ export function FloatWindow() {
     </span>
   );
   return (
-    <div className="float" ref={frame} data-shows={shows ?? 'field'} data-core={coreStatus} style={{ maxHeight: tallest(window.screen.availHeight) }}>
-      {shows === 'field' && <Field key={opened} shown onAsk={ask} />}
+    <div className="float" ref={frame} data-shows={shows ?? 'field'} data-core={coreStatus} style={{ maxHeight: tallest(window.screen.availHeight) }}
+      onDragOver={(event) => { if (!hasFiles(event)) return; event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setOver(true); }}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}
+      onDrop={(event) => { if (!hasFiles(event)) return; event.preventDefault(); setOver(false); void take([...event.dataTransfer.files]); }}>
+      {over && <div className="float-drop" role="status"><strong>Drop it here</strong><span>Then say what to do with it</span></div>}
+      {shows === 'field' && <Field key={opened} shown onAsk={ask} chips={chips} />}
+      {problem && <p className="float-problem" role="alert">{problem}</p>}
       {shows === 'chat' && <>
         {/* The empty strip at the top moves the window, as a title bar does. */}
         <div className="float-grip" data-tauri-drag-region aria-hidden="true" onPointerDown={() => void window.mobius.float?.moved()} />
@@ -292,6 +346,8 @@ export function FloatWindow() {
           onModelChanged={() => void reload()}
           mark={<LivingTrefoil className="float-mark" mode={state.busy ? 'thinking' : 'rest'} />}
           pin={controls}
+          incoming={incoming}
+          {...(here?.writes ? { onInsert: insert } : {})}
         />
       </>}
     </div>

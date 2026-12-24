@@ -27,3 +27,20 @@ html .float .launcher.launcher:is([data-inline], [data-alone]) { display: block;
 html .float .chat .composer { border: 0; border-radius: 22px; background: var(--fill); box-shadow: none; }
 html .float .chat .composer:focus-within { box-shadow: none; }
 .float > .chat .chat-head .float-mark { width: 26px; height: 26px; margin-left: 4px; }
+
+/* What goes with the question: the words selected under it, and what was dropped on it. */
+.float ul.float-chips { flex-wrap: nowrap; padding: 14px 16px 0 52px; }
+.float ul.float-chips .float-chip { min-width: 0; flex: 0 1 auto; max-width: 340px; padding: 4px 4px 4px 10px; }
+.float-chip img { flex: none; width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+.float-chip .chip-kind, .float-chip .chip-remove { flex: none; }
+.float .float-chips + .launcher-search { margin-top: -4px; }
+.float-drop { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 28px; border-radius: inherit; background: var(--raised); box-shadow: inset 0 0 0 2px var(--mobius); pointer-events: none; }
+.float-drop strong { font-size: var(--fs-md); font-weight: 600; }
+.float-drop span { color: var(--muted); font-size: var(--fs-sm); }
+.float > .float-problem { padding: 0 20px 12px; }
+/* Insert, on the last answer: the one thing to press, as Keep is where Mobius made something. */
+.msg-insert { padding: 5px 14px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--on-ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.msg-insert:disabled { opacity: 0.5; }
+.msg-insert:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.msg-insert-problem { color: var(--danger); font-size: var(--fs-sm); }
+.float:has(> .float-drop) > :not(.float-drop) { opacity: 0; }

@@ -156,7 +156,7 @@ interface Props {
   /** With nothing typed: what waits for you (answers Mobius needs, changes not kept) and agents at work, at the top. */
   home?: { waiting: readonly LauncherHomeRow[]; agents: readonly LauncherAgentRow[] };
   /** In the floating Mobius over other programs (FloatWindow.tsx): Mobius's mark leads the field, and these end it. */
-  floating?: { mark: ReactNode; actions: (typed: string) => ReactNode };
+  floating?: { mark: ReactNode; actions: (typed: string) => ReactNode; /** Above the field: what goes with the question. */ with?: ReactNode };
   /** Opens as the field alone, with All apps, Home and Activity beside it; the down arrow brings the rest. */
   fieldAlone?: boolean;
   /** With nothing typed: the widgets chosen in Settings › Launcher (next event, due today, unread mail, model usage), in a row at the top. */
@@ -1013,6 +1013,7 @@ export function Launcher({
 
   const body = (
     <>
+      {floating?.with}
       <div className="launcher-search">
         {!scope && !actionsFor && floating?.mark}
         {!scope && !actionsFor && !floating && <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>}

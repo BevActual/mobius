@@ -36,7 +36,11 @@ the left, right and bottom, and Ctrl+N makes something new in the open app.
 something and Mobius comes forward with it open. Ask something and the field grows into the answer, where you can go on
 talking, keep it above your other windows, or open it in Mobius. Press Esc and you are back where you were; the field also
 goes when you click elsewhere, and an answer stays until you close it. In Mobius, Ctrl+Space opens the launcher there,
-like Ctrl+K. Change or turn off its key in **Settings › Keyboard and shortcuts**. See
+like Ctrl+K.
+
+Words you had selected go with your question (× takes them away), and so does a file you drop on it. **Insert** puts the
+answer in the box you were typing in; you send it yourself. The selected words and Insert need **Let Mobius use this computer** in Settings, and
+neither ever touches a password field. Change or turn off its key in **Settings › Keyboard and shortcuts**. See
 [The launcher](launcher.md).
 
 **Quick entry from anywhere** brings Mobius up and starts a message even when Mobius is in the background. It has no

@@ -88,6 +88,39 @@ test('Escape in the floating Mobius gives the keyboard back to the program it wa
   }
 });
 
+test('it knows the words selected in the program under it, and Insert puts an answer there without sending it', async () => {
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const other = anotherProgram();
+  try {
+    const under = async () => {
+      await toggleFloatingMobius(mobius.app);
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float).toEqual({ visible: true, front: true });
+      await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(1);
+      const page = (await otherWindows(mobius.app))[0]!;
+      return { page, here: (await page.evaluate(() => window.mobius.float!.shows())).here ?? null };
+    };
+    await expect.poll(() => { press(other.at); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    const typed = other.typed();
+    // Without their own "Let Mobius use this computer", nothing is looked at.
+    expect((await under()).here).toBeNull();
+    await toggleFloatingMobius(mobius.app);
+    await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
+    await mobius.shell.evaluate(() => window.mobius.preferences.set({ computerUse: true }));
+    // Back to the start of the line, picking what was typed.
+    type('+{HOME}');
+    const { page, here } = await under();
+    expect(here).toMatchObject({ selected: typed, writes: true });
+    expect(await page.evaluate(() => window.mobius.float!.insert('Monday works.'))).toEqual({ ok: true });
+    await expect.poll(other.typed).toBe('Monday works.');
+    expect((await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
+  } finally {
+    other.close();
+    await mobius.close();
+    await fixture.close();
+  }
+});
+
 test('closing Mobius Live\'s card gives the keyboard back to the program you were in, with Live on, ended or never started', async () => {
   const fixture = await startFixture();
   // Without a model the card's message box can't be typed in.
@@ -173,7 +206,7 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
 test('the floating Mobius stays while you type in it, goes when you leave it, and the page you left has the keyboard again', async () => {
   const fixture = await startFixture();
   const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
-  const toMain = () => mobius.shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+  const toMain = () => mobius.shell.evaluate(() => (window as unknown as { mobius: { float: { showMain(): Promise<void> } } }).mobius.float.showMain());
   try {
     await mobius.shell.keyboard.press('Control+,');
     const field = mobius.shell.getByRole('searchbox', { name: 'Search settings' });
@@ -239,14 +272,14 @@ test('a web page you were typing in has the keyboard again when you come back to
     const row = await onScreen(empty!.x, empty!.y);
     const away = async () => { press(other.at); await expect.poll(front, { timeout: 15_000 }).toBe(false); type('elsewhere '); };
 
-    await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+    await shell.evaluate(() => (window as unknown as { mobius: { float: { showMain(): Promise<void> } } }).mobius.float.showMain());
     await expect.poll(front).toBe(true);
     press(page);
     type('one ');
     await expect.poll(typed).toBe('one ');
     // Away and back by bringing the window forward, as its taskbar button does.
     await away();
-    await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+    await shell.evaluate(() => (window as unknown as { mobius: { float: { showMain(): Promise<void> } } }).mobius.float.showMain());
     await expect.poll(front).toBe(true);
     type('two ');
     await expect.poll(typed).toBe('one two ');
@@ -292,7 +325,7 @@ test('the empty places of the bar move the window, also while you are typing in 
     await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
     const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
     const { bounds } = await expectVisibleView(mobius.app);
-    await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+    await shell.evaluate(() => (window as unknown as { mobius: { float: { showMain(): Promise<void> } } }).mobius.float.showMain());
     await expect.poll(front).toBe(true);
 
     const scale = await shell.evaluate(() => window.devicePixelRatio);

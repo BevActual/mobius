@@ -59,6 +59,7 @@ export function shellCalls(): ShellBridge {
       onShown: (listener) => on<FloatShown>('mobius:float-shown', listener),
       chat: () => call('float', 'chat', [], () => null).then(() => undefined),
       fit: (width, height) => call('float', 'fit', [width, height], () => null).then(() => undefined),
+      insert: (text) => call<{ ok: true } | { ok: false; error: string }>('float', 'insert', [text], () => ({ ok: false, error: 'Mobius can’t put words into other programs here.' })),
       moved: () => call('float', 'moved', [], () => null).then(() => undefined),
       run: (chosen) => call('float', 'run', [chosen], () => null).then(() => undefined),
       onLaunch: (listener) => on<unknown>('mobius:launch', listener),

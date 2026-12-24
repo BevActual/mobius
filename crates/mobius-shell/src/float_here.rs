@@ -1,0 +1,232 @@
+//! What the person was doing in the program the floating Mobius opens over (docs/design/floating-mobius.md): the words
+//! they had selected, which go with what they ask, and whether they were in a box an answer can be put into.
+//!
+//! Looked at only as the field opens, and only with "Let Mobius use this computer" on, as pointing is. A password field
+//! is never read or written. Nothing leaves this computer until the person asks something with it still attached, and it
+//! is forgotten when the field opens again.
+//!
+//! Insert puts an answer where the person was typing and never sends it: a line break typed as Enter would send a
+//! message in most chats, so words with one are pasted.
+
+use serde_json::{Value, json};
+
+/// The most selected words taken along, as an attachment may carry (packages/shared/src/context.ts).
+#[cfg(any(windows, test))]
+const MOST: usize = 20_000;
+
+/// Whether words can be typed key by key. A line break or a tab would press Enter or move on, so those are pasted.
+#[cfg(any(windows, test))]
+fn typed_safely(text: &str) -> bool {
+    !text.chars().any(char::is_control)
+}
+
+/// A command window runs a pasted line at its line break, so only one plain line is put in one.
+#[cfg(any(windows, test))]
+fn runs_what_it_is_given(app: &str) -> bool {
+    let app = app.to_lowercase();
+    ["terminal", "command prompt", "cmd", "powershell", "pwsh", "conhost", "wezterm", "alacritty", "mintty", "putty", "bash", "wsl"].iter().any(|name| app.contains(name))
+}
+
+/// Cut to what an attachment may carry, counted as JavaScript counts.
+#[cfg(any(windows, test))]
+fn cut(text: &str) -> String {
+    let mut units = 0;
+    text.chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= MOST
+        })
+        .collect()
+}
+
+fn failed(message: &str) -> Value {
+    json!({ "ok": false, "error": message })
+}
+
+#[cfg(windows)]
+pub use on_windows::{insert, note, noted};
+
+/// Only Windows is asked so far: elsewhere nothing is seen and nothing can be put in.
+#[cfg(not(windows))]
+pub fn note(_allowed: bool) {}
+
+#[cfg(not(windows))]
+pub fn noted() -> Value {
+    Value::Null
+}
+
+#[cfg(not(windows))]
+pub fn insert(_text: &str) -> Value {
+    failed("Mobius can't put words into other programs on this system yet.")
+}
+
+#[cfg(windows)]
+mod on_windows {
+    use std::sync::mpsc::channel;
+    use std::sync::{Mutex, PoisonError};
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+    use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_TextPatternId, UIA_ValuePatternId};
+
+    use super::{cut, failed, runs_what_it_is_given, typed_safely};
+    use crate::computer::win::{automation, cache_request, control_of, windows};
+
+    /// The program they were in, and what was there.
+    #[derive(Clone)]
+    struct Here {
+        window: u64,
+        app: String,
+        title: String,
+        /// The words they had selected.
+        selected: String,
+        /// They were in a box that takes words.
+        writes: bool,
+    }
+
+    static HERE: Mutex<Option<Here>> = Mutex::new(None);
+    /// The field waits no longer than this for a program slow to answer: it then opens knowing nothing.
+    const WAIT: Duration = Duration::from_millis(150);
+
+    fn here() -> std::sync::MutexGuard<'static, Option<Here>> {
+        HERE.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Remembers what the person is doing, before the field takes the keyboard. `allowed` is their own setting.
+    pub fn note(allowed: bool) {
+        *here() = None;
+        if !allowed {
+            return;
+        }
+        let (say, hear) = channel();
+        std::thread::spawn(move || {
+            let _ = say.send(look());
+        });
+        if let Ok(seen) = hear.recv_timeout(WAIT) {
+            *here() = seen;
+        }
+    }
+
+    /// What it remembered, for the page.
+    pub fn noted() -> Value {
+        here().as_ref().map_or(Value::Null, |h| json!({ "app": h.app, "title": h.title, "selected": h.selected, "writes": h.writes }))
+    }
+
+    /// The window in front and what has the keyboard in it. `None` when that is Mobius's own, or a password field.
+    fn look() -> Option<Here> {
+        let window = windows().ok()?.into_iter().find(|w| w.focused && !w.minimized)?;
+        let (selected, writes) = in_hand(window.id)?;
+        Some(Here { window: window.id, app: window.app, title: window.title, selected, writes })
+    }
+
+    /// The words selected in what has the keyboard, and whether it takes words. `None` for a password field.
+    fn in_hand(window: u64) -> Option<(String, bool)> {
+        let automation = automation().ok()?;
+        let cache = cache_request(&automation).ok()?;
+        // SAFETY: COM calls on objects owned here.
+        unsafe {
+            let element = automation.GetFocusedElementBuildCache(&cache).ok()?;
+            let pid = u32::try_from(element.CurrentProcessId().ok()?).ok()?;
+            if pid == 0 || pid != crate::computer_act::window_pid(window) {
+                return None;
+            }
+            // Asked before anything in it is: an element that does not say whether it is a password field is left alone.
+            if element.CachedIsPassword().ok()?.as_bool() {
+                return None;
+            }
+            let selected = element
+                .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
+                .and_then(|text| {
+                    let ranges = text.GetSelection()?;
+                    let mut words = Vec::new();
+                    for i in 0..ranges.Length()? {
+                        words.push(ranges.GetElement(i)?.GetText(super::MOST as i32)?.to_string());
+                    }
+                    Ok(words.join("\n"))
+                })
+                .unwrap_or_default();
+            let read_only = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|value| value.CurrentIsReadOnly()).map(|r| r.as_bool());
+            let control = control_of(&element, 1)?;
+            // A web page as a whole says it is read only; a word processor's page does not.
+            let writes = control.enabled && matches!(control.role.as_str(), "edit" | "combo box" | "document") && read_only != Ok(true);
+            Some((cut(selected.trim()), writes))
+        }
+    }
+
+    /// Puts `text` where the person was typing: their program comes forward, what has the keyboard there is looked at
+    /// again, and only a box that takes words, and is not a password field, gets them. The floating Mobius is put away
+    /// by then. Enter is never pressed.
+    pub fn insert(text: &str) -> Value {
+        match put(text.trim()) {
+            Ok(()) => json!({ "ok": true }),
+            Err(why) => failed(&why),
+        }
+    }
+
+    fn put(text: &str) -> Result<(), String> {
+        const NO_BOX: &str = "Click where it should go, then open Mobius again and press Insert. Copy works too.";
+        let Some(Here { window, app, writes: true, .. }) = here().clone() else { return Err(NO_BOX.into()) };
+        if text.is_empty() {
+            return Err("There is nothing to put in.".into());
+        }
+        let typed = typed_safely(text);
+        if !typed && runs_what_it_is_given(&app) {
+            return Err(format!("{app} would run each line of this. Copy it and paste it there yourself."));
+        }
+        crate::computer_act::to_front(window)?;
+        if !matches!(in_hand(window), Some((_, true))) {
+            return Err(NO_BOX.into());
+        }
+        if typed { crate::computer_act::write(text) } else { paste(text) }
+    }
+
+    /// Pastes the words and gives the clipboard back what it held (words or a picture; anything else can't be read back,
+    /// so the clipboard is then left holding these words).
+    fn paste(text: &str) -> Result<(), String> {
+        use arboard::SetExtWindows;
+        const TAKEN: &str = "Another program is using the clipboard. Try again.";
+        let mut clipboard = arboard::Clipboard::new().map_err(|_| TAKEN.to_owned())?;
+        let words = clipboard.get_text().ok();
+        let picture = if words.is_none() { clipboard.get_image().ok() } else { None };
+        clipboard.set().exclude_from_history().exclude_from_cloud().exclude_from_monitoring().text(text.to_owned()).map_err(|_| TAKEN.to_owned())?;
+        let done = crate::computer_act::paste();
+        // The program reads the clipboard when it gets to the key, a moment later.
+        std::thread::sleep(Duration::from_millis(400));
+        if let Some(words) = words {
+            let _ = clipboard.set().exclude_from_history().exclude_from_cloud().exclude_from_monitoring().text(words);
+        } else if let Some(picture) = picture {
+            let _ = clipboard.set_image(picture);
+        }
+        done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_with_a_line_break_are_never_typed_key_by_key() {
+        assert!(typed_safely("Monday at 8:40 works. “Dock 2”, ok?"));
+        assert!(!typed_safely("Hi Priya,\nMonday works."));
+        assert!(!typed_safely("a\tb"));
+        assert!(!typed_safely("a\r\nb"));
+    }
+
+    #[test]
+    fn a_command_window_is_told_from_other_programs() {
+        for app in ["Windows Terminal", "WindowsTerminal", "Command Prompt", "Windows PowerShell", "pwsh"] {
+            assert!(runs_what_it_is_given(app), "{app}");
+        }
+        for app in ["Microsoft Edge", "Word", "Slack", "Notepad"] {
+            assert!(!runs_what_it_is_given(app), "{app}");
+        }
+    }
+
+    #[test]
+    fn a_long_selection_is_cut_to_what_goes_with_a_message() {
+        assert_eq!(cut("short"), "short");
+        assert_eq!(cut(&"a".repeat(MOST + 5)).len(), MOST);
+        assert_eq!(cut(&"😀".repeat(MOST)).encode_utf16().count(), MOST);
+    }
+}

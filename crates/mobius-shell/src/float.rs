@@ -148,6 +148,11 @@ pub fn open(app: &AppHandle, what: Shows, keys: bool) -> Result<Value, Value> {
     // Closing it goes back to the program the person was in last.
     front::follow(app);
     *SHOWS.lock().unwrap_or_else(PoisonError::into_inner) = what;
+    // What the person had selected and whether they were typing, before the field takes the keyboard. Only with their
+    // own "Let Mobius use this computer", as pointing.
+    if keys {
+        crate::float_here::note(app.state::<crate::Shell>().bridge.preference("computerUse") == Value::Bool(true));
+    }
     let known = app.get_window(LABEL);
     let already = known.as_ref().is_some_and(|w| w.is_visible().unwrap_or(false));
     if !already {
@@ -159,7 +164,7 @@ pub fn open(app: &AppHandle, what: Shows, keys: bool) -> Result<Value, Value> {
     }
     let window = match known {
         Some(window) => {
-            let _ = app.emit_to(LABEL, "mobius:float-shown", json!({ "shows": what.name(), "keys": keys }));
+            let _ = app.emit_to(LABEL, "mobius:float-shown", json!({ "shows": what.name(), "keys": keys, "here": crate::float_here::noted() }));
             window
         }
         None => {
@@ -292,7 +297,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
         }
         "isOpen" => Ok(Value::Bool(showing(app) && shows() == Shows::Chat)),
         // Its page, just made: what it is to show.
-        "shows" => Ok(json!({ "shows": shows().name(), "keys": !BESIDE.load(Ordering::SeqCst) })),
+        "shows" => Ok(json!({ "shows": shows().name(), "keys": !BESIDE.load(Ordering::SeqCst), "here": crate::float_here::noted() })),
         // A question was asked in the field: it holds the conversation from now on.
         "chat" => {
             *SHOWS.lock().unwrap_or_else(PoisonError::into_inner) = Shows::Chat;
@@ -308,6 +313,17 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 place(app, &window);
             }
             Ok(Value::Null)
+        }
+        // An answer goes into the box the person was typing in. It is put away first, so their program has the keyboard;
+        // when it could not be put in, it comes back and says why.
+        "insert" => {
+            let Some(text) = args.first().and_then(Value::as_str).filter(|t| t.len() <= MAX_ANSWER) else { return Err(invalid("No words to put in.")) };
+            put_away(app);
+            let done = crate::float_here::insert(text);
+            if done["ok"] != true {
+                let _ = open(app, Shows::Chat, true);
+            }
+            Ok(done)
         }
         "moved" => {
             MOVED.store(true, Ordering::SeqCst);

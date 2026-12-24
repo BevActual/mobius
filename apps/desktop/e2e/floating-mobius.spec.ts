@@ -44,3 +44,30 @@ test('a question asked in the floating field is answered in the same place, in a
   // Ready for the next question.
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeFocused();
 });
+
+test('a file dropped on the field goes with the question, and × takes it away', async () => {
+  test.skip(process.platform === 'win32', 'the shell opens the window there: front.spec.ts presses it on the real screen');
+  model = await startModel([says(['Forty each.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await shell().goto(`${LOCAL_URL}?view=float`);
+  await expect(field()).toBeFocused();
+  const drop = (name: string, text: string) => float().evaluate((el, [name, text]) => {
+    const data = new DataTransfer();
+    data.items.add(new File([text!], name!, { type: 'text/plain' }));
+    for (const type of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
+  }, [name, text]);
+  const goes = shell().getByRole('list', { name: 'Goes with your question' });
+  await drop('prices.txt', 'pack 40');
+  await drop('old.txt', 'pack 12');
+  await expect(goes.getByRole('listitem')).toHaveCount(2);
+  await goes.getByRole('button', { name: 'Remove old.txt' }).click();
+  await expect(field()).toBeFocused();
+  await field().fill('What does a pack cost?');
+  await shell().getByRole('button', { name: 'Ask Mobius', exact: true }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('Forty each.', { timeout: 15_000 });
+  const sent = JSON.stringify(model.requests);
+  expect(sent).toContain('pack 40');
+  expect(sent).not.toContain('pack 12');
+  // No program under it was seen here, so there is nowhere to put the answer.
+  await expect(shell().getByRole('button', { name: 'Insert', exact: true })).toHaveCount(0);
+});
