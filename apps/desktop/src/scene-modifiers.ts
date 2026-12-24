@@ -3,7 +3,8 @@
  * modifiers, top first, as Blender's modifier stack. Everything happens in the object's own space, before its place,
  * turn and scale, so a mirror goes through the object's middle along its own axes.
  */
-import { MAX_MESH_CORNERS, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
+import './scene-letters';
+import { MAX_MESH_CORNERS, comesLater, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
 import { facesOf, weld, type MeshData } from './scene-edit';
 import { bevelAt, sharpEdges } from './scene-bevel';
 import { combine, whileMaking } from './scene-solids';
@@ -275,7 +276,7 @@ export function modifiedMesh(o: SceneObject, mods: readonly Modifier[] = activeM
 }
 
 /** Whether a shape joined to it or cut out of it is shaded smooth. */
-const hasRound = (o: Pick<SceneObject, 'modifiers'>): boolean => activeModifiers(o).some((m) => m.type === 'combine' && m.with.some((p) => p.smooth || hasRound(p)));
+const hasRound = (o: Pick<SceneObject, 'modifiers'>): boolean => activeModifiers(o).some((m) => m.type === 'combine' && m.with.some((p) => p.smooth || p.kind === 'text' || hasRound(p)));
 
 /** The mesh shaded smooth over edges flatter than `angle` degrees, sharp over the rest. */
 export function creased(m: MeshData, angle: number): Geometry {
@@ -297,13 +298,12 @@ export function creased(m: MeshData, angle: number): Geometry {
 
 /** What the window draws and glTF takes: the object's shape with its modifiers. */
 export function shapeOf(o: SceneObject): Geometry | null {
-  if (!activeModifiers(o).length) return geometryOf(o);
-  const { made: m, waiting } = whileMaking(() => modifiedMesh(o));
-  // While a join or a cut is worked out, the shape stays as it was last seen.
+  if (!activeModifiers(o).length && o.kind !== 'text') return geometryOf(o);
+  const { made: g, waiting } = whileMaking(() => (activeModifiers(o).length ? drawn(o, modifiedMesh(o)) : geometryOf(o)));
+  // While a join, a cut or letters are worked out, the shape stays as it was last seen.
   const before = lastShape.get(o.id);
   if (waiting && before) return before;
-  const g = drawn(o, m);
-  if (activeModifiers(o).some((x) => x.type === 'combine')) { if (!waiting && g) lastShape.set(o.id, g); } else lastShape.delete(o.id);
+  if (comesLater(o)) { if (!waiting && g) lastShape.set(o.id, g); } else lastShape.delete(o.id);
   return g;
 }
 const lastShape = new Map<string, Geometry>();
@@ -311,7 +311,7 @@ function drawn(o: SceneObject, m: MeshData | null): Geometry | null {
   if (!m || !m.indices.length) return null;
   const positions = new Float32Array(m.positions);
   // Joined and cut shapes have sharp edges between round sides: those stay sharp when the rest is shaded smooth.
-  if (activeModifiers(o).some((x) => x.type === 'combine')) return creased(m, o.smooth || hasRound(o) ? 30 : 0);
+  if (comesLater(o)) return creased(m, o.smooth || o.kind === 'text' || hasRound(o) ? 30 : 0);
   const g: Geometry = { positions, normals: smoothNormals(positions, m.indices), indices: new Uint32Array(m.indices) };
   return o.smooth ? g : flatten(g);
 }
@@ -327,5 +327,6 @@ export function applyModifiers(o: SceneObject, upto: number): SceneObject | null
   const rest = all.slice(upto + 1);
   const out: SceneObject = { ...o, kind: 'mesh', mesh: { positions: m.positions.map((v) => Math.round(v * 1e6) / 1e6), indices: [...m.indices], ...(m.faces ? { faces: [...m.faces] } : {}) } };
   if (rest.length) out.modifiers = rest; else delete out.modifiers;
+  delete out.letters;
   return out;
 }

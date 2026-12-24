@@ -8,10 +8,11 @@
 
 import { readCharacters, writeCharacters, type Character } from './scene-character';
 import { readPlaces, type Place } from './scene-places';
+import { letterShapes } from './scene-letter-shapes';
 import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
 
 export type Vec3 = [number, number, number];
-export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'mesh' | 'light' | 'camera';
+export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'text' | 'mesh' | 'light' | 'camera';
 export type LightKind = 'sun' | 'point' | 'spot' | 'area';
 /** What is all round the scene: one plain color, a photographer's studio (soft boxes for shiny things to show), or a day's sky under the scene's sun. */
 export type SkyKind = 'plain' | 'studio' | 'day';
@@ -63,6 +64,13 @@ const MAX_DEEP = 6;
 export const MAX_MODIFIERS = 8;
 export const MAX_SUBDIVIDE = 4;
 
+/** The fonts words can stand in: this computer's own, by what they look like. */
+export type LetterStyle = 'sans' | 'serif' | 'heavy' | 'script' | 'mono';
+export const LETTER_STYLES: { value: LetterStyle; label: string }[] = [{ value: 'sans', label: 'Plain' }, { value: 'serif', label: 'Serif' }, { value: 'heavy', label: 'Heavy' }, { value: 'script', label: 'Handwritten' }, { value: 'mono', label: 'Typewriter' }];
+/** Words with depth: how tall a capital is, how deep they are and how wide their rounded edges, in metres. */
+export interface Letters { text: string; style: LetterStyle; height: number; depth: number; round?: number }
+export const MAX_LETTERS = 200;
+
 export interface SceneObject {
   id: string;
   name: string;
@@ -82,6 +90,8 @@ export interface SceneObject {
   camera?: { lens: number; fstop?: number; focus?: number; exposure?: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
   mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[] };
+  /** The words of a `text` object (scene-letters.ts makes their shape). */
+  letters?: Letters;
   /** What changes its shape, top first (not for lights and cameras). */
   modifiers?: Modifier[];
   /** Its place, turn and scale at chosen frames (scene-anim.ts); with keys, `at`, `turn` and `scale` are where it was last seen. */
@@ -111,7 +121,7 @@ export interface SceneDoc {
 export const lightSize = (l: { type: LightKind; size?: number }): number => l.size ?? (l.type === 'sun' ? 0.5 : l.type === 'area' ? 1 : 0.2);
 
 export const DEFAULT_MATERIAL: Material = { colour: '#c8c8c8', metal: 0, rough: 0.5 };
-export const KIND_NAMES: Record<ObjectKind, string> = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', torus: 'Torus', plane: 'Plane', mesh: 'Mesh', light: 'Light', camera: 'Camera' };
+export const KIND_NAMES: Record<ObjectKind, string> = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', torus: 'Torus', plane: 'Plane', text: 'Letters', mesh: 'Mesh', light: 'Light', camera: 'Camera' };
 const KINDS = Object.keys(KIND_NAMES) as ObjectKind[];
 /** Most corners a brought-in mesh may have. */
 export const MAX_MESH_CORNERS = 300_000;
@@ -204,6 +214,11 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
     out.material = { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}) };
     if (r.smooth === true) out.smooth = true;
   }
+  if (kind === 'text') {
+    const l = (r.letters ?? {}) as Record<string, unknown>, text = typeof l.text === 'string' ? [...l.text.replace(/\r/g, '')].slice(0, MAX_LETTERS).join('') : '';
+    if (!text.trim()) return null;
+    out.letters = { text, style: LETTER_STYLES.find((s) => s.value === l.style)?.value ?? 'sans', height: num(l.height, 1, 0.001, 100), depth: num(l.depth, 0.25, 0.0005, 100), ...(num(l.round, 0) > 0 ? { round: num(l.round, 0, 0, 10) } : {}) };
+  }
   if (kind === 'mesh') {
     const m = (r.mesh ?? {}) as Record<string, unknown>;
     const positions = Array.isArray(m.positions) ? m.positions.map((v) => num(v, 0)) : [];
@@ -264,6 +279,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.smooth) out.smooth = true;
     if (o.light) out.light = o.light;
     if (o.camera) out.camera = o.camera;
+    if (o.letters) out.letters = o.letters;
     if (o.hidden) out.hidden = true;
     if (o.group) out.group = o.group;
     if (o.modifiers?.length) out.modifiers = o.modifiers.map(modifier);
@@ -281,6 +297,7 @@ export function newObject(objects: readonly SceneObject[], kind: Exclude<ObjectK
   const base: SceneObject = { id: freshId(objects), name: freshName(objects, KIND_NAMES[kind]), kind, at, turn: [0, 0, 0], scale: [1, 1, 1] };
   if (kind === 'light') return { ...base, at: light === 'sun' ? [at[0], at[1], Math.max(at[2], 5)] : at, turn: light === 'sun' ? [30, 0, 30] : [0, 0, 0], light: { type: light, power: light === 'sun' ? 3 : light === 'area' ? 400 : 1000, colour: '#ffffff', ...(light === 'area' ? { size: 1 } : {}) } };
   if (kind === 'camera') return { ...base, camera: { lens: 50 } };
+  if (kind === 'text') return { ...base, letters: { text: 'Hello', style: 'sans', height: 1, depth: 0.25, round: 0.02 }, material: { ...DEFAULT_MATERIAL } };
   return { ...base, material: { ...DEFAULT_MATERIAL }, ...(kind === 'sphere' || kind === 'torus' ? { smooth: true } : {}) };
 }
 
@@ -412,6 +429,9 @@ export function fineGeometryOf(o: SceneObject): Geometry | null {
   try { return geometryOf(o); } finally { SEGMENTS = 32; }
 }
 
+/** Whether its shape is worked out outside the window, so it can come a moment later. */
+export const comesLater = (o: Pick<SceneObject, 'kind' | 'modifiers'>): boolean => o.kind === 'text' || !!o.modifiers?.some((m) => m.type === 'combine' && m.on !== false);
+
 /** The shape of an object, in its own space: a cube 2 m across, a sphere of radius 1, and so on, as Blender's. */
 export function geometryOf(o: SceneObject): Geometry | null {
   let g: Geometry;
@@ -441,6 +461,7 @@ export function geometryOf(o: SceneObject): Geometry | null {
         return { p: [(1 + 0.25 * Math.cos(a)) * Math.cos(t), (1 + 0.25 * Math.cos(a)) * Math.sin(t), 0.25 * Math.sin(a)], n };
       });
       break;
+    case 'text': return o.letters ? letterShapes.of(o.letters) : null;
     case 'mesh': {
       if (!o.mesh) return null;
       const positions = new Float32Array(o.mesh.positions);
@@ -536,7 +557,7 @@ export function pickObject(objects: readonly SceneObject[], geometry: (o: SceneO
 
 /** How far above the floor an object of this kind stands at scale 1, so a new one sits on it. */
 export function restingHeight(kind: ObjectKind): number {
-  return kind === 'plane' ? 0 : kind === 'torus' ? 0.25 : kind === 'light' ? 3 : kind === 'camera' ? 1.6 : 1;
+  return kind === 'plane' || kind === 'text' ? 0 : kind === 'torus' ? 0.25 : kind === 'light' ? 3 : kind === 'camera' ? 1.6 : 1;
 }
 
 // ---- Groups: objects with the same `group` are chosen and moved together. ----

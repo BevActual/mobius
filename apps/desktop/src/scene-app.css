@@ -108,6 +108,8 @@
 .scene-title { display: grid; gap: 2px; }
 .scene-title p { margin: 0; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .scene-name { width: 100%; box-sizing: border-box; margin: 0 -6px; padding: 2px 6px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.scene-letters { width: 100%; box-sizing: border-box; padding: var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--soft); color: var(--ink); font: inherit; resize: none; }
+.scene-letters:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 strong.scene-name { padding-bottom: 0; }
 input.scene-name:hover { background: var(--soft); }
 .scene-inspector { gap: 20px; padding: 14px; }

@@ -1210,3 +1210,20 @@ test('All scenes shows each scene through its camera, and a click goes back into
   await expect(canvas()).toBeVisible();
   await expect(wall).toHaveCount(0);
 });
+
+test('letters: words that stand in the scene, with a font, depth and rounded edges', async () => {
+  await start();
+  const word = () => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: { kind: string; at: number[]; letters?: Record<string, unknown> }[] }).objects.find((o) => o.kind === 'text');
+  await shell().getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Letters' }).click();
+  await expect.poll(() => word()?.letters).toEqual({ text: 'Hello', style: 'sans', height: 1, depth: 0.25, round: 0.02 });
+  const group = shell().getByRole('group', { name: 'Letters' });
+  await group.getByRole('textbox', { name: 'What Letters says' }).fill('Mobius\n3D');
+  await group.getByRole('combobox', { name: 'Font' }).click();
+  await shell().getByRole('option', { name: 'Serif' }).click();
+  await expect.poll(() => word()?.letters).toMatchObject({ text: 'Mobius\n3D', style: 'serif' });
+  // Two lines of capitals a metre tall stand 2.6 m high, on the floor.
+  await expect(shell().getByLabel('About Letters')).toContainText(/2\.[56]\d* m/);
+  await shell().keyboard.press('Escape');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'letters.png') }); }
+});

@@ -7,7 +7,7 @@
 import { mistOf } from './scene-places';
 import { solidsVersion } from './scene-solids';
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
-import { DEFAULT_MATERIAL, apply, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 /** Rendered (scene-trace.ts) follows the light itself: this view then draws only the lines and edges over it. */
 export type Look = 'solid' | 'lit' | 'rendered';
@@ -210,10 +210,10 @@ interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; /** Made when it is first
  * its numbers: the scene is read again from its text after every change, so the arrays themselves are new each time.
  */
 export function geometryKey(o: SceneObject): string {
-  // A join or a cut is worked out in its own time: until its answer is in, what was drawn is asked for again.
-  const solid = o.modifiers?.some((m) => m.type === 'combine' && m.on !== false) ? `|${o.id}|${solidsVersion()}` : '';
-  const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}${solid}` : '';
-  return plainKey(o) + mods;
+  // A join, a cut or letters are worked out in its own time: until its answer is in, what was drawn is asked for again.
+  const solid = comesLater(o) ? `|${o.id}|${solidsVersion()}` : '';
+  const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}` : '';
+  return plainKey(o) + mods + solid;
 }
 function plainKey(o: SceneObject): string {
   if (o.kind === 'mesh' && o.mesh) {
@@ -227,7 +227,7 @@ function plainKey(o: SceneObject): string {
     }
     return `mesh:${o.id}:${sum}${o.smooth ? 's' : 'f'}`;
   }
-  return `${o.kind}${o.smooth ? 's' : 'f'}`;
+  return `${o.kind}${o.smooth ? 's' : 'f'}${o.letters ? JSON.stringify(o.letters) : ''}`;
 }
 const meshSums = new WeakMap<object, string>();
 

@@ -21,6 +21,10 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   radius 1, `cylinder` radius 1 and 2 m tall, `cone` the same with a point on top, `torus` ring radius 1 and tube
   0.25, `plane` 2 × 2 m lying flat. `scale` [x, y, z] stretches each way: a table top 2 × 1 m and 5 cm thick is a
   cube with scale [1, 0.5, 0.025].
+- **Words** are one object of kind `text`: `"letters": {"text": "Bakery", "style": "serif", "height": 0.5, "depth": 0.1,
+  "round": 0.01}`, metres; `height` is a capital's, `round` how wide its rounded edges are. `style` is `sans`, `serif`,
+  `heavy`, `script` (handwritten) or `mono`; `\n` starts another line. They stand upright on `at`, centred, read from
+  the front (from -y); turn z 90 to read them from +x. Cut them out of a wall, or join them to a sign, as any shape.
 - **turn** is degrees about x, then y, then z. Lights and cameras look down their own -z: turn [0, 0, 0] looks
   straight down; [90, 0, 0] looks along +y; then z turns that round (z 90 looks along -x).
 - **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.

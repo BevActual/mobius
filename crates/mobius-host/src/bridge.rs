@@ -1669,6 +1669,11 @@ impl Bridge {
                 Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
                 None => cad_failed("what falls is needed"),
             }),
+            // Words as a solid shape, for the scene the window shows.
+            ("scene", "letters") => Ok(match args.first() {
+                Some(ask) => mobius_workspace::letters::make(ask).unwrap_or_else(cad_failed),
+                None => cad_failed("the words are needed"),
+            }),
             // The picture of a scene that `scene.look` waits for. The first window to draw it answers.
             ("scene", "looked") => {
                 if let (Some(id), Some(seen)) = (args.first().and_then(Value::as_str), args.get(1))
