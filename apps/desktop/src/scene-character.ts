@@ -8,9 +8,10 @@
  * a figure built with its arms out, down or half way, tall or short.
  */
 import { MAX_FRAME, type Animation } from './scene-anim';
-import { comesLater, freshName, matrixOf, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { comesLater, freshName, matrixOf, personIn, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { modifiedMesh } from './scene-modifiers';
 import { clipAt, mixTurns, moveLibrary, type MoveLibrary } from './scene-moves';
+import { bodyFor, peopleVersion, personKey, type Bone } from './scene-people';
 import { heightAt } from './scene-places';
 import { densify } from './scene-sculpt';
 import { solidsVersion } from './scene-solids';
@@ -92,6 +93,8 @@ export interface Character {
   poses: HeldPose[];
   /** Seconds one move takes to become the next; 0.3 when missing. */
   blend?: number;
+  /** A person (scene-people.ts): with nothing to do it stands easy, rather than as it was built. Never in the file. */
+  person?: true;
   /** Its head follows the scene's camera. */
   watch?: true;
   /** Off the floor: it stays as high as it was built, rather than its lower foot standing where it stood. */
@@ -213,6 +216,14 @@ function gait(b: Body, t: number, g: Gait): Pose {
   return pose;
 }
 
+/** Its right hand open, or one finger of it out, in a move worked out here over an animator's way of standing. */
+function open(p: Pose, which: RegExp): Pose {
+  const lib = p.full ? moveLibrary() : null, hand = lib ? lib.bones.indexOf('hand.R') * 4 : 0;
+  if (!lib) return p;
+  const full = new Float32Array(p.full!);
+  lib.bones.forEach((name, i) => { if (name.endsWith('.R') && which.test(name)) full.copyWithin(i * 4, hand, hand + 4); });
+  return { ...p, full };
+}
 /** The moves as they are worked out here, while the animator's are being read; one with none stands. */
 const DOES: Partial<Record<MoveName, (b: Body, t: number) => Pose>> = {
   stand,
@@ -225,7 +236,7 @@ const DOES: Partial<Record<MoveName, (b: Body, t: number) => Pose>> = {
     p.limbs.handR = unit([0.08, -0.32 - 0.75 * w, 1]);
     p.spine = [0, -4, 5];
     p.head = [0, -6, 4 + 2 * w];
-    return p;
+    return open(p, /^(f_|thumb)/);
   },
   sit: (b, t) => {
     const p = stand(b, t);
@@ -283,7 +294,7 @@ const DOES: Partial<Record<MoveName, (b: Body, t: number) => Pose>> = {
     p.limbs.handR = unit([1, 0, 0.05]);
     p.spine = [2, 10, 0];
     p.head = [-2, -8, 0];
-    return p;
+    return open(p, /^f_index/);
   },
   look: (b, t) => {
     const p = easy(b, t), w = wave(t / 3), to = Math.sign(w) * smooth(Math.abs(w) * 1.6);
@@ -334,8 +345,12 @@ function fullOf(b: Body, lib: MoveLibrary, pose: Pose): Float32Array {
   if (pose.full) return pose.full;
   const { bones } = skeleton({ joints: b.joints }, pose, { at: [0, 0, 0], turn: 0 }), F = facingOf(b), back = over(F), L = lines(b, lib), out = new Float32Array(lib.bones.length * 4), had = new Map<string, readonly number[]>();
   L.lines.forEach((line, i) => had.set(CLIP_BONES[i]!.name, quatOf(mul(mul(back, mul(bones[i]!.turn, F)), over(line)))));
+  // Its fingers curl as they do when it stands easy.
+  const easy = clipAt(lib, lib.clips.get('Idle_Loop')!, 0, true).turns, quat = (name: string) => matrixOfQuat(easy, lib.bones.indexOf(name) * 4);
   lib.bones.forEach((name, i) => {
-    const side = name.slice(-2), of = had.get(name) ?? had.get(/^(f_|thumb)/.test(name) ? `hand${side}` : /^toe/.test(name) ? `foot${side}` : name === 'neck' ? 'spine.003' : name === 'spine.001' ? 'spine.002' : 'hips')!;
+    const side = name.slice(-2), finger = /^(f_|thumb)/.test(name) ? had.get(`hand${side}`) : undefined;
+    if (finger) { out.set(quatOf(mul(matrixOfQuat(finger, 0), mul(over(quat(`hand${side}`)), quat(name)))), i * 4); return; }
+    const of = had.get(name) ?? had.get(/^toe/.test(name) ? `foot${side}` : name === 'neck' ? 'spine.003' : name === 'spine.001' ? 'spine.002' : 'hips')!;
     out.set(of, i * 4);
   });
   return out;
@@ -390,7 +405,7 @@ export function poseOf(c: Character, frame: number, fps: number): Pose {
   if (held.length) {
     const i = held.findIndex((h) => h.frame > frame);
     pose = i === 0 ? held[0]!.pose : i < 0 ? held.at(-1)!.pose : mixPose(held[i - 1]!.pose, held[i]!.pose, smooth((frame - held[i - 1]!.frame) / (held[i]!.frame - held[i - 1]!.frame)), b);
-  } else if (c.moves.length) pose = easy(b, frame / fps);
+  } else if (c.moves.length || c.person) pose = easy(b, frame / fps);
   const over = Math.max(1e-6, blendOf(c) * fps);
   c.moves.forEach((m, i) => {
     if (frame < m.start) return;
@@ -505,27 +520,83 @@ export function skeleton(c: Pick<Character, 'joints' | 'float'>, pose: Pose, way
 }
 
 // ---- Its shapes on its bones ----
-interface Skin { /** Rigid on one bone. */ bone?: number; /** Or bent: its corners as built, in the world, and for each up to four bones and how much each holds it. */ mesh?: { positions: number[]; indices: number[]; faces?: number[] }; bones?: Uint8Array; holds?: Float32Array }
+interface Skin { /** A person's own bones, as built, in the world: `bones` are among these. */ own?: readonly Bone[]; /** Rigid on one bone. */ bone?: number; /** Or bent: its corners as built, in the world, and for each up to four bones and how much each holds it. */ mesh?: NonNullable<SceneObject['mesh']>; bones?: Uint8Array; holds?: Float32Array }
 const far = (p: Vec3, a: Vec3, b: Vec3) => { const d = sub(b, a), t = Math.min(1, Math.max(0, dot(sub(p, a), d) / (dot(d, d) || 1))); return len(sub(p, add(a, times(d, t)))); };
 /** How thick the body is round a bone, next to its trunk: what is as near to an arm as to the trunk is the trunk's. */
 const THICK = BONES.map((b) => (/^(elbow|wrist|hand|ankle|toe)/.test(b.to) ? 0.4 : /^knee/.test(b.to) ? 0.6 : 1));
 const nextTo = (a: number, b: number) => a === b || BONES[a]!.from === BONES[b]!.to || BONES[a]!.to === BONES[b]!.from || BONES[a]!.from === BONES[b]!.from;
 const skins = new WeakMap<Joints, Map<string, { of: SceneObject; made: number; skin: Skin }>>();
-const sameShape = (a: SceneObject, b: SceneObject) => a.kind === b.kind && a.mesh === b.mesh && JSON.stringify([a.at, a.turn, a.scale, a.modifiers, a.letters]) === JSON.stringify([b.at, b.turn, b.scale, b.modifiers, b.letters]);
+const sameShape = (a: SceneObject, b: SceneObject) => a.kind === b.kind && a.mesh === b.mesh && a.person?.part === b.person?.part && (!a.person || personKey(a.person.who) === personKey(b.person!.who)) && JSON.stringify([a.at, a.turn, a.scale, a.modifiers, a.letters]) === JSON.stringify([b.at, b.turn, b.scale, b.modifiers, b.letters]);
 
 function skinOf(joints: Joints, o: SceneObject): Skin {
   let of = skins.get(joints);
   if (!of) skins.set(joints, of = new Map());
   // A join or a cut is worked out in its own time: its shape is asked for again once it is in.
-  const had = of.get(o.id), made = comesLater(o) ? solidsVersion() : 0;
+  const had = of.get(o.id), made = o.person ? peopleVersion() : comesLater(o) ? solidsVersion() : 0;
   if (had && had.made === made && (had.of === o || sameShape(had.of, o))) return had.skin;
   const skin = fit(joints, o);
   of.set(o.id, { of: o, made, skin });
   return skin;
 }
+/** A part of a person hangs on its bones as its file says. */
+function fitted(o: SceneObject): Skin {
+  const body = bodyFor(o.person!.who), part = body?.parts.get(o.person!.part);
+  if (!part) return { bone: 0 };
+  const M = matrixOf(o), at = (p: ArrayLike<number>, i = 0): Vec3 => [0, 1, 2].map((k) => M[k]! * p[i]! + M[4 + k]! * p[i + 1]! + M[8 + k]! * p[i + 2]! + M[12 + k]!) as Vec3, P = part.mesh.positions, positions = new Array<number>(P.length);
+  for (let i = 0; i < P.length; i += 3) { const p = at(P, i); positions[i] = p[0]; positions[i + 1] = p[1]; positions[i + 2] = p[2]; }
+  return { mesh: { ...part.mesh, positions }, bones: part.bones, holds: part.holds, own: body!.bones.map((b) => ({ ...b, from: at(b.from), to: at(b.to) })) };
+}
+/** For each of a person's bones: the character's bone it goes with, the one of the animator's figure it is, and whether it is that very bone. */
+const OWN: Record<string, { on: number; clip: string; same?: true }> = {
+  Root: { on: 11, clip: 'hips' }, pelvis: { on: 11, clip: 'hips' }, spine_01: { on: 0, clip: 'spine.001' }, spine_02: { on: 0, clip: 'spine.002' }, spine_03: { on: 1, clip: 'spine.003', same: true }, neck_01: { on: 1, clip: 'neck' }, head: { on: 2, clip: 'head' },
+  ...Object.fromEntries((['L', 'R'] as const).flatMap((s, k) => [
+    ...([['clavicle', 3, 'shoulder'], ['upperarm', 4, 'upper_arm', true], ['lowerarm', 5, 'forearm', true], ['hand', 6, 'hand', true]] as const).map(([own, i, clip, same]) => [`${own}_${s.toLowerCase()}`, { on: i + k * 4, clip: `${clip}.${s}`, ...(same ? { same } : {}) }] as const),
+    ...([['thigh', 12, 'thigh', true], ['calf', 13, 'shin', true], ['foot', 14, 'foot', true], ['ball', 14, 'toe']] as const).map(([own, i, clip, same]) => [`${own}_${s.toLowerCase()}`, { on: i + k * 4, clip: `${clip}.${s}`, ...(same ? { same } : {}) }] as const),
+    ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => ['01', '02', '03'].map((n) => [`${f}_${n}_${s.toLowerCase()}`, { on: 6 + k * 4, clip: `${f === 'thumb' ? '' : 'f_'}${f}.${n}.${s}` }] as const)),
+  ])),
+};
+/** What lines a person's fingers up with the figure's, at rest. */
+const fingerLines = new WeakMap<readonly Bone[], { of: MoveLibrary; lines: M3[] }>();
+function lineFingers(b: Body, own: readonly Bone[], lib: MoveLibrary): M3[] {
+  const had = fingerLines.get(own);
+  if (had?.of === lib) return had.lines;
+  const back = over(facingOf(b)), lines = own.map((bone) => {
+    const m = /^(.*\.0)(\d)(\.[LR])$/.exec(OWN[bone.name]!.clip);
+    if (!m) return ONE;
+    const n = Math.min(2, Number(m[2])), rest = (k: number) => lib.rest[`${m[1]}${k}${m[3]}`]!;
+    return between(onto(back, sub(bone.to, bone.from)), sub(rest(n + 1), rest(n)));
+  });
+  fingerLines.set(own, { of: lib, lines });
+  return lines;
+}
+/** Every bone of a person where the character's bones have it: its back bends along its length, its fingers as the move has them. */
+function placeOwn(b: Body, own: readonly Bone[], pose: Pose, bones: readonly Placed[]): Placed[] {
+  const lib = moveLibrary(), full = lib && fullOf(b, lib, pose), F = facingOf(b), back = over(F), mains = lib && turnsIn(b, lib, full!), lines = lib && lineFingers(b, own, lib);
+  const turns = own.map((bone, i): M3 => {
+    const { on, clip, same } = OWN[bone.name]!, main = bones[on]!.turn;
+    if (same || !lib) return main;
+    // As it is turned in the move, and with whatever its main bone is turned besides.
+    const more = (k: number) => mul(bones[k]!.turn, over(mains![k]!));
+    const extra = bone.name === 'neck_01' ? matrixOfQuat(mixTurns(Float32Array.from(quatOf(more(1))), Float32Array.from(quatOf(more(2))), 0.5), 0) : more(on);
+    return mul(extra, mul(mul(F, mul(matrixOfQuat(full!, lib.bones.indexOf(clip) * 4), lines![i]!)), back));
+  });
+  const out = new Array<Placed>(own.length), at = new Map(own.map((bone, i) => [bone.name, i]));
+  const put = (i: number): Placed => {
+    if (out[i]) return out[i]!;
+    const bone = own[i]!, { on, same } = OWN[bone.name]!, up = bone.on >= 0 && bone.name !== 'pelvis' ? put(bone.on) : null;
+    const p = same || bone.name === 'pelvis' ? bones[on]!.p : up ? add(up.p, onto(up.turn, sub(bone.from, up.from))) : bones[on]!.p;
+    return (out[i] = { from: bone.from, p, turn: turns[i]! });
+  };
+  own.forEach((_, i) => put(i));
+  // The back meets the chest where the character has it: what is over is shared along it.
+  const chest = at.get('spine_03')!, two = out[at.get('spine_02')!]!, over_ = sub(out[chest]!.p, add(two.p, onto(two.turn, sub(own[chest]!.from, two.from))));
+  (['spine_01', 'spine_02'] as const).forEach((name, k) => { const s = out[at.get(name)!]!; s.p = add(s.p, times(over_, (k + 1) / 3)); });
+  return out;
+}
 function fit(joints: Joints, o: SceneObject): Skin {
   const nearest = (p: Vec3) => { let best = 0, d = Infinity; BONES.forEach((b, i) => { const e = far(p, joints[b.from], joints[b.to]) / THICK[i]!; if (e < d - 1e-9) { d = e; best = i; } }); return best; };
   if (o.kind === 'light' || o.kind === 'camera') return { bone: nearest(o.at) };
+  if (o.person) return fitted(o);
   let m = modifiedMesh(o);
   if (!m?.positions.length) return { bone: nearest(o.at) };
   const inWorld = (positions: readonly number[]) => { const mm = matrixOf(o), out: Vec3[] = []; for (let i = 0; i < positions.length; i += 3) out.push([0, 1, 2].map((k) => mm[k]! * positions[i]! + mm[4 + k]! * positions[i + 1]! + mm[8 + k]! * positions[i + 2]! + mm[12 + k]!) as Vec3); return out; };
@@ -570,7 +641,7 @@ export function rigOf(joints: Joints, o: SceneObject): { bone: number } | { buil
   const P = skin.mesh!.positions, key = (x: number, y: number, z: number) => `${Math.round(Math.fround(x) * 1e4)},${Math.round(Math.fround(y) * 1e4)},${Math.round(Math.fround(z) * 1e4)}`, at = new Map<string, number>();
   for (let i = 0; i < P.length; i += 3) at.set(key(P[i]!, P[i + 1]!, P[i + 2]!), i / 3);
   const { modifiers: _made, ...rest } = o;
-  return { built: { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: skin.mesh! }, holds: (x, y, z) => { const i = (at.get(key(x, y, z)) ?? 0) * HELD; return { bones: [...skin.bones!.subarray(i, i + HELD)], holds: [...skin.holds!.subarray(i, i + HELD)] }; } };
+  return { built: { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: skin.mesh! }, holds: (x, y, z) => { const i = (at.get(key(x, y, z)) ?? 0) * HELD; return { bones: [...skin.bones!.subarray(i, i + HELD)].map((n) => (skin.own ? OWN[skin.own[n]!.name]!.on : n)), holds: [...skin.holds!.subarray(i, i + HELD)] }; } };
 }
 const mid = (a: Vec3, b: Vec3): Vec3 => times(add(a, b), 0.5);
 
@@ -593,7 +664,7 @@ function put(o: SceneObject, skin: Skin, bones: readonly Placed[]): SceneObject 
     }
     out[i] = x; out[i + 1] = y; out[i + 2] = z;
   }
-  const { modifiers: _made, ...rest } = o;
+  const { modifiers: _made, person: _person, ...rest } = o;
   return { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: { ...skin.mesh!, positions: out } };
 }
 
@@ -605,11 +676,15 @@ export function characterAt(doc: SceneDoc, c: Character, frame: number, anim: Pi
 
 /** The scene with every character as it is at a frame. `held` shows one in a pose that is being tried. */
 export function posedCharacters(doc: SceneDoc, frame: number, anim: Pick<Animation, 'fps'>, held: { name: string; pose: Pose } | null = null): SceneDoc {
-  const moved = new Map<string, Placed[]>();
-  for (const c of doc.characters ?? []) if (c.moves.length || c.poses.length || c.watch || held?.name === c.name) moved.set(c.name, characterAt(doc, c, frame, anim, held && held.name === c.name ? held.pose : undefined).bones);
+  const moved = new Map<string, { bones: Placed[]; own: (skin: Skin) => readonly Placed[] }>();
+  for (const c of doc.characters ?? []) if (c.moves.length || c.poses.length || c.watch || c.person || held?.name === c.name) {
+    const pose = held?.name === c.name ? held.pose : poseOf(c, frame, anim.fps), { bones } = characterAt(doc, c, frame, anim, pose);
+    let own: Placed[] | null = null;
+    moved.set(c.name, { bones, own: (skin) => (skin.own ? (own ??= placeOwn(bodyOf(c.joints), skin.own, pose, bones)) : bones) });
+  }
   if (!moved.size) return doc;
   const joints = new Map((doc.characters ?? []).map((c) => [c.name, c.joints] as const));
-  return { ...doc, objects: doc.objects.map((o) => { const bones = o.group ? moved.get(o.group) : undefined; return bones ? put(o, skinOf(joints.get(o.group!)!, o), bones) : o; }) };
+  return { ...doc, objects: doc.objects.map((o) => { const at = o.group ? moved.get(o.group) : undefined; if (!at) return o; const skin = skinOf(joints.get(o.group!)!, o); return put(o, skin, at.own(skin)); }) };
 }
 
 // ---- Making one ----
@@ -727,6 +802,22 @@ const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'nu
 const three = (v: unknown, d: Vec3, lo: number, hi: number): Vec3 => (Array.isArray(v) && v.length === 3 ? [num(v[0], d[0], lo, hi), num(v[1], d[1], lo, hi), num(v[2], d[2], lo, hi)] : [...d]);
 const tidy = (v: Vec3): Vec3 => v.map((x) => Math.round(x * 1000) / 1000 + 0) as Vec3;
 
+/** Where a grown person's joints are, until its own are known. */
+const ADULT: Joints = {
+  hips: [0, 0.004, 0.972], chest: [0, 0.038, 1.195], neck: [0, -0.004, 1.541], head: [0, -0.031, 1.805],
+  shoulderL: [0.186, -0.01, 1.436], elbowL: [0.362, -0.012, 1.236], wristL: [0.495, -0.201, 1.109], handL: [0.543, -0.289, 1.054],
+  shoulderR: [-0.186, -0.01, 1.436], elbowR: [-0.362, -0.012, 1.236], wristR: [-0.495, -0.201, 1.109], handR: [-0.543, -0.289, 1.054],
+  hipL: [0.109, 0.015, 0.965], kneeL: [0.153, -0.02, 0.513], ankleL: [0.191, -0.003, 0.091], toeL: [0.194, -0.129, 0.027],
+  hipR: [-0.109, 0.015, 0.965], kneeR: [-0.153, -0.02, 0.513], ankleR: [-0.191, -0.003, 0.091], toeR: [-0.194, -0.129, 0.027],
+};
+/** Where the joints of a person are, as it stands in the scene; null for a character that is not one. */
+export function jointsIn(members: readonly SceneObject[]): Joints | null {
+  const o = members.find((x) => x.person);
+  if (!o) return null;
+  const j = bodyFor(o.person!.who)?.joints ?? ADULT, M = matrixOf(o);
+  return Object.fromEntries(JOINTS.map((k) => [k, [0, 1, 2].map((n) => M[n]! * j[k][0] + M[4 + n]! * j[k][1] + M[8 + n]! * j[k][2] + M[12 + n]!)])) as unknown as Joints;
+}
+
 /** The file's characters: those with a group in the scene; missing joints are guessed from the ones there are. */
 export function readCharacters(v: unknown, objects: readonly SceneObject[]): Character[] {
   if (!Array.isArray(v)) return [];
@@ -735,7 +826,7 @@ export function readCharacters(v: unknown, objects: readonly SceneObject[]): Cha
     const name = typeof r?.name === 'string' ? r.name.trim() : '';
     const members = objects.filter((o) => o.group === name);
     if (!name || !members.length || out.some((c) => c.name === name)) continue;
-    const given = (r.joints ?? {}) as Record<string, unknown>;
+    const person = jointsIn(members), given: Record<string, unknown> = person ?? ((r.joints ?? {}) as Record<string, unknown>);
     const guess = JOINTS.every((k) => Array.isArray(given[k])) ? null : guessFor(members);
     const joints = Object.fromEntries(JOINTS.map((k) => [k, three(given[k], guess?.[k] ?? [0, 0, 0], -1e6, 1e6)])) as unknown as Joints;
     const moves = (Array.isArray(r.moves) ? r.moves : []).slice(0, 500).flatMap((m: Record<string, unknown>): Move[] => {
@@ -752,17 +843,17 @@ export function readCharacters(v: unknown, objects: readonly SceneObject[]): Cha
     }
     const blend = num(r.blend, 0.3, 0, 5);
     const path = (Array.isArray(r.path) ? r.path : []).slice(0, 100).flatMap((p: unknown): [number, number][] => (Array.isArray(p) && p.length >= 2 ? [[num(p[0], 0, -1e6, 1e6), num(p[1], 0, -1e6, 1e6)]] : []));
-    out.push({ name, joints, moves, poses: [...byFrame.values()].sort((a, b) => a.frame - b.frame), ...(blend !== 0.3 ? { blend } : {}), ...(r.watch === true ? { watch: true as const } : {}), ...(r.float === true ? { float: true as const } : {}), ...(path.length ? { path } : {}) });
+    out.push({ name, joints, ...(person ? { person: true as const } : {}), moves, poses: [...byFrame.values()].sort((a, b) => a.frame - b.frame), ...(blend !== 0.3 ? { blend } : {}), ...(r.watch === true ? { watch: true as const } : {}), ...(r.float === true ? { float: true as const } : {}), ...(path.length ? { path } : {}) });
   }
   return out;
 }
 
 /** The characters as the file keeps them: a limb held as it was built is left out. */
-export function writeCharacters(list: readonly Character[]): unknown[] {
+export function writeCharacters(list: readonly Character[], objects: readonly SceneObject[] = []): unknown[] {
   return list.map((c) => {
     const rest = bodyOf(c.joints).rest;
     return {
-      name: c.name, joints: Object.fromEntries(JOINTS.map((k) => [k, c.joints[k].map((v) => Math.round(v * 1e4) / 1e4 + 0)])),
+      name: c.name, ...(personIn(c.name, objects) ?? { joints: Object.fromEntries(JOINTS.map((k) => [k, c.joints[k].map((v) => Math.round(v * 1e4) / 1e4 + 0)])) }),
       ...(c.moves.length ? { moves: c.moves } : {}),
       ...(c.poses.length ? { poses: c.poses.map(({ frame, pose }) => ({ frame, pose: {
         ...Object.fromEntries((['hips', 'spine', 'head'] as const).filter((k) => pose[k].some((v) => v !== 0)).map((k) => [k, tidy(pose[k])])), ...(pose.lift ? { lift: pose.lift } : {}), ...(pose.sway ? { sway: pose.sway } : {}), ...(pose.ahead ? { ahead: pose.ahead } : {}),

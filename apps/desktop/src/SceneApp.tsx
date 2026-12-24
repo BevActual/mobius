@@ -38,8 +38,10 @@ import { GLTF_PICTURE, fromGltf, toGlb, type PictureBytes } from './scene-gltf';
 import { MakeModel, ModelTrial } from './SceneModel';
 import { finishOf, intoScene, useModels } from './scene-model';
 import { BonesLayer, CharacterInspector, MoveClips, movePrompt } from './SceneCharacter';
-import { characterAt, cornersOf, freshCharacter, guessFor, joinedTo, poseOf, putOn, wayIn, withMove, withPose, type Character, type MoveName, type Pose as BodyPose } from './scene-character';
+import { characterAt, cornersOf, freshCharacter, guessFor, joinedTo, jointsIn, poseOf, putOn, wayIn, withMove, withPose, type Character, type MoveName, type Pose as BodyPose } from './scene-character';
 import { newFigure } from './scene-figure';
+import { asPng, newPerson, ourPicture, partId, peopleVersion, withPerson, type Person } from './scene-people';
+import { PersonInspector } from './ScenePerson';
 import { FallInspector, FallPaths } from './SceneFalls';
 import { GROWN, GROUNDS, grownScene, groundFor, newForest, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
 import { LightAndMist, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
@@ -78,12 +80,13 @@ const KIND_ICON: Record<ObjectKind, ReactNode> = {
   cone: <><path d="M10 3 4.5 14.5M10 3l5.5 11.5" /><ellipse cx="10" cy="14.5" rx="5.5" ry="2" /></>,
   torus: <><ellipse cx="10" cy="10" rx="7" ry="4" /><ellipse cx="10" cy="10" rx="2.8" ry="1.3" /></>,
   plane: <path d="M2.5 13 8 7h9.5L12 13z" />,
+  person: <><circle cx="10" cy="4.5" r="2" /><path d="M10 7v5M5.5 8.500 10 8l4.500.5M10 12l-3 5M10 12l3 5" /></>,
   text: <path d="M4.500 16 10 4l5.500 12M6.500 12h7" />,
   mesh: <><path d="M4 14 8 4l8 5-4 8z" /><path d="M8 4l4 13M4 14l12-5" /></>,
   light: <><circle cx="10" cy="8" r="4" /><path d="M8 14.5h4M8.5 17h3" /></>,
   camera: <><rect x="2.5" y="6" width="10" height="8" rx="1.5" /><path d="m12.5 9 5-2.5v7l-5-2.5" /></>,
 };
-const PERSON_ICON = <Icon><circle cx="10" cy="4.5" r="2" /><path d="M10 7v5M5.5 8.500 10 8l4.500.5M10 12l-3 5M10 12l3 5" /></Icon>;
+const PERSON_ICON = <Icon>{KIND_ICON.person}</Icon>;
 const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane', 'text'];
 const ADD_LIGHTS: { type: LightKind; label: string }[] = [{ type: 'point', label: 'Point light' }, { type: 'sun', label: 'Sun' }, { type: 'spot', label: 'Spot light' }, { type: 'area', label: 'Soft box' }];
 const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = [
@@ -285,7 +288,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const [hand, setHand] = useState<SceneHand>('select');
   const path = scene.page?.path ?? null;
   /** The scene as its file has it, and (`doc`) with every animated object where it is at the frame shown. */
-  const saved = useMemo(() => (scene.page ? parseScene(scene.text) : null), [scene.page, scene.text]);
+  const people = useSyncExternalStore(onSolids, peopleVersion);
+  const saved = useMemo(() => (scene.page ? parseScene(scene.text) : null), [scene.page, scene.text, people]);
   /** Moves on when how things fall has been worked out. */
   const falls = useSyncExternalStore(onFalls, fallsVersion);
   const falling = useMemo(() => saved && withFalls(saved), [saved, falls]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -361,10 +365,11 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const pictureOf = useCallback((ref: string): HTMLImageElement | null => {
     const had = pictures.current.get(ref);
     if (had instanceof HTMLImageElement) return had;
-    if (!had && path && window.mobius.scene?.asset) {
+    const ours = ref.startsWith('data:') ? ref : ourPicture(ref);
+    if (!had && path && (ours || window.mobius.scene?.asset)) {
       pictures.current.set(ref, 'loading');
       // A model not kept yet has its picture with it.
-      void (ref.startsWith('data:') ? Promise.resolve({ dataUrl: ref }) : window.mobius.scene.asset(path, ref)).then((got) => {
+      void (ours ? Promise.resolve({ dataUrl: ours }) : window.mobius.scene!.asset!(path, ref)).then((got) => {
         if (isNotesFailure(got)) { pictures.current.set(ref, 'failed'); return; }
         const img = new Image();
         img.onload = () => { pictures.current.set(ref, img); setPicturesIn((n) => n + 1); };
@@ -1120,6 +1125,21 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     setBones(true);
     keysToView();
   };
+  const addPerson = () => {
+    if (!saved) return;
+    const made = newPerson(saved.objects, roomFor(0.6, 0.3));
+    change((d) => { d.objects.push(...made.objects); d.characters = [...(d.characters ?? []), { name: made.name, joints: jointsIn(made.objects)!, moves: [], poses: [] }]; });
+    setChosen(made.objects.map((o) => o.id));
+    if (look === 'solid') setLook('lit');
+    keysToView();
+  };
+  /** Another build, another face, other clothes: its parts are made again, and it stays chosen. */
+  const remakePerson = (name: string, p: Person, drag?: string) => {
+    if (!saved) return;
+    const next = withPerson(saved.objects, name, p);
+    change((d) => { d.objects = withPerson(d.objects, name, p); }, drag && `person ${drag} ${name}`);
+    setChosen(next.filter((o) => o.group === name).map((o) => o.id));
+  };
   // ---- Make a model: from a picture, on this computer. ----
   // A made model stands where there is room, in the look that shows its colors, with the view on it.
   const trialId = trial?.take.id ?? null;
@@ -1196,7 +1216,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const makePerson = () => {
     if (!doc) return;
     const ids = withGroups(doc.objects, chosen), ones = doc.objects.filter((o) => ids.includes(o.id) && shaped(o)), points = cornersOf(ones);
-    if (!points.length) { addFigure(); setPart('animate'); return; }
+    if (!points.length) { addPerson(); setPart('animate'); return; }
     const already = ones.every((o) => o.group && o.group === ones[0]!.group) ? ones[0]!.group! : null, name = already ?? freshCharacter(doc.objects, ones.length === 1 ? ones[0]!.name : 'Character');
     change((d) => {
       for (const o of d.objects) if (ids.includes(o.id)) { o.group = name; delete o.keys; }
@@ -1290,6 +1310,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       if (!o) continue;
       const copy = { ...structuredClone(o), id: freshId(next.objects), name: freshName(next.objects, o.name) };
       if (copy.group) copy.group = copied.get(copy.group) || copy.group;
+      if (copy.person && copy.group) copy.id = partId(copy.group, copy.person.part);
       next.objects.push(copy);
       made.push(copy.id);
     }
@@ -1521,7 +1542,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     // The pictures materials show, read from the scene's files to go inside the file.
     const kept = new Map<string, PictureBytes>();
     for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) {
-      const got = await api.asset?.(path, ref).catch(() => null);
+      const ours = ourPicture(ref), got = await (ours ? asPng(ours) : api.asset?.(path, ref))?.catch(() => null);
       if (!got || isNotesFailure(got)) continue;
       const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
       if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
@@ -1599,7 +1620,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     ...ADD_SOLIDS.map((kind) => ({ label: KIND_NAMES[kind], icon: <Icon>{KIND_ICON[kind]}</Icon>, run: () => addObject(kind) })),
     ...ADD_LIGHTS.map((l, i) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, separated: i === 0, run: () => addObject('light', l.type) })),
     { label: 'Camera', icon: <Icon>{KIND_ICON.camera}</Icon>, run: () => addObject('camera') },
-    { label: 'Character', detail: 'An explorer with bones, ready to move', icon: PERSON_ICON, separated: true, run: addFigure },
+    { label: 'Person', detail: 'Any age and build, dressed and ready to move', icon: PERSON_ICON, separated: true, run: addPerson },
+    { label: 'Explorer', detail: 'A little figure in a wool hat, ready to move', icon: PERSON_ICON, run: addFigure },
     { label: 'Forest on a hill', detail: 'Pines, grass, flowers and a path, in evening light', icon: SCENE_ICONS.tree, run: addForest },
     { label: 'Model from a picture…', detail: 'A photo, a drawing or words made into a shape', icon: SCENE_ICONS.model, run: openModel },
   ];
@@ -1812,6 +1834,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               change={(fn, drag) => changePlace(place.name, fn, drag)} planting={planting} onPlant={(way) => { setPlanting(way); if (way) keysToView(); }} brush={plantSize} onBrush={setPlantSize} light={light}
               onGround={(to: GroundLook) => { change((d) => { for (const o of d.objects) if (o.id === place.on) o.material = { ...GROUNDS[to] }; }); }}
               {...(onAsk ? { onAsk: (words: string) => onAsk(placePrompt(words, saved!)) } : {})} onStop={() => { change((d) => { d.places = d.places?.filter((p) => p.name !== place.name); }); setNote(`${place.name} is a group of shapes again.`); }} />
+          : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} name={active.group} person={active.person.who} things={sel}
+              onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
           : active ? <ObjectInspector key={active.id} o={asBuilt(active)} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}

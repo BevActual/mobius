@@ -1326,11 +1326,17 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   and copied as one. A click takes the whole group, a double click (or its own row at the left) one thing in it. The list
   at the left shows a group's things under its name, which can be changed in the Inspector. **Ctrl+Shift+G** lets them go.
   A glTF file's own groups come in as groups, and go out again as ones.
-- **Characters**: **Add**, **Character** stands an explorer in the scene, with bones in it. For figures of your own (shapes
+- **People**: **Add**, **Person** stands a real human figure in the scene, dressed and ready to move. In **Build** the
+  Inspector has its **Body** (age from 18 to 90, height, weight, muscle, woman to man, skin), its **Face** (expression, eyes,
+  hair and sixteen features) and its **Clothes** (a top and a bottom, or an outfit, with shoes and a hat; most take any
+  color). A double click takes one part of it alone, to change its color and finish. In **Animate** it moves, down to its
+  fingers. The scene's file keeps only the numbers and the names, not the shape. A person's shape is changed with its
+  sliders, not in **Edit** or **Sculpt**.
+- **Characters**: **Add**, **Explorer** stands a little figure in the scene, with bones in it. For figures of your own (shapes
   grouped, or a model brought in), choose them and press **Make a character** in **Animate**: the bones are worked out from
   where the shapes are, so have it stand upright, facing the front (y minus), its arms out a little. With a character
-  chosen in **Animate**, the Inspector has **Moves**: Stand, Walk, Run, Wave, Sit, Jump, Dance, Point and Look round. A
-  click puts one after what it does already, and plays it; the timeline shows them as clips to drag, make longer at the
+  chosen in **Animate**, the Inspector has **Moves**: 22 of them, from Stand, Walk, Run and Sneak to Sit, Talk, Dance,
+  Pick up, Push, Punch, Swim and Fall down, most made by an animator. A click puts one after what it does already, and plays it; the timeline shows them as clips to drag, make longer at the
   end, or delete. Each has its **Speed** and which way it goes (**Turn**), and **Blend in** says how long one takes to become
   the next. A walk or a run goes as far as its steps do, straight on or along a path (**Follow a path**, its places
   dragged on the floor). **Feet stay on the floor** and **Look at the camera** do what they say.

@@ -992,10 +992,50 @@ test('Mobius sees the scene it built as a picture, holes and all', async () => {
 interface Person { name: string; moves?: { move: string; start: number; end: number; speed?: number }[]; poses?: { frame: number; pose: { limbs: Record<string, number[]> } }[]; path?: number[][]; watch?: boolean; joints: Record<string, number[]> }
 const people = () => (saved() as unknown as { characters?: Person[] }).characters ?? [];
 
+test('a person: any age and build, dressed, moving with every finger, and only a few numbers in the file', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  type Who = { age: number; height: number; wear: { what: string; colour?: string }[]; hair?: { style: string } };
+  const who = () => (people()[0] as unknown as { person?: Who } | undefined)?.person;
+  await expect.poll(() => who()?.wear.map((w) => w.what)).toEqual(['sweater', 'trousers', 'ankle-boots']);
+  // The person is on the character; its parts are not in the file.
+  expect(saved().objects.some((o) => /Skin|Sweater/.test(o.name))).toBe(false);
+  await expect(inspector()).toContainText('Person');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('f');
+  await shell().waitForTimeout(800);
+  await shot('43-person.png');
+
+  await inspector().getByRole('slider', { name: 'Age' }).focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => who()?.age).toBe(90);
+  await expect(inspector().getByRole('slider', { name: 'Age' })).toBeVisible();
+  await inspector().getByRole('radio', { name: 'Clothes' }).or(inspector().getByRole('button', { name: 'Clothes' })).or(inspector().getByRole('tab', { name: 'Clothes' })).first().click();
+  await inspector().getByLabel('Top', { exact: true }).click();
+  await shell().getByRole('option', { name: 'Suit' }).click();
+  await expect.poll(() => who()?.wear.map((w) => w.what)).toEqual(['ankle-boots', 'suit']);
+  await shell().waitForTimeout(800);
+  await shot('44-person-suit.png');
+
+  // It moves as any character does, and takes its place and its clothes with it when it is copied.
+  await part('Animate');
+  await inspector().getByRole('button', { name: 'Wave' }).click();
+  await expect.poll(() => people()[0]?.moves?.map((m) => m.move)).toEqual(['wave']);
+  await view().getByRole('button', { name: 'Pause' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Shift+d');
+  await expect.poll(() => people().map((c) => c.name)).toEqual(['Person', 'Person.001']);
+  await shell().keyboard.press('Escape');
+  await shot('45-people.png');
+  await shell().keyboard.press('x');
+  await expect.poll(() => people().map((c) => c.name)).toEqual(['Person']);
+});
+
 test('a character: added ready-made, given moves on the timeline, posed by dragging its hand, and moved and copied with its bones', async () => {
   await start();
   await tool('Add').click();
-  await shell().getByRole('menuitem', { name: /^Character/ }).click();
+  await shell().getByRole('menuitem', { name: /^Explorer/ }).click();
   await expect.poll(() => people().map((c) => c.name)).toEqual(['Explorer']);
   await part('Animate');
   await expect(inspector()).toContainText('Character, 19 bones');

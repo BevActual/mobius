@@ -81,11 +81,24 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   A hill is a mesh of a grid of corners. Characters walk on the ground of a place by themselves.
 - **mist** in `world`, 0 to 1 (`"mist": 0.3` is light), hides what is far away. Evening light: a sun at turn [66, 0, -58],
   power 6, colour `#ffc58a`, with `"sky": "day"`.
+- **People** are characters with a `person` instead of shapes: `"characters": [{"name": "Ada", "at": [0, 0, 0], "turn": [0, 0,
+  90], "person": {"sex": 0, "age": 34, "height": 1.68, "weight": 0.45, "muscle": 0.5, "tone": "dark", "eyes": "brown", "mood": "smile",
+  "hair": {"style": "bob", "colour": "#2a1a12"}, "wear": [{"what": "tee", "colour": "#c8553d"}, "trousers", "trainers"]}, "moves": [...]}]`.
+  Use one for any human; write no objects for it and no `joints`. It stands at `at`, facing -y (`turn` is as an object's). `sex` is 0 (a woman)
+  to 1 (a man), `age` 18 to 90, `height` metres, `weight` and `muscle` 0 to 1 (0.5 usual), `tone` `light`, `tan` or `dark`, `eyes`
+  `brown`, `blue`, `green` or `grey`, `mood` `smile`, `serious`, `sad`, `surprised` or `asleep` (leave it out for at ease).
+  - `hair.style`: `short`, `cropped`, `swept`, `pixie`, `afro`, `bob`, `long`, `ponytail`, `braid`; leave `hair` out for none.
+  - `wear`: a top (`tee`, `tee-fitted`, `polo`, `sweater`) and a bottom (`trousers`, `cargo`, `skirt`), or an outfit (`jacket`, `shirt`,
+    `denim`, `overalls`, `suit`, `blouse`); with shoes (`loafers`, `dress-shoes`, `trainers`, `ankle-boots`, `flats`) and a hat (`fedora`).
+    An outfit's `colour` tints it, any other thing takes the colour as it is. `looks` holds finishes the person chose: keep it.
+  - `face` has features from -1 to 1: `noseWide`, `noseLong`, `noseOut`, `noseHump`, `mouthWide`, `lips`, `chinLong`, `chinWide`, `jaw`,
+    `headWide`, `headLong`, `cheeks`, `eyesBig`, `eyesTurn`, `eyesApart`, `ears`. Vary these, age and build so a crowd is not one face.
 - **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
   "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
   worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the
   `joints` that are there. Never key or move a character's own objects to animate it: they stay as built.
-  - `move` is `stand`, `walk`, `run`, `wave`, `sit`, `jump`, `dance`, `point` or `look`, one after another, none overlapping.
+  - `move` is one of `stand`, `walk`, `run`, `sprint`, `sneak`, `jump`, `wave`, `point`, `look`, `talk`, `sit`, `crouch`, `dance`, `pick`,
+    `reach`, `push`, `kneel`, `punch`, `sword`, `roll`, `swim`, `fall`, one after another, none overlapping.
     `speed` (1) and `turn` (degrees to its left from the way it was built facing; the walk goes that way) are optional. A
     walk covers about 1.1 of its leg's length a second (half its height), a run about 3. Make `"animation"` long enough for the last.
   - `blend` is the seconds one move takes to become the next (0.3), `"watch": true` turns its head to the scene's
@@ -97,6 +110,7 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
     `thighL`, `shinL`, `footL`, and the same with `R`. An arm hanging down is [0, 0.2, -1] on the left and [0, -0.2, -1] on
     the right; a limb left out is as built. It eases between poses; one inside a move is come to and left again. `lift` takes it off the
     floor, in leg lengths. See how it looks with `scene.look` and `"frames": [1, 30, 60, 90]`.
+- `"cut": true` on a material makes what is see-through in its picture a hole: leaves, a fence, a lace edge.
 - `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
   leave their numbers as they are.
 - After writing or changing a scene, run `scene.check` on it: it says each object's size and height, which objects the

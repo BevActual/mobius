@@ -235,7 +235,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       let material = materialOf.get(key);
       const texture = mat.texture ? textureFor(mat.texture) : null;
       if (material === undefined) {
-        materials.push({ name: `${o.name} material`, pbrMetallicRoughness: { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
+        materials.push({ name: `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true } : {}), pbrMetallicRoughness: { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
           ...(mat.emit ? { KHR_materials_emissive_strength: { emissiveStrength: mat.emit } } : {}),
           ...(mat.glass ? { KHR_materials_transmission: { transmissionFactor: mat.glass }, KHR_materials_volume: { thicknessFactor: 1 } } : {}),
           ...(mat.coat ? { KHR_materials_clearcoat: { clearcoatFactor: mat.coat, clearcoatRoughnessFactor: 0.1 } } : {}),

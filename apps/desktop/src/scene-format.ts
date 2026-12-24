@@ -7,12 +7,13 @@
  */
 
 import { readCharacters, writeCharacters, type Character } from './scene-character';
+import { bodyFor, partsOf, readPerson, writePerson, type Person, type Stands } from './scene-people';
 import { readPlaces, type Place } from './scene-places';
 import { letterShapes } from './scene-letter-shapes';
 import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
 
 export type Vec3 = [number, number, number];
-export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'text' | 'mesh' | 'light' | 'camera';
+export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'text' | 'mesh' | 'person' | 'light' | 'camera';
 export type LightKind = 'sun' | 'point' | 'spot' | 'area';
 /** What is all round the scene: one plain color, a photographer's studio (soft boxes for shiny things to show), or a day's sky under the scene's sun. */
 export type SkyKind = 'plain' | 'studio' | 'day';
@@ -31,6 +32,8 @@ export interface Material {
   coat?: number;
   /** A picture over its surface (its colour tints it): the picture's place among the scene's files, as `attach` gave it. */
   texture?: string;
+  /** What is see-through in its picture is not there: a leaf, a lock of hair. */
+  cut?: true;
 }
 
 /**
@@ -89,7 +92,9 @@ export interface SceneObject {
   /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops. */
   camera?: { lens: number; fstop?: number; focus?: number; exposure?: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
-  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[] };
+  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[] };
+  /** One part of a person (scene-people.ts): the skin, the hair, a shirt. The file has the person on its character instead. */
+  person?: { who: Person; part: string };
   /** The words of a `text` object (scene-letters.ts makes their shape). */
   letters?: Letters;
   /** What changes its shape, top first (not for lights and cameras). */
@@ -121,8 +126,8 @@ export interface SceneDoc {
 export const lightSize = (l: { type: LightKind; size?: number }): number => l.size ?? (l.type === 'sun' ? 0.5 : l.type === 'area' ? 1 : 0.2);
 
 export const DEFAULT_MATERIAL: Material = { colour: '#c8c8c8', metal: 0, rough: 0.5 };
-export const KIND_NAMES: Record<ObjectKind, string> = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', torus: 'Torus', plane: 'Plane', text: 'Letters', mesh: 'Mesh', light: 'Light', camera: 'Camera' };
-const KINDS = Object.keys(KIND_NAMES) as ObjectKind[];
+export const KIND_NAMES: Record<ObjectKind, string> = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', torus: 'Torus', plane: 'Plane', text: 'Letters', mesh: 'Mesh', person: 'Person', light: 'Light', camera: 'Camera' };
+const KINDS: readonly ObjectKind[] = (Object.keys(KIND_NAMES) as ObjectKind[]).filter((k) => k !== 'person');
 /** Most corners a brought-in mesh may have. */
 export const MAX_MESH_CORNERS = 300_000;
 
@@ -186,6 +191,10 @@ export function freshName(objects: readonly { name: string }[], base: string): s
   for (let n = 1; ; n++) { const name = `${stem}.${String(n).padStart(3, '0')}`; if (!taken.has(name)) return name; }
 }
 
+function readMaterial(v: unknown): Material {
+  const m = (v ?? {}) as Record<string, unknown>;
+  return { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}), ...(m.cut === true ? { cut: true as const } : {}) };
+}
 function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null {
   if (!o || typeof o !== 'object') return null;
   const r = o as Record<string, unknown>;
@@ -210,8 +219,7 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
       ...(num(c.exposure, 0) !== 0 ? { exposure: num(c.exposure, 0, -10, 10) } : {}),
     };
   } else {
-    const m = (r.material ?? {}) as Record<string, unknown>;
-    out.material = { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}) };
+    out.material = readMaterial(r.material);
     if (r.smooth === true) out.smooth = true;
   }
   if (kind === 'text') {
@@ -242,6 +250,23 @@ function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null
   return out;
 }
 
+/** The people among the file's characters, as things of the scene. */
+function peopleOf(v: unknown, objects: readonly SceneObject[], seen: Set<string>): SceneObject[] {
+  const names = new Set<string>();
+  return (Array.isArray(v) ? v : []).slice(0, 50).flatMap((c: Record<string, unknown> | null) => {
+    const name = typeof c?.name === 'string' ? c.name.trim().slice(0, 80) : '', who = name && !names.has(name) ? readPerson(c!.person) : null;
+    if (!who) return [];
+    names.add(name);
+    const stands: Stands = { at: vec(c!.at, [0, 0, 0]), turn: vec(c!.turn, [0, 0, 0]), scale: vec(c!.scale, [1, 1, 1]), ...(c!.hidden === true ? { hidden: true } : {}) }, looks = (c!.looks ?? {}) as Record<string, unknown>;
+    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...o.material!, ...readMaterial(looks[o.person!.part]), texture: o.material!.texture!, ...(o.material!.cut ? { cut: true as const } : {}) } } : o));
+  });
+}
+/** The person among a character's things, as the file has it, with where it stands; nothing for a character that is not one. */
+export function personIn(name: string, objects: readonly SceneObject[]): Record<string, unknown> | null {
+  const things = objects.filter((o) => o.group === name && o.person);
+  return things.length ? writePerson(things) : null;
+}
+
 /** The scene in a file's text; anything it does not know is left out, missing numbers take their usual values. */
 export function parseScene(text: string): SceneDoc {
   let raw: Record<string, unknown> = {};
@@ -249,6 +274,7 @@ export function parseScene(text: string): SceneDoc {
   const w = (raw.world ?? {}) as Record<string, unknown>;
   const seen = new Set<string>();
   const objects = (Array.isArray(raw.objects) ? raw.objects : []).map((o) => readObject(o, seen)).filter((o): o is SceneObject => o !== null);
+  objects.push(...peopleOf(raw.characters, objects, seen));
   const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2), ...(w.sky === 'studio' || w.sky === 'day' ? { sky: w.sky } : {}), ...(num(w.mist, 0, 0, 1) ? { mist: num(w.mist, 0, 0, 1) } : {}) }, objects };
   if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
   const animation = readAnimation(raw.animation);
@@ -288,8 +314,9 @@ export function writeScene(doc: SceneDoc): string {
     if (o.mesh) out.mesh = mesh(o.mesh);
     return JSON.stringify(out);
   };
-  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${doc.places?.length ? `\n  "places": [\n    ${doc.places.map((p) => JSON.stringify({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) })).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
-  return `${head}${doc.objects.length ? `\n    ${doc.objects.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
+  const own = doc.objects.filter((o) => !o.person);
+  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters, doc.objects).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${doc.places?.length ? `\n  "places": [\n    ${doc.places.map((p) => JSON.stringify({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) })).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
+  return `${head}${own.length ? `\n    ${own.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
 }
 
 /** A new object of `kind` at `at`, named and numbered as Blender does. */
@@ -409,22 +436,23 @@ export function withUvs(g: Geometry): Geometry {
 }
 
 /** Normals averaged over the triangles round each corner: for smooth shading of a brought-in mesh. */
-export function smoothNormals(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
+export function smoothNormals(positions: ArrayLike<number>, indices: ArrayLike<number>, round?: ArrayLike<number>): Float32Array {
   const n = new Float32Array(positions.length);
   for (let t = 0; t + 2 < indices.length; t += 3) {
     const ia = indices[t]! * 3, ib = indices[t + 1]! * 3, ic = indices[t + 2]! * 3;
     const u = [positions[ib]! - positions[ia]!, positions[ib + 1]! - positions[ia + 1]!, positions[ib + 2]! - positions[ia + 2]!];
     const v = [positions[ic]! - positions[ia]!, positions[ic + 1]! - positions[ia + 1]!, positions[ic + 2]! - positions[ia + 2]!];
     const f = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
-    for (const i of [ia, ib, ic]) { n[i] = n[i]! + f[0]!; n[i + 1] = n[i + 1]! + f[1]!; n[i + 2] = n[i + 2]! + f[2]!; }
+    for (const c of [indices[t]!, indices[t + 1]!, indices[t + 2]!]) { const i = (round ? round[c]! : c) * 3; n[i] = n[i]! + f[0]!; n[i + 1] = n[i + 1]! + f[1]!; n[i + 2] = n[i + 2]! + f[2]!; }
   }
+  if (round) for (let c = 0; c < n.length / 3; c++) if (round[c] !== c) n.copyWithin(c * 3, round[c]! * 3, round[c]! * 3 + 3);
   for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) || 1; n[i] = n[i]! / l; n[i + 1] = n[i + 1]! / l; n[i + 2] = n[i + 2]! / l; }
   return n;
 }
 
 /** The same shape with finer round sides, for the Rendered look (a smooth shape of Scene's own only: a mesh keeps its corners). */
 export function fineGeometryOf(o: SceneObject): Geometry | null {
-  if (!o.smooth || o.kind === 'mesh') return geometryOf(o);
+  if (!o.smooth || o.kind === 'mesh' || o.kind === 'person') return geometryOf(o);
   SEGMENTS = FINE_SEGMENTS;
   try { return geometryOf(o); } finally { SEGMENTS = 32; }
 }
@@ -462,10 +490,14 @@ export function geometryOf(o: SceneObject): Geometry | null {
       });
       break;
     case 'text': return o.letters ? letterShapes.of(o.letters) : null;
+    case 'person': {
+      const mesh = o.person && bodyFor(o.person.who)?.parts.get(o.person.part)?.mesh;
+      return mesh ? geometryOf({ ...o, kind: 'mesh', mesh, smooth: true }) : null;
+    }
     case 'mesh': {
       if (!o.mesh) return null;
       const positions = new Float32Array(o.mesh.positions);
-      g = { positions, normals: smoothNormals(positions, o.mesh.indices), indices: new Uint32Array(o.mesh.indices), ...(o.mesh.uvs?.length === (positions.length / 3) * 2 ? { uvs: new Float32Array(o.mesh.uvs) } : {}) };
+      g = { positions, normals: smoothNormals(positions, o.mesh.indices, o.mesh.round), indices: new Uint32Array(o.mesh.indices), ...(o.mesh.uvs?.length === (positions.length / 3) * 2 ? { uvs: new Float32Array(o.mesh.uvs) } : {}) };
       break;
     }
     default: return null;

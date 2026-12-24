@@ -14,7 +14,7 @@ const LEAF = 4;
 
 export interface Triangles {
   count: number;
-  /** Three texels a triangle: a corner and its material's number, one edge (and 1 where it is glass), the other edge. */
+  /** Three texels a triangle: a corner and its material's number, one edge (and 1 where it is glass, 2 where its picture has holes), the other edge. */
   places: Float32Array;
   /** Four texels a triangle: three normals each with its u, then the three v's. */
   shading: Float32Array;
@@ -51,7 +51,7 @@ function gather(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null): T
       M[2]! * M[9]! - M[1]! * M[10]!, M[0]! * M[10]! - M[2]! * M[8]!, M[1]! * M[8]! - M[0]! * M[9]!,
       M[1]! * M[6]! - M[2]! * M[5]!, M[2]! * M[4]! - M[0]! * M[6]!, M[0]! * M[5]! - M[1]! * M[4]!,
     ];
-    const glass = (o.material?.glass ?? 0) > 0.5 ? 1 : 0;
+    const glass = (o.material?.glass ?? 0) > 0.5 ? 1 : o.material?.cut && o.material.texture ? 2 : 0;
     const at = (i: number, k: number) => M[k]! * P[i * 3]! + M[4 + k]! * P[i * 3 + 1]! + M[8 + k]! * P[i * 3 + 2]! + M[12 + k]!;
     for (let f = 0; f + 2 < I.length; f += 3, t++) {
       const a = I[f]!, b = I[f + 1]!, d = I[f + 2]!, p = t * 12, s = t * 16;
@@ -171,7 +171,7 @@ export function traceMaterials(doc: SceneDoc): { materials: Float32Array; pictur
     const m = o.material ?? DEFAULT_MATERIAL, c = linear(hex(m.colour)), emit = m.emit ?? 0;
     let picture = 0;
     if (m.texture) { if (!pictures.includes(m.texture)) pictures.push(m.texture); picture = pictures.indexOf(m.texture) + 1; }
-    materials.set([...c, m.metal, m.rough, emit, m.glass ?? 0, m.coat ?? 0, picture, 0, 0, 0], i * 12);
+    materials.set([...c, m.metal, m.rough, emit, m.glass ?? 0, m.coat ?? 0, picture, m.cut ? 1 : 0, 0, 0], i * 12);
     shine.push(lum(c) * emit);
   });
   return { materials, pictures, shine };

@@ -4,6 +4,7 @@
  * (metal and roughness, in the GGX model glTF uses), with the world's light all round. Chosen objects get an orange
  * edge drawn round them; lights and cameras are drawn as lines. The floor grid is in metres.
  */
+import { personKey } from './scene-people';
 import { mistOf } from './scene-places';
 import { solidsVersion } from './scene-solids';
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
@@ -43,7 +44,7 @@ void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; wn = nm * n; vuv = uv; 
 
 const OBJECT_FS = `precision highp float;
 varying vec3 wp; varying vec3 wn; varying vec2 vuv;
-uniform sampler2D tex; uniform float textured;
+uniform sampler2D tex; uniform float textured; uniform float cut;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
 uniform vec3 sky; uniform int count; uniform float mist;
 uniform vec4 lpos[${MAX_LIGHTS}]; uniform vec3 lcol[${MAX_LIGHTS}]; uniform vec4 ldir[${MAX_LIGHTS}];
@@ -53,10 +54,14 @@ float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) 
 float smith(float nv, float nl, float a) { float k = (a + 1.0) * (a + 1.0) / 8.0; return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k)); }
 void main() {
   // A picture's colors are sRGB: made linear, then tinted by the material's color.
-  vec3 base = textured > 0.5 ? tint * pow(texture2D(tex, vuv).rgb, vec3(2.2)) : tint;
+  vec4 shown = texture2D(tex, vuv);
+  if (cut > 0.5 && textured > 0.5 && shown.a < 0.5) discard;
+  vec3 base = textured > 0.5 ? tint * pow(shown.rgb, vec3(2.2)) : tint;
   vec3 n = normalize(wn);
   vec3 v = normalize(eye - wp);
-  if (dot(n, v) < 0.0) n = -n;
+  // Smooth shading may lean a normal a little away from the eye near an outline: it is brought back to the edge. Further, it is the inside.
+  float lean = dot(n, v);
+  if (lean < -0.2) n = -n; else if (lean < 0.02) n = normalize(n - v * (lean - 0.02));
   if (solid > 0.5) {
     float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.75))), 0.0);
     float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.25))), 0.0);
@@ -227,6 +232,7 @@ function plainKey(o: SceneObject): string {
     }
     return `mesh:${o.id}:${sum}${o.smooth ? 's' : 'f'}`;
   }
+  if (o.person) return `person:${o.person.part}:${personKey(o.person.who)}`;
   return `${o.kind}${o.smooth ? 's' : 'f'}${o.letters ? JSON.stringify(o.letters) : ''}`;
 }
 const meshSums = new WeakMap<object, string>();
@@ -293,7 +299,7 @@ export class SceneRenderer {
   private prune(doc: SceneDoc) {
     const keep = new Set(doc.objects.map(geometryKey));
     for (const [key, u] of this.geo) {
-      if ((key.startsWith('mesh') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(key); }
+      if ((key.startsWith('mesh') || key.startsWith('person') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(key); }
     }
   }
   private putLines(name: string, data: Float32Array) {
@@ -448,6 +454,7 @@ export class SceneRenderer {
       gl.uniform3fv(u('tint'), linear(hex(mat.colour)));
       const tex = mat.texture ? this.textureFor(mat.texture) : null;
       gl.uniform1f(u('textured'), tex ? 1 : 0);
+      gl.uniform1f(u('cut'), mat.cut ? 1 : 0);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u('tex'), 0);
@@ -545,7 +552,7 @@ export function geometryCache(make: (o: SceneObject) => Geometry | null): (o: Sc
   return (o) => {
     const key = geometryKey(o);
     if (!kept.has(key)) {
-      if (kept.size > 64) for (const k of kept.keys()) if (k.startsWith('mesh:') || k.includes('|')) { kept.delete(k); break; }
+      if (kept.size > 64) for (const k of kept.keys()) if (k.startsWith('mesh:') || k.startsWith('person:') || k.includes('|')) { kept.delete(k); break; }
       kept.set(key, make(o));
     }
     return kept.get(key)!;

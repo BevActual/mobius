@@ -17,7 +17,7 @@ const solid = (o: SceneObject) => !o.hidden && o.kind !== 'light' && o.kind !== 
 /** What the shapes and the light they give off depend on: while this is the same, only colors and finishes can differ. */
 export const shapesKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter(solid).map((o) => {
   const m = o.material;
-  return [o.id, geometryKey(o), o.at, o.turn, o.scale, m?.texture, (m?.glass ?? 0) > 0.5, m?.emit ? [m.emit, m.colour] : 0];
+  return [o.id, geometryKey(o), o.at, o.turn, o.scale, m?.texture, (m?.glass ?? 0) > 0.5, m?.cut, m?.emit ? [m.emit, m.colour] : 0];
 }));
 const stuffKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter(solid).map((o) => o.material));
 const lightsKey = (doc: SceneDoc): string => JSON.stringify(doc.objects.filter((o) => o.kind === 'light' && !o.hidden).map((o) => [o.at, o.turn, o.scale, o.light]));
@@ -43,8 +43,8 @@ export class SceneRender {
       T.setSky(skyPicture(kind, w.colour, w.strength, sun), ({ plain: 0, studio: 1, day: 2 } as const)[kind], linear(hex(w.colour)).map((v) => v * w.strength) as Vec3, mistOf(w));
       this.keys.sky = sky;
     }
-    const images = this.traced.pictures.map(pictures), have = this.traced.pictures.map((ref, i) => `${ref}${images[i] ? 1 : 0}`).join('\n');
-    if (have !== k.pictures) { T.setPictures(images as (CanvasImageSource | null)[]); this.keys.pictures = have; }
+    const images = this.traced.pictures.map(pictures), holes = this.traced.pictures.map((ref) => doc.objects.some((o) => o.material?.cut && o.material.texture === ref)), have = this.traced.pictures.map((ref, i) => `${ref}${images[i] ? 1 : 0}${holes[i] ? 1 : 0}`).join('\n');
+    if (have !== k.pictures) { T.setPictures(images as (CanvasImageSource | null)[], holes); this.keys.pictures = have; }
   }
 
   /** Where it is seen from: a view `w` × `h`, with the lens and exposure of the camera looked through, if any. */

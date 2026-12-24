@@ -67,8 +67,14 @@ bool meet(vec3 o, vec3 d, inout float far, out int tri, out vec2 uv, bool shadow
         if (v < 0.0 || u + v > 1.0) continue;
         float x = dot(e2.xyz, r) * id;
         if (x <= 0.0 || x >= far) continue;
+        if (e1.w > 1.5) {
+          // What is see-through in its picture is not there.
+          vec4 n0 = at(shading, t * 4), n1 = at(shading, t * 4 + 1), n2 = at(shading, t * 4 + 2), vs = at(shading, t * 4 + 3); float w = 1.0 - u - v;
+          vec2 q = vec2(n0.w * w + n1.w * u + n2.w * v, vs.x * w + vs.y * u + vs.z * v);
+          if (textureLod(pictures, vec3(q, at(mats, int(p.w) * 3 + 2).x - 1.0), 0.0).a < 0.5) continue;
+        }
         if (shadow) {
-          if (e1.w < 0.5 || !clear) { through = vec3(0.0); return true; }
+          if (e1.w != 1.0 || !clear) { through = vec3(0.0); return true; }
           vec4 m0 = at(mats, int(p.w) * 3), m1 = at(mats, int(p.w) * 3 + 1);
           through *= sqrt(m0.rgb) * mix(0.0, 0.94, m1.z);
           continue;
@@ -421,8 +427,8 @@ export class SceneTracer {
   setSky(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3, mist = 0) { this.skyData(picture, kind, backdrop); this.sky.mist = mist; this.restart(); }
   private skyData(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3) { this.table('sky', picture, SKY[0]); this.table('skyPick', pickTable(picture), SKY[0]); this.sky = { kind, backdrop, mist: 0 }; }
 
-  /** The pictures materials show, in the order of their numbers; each is fitted into the same square. */
-  setPictures(images: readonly (CanvasImageSource | null)[]) {
+  /** The pictures materials show, in the order of their numbers; each is fitted into the same square. One with `holes` keeps what is see-through in it. */
+  setPictures(images: readonly (CanvasImageSource | null)[], holes: readonly boolean[] = []) {
     const gl = this.gl, N = 1024, n = Math.max(1, Math.min(images.length, 32)), c = document.createElement('canvas');
     c.width = c.height = N;
     const x = c.getContext('2d', { willReadFrequently: true })!;
@@ -430,8 +436,9 @@ export class SceneTracer {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures);
     gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, N, N, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     for (let i = 0; i < n; i++) {
-      x.fillStyle = '#fff'; x.fillRect(0, 0, N, N);
       const im = images[i];
+      x.clearRect(0, 0, N, N);
+      if (!im || !holes[i]) { x.fillStyle = '#fff'; x.fillRect(0, 0, N, N); }
       if (im) try { x.drawImage(im, 0, 0, N, N); } catch { /* A picture that cannot be read is white. */ }
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, N, N, 1, gl.RGBA, gl.UNSIGNED_BYTE, x.getImageData(0, 0, N, N).data);
     }

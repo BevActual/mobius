@@ -122,7 +122,7 @@ input.scene-name:hover { background: var(--soft); }
 .scene-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .scene-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .scene-line > span:first-child { color: var(--ink); }
-.scene-line input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: none; }
+.scene-line input[type="color"], .scene-worn input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: none; }
 .scene-line .scene-picture { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
 .scene-line .scene-picture-name { flex: 0 1 auto; max-width: 150px; }
 .scene-numbers > summary { padding: 4px 0; color: var(--muted); cursor: default; }
@@ -171,6 +171,7 @@ input.scene-name:hover { background: var(--soft); }
 .scene-bone-hint { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; }
 
 /* The ready moves, each with a little figure doing it. */
+.scene-worn { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
 .scene-moves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .scene-moves button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px 7px; border: 1.5px solid transparent; border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .scene-moves button:hover { background: var(--pick); }
