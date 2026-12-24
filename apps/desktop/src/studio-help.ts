@@ -35,7 +35,7 @@ const OWN: Partial<Record<EffectKind, Record<string, string>>> = {
   },
   limiter: { gain: 'Level into the limiter: push it into the ceiling to sound louder.', ceiling: 'The level no peak goes over.', release: 'How fast it lets go after a peak.' },
   saturator: { drive: 'How hard the sound is pushed into the curve: more is warmer, then grittier.', shape: 'Bends the curve from smooth to harder edges.', mix: 'How much of the driven sound you hear.' },
-  autofilter: { cutoff: 'Where the filter cuts.', resonance: 'A peak at the cutoff: higher rings more.', rate: 'How fast the filter sweeps up and down.', depth: 'How far the sweep moves the frequency, in hertz.' },
+  autofilter: { cutoff: 'Where the filter cuts.', resonance: 'A peak at the cutoff: higher rings more.', drive: 'Pushes the warm circuit: thicker and grittier.', rate: 'How fast the filter sweeps up and down.', depth: 'How far the sweep moves the frequency, in hertz.' },
   chorus: {
     delay: 'The delay the copy moves around: short for chorus, longer for doubling.', depth: 'How far the delay moves: more is a deeper wobble.',
     highpass: 'Keeps the lows out of the effect, so they stay clean.',

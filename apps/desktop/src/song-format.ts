@@ -278,7 +278,7 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  *   under it, in `attack`, `hold` and `release` seconds, down to `floor` dB; keyable as the compressor is), `limiter`
  *   (`gain` dB in, never over `ceiling` dB, letting go in `release` s; `truePeak` holds the wave between samples too,
  *   `softClip` rounds the sharpest peaks off instead of turning everything down with them), `saturator` (`drive` dB into soft clipping of
- *   `shape` 0 to 1, then `output` dB, blended by `mix`), `autofilter` (a `filter` of `cutoff` Hz and `resonance`, swept
+ *   `shape` 0 to 1, then `output` dB, blended by `mix`), `autofilter` (a `filter` of `cutoff` Hz and `resonance`, its `circuit` "clean" or "warm" with `drive` dB, swept
  *   by an LFO of `shape` at `rate` Hz by `depth` Hz), `chorus` (Live 12's Chorus-Ensemble, 29.8: a copy `delay` seconds
  *   late, its delay moved by `depth` seconds at `rate` Hz, fed back into itself by `feedback` (0 to 0.95, its sign
  *   flipped by `invert`), its lows cut below `highpass` Hz (0 is off), blended by `mix`; in `mode` "vibrato", the copy
@@ -319,7 +319,7 @@ export type Effect = AbState & (
   | { id: string; kind: 'gate'; on: boolean; threshold: number; return: number; attack: number; hold: number; release: number; floor: number; sidechain?: Sidechain }
   | { id: string; kind: 'limiter'; on: boolean; gain: number; ceiling: number; release: number; truePeak: boolean; softClip: boolean }
   | { id: string; kind: 'saturator'; on: boolean; drive: number; shape: number; output: number; mix: number }
-  | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; shape: LfoShape; cutoff: number; resonance: number; rate: number; depth: number }
+  | { id: string; kind: 'autofilter'; on: boolean; filter: AutoFilterType; circuit: FilterCircuit; shape: LfoShape; cutoff: number; resonance: number; drive: number; rate: number; depth: number }
   | { id: string; kind: 'chorus'; on: boolean; mode: ChorusMode; delay: number; rate: number; depth: number; feedback: number; invert: boolean; highpass: number; mix: number }
   | { id: string; kind: 'phaser'; on: boolean; center: number; rate: number; depth: number; mix: number }
   | ({ id: string; kind: 'echo'; on: boolean; mode: EchoMode; wave: EchoWave; reverbAt: EchoReverbAt } & Record<EchoNumber, number> & Record<EchoFlag, boolean>)
@@ -445,6 +445,9 @@ export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 
 /** An auto filter's filter types and LFO shapes, as a device's filter and LFO parts take them. */
 export const AUTO_FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const;
 export type AutoFilterType = (typeof AUTO_FILTER_TYPES)[number];
+/** Its circuit: clean, or as old synths' filters are (mobius-audio ladder.rs): twice as steep, driven, and singing with the resonance up. */
+export const FILTER_CIRCUITS = ['clean', 'warm'] as const;
+export type FilterCircuit = (typeof FILTER_CIRCUITS)[number];
 export type LfoShape = (typeof LFO_SHAPES)[number];
 /** Chorus-Ensemble's modes (Live 12, 29.8): the voice with the dry sound; three voices a side, wide, with the lows in the middle (no Feedback); or the voice alone (no Feedback or Dry/Wet). */
 export const CHORUS_MODES = ['chorus', 'ensemble', 'vibrato'] as const;
@@ -474,7 +477,7 @@ export type EchoNumber = 'left' | 'right' | 'leftMs' | 'rightMs' | 'leftOffset' 
   | 'gateThreshold' | 'gateRelease' | 'duckThreshold' | 'duckRelease' | 'noise' | 'noiseMorph' | 'wobble' | 'wobbleMorph' | 'reverb' | 'decay' | 'stereo' | 'output' | 'mix';
 /** Effects whose settings are words, not numbers, and where they start. */
 export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: readonly string[]; start: string }>>> = {
-  autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
+  autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, circuit: { choices: FILTER_CIRCUITS, start: 'clean' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
   beatrepeat: { mix: { choices: BEAT_REPEAT_MIXES, start: 'mix' } },
   drumbuss: { type: { choices: BUSS_DRIVES, start: 'soft' } },
   talkbox: { from: { choices: VOWELS, start: 'oh' }, to: { choices: VOWELS, start: 'ah' }, moves: { choices: MOUTH_MOVES, start: 'note' } },
@@ -499,7 +502,7 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
   gate: { threshold: { lo: -80, hi: 0, start: -40 }, return: { lo: 0, hi: 24, start: 3 }, attack: { lo: 0.0001, hi: 0.15, start: 0.001 }, hold: { lo: 0.001, hi: 3, start: 0.01 }, release: { lo: 0.001, hi: 4, start: 0.1 }, floor: { lo: -90, hi: 0, start: -90 } },
   limiter: { gain: { lo: -24, hi: 24, start: 0 }, ceiling: { lo: -24, hi: 0, start: -0.3 }, release: { lo: 0.001, hi: 3, start: 0.05 } },
   saturator: { drive: { lo: -36, hi: 36, start: 6 }, shape: { lo: 0, hi: 1, start: 0 }, output: { lo: -36, hi: 36, start: 0 }, mix: { lo: 0, hi: 1, start: 1 } },
-  autofilter: { cutoff: { lo: 20, hi: 20000, start: 1000 }, resonance: { lo: 0.1, hi: 20, start: 3 }, rate: { lo: 0.01, hi: 40, start: 1 }, depth: { lo: 0, hi: 10000, start: 0 } },
+  autofilter: { cutoff: { lo: 20, hi: 20000, start: 1000 }, resonance: { lo: 0.1, hi: 20, start: 3 }, drive: { lo: 0, hi: 24, start: 0 }, rate: { lo: 0.01, hi: 40, start: 1 }, depth: { lo: 0, hi: 10000, start: 0 } },
   // `highpass` 0 is off; the engine filters the voice from 20 Hz to 2 kHz, as Live's High-Pass Frequency.
   chorus: { delay: { lo: 0.001, hi: 0.05, start: 0.012 }, rate: { lo: 0.01, hi: 10, start: 0.8 }, depth: { lo: 0, hi: 0.01, start: 0.003 }, feedback: { lo: 0, hi: 0.95, start: 0 }, highpass: { lo: 0, hi: 2000, start: 0 }, mix: { lo: 0, hi: 1, start: 0.5 } },
   phaser: { center: { lo: 50, hi: 10000, start: 800 }, rate: { lo: 0.01, hi: 10, start: 0.5 }, depth: { lo: 0, hi: 5000, start: 600 }, mix: { lo: 0, hi: 1, start: 0.5 } },
@@ -551,6 +554,8 @@ export function builtinDevice(e: BuiltinEffect): Device | null {
       return { name: 'Saturator', parts: [p('in', 'input'), p('drive', 'gain', { gain: 10 ** (e.drive / 20) }), p('shape', 'drive', { amount: e.shape }), p('output', 'gain', { gain: 10 ** (e.output / 20) }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'drive'], ['drive', 'shape'], ['shape', 'output'], ['output', 'mix.wet'], ['mix', 'out']], controls: [] };
     case 'autofilter':
+      // The warm circuit is not a part the Workbench draws.
+      if (e.circuit === 'warm') return null;
       return { name: 'Auto Filter', parts: [p('in', 'input'), p('f', 'filter', { type: e.filter, cutoff: e.cutoff, resonance: e.resonance, gain: 0 }), p('lfo', 'lfo', { rate: e.rate, depth: e.depth, shape: e.shape }), p('out', 'output')],
         cables: [['in', 'f'], ['lfo', 'f.cutoff'], ['f', 'out']], controls: [] };
     case 'phaser': {

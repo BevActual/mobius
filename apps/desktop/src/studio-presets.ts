@@ -61,6 +61,8 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
   autofilter: [
     fx('Slow Sweep', { filter: 'lowpass', cutoff: 800, resonance: 4, rate: 0.12, depth: 2500, shape: 'sine' }),
     fx('Wah', { filter: 'bandpass', cutoff: 900, resonance: 8, rate: 2, depth: 1500, shape: 'triangle' }),
+    fx('Disco Sweep', { filter: 'lowpass', circuit: 'warm', cutoff: 1800, resonance: 6, drive: 8, rate: 0.06, depth: 1500, shape: 'sine' }),
+    fx('Squelch', { filter: 'lowpass', circuit: 'warm', cutoff: 700, resonance: 14, drive: 12, rate: 1, depth: 0 }),
     fx('Thin Out', { filter: 'highpass', cutoff: 400, resonance: 1, rate: 0.5, depth: 0 }),
     fx('Dark', { filter: 'lowpass', cutoff: 500, resonance: 1.5, rate: 0.5, depth: 0 }),
   ],

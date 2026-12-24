@@ -507,7 +507,8 @@ A studio for writing, recording and mixing songs.
   Damp, Mix) at the end of the track's chain. After Live 12's (26), there are also a Gate (Threshold, Return, Floor,
   Attack, Hold, Release), a Limiter (Gain, Ceiling, Release, and switches for True peak, which holds the wave between samples too, and Soft
   clip, which rounds the sharpest peaks off), a Saturator (Drive, Shape, Output, Dry/Wet), an Auto
-  Filter (a filter type, Frequency and Resonance, swept by an LFO of a Shape, Rate and Amount), a Chorus (Delay, Rate,
+  Filter (a filter type, Frequency and Resonance, swept by an LFO of a Shape, Rate and Amount; its **Warm** circuit filters as old
+  synths do, twice as steep, with a Drive, and sings with the resonance all the way up), a Chorus (Delay, Rate,
   Amount, Dry/Wet), a Phaser (Frequency, Rate, Amount, Dry/Wet) and a Beat Repeat (Live 12's, 29.5: every Interval,
   Offset sixteenths in and by Chance, it takes a Grid of what comes in and repeats it for its Gate, each repeat
   quieter by Decay, at its Volume, mixed with the input, in its place or alone; it follows the song's beat). The

@@ -31,6 +31,7 @@ pub mod mallet;
 pub mod meeting;
 pub mod midi;
 pub mod midifx;
+pub mod ladder;
 pub mod mix;
 pub mod notedev;
 pub mod param;

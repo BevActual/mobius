@@ -15,7 +15,7 @@ export const AUTOMATABLE: { [K in EffectKind]: readonly string[] } = {
   gate: [],
   limiter: ['gain'],
   saturator: ['drive', 'shape', 'output', 'mix'],
-  autofilter: ['cutoff', 'resonance', 'rate', 'depth'],
+  autofilter: ['cutoff', 'resonance', 'drive', 'rate', 'depth'],
   chorus: ['rate', 'depth', 'mix'],
   phaser: ['rate', 'depth', 'mix'],
   beatrepeat: ['chance', 'decay', 'volume'],

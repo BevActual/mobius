@@ -102,7 +102,7 @@ export function buildSong(song: Song, size: SongSize): void {
       // Its own low-pass where it has one resting; else one put on the end.
       let filter = (t.fx ?? []).find((e): e is Extract<Effect, { kind: 'autofilter' }> => e.kind === 'autofilter' && e.on && e.filter === 'lowpass' && !t.auto?.[`fx:${e.id}:cutoff`]?.length);
       if (!filter) {
-        filter = { ...newEffect('autofilter', freshEffectId(t)), filter: 'lowpass', resonance: 1.4, depth: 0 } as Extract<Effect, { kind: 'autofilter' }>;
+        filter = { ...newEffect('autofilter', freshEffectId(t)), filter: 'lowpass', circuit: 'warm', resonance: 3, depth: 0 } as Extract<Effect, { kind: 'autofilter' }>;
         t.fx = [...(t.fx ?? []), filter];
       }
       const line: AutoPoint[] = plan.flatMap((s) => [{ beat: s.start, value: hz(s.open[0]) }, { beat: r4(s.start + s.length - 0.01), value: hz(s.open[1]) }]);

@@ -34,9 +34,10 @@ pub struct Set {
 /// The loudness of each heard track over `stretches` (in beats) after its effects, fader and pan, in LUFS; those that
 /// make no sound there are left out.
 fn levels(song: &Song, stretches: &[f64], frames: usize) -> BTreeMap<String, f64> {
-    let mut heard: BTreeMap<String, (Vec<f32>, Vec<f32>)> = BTreeMap::new();
-    let (mut l, mut r) = (vec![0f32; MAX_BLOCK], vec![0f32; MAX_BLOCK]);
-    for &from in stretches {
+    type Kept = BTreeMap<String, (Vec<f32>, Vec<f32>)>;
+    let hear = |from: f64| -> Kept {
+        let mut heard = Kept::new();
+        let (mut l, mut r) = (vec![0f32; MAX_BLOCK], vec![0f32; MAX_BLOCK]);
         let mut renderer = Renderer::playing(song, RATE, Playing { from, ..Playing::default() }).with_stems();
         let ids: Vec<String> = renderer.track_ids().map(str::to_owned).collect();
         let mut left = frames;
@@ -50,6 +51,19 @@ fn levels(song: &Song, stretches: &[f64], frames: usize) -> BTreeMap<String, f64
             }
             left -= n;
         }
+        heard
+    };
+    // Each stretch on a thread of its own, one after another where the song has plug-ins: those are not asked to run
+    // several times over at once.
+    let of = |fx: &[serde_json::Value]| fx.iter().any(|e| e.to_string().contains("\"kind\":\"plugin\""));
+    let plugins = song.tracks.iter().any(|t| t.plugin.is_some() || of(&t.fx)) || song.returns.iter().any(|r| of(&r.fx)) || song.groups.iter().any(|g| of(&g.fx)) || of(&song.main.fx);
+    let hear = &hear;
+    let each: Vec<Kept> = if plugins { stretches.iter().map(|&from| hear(from)).collect() } else { std::thread::scope(|s| stretches.iter().map(|&from| s.spawn(move || hear(from))).collect::<Vec<_>>().into_iter().filter_map(|t| t.join().ok()).collect()) };
+    let mut heard = Kept::new();
+    for (id, (a, b)) in each.into_iter().flatten() {
+        let kept = heard.entry(id).or_default();
+        kept.0.extend(a);
+        kept.1.extend(b);
     }
     heard.into_iter().filter_map(|(id, (left, right))| Some((id, measure(&Sound { rate: f64::from(RATE), left, right }, false).integrated_lufs?))).collect()
 }
@@ -244,7 +258,11 @@ pub fn finish(song: &Song, target: f64, peak: f64, release: f64, sections: &[f64
             chain.process(&mut l, &mut r, rate);
         }
         let sound = at_level(l, r);
-        (measure(&sound, false), by_section(&sound))
+        std::thread::scope(|s| {
+            let sections = s.spawn(|| by_section(&sound));
+            let whole = measure(&sound, false);
+            (whole, sections.join().unwrap_or_default())
+        })
     };
     // The limiter holds the sound to its ceiling, give or take what is read between samples, so the ceiling comes down by
     // what is found. The louder it is pushed the less each dB adds, so it steps towards the target and looks again.

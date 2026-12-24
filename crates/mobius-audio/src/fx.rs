@@ -589,6 +589,8 @@ enum Kind {
     Pump(Box<crate::pump::Pump>),
     /// Talk Box (talk.rs); its mouth, tone and drive rest in `rest`.
     Talk(Box<crate::talk::Talk>),
+    /// Auto Filter's warm circuit (ladder.rs); its cutoff, resonance and drive rest in `rest`, as a filter's do.
+    Ladder(Box<crate::ladder::Ladder>),
     /// The chorus's Ensemble (ensemble.rs); its depth and rate rest in `rest`.
     Ensemble(Box<crate::ensemble::Ensemble>),
 }
@@ -1083,6 +1085,10 @@ impl Device {
                     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     Kind::Echo(Box::new(crate::echo::Echo::new(p, seconds_per_beat, rate, *seed)))
                 }
+                "ladder" => {
+                    rest = [num(p, "cutoff", 1000.0), num(p, "resonance", 1.0), num(p, "drive", 0.0)];
+                    Kind::Ladder(Box::new(crate::ladder::Ladder::new(filter_type(p))))
+                }
                 "ensemble" => {
                     rest = [num(p, "depth", 0.003).clamp(0.0, 0.01), num(p, "rate", 0.8).clamp(0.0, 10.0), 0.0];
                     Kind::Ensemble(Box::new(crate::ensemble::Ensemble::new(num(p, "seconds", 0.012), num(p, "highpass", 0.0), rate)))
@@ -1115,8 +1121,8 @@ impl Device {
                 (Kind::Mix { .. }, Some("wet")) => End::Port(1),
                 (Kind::Mix { .. }, _) => continue,
                 (_, None) => End::Port(0),
-                (Kind::Gain, Some("gain")) | (Kind::Delay { .. }, Some("time")) | (Kind::Pan { .. }, Some("pan")) | (Kind::Filter { .. }, Some("cutoff")) => End::Param(0),
-                (Kind::Filter { .. }, Some("resonance")) => End::Param(1),
+                (Kind::Gain, Some("gain")) | (Kind::Delay { .. }, Some("time")) | (Kind::Pan { .. }, Some("pan")) | (Kind::Filter { .. } | Kind::Ladder(_), Some("cutoff")) => End::Param(0),
+                (Kind::Filter { .. } | Kind::Ladder(_), Some("resonance")) => End::Param(1),
                 (Kind::Filter { .. }, Some("gain")) => End::Param(2),
                 _ => continue,
             };
@@ -1157,7 +1163,7 @@ impl Device {
             }
             for p in &mut parts {
                 // A compressor always sends two channels on, as browsers make it.
-                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_) | Kind::Pump(_) | Kind::Talk(_) | Kind::Ensemble(_)) {
+                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_) | Kind::Pump(_) | Kind::Talk(_) | Kind::Ensemble(_) | Kind::Ladder(_)) {
                     p.stereo = true;
                 }
             }
@@ -1337,6 +1343,10 @@ impl Device {
                     out[0][i] = ins[0][0][i] * g;
                     out[1][i] = ins[0][1][i] * g;
                 }
+            }
+            Kind::Ladder(ladder) => {
+                let [l, r] = out;
+                ladder.process([&ins[0][0][..n], &ins[0][1][..n]], [&mut l[..n], &mut r[..n]], |i| param(0, i), param(1, 0), param(2, 0), rate);
             }
             Kind::Filter { kind, state, cached } => {
                 let moving = has_cable.iter().any(|c| *c);
@@ -1583,7 +1593,7 @@ fn builtin(e: &Value) -> Option<Value> {
         "autofilter" => (
             vec![
                 part("in", "input", serde_json::json!({})),
-                part("f", "filter", serde_json::json!({ "type": e.get("filter").and_then(Value::as_str).unwrap_or("lowpass"), "cutoff": n("cutoff", 1000.0), "resonance": n("resonance", 3.0), "gain": 0 })),
+                part("f", if e.get("circuit").and_then(Value::as_str) == Some("warm") { "ladder" } else { "filter" }, serde_json::json!({ "drive": n("drive", 0.0), "type": e.get("filter").and_then(Value::as_str).unwrap_or("lowpass"), "cutoff": n("cutoff", 1000.0), "resonance": n("resonance", 3.0), "gain": 0 })),
                 part("lfo", "lfo", serde_json::json!({ "rate": n("rate", 1.0), "depth": n("depth", 0.0), "shape": e.get("shape").and_then(Value::as_str).unwrap_or("sine") })),
                 part("out", "output", serde_json::json!({})),
             ],
@@ -2193,6 +2203,7 @@ impl Chain {
                 ("saturator", "output") | ("limiter", "gain") => (if kind == "limiter" { "gain" } else { "output" }, "gain", Scale::Db),
                 ("autofilter", "cutoff") => ("f", "cutoff", Scale::Same),
                 ("autofilter", "resonance") => ("f", "resonance", Scale::Same),
+                ("autofilter", "drive") => ("f", "drive", Scale::Same),
                 ("autofilter" | "chorus" | "phaser", "rate") => ("lfo", "rate", Scale::Same),
                 ("autofilter" | "chorus" | "phaser", "depth") => ("lfo", "depth", Scale::Same),
                 ("beatrepeat", "chance" | "decay") => ("repeat", setting, Scale::Same),
@@ -2210,9 +2221,10 @@ impl Chain {
         };
         let part = part_ids(e).iter().position(|p| p == part_id)?;
         let slot = match (&self.devices[device].parts.get(part)?.kind, name) {
-            (Kind::Gain, "gain") | (Kind::Filter { .. }, "cutoff") | (Kind::Pan { .. }, "pan") | (Kind::Lfo { .. }, "depth") | (Kind::Delay { .. }, "time") => Slot::Rest(0),
+            (Kind::Gain, "gain") | (Kind::Filter { .. } | Kind::Ladder(_), "cutoff") | (Kind::Pan { .. }, "pan") | (Kind::Lfo { .. }, "depth") | (Kind::Delay { .. }, "time") => Slot::Rest(0),
             (Kind::Filter { kind, .. }, "resonance") if !matches!(kind, FilterType::LowShelf | FilterType::HighShelf) => Slot::Rest(1),
-            (Kind::Filter { .. }, "gain") => Slot::Rest(2),
+            (Kind::Ladder(_), "resonance") => Slot::Rest(1),
+            (Kind::Filter { .. }, "gain") | (Kind::Ladder(_), "drive") => Slot::Rest(2),
             (Kind::Drive { .. } | Kind::Mix { .. }, "amount") => Slot::Amount,
             (Kind::Lfo { .. }, "rate") => Slot::Rate,
             (Kind::Repeat(_), "chance") => Slot::Rest(0),
@@ -2744,6 +2756,24 @@ mod tests {
         let quiet: Vec<f32> = quiet.iter().map(|x| x * 0.3).collect();
         let (l, _) = run(json!([{ "id": "m", "kind": "limiter", "ceiling": -1, "softClip": true }]), &quiet);
         assert!(l[72..].iter().zip(quiet.windows(2)).skip(1).all(|(a, b)| (a - b[0]).abs() < 0.01));
+    }
+
+    #[test]
+    fn an_auto_filters_warm_circuit_is_steeper_and_its_drive_and_cutoff_move() {
+        let level = |fx: Value, hz: f64| {
+            let (l, _) = run(json!([fx]), &sine(hz, 24_000));
+            l[12_000..].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt()
+        };
+        let with = |circuit: &str| json!({ "id": "x", "kind": "autofilter", "circuit": circuit, "cutoff": 800, "resonance": 0.1, "depth": 0 });
+        assert!(level(with("warm"), 3_200.0) < level(with("clean"), 3_200.0) * 0.2);
+        assert!(level(with("warm"), 80.0) > 0.0);
+        let fx = [with("warm")];
+        let mut chain = Chain::new(&fx, 48_000, 0.5, true).unwrap();
+        for (setting, to) in [("drive", 12.0), ("cutoff", 4_000.0), ("resonance", 8.0)] {
+            let aim = chain.aim(&fx, "x", setting, 0.5).unwrap();
+            chain.set(aim, to);
+            assert!((chain.get(aim) - to).abs() < 1e-9, "{setting}");
+        }
     }
 
     #[test]

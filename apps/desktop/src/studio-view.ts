@@ -294,6 +294,7 @@ export function effectText(kind: EffectKind, k: string, v: number): string {
   }
   if (kind === 'talkbox' && k === 'tone') return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Number(v.toFixed(1)))} st`;
   if (kind === 'autofilter' || kind === 'chorus' || kind === 'phaser') {
+    if (k === 'drive') return `${v.toFixed(1)} dB`;
     if (k === 'cutoff' || k === 'center') return hz(v);
     if (k === 'depth') return kind === 'chorus' ? secs(v) : hz(v);
     if (k === 'rate') return `${v < 10 ? v.toFixed(2) : v.toFixed(1)} Hz`;
