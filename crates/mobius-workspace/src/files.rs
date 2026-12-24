@@ -1705,6 +1705,9 @@ fn move_soon(from: &Path, to: &Path) -> std::io::Result<()> {
     loop {
         match fs::rename(from, to) {
             Err(e) if tries > 0 && from.exists() && (e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33))) => {
+                if from.is_dir() && move_in_parts(from, to, &|a, b| fs::rename(a, b)).is_ok() {
+                    return Ok(());
+                }
                 tries -= 1;
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
@@ -1716,6 +1719,33 @@ fn move_soon(from: &Path, to: &Path) -> std::io::Result<()> {
             Ok(()) => return Ok(()),
         }
     }
+}
+
+/// Moves a folder by moving what is in it. Windows won't move a folder while one inside it is open, as in an Explorer
+/// window, though it will move that inner one by itself. All of it goes, or it is put back as it was.
+fn move_in_parts(from: &Path, to: &Path, rename: &dyn Fn(&Path, &Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    fs::create_dir(to)?;
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let all = fs::read_dir(from).and_then(|entries| {
+        for entry in entries.collect::<std::io::Result<Vec<_>>>()? {
+            let (a, b) = (entry.path(), to.join(entry.file_name()));
+            match rename(&a, &b) {
+                Err(_) if entry.file_type()?.is_dir() => move_in_parts(&a, &b, rename)?,
+                done => done?,
+            }
+            moved.push((a, b));
+        }
+        fs::remove_dir(from)
+    });
+    if all.is_err() {
+        for (a, b) in moved.iter().rev() {
+            if rename(b, a).is_err() && b.is_dir() {
+                let _ = move_in_parts(b, a, rename);
+            }
+        }
+        let _ = fs::remove_dir(to);
+    }
+    all
 }
 
 /// A file, or a folder and everything in it, copied to `to` (which must not exist yet). Links are left out, so a copy
@@ -1894,6 +1924,25 @@ mod tests {
         assert!(ws.copy_to("papers", "papers/sub").unwrap_err().contains("inside itself"));
         assert!(ws.copy_to("papers/gone.md", "papers").unwrap_err().contains("not there"));
         assert!(ws.copy_to("", "papers").is_err());
+    }
+
+    #[test]
+    fn a_folder_with_an_open_folder_in_it_moves_whole_or_not_at_all() {
+        let dir = TempDir::new().unwrap();
+        let (from, to) = (dir.path().join("Voice"), dir.path().join("held"));
+        fs::create_dir_all(from.join("Exports/old")).unwrap();
+        for file in ["about.json", "Exports/Voice.webm", "Exports/old/first.webm"] {
+            fs::write(from.join(file), file).unwrap();
+        }
+        // As Windows is with `Exports/old` open in a window: only the folders above it are refused.
+        let open = |a: &Path, b: &Path| if a.join("Exports/old").exists() || a.join("old").exists() { Err(std::io::ErrorKind::PermissionDenied.into()) } else { fs::rename(a, b) };
+        // And with a file open that nothing may move.
+        let locked = |a: &Path, b: &Path| if a.starts_with(&from) && a.join("first.webm").exists() || a.ends_with("first.webm") { Err(std::io::ErrorKind::PermissionDenied.into()) } else { open(a, b) };
+        let whole = |at: &Path| ["about.json", "Exports/Voice.webm", "Exports/old/first.webm"].iter().all(|f| fs::read_to_string(at.join(f)).is_ok_and(|t| t == *f));
+        assert!(move_in_parts(&from, &to, &locked).is_err());
+        assert!(whole(&from) && !to.exists(), "put back as it was");
+        move_in_parts(&from, &to, &open).unwrap();
+        assert!(whole(&to) && !from.exists());
     }
 
     #[test]
