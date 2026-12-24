@@ -820,6 +820,7 @@ impl Bridge {
         if tool == crate::cad_tools::CHECK {
             let built = mobius_workspace::cad::build_with(&text, &self.cad_files(Some(&path)))?;
             let mut said = crate::cad_tools::report(&built);
+            if !built.components.is_empty() && let Ok(all) = mobius_workspace::cad::prints(&text, &self.cad_files(Some(&path))) { crate::cad_tools::each(&mut said, &all); }
             if let Some(stress) = mobius_workspace::cad::stress_words(&text, &self.cad_files(Some(&path))) { said["stress"] = stress; }
             if serde_json::from_str::<Value>(&text).is_ok_and(|v| v.get("mill").is_some()) {
                 said["mill"] = mobius_workspace::cad::mill(&text, &self.cad_files(Some(&path))).map_or_else(|why| json!({ "problem": why }), |job| job.words());
@@ -839,8 +840,9 @@ impl Bridge {
             return Err(saved.get("message").and_then(Value::as_str).unwrap_or("the part could not be exported").to_owned());
         }
         let folder = path.rsplit_once('/').map_or("", |(f, _)| f);
-        let file = saved.get("ref").and_then(Value::as_str).unwrap_or_default().replace("%20", " ");
-        Ok(Value::String(json!({ "saved": format!("cad/{folder}/{file}") }).to_string()))
+        let file = |v: &Value| format!("cad/{folder}/{}", v.get("ref").and_then(Value::as_str).unwrap_or_default().replace("%20", " "));
+        let said = saved.get("saved").and_then(Value::as_array).map_or_else(|| json!(file(&saved)), |all| all.iter().map(file).collect());
+        Ok(Value::String(json!({ "saved": said }).to_string()))
     }
 
     /// Mobius reading or changing its own settings for the person (settings_tools.rs: only the safe ones).

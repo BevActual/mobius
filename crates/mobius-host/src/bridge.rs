@@ -1928,6 +1928,13 @@ impl Bridge {
                 }
                 None => cad_failed("a part is needed"),
             }),
+            // What there is to print: an assembly's components each by itself, lying as the export for a printer has them.
+            ("cad", "prints") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::prints(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |all| {
+                    json!({ "ok": true, "prints": all.iter().map(|p| json!({ "ids": p.ids, "name": p.name, "mesh": mobius_workspace::cad::mesh_json(&p.built) })).collect::<Vec<_>>() })
+                }),
+                None => cad_failed("a part is needed"),
+            }),
             // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
             ("cad", "stepSolids") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
                 (Some(path), Some(file)) => match self.cad_files(Some(path))(file) {

@@ -97,6 +97,15 @@ says to check the data sheet.
 We looked at ngspice (BSD, but a second program with its own language) and at tscircuit (MIT, but React components
 rather than a drawing). KiCad's symbols are CC BY-SA, so ours are drawn here.
 
+## A case
+
+CAD makes a case round a board: `mobius_workspace::cad_case` takes a `CaseBoard` (its outline, thickness, screw holes, how
+high and how wide its parts are, and the openings: which side, where, what size and what for) and gives back an ordinary
+part, a base, a lid that clips on, a cap for each button that lies too deep for a finger, and the board itself, there only
+to see the fit. Every shape follows named sizes (`wall`, `room`, `clear`, `inside`…), so a thicker wall is one number.
+Sizes handed over are those of the thing itself; CAD adds the clearance. Every piece is shaped to print without supports.
+No case has been printed yet: the clearances are the usual ones, not measured ones.
+
 ## Next
 
 1. A KiCad board brought in with its schematic; schematics of many sheets. A parts list with where to buy.

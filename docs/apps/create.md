@@ -1222,7 +1222,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
   y and z. Points near a corner snap to it. Escape stops measuring.
 - **Check for printing** (in Check) checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
-  need supports) and stands on a flat base.
+  need supports; a gap of up to 10 mm held at both sides, like the top of a window, does not) and stands on a flat base.
+  A part made of components is checked piece by piece, each lying the way it is exported.
 - **Stress check** (in Check) says whether a part holds what it has to carry. Choose what it is made of, click the faces
   it is held at, then the faces that are pushed or pulled, with how hard (in newtons, with the weight that is) and which way.
   **Check it** takes a few seconds and colors the part by how stressed it is, with the highest stress, how many times the
@@ -1242,7 +1243,10 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
   and roundings are true curves rather than flat sides; a machine's components stay solids of their own with their
-  names. A brought-in mesh is left out of it.
+  names. A brought-in mesh is left out of it. A part made of components comes out in pieces to print: an STL for each, or
+  one 3MF with them side by side, each turned the way it prints best.
+- **Only to see the fit**: a component can be there just to check that the rest fits round it, like a circuit board in
+  its case. It is not printed, weighed or listed.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 

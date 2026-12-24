@@ -18,7 +18,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Build a CAD part as the CAD app does and say what came out: its size in mm (width x, depth y, height z), volume, how many separate pieces it is in, each shape that could not be made and why, and for 3D printing how much hangs over steeper than 45° and how much sits on the bed. Use it after writing or changing a part, and fix what it finds before saying the part is done.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
         json!({ "name": EXPORT, "capability": "files.write",
-            "description": "Save a CAD part as a file for a printer or another CAD app, kept beside the part as `<name> files/<name>.<kind>` (a new export takes the old one's place): stl or 3mf for 3D printing, obj for 3D apps, step for CAD apps (exact curves; needs CAD's kernel), gcode for a milling machine (from the toolpaths set up in the part's `mill`; one file for each tool on a hobby machine). Check the part first.",
+            "description": "Save a CAD part as a file for a printer or another CAD app, kept beside the part as `<name> files/<name>.<kind>` (a new export takes the old one's place): stl or 3mf for 3D printing, obj for 3D apps, step for CAD apps (exact curves; needs CAD's kernel), gcode for a milling machine (from the toolpaths set up in the part's `mill`; one file for each tool on a hobby machine). An assembly's components come out each by itself for printing, turned the way they need least support: an stl file for each, or side by side in one 3mf; those marked `fit` are left out. Check the part first.",
             "input_schema": { "type": "object", "properties": {
                 "path": path,
                 "kind": { "type": "string", "enum": ["stl", "3mf", "obj", "step", "gcode"] } }, "required": ["path", "kind"] } }),
@@ -70,6 +70,18 @@ pub fn report(built: &mobius_workspace::cad::Built) -> Value {
         said["components"] = built.components.iter().map(|c| json!({ "id": c.id, "volume_mm3": round(c.volume, 1), "size_mm": (0..3).map(|i| round(c.max[i] - c.min[i], 2)).collect::<Vec<_>>(), "from": c.min.map(|v| round(v, 2)) })).collect();
     }
     said
+}
+
+/// How each of an assembly's components prints by itself: together they never do.
+pub fn each(said: &mut Value, all: &[mobius_workspace::cad::Print]) {
+    said["printing"] = all.iter().map(|p| {
+        let (overhang, base) = mobius_workspace::cad::print_areas(&p.built);
+        json!({ "component": p.name, "count": p.ids.len(), "size_mm": (0..3).map(|i| round(p.built.max[i] - p.built.min[i], 2)).collect::<Vec<_>>(), "pieces": p.built.pieces, "overhang_mm2": round(overhang, 0), "on_bed_mm2": round(base, 0) })
+    }).collect();
+    if let Some(notes) = said["notes"].as_array_mut() {
+        notes.retain(|n| !n.as_str().is_some_and(|n| n.starts_with("Nothing sits flat")));
+        for p in all.iter().filter(|p| p.built.pieces > 1) { notes.push(json!(format!("{} is in {} separate pieces: shapes that should join do not touch.", p.name, p.built.pieces))); }
+    }
 }
 
 #[cfg(test)]
