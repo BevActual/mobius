@@ -94,7 +94,7 @@ test('a home is walls on a plan: draw a wall across a room to split it, put a do
   await shell().keyboard.press('Escape');
   await expect.poll(() => saved().walls.length).toBe(5);
   expect(saved().walls[4]).toMatchObject({ a: [4, 0], b: [4, 4] });
-  await expect(view().getByText(/^2 rooms, /)).toBeVisible();
+  await expect(inspector()).toContainText('2 rooms ·');
 
   // D, then a click on the new wall: a door in it, chosen.
   await shell().keyboard.press('d');
@@ -124,7 +124,7 @@ test('a home is walls on a plan: draw a wall across a room to split it, put a do
   await expect(inspector().getByLabel('Length')).toHaveValue('4');
   await shell().keyboard.press('Delete');
   await expect.poll(() => saved().walls.length).toBe(4);
-  await expect(view().getByText(/^1 room, /)).toBeVisible();
+  await expect(inspector()).toContainText('1 room ·');
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().walls.length).toBe(5);
 

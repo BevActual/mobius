@@ -81,7 +81,8 @@ async function onScreen(x: number, y: number): Promise<[number, number]> {
 
 test('a glyph is drawn with the pen, points are nudged, and the test line is set in the font itself', async () => {
   await start();
-  await expect(view().getByRole('list', { name: 'Glyphs' }).getByRole('listitem')).toHaveCount(3);
+  await expect(view().getByRole('list', { name: 'Letters' }).getByRole('button', { name: /^Glyph / })).toHaveCount(3);
+  await expect(view()).toContainText('2 of 74 letters drawn');
   // The test line is the font compiled from what is drawn: it loads.
   await expect(view().locator('.type-test-line')).toHaveAttribute('data-ready', 'true');
   await shot('01-glyphs.png');
@@ -89,7 +90,8 @@ test('a glyph is drawn with the pen, points are nudged, and the test line is set
   // A letter not drawn yet is added from its faint tile, then drawn with the pen.
   await view().getByRole('button', { name: 'Add I', exact: true }).click();
   await expect.poll(() => face().glyphs.map((g) => g.name)).toEqual(['space', 'H', 'O', 'I']);
-  await tools().getByRole('button', { name: 'Pen' }).click();
+  // It opens with the pen in hand.
+  await expect(tools().getByRole('button', { name: 'Pen' })).toHaveAttribute('aria-pressed', 'true');
   for (const [x, y] of [[100, 0], [300, 0], [300, 700], [100, 700], [100, 0]] as const) {
     const [sx, sy] = await onScreen(x, y);
     await shell().mouse.click(sx, sy);
@@ -114,19 +116,32 @@ test('a glyph is drawn with the pen, points are nudged, and the test line is set
   await shell().keyboard.press('Control+z');
   await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.contours[0]![0]).toEqual([80, 0]);
   // The side bearing is set beside the glyph.
-  await view().getByRole('spinbutton', { name: 'Right side' }).fill('100');
+  await view().getByRole('spinbutton', { name: 'Right', exact: true }).fill('100');
   await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.advance).toBe(720);
   await shot('03-select.png');
+  // Its space is dragged by the number under it, too.
+  const pill = (await view().locator('[data-side="right"] [data-drag]').boundingBox())!;
+  await shell().mouse.move(pill.x + pill.width / 2, pill.y + pill.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(pill.x + pill.width / 2 + 40, pill.y + pill.height / 2, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.advance).toBeGreaterThan(730);
+  // Back to all the letters, where the words can be typed over.
+  await view().getByRole('button', { name: 'All letters' }).click();
+  await view().getByRole('textbox', { name: 'Test line' }).fill('HO HI!');
+  await expect(view().locator('.type-test-line')).toHaveText('HO HI!');
+  await expect(view()).toContainText('1 letter in this line is still to draw');
 });
 
 test('pairs are kerned, the font is exported and installs, and a UFO goes out and comes back in', async () => {
   fs.mkdirSync(path.join(ufoCopy, 'Harbour Sans.ufo'));
   await start({ MOBIUS_TEST_UFO: path.join(ufoCopy, 'Harbour Sans.ufo') });
-  await shell().getByRole('radio', { name: /^Kerning/ }).click();
-  await view().getByRole('textbox', { name: 'Pair to kern' }).fill('HO');
-  await view().getByRole('button', { name: 'Add pair' }).click();
+  await shell().getByRole('radio', { name: 'Spacing' }).click();
+  await view().getByRole('button', { name: 'Another pair' }).click();
+  await shell().getByRole('textbox', { name: 'Pair to kern' }).fill('HO');
+  await shell().getByRole('button', { name: 'Add pair' }).click();
   await expect.poll(() => face().kerning).toEqual([{ left: 'H', right: 'O', value: -40 }]);
-  await view().getByRole('spinbutton', { name: 'Kerning HO' }).fill('-60');
+  await view().getByRole('spinbutton', { name: 'H then O' }).fill('-60');
   await expect.poll(() => face().kerning[0]?.value).toBe(-60);
   await shot('04-kerning.png');
 
@@ -172,7 +187,7 @@ test('accented letters are built from a letter and its accent, follow them, and 
   // It is chosen, with its parts listed; moving the accent up is kept in the file.
   const parts = view().getByRole('region', { name: 'Parts' }).or(view().getByLabel('Parts'));
   await expect(parts).toContainText('acute');
-  await parts.getByRole('spinbutton', { name: 'y' }).nth(1).fill('740');
+  await parts.getByRole('spinbutton', { name: 'Up' }).nth(1).fill('740');
   await expect.poll(() => face().glyphs.find((g) => g.name === 'Oacute')?.components?.[1]?.y).toBe(740);
   await shot('07-parts.png');
 
