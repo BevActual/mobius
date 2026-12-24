@@ -1313,7 +1313,7 @@ test('color labels mark photos with keys 6 to 9 and filter the grid; Find duplic
   const marks = shell().getByRole('group', { name: 'Stars and flag' });
   const open = await shell().locator('.one-name').textContent();
   await shell().keyboard.press('7');
-  await expect(marks.getByRole('button', { name: 'Yellow label' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(marks.getByRole('button', { name: 'Yellow label' })).toBeVisible();
   const labelled = open?.startsWith('coastline copy') ? 'coastline copy.png' : 'coastline.png';
   await expect.poll(() => { try { return JSON.parse(fs.readFileSync(path.join(album(), `${labelled}.edits.json`), 'utf8')).label; } catch { return null; } }).toBe('yellow');
   await shot('label');

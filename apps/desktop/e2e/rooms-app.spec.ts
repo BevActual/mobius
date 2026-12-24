@@ -81,8 +81,8 @@ test('a home is walls on a plan: draw a wall across a room to split it, put a do
   await start();
   await expect(plan()).toContainText('Living room');
   await expect(plan()).toContainText('22.5 m²');
-  await expect(view().getByText('1 room, 22.5 m² of floor · 4 walls, 1 door, 1 window')).toBeVisible();
-  await expect(inspector()).toContainText('This home');
+  await expect(inspector()).toHaveAttribute('aria-label', 'This home');
+  await expect(inspector()).toContainText('22.5 m²1 room · 4 walls, 1 door, 1 window');
   await shot('01-starter.png');
 
   // W, then two corners on the long walls: a wall across the room splits it in two. (A click outside the home first,
@@ -172,7 +172,9 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   await expect.poll(() => pieces().map((p) => [p.kind, p.turn])).toEqual([['sofa', 0]]);
   expect(pieces()[0]!.at[1]).toBeCloseTo(4 - 0.075 - 0.45, 3);
   await expect(inspector()).toHaveAttribute('aria-label', 'This sofa');
-  await expect(view().locator('.rooms-status')).toContainText('1 piece of furniture');
+  // With nothing chosen, the Inspector says what the home holds.
+  await shell().keyboard.press('Escape');
+  await expect(inspector()).toContainText('1 piece of furniture');
 
   // A double bed by the west wall, from the keyboard (U), turned to face east; R turns it a quarter.
   await barTools(shell()).getByRole('button', { name: 'Furniture' }).click();
@@ -245,7 +247,7 @@ test('lengths and areas show in feet and inches when asked, while the file keeps
   await runTool(shell(), 'Show feet and inches');
   await expect(plan()).toContainText('242 ft²');
   await expect(plan()).toContainText('19′ 8″');
-  await expect(view().getByText('1 room, 242 ft² of floor · 4 walls, 1 door, 1 window')).toBeVisible();
+  await expect(inspector()).toContainText('242 ft²1 room · 4 walls, 1 door, 1 window');
 
   // A wall's length is typed in feet and kept in metres.
   await at(0, 2);

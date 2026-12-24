@@ -11,7 +11,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { LABELS, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter, MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart, type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type Geometry, type PhotoEdits, type Spot } from './photo-edit';
-import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, exportMax, exportWords, readExportSettings, type ExportSettings, watermarkAt, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, surveyPick, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, exportMax, exportWords, readExportSettings, type ExportSettings, watermarkAt, SHOWING, SORTS, monthOf, settingsLine, takenWords, hasKeyword, keywordsIn, markKey, surveyPick, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -38,6 +38,7 @@ const PAINT_MAX = 8192;
 const THUMB_MAX = 480;
 const ZOOM_KEY = 'mobius.photos.zoom';
 const SHOW_KEY = 'mobius.photos.showing';
+const STAR = 'M10 3.2l2.050 4.300 4.700.6-3.450 3.250.88 4.650L10 13.700 5.820 16l.88-4.650L3.250 8.100l4.700-.6z';
 const FLAG = 'M5.5 17V3.5h8l-1.5 3 1.5 3h-8';
 /** A photo's stars and flag in words, for its tile's name. */
 const markLabel = (p: { rating?: number; flag?: 'pick' | 'reject'; label?: Label }) => [p.flag === 'pick' ? 'Pick' : p.flag === 'reject' ? 'Rejected' : '', p.rating ? `${p.rating} ${p.rating === 1 ? 'star' : 'stars'}` : '', p.label ? `${LABELS.find((l) => l.id === p.label)?.name} label` : ''].filter(Boolean).join(', ');
@@ -49,12 +50,11 @@ function Marks({ rating, flag, label, onMark }: { rating: number; flag: 'pick' |
       <button type="button" className="photo-mark-flag" aria-pressed={flag === 'pick'} aria-label="Pick" title="Pick (P); U takes the flag off" onClick={() => onMark({ flag: flag === 'pick' ? null : 'pick' })}><Icon d={FLAG} /></button>
       <button type="button" className="photo-mark-flag" data-reject aria-pressed={flag === 'reject'} aria-label="Reject" title="Reject (X)" onClick={() => onMark({ flag: flag === 'reject' ? null : 'reject' })}><Icon d="M6 6l8 8M14 6l-8 8" /></button>
       {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} type="button" className="photo-star" aria-pressed={rating >= n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} title={`${n} ${n === 1 ? 'star' : 'stars'} (${n}); 0 takes them off`} onClick={() => onMark({ rating: rating === n ? 0 : n })}>★</button>
+        <button key={n} type="button" className="photo-star" aria-pressed={rating >= n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} title={`${n} ${n === 1 ? 'star' : 'stars'} (${n}); 0 takes them off`} onClick={() => onMark({ rating: rating === n ? 0 : n })}><Icon d={STAR} /></button>
       ))}
       {/* Colour labels, as Lightroom's: 6 to 9, the same key again (or a click) takes it off. */}
-      {LABELS.map((l, i) => (
-        <button key={l.id} type="button" className="photo-label" data-first={i === 0 || undefined} data-label={l.id} aria-pressed={label === l.id} aria-label={`${l.name} label`} title={`${l.name} label${l.key ? ` (${l.key})` : ''}`} onClick={() => onMark({ label: label === l.id ? null : l.id })}><span /></button>
-      ))}
+      <Menu label="Color label" align="center" entries={LABELS.map((l) => ({ label: l.name, keys: l.key, checked: label === l.id, icon: <span className="photo-label-dot" data-label={l.id} />, run: () => onMark({ label: label === l.id ? null : l.id }) }))}
+        trigger={<button type="button" className="photo-label" data-label={label} aria-label={label ? `${LABELS.find((l) => l.id === label)?.name} label` : 'Color label'} title="Color label (6 to 9)"><span /></button>} />
     </span>
   );
 }
@@ -73,7 +73,7 @@ function PhotoInfoButton({ info, size }: { info: CameraInfo; size: string }) {
   const none = !info.taken && !info.camera && !info.lens && !settings;
   return (
     <Popover label="Info" align="center" side="top" className="photo-info-pop"
-      trigger={<button type="button" className="photo-keywords-open" aria-label="Info" title={info.taken ? takenWords(info.taken) : 'Info'}><Icon d={INFO} /><span>{info.taken ? takenDay(info.taken) : 'Info'}</span></button>}>
+      trigger={<button type="button" className="photo-keywords-open" aria-label="Info" title={info.taken ? takenWords(info.taken) : 'Info'}><Icon d={INFO} /></button>}>
       <PopoverTitle>Info</PopoverTitle>
       <dl className="photo-info-list">
         {info.taken && <><dt>Taken</dt><dd>{takenWords(info.taken)}</dd></>}
@@ -127,7 +127,7 @@ function People({ img, faces, known, onFind, onChange }: { img: HTMLImageElement
     <Popover label="People" align="center" side="top" className="photo-people" onOpenChange={(o) => { if (o && faces === undefined) find(); }}
       trigger={
         <button type="button" className="photo-keywords-open" aria-label={names.length ? `People: ${names.join(', ')}` : 'People'} title={names.length ? names.join(', ') : 'Who is in this photo'}>
-          <Icon d={PERSON} /><span>{names.length === 0 ? 'People' : names.length === 1 ? names[0] : `${names.length} people`}</span>
+          <Icon d={PERSON} />{names.length > 0 && <span>{names.length === 1 ? names[0] : `${names.length} people`}</span>}
         </button>
       }>
       <PopoverTitle>People</PopoverTitle>
@@ -169,7 +169,7 @@ function Keywords({ keywords, known, onChange }: { keywords: readonly string[]; 
     <Popover label="Keywords" align="center" side="top" className="photo-keywords"
       trigger={(
         <button type="button" className="photo-keywords-open" aria-label={keywords.length ? `Keywords: ${keywords.join(', ')}` : 'Keywords'} title={keywords.length ? keywords.join(', ') : 'Add keywords'}>
-          <Icon d={TAG} /><span>{keywords.length === 0 ? 'Keywords' : keywords.length === 1 ? keywords[0] : `${keywords.length} keywords`}</span>
+          <Icon d={TAG} />{keywords.length > 0 && <span>{keywords.length === 1 ? keywords[0] : `${keywords.length} keywords`}</span>}
         </button>
       )}>
       <PopoverTitle>Keywords</PopoverTitle>
@@ -2140,12 +2140,14 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
           {!cropping && !retouching && !filling && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
-            <span>{one ? (img ? shownSize(img, geometry) : '') : `${photoName(open.path)}${img ? ` · ${shownSize(img, geometry)}` : ''}`}</span>
-            <PhotoInfoButton info={photos.info} size={img ? shownSize(img, geometry) : ''} />
-            <Marks rating={edits.rating ?? 0} flag={edits.flag} label={edits.label} onMark={(m) => void photos.mark(open.path, m)} />
-            <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
-            <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />
-            {!one && <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>}
+            <span>{one ? '' : `${photoName(open.path)}${img ? ` · ${shownSize(img, geometry)}` : ''}`}</span>
+            <span className="photo-about glass-over">
+              <Marks rating={edits.rating ?? 0} flag={edits.flag} label={edits.label} onMark={(m) => void photos.mark(open.path, m)} />
+              <PhotoInfoButton info={photos.info} size={img ? shownSize(img, geometry) : ''} />
+              <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
+              <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />
+              {!one && <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>}
+            </span>
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
           <div className="photo-frame" ref={(el) => { frame.current = el; lift.frame.current = el; }} {...lift.press}

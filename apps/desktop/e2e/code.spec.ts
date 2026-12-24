@@ -2314,7 +2314,7 @@ test('a notebook opens as cells: Shift+Enter runs one in its own Python, values 
   await first.getByRole('textbox', { name: 'Code' }).click();
   await shell().keyboard.press('Shift+Enter');
   await expect(nb.getByLabel('Output of cell 2')).toHaveText('people: 7', { timeout: 20_000 });
-  await expect(first.getByLabel('Run number')).toHaveText('[1]');
+  await expect(first.getByLabel('Run number')).toHaveText('1');
   // The next cell has the focus, and sees what the first one defined.
   await expect(nb.getByRole('listitem', { name: 'Cell 3' }).getByRole('textbox', { name: 'Code' })).toBeFocused();
   await shell().keyboard.press('Control+Enter');

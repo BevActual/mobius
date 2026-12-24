@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { ContentColor } from './Bits';
 
 /**
@@ -85,7 +85,7 @@ function columnPath(x: number, w: number, base: number, top: number): string {
   return `M ${x} ${base} V ${top - r} Q ${x} ${top} ${x + r} ${top} H ${x + w - r} Q ${x + w} ${top} ${x + w} ${top - r} V ${base} Z`;
 }
 
-export function Chart({ label, kind = 'column', categories, series, format = chartNumber, height = 240, proposed, className }: {
+export function Chart({ label, kind = 'column', categories, series, format = chartNumber, height = 240, legend, proposed, className }: {
   /** What the chart shows, for screen readers and as the table's caption ("Spend by month"). */
   label: string;
   kind?: 'column' | 'line' | 'area';
@@ -96,6 +96,8 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
   format?: (value: number) => string;
   /** The plot's height in CSS pixels, axis labels included. */
   height?: number;
+  /** In place of the chart's own legend: one that also chooses what is drawn, say. Its keys are `ui-chart-key`. */
+  legend?: ReactNode;
   proposed?: boolean;
   className?: string;
 }) {
@@ -178,13 +180,13 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
       data-proposed={proposed || undefined}
       aria-label={label}
     >
-      {series.length > 1 && (
+      {legend ?? (series.length > 1 && (
         <ul className="ui-chart-legend" aria-hidden="true">
           {series.map((s, i) => (
             <li key={s.name}><span className="ui-chart-key" data-kind={kind} data-color={seriesColor(s, i)} />{s.name}</li>
           ))}
         </ul>
-      )}
+      ))}
       <div
         ref={box}
         className="ui-chart-plot"
