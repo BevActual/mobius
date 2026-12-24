@@ -4,8 +4,8 @@ import { UndoToast } from './ui';
 
 const SHOWN_MS = 8000;
 
-/** The one line for tasks made from any app (make-tasks.ts `offerUndo`), with Undo for all of them. */
-export function MadeTasksToast() {
+/** The one line for tasks made from any app (make-tasks.ts `offerUndo`), with Undo for all of them. `onOpen` shows their list; left out in Tasks. */
+export function MadeTasksToast({ onOpen }: { onOpen?: (list: string) => void }) {
   const [made, setMade] = useState<MadeTasks | null>(null);
   const [problem, setProblem] = useState(false);
   useEffect(() => {
@@ -20,5 +20,5 @@ export function MadeTasksToast() {
   }, [made, problem]);
   if (!made) return null;
   const undo = async () => { if (await made.undo()) setMade(null); else setProblem(true); };
-  return <UndoToast text={problem ? 'Not every task could be taken out. Look in Tasks.' : made.words} {...(made.added.length && !problem ? { onUndo: () => void undo() } : {})} onDismiss={() => setMade(null)} />;
+  return <UndoToast text={problem ? 'Not every task could be taken out. Look in Tasks.' : made.words} {...(made.added.length && !problem ? { onUndo: () => void undo(), ...(onOpen ? { onOpen: () => { setMade(null); onOpen(made.list); } } : {}) } : {})} onDismiss={() => setMade(null)} />;
 }
