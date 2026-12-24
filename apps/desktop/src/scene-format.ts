@@ -7,6 +7,7 @@
  */
 
 import { readCharacters, writeCharacters, type Character } from './scene-character';
+import { readPlaces, type Place } from './scene-places';
 import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
 
 export type Vec3 = [number, number, number];
@@ -92,7 +93,7 @@ export interface SceneObject {
 export interface SceneDoc {
   version: 1;
   /** The light all round: its colour and how strong (0 to 2). */
-  world: { colour: string; strength: number; sky?: SkyKind };
+  world: { colour: string; strength: number; sky?: SkyKind; /** Mist, from none (0, or missing) to thick (1): in the Lit and Rendered looks. */ mist?: number };
   objects: SceneObject[];
   /** The camera a picture is taken through. */
   camera?: string;
@@ -100,6 +101,8 @@ export interface SceneDoc {
   animation?: Animation;
   /** Groups with bones in them, and how they move (scene-character.ts). */
   characters?: Character[];
+  /** Plants, stones and the like that grow over the ground (scene-places.ts): each a group as the pattern, and where. */
+  places?: Place[];
   /** Where what falls goes, once worked out (scene-falls.ts). Never in the file. */
   run?: Run;
 }
@@ -231,12 +234,14 @@ export function parseScene(text: string): SceneDoc {
   const w = (raw.world ?? {}) as Record<string, unknown>;
   const seen = new Set<string>();
   const objects = (Array.isArray(raw.objects) ? raw.objects : []).map((o) => readObject(o, seen)).filter((o): o is SceneObject => o !== null);
-  const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2), ...(w.sky === 'studio' || w.sky === 'day' ? { sky: w.sky } : {}) }, objects };
+  const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2), ...(w.sky === 'studio' || w.sky === 'day' ? { sky: w.sky } : {}), ...(num(w.mist, 0, 0, 1) ? { mist: num(w.mist, 0, 0, 1) } : {}) }, objects };
   if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
   const animation = readAnimation(raw.animation);
   if (animation) doc.animation = animation;
   const characters = readCharacters(raw.characters, objects);
   if (characters.length) doc.characters = characters;
+  const places = readPlaces(raw.places, objects);
+  if (places.length) doc.places = places;
   return doc;
 }
 
@@ -267,7 +272,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.mesh) out.mesh = mesh(o.mesh);
     return JSON.stringify(out);
   };
-  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
+  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}${doc.places?.length ? `\n  "places": [\n    ${doc.places.map((p) => JSON.stringify({ ...p, ...(p.paint ? { paint: p.paint.map((d) => d.map(round)) } : {}) })).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
   return `${head}${doc.objects.length ? `\n    ${doc.objects.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
 }
 

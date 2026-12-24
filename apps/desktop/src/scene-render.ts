@@ -5,6 +5,7 @@
 import { FOV, eyeOf, rayAt, type Camera } from './cad-view';
 import { fineGeometryOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { activeModifiers, shapeOf } from './scene-modifiers';
+import { mistOf } from './scene-places';
 import { focusOf, skyPicture, sunOf, traceLights, traceMaterials, traceScene, type Traced } from './scene-trace';
 import { SceneTracer } from './scene-trace-gl';
 import { cameraFrame, geometryKey, hex, linear, throughCamera } from './scene-view';
@@ -39,7 +40,7 @@ export class SceneRender {
     if (lights !== k.lights) { const l = traceLights(doc); T.setLights(l.lights, l.count); this.keys.lights = lights; }
     const kind = doc.world.sky ?? 'plain', sun = sunOf(doc), w = doc.world, sky = JSON.stringify([w, kind === 'day' ? sun : 0]);
     if (sky !== k.sky) {
-      T.setSky(skyPicture(kind, w.colour, w.strength, sun), ({ plain: 0, studio: 1, day: 2 } as const)[kind], linear(hex(w.colour)).map((v) => v * w.strength) as Vec3);
+      T.setSky(skyPicture(kind, w.colour, w.strength, sun), ({ plain: 0, studio: 1, day: 2 } as const)[kind], linear(hex(w.colour)).map((v) => v * w.strength) as Vec3, mistOf(w));
       this.keys.sky = sky;
     }
     const images = this.traced.pictures.map(pictures), have = this.traced.pictures.map((ref, i) => `${ref}${images[i] ? 1 : 0}`).join('\n');

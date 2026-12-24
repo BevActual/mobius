@@ -208,3 +208,16 @@ input.scene-name:hover { background: var(--soft); }
 .scene-push { stroke: #ffa733; stroke-width: 3; stroke-linecap: round; }
 .scene-push-end { fill: #ffa733; stroke: #fff; stroke-width: 1.5; }
 .scene-fall-paths text { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; }
+.scene-made [data-ground="meadow"] i { background: radial-gradient(circle at 34% 28%, #b4d177, #6f9440 50%, #456426); }
+.scene-made [data-ground="rock"] i { background: radial-gradient(circle at 34% 28%, #cfccc6, #85827c 50%, #55524d); }
+.scene-made [data-ground="sand"] i { background: radial-gradient(circle at 34% 28%, #f6dfae, #d9b577 50%, #a87f42); }
+.scene-made [data-ground="snow"] i { background: radial-gradient(circle at 34% 28%, #ffffff, #e6edf5 55%, #b9c6d6); }
+.scene-plant { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; z-index: 3; cursor: crosshair; }
+.scene-plant rect { fill: transparent; }
+.scene-plant polygon { fill: rgb(255 255 255 / 0.08); stroke: #fff; stroke-width: 2; pointer-events: none; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.6)); }
+.scene-plant polygon[data-way="-1"] { stroke-dasharray: 6 5; }
+.scene-plant circle { fill: #fff; pointer-events: none; }
+.scene-plant text { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.scene-inspector .scene-grow .ui-slider, .scene-inspector .scene-light .ui-slider { grid-template-columns: 74px minmax(0, 1fr) minmax(44px, max-content); }
+.scene-light .ui-segment { min-width: 0; padding-inline: 4px; }
+.scene-grow .ui-button { flex: 1; }

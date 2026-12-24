@@ -65,6 +65,17 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `"push": [7, 0, 0]` starts it moving, in metres a second. Do not write keys for it: how it falls is worked out by the
   app. Leave out `falls` on floors, walls and tables. Things that fall must not start inside each other: they would burst
   apart. Rest them exactly on each other, or a millimetre apart, and look at two or three frames with `scene.look`.
+- **Places** (forests, meadows, a floor of leaves, a crowd of anything): never write the copies. Make the pattern once as a
+  group, and list it beside `objects`: `"places": [{"name": "Pines", "on": "<ground id>", "off": {"id": "<path id>", "by": 1},
+  "many": 130, "apart": 1.8, "vary": 0.35, "lean": 3, "flat": true, "kinds": [["pine1", "trunk1"], ["pine2", "trunk2"]]}]`.
+  `name` is the group's name; `on` the id of the ground (a mesh or a plane); `off` what to keep clear and by how many metres;
+  `many` at most how many; `apart` metres between two at least; `vary` 0 to 0.9 how much their size differs; `lean` degrees;
+  `flat` fewer on steep ground; `kinds` the ids that make one plant each, picked by chance (leave it out when the whole group
+  is one plant); `seed` another number for other places; `paint` is the person's brush: leave it. The pattern stands on its
+  lowest point, wherever it is built; keep it under about 400 triangles, for all copies together are drawn up to 400,000.
+  A hill is a mesh of a grid of corners. Characters walk on the ground of a place by themselves.
+- **mist** in `world`, 0 to 1 (`"mist": 0.3` is light), hides what is far away. Evening light: a sun at turn [66, 0, -58],
+  power 6, colour `#ffc58a`, with `"sky": "day"`.
 - **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
   "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
   worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the
