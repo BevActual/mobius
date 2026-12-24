@@ -2,7 +2,8 @@
 //! (`- [ ] Call the plumber (due 2026-11-12)`), so the lists are ordinary files the person can open anywhere.
 //! A task can carry a time on its due date (`(due 2026-11-12 09:30)`), a repeat (`(every week)`), a flag
 //! (`(flagged)` after it), the day it is planned for (`(when 2026-11-10)` or `(when someday)`, apart from its due date,
-//! which is its deadline), the day it was done (`(done 2026-11-12)`), notes (lines indented under it), and subtasks (checkbox lines indented under it). Lines that are not tasks are kept as they are. Every change is checked against what the window or the agent last
+//! which is its deadline), the tasks of its list it waits for (`(after "Book the hall")`, once for each), the day it was done
+//! (`(done 2026-11-12)`), notes (lines indented under it), and subtasks (checkbox lines indented under it). Lines that are not tasks are kept as they are. Every change is checked against what the window or the agent last
 //! saw, so a change made elsewhere is never overwritten, and a checkpoint is taken before the agent changes a list.
 use std::fs;
 use std::path::PathBuf;
@@ -41,6 +42,9 @@ pub struct Task {
     pub start: Option<String>,
     /// The day it was ticked off (`(done 2026-11-12)`), for the Logbook. Only on a done task.
     pub done_on: Option<String>,
+    /// The tasks it waits for (`(after "Book the hall")`), by their words, in its own list. It waits while one of them
+    /// is open; one that is done, gone or in another list holds nothing up.
+    pub after: Vec<String>,
     /// Its id on a CalDAV server, in a list mirrored from one (` (id …)` at the end of the line). Never in the
     /// person's own lists, and never shown.
     pub id: Option<String>,
@@ -174,6 +178,12 @@ pub fn is_start(s: &str) -> bool {
 }
 pub const SOMEDAY: &str = "someday";
 
+/// How many tasks one can wait for.
+const MAX_AFTER: usize = 20;
+/// What a mirrored list's `(after "…")` starts with when the server names a task that is not in the list: its id, kept
+/// so a change here doesn't take it off the server. Never shown.
+const UNKNOWN_ID: &str = "uid:";
+
 /// `YYYY-MM-DD` with a month 1-12 and a day that month can have (29 February in any year: the person decides).
 pub fn is_date(s: &str) -> bool {
     let b = s.as_bytes();
@@ -220,7 +230,16 @@ pub fn parse_line(line: &str) -> Option<Task> {
     // What follows the words, in any order: a due date (with a time or not), a repeat and a flag.
     let (mut due, mut time, mut repeat, mut flagged) = (None, None, None, false);
     let (mut start, mut done_on): (Option<String>, Option<String>) = (None, None);
+    let mut after: Vec<String> = Vec::new();
     loop {
+        // In quotes, so words such as "Walk (after lunch)" stay words. Read from the end, so each goes in front.
+        if let Some((b, w)) = body.strip_suffix("\")").and_then(|b| b.rsplit_once(" (after \"")).filter(|(_, w)| !w.trim().is_empty()) {
+            body = b.trim_end();
+            if !after.iter().any(|a| a == w) {
+                after.insert(0, w.to_owned());
+            }
+            continue;
+        }
         if start.is_none()
             && let Some((b, w)) = body.strip_suffix(')').and_then(|b| b.rsplit_once(" (when ")).filter(|(_, w)| is_start(w))
         {
@@ -262,7 +281,7 @@ pub fn parse_line(line: &str) -> Option<Task> {
         break;
     }
     let done_on = done_on.filter(|_| done);
-    (!body.is_empty()).then(|| Task { text: body.to_owned(), done, due, time, repeat, flagged, start, done_on, id })
+    (!body.is_empty()).then(|| Task { text: body.to_owned(), done, due, time, repeat, flagged, start, done_on, after, id })
 }
 
 pub fn format_line(task: &Task) -> String {
@@ -275,8 +294,9 @@ pub fn format_line(task: &Task) -> String {
     let flag = if task.flagged { " (flagged)" } else { "" };
     let start = task.start.as_ref().map(|w| format!(" (when {w})")).unwrap_or_default();
     let done_on = task.done_on.as_ref().filter(|_| task.done).map(|d| format!(" (done {d})")).unwrap_or_default();
+    let after: String = task.after.iter().map(|a| format!(" (after \"{a}\")")).collect();
     let id = task.id.as_ref().map(|i| format!(" (id {})", percent_encode(i))).unwrap_or_default();
-    format!("- [{}] {}{start}{due}{repeat}{flag}{done_on}{id}", if task.done { "x" } else { " " }, task.text)
+    format!("- [{}] {}{start}{due}{repeat}{flag}{after}{done_on}{id}", if task.done { "x" } else { " " }, task.text)
 }
 
 /// An id as written in a line: anything but letters, digits and `@._-:` as `%XX`.
@@ -318,6 +338,8 @@ pub struct RemoteTask {
     pub task: Task,
     pub notes: String,
     pub parent: Option<String>,
+    /// The ids of the tasks it waits for (its `task.after` is empty here, as its `id` is).
+    pub after: Vec<String>,
 }
 
 /// Sends a change to a list kept elsewhere. The mirror changes only once the server has taken it.
@@ -349,7 +371,18 @@ fn remote_tasks(lines: &mut [String], new_id: &mut dyn FnMut() -> String) -> Vec
         ids.insert(at, uid.clone());
         let parent = e["parent"].as_u64().and_then(|p| ids.get(&p).cloned());
         task.id = None;
-        out.push((uid, RemoteTask { task, notes: e["notes"].as_str().unwrap_or("").to_owned(), parent }));
+        out.push((uid, RemoteTask { task, notes: e["notes"].as_str().unwrap_or("").to_owned(), parent, after: Vec::new() }));
+    }
+    // What each waits for, by id, once every task has one.
+    let by_words: Vec<(String, String)> = out.iter().map(|(uid, t)| (t.task.text.clone(), uid.clone())).collect();
+    for (_, t) in &mut out {
+        t.after = std::mem::take(&mut t.task.after)
+            .iter()
+            .filter_map(|a| match a.strip_prefix(UNKNOWN_ID) {
+                Some(id) => Some(percent_decode(id)),
+                None => by_words.iter().find(|(words, _)| words == a).map(|(_, uid)| uid.clone()),
+            })
+            .collect();
     }
     out
 }
@@ -375,13 +408,15 @@ fn without_ids(content: &str) -> String {
 pub fn mirror_text(name: &str, tasks: &[(String, RemoteTask)]) -> String {
     let mut out = format!("# {name}\n\n");
     let known: std::collections::HashSet<&str> = tasks.iter().map(|(u, _)| u.as_str()).collect();
+    let words_of = |t: &RemoteTask| match t.task.text.replace(['\n', '\r'], " ").trim() {
+        "" => "Untitled".to_owned(),
+        words => words.to_owned(),
+    };
     let write = |out: &mut String, uid: &str, t: &RemoteTask, pad: &str| {
         let mut task = t.task.clone();
         task.id = Some(uid.to_owned());
-        task.text = task.text.replace(['\n', '\r'], " ").trim().to_owned();
-        if task.text.is_empty() {
-            task.text = "Untitled".into();
-        }
+        task.text = words_of(t);
+        task.after = t.after.iter().map(|a| tasks.iter().find(|(u, _)| u == a).map_or_else(|| format!("{UNKNOWN_ID}{}", percent_encode(a)), |(_, x)| words_of(x))).collect();
         out.push_str(&format!("{pad}{}\n", format_line(&task)));
         for note in t.notes.lines().map(note_out).filter(|l| !l.is_empty()) {
             out.push_str(&format!("{pad}  {note}\n"));
@@ -510,6 +545,8 @@ pub struct Change {
     pub notes: Option<String>,
     /// Its When: `Some(None)` clears it.
     pub start: Option<Option<String>>,
+    /// The words of every task it waits for, in place of those it waited for.
+    pub after: Option<Vec<String>>,
 }
 
 pub struct Tasks {
@@ -530,9 +567,9 @@ fn tool_list() -> Vec<Value> {
         json!({ "name": "tasks.list", "description": "Read the person's task lists in the Tasks app: every list with its tasks (done or not, and due dates), or one list.", "capability": "tasks.read",
             "input_schema": { "type": "object", "properties": { "list": { "type": "string", "description": "One list to read. Leave out to read them all." } } } }),
         json!({ "name": "tasks.add", "description": "Add tasks to one of the person's lists in the Tasks app: all of them in one call. Creates the list if it is not there yet. When the person names no list, use Inbox and don't ask which.", "capability": "tasks.write", "resource_arg": "list",
-            "input_schema": { "type": "object", "properties": { "list": list, "tasks": { "type": "array", "minItems": 1, "description": "Every task to add, one or many.", "items": { "type": "object", "properties": { "day_from": { "type": "string", "description": "The words that give this one task a day, copied from the person or from what you read, with the day set in due or when. Empty when they give it none." }, "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, today, tomorrow or a weekday such as Friday, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "description": "How it repeats, if it does: ticking it off moves it to its next day. day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; add ' after done' to count from when it is ticked off ('3 days after done')." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, today, tomorrow, a weekday or someday, only if they said so. Apart from due, which is its deadline." } }, "required": ["text", "day_from"] } } }, "required": ["list", "tasks"] } }),
+            "input_schema": { "type": "object", "properties": { "list": list, "tasks": { "type": "array", "minItems": 1, "description": "Every task to add, one or many.", "items": { "type": "object", "properties": { "day_from": { "type": "string", "description": "The words that give this one task a day, copied from the person or from what you read, with the day set in due or when. Empty when they give it none." }, "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, today, tomorrow or a weekday such as Friday, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "description": "How it repeats, if it does: ticking it off moves it to its next day. day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; add ' after done' to count from when it is ticked off ('3 days after done')." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, today, tomorrow, a weekday or someday, only if they said so. Apart from due, which is its deadline." }, "after": { "type": "array", "items": { "type": "string" }, "description": "Tasks of the same list that must be done before this one can start, by their exact words; only for a real dependency. Put them before this one in tasks." } }, "required": ["text", "day_from"] } } }, "required": ["list", "tasks"] } }),
         json!({ "name": "tasks.update", "description": "Change a task in the Tasks app: tick it off (a repeating task moves to its next day instead), untick it, reword it, set or clear its due date, time or repeat, flag or unflag it, or replace its notes. The task is found by its exact words and must be in the list only once.", "capability": "tasks.write", "resource_arg": "list",
-            "input_schema": { "type": "object", "properties": { "list": list, "task": { "type": "string", "description": "The task's exact words now." }, "done": { "type": "boolean" }, "text": { "type": "string", "description": "New words for it." }, "due": { "type": "string", "description": "A new due date as YYYY-MM-DD, or an empty text to clear it (and its time)." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), or an empty text to clear it." }, "repeat": { "type": "string", "description": "day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; ' after done' at the end counts from when it is ticked off; an empty text stops it repeating." }, "flagged": { "type": "boolean" }, "notes": { "type": "string", "description": "The task's notes, replacing what is there; an empty text clears them." }, "when": { "type": "string", "description": "The day the person plans to do it as YYYY-MM-DD, or someday; an empty text clears it." } }, "required": ["list", "task"] } }),
+            "input_schema": { "type": "object", "properties": { "list": list, "task": { "type": "string", "description": "The task's exact words now." }, "done": { "type": "boolean" }, "text": { "type": "string", "description": "New words for it." }, "due": { "type": "string", "description": "A new due date as YYYY-MM-DD, or an empty text to clear it (and its time)." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), or an empty text to clear it." }, "repeat": { "type": "string", "description": "day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; ' after done' at the end counts from when it is ticked off; an empty text stops it repeating." }, "flagged": { "type": "boolean" }, "notes": { "type": "string", "description": "The task's notes, replacing what is there; an empty text clears them." }, "when": { "type": "string", "description": "The day the person plans to do it as YYYY-MM-DD, or someday; an empty text clears it." }, "after": { "type": "array", "items": { "type": "string" }, "description": "Every task of the same list it waits for, by their exact words, replacing the ones before; an empty list stops it waiting." } }, "required": ["list", "task"] } }),
     ]
 }
 
@@ -765,7 +802,7 @@ impl Tasks {
 
     fn add_placed(&self, list: &str, text: &str, when: When<'_>, flagged: bool, under: Option<(usize, &str)>, heading: Option<(usize, &str)>) -> Res<Value> {
         let text = clean_text(text)?;
-        let When { due, time, repeat, start } = when;
+        let When { due, time, repeat, start, after } = when;
         if let Some(d) = due
             && !is_date(d)
         {
@@ -782,7 +819,8 @@ impl Tasks {
             return Err("that list is full".into());
         }
         let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
-        let task = format_line(&Task { text, done: false, due: due.map(str::to_owned), time: time.map(str::to_owned), repeat: repeat.map(str::to_owned), flagged, start: start.map(str::to_owned), done_on: None, id: None });
+        let after = checked_after(&lines, None, &text, after)?;
+        let task = format_line(&Task { text, done: false, due: due.map(str::to_owned), time: time.map(str::to_owned), repeat: repeat.map(str::to_owned), flagged, start: start.map(str::to_owned), done_on: None, after, id: None });
         if let Some((at, words)) = heading {
             heading_at(&lines, at, words)?;
         }
@@ -886,8 +924,18 @@ impl Tasks {
         let (file, content) = self.load(list)?;
         let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
         let mut task = found(&lines, line, expect)?;
+        if let Some(after) = change.after {
+            // What the server names and this list doesn't have is not the person's to see, so it stays.
+            let unknown: Vec<String> = task.after.iter().filter(|a| a.starts_with(UNKNOWN_ID)).cloned().collect();
+            task.after = checked_after(&lines, Some(line), expect, &after)?;
+            task.after.extend(unknown);
+        }
         if let Some(text) = change.text {
             task.text = clean_text(&text)?;
+            // The tasks that wait for it wait for its new words, unless another task still has the old ones.
+            if task.text != expect && !lines.iter().enumerate().any(|(i, l)| i != line && parse_line(l).is_some_and(|t| t.text == expect)) {
+                change_after(&mut lines, |after| after.iter_mut().filter(|a| *a == expect).for_each(|a| a.clone_from(&task.text)));
+            }
         }
         if let Some(flagged) = change.flagged {
             task.flagged = flagged;
@@ -921,16 +969,20 @@ impl Tasks {
             // One planned for a day but with no deadline moves its When instead.
             match (&task.repeat, done && !task.done) {
                 // One that repeats after done counts from today, the day it is ticked off.
-                (Some(every), true) => match (&task.due, task.start.as_deref().filter(|w| is_date(w))) {
-                    (None, Some(planned)) => {
-                        let from = if every.ends_with(" after done") { today() } else { planned.to_owned() };
-                        task.start = next_due(&from, every).or(task.start.clone());
+                (Some(every), true) => {
+                    // It stays open, but this time is done: what waited for it need not wait for the next.
+                    change_after(&mut lines, |after| after.retain(|a| *a != task.text));
+                    match (&task.due, task.start.as_deref().filter(|w| is_date(w))) {
+                        (None, Some(planned)) => {
+                            let from = if every.ends_with(" after done") { today() } else { planned.to_owned() };
+                            task.start = next_due(&from, every).or(task.start.clone());
+                        }
+                        _ => {
+                            let from = if every.ends_with(" after done") { today() } else { task.due.clone().unwrap_or_else(today) };
+                            task.due = next_due(&from, every);
+                        }
                     }
-                    _ => {
-                        let from = if every.ends_with(" after done") { today() } else { task.due.clone().unwrap_or_else(today) };
-                        task.due = next_due(&from, every);
-                    }
-                },
+                }
                 _ => {
                     task.done_on = (done && !task.done).then(today).or_else(|| if done { task.done_on.clone() } else { None });
                     task.done = done;
@@ -1122,7 +1174,8 @@ impl Tasks {
             "tasks.add" => {
                 let words = text("text").ok_or("text must be text")?;
                 self.checkpoint(&format!("before the agent added a task to {list}"));
-                let when = When { due: text("due").filter(|d| !d.is_empty()), time: text("time").filter(|t| !t.is_empty()), repeat: text("repeat").filter(|r| !r.is_empty()), start: text("when").filter(|w| !w.is_empty()) };
+                let after = after_said(args)?.unwrap_or_default();
+                let when = When { after: &after, due: text("due").filter(|d| !d.is_empty()), time: text("time").filter(|t| !t.is_empty()), repeat: text("repeat").filter(|r| !r.is_empty()), start: text("when").filter(|w| !w.is_empty()) };
                 self.add_task(list, words, when, args.get("flagged").and_then(Value::as_bool).unwrap_or(false), None)?
             }
             "tasks.update" => {
@@ -1143,6 +1196,7 @@ impl Tasks {
                     flagged: args.get("flagged").and_then(Value::as_bool),
                     notes: text("notes").map(str::to_owned),
                     start: text("when").map(|w| (!w.is_empty()).then(|| w.to_owned())),
+                    after: after_said(args)?,
                 };
                 self.checkpoint(&format!("before the agent changed a task in {list}"));
                 let line = usize::try_from(found["line"].as_u64().unwrap_or(0)).unwrap_or(0);
@@ -1170,6 +1224,16 @@ fn found(lines: &[String], at: usize, expect: &str) -> Res<Task> {
     lines.get(at).and_then(|l| parse_line(l)).filter(|t| t.text == expect).ok_or_else(|| "changed elsewhere".to_owned())
 }
 
+/// The tasks a call says one waits for: a list of words, or the words of one. None when it says nothing about it.
+fn after_said(args: &Value) -> Res<Option<Vec<String>>> {
+    match args.get("after") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(one)) => Ok(Some(if one.trim().is_empty() { Vec::new() } else { vec![one.clone()] })),
+        Some(Value::Array(all)) => all.iter().map(|a| a.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>().map(Some).ok_or_else(|| "after is a list of tasks, by their words".to_owned()),
+        Some(_) => Err("after is a list of tasks, by their words".into()),
+    }
+}
+
 /// A line with `by` columns of indent taken off (as much as it has).
 fn dedent(line: &str, by: usize) -> String {
     let mut left = by;
@@ -1192,6 +1256,64 @@ pub struct When<'a> {
     pub repeat: Option<&'a str>,
     /// The day it is planned for, or `someday` (see [`Task::start`]).
     pub start: Option<&'a str>,
+    /// The words of the tasks in its list it waits for (see [`Task::after`]).
+    pub after: &'a [String],
+}
+
+/// Changes what each task in a list waits for; a line whose list of them stays the same is not written again.
+fn change_after(lines: &mut [String], mut change: impl FnMut(&mut Vec<String>)) {
+    for line in lines {
+        let Some(mut t) = parse_line(line).filter(|t| !t.after.is_empty()) else { continue };
+        let was = t.after.clone();
+        change(&mut t.after);
+        if t.after != was {
+            let own: String = line.chars().take_while(|c| c.is_whitespace()).collect();
+            *line = format!("{own}{}", format_line(&t));
+        }
+    }
+}
+
+/// The tasks one is to wait for, once checked: each is in the list, none is the task itself, its subtask or the task it
+/// is under, and none waits for it in turn (then neither could ever start). `at` is the task's line, once it has one.
+fn checked_after(lines: &[String], at: Option<usize>, text: &str, after: &[String]) -> Res<Vec<String>> {
+    if after.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tasks = tasks_of(&lines.join("\n"));
+    let line_of = |t: &Value| t["line"].as_u64().and_then(|n| usize::try_from(n).ok());
+    let parent_of = |t: &Value| t["parent"].as_u64().and_then(|n| usize::try_from(n).ok());
+    let my_parent = tasks.iter().find(|t| at.is_some() && line_of(t) == at).and_then(parent_of);
+    let mut out: Vec<String> = Vec::new();
+    for words in after {
+        let words = clean_text(words)?;
+        if words == text {
+            return Err("a task cannot wait for itself".into());
+        }
+        let Some(other) = tasks.iter().find(|t| t["text"] == *words) else {
+            return Err(format!("no task in this list says exactly \"{words}\", so nothing can wait for it"));
+        };
+        if at.is_some() && (parent_of(other) == at || (my_parent.is_some() && line_of(other) == my_parent)) {
+            return Err("a task and its subtask cannot wait for each other".into());
+        }
+        // Follow what that one waits for, and so on; `seen` ends a circle already in the file.
+        let (mut next, mut seen) = (vec![words.clone()], Vec::new());
+        while let Some(one) = next.pop() {
+            if one == text && at.is_some() {
+                return Err(format!("\"{words}\" already waits for \"{text}\""));
+            }
+            if !seen.contains(&one) {
+                next.extend(tasks.iter().filter(|t| t["text"] == *one).flat_map(|t| t["after"].as_array().into_iter().flatten()).filter_map(|a| a.as_str().map(str::to_owned)));
+                seen.push(one);
+            }
+        }
+        if !out.contains(&words) {
+            out.push(words);
+        }
+    }
+    if out.len() > MAX_AFTER {
+        return Err(format!("a task can wait for {MAX_AFTER} others at most"));
+    }
+    Ok(out)
 }
 
 fn check_time_and_repeat(due: Option<&str>, time: Option<&str>, repeat: Option<&str>) -> Res<()> {
@@ -1362,6 +1484,10 @@ fn tasks_of(content: &str) -> Vec<Value> {
             };
             current = Some((own, out.len()));
             out.push(json!({ "line": i, "text": t.text, "done": t.done, "due": t.due, "time": t.time, "repeat": t.repeat, "flagged": t.flagged, "when": t.start, "doneOn": t.done_on, "notes": "", "parent": parent }));
+            let after: Vec<&String> = t.after.iter().filter(|a| !a.starts_with(UNKNOWN_ID)).collect();
+            if !after.is_empty() {
+                out.last_mut().expect("just pushed")["after"] = json!(after);
+            }
             if let Some(h) = section {
                 out.last_mut().expect("just pushed")["heading"] = json!(h);
             }
@@ -1379,6 +1505,14 @@ fn tasks_of(content: &str) -> Vec<Value> {
                 out[at]["notes"] = Value::String(joined);
             }
             None => (current, top) = (None, None),
+        }
+    }
+    // Of the tasks each comes after, those still open: while there is one, it waits.
+    let open: std::collections::HashSet<String> = out.iter().filter(|t| t["done"] != true).filter_map(|t| t["text"].as_str().map(str::to_owned)).collect();
+    for t in out.iter_mut().filter(|t| t["done"] != true) {
+        let waiting: Vec<Value> = t["after"].as_array().into_iter().flatten().filter(|a| a.as_str().is_some_and(|a| open.contains(a))).cloned().collect();
+        if !waiting.is_empty() {
+            t["waiting"] = Value::Array(waiting);
         }
     }
     out
@@ -1467,6 +1601,78 @@ mod tests {
     }
 
     #[test]
+    fn a_task_waits_until_the_ones_it_comes_after_are_done() {
+        let (_dir, tasks) = setup();
+        let named = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let waiting = |at: usize| tasks.read("Party").unwrap()["tasks"][at]["waiting"].clone();
+        for t in ["Book the hall (main)", "Say \"yes\"", "Send invites", "Walk (after lunch)"] {
+            tasks.add("Party", t, None).unwrap();
+        }
+        let first = tasks.read("Party").unwrap()["tasks"][0]["line"].as_u64().unwrap() as usize;
+        let after = |at: usize, words: &str, a: &[&str]| tasks.update("Party", first + at, words, Change { after: Some(named(a)), ..Change::default() });
+        after(2, "Send invites", &["Book the hall (main)", "Say \"yes\""]).unwrap();
+        let text = fs::read_to_string(tasks.file("Party").unwrap()).unwrap();
+        assert!(text.contains("- [ ] Send invites (after \"Book the hall (main)\") (after \"Say \"yes\"\")\n"), "{text}");
+        assert_eq!(waiting(2), json!(["Book the hall (main)", "Say \"yes\""]));
+        assert_eq!(tasks.read("Party").unwrap()["tasks"][3]["text"], "Walk (after lunch)", "words stay words");
+        // Not itself, not one that isn't there, not round in a circle.
+        assert!(after(2, "Send invites", &["Send invites"]).is_err());
+        assert!(after(2, "Send invites", &["Cake"]).is_err());
+        after(3, "Walk (after lunch)", &["Send invites"]).unwrap();
+        assert!(after(0, "Book the hall (main)", &["Walk (after lunch)"]).unwrap_err().contains("already waits"));
+        // New words are followed; done lets it go, and undone holds it again.
+        tasks.update("Party", first, "Book the hall (main)", Change { text: Some("Book the barn".into()), ..Change::default() }).unwrap();
+        assert_eq!(waiting(2), json!(["Book the barn", "Say \"yes\""]));
+        tasks.update("Party", first + 1, "Say \"yes\"", Change { done: Some(true), ..Change::default() }).unwrap();
+        tasks.update("Party", first, "Book the barn", Change { done: Some(true), ..Change::default() }).unwrap();
+        assert_eq!(waiting(2), Value::Null);
+        tasks.update("Party", first, "Book the barn", Change { done: Some(false), ..Change::default() }).unwrap();
+        assert_eq!(waiting(2), json!(["Book the barn"]));
+        // One that is deleted holds nothing up, and Undo brings the wait back.
+        let gone = tasks.remove("Party", first, "Book the barn").unwrap();
+        assert_eq!(waiting(1), Value::Null);
+        tasks.restore("Party", first, gone["removed"]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(waiting(2), json!(["Book the barn"]));
+        // A repeating task stays open, but its time is done: what waited goes on.
+        tasks.update("Party", first, "Book the barn", Change { repeat: Some(Some("week".into())), ..Change::default() }).unwrap();
+        tasks.update("Party", first, "Book the barn", Change { done: Some(true), ..Change::default() }).unwrap();
+        assert_eq!(waiting(2), Value::Null);
+    }
+
+    #[test]
+    fn a_task_and_its_subtask_do_not_wait_for_each_other() {
+        let (_dir, tasks) = setup();
+        tasks.add("Trip", "Pack", None).unwrap();
+        let at = tasks.read("Trip").unwrap()["tasks"][0]["line"].as_u64().unwrap() as usize;
+        tasks.add_with("Trip", "Find the tent", None, false, Some((at, "Pack"))).unwrap();
+        let wait = |line: usize, words: &str, a: &str| tasks.update("Trip", line, words, Change { after: Some(vec![a.into()]), ..Change::default() });
+        assert!(wait(at, "Pack", "Find the tent").is_err() && wait(at + 1, "Find the tent", "Pack").is_err());
+    }
+
+    #[test]
+    fn the_agent_says_what_waits_for_what() {
+        let (_dir, tasks) = setup();
+        tasks.run("tasks.add", &json!({ "list": "Fence", "tasks": [{ "text": "Buy paint" }, { "text": "Paint", "after": ["Buy paint"] }] })).unwrap();
+        assert_eq!(tasks.read("Fence").unwrap()["tasks"][1]["waiting"], json!(["Buy paint"]));
+        let why = tasks.run("tasks.update", &json!({ "list": "Fence", "task": "Paint", "after": ["Sand"] })).unwrap_err();
+        assert!(why.contains("\"Sand\""), "{why}");
+        tasks.run("tasks.update", &json!({ "list": "Fence", "task": "Paint", "after": [] })).unwrap();
+        assert!(tasks.read("Fence").unwrap()["tasks"][1].get("after").is_none());
+    }
+
+    #[test]
+    fn a_mirrored_list_keeps_what_waits_by_id() {
+        let one = |text: &str, after: &[&str]| RemoteTask { task: parse_line(&format!("- [ ] {text}")).unwrap(), notes: String::new(), parent: None, after: after.iter().map(|a| (*a).to_owned()).collect() };
+        let all = vec![("p@x".to_owned(), one("Paint", &["b@x", "far (1)"])), ("b@x".to_owned(), one("Buy paint", &[]))];
+        let text = mirror_text("Fence", &all);
+        assert!(text.contains("Paint (after \"Buy paint\") (after \"uid:far%20%281%29\") (id p@x)"), "{text}");
+        let read = tasks_of(&text);
+        assert_eq!((&read[0]["after"], &read[0]["waiting"]), (&json!(["Buy paint"]), &json!(["Buy paint"])), "an id is never shown");
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        assert_eq!(remote_tasks(&mut lines, &mut String::new), all);
+    }
+
+    #[test]
     fn the_agent_can_say_today_and_tomorrow() {
         let (_dir, tasks) = setup();
         tasks.run("tasks.add", &json!({ "list": "Home", "text": "Water the plants", "due": "Tomorrow", "when": "today", "more": [{ "text": "Call Ruth", "due": "today" }] })).unwrap();
@@ -1482,9 +1688,9 @@ mod tests {
         let file = dir.path().join("mirror/0.md");
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         let theirs = vec![
-            ("a@x".to_owned(), RemoteTask { task: parse_line("- [ ] Paint the door (due 2026-11-20)").unwrap(), notes: "Blue".into(), parent: None }),
-            ("b@x".to_owned(), RemoteTask { task: parse_line("- [ ] Buy paint").unwrap(), notes: String::new(), parent: Some("a@x".into()) }),
-            ("c (odd)".to_owned(), RemoteTask { task: parse_line("- [x] Sand it").unwrap(), notes: String::new(), parent: None }),
+            ("a@x".to_owned(), RemoteTask { task: parse_line("- [ ] Paint the door (due 2026-11-20)").unwrap(), notes: "Blue".into(), parent: None, after: Vec::new() }),
+            ("b@x".to_owned(), RemoteTask { task: parse_line("- [ ] Buy paint").unwrap(), notes: String::new(), parent: Some("a@x".into()), after: Vec::new() }),
+            ("c (odd)".to_owned(), RemoteTask { task: parse_line("- [x] Sand it").unwrap(), notes: String::new(), parent: None, after: Vec::new() }),
         ];
         fs::write(&file, mirror_text("Home", &theirs)).unwrap();
         assert!(fs::read_to_string(&file).unwrap().contains("- [x] Sand it (id c%20%28odd%29)"));
@@ -1557,7 +1763,7 @@ mod tests {
     #[test]
     fn task_lines_read_and_write_the_same_way() {
         let t = parse_line("- [ ] Call the plumber (due 2026-11-12)").unwrap();
-        assert_eq!(t, Task { text: "Call the plumber".into(), done: false, due: Some("2026-11-12".into()), time: None, repeat: None, flagged: false, start: None, done_on: None, id: None });
+        assert_eq!(t, Task { text: "Call the plumber".into(), done: false, due: Some("2026-11-12".into()), time: None, repeat: None, flagged: false, start: None, done_on: None, after: Vec::new(), id: None });
         assert_eq!(format_line(&t), "- [ ] Call the plumber (due 2026-11-12)");
         assert!(parse_line("  - [X] Done thing").unwrap().done);
         // Not dates, so they stay part of the words.

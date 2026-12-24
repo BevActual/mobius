@@ -3,7 +3,7 @@
 //! What maps: the words (`SUMMARY`), done (`STATUS:COMPLETED`), the due date and time (`DUE`), the day it is planned for (`DTSTART`, or
 //! `X-MOBIUS-WHEN:SOMEDAY`), the day it was done (`COMPLETED`), a repeat Mobius knows
 //! (`RRULE`: every day, weekday, week, month or year), the flag (`PRIORITY` 1 to 4, the high ones), notes
-//! (`DESCRIPTION`) and the task it is under (`RELATED-TO`). Everything else in a task, such as categories, alarms or a
+//! (`DESCRIPTION`) and the task it is under (`RELATED-TO`), and those it waits for (`RELATED-TO;RELTYPE=DEPENDS-ON`, RFC 9253). Everything else in a task, such as categories, alarms or a
 //! repeat Mobius can't show, is kept as it was when a change is written back.
 use chrono::Utc;
 
@@ -71,6 +71,11 @@ fn is_parent(params: &[(String, String)]) -> bool {
     params.iter().find(|(k, _)| k == "RELTYPE").is_none_or(|(_, v)| v.eq_ignore_ascii_case("PARENT"))
 }
 
+/// Is this `RELATED-TO` a task that must be done first?
+fn is_before(params: &[(String, String)]) -> bool {
+    params.iter().any(|(k, v)| k == "RELTYPE" && v.eq_ignore_ascii_case("DEPENDS-ON"))
+}
+
 /// The tasks in a calendar object (usually one).
 pub fn todos(text: &str) -> Vec<Todo> {
     let mut out = Vec::new();
@@ -80,8 +85,8 @@ pub fn todos(text: &str) -> Vec<Todo> {
         let Some((name, params, value)) = split_line(&line) else { continue };
         match (name.as_str(), value.to_ascii_uppercase().as_str()) {
             ("BEGIN", "VTODO") if current.is_none() => {
-                let task = Task { text: String::new(), done: false, due: None, time: None, repeat: None, flagged: false, start: None, done_on: None, id: None };
-                current = Some((Todo { uid: String::new(), task: RemoteTask { task, notes: String::new(), parent: None }, order: (None, String::new()) }, None));
+                let task = Task { text: String::new(), done: false, due: None, time: None, repeat: None, flagged: false, start: None, done_on: None, after: Vec::new(), id: None };
+                current = Some((Todo { uid: String::new(), task: RemoteTask { task, notes: String::new(), parent: None, after: Vec::new() }, order: (None, String::new()) }, None));
                 depth = 0;
                 continue;
             }
@@ -131,6 +136,7 @@ pub fn todos(text: &str) -> Vec<Todo> {
             "PRIORITY" => t.task.flagged = value.trim().parse::<u8>().is_ok_and(|p| (1..=4).contains(&p)),
             "DESCRIPTION" => t.notes = unescape(&value).trim().to_owned(),
             "RELATED-TO" if is_parent(&params) => t.parent = Some(value.trim().to_owned()).filter(|p| !p.is_empty()),
+            "RELATED-TO" if is_before(&params) => t.after.extend(Some(value.trim().to_owned()).filter(|p| !p.is_empty() && !t.after.contains(p))),
             "X-APPLE-SORT-ORDER" => todo.order.0 = value.trim().parse().ok(),
             "CREATED" => *created = Some(value.trim().to_owned()),
             _ => {}
@@ -150,7 +156,8 @@ fn stamp() -> String {
 }
 
 /// The lines Mobius writes for a task, inside its `VTODO`.
-fn own_lines(task: &RemoteTask, keep_rule: Option<&str>) -> Vec<String> {
+/// `kept_after`: the ids of tasks it waits for whose lines are kept as the server had them.
+fn own_lines(task: &RemoteTask, keep_rule: Option<&str>, kept_after: &[String]) -> Vec<String> {
     let t = &task.task;
     let mut lines = vec![format!("SUMMARY:{}", escape(&t.text))];
     if t.done {
@@ -186,6 +193,7 @@ fn own_lines(task: &RemoteTask, keep_rule: Option<&str>) -> Vec<String> {
     if let Some(parent) = &task.parent {
         lines.push(format!("RELATED-TO;RELTYPE=PARENT:{parent}"));
     }
+    lines.extend(task.after.iter().filter(|a| !kept_after.contains(a)).map(|a| format!("RELATED-TO;RELTYPE=DEPENDS-ON:{a}")));
     lines.push(format!("LAST-MODIFIED:{}", stamp()));
     lines.push(format!("DTSTAMP:{}", stamp()));
     lines
@@ -197,7 +205,7 @@ pub fn todo_ics(existing: Option<&str>, uid: &str, task: &RemoteTask) -> String 
     const OWN: [&str; 13] = ["SUMMARY", "STATUS", "COMPLETED", "PERCENT-COMPLETE", "DUE", "DTSTART", "X-MOBIUS-WHEN", "RRULE", "PRIORITY", "DESCRIPTION", "RELATED-TO", "LAST-MODIFIED", "DTSTAMP"];
     let Some(existing) = existing.filter(|e| todos(e).iter().any(|t| t.uid == uid)) else {
         let mut lines = vec!["BEGIN:VCALENDAR".to_owned(), "VERSION:2.0".into(), "PRODID:-//Mobius//Tasks//EN".into(), "BEGIN:VTODO".into(), format!("UID:{uid}"), format!("CREATED:{}", stamp())];
-        lines.extend(own_lines(task, None));
+        lines.extend(own_lines(task, None, &[]));
         lines.extend(["END:VTODO".to_owned(), "END:VCALENDAR".into()]);
         return lines.iter().map(|l| fold(l)).collect::<Vec<_>>().join("\r\n") + "\r\n";
     };
@@ -225,6 +233,7 @@ pub fn todo_ics(existing: Option<&str>, uid: &str, task: &RemoteTask) -> String 
                 let rule = block.iter().filter_map(|l| split_line(l)).find(|(n, _, _)| n == "RRULE").map(|(_, _, v)| v).filter(|r| repeat_of(r).is_none());
                 // Only the task's own lines are Mobius's: an alarm inside it has a DESCRIPTION of its own.
                 let mut level = 0;
+                let mut kept_after = Vec::new();
                 let kept: Vec<String> = block
                     .into_iter()
                     .filter(|l| match split_line(l) {
@@ -237,13 +246,20 @@ pub fn todo_ics(existing: Option<&str>, uid: &str, task: &RemoteTask) -> String 
                             true
                         }
                         // The block starts with the task's own BEGIN, so its lines are at level 1.
+                        // One it still waits for keeps its line, which may say more (a gap between the two).
+                        Some((n, p, v)) if level == 1 && n == "RELATED-TO" && is_before(&p) => {
+                            let v = v.trim().to_owned();
+                            let keep = task.after.contains(&v);
+                            kept_after.extend(keep.then_some(v));
+                            keep
+                        }
                         Some((n, p, _)) if level == 1 && n == "RELATED-TO" => !is_parent(&p),
                         Some((n, _, _)) if level == 1 => !OWN.contains(&n.as_str()),
                         _ => true,
                     })
                     .collect();
                 out.extend(kept);
-                out.extend(own_lines(task, rule.as_deref()));
+                out.extend(own_lines(task, rule.as_deref(), &kept_after));
             } else {
                 out.extend(block);
             }
@@ -303,7 +319,7 @@ mod tests {
         assert_eq!(back.task.notes, "Ask about\nthe tap");
         assert!(back.task.task.done);
 
-        let fresh = todo_ics(None, "new@mobius", &RemoteTask { task: Task { text: "Water plants".into(), done: false, due: None, time: None, repeat: Some("week".into()), flagged: true, start: None, done_on: None, id: None }, notes: String::new(), parent: Some("ABC-1".into()) });
+        let fresh = todo_ics(None, "new@mobius", &RemoteTask { task: Task { text: "Water plants".into(), done: false, due: None, time: None, repeat: Some("week".into()), flagged: true, start: None, done_on: None, after: Vec::new(), id: None }, notes: String::new(), parent: Some("ABC-1".into()), after: Vec::new() });
         let read = &todos(&fresh)[0];
         assert_eq!((read.uid.as_str(), read.task.task.repeat.as_deref(), read.task.task.flagged, read.task.parent.as_deref()), ("new@mobius", Some("week"), true, Some("ABC-1")));
         // A repeat Mobius can't show stays when the task is changed.
@@ -311,6 +327,17 @@ mod tests {
         let mut rent = todos(odd)[0].task.clone();
         rent.task.text = "Pay rent".into();
         assert!(todo_ics(Some(odd), "3", &rent).contains("RRULE:FREQ=MONTHLY;BYMONTHDAY=1"));
+    }
+
+    #[test]
+    fn what_a_task_waits_for_goes_to_the_server_and_back() {
+        let had = "BEGIN:VTODO\r\nUID:3\r\nSUMMARY:Paint\r\nRELATED-TO;RELTYPE=DEPENDS-ON;GAP=P1D:1\r\nRELATED-TO;RELTYPE=DEPENDS-ON:2\r\nRELATED-TO;RELTYPE=SIBLING:9\r\nEND:VTODO\r\n";
+        let mut task = todos(had)[0].task.clone();
+        assert_eq!((task.after.clone(), task.parent.as_deref()), (vec!["1".to_owned(), "2".to_owned()], None));
+        task.after = vec!["1".into(), "4".into()];
+        let text = todo_ics(Some(had), "3", &task);
+        assert!(text.contains("GAP=P1D:1") && text.contains("DEPENDS-ON:4") && text.contains("RELTYPE=SIBLING:9") && !text.contains("DEPENDS-ON:2"), "{text}");
+        assert_eq!(todos(&text)[0].task.after, ["1", "4"]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskHeading, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
-import { SMART_VIEWS, type SmartView } from './tasks-view';
+import { freedBy, SMART_VIEWS, type SmartView } from './tasks-view';
 
 import { freeName } from './starts';
 import { renamePieceItem } from './pieces';
@@ -55,7 +55,7 @@ export function useTasks() {
   const setChosen = useCallback((next: Chosen[]) => { const seen = new Set<string>(); setChosenState(next.filter((c) => !seen.has(chosenKey(c)) && seen.add(chosenKey(c)))); }, []);
   const isChosen = useCallback((list: string, task: TaskItem) => chosen.some((c) => c.list === list && c.line === task.line && c.text === task.text), [chosen]);
   // The task just ticked off, for Undo: it leaves the list, so the toast is the one way back short of Completed.
-  const [finished, setFinished] = useState<Picked | null>(null);
+  const [finished, setFinished] = useState<(Picked & { freed: string[] }) | null>(null);
   // The tasks (taskKey) Mobius added last, to be seen arriving (arrive.ts).
   const [made, setMade] = useState<ReadonlySet<string>>(new Set());
   const live = useRef(all);
@@ -190,8 +190,9 @@ export function useTasks() {
 
   /** Ticks a task off and offers Undo. A repeating task only moves on to its next date, so it stays and needs none. */
   const complete = useCallback(async (list: string, task: TaskItem) => {
+    const freed = freedBy(task, live.current[list] ?? []);
     const ok = await change(list, task, { done: true });
-    if (ok && !task.repeat) { setDeleted(null); setFinished({ list, text: task.text }); }
+    if (ok && !task.repeat) { setDeleted(null); setFinished({ list, text: task.text, freed }); }
     return ok;
   }, [change]);
   const undoComplete = useCallback(async () => {

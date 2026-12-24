@@ -43,6 +43,24 @@ The Lists panel's views across every list, in Things' order, then Flagged:
 The views keep their old ids, so tiles in Views and the menus still open them. **Your day** in the Mobius panel counts
 Overdue, the rest of Today, and Flagged.
 
+## Tasks that wait for others
+
+A task can wait for others in its list: "Send invites" for "Book the hall".
+
+- **Kept in the list file** by the other task's words, `(after "Book the hall")`, once for each. The quotes keep words such
+  as "Walk (after lunch)" as words. Rewording the other task rewords it here too.
+- **It waits while one of them is open.** One that is done, deleted or in another list holds nothing up, and undoing any
+  of those makes it wait again. Ticking off a repeating task frees what waited for it, though the task itself comes back.
+- **Nothing is blocked**: a waiting task can still be ticked off. Two tasks can't wait for each other, straight or through
+  others, nor can a task and its subtask.
+- **On a row** the words step back to grey and "Waits for Book the hall" (or "Waits for 2 tasks") comes first at the right.
+- **Anytime** leaves it out until it can start. Today and Upcoming keep it, so a day is never missed.
+- **Set in Details** (Waits for) or from the right-click menu (Wait for another task…). Ticking off the last one it waits
+  for says so: "Completed “Book the hall”. “Send invites” can start".
+- **On a CalDAV list** it is `RELATED-TO;RELTYPE=DEPENDS-ON` (RFC 9253). One that names a task Mobius doesn't have is kept.
+- **Mobius** sets it with `after` in `tasks.add` and `tasks.update`; `tasks.list` gives `after`, and `waiting` for those
+  still open. The host works out `waiting` (`tasks_of` in tasks.rs), so the window and Mobius always agree.
+
 ## Setting them
 
 - **A row** shows its When in grey beside the deadline ("Fri", "Someday") in lists, Anytime and Flagged; Today, Upcoming

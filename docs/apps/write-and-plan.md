@@ -136,6 +136,8 @@ unless it is overdue.
   the selected task, Enter renames it, Ctrl+I (⌘I on a Mac) shows its details and Delete deletes it. As in Things,
   Ctrl+T plans it for today, Ctrl+R makes it Anytime, Ctrl+O puts it off to Someday, Ctrl+Shift+D sets its deadline, and
   Ctrl+↑ and Ctrl+↓ move it within its list.
+- **Tasks that wait for others**: in Details, **Waits for** picks the tasks in the same list that must be done first. The
+  row says what it waits for, Anytime leaves it out until it can start, and ticking off the last one tells you it can.
 - **Completing a task** fills its check and leaves the row for a moment, so a second click takes it back. Completed
   tasks fold away under the list; **Clear N completed** in the fold's ⋯ menu (or the window's ⋯ menu) removes them. A list with nothing in it shows one plain line under the add row.
 - **Deleting** a task or a list shows **Undo** at the bottom of the page (Ctrl+Z works too).
@@ -151,7 +153,7 @@ unless it is overdue.
   The lists are read again with the account's calendars. Lists kept on a server are renamed and deleted there.
 
 **Kept in:** `workspace/tasks/`, each list a Markdown file of checkbox lines, such as
-`- [ ] Stand-up (due 2026-11-16 09:30) (every weekday) (flagged)`; a planned day is `(when 2026-11-14)` or
+`- [ ] Stand-up (due 2026-11-16 09:30) (every weekday) (flagged)`; a task that waits has `(after "Book the hall")`; a planned day is `(when 2026-11-14)` or
 `(when someday)`, and a ticked task keeps `(done 2026-11-15)`. A list kept on a CalDAV server is mirrored in
 `calendar-accounts/<account>/tasks-<n>.md` in Mobius's data folder, outside the workspace.
 
