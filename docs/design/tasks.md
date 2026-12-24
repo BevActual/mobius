@@ -79,7 +79,8 @@ Any app makes tasks from words through the same few files in `apps/desktop/src`,
 - **The way back**: a task keeps what it was made from, `(from [Open day](note:Work/Open%20day.md))` in the list file, and
   Details shows it as a row that opens it (`targetOf` in goes-with.ts). The kinds are mail, note, doc, page, message, board
   and event (`TaskFrom` in packages/shared says what each id is). A note or document moved in Mobius is followed; one
-  renamed outside it is not. On a CalDAV list it is `X-MOBIUS-FROM`, which other apps ignore.
+  renamed outside it is not. A task made from a line of a note and that line's checkbox are ticked together
+  (useNoteTicks.ts), found by the task's words, so a line or a task reworded since stands on its own. On a CalDAV list it is `X-MOBIUS-FROM`, which other apps ignore.
 - **Pasting several lines** into the empty add row makes a task of each, as in Things. One line goes in the field.
 
 ## Setting them

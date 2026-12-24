@@ -22,7 +22,7 @@ export const sameAgain = (before: Press | null, now: Press): boolean =>
 export function UndoToast({ text, onOpen, onUndo, onDismiss, undoLabel = 'Undo', progress }: {
   /** One line on what changed, such as `Deleted “Groceries”`. Long lines are cut with an ellipsis. */
   text: string;
-  /** Goes to what was just made somewhere else (“Added 3 tasks to Inbox”): a quiet Open before Undo. */
+  /** Goes to what was just made somewhere else (“3 tasks added to Inbox”): a quiet Open before Undo. */
   onOpen?: (() => void) | undefined;
   /** Leave out for a line with no action (a finished or failed job): it shows only the text and ×. */
   onUndo?: () => void;

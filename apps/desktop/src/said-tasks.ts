@@ -1,5 +1,5 @@
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
-import { dueLabel, parseWhenAndTime } from './tasks-view';
+import { parseWhenAndTime } from './tasks-view';
 
 /** One thing to do, read from a line of someone's words. */
 export interface SaidTask { text: string; due: string | null; time?: string; repeat?: TaskRepeat }
@@ -42,12 +42,4 @@ export function addedIn(list: readonly TaskItem[], added: readonly SaidTask[]): 
     if (task) { taken.add(task.line); found.push(task); }
   }
   return found.sort((a, b) => b.line - a.line);
-}
-
-/** What the notice says: "Added to Inbox, due Thursday", "Added 3 tasks to Inbox". `asked`: how many there were to add. */
-export function madeWords(list: string, added: readonly SaidTask[], asked: number, now: Date): string {
-  if (added.length < asked) return `Added ${added.length} of ${asked} tasks to ${list}`;
-  if (added.length > 1) return `Added ${added.length} tasks to ${list}`;
-  const due = added[0]?.due;
-  return due ? `Added to ${list}, due ${dueLabel(due, now).text.replace(/^(Today|Tomorrow)$/, (w) => w.toLowerCase())}` : `Added to ${list}`;
 }

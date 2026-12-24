@@ -51,6 +51,12 @@ async function openNote(): Promise<void> {
   await shell().getByRole('complementary', { name: 'Notebooks' }).getByRole('button', { name: 'Porch', exact: true }).click();
   await expect(text().locator('h1')).toHaveText('Porch');
 }
+async function openTasks(): Promise<void> {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  await expectOnApp(shell(), 'Tasks');
+}
 /** Chooses from the start of one line to the end of another. */
 async function choose(from: string, to: string): Promise<void> {
   await text().getByText(from, { exact: true }).click();
@@ -61,7 +67,7 @@ async function choose(from: string, to: string): Promise<void> {
   await shell().keyboard.up('Shift');
 }
 const makeTask = () => shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Make a task' }).click();
-const notice = () => shell().locator('.ui-undo').filter({ hasText: 'Added' });
+const notice = () => shell().locator('.ui-undo').filter({ hasText: /added to/i });
 
 /** A plain grey picture of a size, as a PNG file. */
 function greyPng(width: number, height: number): Buffer {
@@ -81,6 +87,8 @@ function greyPng(width: number, height: number): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
+/** What a task keeps of the note it was made from. */
+const FROM = ' (from [Porch](note:Home/Porch.md))';
 const LIST = `# Porch\n\n- [ ] Print the invitation\n- [ ] Ask Mia to bring lights\n- [x] Buy paint\n- [ ] Call Ruth about the brackets by ${said}\n`;
 
 test('each line of a checklist becomes a task of its own, with its day; Undo takes them all out, and Open shows them', async () => {
@@ -88,8 +96,8 @@ test('each line of a checklist becomes a task of its own, with its day; Undo tak
   await openNote();
   await choose('Print the invitation', `Call Ruth about the brackets by ${said}`);
   await makeTask();
-  await expect(notice()).toContainText('Added 3 tasks to Inbox');
-  await expect.poll(inbox).toBe(`# Inbox\n\n- [ ] Existing\n- [ ] Print the invitation\n- [ ] Ask Mia to bring lights\n- [ ] Call Ruth about the brackets (due ${iso(DAY)})\n`);
+  await expect(notice()).toContainText('3 tasks added to Inbox');
+  await expect.poll(inbox).toBe(`# Inbox\n\n- [ ] Existing\n- [ ] Print the invitation${FROM}\n- [ ] Ask Mia to bring lights${FROM}\n- [ ] Call Ruth about the brackets (due ${iso(DAY)})${FROM}\n`);
   // The buttons stand apart from the press that brought the notice up, so it is meant.
   await notice().getByRole('button', { name: 'Undo' }).click();
   await expect.poll(inbox).toBe('# Inbox\n\n- [ ] Existing\n');
@@ -97,13 +105,50 @@ test('each line of a checklist becomes a task of its own, with its day; Undo tak
 
   await choose('Print the invitation', 'Ask Mia to bring lights');
   await makeTask();
-  await expect(notice()).toContainText('Added 2 tasks to Inbox');
+  await expect(notice()).toContainText('2 tasks added to Inbox');
   await notice().getByRole('button', { name: 'Open' }).click();
   await expectOnApp(shell(), 'Tasks');
   await expect(shell().getByRole('checkbox', { name: 'Ask Mia to bring lights' })).toBeVisible();
   await expect(notice()).toHaveCount(0);
   // The note itself is as it was.
   expect(fs.readFileSync(file('notes', 'Home', 'Porch.md'), 'utf8')).toBe(LIST);
+});
+
+test('a task made from a note’s line and its checkbox are ticked together, and the task opens the note', async () => {
+  fs.mkdirSync(file('notes', 'Home'), { recursive: true });
+  fs.writeFileSync(file('notes', 'Home', 'Other.md'), '# Other\n');
+  await start(LIST);
+  await openNote();
+  await choose('Print the invitation', 'Ask Mia to bring lights');
+  await makeTask();
+  await expect(notice()).toContainText('2 tasks added to Inbox');
+  const note = () => fs.readFileSync(file('notes', 'Home', 'Porch.md'), 'utf8');
+
+  // Ticked in the note, and cleared again.
+  const box = text().locator('li', { hasText: 'Ask Mia to bring lights' }).getByRole('checkbox');
+  await box.click();
+  await expect.poll(inbox).toMatch(/- \[x\] Ask Mia to bring lights/);
+  expect(inbox()).toMatch(/- \[ \] Print the invitation/);
+  await box.click();
+  await expect.poll(inbox).toMatch(/- \[ \] Ask Mia to bring lights/);
+  await expect.poll(note).toBe(LIST);
+
+  // Ticked in Tasks: the note open in Notes has it.
+  await notice().getByRole('button', { name: 'Open' }).click();
+  await shell().getByRole('checkbox', { name: 'Ask Mia to bring lights' }).click();
+  await expect.poll(note).toBe(LIST.replace('[ ] Ask', '[x] Ask'));
+
+  // The task's details lead back to the note. A note that is not open is ticked too.
+  await shell().getByRole('button', { name: 'Details for Print the invitation' }).click();
+  await shell().getByRole('region', { name: 'From' }).getByRole('button', { name: /^Porch/ }).click();
+  await expectOnApp(shell(), 'Notes');
+  await expect(text().locator('h1')).toHaveText('Porch');
+  await expect(box).toBeChecked();
+  await shell().getByRole('complementary', { name: 'Notebooks' }).getByRole('button', { name: 'Other', exact: true }).click();
+  await expect(text().locator('h1')).toHaveText('Other');
+  await openTasks();
+  await shell().getByRole('checkbox', { name: 'Print the invitation' }).click();
+  await expect.poll(note).toBe(LIST.replace('[ ] Ask', '[x] Ask').replace('[ ] Print', '[x] Print'));
 });
 
 test('the notice stays one line in a narrow window, however long it is', async () => {
@@ -115,7 +160,7 @@ test('the notice stays one line in a narrow window, however long it is', async (
   await resizeWindow(mobius!.app, 760, 700);
   // At rest, not still sliding in.
   await notice().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  await notice().locator('.ui-undo-text').evaluate((el) => { el.textContent = `Added 3 tasks to ${'the long list for the porch '.repeat(6)}`; });
+  await notice().locator('.ui-undo-text').evaluate((el) => { el.textContent = `3 tasks added to ${'the long list for the porch '.repeat(6)}`; });
   const pill = (await notice().boundingBox())!;
   const open = (await notice().getByRole('button', { name: 'Open' }).boundingBox())!;
   const undo = (await notice().getByRole('button', { name: 'Undo' }).boundingBox())!;
