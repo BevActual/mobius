@@ -19,7 +19,7 @@
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
 use crate::computer::win::{automation, cache_request, control_of, described, elsewhere, focus, hwnd, with_menus};
-use mobius_host::computer::{Action, Button, CHOICES, Control, Hand, Mark, Person, Target, takes_keys, takes_text};
+use mobius_host::computer::{Action, Button, CHOICES, Control, Hand, Mark, PAGE, Person, Target, not_a_field, only_words, takes_keys, takes_text};
 use crate::computer_keys::{Burst, landed, mark, ours, typed};
 use mobius_host::watching::by_hand;
 use std::sync::mpsc::{Sender, channel};
@@ -138,6 +138,47 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
             found.into_iter().map(|(_, element, control)| (element, control)).nth(index - 1).ok_or_else(|| format!("There is no {} called \"{name}\" in that window{}. Read the window again to see its controls.", kind.as_deref().unwrap_or("control"), if *index > 1 { format!(" (number {index})") } else { String::new() }))
         }
     }
+}
+
+/// The field text for `target` goes into: the control itself, or the one it is the label of.
+fn field_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Control), String> {
+    let (element, control) = element_of(window, target)?;
+    if !only_words(&control) {
+        return Ok((element, control));
+    }
+    labelled(window, &element).ok_or_else(|| not_a_field(&control))
+}
+
+/// The one field of the window that says `label` is its label.
+fn labelled(window: u64, label: &IUIAutomationElement) -> Option<(IUIAutomationElement, Control)> {
+    use windows::Win32::System::Variant::VARIANT;
+    let automation = automation().ok()?;
+    let cache = cache_request(&automation).ok()?;
+    let mut fields = Vec::new();
+    // SAFETY: COM calls on objects owned here; Windows itself looks for the fields.
+    unsafe {
+        let mut kinds = Vec::new();
+        for kind in [UIA_EditControlTypeId, UIA_ComboBoxControlTypeId, UIA_DocumentControlTypeId] {
+            kinds.push(Some(automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(kind.0)).ok()?));
+        }
+        let any = automation.CreateOrConditionFromNativeArray(&kinds).ok()?;
+        for part in with_menus(hwnd(window)) {
+            let Ok(root) = automation.ElementFromHandle(part) else { continue };
+            let Ok(found) = root.FindAllBuildCache(TreeScope_Subtree, &any, &cache) else { continue };
+            for i in 0..found.Length().unwrap_or(0) {
+                let Ok(field) = found.GetElement(i) else { continue };
+                let its = field.CurrentLabeledBy().is_ok_and(|by| automation.CompareElements(&by, label).is_ok_and(|same| same.as_bool()));
+                if its && let Some(control) = control_of(&field, 1) {
+                    fields.push((field, control));
+                }
+            }
+        }
+    }
+    if fields.len() == 1 { fields.pop() } else { None }
+}
+
+pub fn find_field(window: u64, target: &Target) -> Result<Control, String> {
+    field_of(window, target).map(|(_, control)| control)
 }
 
 pub fn find(window: u64, target: &Target) -> Result<Control, String> {
@@ -309,6 +350,10 @@ fn has_keyboard() -> Option<Control> {
             if !text || fixed {
                 control.role = CHOICES.into();
             }
+        }
+        // A web page itself is a document that says it can't be changed; one that can be written in doesn't.
+        if control.role == "document" && element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|v| v.CurrentIsReadOnly()).is_ok_and(|r| r.as_bool()) {
+            control.role = PAGE.into();
         }
         Some(control)
     }
@@ -575,7 +620,7 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
         }
         Action::Type { target, text } => {
             if let Some(target) = target {
-                let (element, control) = element_of(window, target)?;
+                let (element, control) = field_of(window, target)?;
                 if control.password {
                     return Err("That is a password field. Mobius never types passwords.".into());
                 }
@@ -1051,7 +1096,9 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, menu_wait: Duration, work: im
                 break;
             }
             if waited.elapsed() >= WAIT {
-                return Err(format!("Waiting for the person to let go of {}: the Live bar is asking them. Do the steps that need neither, then try this one again.", needs.words()));
+                // The bar is on the screen only while Live is on.
+                let asked = if lock(&OWN_AREA).is_some() { "the Live bar is asking them" } else { "tell them what you are waiting for" };
+                return Err(format!("Waiting for the person to let go of {}: {asked}. Do the steps that need neither, then try this one again.", needs.words()));
             }
             std::thread::sleep(Duration::from_millis(50));
         }

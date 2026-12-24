@@ -38,6 +38,9 @@ impl Computer for SystemComputer {
     fn find(&self, window: u64, target: &Target) -> Result<Control, String> {
         crate::computer_act::find(window, target)
     }
+    fn find_field(&self, window: u64, target: &Target) -> Result<Control, String> {
+        crate::computer_act::find_field(window, target)
+    }
     fn act(&self, window: u64, action: &Action) -> Result<(), String> {
         crate::computer_act::act(window, action)
     }

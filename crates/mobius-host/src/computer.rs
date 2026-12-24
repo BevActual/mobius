@@ -181,6 +181,12 @@ pub trait Computer: Send + Sync {
     fn find(&self, _window: u64, _target: &Target) -> Result<Control, String> {
         Err(NO_ACTING.into())
     }
+    /// The control text for a target goes into: the target itself, or the field it is the label of. The label's words are
+    /// often what is asked for ("Shed notes"), and typing at them went to whatever box had the keyboard.
+    fn find_field(&self, window: u64, target: &Target) -> Result<Control, String> {
+        let control = self.find(window, target)?;
+        if only_words(&control) { Err(not_a_field(&control)) } else { Ok(control) }
+    }
     /// Do one thing in the window, bringing it to the front first.
     fn act(&self, _window: u64, _action: &Action) -> Result<(), String> {
         Err(NO_ACTING.into())
@@ -354,6 +360,31 @@ fn risky_keys(keys: &[String]) -> bool {
 
 /// The kind of a combo box that can't be typed in (`Computer::keyboard`).
 pub const CHOICES: &str = "drop-down list";
+
+/// The kind of a web page when none of its fields has the keyboard (`Computer::keyboard`).
+pub const PAGE: &str = "page";
+
+/// Whether a control only shows something, so that nothing can be typed in it.
+pub fn only_words(control: &Control) -> bool {
+    matches!(control.role.as_str(), "text" | "image" | "tooltip" | "separator" | "title bar" | "status bar" | "progress bar")
+}
+
+/// Why nothing is typed in a control that only shows something.
+pub fn not_a_field(control: &Control) -> String {
+    format!("Nothing was typed: {} is not a field, and no field says it is its label. Read the window for the field's own name, or click in the field and type with no \"control\".", described(control))
+}
+
+/// What a field held before typing, when it no longer does, so it can be said and put back.
+fn replaced(before: Option<&str>, now: Option<&str>) -> String {
+    const MOST: usize = 1000;
+    let (Some(before), Some(now)) = (before.map(str::trim), now) else { return String::new() };
+    if before.is_empty() || now.contains(before) {
+        return String::new();
+    }
+    let kept: String = before.chars().take(MOST).collect();
+    let more = if kept.len() < before.len() { "… (its start)" } else { "" };
+    format!(" This replaced what was there: \"{kept}\"{more}. Tell the person if they didn't ask for that.")
+}
 
 /// Whether text may be typed at the control that has the keyboard, asked before a key is sent. Anywhere but in a field
 /// the keys do something: a space presses a button or ticks a box, a letter picks from a list or is a button's
@@ -1264,6 +1295,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
         return Ok(format!("Pressed {} {in_app}.{}", keys.join("+"), settle(computer, &window, &before)));
     }
     let control = match &target {
+        Some(t) if tool == TYPE => Some(computer.find_field(window.id, t)?),
         Some(t) => Some(computer.find(window.id, t)?),
         None => None,
     };
@@ -1284,8 +1316,22 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
                 takes_text(on, text)?;
             }
             computer.show(Some(&Mark { point, label: format!("Typing in {what}") , ..Mark::default() }));
-            let before = act_watching(computer, &window, &Action::Type { target, text: text.to_owned() })?;
-            Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
+            let before = act_watching(computer, &window, &Action::Type { target: target.clone(), text: text.to_owned() })?;
+            let settled = settle(computer, &window, &before);
+            let field = control.as_ref().or(keyboard.as_ref());
+            let was = field.and_then(|c| c.value.as_deref()).filter(|v| !v.trim().is_empty());
+            // Looked at again only where there was something to lose.
+            let now = was.and_then(|_| match &target {
+                Some(t) => computer.find_field(window.id, t).ok(),
+                None => computer.keyboard(window.id),
+            });
+            let gone = replaced(was, now.filter(|c| field.is_some_and(|f| f.role == c.role && f.name == c.name)).and_then(|c| c.value).as_deref());
+            let nowhere = if keyboard.as_ref().is_some_and(|c| c.role == PAGE) {
+                " No field on the page had the keyboard, so the text may have gone nowhere: check, and to fill a field name it in \"control\"."
+            } else {
+                ""
+            };
+            Ok(format!("Typed {} characters in {what} {in_app}.{nowhere}{gone}{settled}", text.chars().count()))
         }
         SCROLL => {
             let target = target.ok_or(r#"Nothing in that window scrolls by itself: say what to scroll over, {"control": "its name"}."#)?;
@@ -2438,6 +2484,29 @@ mod tests {
         assert!(done(&f).is_empty());
         let said = run(&f, TYPE, &json!({ "app": "excel", "window": 11, "control": "Amount", "text": "99" })).unwrap();
         assert!(said.starts_with("Typed 2 characters in edit \"Amount\" in excel. Nothing in the window changed"), "{said}");
+    }
+
+    #[test]
+    fn typing_goes_to_a_field_and_says_what_it_replaced() {
+        let typed = |f: &Fake, args: Value| {
+            let mut all = json!({ "app": "excel", "window": 11, "text": "Moss" });
+            all.as_object_mut().unwrap().extend(args.as_object().unwrap().clone());
+            run(f, TYPE, &all)
+        };
+        // A label is no field.
+        let mut f = fake();
+        f.controls[2] = Control { role: "text".into(), name: "Shed notes:".into(), ..f.controls[2].clone() };
+        let refused = typed(&f, json!({ "control": "Shed notes:" })).unwrap_err();
+        assert!(refused.contains("Nothing was typed: text \"Shed notes:\" is not a field"), "{refused}");
+        assert!(done(&f).is_empty());
+        // A page with no field in use takes keys (a word game does), and it is said.
+        f.controls[0] = Control { role: PAGE.into(), name: "Garden".into(), value: None, ..f.controls[0].clone() };
+        assert!(typed(&f, json!({})).unwrap().contains("may have gone nowhere"));
+        assert_eq!(replaced(Some("Old words"), Some("Moss")), " This replaced what was there: \"Old words\". Tell the person if they didn't ask for that.");
+        for (before, now) in [(Some("Old words"), Some("Old words, Moss")), (Some(" "), Some("Moss")), (None, Some("Moss")), (Some("Old words"), None)] {
+            assert_eq!(replaced(before, now), "");
+        }
+        assert!(replaced(Some(&"a".repeat(1200)), Some("")).contains("(its start)"));
     }
 
     #[test]
