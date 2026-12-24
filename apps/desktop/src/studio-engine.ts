@@ -368,14 +368,38 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(text);
 }
 
+/** A sound file of any kind the window can play as a WAV, 16-bit at the engine's own 44.1 kHz; null when it can't. */
+async function asWav(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (typeof OfflineAudioContext === 'undefined') return null;
+  try {
+    const heard = await new OfflineAudioContext(2, 1, 44_100).decodeAudioData(bytes.slice().buffer);
+    return wavOf(Array.from({ length: Math.min(2, heard.numberOfChannels) }, (_, i) => heard.getChannelData(i)), heard.sampleRate);
+  } catch { return null; }
+}
+/** Channels of samples (-1 to 1) as a 16-bit WAV file. */
+export function wavOf(channels: readonly Float32Array[], rate: number): Uint8Array<ArrayBuffer> {
+  const n = channels[0]?.length ?? 0, frame = channels.length * 2, out = new Uint8Array(44 + n * frame), v = new DataView(out.buffer);
+  const word = (at: number, text: string) => { for (let i = 0; i < 4; i++) v.setUint8(at + i, text.charCodeAt(i)); };
+  word(0, 'RIFF'); v.setUint32(4, 36 + n * frame, true); word(8, 'WAVE'); word(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, channels.length, true); v.setUint32(24, rate, true); v.setUint32(28, rate * frame, true); v.setUint16(32, frame, true); v.setUint16(34, 16, true);
+  word(36, 'data'); v.setUint32(40, n * frame, true);
+  for (let i = 0; i < n; i++) channels.forEach((c, k) => v.setInt16(44 + i * frame + k * 2, Math.round(Math.max(-1, Math.min(1, c[i]!)) * 32_767), true));
+  return out;
+}
+
 /** A sound file from the computer, put in the song's Samples folder for a sampler or a pad: its path there, or why not. */
 export async function importSample(songPath: string, file: File): Promise<{ file: string } | { problem: string }> {
   const m = music() as (ReturnType<typeof music> & { importSample?: ImportSample }) | undefined;
   if (!m?.importSample) return { problem: 'Adding samples needs a newer Mobius desktop app.' };
-  // The engine reads WAV for now (as Live's own recordings are); others say so before their bytes are sent.
-  if (!/\.(wav|wave)$/i.test(file.name)) return { problem: `“${file.name}” isn’t a WAV file. Samples are WAV for now.` };
   if (file.size > 200 * 1024 * 1024) return { problem: `“${file.name}” is too big for a sample (over 200 MB).` };
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const r = await m.importSample(songPath, file.name, toBase64(bytes));
+  let bytes = new Uint8Array(await file.arrayBuffer()), name = file.name;
+  // The engine reads WAV; an MP3, M4A, FLAC or Ogg is opened by the window first, with what this computer can play.
+  if (!/\.(wav|wave)$/i.test(file.name)) {
+    const opened = await asWav(bytes);
+    if (!opened) return { problem: `“${file.name}” can’t be opened as a sound on this computer.` };
+    bytes = opened;
+    name = `${file.name.replace(/\.[^.]+$/, '') || 'Sound'}.wav`;
+  }
+  const r = await m.importSample(songPath, name, toBase64(bytes));
   return r.ok ? { file: r.file } : { problem: r.message };
 }

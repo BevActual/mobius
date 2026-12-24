@@ -1831,7 +1831,7 @@ test('a Wavetable takes a sample as its own table: an oscillator reads it at onc
   const device = await openDevice('Wavetable');
   const own = device.getByRole('region', { name: 'Your table' });
   const slot = own.getByRole('group', { name: 'Table sample' });
-  await expect(slot).toContainText('Drop a WAV file here');
+  await expect(slot).toContainText('Drop a sound here');
   // A sample from the Library dropped on it.
   const dt = await shell().evaluateHandle(() => { const d = new DataTransfer(); d.setData('application/x-mobius-sample', 'Samples/vox.wav'); return d; });
   await slot.dispatchEvent('dragover', { dataTransfer: dt });
@@ -2141,6 +2141,51 @@ test('the Browser’s Clips put a starter clip in the song’s key after the cho
   await expect.poll(() => saved().tracks).toHaveLength(1);
 });
 
+test('Music’s first page plays a groove rested on, opens it as a song, and begins one from a sound or the keys', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Music');
+  await shell().keyboard.press('Enter');
+  const grooves = shell().getByRole('group', { name: 'Grooves to start from' });
+  // With songs there already the last one opens; the first page is a command away.
+  const first = async () => {
+    await expect(shell().locator('.studio-row, .studio-add-row').first()).toBeVisible({ timeout: 15_000 });
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Start from a groove');
+    await shell().keyboard.press('Enter');
+    await expect(grooves).toBeVisible();
+  };
+  await first();
+  await expect(grooves.getByRole('button')).toHaveCount(6);
+  const house = grooves.getByRole('button', { name: /^French house/ });
+  await house.hover();
+  await expect(house).toHaveAttribute('data-playing', 'true');
+  // Only one is ever heard, and Space plays from the keyboard.
+  const club = grooves.getByRole('button', { name: /^Club/ });
+  await club.focus();
+  await shell().keyboard.press('Space');
+  await expect(club).toHaveAttribute('data-playing', 'true');
+  await expect(house).not.toHaveAttribute('data-playing', 'true');
+  await club.click();
+  await expect(tracks().getByRole('listitem', { name: 'Octave Bounce' })).toBeVisible();
+  const read = (name: string) => JSON.parse(fs.readFileSync(path.join(path.dirname(file()), `${name}.json`), 'utf8')) as { tracks: { kind?: string; instrument: string; name: string; clips: { audio?: { file: string } }[] }[] };
+  await expect.poll(() => read('Club').tracks.length).toBe(4);
+
+  const ways = shell().getByRole('group', { name: 'Other ways to begin' });
+  await first();
+  fs.writeFileSync(path.join(userData, 'Rain.wav'), wav(1));
+  await shell().locator('.studio-first input[type="file"]').setInputFiles(path.join(userData, 'Rain.wav'));
+  await expect(tracks().getByRole('listitem', { name: 'Rain' })).toBeVisible();
+  await expect.poll(() => read('Rain').tracks.map((t) => [t.kind, t.clips.length])).toEqual([['audio', 1]]);
+
+  await first();
+  await ways.getByRole('button', { name: /^Play it in/ }).click();
+  await expect(tracks().getByRole('listitem', { name: 'Piano' })).toBeVisible();
+  await expect.poll(() => read('Played tune').tracks.map((t) => t.instrument)).toEqual(['piano']);
+});
+
 test('an empty song offers templates that fill eight bars from the starter clips, in its key, as one Undo', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 2, tempo: 120, key: 'E minor', bars: 4, tracks: [] }));
   model = await startModel([]);
@@ -2151,8 +2196,8 @@ test('an empty song offers templates that fill eight bars from the starter clips
   await shell().keyboard.press('Enter');
   await openSong('Night Drive');
   const templates = shell().getByRole('group', { name: 'Start from a template' });
-  await expect(templates.getByRole('button')).toHaveText(['Band', 'Beat', 'Dance', 'French house', 'Ambient']);
-  await templates.getByRole('button', { name: 'Band' }).click();
+  await expect(templates.getByRole('button')).toHaveText(['Live band', 'Late night beat', 'Club', 'French house', 'Slow and wide']);
+  await templates.getByRole('button', { name: 'Live band' }).click();
   await expect(tracks().getByRole('listitem', { name: 'Walking Bass' })).toBeVisible();
   type Saved = { tempo: number; bars: number; tracks: { name: string; clips?: { length: number; notes: { pitch: number }[] }[] }[] };
   await expect.poll(() => (saved() as unknown as Saved).tracks.map((t) => t.name)).toEqual(['Backbeat', 'Walking Bass', 'Four Chords', 'Hook']);
@@ -2167,7 +2212,7 @@ test('an empty song offers templates that fill eight bars from the starter clips
   await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(0);
   await expect(templates).toBeVisible();
   // Your own: the song saved as a template (from the Export menu) is offered to an empty song, and can be deleted.
-  await templates.getByRole('button', { name: 'Beat' }).click();
+  await templates.getByRole('button', { name: 'Late night beat' }).click();
   await expect.poll(() => (saved() as unknown as Saved).tracks).toHaveLength(3);
   await shell().getByRole('button', { name: 'Export' }).click();
   await shell().getByRole('menuitem', { name: 'Save song as template' }).click();
@@ -3752,9 +3797,9 @@ test('the Browser’s Templates place starts a new song from a template, in the 
   await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Song templates' }).click();
   const list = lib.getByRole('listbox', { name: 'Templates' });
   await expect(list.getByRole('option')).toHaveCount(5);
-  await expect(list.getByRole('option').first()).toContainText('Band');
-  await list.getByRole('option', { name: /^Dance/ }).dblclick();
-  const made = path.join(path.dirname(file()), 'Dance.json');
+  await expect(list.getByRole('option').first()).toContainText('Live band');
+  await list.getByRole('option', { name: /^Club/ }).dblclick();
+  const made = path.join(path.dirname(file()), 'Club.json');
   await expect.poll(() => fs.existsSync(made)).toBe(true);
   type Saved = { tempo: number; key: string; tracks: { name: string }[] };
   await expect.poll(() => (JSON.parse(fs.readFileSync(made, 'utf8')) as Saved).tracks.length).toBe(4);

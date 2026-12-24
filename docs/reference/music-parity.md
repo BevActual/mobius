@@ -173,12 +173,14 @@ How Live lays it out, and what Music takes from it:
   drag puts it after the chosen track's last clip, in whole bars of the song's signature. A track of the other kind (a
   beat on a melodic track, notes on drums or audio) gets a new track with the clip's instrument and Library sound
   instead. Not yet: dropping a clip into a Session slot or at a point in time, and your own clips saved to the Library.
-- **Templates (built).** An empty song offers five starting points (`studio-templates.ts`): Band, Beat, Dance,
-  French house and Ambient. Each one is built from the starter clips and Library sounds in the song's own key and signature, at its own
+- **Templates (built).** Music's first page (`StudioStart.tsx`, with no song open, or Start from a groove in the Music
+  menu) plays each one as you rest on it, drawn as rings of its own notes, with a hummed tune, the keys, a sound file or
+  an empty song beside them. An empty song offers the same five (`studio-templates.ts`): Live band, Late night beat,
+  Club, French house and Slow and wide. Each one is built from the starter clips and presets in the song's own key and signature, at its own
   tempo. It fills eight bars with its parts going round, with a few effects, as one Undo. Save Song as Template (in
   the Export menu, after Live 12's Save Live Set As Template) keeps the song on this computer under its name, less what
   plays from files (audio clips, frozen renders, take lanes, samples), and an empty song offers it under "Or one of
-  yours", as it was saved. Not yet: templates in the Browser, and a default template for new songs.
+  yours", as it was saved. All are within 2 LUFS of each other. Not yet: a default template for new songs.
 
 **Shipped in the first cut:**
 - The Browser is one panel in the left dock (Ctrl+Alt+B), as in Live 12 ([Working with the Browser](https://www.ableton.com/en/live-manual/12/working-with-the-browser/)): search on top, then the sidebar (Collections, Library, Places) beside the results, and the preview strip with Similar sounds at the foot. Songs is a Place there, holding the songs list (the panel look, docs/design/guide.md); the place the person picks is remembered. Similar sounds lists the same kind with the same tags.

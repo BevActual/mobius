@@ -1,5 +1,6 @@
-import { barBeats, freshEffectId, newEffect, parseSong, writeSong, type EffectKind, type Song } from './song-format';
+import { barBeats, freshEffectId, newEffect, parseSong, writeSong, type EffectKind, type Instrument, type Song } from './song-format';
 import { dropLibraryItem, libraryItem, setEffect } from './studio-device-drops';
+import { applyInstrumentPreset, instrumentPresets } from './studio-presets';
 
 /**
  * Song templates: starting points for a new song, built from the Browser's starter clips (studio-clips.ts) and its
@@ -11,21 +12,26 @@ export interface SongTemplate {
   name: string;
   /** One line on what it is, for the button's tooltip. */
   line: string;
+  /** The same in a few words, for its card on Music's first page. */
+  short: string;
   tempo: number;
   /** Starter clips by id, each on a track of its own, with the effects it gets. */
-  parts: { clip: string; fx?: EffectKind[]; /** How loud it is (0.8 when left out). */ volume?: number; /** How deep it ducks to the first part's kick (Pump's amount). */ pump?: number }[];
+  parts: { clip: string; /** What plays it, when not the clip's own sound: an instrument's preset. */ plays?: { instrument: Instrument; preset: string }; fx?: EffectKind[]; /** How loud it is (0.8 when left out). */ volume?: number; /** How deep it ducks to the first part's kick (Pump's amount). */ pump?: number }[];
   /** Main's effects. */
   main?: { kind: EffectKind; set: Record<string, number | string | boolean> }[];
 }
 
+/** A limiter on Main, so every template is about as loud as the next (near -12 LUFS) and none goes over. */
+const loud = (gain: number): SongTemplate['main'] => [{ kind: 'limiter', set: { gain, ceiling: -1 } }];
+
 export const TEMPLATES: readonly SongTemplate[] = [
-  { id: 'band', name: 'Band', line: 'Drums, walking bass, four chords and a hook at 108', tempo: 108, parts: [{ clip: 'backbeat' }, { clip: 'walking' }, { clip: 'four-chord' }, { clip: 'hook', fx: ['reverb'] }] },
-  { id: 'beat', name: 'Beat', line: 'A breakbeat, an off-beat bass and soft keys at 92', tempo: 92, parts: [{ clip: 'breakbeat', fx: ['compressor'] }, { clip: 'off-beat' }, { clip: 'circle', fx: ['reverb'] }] },
-  { id: 'dance', name: 'Dance', line: 'Four on the floor, an octave bass, a dark pad and an arpeggio at 124', tempo: 124, parts: [{ clip: 'four-floor' }, { clip: 'octave-bounce' }, { clip: 'night-drive', fx: ['reverb'] }, { clip: 'arp-rise', fx: ['delay'] }] },
-  { id: 'french-house', name: 'French house', line: 'A hard kick, a funk bass, a filtered disco loop and a robot that talks, all breathing with the kick, at 123', tempo: 123,
-    parts: [{ clip: 'house' }, { clip: 'funk-line', volume: 0.16, pump: 0.6 }, { clip: 'filter-disco', volume: 0.32, pump: 0.8 }, { clip: 'robot-hook', volume: 0.8, pump: 0.35 }],
-    main: [{ kind: 'compressor', set: { threshold: -16, ratio: 2, attack: 0.02, release: 0.12 } }, { kind: 'eq', set: { low: -1, lowFreq: 90, high: 2.5, highFreq: 5000 } }, { kind: 'limiter', set: { gain: 3, ceiling: -1, release: 0.08 } }] },
-  { id: 'ambient', name: 'Ambient', line: 'A slow pad, a falling arpeggio with echoes and a half-time beat at 76', tempo: 76, parts: [{ clip: 'slow-lift', fx: ['reverb'] }, { clip: 'arp-fall', fx: ['delay', 'reverb'] }, { clip: 'half-time' }] },
+  { id: 'band', name: 'Live band', line: 'Drums, an upright bass, electric piano and a hook at 108', short: 'Drums, a walking bass, four chords', tempo: 108, parts: [{ clip: 'backbeat' }, { clip: 'walking', plays: { instrument: 'string', preset: 'Old Upright' }, volume: 1.25 }, { clip: 'four-chord', plays: { instrument: 'electric', preset: 'Classic Tine' }, volume: 0.5 }, { clip: 'hook', fx: ['reverb'] }], main: loud(3) },
+  { id: 'beat', name: 'Late night beat', line: 'A breakbeat, an off-beat bass and soft keys at 92', short: 'A breakbeat under soft keys', tempo: 92, parts: [{ clip: 'breakbeat', fx: ['compressor'] }, { clip: 'off-beat' }, { clip: 'circle', plays: { instrument: 'electric', preset: 'Mellow' }, volume: 0.55, fx: ['reverb'] }], main: loud(4.5) },
+  { id: 'dance', name: 'Club', line: 'Four on the floor, an octave bass, a dark pad and an arpeggio at 124', short: 'Four on the floor and an arpeggio', tempo: 124, parts: [{ clip: 'four-floor' }, { clip: 'octave-bounce', plays: { instrument: 'analog', preset: 'Warm Bass' }, volume: 1.25 }, { clip: 'night-drive', fx: ['reverb'] }, { clip: 'arp-rise', fx: ['delay'] }], main: loud(2) },
+  { id: 'french-house', name: 'French house', line: 'A hard kick, a funk bass, a filtered disco loop and a robot that talks, all breathing with the kick, at 123', short: 'Funk bass, disco chops, a robot voice', tempo: 123,
+    parts: [{ clip: 'house' }, { clip: 'funk-line', plays: { instrument: 'analog', preset: 'Funk Pluck' }, volume: 0.16, pump: 0.6 }, { clip: 'filter-disco', volume: 0.32, pump: 0.8 }, { clip: 'robot-hook', volume: 0.8, pump: 0.35 }],
+    main: [{ kind: 'compressor', set: { threshold: -16, ratio: 2, attack: 0.02, release: 0.12 } }, { kind: 'eq', set: { low: -1, lowFreq: 90, high: 2.5, highFreq: 5000 } }, { kind: 'limiter', set: { gain: -0.5, ceiling: -1, release: 0.08 } }] },
+  { id: 'ambient', name: 'Slow and wide', line: 'A slow pad, a falling arpeggio with echoes and a half-time beat at 76', short: 'A pad, long echoes, half the drums', tempo: 76, parts: [{ clip: 'slow-lift', plays: { instrument: 'analog', preset: 'Slow Strings' }, volume: 0.5, fx: ['reverb'] }, { clip: 'arp-fall', fx: ['delay', 'reverb'] }, { clip: 'half-time' }], main: loud(5.5) },
 ];
 
 /** The bars a template fills. */
@@ -48,6 +54,12 @@ export function applyTemplate(song: Song, id: string): boolean {
     const track = song.tracks.find((x) => x.id === trackId);
     const clip = track?.clips[0];
     if (!track || !clip) continue;
+    const plays = part.plays, preset = plays && instrumentPresets(plays.instrument).find((p) => p.name === plays.preset);
+    if (preset) {
+      for (const k of ['sound', 'recorded', 'fm', 'wavetable'] as const) delete track[k];
+      track.instrument = plays.instrument;
+      applyInstrumentPreset(track, preset.settings);
+    }
     // Round its loop for the whole song.
     clip.length = length;
     first ||= track.id;

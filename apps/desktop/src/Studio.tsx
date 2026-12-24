@@ -5,8 +5,8 @@ import { newClipId } from './song-format';
 import { MAX_MIDI_BYTES, addMidiTracks, readMidiFile, songToMidi } from './studio-midi-file';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
-import { EmptyState } from './EmptyState';
-import { EXAMPLE_LABEL, exampleStart } from './examples';
+import { StudioStart } from './StudioStart';
+import { takeWay, type Way } from './studio-start';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
 import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, instrumentName as playedName, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, MAX_UNLINKED, builtinDevice, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, freshEffectId, newEffect, type Effect, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
@@ -24,7 +24,7 @@ import { addTake, compFrom, forEngine, keepNotesTake, keepTake, loopPasses, remo
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
-import { pressKey, soundInputs, chooseInput, armKeys, armInputs, countIn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
+import { importSample, pressKey, soundInputs, chooseInput, armKeys, armInputs, countIn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
 import { DeviceKnobs, MidiEffectsChain } from './StudioMidiEffects';
 import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip';
@@ -2013,6 +2013,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keyup', up); window.removeEventListener('blur', clear); };
   }, [unhear]);
+  // A song made on the first page to be hummed, played or put a sound in starts so, once it is open.
+  const onWay = useRef<(way: Way) => void>(() => {});
+  /** A tune being hummed: its track, until what was sung lands and its notes are heard. */
+  const [humming, setHumming] = useState<{ track: string; at: 'arming' | 'singing' } | null>(null);
+  const hum = useRef<() => void>(() => {});
+  const openPath = song ? songs.page?.path : undefined;
+  useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
+  useEffect(() => { hum.current(); });
   // A short while for the last song to open before the page says none is open.
   const [settled, setSettled] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 1500); return () => window.clearTimeout(id); }, []);
@@ -2030,8 +2038,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   if (!songs.page) {
     return (
       <PanelLayout app="studio" panels={listPanels}>
-        <section className="studio-page empty" aria-label="Music">
-          <EmptyState app="studio" label="No song open" title={songs.notebooks.some((n) => n.pages.length) ? 'No song open' : 'No songs yet'} line="Write one note by note, record yourself, or ask Mobius for a part." action={{ label: 'New song', run: () => newItemIn(songs, null, STUDIO_WORDS.defaultGroup) }} starts={[exampleStart('studio', songs, STUDIO_WORDS.defaultGroup ?? 'Songs')]} startsLabel={EXAMPLE_LABEL} />
+        <section className="studio-page studio-first-page" aria-label="Music">
+          <StudioStart songs={songs} folder={STUDIO_WORDS.defaultGroup ?? 'Songs'} own={ownTemplates} />
         </section>
       </PanelLayout>
     );
@@ -2170,7 +2178,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   });
   /** Notes to an instrument (studio-pitch.ts `melodyNotes`): a new track of `instrument` after the take, with a MIDI clip
    *  where the take's clip is, holding its notes. */
-  const addMelodyTrack = (id: string, clipId: string, instrument: Instrument, notes: SongNote[]) => change((s) => {
+  const addMelodyTrack = (id: string, clipId: string, instrument: Instrument, notes: SongNote[], alone = false) => change((s) => {
     const i = s.tracks.findIndex((x) => x.id === id);
     const take = s.tracks[i];
     const clip = take?.clips.find((c) => c.id === clipId);
@@ -2178,11 +2186,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const t: Track = { id: freshTrackId(s), name: `${take.name} ${INSTRUMENT_NAMES[instrument].toLowerCase()}`.slice(0, 60), instrument, volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks),
       clips: [{ id: 'c1', start: clip.start, length: clip.length, name: `${clip.name ?? take.name} notes`.slice(0, 60), notes }] };
     s.tracks.splice(i + 1, 0, t);
+    if (alone) take.muted = true;
     setSelected(t.id);
   });
   /** Convert Harmony / Melody to New MIDI Track (Live 12 manual, ch. 13): the notes heard in an audio clip, on a new
    *  piano or lead track after it, in a MIDI clip where the audio clip is. */
-  const convertClip = async (trackId: string, clipId: string, kind: Conversion) => {
+  const convertClip = async (trackId: string, clipId: string, kind: Conversion, hummed = false) => {
     const clip = song.tracks.find((t) => t.id === trackId)?.clips.find((c) => c.id === clipId);
     if (!songs.page || !clip?.audio || freezing) return;
     const how = CONVERSIONS.find((c) => c.kind === kind)!;
@@ -2197,8 +2206,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       const beat = 60 / (clip.audio.warp && clip.audio.bpm ? clip.audio.bpm : song.tempo);
       const notes = converted(kind, got.notes, clip.audio.offset ?? 0, beat, ownLength(clip));
       if (notes.length === 0) { setExported({ text: `No notes were heard in “${name}”.`, kind: 'note' }); return; }
-      addMelodyTrack(trackId, clipId, how.instrument, notes);
-      setExported(null);
+      addMelodyTrack(trackId, clipId, hummed ? 'piano' : how.instrument, notes, hummed);
+      setExported(hummed ? { text: 'Your tune, as notes. The humming is kept, muted.', kind: 'note' } : null);
     } catch (err) {
       setExported({ text: `Couldn’t convert “${name}”: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setFreezing(null); }
@@ -2922,6 +2931,49 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const bar = countIn(song.tempo, perBar);
     counting.current = bar;
     void bar.done.then(() => { if (counting.current !== bar) return; counting.current = null; go(); });
+  };
+  onWay.current = (way) => {
+    if (way.kind === 'keys') { askToAddTrack('piano'); setKeyboard(true); page.current?.focus({ preventScroll: true }); return; }
+    if (way.kind === 'sound' && /\.midi?$/i.test(way.file.name)) { void importMidi(way.file); return; }
+    const id = freshTrackId(song);
+    const audioTrack = (name: string): Track => ({ id, name: name.slice(0, 60), kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(song.tracks), clips: [] });
+    if (way.kind === 'hum') {
+      change((s) => { s.tracks.push(audioTrack('Humming')); });
+      setSelected(id);
+      setAudioArms([id]);
+      setHumming({ track: id, at: 'arming' });
+      return;
+    }
+    const path = songs.page?.path;
+    if (!path) return;
+    setExported({ text: `Opening “${way.file.name}”…`, kind: 'busy' });
+    void importSample(path, way.file).then(async (got) => {
+      if (!('file' in got)) { setExported({ text: got.problem, kind: 'note' }); return; }
+      const peaks = await loadPeaks(path, got.file), seconds = peaks ? (peaks.peaks.length * peaks.per) / peaks.rate : 2;
+      change((s) => {
+        const t = audioTrack(way.file.name.replace(/\.[^.]+$/, '') || 'Sound');
+        t.clips = [takeClip({ track: id, file: got.file, start: 0, offset: 0, seconds, lost: false }, s.tempo, 'c1')];
+        s.bars = Math.max(s.bars, Math.ceil(t.clips[0]!.length / barBeats(s) - 1e-9));
+        s.tracks.push(t);
+        setSelected(id);
+      });
+      setExported(null);
+    });
+  };
+  // Humming records as soon as its track hears the microphone, and its notes are found when what was sung lands.
+  hum.current = () => {
+    if (!humming) return;
+    const t = song.tracks.find((x) => x.id === humming.track);
+    if (humming.at === 'arming' && t && armedAudio.includes(t.id) && heardInput) {
+      if (inputTrouble()) { setHumming(null); return; }
+      setHumming({ track: t.id, at: 'singing' });
+      setExported({ text: 'Hum your tune. Press Space when it is done.', kind: 'note' });
+      record();
+    } else if (humming.at === 'singing' && t?.clips[0]?.audio && !recording && !freezing) {
+      setHumming(null);
+      setAudioArms([]);
+      void convertClip(t.id, t.clips[0].id, 'melody', true);
+    }
   };
   /** Renders the whole song, every track through its devices and volume line plus a short tail, and saves it as a WAV in the song's Exports folder. */
   /** Renders every heard track, return and Main into its own WAV, all the same length, in the song's Exports folder

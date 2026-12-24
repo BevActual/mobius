@@ -452,8 +452,12 @@ A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
-- **First Light**, offered where there are no songs yet, is a finished piece for strings, brass, piano and drums to open,
-  play and change.
+- **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
+  beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
+  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **Hum a
+  tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
+  a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
+  the Music menu brings the page back.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
   trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the

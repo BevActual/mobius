@@ -60,7 +60,7 @@ test('CAD opens a planetary gearbox', async () => {
 test('Music opens a song for an orchestra, and Space plays it', async () => {
   await start('Music');
   await shot('music-empty');
-  await example('First Light').click();
+  await shell().getByRole('button', { name: /^Film score/ }).click();
   await expect(shell().getByRole('region', { name: 'Music' })).toContainText('Violins', { timeout: 15_000 });
   await shot('music');
   await expect(shell().getByRole('button', { name: 'Play', exact: true })).toBeVisible();
