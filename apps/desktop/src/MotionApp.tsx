@@ -604,7 +604,6 @@ function AnimateDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; o
   );
 }
 
-/** Pick the Video project the animation goes to, as a clip at the end of its cut. */
 /** Pick a deck and one of its slides to animate. */
 function SlideDialog({ open, onOpenChange, adding, onMake }: { open: boolean; onOpenChange: (o: boolean) => void; adding: boolean; onMake: (deck: string, slide: number) => void }) {
   const [decks, setDecks] = useState<{ path: string; title: string; folder: string }[] | null>(null);
