@@ -59,6 +59,22 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   1], "turn": [0, 0, 0], "scale": [1, 1, 1]}, {"frame": 48, "at": [3, 0, 1], "turn": [0, 0, 90], "scale": [1, 1,
   1]}]`; between keys it eases in and out (`"ease": "linear"` on a key goes straight to the next). The scene's
   `"animation": {"fps": 24, "start": 1, "end": 120}` sets the run. Cameras and lights can have keys too.
+- **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
+  "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
+  worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the
+  `joints` that are there. Never key or move a character's own objects to animate it: they stay as built.
+  - `move` is `stand`, `walk`, `run`, `wave`, `sit`, `jump`, `dance`, `point` or `look`, one after another, none overlapping.
+    `speed` (1) and `turn` (degrees to its left from the way it was built facing; the walk goes that way) are optional. A
+    walk covers about 1.1 of its leg's length a second (half its height), a run about 3. Make `"animation"` long enough for the last.
+  - `blend` is the seconds one move takes to become the next (0.3), `"watch": true` turns its head to the scene's
+    camera, `"path": [[1, -2], [3, -2.5]]` takes its walks through those places on the floor from where it stands, and
+    `"float": true` leaves it at its height rather than standing on the floor (swimming, flying).
+  - For anything the moves do not have, hold `poses`: `"poses": [{"frame": 30, "pose": {"spine": [10, 0, 0], "limbs":
+    {"upperArmR": [0.3, -0.6, 0.8], "lowerArmR": [0.1, 0.2, 1]}}}]`. `hips`, `spine` and `head` are degrees [bent forward, turned to its
+    left, tipped to its left]. Each limb is the way it points, [forward, to its left, up]: `upperArmL`, `lowerArmL`, `handL`,
+    `thighL`, `shinL`, `footL`, and the same with `R`. An arm hanging down is [0, 0.2, -1] on the left and [0, -0.2, -1] on
+    the right; a limb left out is as built. It eases between poses; one inside a move is come to and left again. `lift` takes it off the
+    floor, in leg lengths. See how it looks with `scene.look` and `"frames": [1, 30, 60, 90]`.
 - `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
   leave their numbers as they are.
 - After writing or changing a scene, run `scene.check` on it: it says each object's size and height, which objects the

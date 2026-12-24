@@ -1269,6 +1269,23 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   and copied as one. A click takes the whole group, a double click (or its own row at the left) one thing in it. The list
   at the left shows a group's things under its name, which can be changed in the Inspector. **Ctrl+Shift+G** lets them go.
   A glTF file's own groups come in as groups, and go out again as ones.
+- **Characters**: **Add**, **Character** stands an explorer in the scene, with bones in it. For figures of your own (shapes
+  grouped, or a model brought in), choose them and press **Make a character** in **Animate**: the bones are worked out from
+  where the shapes are, so have it stand upright, facing the front (y minus), its arms out a little. With a character
+  chosen in **Animate**, the Inspector has **Moves**: Stand, Walk, Run, Wave, Sit, Jump, Dance, Point and Look round. A
+  click puts one after what it does already, and plays it; the timeline shows them as clips to drag, make longer at the
+  end, or delete. Each has its **Speed** and which way it goes (**Turn**), and **Blend in** says how long one takes to become
+  the next. A walk or a run goes as far as its steps do, straight on or along a path (**Follow a path**, its places
+  dragged on the floor). **Feet stay on the floor** and **Look at the camera** do what they say.
+- **Posing a character:** drag a hand, a foot, an elbow, a knee, the head, the chest or the hips in the view. The arm bends
+  to reach, and the body leans after a hand taken further than it goes. The pose is held at that frame (the small
+  diamonds under the frames), also in the middle of a move, which then goes on. **Pose** turns and bends the head and the
+  body by numbers, **Mirror** changes left and right over, and **Alt+I** lets go of the pose at this frame. **Or say how it
+  moves** has Mobius put the moves and poses together from your words, to keep or discard.
+- A character's own shapes stay in the file as they were built. **Edit** and **Sculpt** show it that way, and what is
+  grouped with it (Ctrl+G with a hat chosen too) is put on it and goes with its bones. glTF export takes the skeleton, what
+  each bone holds and every frame of its moves; a model with a skeleton comes in with bones where its own are, when they have the usual
+  names (Mixamo, Blender, VRM), but without its own animation.
 - **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
   **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
   Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).

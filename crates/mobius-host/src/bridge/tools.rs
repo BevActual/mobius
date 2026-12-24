@@ -392,7 +392,7 @@ impl Bridge {
                 let id = format!("{:x}", SCENE_LOOK.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
                 let (send, seen) = std::sync::mpsc::channel();
                 lock(&self.scene_looks).insert(id.clone(), send);
-                (self.emit)("mobius:scene-look", json!({ "id": id, "path": path, "from": ask.from, "look": ask.look }));
+                (self.emit)("mobius:scene-look", json!({ "id": id, "path": path, "from": ask.from, "look": ask.look, "frames": ask.frames }));
                 let got = seen.recv_timeout(crate::scene_tools::LOOK_WAIT);
                 lock(&self.scene_looks).remove(&id);
                 let seen = got.map_err(|_| "Mobius's window did not draw the scene in time (it draws only while it is open). Use scene.check for its numbers instead.")?;

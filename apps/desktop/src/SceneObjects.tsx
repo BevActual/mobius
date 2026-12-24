@@ -23,7 +23,9 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
 }) {
   const [query, setQuery] = useState('');
   /** Groups put away: their things are not listed. */
-  const [shut, setShut] = useState<readonly string[]>([]);
+  const [turned, setTurned] = useState<readonly string[]>([]);
+  // A character is one thing until it is opened: its many parts are listed only then.
+  const shut = (name: string) => turned.includes(name) !== !!doc.characters?.some((c) => c.name === name);
   const asked = query.trim().toLowerCase();
   const found = doc.objects.filter((o) => !asked || o.name.toLowerCase().includes(asked) || KIND_NAMES[o.kind].toLowerCase().includes(asked));
   const line = (o: SceneObject, count: number) => (
@@ -47,12 +49,12 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
             <h3 className="scene-objects-head">{title}</h3>
             <ul aria-label={title}>{withHeads(rows).map((r) => (typeof r === 'string' ? (
               <li key={`group ${r}`} className="scene-row scene-group-row" data-chosen={rows.every((o) => o.group !== r || chosen.includes(o.id)) || undefined}>
-                <button type="button" className="scene-eye" aria-label={`${shut.includes(r) ? 'Show' : 'Put away'} what is in ${r}`} aria-expanded={!shut.includes(r)} onClick={() => setShut((l) => (l.includes(r) ? l.filter((x) => x !== r) : [...l, r]))}>
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d={shut.includes(r) ? 'M8 5.500l4.500 4.500L8 14.500' : 'M5.500 8l4.500 4.500L14.500 8'} /></svg>
+                <button type="button" className="scene-eye" aria-label={`${shut(r) ? 'Show' : 'Put away'} what is in ${r}`} aria-expanded={!shut(r)} onClick={() => setTurned((l) => (l.includes(r) ? l.filter((x) => x !== r) : [...l, r]))}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d={shut(r) ? 'M8 5.500l4.500 4.500L8 14.500' : 'M5.500 8l4.500 4.500L14.500 8'} /></svg>
                 </button>
-                <button type="button" className="scene-row-name" aria-label={`${r}, group`} aria-pressed={rows.every((o) => o.group !== r || chosen.includes(o.id))} onClick={(e) => onGroup(r, e.shiftKey || e.ctrlKey || e.metaKey)}><span>{r}</span></button>
+                <button type="button" className="scene-row-name" aria-label={`${r}, ${doc.characters?.some((c) => c.name === r) ? 'character' : 'group'}`} aria-pressed={rows.every((o) => o.group !== r || chosen.includes(o.id))} onClick={(e) => onGroup(r, e.shiftKey || e.ctrlKey || e.metaKey)}><span>{r}</span></button>
               </li>
-            ) : (!r.group || asked || !shut.includes(r.group)) && line(r, rows.length)))}</ul>
+            ) : (!r.group || asked || !shut(r.group)) && line(r, rows.length)))}</ul>
           </section>
         );
       })}

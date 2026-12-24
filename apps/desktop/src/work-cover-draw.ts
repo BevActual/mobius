@@ -162,6 +162,6 @@ async function part(path: string, text: string, size: Size): Promise<string | nu
 async function scene(path: string, text: string, most: Size, within: string): Promise<string | null> {
   const doc = parseScene(text);
   const size: [number, number] = [most[0], Math.round((most[0] * PICTURE[1]) / PICTURE[0])];
-  const canvas = await drawScene(path, doc, size, [sceneCamera(doc) ? 'camera' : '3d'], 'lit', within === text ? doc : parseScene(within));
+  const canvas = await drawScene(path, doc, size, [sceneCamera(doc) ? 'camera' : '3d'], 'lit', undefined, within === text ? doc : parseScene(within));
   return canvas && picture(canvas);
 }

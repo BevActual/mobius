@@ -28,7 +28,8 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": "The scene's path in the workspace: scene/<folder>/<name>.json." },
                 "from": { "type": "string", "enum": FROM, "description": "camera (the default): through the scene's camera, as its picture will be. around: four views in one picture (from a corner, the front, the right and the top), all of it in sight, to check how things stand." },
-                "look": { "type": "string", "enum": ["lit", "solid"], "description": "lit (the default): its own lights and materials. solid: plain shading, to see shapes that are too dark or too bright." } }, "required": ["path"] } })]
+                "look": { "type": "string", "enum": ["lit", "solid"], "description": "lit (the default): its own lights and materials. solid: plain shading, to see shapes that are too dark or too bright." },
+                "frames": { "type": "array", "items": { "type": "integer" }, "description": "Up to four frames of the animation to see it at, through the camera, side by side: how something moves. Without them, the first frame." } }, "required": ["path"] } })]
 }
 
 const FROM: [&str; 2] = ["camera", "around"];
@@ -38,6 +39,8 @@ const FROM: [&str; 2] = ["camera", "around"];
 pub struct Look {
     pub from: &'static str,
     pub look: &'static str,
+    /// The frames of its animation to see it at, side by side; none for the first.
+    pub frames: Vec<u64>,
 }
 
 pub fn look_of(args: &Value, path: &str) -> Result<Look, String> {
@@ -48,7 +51,8 @@ pub fn look_of(args: &Value, path: &str) -> Result<Look, String> {
         Some("solid") => "solid",
         Some(other) => return Err(format!("A scene can be drawn \"lit\" or \"solid\", not \"{other}\".")),
     };
-    Ok(Look { from, look })
+    let frames: Vec<u64> = args.get("frames").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).take(4).collect()).unwrap_or_default();
+    Ok(Look { from, look, frames })
 }
 
 /// The window's answer as the model gets it: words, and the picture beside them.
@@ -58,9 +62,10 @@ pub fn looked(path: &str, ask: &Look, seen: &Value) -> Result<String, String> {
         return Err(seen.get("message").and_then(Value::as_str).unwrap_or("The scene could not be drawn.").to_owned());
     };
     let what = if ask.from == "around" { "from a corner (top left), the front (top right), the right (bottom left) and above (bottom right)" } else { "through its camera" };
+    let when = if ask.frames.is_empty() { String::new() } else { format!(", at frame{} {}", if ask.frames.len() == 1 { "" } else { "s" }, ask.frames.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")) };
     let notes: Vec<&str> = seen.get("notes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     let said = if notes.is_empty() { String::new() } else { format!(" {}", notes.join(" ")) };
-    Ok(json!({ "text": format!("scene/{path}, {}, {what}, is shown to you below as a picture.{said}", ask.look), "pictures": [picture] }).to_string())
+    Ok(json!({ "text": format!("scene/{path}, {}, {what}{when}, is shown to you below as a picture.{said}", ask.look), "pictures": [picture] }).to_string())
 }
 
 /// The scene's path inside 3D's folder: the workspace path less its `scene/`.
@@ -276,7 +281,8 @@ mod tests {
 
     #[test]
     fn a_look_is_asked_for_and_told_in_words_with_its_picture() {
-        assert_eq!(super::look_of(&json!({}), "a/b.json"), Ok(super::Look { from: "camera", look: "lit" }));
+        assert_eq!(super::look_of(&json!({}), "a/b.json"), Ok(super::Look { from: "camera", look: "lit", frames: vec![] }));
+        assert_eq!(super::look_of(&json!({ "frames": [1, 24, 48] }), "a/b.json").unwrap().frames, [1, 24, 48]);
         assert!(super::look_of(&json!({ "from": "below" }), "a/b.json").is_err());
         assert!(super::look_of(&json!({ "look": "rendered" }), "a/b.json").is_err());
         let around = super::look_of(&json!({ "from": "around", "look": "solid" }), "a/b.json").unwrap();

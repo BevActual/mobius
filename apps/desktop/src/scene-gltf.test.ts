@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fromGltf, m3ToQuat, quatToM3, readGltfFile, thinKeys, toGlb, turnFromLook } from './scene-gltf';
 import { poseAt, type Key } from './scene-anim';
+import { jointsNamed } from './scene-character';
+import { newFigure } from './scene-figure';
 import { lookOf, newObject, starterScene, worldBox, geometryOf, type SceneDoc } from './scene-format';
 
 const close = (a: readonly number[], b: readonly number[], eps = 1e-3) => a.forEach((x, i) => expect(Math.abs(x - b[i]!)).toBeLessThan(eps));
@@ -101,5 +103,38 @@ describe('glTF', () => {
   it('thins keys at every frame to the ones a straight line does not give', () => {
     const keys: Key[] = Array.from({ length: 30 }, (_, i) => ({ frame: i + 1, at: [i < 10 ? i : 10 + (i - 10) * 2, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], ease: 'linear' }));
     expect(thinKeys(keys).map((k) => k.frame)).toEqual([1, 11, 30]);
+  });
+});
+
+describe('characters in glTF', () => {
+  const doc = (): SceneDoc => { const f = newFigure([], [1, 0, 0]); return { version: 1, world: { colour: '#30343c', strength: 1 }, animation: { fps: 24, start: 1, end: 48 }, objects: f.objects, characters: [{ ...f.character, moves: [{ move: 'walk', start: 1, end: 48 }] }] }; };
+  it('go out as a skeleton with weights that add up to one, and every frame of what they do', () => {
+    const { json } = readGltfFile(toGlb(doc()));
+    expect(json.skins).toHaveLength(1);
+    expect(json.skins![0]!.joints).toHaveLength(19);
+    const sleeve = json.nodes!.find((n) => n.name === 'Left sleeve')!;
+    expect(sleeve.skin).toBe(0);
+    expect(Object.keys(json.meshes![sleeve.mesh!]!.primitives![0]!.attributes!)).toEqual(expect.arrayContaining(['JOINTS_0', 'WEIGHTS_0']));
+    // A hat is whole on the head's bone.
+    const hat = json.nodes!.findIndex((n) => n.name === 'Hat');
+    expect(json.nodes!.find((n) => n.name === 'Neck')!.children).toContain(hat);
+    expect(json.animations![0]!.channels!.length).toBe(19 + 3);
+  });
+  it('come back with bones where they were', () => {
+    const d = doc(), back = fromGltf(toGlb(d));
+    expect(back.characters.map((c) => c.name)).toEqual(['Explorer']);
+    const [a, b] = [d.characters![0]!.joints, back.characters[0]!.joints];
+    for (const k of ['hips', 'neck', 'elbowL', 'wristR', 'kneeR', 'ankleL'] as const) expect(Math.hypot(...[0, 1, 2].map((i) => a[k][i]! - b[k][i]!))).toBeLessThan(0.002);
+    expect(back.objects.map((o) => o.name).sort()).toEqual(d.objects.map((o) => o.name).sort());
+    const hat = (list: typeof d.objects) => list.find((o) => o.name === 'Left shoe')!;
+    expect(hat(back.objects).mesh!.positions.length).toBeGreaterThan(0);
+    expect(back.skipped.join()).toContain('Explorer moves');
+  });
+  it('knows a body by its bones, as other apps name them', () => {
+    const J = newFigure([]).character.joints;
+    const names = (f: (part: string, side: 'L' | 'R' | '') => string) => [['hips', 'hips', ''], ['chest', 'spine2', ''], ['neck', 'neck', ''], ['head', 'headtop_end', ''], ...(['L', 'R'] as const).flatMap((s) => [['shoulder', 'upper_arm', s], ['elbow', 'forearm', s], ['wrist', 'hand', s], ['hip', 'thigh', s], ['knee', 'shin', s], ['ankle', 'foot', s], ['toe', 'toe', s]])].map(([j, p, s]) => ({ name: f(p!, s as 'L'), at: J[`${j}${s}` as 'hips'] })).concat([{ name: f('head', ''), at: [0, 0, 1.1] }]);
+    const blender = jointsNamed(names((p, s) => `DEF-${p}${s ? `.${s}` : ''}`)), unreal = jointsNamed(names((p, s) => `${p.replace('_', '')}${s ? `_${s.toLowerCase()}` : ''}`)), mixamo = jointsNamed(names((p, s) => `mixamorig:${s === 'L' ? 'Left' : s === 'R' ? 'Right' : ''}${{ upper_arm: 'Arm', thigh: 'UpLeg', shin: 'Leg', forearm: 'ForeArm', hand: 'Hand', foot: 'Foot', toe: 'ToeBase' }[p] ?? p}`));
+    for (const got of [blender, unreal, mixamo]) { expect(got?.kneeR).toEqual(J.kneeR); expect(got?.shoulderL).toEqual(J.shoulderL); expect(got?.toeL).toEqual(J.toeL); expect(got?.head).toEqual(J.head); }
+    expect(jointsNamed([{ name: 'Wheel.L', at: [0, 0, 0] }])).toBeNull();
   });
 });

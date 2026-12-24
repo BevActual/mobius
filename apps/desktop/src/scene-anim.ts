@@ -4,6 +4,7 @@
  * smooth through the keys, never overshooting one), or goes straight when the first of the two says `ease: "linear"`.
  * The scene's `animation` says how many frames a second and which frames it runs from and to.
  */
+import { posedCharacters, type Pose as BodyPose } from './scene-character';
 import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 
 export interface Key { frame: number; at: Vec3; turn: Vec3; scale: Vec3; ease?: 'linear' }
@@ -78,10 +79,15 @@ export function posed<T extends SceneObject>(o: T, frame: number): T {
   return { ...o, at: p.at, turn: p.turn, scale: p.scale };
 }
 
-/** Every object where it is at `frame`. */
-export function posedScene(doc: SceneDoc, frame: number): SceneDoc {
-  if (!doc.objects.some((o) => o.keys?.length)) return doc;
-  return { ...doc, objects: doc.objects.map((o) => posed(o, frame)) };
+/**
+ * Every object where it is at `frame`, and every character as it holds itself there. `built` leaves the characters
+ * standing as they were made (while their shapes are changed); `held` shows one in a pose being tried.
+ */
+export function posedScene(doc: SceneDoc, frame: number, built = false, held: { name: string; pose: BodyPose } | null = null): SceneDoc {
+  // A character's things go with its bones, not by keys of their own.
+  const bones = new Set((doc.characters ?? []).map((c) => c.name)), alone = (o: SceneObject) => !(o.group && bones.has(o.group));
+  const keyed = doc.objects.some((o) => o.keys?.length && alone(o)) ? { ...doc, objects: doc.objects.map((o) => (alone(o) ? posed(o, frame) : o)) } : doc;
+  return built || !bones.size ? keyed : posedCharacters(keyed, frame, doc.animation ?? DEFAULT_ANIMATION, held);
 }
 
 /** The keys with one at `frame` holding `pose` (replacing one there, keeping its ease). */

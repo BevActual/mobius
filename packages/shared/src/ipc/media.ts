@@ -462,7 +462,7 @@ export interface MediaBridge {
     /** Shapes joined, the others cut out of the first, or only where they overlap: closed meshes in one space, one mesh back. */
     combine?(op: 'join' | 'cut' | 'overlap', shapes: { positions: number[]; indices: number[] }[]): Promise<{ positions: number[]; indices: number[] } | NotesFailure>;
     /** Mobius wants to see a scene (its `scene.look`): the window draws it and answers with `looked`. */
-    onLook?(listener: (ask: { id: string; path: string; from: 'camera' | 'around'; look: 'lit' | 'solid' }) => void): () => void;
+    onLook?(listener: (ask: { id: string; path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }) => void): () => void;
     looked?(id: string, seen: { picture: string; notes: string[] } | { message: string }): Promise<unknown>;
     /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;

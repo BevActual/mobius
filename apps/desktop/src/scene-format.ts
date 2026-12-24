@@ -6,6 +6,7 @@
  * and comes in through scene-gltf.ts.
  */
 
+import { readCharacters, writeCharacters, type Character } from './scene-character';
 import { readAnimation, readKeys, type Animation, type Key } from './scene-anim';
 
 export type Vec3 = [number, number, number];
@@ -95,6 +96,8 @@ export interface SceneDoc {
   camera?: string;
   /** Frames a second, and the frames it runs from and to (Blender's 24, 1 and 120 when missing). */
   animation?: Animation;
+  /** Groups with bones in them, and how they move (scene-character.ts). */
+  characters?: Character[];
 }
 
 /** How large a light is when the file does not say: a lamp's bulb, a square metre, the sun's half degree. */
@@ -226,6 +229,8 @@ export function parseScene(text: string): SceneDoc {
   if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
   const animation = readAnimation(raw.animation);
   if (animation) doc.animation = animation;
+  const characters = readCharacters(raw.characters, objects);
+  if (characters.length) doc.characters = characters;
   return doc;
 }
 
@@ -255,7 +260,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.mesh) out.mesh = mesh(o.mesh);
     return JSON.stringify(out);
   };
-  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}\n  "objects": [`;
+  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}${doc.characters?.length ? `\n  "characters": [\n    ${writeCharacters(doc.characters).map((c) => JSON.stringify(c)).join(',\n    ')}\n  ],` : ''}\n  "objects": [`;
   return `${head}${doc.objects.length ? `\n    ${doc.objects.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
 }
 
@@ -550,6 +555,7 @@ export function scenePrompt(words: string, doc: SceneDoc, chosen: readonly Scene
     `Its objects: ${names}.`,
     chosen.length ? `Chosen: ${chosen.map((o) => `${o.name} (id ${o.id})`).join(', ')}.` : '',
     groupsOf(doc.objects).length ? `Groups: ${groupsOf(doc.objects).join(', ')}.` : '',
+    doc.characters?.length ? `Characters, with bones and moves: ${doc.characters.map((c) => c.name).join(', ')}.` : '',
     'Read skills.read app:scene for the file format, then change the objects in the file. Meters, z up, the floor at z = 0; a cube is 2 m across at scale 1. Keep the ids of objects you leave alone, and everything not asked about as it is. Then look at it with scene.look, and fix what does not look right.',
   ].filter(Boolean).join(' ');
 }
