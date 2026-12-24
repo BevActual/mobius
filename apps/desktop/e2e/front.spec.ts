@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { expectVisibleView, launch, letLauncherGo, moveWindow, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowAt, windowsOnScreen } from './harness';
+import { startModel } from './model-fixture';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
 // so only keys pressed on the computer itself show where they go. It brings windows forward and types, so it runs on
@@ -89,7 +90,9 @@ test('Escape in the launcher gives the keyboard back to the program it was opene
 
 test('closing Mobius Live\'s card gives the keyboard back to the program you were in, with Live on, ended or never started', async () => {
   const fixture = await startFixture();
-  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  // Without a model the card's message box can't be typed in.
+  const model = await startModel([]);
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0', MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const { shell } = mobius;
   const other = anotherProgram();
   const windows = () => windowsOnScreen(mobius.app);
@@ -116,6 +119,17 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
     const escape = () => type('{ESC}');
     await live(true);
     await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });
+    // Pressing the mark opens the card without taking the keyboard, also once its page is there.
+    await shell.evaluate(() => window.mobius.liveBar!.act('card'));
+    await expect.poll(async () => (await windows()).mini).toEqual({ visible: true, front: false });
+    await expect.poll(async () => (await Promise.all((await otherWindows(mobius.app)).map((page) => page.locator('.mini textarea:enabled').count()))).some(Boolean)).toBe(true);
+    type('beside');
+    typed += 'beside';
+    await expect.poll(other.typed).toBe(typed);
+    expect((await windows()).mini).toEqual({ visible: true, front: false });
+    await shell.evaluate(() => window.mobius.mini.close());
+    await expect.poll(async () => (await windows()).mini).toBeUndefined();
+    await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });
     await cardThenAway('live', escape);
     // The mark is back, and stays behind the program that is typed in.
     await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });
@@ -129,6 +143,7 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
   } finally {
     other.close();
     await mobius.close();
+    await model.close();
     await fixture.close();
   }
 });
