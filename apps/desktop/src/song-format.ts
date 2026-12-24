@@ -1,8 +1,10 @@
+import { isSpeakTune, type SpeakTune } from '@mobius/shared';
 import { followKey, readMidiEffects, type MidiEffect } from './midi-effects';
 import { secondsAt } from './studio-tempo';
 import { bend, lineAt } from './ui/automation-line';
 import { readMoves, type Move } from './studio-perform';
 import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS, type Device, type DevicePart, type PartSetting } from './device-format';
+import { apartId } from './apart-id';
 /**
  * A song is JSON, notes rather than sound, so the agent can read and write it like a score:
  *
@@ -741,9 +743,7 @@ export function newEffect(kind: EffectKind, id: string): Effect {
 export function freshEffectId(track: { fx?: readonly Effect[] }): string {
   // Ids are unique across a stack's chains too, since automation reaches an effect in a chain by its own id.
   const used = new Set(allEffects(track.fx ?? []).map((e) => e.id));
-  let n = (track.fx?.length ?? 0) + 1;
-  while (used.has(`fx${n}`)) n++;
-  return `fx${n}`;
+  return apartId('fx', (track.fx?.length ?? 0) + 1, used);
 }
 
 /**
@@ -1011,7 +1011,15 @@ export const autoValueAt: (points: readonly AutoPoint[], beat: number, empty: nu
  * `offset` (its start marker) in its own time; with a `loop` it goes round from `loop.start` to `loop.end` until
  * `length` runs out, so stretching a looped clip repeats it. The engine plays it the same way (song.rs `notes_of`).
  */
-export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked; /** In a track's main lane: the take lane (by id) it was comped from (studio-takes.ts). */ take?: string; /** An audio clip's fade in and fade out (Live 12, 22.x "Audio Clip Fades"), in beats from its start and to its end; together never longer than the clip. Where two clips meet, the engine crossfades them over the longer of the two (or 10 ms when neither has one). */ fadeIn?: number; fadeOut?: number }
+export interface ArrangeClip { id: string; start: number; length: number; name?: string; muted?: boolean; loop?: { start: number; end: number }; offset?: number; notes: SongNote[]; /** The groove in the Groove Pool it plays with (Live 12, 14); left out, as written. */ groove?: string; /** On an audio track: the sound it plays. */ audio?: ClipAudio; /** Its clip envelopes (Live 12, 27), in its own beats, going round its loop: see `readEnvelopes`. */ envelopes?: Automation; /** Envelopes with a loop of their own: see `readEnvelopes`. */ unlinked?: Unlinked; /** In a track's main lane: the take lane (by id) it was comped from (studio-takes.ts). */ take?: string; /** An audio clip's fade in and fade out (Live 12, 22.x "Audio Clip Fades"), in beats from its start and to its end; together never longer than the clip. Where two clips meet, the engine crossfades them over the longer of the two (or 10 ms when neither has one). */ fadeIn?: number; fadeOut?: number; /** An audio clip that is singing: who sang it and what (studio-singer.ts). */ sung?: Sung }
+
+/**
+ * What a sung clip sings, so it can be sung again: the singer (`voice` as `speakVoice` names it; left out, the example
+ * singer) by `name`, the notes in seconds from the file's start, each with the word it holds (none holds the word before),
+ * and how many octaves the take was moved. `file` is the take, so a clip given another sound is no longer one of these.
+ * `from` is the MIDI clip it was sung from, whose notes are read again when the whole part is.
+ */
+export interface Sung { file: string; name: string; voice?: string; tune?: SpeakTune; seed: number; octaves?: number; notes: { start: number; length: number; pitch: number; word?: string }[]; from?: { track: string; clip: string } }
 
 /** A take lane (Live 12's take lanes, for comping): one recorded pass, or a lane made by hand, under its track in Arrange. Only the track's main lane (`clips`) plays. */
 export interface Take { id: string; name: string; clips: ArrangeClip[] }
@@ -1052,7 +1060,7 @@ export function readMidiMap(v: unknown): MidiMapping[] {
   return out;
 }
 
-export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** The words of a song Mobius made. */ sung?: Sung; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number; /** MIDI mappings (Live 12's MIDI Map Mode): which controller moves which setting. */ midiMap?: MidiMapping[] }
+export interface Song { version: 2; tempo: number; key: string; bars: number; tracks: Track[]; /** The Session view's scene names, top to bottom; a scene with no name is numbered. */ scenes?: string[]; /** Each scene's own tempo and time signature (Live 12, 7.2.1), by scene; the song takes them when the scene is launched. A scene with none is null. */ sceneSettings?: (SceneSettings | null)[]; /** The Main track (Live 12's name for the master): its volume and effects. Left out, it is at 0.8 with none. */ main?: MainTrack; /** Return tracks, fed by each track's `sends`; at most 12, as in Live. */ returns?: ReturnTrack[]; /** The metronome's and count-in's level (0 to 1), apart from Main; left out, 0.8. */ metronome?: { volume: number }; /** The words of a song Mobius made. */ sung?: SungSong; /** Locators (Live 12's markers in the Arrangement's scrub area): named places in the song to jump to, in time order. */ locators?: Locator[]; /** The time signature (Live 12's control bar); left out, 4/4. */ signature?: Signature; /** Group tracks (Live 12, 18.3), each summing the tracks and groups in it. */ groups?: GroupTrack[]; /** The Groove Pool (Live 12, 14.1): the grooves its clips can play with. */ grooves?: Groove[]; /** Global Amount (14.1.1), 0 to 1.3: how much of every groove's Timing, Random and Velocity is heard; left out, 1. */ grooveAmount?: number; /** MIDI mappings (Live 12's MIDI Map Mode): which controller moves which setting. */ midiMap?: MidiMapping[] }
 
 /**
  * A groove in the Groove Pool (Live 12 manual, 14 "Using Grooves"): its notes (`hits`, in its own beats, going round
@@ -1110,7 +1118,7 @@ export function groupsUp(song: Pick<Song, 'groups'>, from: string | undefined): 
 }
 /** What was sung in a song Mobius made (song-made.ts): its whole sound and where that starts in the song (beats), its parts with their words
  *  and where each starts in that sound (seconds), and its voice, drums, bass and the rest as files. */
-export interface Sung { file: string; start: number; seconds: number; prompt: string; parts: { name: string; words: string; from: number }[]; stems: { vocals?: string; drums?: string; bass?: string; other?: string } }
+export interface SungSong { file: string; start: number; seconds: number; prompt: string; parts: { name: string; words: string; from: number }[]; stems: { vocals?: string; drums?: string; bass?: string; other?: string } }
 /** A named place in the song, at `beat` (Live 12, "Locators"). */
 export interface Locator { beat: number; name: string }
 /** The most locators a song keeps. */
@@ -1635,7 +1643,7 @@ export const sceneCount = (song: Song): number => Math.min(MAX_SCENES, Math.max(
 /** A scene's name, or its number when it has none. */
 export const sceneName = (song: Song, i: number): string => song.scenes?.[i] || String(i + 1);
 
-function parseSung(v: unknown): Sung | null {
+function parseSung(v: unknown): SungSong | null {
   const o = obj(v);
   const number = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
   const start = number(o.start), seconds = number(o.seconds);
@@ -1750,13 +1758,30 @@ export function heard(song: Song, t: Track): boolean {
 /** A new track's id. */
 export function freshTrackId(song: Song): string {
   const used = new Set(song.tracks.map((t) => t.id));
-  let n = song.tracks.length + 1;
-  while (used.has(`t${n}`)) n++;
-  return `t${n}`;
+  return apartId('t', song.tracks.length + 1, used);
 }
 
 const byStart = (a: SongNote, b: SongNote) => a.start - b.start || a.pitch - b.pitch;
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
+
+/** What a sung clip sings, checked; null when it says nothing of the take `file` it plays now. */
+function readSung(v: unknown, file: string): Sung | null {
+  const s = obj(v);
+  if (s.file !== file || !Array.isArray(s.notes)) return null;
+  const notes = s.notes.slice(0, 4000).flatMap((n): Sung['notes'] => {
+    const o = obj(n);
+    if (![o.start, o.length, o.pitch].every((x) => typeof x === 'number' && Number.isFinite(x)) || (o.length as number) <= 0) return [];
+    return [{ start: num(o.start, 0, 0, 36_000), length: num(o.length, 1, 0.01, 600), pitch: num(o.pitch, 60, 0, 127), ...(typeof o.word === 'string' && o.word.trim() ? { word: o.word.trim().slice(0, 40) } : {}) }];
+  });
+  if (!notes.length) return null;
+  const from = obj(s.from);
+  return {
+    file, notes, name: typeof s.name === 'string' ? s.name.slice(0, 60) : '', seed: Math.round(num(s.seed, 42, 0, 2147483647)),
+    ...(typeof s.voice === 'string' && s.voice ? { voice: s.voice.slice(0, 100) } : {}), ...(isSpeakTune(s.tune) ? { tune: s.tune } : {}),
+    ...(typeof s.octaves === 'number' && s.octaves ? { octaves: Math.round(num(s.octaves, 0, -4, 4)) } : {}),
+    ...(typeof from.track === 'string' && typeof from.clip === 'string' ? { from: { track: from.track.slice(0, 40), clip: from.clip.slice(0, 40) } } : {}),
+  };
+}
 
 /** Arrange's clips from a file: in the song, in time order, never overlapping (a later one cuts an earlier one short), with ids. */
 function readClips(list: unknown, beats: number, perBar = BEATS_PER_BAR): ArrangeClip[] {
@@ -1783,6 +1808,8 @@ function readClips(list: unknown, beats: number, perBar = BEATS_PER_BAR): Arrang
     if (c.muted === true) clip.muted = true;
     const audio = readAudio(c.audio);
     if (audio) clip.audio = audio;
+    const sung = audio && readSung(c.sung, audio.file);
+    if (sung) clip.sung = sung;
     const unlinked = readUnlinked(c.unlinked);
     const envelopes = readEnvelopes(c.envelopes, own, unlinked);
     if (envelopes) clip.envelopes = envelopes;
@@ -1887,9 +1914,7 @@ export const MAX_TAKES = 16;
 
 export function newClipId(clips: readonly ArrangeClip[]): string {
   const taken = new Set(clips.map((c) => c.id));
-  let n = clips.length + 1;
-  while (taken.has(`c${n}`)) n++;
-  return `c${n}`;
+  return apartId('c', clips.length + 1, taken);
 }
 
 /**

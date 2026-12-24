@@ -150,13 +150,23 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
     // A window whose own recorder cannot make MP4 (the system's encoders are only for that).
     const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
     MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
-    const got = { shape: null as unknown, frames: [] as number[], size: [] as number[], sound: 0 };
+    const got = { shape: null as unknown, frames: [] as number[], size: [] as number[], first: [] as number[], sound: 0 };
     (window as unknown as { got: typeof got }).got = got;
+    // Only the first and last pictures are read, at the end: reading each one here would hold back the next, which the shell never does.
+    let first: Uint8Array | null = null, last: Uint8Array | null = null;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
-      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
-      frame: async (_id: number, at: number, jpeg: Uint8Array) => { got.frames.push(at); const p = await createImageBitmap(new Blob([jpeg as BlobPart])); got.size = [p.width, p.height]; },
+      // Slow to begin, as Windows' encoder can be: the film must not have started without it.
+      open: async (shape: unknown) => { got.shape = shape; await new Promise((r) => setTimeout(r, 2000)); return { ok: true, id: 1 }; },
+      frame: async (_id: number, at: number, jpeg: Uint8Array) => { got.frames.push(at); first ??= jpeg; last = jpeg; },
       sound: async (_id: number, _at: number, pcm: Uint8Array) => { got.sound += pcm.length; },
-      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      finish: async () => {
+        const picture = await createImageBitmap(new Blob([last as unknown as BlobPart]));
+        got.size = [picture.width, picture.height];
+        const g = new OffscreenCanvas(picture.width, picture.height).getContext('2d')!;
+        g.drawImage(await createImageBitmap(new Blob([first as unknown as BlobPart])), 0, 0);
+        got.first = [...g.getImageData(20, 20, 1, 1).data.slice(0, 3)];
+        return new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.'));
+      },
       cancel: async () => undefined,
     };
   });
@@ -164,13 +174,17 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
   await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
   const film = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.mp4'), 'utf8');
   expect(film.startsWith('MP4 from the system')).toBe(true);
-  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { width: number; height: number; fps: number; channels: number }; frames: number[]; size: number[]; sound: number } }).got);
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { width: number; height: number; fps: number; channels: number }; frames: number[]; size: number[]; first: number[]; sound: number } }).got);
   expect(got.shape).toMatchObject({ fps: 30, channels: 2 });
   expect(got.size).toEqual([got.shape.width, got.shape.height]);
   // About 1.2 s of film at 30 frames a second (some left out while the encoder is behind), in time order.
   expect(got.frames.length).toBeGreaterThan(10);
   expect(got.frames).toEqual([...got.frames].sort((a, b) => a - b));
   expect(got.frames.at(-1)!).toBeLessThan(1_600_000);
+  // All of it, from the first card's first picture (#1d2b53) to the end.
+  expect(got.frames[0]!).toBeLessThan(50_000);
+  expect(got.frames.at(-1)!).toBeGreaterThan(1_100_000);
+  [0x1d, 0x2b, 0x53].forEach((v, i) => expect(Math.abs(got.first[i]! - v), `the first picture is ${got.first}`).toBeLessThan(8));
   expect(got.sound).toBeGreaterThan(0);
 });
 
@@ -203,6 +217,9 @@ test('where the window encodes H.264 on the graphics card, the system’s MP4 wr
   expect(got.coded.length).toBeGreaterThan(10);
   expect(got.coded[0]!.key).toBe(true);
   expect(got.coded.map((c) => c.at)).toEqual([...got.coded.map((c) => c.at)].sort((a, b) => a - b));
+  // The picture that waited for the card to begin is not among them.
+  expect(new Set(got.coded.map((c) => c.at)).size).toBe(got.coded.length);
+  expect(got.coded[0]!.at).toBeLessThan(50_000);
   expect(got.sound).toBeGreaterThan(0);
 });
 

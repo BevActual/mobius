@@ -4,6 +4,7 @@ import type { ServerSyncStatus, ServerTeam, ServerTeamGroup, ServerTeamPerson, S
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { Choice } from './sections';
+import { Phones } from './Phones';
 
 type Failure = { ok: false; message: string };
 const failed = (r: unknown): r is Failure => typeof r === 'object' && r !== null && (r as { ok?: unknown }).ok === false;
@@ -750,6 +751,11 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
           <Row path={settingPath('sync', 'server', 'add-computer')} title="Add a computer" description="Shows a short code to type on another computer, so it syncs too without the recovery key." highlight={highlight === 'add-computer'}>
             <button type="button" className="btn" onClick={() => void showCode()}>Show pairing code…</button>
           </Row>
+        </>
+      )}
+      <Phones highlight={highlight === 'phones'} />
+      {api && on && (
+        <>
           <Row path={settingPath('sync', 'server', 'recovery-key')} title="Recovery key" description="Type it on another computer to sync it too. Keep it somewhere safe: without it, nobody (not even the server) can open your synced files." highlight={highlight === 'recovery-key'}>
             <button type="button" className="btn" onClick={() => void showKey()}>Show recovery key…</button>
           </Row>

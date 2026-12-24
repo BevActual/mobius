@@ -43,6 +43,8 @@ pub struct Notes {
     keeps_devices: bool,
     /// Whether saves of another kind of file (designs) keep versions too, as Markdown pages always do.
     typed_versions: bool,
+    /// The workspace whose `Exports` folder copies are saved in, when it is not this one (a way being tried, ways.rs).
+    exports_in: Option<PathBuf>,
 }
 
 /// Remove a folder: now, or, while Windows still has something in it open (a virus scan or the search index reading a new
@@ -628,7 +630,7 @@ impl Notes {
     /// The same kind of store in another folder of the workspace: Docs keeps its documents in `docs/<folder>/<doc>.md`.
     pub fn in_folder(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
         let workspace = workspace.into();
-        Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false, typed_versions: false }
+        Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false, typed_versions: false, exports_in: None }
     }
 
     /// Saves keep no versions of their own: the store's history comes from the workspace checkpoints alone.
@@ -767,6 +769,7 @@ impl Notes {
     /// Save what the person typed. Refused if the page changed on disk since `base` (its `modified` when read), so an
     /// edit the assistant made meanwhile is never overwritten silently.
     pub fn save(&self, path: &str, content: &str, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         // Designs, songs and boards are JSON and grow bigger than any page of writing: a big design holds thousands of layers.
         if content.len() > if self.ext == "md" { MAX_PAGE } else { MAX_FILE } {
             return Err("that page is too long".into());
@@ -830,6 +833,7 @@ impl Notes {
     /// The bytes of a file kept again, refused if it changed on disk since `base` (as `save` refuses). Written whole to
     /// a hidden file first and then put in place, so a reader never sees half of it.
     pub fn save_bytes(&self, path: &str, bytes: &[u8], base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         if bytes.len() > MAX_BINARY {
             return Err("that file is too big (200 MB at most)".into());
         }
@@ -1461,7 +1465,7 @@ impl Notes {
         let content = fs::read_to_string(&page).map_err(|_| "that page is not there".to_owned())?;
         let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Untitled").to_owned();
         let title = file_name_for(&title_of(&content, &stem));
-        let folder = self.workspace.join(EXPORTS);
+        let folder = self.exports_in.as_ref().unwrap_or(&self.workspace).join(EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         if kind == "docx" {
             // Comments go along, each around the words it is about: replies under the comment they answer, and
@@ -1642,9 +1646,15 @@ impl Notes {
         Ok(json!({ "path": path, "title": title, "slides": read.slides.len() }))
     }
 
+    /// Copies made from these pages go in another workspace's `Exports` folder.
+    pub fn exporting_to(mut self, workspace: &Path) -> Notes {
+        self.exports_in = Some(workspace.to_path_buf());
+        self
+    }
+
     /// The workspace's `Exports` folder, made if needed (refused if it is a link).
     pub fn exports(&self) -> Res<PathBuf> {
-        let folder = self.workspace.join(EXPORTS);
+        let folder = self.exports_in.as_ref().unwrap_or(&self.workspace).join(EXPORTS);
         if fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("the Exports folder is a link".into());
         }

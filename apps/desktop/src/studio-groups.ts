@@ -1,6 +1,7 @@
 // Group tracks (Live 12 manual, 18.3 "Group Tracks"): putting tracks in a group, taking them out again, folding it,
 // and the rows Arrange and the Mixer show, each group above what is in it.
 import { MAX_GROUPS, groupsUp, type GroupTrack, type Song, type Track } from './song-format';
+import { apartId } from './apart-id';
 
 /** One row of the track list: a group or a track, how deep in groups it sits, and whether a folded group hides it. */
 export type GroupRow =
@@ -10,9 +11,7 @@ export type GroupRow =
 /** A fresh group's id: never a track's, a return's or another group's (the engine reports meters by id). */
 export function freshGroupId(song: Song): string {
   const taken = new Set([...song.tracks.map((t) => t.id), ...(song.returns ?? []).map((r) => r.id), ...(song.groups ?? []).map((g) => g.id)]);
-  let n = (song.groups?.length ?? 0) + 1;
-  while (taken.has(`g-${n}`)) n++;
-  return `g-${n}`;
+  return apartId('g-', (song.groups?.length ?? 0) + 1, taken);
 }
 
 /** The group a track or group is in, by id ('' for none). */

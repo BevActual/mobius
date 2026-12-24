@@ -30,7 +30,8 @@ picture to end on, and about 832 by 480.
   Mobius's data folder. The program is shared and goes with the last of the two.
 - **Asking it** (`on_card.rs`): `POST /sdcpp/v1/img_gen` or `/vid_gen`, then `GET /sdcpp/v1/jobs/{id}` until it is done.
   A picture is about a megapixel; a shot is a WebM at 16 pictures a second. Only one of the two is kept running, so
-  they do not share the card, and it stops after five idle minutes. A shot under way when Mobius closes is lost, and says so.
+  they do not share the card, and it stops after five idle minutes. Both make room first and are never
+  stopped while at work (model-memory.md). A shot under way when Mobius closes is lost, and says so.
 - **In the apps** it is a model like the others, under **On this computer** (gateway `device`), once it is set up. In
   Video it is used until another is chosen. In Photo finishing the download chooses it if nothing else was. The set-up
   itself is one card (`OnThisComputer.tsx`) in Photo's **Made with**, in Video's **Make a shot** and in Settings, AI model.

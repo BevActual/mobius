@@ -502,7 +502,7 @@ export interface ChatPanelProps {
   takeFocus?: boolean;
   /** Material handed over from elsewhere in the window (text selected in a note): added as a chip, then the box is focused. */
   /** Something to attach, or words to put in the message box (a start from an app's New row). */
-  incoming?: { token: number; item?: ContextItem; text?: string } | null;
+  incoming?: { token: number; item?: ContextItem; text?: string; pictures?: string[] } | null;
   conversations: ConversationInfo[];
   activeConversation: string;
   onNewConversation: () => void;
@@ -515,8 +515,12 @@ export interface ChatPanelProps {
   /** Take back the last exchange and send it again. Resolves with a reason when it could not be done. */
   /** What a finished tool call was asked and what it returned. */
   onDetails: (callId: string) => Promise<Details>;
-  /** The button that floats or attaches the panel. */
+  /** The buttons that float or attach the panel, or are the floating Mobius's own. */
   pin?: ReactNode;
+  /** In the floating Mobius, over a program with a box to type in: puts the last answer there. Resolves with a reason when it could not. */
+  onInsert?: (answer: string) => Promise<string | null>;
+  /** What stands before the title: the logo, in the floating Mobius, whose title starts a new chat instead of a button. */
+  mark?: ReactNode;
   /** The desk: the Agent app's home, shown in place of the greeting of an empty conversation. It is given the slot where the suggestions go. */
   desk?: (starters: ReactNode) => ReactNode;
   /** The open app's own card above the conversation (Get to zero in Mail). */
@@ -527,7 +531,7 @@ export interface ChatPanelProps {
   place?: string;
   /** Put the panel away. */
   onHide?: () => void;
-  /** Little Mobius: the chat in a small window of its own. */
+  /** The floating Mobius: the chat in a small window of its own. */
   onPopOut?: () => void;
   /** Settings, Voice: where listening and speaking are chosen. */
   onOpenVoice?: (at?: 'listening') => void;
@@ -731,7 +735,22 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+/** The last of what other places handed to the message box (`incoming`). */
+let taken = 0;
+
+/** Puts an answer where the person was typing. It never sends it, and says so. */
+function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="msg-insert-row">
+      <span role={problem ? 'alert' : undefined} data-problem={problem ? true : undefined}>{problem ?? 'Goes in the box you were in. You send it.'}</span>
+      <button type="button" className="msg-insert" disabled={busy} onClick={() => { setBusy(true); setProblem(null); void onInsert().then(setProblem).finally(() => setBusy(false)); }}>Insert</button>
+    </div>
+  );
+}
+
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -981,7 +1000,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [focusToken]);
 
   useEffect(() => {
-    if (!incoming) return;
+    // Once each: a panel made again later (back on Home) is not handed what the last one already took.
+    if (!incoming || incoming.token === taken) return;
+    taken = incoming.token;
     const { item, text } = incoming;
     if (text !== undefined) setDraft(text);
     if (item) setContext((items) => (items.some((i) => i.source === item.source && i.text === item.text) ? items : [...items, item].slice(-5)));
@@ -1001,7 +1022,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     <TurnStepsContext.Provider value={turnSteps}>
     <Shell variant={variant} empty={state.items.length === 0}>
       <div className="chat-head" data-lead={lead || onPlace ? true : undefined}>
-        {lead}
+        {lead}{mark}
         {variant === 'full' && !needsSetup ? (
           <span className="chat-titles">
             <span className="chat-title">{conversations.find((c) => c.id === activeConversation)?.title ?? 'New chat'}</span>
@@ -1019,7 +1040,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         )}
         <div className="chat-head-actions">
           {/* New chat and Pop out; the title lists every chat, and the Mobius button shows and hides the panel. */}
-          {variant === 'panel' && !needsSetup && (
+          {variant === 'panel' && !needsSetup && !mark && (
             <button type="button" className="head-icon" aria-label="New chat" title="New chat" onClick={onNewConversation}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
             </button>
@@ -1128,6 +1149,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                       {(() => { const asked = state.items.slice(0, index).findLast((i) => i.kind === 'user'); return asked?.kind === 'user' && asked.model ? <span className="msg-model" title="The model this was sent to">{asked.model}</span> : null; })()}
                     </div>
                   )}
+                  {onInsert && done && index === lastAssistant && item.text !== '' && <InsertRow onInsert={() => onInsert(item.text)} />}
                   {done && index === lastAssistant && (
                     <>
                       <div ref={setResultSlot} className="result-slot" />
@@ -1207,6 +1229,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
           {/* On Home the quick starts sit just above the message box, where the hand already is. */}
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           {!homeWithout && <Composer
+            dropped={incoming?.pictures ? { token: incoming.token, pictures: incoming.pictures } : null}
             tidy={one || variant === 'panel'}
             talkToken={talkToken}
             onTalk={setTalking}

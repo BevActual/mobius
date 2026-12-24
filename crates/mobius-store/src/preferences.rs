@@ -130,7 +130,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 58] = [
+static FIELDS: [Field; 59] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -153,6 +153,8 @@ static FIELDS: [Field; 58] = [
     Field { name: "weekStart", default: || json!("auto"), check: |v| one_of(v, &["auto", "monday", "sunday", "saturday"]) },
     Field { name: "clock", default: || json!("auto"), check: |v| one_of(v, &["auto", "12", "24"]) },
     Field { name: "localContext", default: || json!(DEFAULT_CONTEXT), check: |v| v.as_u64().is_some_and(|n| CONTEXT_SIZES.contains(&n)) && v.is_u64() },
+    // Minutes a local model may go unused before it frees the graphics memory; 0 keeps it loaded.
+    Field { name: "localRest", default: || json!(10), check: |v| v.as_u64().is_some_and(|n| [0, 10, 60].contains(&n)) },
     Field { name: "agentPrivateUrls", default: || json!(false), check: is_flag },
     // Let Mobius read and act in other programs on this computer (docs/design/computer-control.md). Off until chosen.
     Field { name: "computerUse", default: || json!(false), check: is_flag },

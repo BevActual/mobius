@@ -1,0 +1,18 @@
+{"version":1,"things":[
+ {"id":"stone-3","kind":"stone","at":[-0.6,9.5,0.8],"size":0.9},
+ {"id":"stone-4","kind":"stone","at":[-2.55,10.4,1.15],"size":0.8},
+ {"id":"stone-5","kind":"stone","at":[-4.4,13.9,1.75],"size":0.85},
+ {"id":"stone-6","kind":"stone","at":[-3.1,15.4,2.1],"size":0.75},
+ {"id":"stone-7","kind":"stone","at":[-1.3,16.5,2.45],"size":0.85},
+ {"id":"small-island-2","kind":"small-island","at":[-5.6,11.6,1.5],"turn":[0,0,140]},
+ {"id":"tree-1","kind":"tree","at":[-2.05,1.5,0],"size":1.15,"turn":[0,0,0]},
+ {"id":"tree-2","kind":"tree","at":[-0.95,2.45,0],"size":0.85,"turn":[0,0,40]},
+ {"id":"tree-10","kind":"tree","at":[-6.3,12.2,1.5],"size":0.9,"turn":[0,0,15]},
+ {"id":"bush-1","kind":"bush","at":[-0.2,2.9,0],"size":0.9,"turn":[0,0,0]},
+ {"id":"bush-2","kind":"bush","at":[-2.9,0.6,0],"size":0.8,"turn":[0,0,90]},
+ {"id":"bush-7","kind":"bush","at":[-5.2,12.6,1.5],"size":0.8,"turn":[0,0,30]},
+ {"id":"lantern-6","kind":"lantern","at":[-5.7,11.5,1.5]},
+ {"id":"cloud-8","kind":"cloud","at":[-32.297,38.164,13.554],"size":2.134,"turn":[0,0,316.372]},
+ {"id":"cloud-22","kind":"cloud","at":[-19.419,22.449,-1.676],"size":1.769,"turn":[0,0,112.057]},
+ {"id":"far-island-5","kind":"far-island","at":[-59.352,7.717,5.309],"size":2.594,"turn":[0,0,349.323]}
+]}

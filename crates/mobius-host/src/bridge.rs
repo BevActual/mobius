@@ -19,6 +19,7 @@ mod songs;
 mod steps;
 mod tools;
 mod voice;
+mod ways;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -193,7 +194,7 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     match (namespace, method) {
         // The Trash's list only looks; a query may change rows, and says so only in its words.
         ("files", "trashList") => false,
-        ("databases", "query") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
+        ("databases", "query") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
 }
@@ -218,6 +219,8 @@ struct BrowserPages {
 }
 
 struct SyncHost {
+    /// What each finished turn still waiting for Keep changed, by the checkpoints around it.
+    ended_turns: Mutex<std::collections::HashMap<(String, String), Vec<String>>>,
     browser_pages: BrowserPages,
     data_dir: PathBuf,
     drives: Arc<crate::drives::Drives>,
@@ -350,6 +353,29 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn held(&self, folder: &str, since: u64) -> Result<std::collections::HashSet<String>, String> {
         crate::sync_pairs::SyncHost::held(self, folder, since)
+    }
+    /// Reads what each waiting turn changed once, not once for each folder: a round runs at every save.
+    fn held_everywhere(&self, since: u64) -> Result<std::collections::HashSet<String>, String> {
+        let workspace = self.workspace();
+        let waiting: Vec<crate::turn_history::Turn> = self.turn_history.waiting(since).into_iter().map(|(_, t)| t).collect();
+        let mut ended = lock(&self.ended_turns);
+        ended.retain(|(start, end), _| waiting.iter().any(|t| t.start == *start && t.end.as_ref() == Some(end)));
+        let mut held = std::collections::HashSet::new();
+        for turn in &waiting {
+            let files = match &turn.end {
+                // What a finished turn changed stays the same.
+                Some(end) => {
+                    let key = (turn.start.clone(), end.clone());
+                    if !ended.contains_key(&key) {
+                        ended.insert(key.clone(), workspace.changed_between(&turn.start, end)?);
+                    }
+                    ended[&key].clone()
+                }
+                None => workspace.changed_since(&turn.start)?,
+            };
+            held.extend(files.into_iter().map(|p| p.replace('\\', "/")).filter(|p| !turn.kept(p)));
+        }
+        Ok(held)
     }
     fn checkpoint(&self, reason: &str) -> Result<(), String> {
         crate::sync_pairs::SyncHost::checkpoint(self, reason)
@@ -531,8 +557,9 @@ fn cad_failed(message: impl Into<String>) -> Value {
 }
 
 /// The quick model as the agent is told it, when the model running on this computer is the one chosen and has loaded.
+/// One that rests counts: the core loads it again when it is asked, and has the chat model answer meanwhile.
 fn quick_from(runtime: &Value, id: &str) -> Option<QuickModel> {
-    if runtime["modelId"] != id || runtime["state"] != "ready" {
+    if runtime["modelId"] != id || !matches!(runtime["state"].as_str(), Some("ready" | "resting" | "waking")) {
         return None;
     }
     let text = |k: &str| runtime[k].as_str().map(str::to_owned);
@@ -635,6 +662,8 @@ pub struct Bridge {
     /// The words of the newest letters, which never change, so Second look reads each file once and not at every pause.
     letters: Mutex<std::collections::HashMap<String, String>>,
     models: OnceLock<Arc<crate::models::Models>>,
+    /// The memory AI models hold on the graphics card (model_memory.rs).
+    model_memory: Arc<crate::model_memory::ModelMemory>,
     quick: Mutex<Option<QuickEntry>>,
     /// The launcher's key that works from anywhere on the computer (Ctrl+Space unless changed).
     launcher_key: Mutex<Option<QuickEntry>>,
@@ -742,6 +771,12 @@ pub struct Bridge {
     wiki: mobius_workspace::notes::Notes,
     wiki_incoming: crate::wiki::Incoming,
     projects: crate::projects::Projects,
+    /// Second copies of what a space holds, being tried (Try it both ways): the one the window shows, the one each
+    /// chat's turn works in, and the workbooks of the last one used.
+    ways: mobius_workspace::ways::Ways,
+    way_showing: Mutex<Option<String>>,
+    turn_ways: Mutex<std::collections::HashMap<String, String>>,
+    way_sheets: Mutex<Option<(String, Arc<mobius_workspace::sheets::Sheets>)>>,
     /// One live copy of each document open in some tab or window (live_docs.rs).
     live: crate::live_docs::LiveDocs,
     databases: crate::database::Databases,
@@ -820,6 +855,8 @@ pub struct Bridge {
     syncs: Arc<crate::sync_pairs::Syncs>,
     /// Docs and Notes kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
     server_sync: Arc<crate::server_sync::ServerSync>,
+    /// The phones the person connected (docs/design/phone.md).
+    phone: Arc<crate::phone::PhoneLink>,
     /// Address books on CardDAV servers, each synced with its folder under `contacts/`.
     contact_accounts: Arc<crate::contact_accounts::ContactAccounts>,
     mail: Arc<crate::mail::store::Mail>,
@@ -1024,9 +1061,11 @@ impl Bridge {
         let history = Arc::new(Mutex::new(History::open(data_dir.join("history.json"), Box::new(now_ms))));
         let bookmarks = Arc::new(Mutex::new(Bookmarks::open(data_dir.join("bookmarks.json"), Box::new(now_ms))));
         let browser_slot: Arc<OnceLock<Arc<Browser>>> = Arc::new(OnceLock::new());
-        let sync_host = Arc::new(SyncHost { browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
+        let sync_host = Arc::new(SyncHost { ended_turns: Mutex::default(), browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
+        let phone = crate::phone::PhoneLink::new(&data_dir, secrets.clone(), emit.clone());
+        phone.start();
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
@@ -1039,6 +1078,7 @@ impl Bridge {
             last_notice: Mutex::new(None),
             letters: Mutex::default(),
             models: OnceLock::new(),
+            model_memory: crate::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect)),
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
@@ -1177,6 +1217,10 @@ impl Bridge {
             wiki: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "wiki").without_kept_versions(),
             wiki_incoming: crate::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
             projects: crate::projects::Projects::new(data_dir.join("projects.json")),
+            ways: Bridge::ways_in(&data_dir),
+            way_showing: Mutex::new(None),
+            turn_ways: Mutex::new(std::collections::HashMap::new()),
+            way_sheets: Mutex::new(None),
             live: crate::live_docs::LiveDocs::new(),
             databases: crate::database::Databases::new(&data_dir.join("workspace")),
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1212,12 +1256,17 @@ impl Bridge {
             contact_accounts,
             syncs,
             server_sync,
+            phone,
             mail: Arc::new(crate::mail::store::Mail::new(&data_dir, secrets.clone())),
             memory: crate::memory::Memory::new(data_dir.join("memory.md")),
             schedules: crate::schedules::Schedules::open(data_dir.join("schedules.json")),
             data_dir,
             emit,
         };
+        for part in [&bridge.device_sound, &bridge.device_loop, &bridge.device_singer, &bridge.device_sing, &bridge.device_studio, &bridge.device_listener, &bridge.device_pictures, &bridge.device_clips, &bridge.device_models] {
+            part.set_memory(&bridge.model_memory);
+            bridge.model_memory.look_after(part.clone());
+        }
         // Only sets what the agent will send: nothing is configured until a chat model is.
         // A new install listens on this computer for free once that is set up (where there's a build of it for this
         // computer), and until then with the chat model's server, as before. One already in use keeps what it had.
@@ -1552,8 +1601,9 @@ impl Bridge {
             ("browserImport", "sources") => Ok(crate::browser_import::sources_json()),
             ("browserImport", "run") => Ok(self.import_from_browser(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""), arg(2))),
 
-            ("notes", _) => Ok(self.notes_call(&self.notes, "mobius:notes-changed", method, args)),
-            ("docs", _) => Ok(self.notes_call(&self.docs, "mobius:docs-changed", method, args)),
+            ("notes", _) => Ok(self.pages_call("notes", method, args)),
+            ("docs", _) => Ok(self.pages_call("docs", method, args)),
+            ("ways", _) => Ok(self.ways_call(method, args)),
             ("slides", _) => Ok(self.notes_call(&self.slides, "mobius:slides-changed", method, args)),
             // Music saves a song rendered in the window as WAV in the workspace's Exports folder, and shows that folder.
             ("songs", "saveExport") => Ok(match (arg(0).as_str(), arg(1).as_str(), arg(2).as_str()) {
@@ -1583,6 +1633,7 @@ impl Bridge {
                 Some(Ok(folder)) => match crate::sound_make::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
                         let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
+                        let _at_work = self.device_sound.at_work();
                         match crate::sound_local::address(&self.device_sound, &preference) {
                             Ok(url) => {
                                 let done = crate::sound_make::make(&url, &folder, &ask);
@@ -1602,6 +1653,7 @@ impl Bridge {
                 Some(Ok(folder)) => match crate::sound_loop::LoopAsk::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
                         let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
+                        let _at_work = self.device_loop.at_work();
                         match crate::sound_local::loop_address(&self.device_loop, &preference) {
                             Ok(url) => {
                                 let done = crate::sound_loop::make(&url, &folder, &ask);
@@ -1621,6 +1673,7 @@ impl Bridge {
                 Some(Ok(folder)) => match crate::sound_loop::ReworkAsk::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
                         let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
+                        let _at_work = self.device_loop.at_work();
                         match crate::sound_local::loop_address(&self.device_loop, &preference) {
                             Ok(url) => {
                                 let done = crate::sound_loop::rework(&url, &folder, &ask);
@@ -1921,6 +1974,7 @@ impl Bridge {
                 Ok(json!(sync.elsewhere(&device).iter().map(|e| json!({ "device": e.device, "name": e.name, "at": e.at, "tabs": e.tabs.iter().map(|(url, title)| json!({ "url": url, "title": title })).collect::<Vec<_>>() })).collect::<Vec<_>>()))
             }
             ("serverSync", _) => Ok(self.server_sync_call(method, args)),
+            ("phone", _) => self.phone.call(method, args).ok_or_else(|| BridgeError::NotAvailable(format!("phone.{method} is not available in this build yet."))),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
@@ -2015,7 +2069,7 @@ impl Bridge {
             ("wiki", _) => Ok(self.notes_call(&self.wiki, "mobius:wiki-changed", method, args)),
             ("databases", _) => Ok(self.databases_call(method, args)),
             ("terminal", _) => Ok(self.terminal_call(method, args)),
-            ("sheets", _) => Ok(self.sheets_call(method, args)),
+            ("sheets", _) => Ok(self.workbooks_call(method, args)),
             ("code", _) => Ok(self.code_call(method, args)),
             ("photos", _) => Ok(self.photos_call(method, args)),
             ("paint", _) => Ok(self.paint_call(method, args)),
@@ -2225,6 +2279,11 @@ impl Bridge {
             ("voice", "fromRecording") => Ok(match base64::Engine::decode(&base64::engine::general_purpose::STANDARD, arg(0).as_str().unwrap_or("")) {
                 Ok(wav) => self.device_voice.voice_from(&wav),
                 Err(_) => json!({ "ok": false, "error": "The recording did not arrive whole." }),
+            }),
+            // A line heard in a voice that isn't kept yet, such as a blend for a new singer.
+            ("voice", "say") => Ok(match self.device_voice.say(&arg(0).as_str().unwrap_or("").chars().take(300).collect::<String>(), arg(1).as_str().unwrap_or(""), &arg(2)) {
+                Ok(wav) => json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, wav)) }),
+                Err(e) => json!({ "ok": false, "error": e }),
             }),
             ("voice", "forget") => Ok(self.device_voice.forget_voice(arg(0).as_str().unwrap_or(""))),
             // Comments on anything in the workspace, kept per document in `.comments/` (see mobius_workspace::comments).
@@ -2454,6 +2513,7 @@ impl Bridge {
         self.device_voice.stop();
         self.device_sound.stop();
         self.device_loop.stop();
+        self.device_studio.stop();
         self.device_pictures.stop();
         self.device_clips.stop();
         self.device_models.stop();
@@ -2681,7 +2741,7 @@ fn circuit_said(said: Result<Value, String>) -> Value {
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

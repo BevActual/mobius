@@ -165,7 +165,12 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'profiles.list': () => ({ current: 'personal', list: [{ id: 'personal', name: 'Personal' }] }),
   'window.quickEntryActive': () => false,
   'window.launcherKeyActive': () => false,
-  'mini.isOpen': () => false,
+  'float.isOpen': () => false,
+  // `?here=1`: opened over a program with words selected and a box to type in.
+  'float.shows': () => { const said = new URLSearchParams(window.location.search); return { shows: said.get('shows') === 'chat' ? 'chat' : 'field', keys: true, here: said.has('here') ? { app: 'Microsoft Edge', title: 'Your battery packs', selected: 'Can you take delivery on Monday at 8:40, and who will meet the truck?', writes: true } : null }; },
+  'float.find': () => ({ items: [], commands: [] }),
+  // `?live=rest` is Live at rest, `?live=muted` the same with its microphone off.
+  'liveBar.last': () => { const live = new URLSearchParams(window.location.search).get('live'); return live ? { state: live === 'muted' ? 'Muted' : 'Listening', step: '', mode: live === 'muted' ? 'stopped' : 'listening', muted: live === 'muted', voice: 0, line: null, countdown: null, canTakeOver: false, canHandBack: false, canStop: false, rest: true } : null; },
   // Tasks are kept in memory for as long as the preview is open.
   ...PREVIEW_TASKS,
   ...PREVIEW_FILES,
@@ -294,6 +299,8 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'providers.accountStatus': () => ({ installed: true, signedIn: true, account: 'you@example.com' }),
   'providers.catalog': () => ({ current: 'claude-sonnet-5-5', groups: [{ kind: 'subscription', id: 'claude', name: 'Claude plan', active: true, models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }], error: null }, { kind: 'local', id: 'local', name: 'On this computer', active: false, models: [{ id: 'qwen3-8b', label: 'Qwen3 8B' }], error: null }] }),
   ...PREVIEW_FORESIGHT,
+  'phone.phones': (async () => [{ id: 'a1', name: 'iPhone', added: Date.UTC(2026, 11, 20, 12) }]) as never,
+  'phone.invite': (async () => ({ computer: '5ab1'.repeat(16), relay: 'https://usw1-1.relay.n0.iroh.link/', code: 'K7PQX2MDRT4W', minutes: 10 })) as never,
   'foresight.mail': ((id: string) => { const m = MAIL.find((x) => x.id === id); return m ? { ...m, text: MAIL_TEXT[id] ?? m.preview, attachments: [] } : { ok: false, message: 'that message is not there' }; }) as never,
   'mail.accounts': () => [{ id: 'a1', name: 'Northway', email: 'you@northway.example', lastSyncMs: now, problem: null }],
   // Flags and Archive are kept for as long as the preview is open.

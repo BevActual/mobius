@@ -5,8 +5,7 @@ import { installTauriBridge } from './bridge/tauri';
 import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
 import { WindowBoundary } from './AppBoundary';
-import { MiniApp, isMiniWindow } from './MiniApp';
-import { LauncherWindow, isLauncherWindow } from './LauncherWindow';
+import { FloatWindow, isFloatWindow } from './FloatWindow';
 import { LiveWindow, isLiveBarWindow } from './LiveWindow';
 import { RecorderBar, isRecorderBarWindow } from './RecorderBar';
 import { MotionRoot } from './motion';
@@ -15,6 +14,7 @@ import { preloadPreferences } from './usePreferences';
 import { settleOpenViewState } from './viewState';
 import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
 import { noteEngine } from './clip-play';
+import { followSync } from './apart-id';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -60,7 +60,7 @@ try {
 } catch { /* Not every web view reports long tasks. */ }
 
 // The main window: view state saved from another web engine comes back if this one starts empty, and a copy is kept.
-const mainWindow = !isMiniWindow() && !isLauncherWindow() && !isLiveBarWindow();
+const mainWindow = !isFloatWindow() && !isLiveBarWindow();
 if (mainWindow) await carryOverViewState();
 
 // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
@@ -72,6 +72,9 @@ void window.mobius?.uiEngine?.get().then((state) => {
   noteEngine(state);
   if (state?.gpu === false) document.documentElement.dataset.drawing = 'software';
 }, () => undefined);
+
+// New things get ids of their own while other computers may add to the same files.
+followSync();
 
 // Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
 startKeepingEarlyKeys();
@@ -87,7 +90,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <WindowBoundary>
     <MotionRoot>
-      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
+      {isFloatWindow() ? <FloatWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
     </MotionRoot>
     </WindowBoundary>
   </StrictMode>,

@@ -12,6 +12,7 @@
  */
 import { MAX_TAKES, newClipId, type ArrangeClip, type SongNote, type Take, type Track } from './song-format';
 import { recordOver } from './studio-view';
+import { apartId } from './apart-id';
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
@@ -33,9 +34,7 @@ export function nextTakeName(track: Pick<Track, 'takes'>): string {
 
 function newTakeId(track: Pick<Track, 'takes'>): string {
   const taken = new Set((track.takes ?? []).map((t) => t.id));
-  let n = taken.size + 1;
-  while (taken.has(`k${n}`)) n++;
-  return `k${n}`;
+  return apartId('k', taken.size + 1, taken);
 }
 
 /**

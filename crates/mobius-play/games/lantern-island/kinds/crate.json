@@ -1,0 +1,227 @@
+{
+ "version": 1,
+ "name": "Crate",
+ "look": {
+  "objects": [
+   {
+    "kind": "cube",
+    "scale": [0.31,0.31,0.31],
+    "material": {
+     "colour": "#b98552",
+     "rough": 0.85
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [-0.3,-0.3,0],
+    "scale": [0.05,0.05,0.345],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [-0.3,0,-0.3],
+    "scale": [0.045,0.27,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0,-0.3,-0.3],
+    "scale": [0.27,0.045,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [-0.3,0.3,0],
+    "scale": [0.05,0.05,0.345],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [-0.3,0,0.3],
+    "scale": [0.045,0.27,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0,-0.3,0.3],
+    "scale": [0.27,0.045,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0.3,-0.3,0],
+    "scale": [0.05,0.05,0.345],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0.3,0,-0.3],
+    "scale": [0.045,0.27,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0,0.3,-0.3],
+    "scale": [0.27,0.045,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0.3,0.3,0],
+    "scale": [0.05,0.05,0.345],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0.3,0,0.3],
+    "scale": [0.045,0.27,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   },
+   {
+    "kind": "cube",
+    "at": [0,0.3,0.3],
+    "scale": [0.27,0.045,0.045],
+    "material": {
+     "colour": "#8f6238",
+     "rough": 0.9
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.012,
+      "segments": 2
+     }
+    ]
+   }
+  ]
+ },
+ "body": {
+  "as": "falls",
+  "solid": [
+   {
+    "kind": "cube",
+    "scale": [0.345,0.345,0.345]
+   }
+  ],
+  "kg": 14,
+  "grip": 0.6,
+  "bounce": 0.1
+ }
+}

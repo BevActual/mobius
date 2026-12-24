@@ -69,6 +69,8 @@ export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode:
 type Put = 'mode' | 'model' | 'speaker';
 
 export interface ComposerProps {
+  /** Pictures to send with the message, dropped on the window around it: added once for each token. */
+  dropped?: { token: number; pictures: string[] } | null;
   /** Offer "Send in the background" (Alt+Enter): beside an app, not in the Agent app where the chat is the work. */
   offerBackground?: boolean;
   /** Home's message box: +, the permission, Talk, Dictate and Send. What is chosen now and then (mode, model, this
@@ -145,13 +147,13 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
-/** The main window, where Live listens (not Little Mobius or the Live bar's own window). */
+/** The main window, where Live listens (not the floating Mobius or the Live bar's own window). */
 function inMainWindow(): boolean {
   const label = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
   return label === undefined || label === 'main';
 }
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
+export function Composer({ dropped = null, takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -193,6 +195,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const [adding, setAdding] = useState(false);
   // Pictures for this message, for models that read them; sent with it and then cleared.
   const [pictures, setPictures] = useState<string[]>([]);
+  // Pictures dropped on the window around it.
+  const droppedAt = dropped?.token;
+  useEffect(() => { if (dropped) setPictures((was) => [...was, ...dropped.pictures].slice(0, MAX_PICTURES)); }, [droppedAt]);
   const pictureInput = useRef<HTMLInputElement>(null);
   const [camera, setCamera] = useState(false);
   const addPictures = async (files: readonly Blob[]) => {

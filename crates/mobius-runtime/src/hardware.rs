@@ -28,7 +28,11 @@ pub fn parse_nvidia_smi(output: &str) -> Option<GpuInfo> {
 }
 
 fn read_gpu() -> Option<GpuInfo> {
-    let output = Command::new("nvidia-smi").args(["--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"]).output().ok()?;
+    let mut command = Command::new("nvidia-smi");
+    command.args(["--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"]);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // no console window
+    let output = command.output().ok()?;
     output.status.success().then(|| parse_nvidia_smi(&String::from_utf8_lossy(&output.stdout))).flatten()
 }
 
@@ -50,10 +54,13 @@ pub fn detect() -> Hardware {
 }
 
 /// For tests only (`MOBIUS_TEST=1`): `MOBIUS_TEST_HARDWARE` describes a computer as JSON (the fields of `Hardware`), so
-/// what models fit does not depend on the machine the tests run on.
+/// what models fit does not depend on the machine the tests run on. A path in its place names a file with the same, so
+/// another program can come to need the memory while a test runs.
 fn pretend_hardware() -> Option<Hardware> {
     if std::env::var("MOBIUS_TEST").ok().as_deref() != Some("1") {
         return None;
     }
-    serde_json::from_str(&std::env::var("MOBIUS_TEST_HARDWARE").ok()?).ok()
+    let given = std::env::var("MOBIUS_TEST_HARDWARE").ok()?;
+    let text = if given.starts_with('{') { given } else { std::fs::read_to_string(given).ok()? };
+    serde_json::from_str(&text).ok()
 }

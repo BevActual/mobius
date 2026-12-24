@@ -36,6 +36,7 @@ request, or move it to the archive with a line saying what replaced it.
 | --- | --- | --- |
 | [Spaces](spaces.md) | Grouping work across apps; replaced the Projects app | In |
 | [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
+| [Try it both ways](both-ways.md) | A space's work tried another way beside the real one, and one kept | Partly |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
 | [Home](home.md) | One Inbox for what needs you | In |
 | [Ease](ease.md) | Setting Mobius up and changing it, made simpler | Partly |
@@ -55,10 +56,12 @@ request, or move it to the archive with a line saying what replaced it.
 | [Computer control](computer-control.md) | Mobius using other programs | In, on Windows |
 | [Talk while it works](talk-while-working.md) | Steering a running turn by voice or text | In |
 | [Mobius Live](mobius-live.md) | Talking with Mobius while it works, as one thing | In |
+| [Floating Mobius](floating-mobius.md) | The one Mobius over other programs: the field that grows into the answer | In |
 | [Instant](instant.md) | Where the time goes, and making it shorter | Partly |
 | [Live game bench](live-game-bench.md) | Measuring Live by playing games | In use |
 | [Task speed suite](task-speed-suite.md) | Measuring everyday tasks | In use |
 | [Antigravity](antigravity.md) | Google's agent as a second one | In |
+| [Models in the graphics card's memory](model-memory.md) | Which local model is loaded, and when | In; to be tried on a real card |
 | [Better models](model-tuning.md) | Tuning local models | Plan; one experiment run |
 
 ## Voice and sound
@@ -91,6 +94,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
 | [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
 | [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing and Try it; the board is next |
+| [Play](play.md) | The game engine, and its first game | Partly: the engine and one game; the app is next |
 | [New apps](new-apps.md) | Rooms, Notebook, Money, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
 | [MP4 export](mp4-export.md) | Films through the system's own codecs | In, on Windows |
@@ -105,6 +109,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Team chat and meetings](mobius-team-chat.md) | How chat and calls sit on the server | In |
 | [Our own chat and calls](own-chat-and-calls.md) | Why Mobius has its own, and what follows | Partly |
 | [Jobs on a server](mobius-job-runner.md) | Work that goes on when the laptop is shut | In |
+| [Mobius on a phone](phone.md) | One screen: what waits for you, and a place to ask | Partly; not tried on a real phone |
 
 ## The shell
 

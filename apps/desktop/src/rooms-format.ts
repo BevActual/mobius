@@ -5,6 +5,7 @@
  * the walls each time, so moving a wall moves the rooms with it; a room's name and floor are kept by a point inside it.
  */
 import { readPiece, type Piece } from './rooms-furniture';
+import { apartId } from './apart-id';
 
 export type Vec2 = [number, number];
 
@@ -120,7 +121,7 @@ export const wallLength = (w: Pick<Wall, 'a' | 'b'>) => Math.hypot(w.b[0] - w.a[
 /** A fresh id of the given kind, not used in the home yet. */
 export function freshId(h: Home, prefix: 'w' | 'o' | 'r' | 'l' | 'f'): string {
   const used = new Set([...h.levels, ...h.walls, ...h.openings, ...h.rooms, ...h.furniture].map((x) => x.id));
-  for (let n = 1; ; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
+  return apartId(prefix, 1, used);
 }
 
 /** What a new home holds (as Rust's `rooms_starter`): one room of 6 by 4 metres with a door and a window. */

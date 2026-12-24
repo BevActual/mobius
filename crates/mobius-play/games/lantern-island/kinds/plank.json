@@ -1,0 +1,27 @@
+{
+ "version": 1,
+ "name": "Step",
+ "look": {
+  "objects": [
+   {
+    "kind": "cube",
+    "at": [0,0,-0.06],
+    "scale": [0.27,0.58,0.06],
+    "material": {
+     "colour": "#b98552",
+     "rough": 0.85
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.025,
+      "segments": 2
+     }
+    ]
+   }
+  ]
+ },
+ "body": {
+  "as": "stays"
+ }
+}

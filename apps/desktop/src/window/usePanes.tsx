@@ -84,11 +84,11 @@ export function usePanes(w: WithAppData) {
     setPanes(f === 0 ? [id, b] : [a, id]);
   }, []);
   const [share, setShare] = useState(loadShare);
-  // Little Mobius: the conversation in a small window of its own, kept above other apps.
+  // The floating Mobius: the conversation in its own window, kept above other apps.
   const [miniOpen, setMiniOpen] = useState(false);
   // Mobius Live (talking while it works) is on in the Mobius panel: the panel stays, out of sight if closed.
   const [liveOn, setLiveOn] = useState(false);
-  useEffect(() => window.mobius.mini?.onChange(setMiniOpen), []);
+  useEffect(() => window.mobius.float?.onChange(setMiniOpen), []);
   const [splitDrag, setSplitDrag] = useState<number | null>(null);
   const openSplit = useCallback(() => {
     if (ALONE) return;
