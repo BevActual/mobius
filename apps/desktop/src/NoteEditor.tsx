@@ -974,16 +974,21 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     setDiff(rest.some((line) => line.kind !== 'same') ? rest : null);
   };
   const landed = useLanded(notes);
+  /** What the note was before the turn is still to be read: a Discard pressed now waits for it. */
+  const [readingBefore, setReadingBefore] = useState(true);
+  useEffect(() => { setReadingBefore(true); }, [path, review?.conversation]);
   // While the turn runs they are worked out again each time Mobius's change reloads the page.
   useEffect(() => {
     if (!review || kept || !path || (changes && !working)) return undefined;
+    setReadingBefore(true);
     return readBefore(review.conversation, `notes/${path}`, (text) => {
+      setReadingBefore(false);
       // A page the turn made has nothing to compare with: it keeps the bar above it.
       if (text === null) return;
       const { was: before, lines: d } = landed(text);
       setWas(before);
       if (d.some((l) => l.kind !== 'same')) setChanges(d);
-    });
+    }, () => { setReadingBefore(false); });
   }, [review?.conversation, kept, path, working ? notes.page?.base : null]); // eslint-disable-line react-hooks/exhaustive-deps
   // After the turn, the page read again (a step of it put back by its Undo) is compared again with the page before it:
   // what was put back stops showing as Mobius's, and with nothing left the review goes.
@@ -1006,7 +1011,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     setChanges(d.some((l) => l.kind !== 'same') ? d : null);
   }, [notes.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
   // Every change discarded from the Ask box: put back in the page, as Discard on each one does.
-  useDiscardTurn(review?.conversation, path ? `notes/${path}` : null, changes && was !== null && !kept ? async () => { notes.edit(was); await keepChanges(); } : null);
+  useDiscardTurn(review?.conversation, path ? `notes/${path}` : null, changes && was !== null && !kept ? async () => { notes.edit(was); await keepChanges(); } : null, !kept && readingBefore);
   // One change kept takes it into "before", so it stops showing; one discarded is put back. The last one settles the turn.
   const lastChange = (lines: DiffLine[]) => new Set(changeGroups(lines).filter((g) => g !== null)).size <= 1;
   const keepOne = (group: number) => {

@@ -118,6 +118,44 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
   await expect.poll(() => saved().cells.length).toBe(4);
 });
 
+test('a cell of numbers shows them as sliders: drag one and what uses it runs again, the rest is left alone', async () => {
+  const code = (id: string, source: string) => ({ id, cell_type: 'code', metadata: {}, execution_count: null, outputs: [], source: lines(source) });
+  fs.writeFileSync(file(), JSON.stringify({ ...STARTER, cells: [code('n', 'size = 4   # rows, 1 to 9\nrate = 0.5'), code('load', "print('loaded')"), code('use', "[{'row': str(i), 'n': i * rate} for i in range(size)]")] }, null, 1));
+  await start();
+  const rows = cell(1).getByRole('slider', { name: 'Rows' });
+  await expect(rows).toHaveValue('4');
+  // Nothing runs by itself in a notebook that has not been run: only the number is written.
+  await rows.focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect(cell(1).getByRole('textbox', { name: 'Code' })).toHaveValue('size = 5   # rows, 1 to 9\nrate = 0.5');
+  await expect(output(3)).toHaveCount(0);
+
+  await shell().getByRole('button', { name: /^Run all/ }).first().click();
+  await expect(output(3).getByText('5 rows')).toBeVisible({ timeout: 20_000 });
+  await expect(cell(2).getByLabel('Run number')).toHaveText('[2]');
+  await rows.focus();
+  for (let i = 0; i < 3; i++) await shell().keyboard.press('ArrowRight');
+  await expect(output(3).getByText('8 rows')).toBeVisible();
+  await expect(cell(2).getByLabel('Run number')).toHaveText('[2]');
+  await expect.poll(() => saved().cells[0]!.source.join('')).toContain('size = 8 ');
+  await shot('notebook-numbers.png');
+
+  // A chart does not make the page scroll on past its end.
+  await output(3).getByRole('button', { name: 'Chart' }).click();
+  await expect(output(3).getByRole('figure').first()).toBeVisible();
+  expect(await view().locator('.nb').evaluate((e) => e.scrollHeight - Math.max(e.clientHeight, e.querySelector('.nb-cells')!.getBoundingClientRect().height))).toBeLessThan(40);
+
+  // The code folded away, the sliders and what it gives stay.
+  await cell(3).hover();
+  await cell(3).getByRole('button', { name: 'More for cell 3' }).click();
+  await shell().getByRole('menuitem', { name: 'Hide the code' }).click();
+  await expect(cell(3).getByRole('textbox', { name: 'Code' })).toHaveCount(0);
+  await expect(output(3)).toBeVisible();
+  await expect.poll(() => (saved().cells[2]!.metadata as { jupyter?: unknown }).jupyter).toEqual({ source_hidden: true });
+  await cell(3).getByRole('button', { name: 'Show the code' }).click();
+  await expect(cell(3).getByRole('textbox', { name: 'Code' })).toBeVisible();
+});
+
 test('a SQL cell reads a workbook from Sheets: a sheet as a table, a range as a table, worked-out values', async () => {
   await start();
   await shell().evaluate(async () => {

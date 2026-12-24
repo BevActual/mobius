@@ -14,10 +14,10 @@ import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS,
  * number (60 is middle C); `velocity` runs from 0 to 1. On a drums track the pitch picks the drum: 36 kick, 38 snare,
  * 42 closed hat, 46 open hat, 39 clap, 45 tom. Mobius writes notes, never audio over recordings.
  */
-export type Instrument = 'piano' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'electric' | 'wavetable' | 'fm' | 'device';
-export const INSTRUMENTS: Instrument[] = ['piano', 'bass', 'pad', 'lead', 'drums', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device'];
+export type Instrument = 'piano' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'electric' | 'wavetable' | 'fm' | 'device' | 'recorded';
+export const INSTRUMENTS: Instrument[] = ['piano', 'bass', 'pad', 'lead', 'drums', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device', 'recorded'];
 /** The modelled instruments, each with settings of its own in place of a `sound`. */
-export const MODELLED = ['string', 'mallet', 'electric', 'wavetable', 'fm'] as const;
+export const MODELLED = ['string', 'mallet', 'electric', 'wavetable', 'fm', 'recorded'] as const;
 /** The instruments made of oscillators, with a `sound` to set: not drums (a kit), a modelled one (its own settings) or an instrument device. */
 export type SynthInstrument = Exclude<Instrument, 'drums' | 'device' | (typeof MODELLED)[number]>;
 export const isSynth = (i: Instrument): i is SynthInstrument => i !== 'drums' && i !== 'device' && !(MODELLED as readonly string[]).includes(i);
@@ -45,6 +45,34 @@ export const MALLET_DEFAULTS: MalletSound = { resonator: 'marimba', decay: 1.2, 
 export const MALLET_RANGE: Record<Exclude<keyof MalletSound, 'resonator'>, { lo: number; hi: number }> = { decay: { lo: 0.05, hi: 20 }, material: { lo: 0, hi: 1 }, hardness: { lo: 0, hi: 1 }, position: { lo: 0.02, hi: 0.5 } };
 /** A mallet track's settings: its own, or the mallet's own. */
 export const malletOf = (t: Pick<Track, 'instrument' | 'mallet'>): MalletSound | null => (t.instrument === 'mallet' ? { ...MALLET_DEFAULTS, ...t.mallet } : null);
+/** The recorded instruments that ship with Mobius (crates/mobius-audio/src/recorded.rs): real players, note by note. */
+export const RECORDED_NAMES = {
+  strings: 'Strings', violins: 'Violins', cellos: 'Cellos', 'short-strings': 'Short strings',
+  brass: 'Brass', horns: 'Horns', trombones: 'Trombones', tuba: 'Tuba',
+  piano: 'Upright piano', 'concert-drums': 'Concert drums',
+} as const;
+export type RecordedName = keyof typeof RECORDED_NAMES;
+export const RECORDED = Object.keys(RECORDED_NAMES) as RecordedName[];
+/** The keys each has recordings near; further out it plays the nearest, stretched. */
+export const RECORDED_KEYS: Record<RecordedName, { low: number; high: number }> = {
+  strings: { low: 36, high: 88 }, violins: { low: 55, high: 88 }, cellos: { low: 36, high: 77 }, 'short-strings': { low: 36, high: 79 },
+  brass: { low: 29, high: 77 }, horns: { low: 33, high: 77 }, trombones: { low: 34, high: 67 }, tuba: { low: 29, high: 62 },
+  piano: { low: 21, high: 103 }, 'concert-drums': { low: 36, high: 57 },
+};
+/**
+ * A recorded track's settings: which instrument, `attack` seconds to swell in on top of the player's own start,
+ * `release` seconds to die away (none is the instrument's own), `tone` 0 dark to 1 as recorded, and `dynamics`, how
+ * much a note's velocity changes its loudness.
+ */
+export interface RecordedSound { name: RecordedName; attack: number; release?: number; tone: number; dynamics: number }
+export const RECORDED_DEFAULTS: RecordedSound = { name: 'strings', attack: 0, tone: 1, dynamics: 0.8 };
+export const RECORDED_RANGE: Record<Exclude<keyof RecordedSound, 'name'>, { lo: number; hi: number }> = { attack: { lo: 0, hi: 4 }, release: { lo: 0.01, hi: 8 }, tone: { lo: 0, hi: 1 }, dynamics: { lo: 0, hi: 1 } };
+/** Seconds each dies away in when its track does not say. */
+export const RECORDED_RELEASE: Record<RecordedName, number> = { strings: 0.4, violins: 0.35, cellos: 0.35, 'short-strings': 0.4, brass: 0.25, horns: 0.25, trombones: 0.2, tuba: 0.2, piano: 0.25, 'concert-drums': 2.5 };
+/** A recorded track's settings: its own, or the strings. */
+export const recordedOf = (t: Pick<Track, 'instrument' | 'recorded'>): RecordedSound | null => (t.instrument === 'recorded' ? { ...RECORDED_DEFAULTS, ...t.recorded } : null);
+/** What an instrument is called: a recorded one by the instrument it is. */
+export const instrumentName = (t: Pick<Track, 'instrument' | 'recorded'>): string => (t.instrument === 'recorded' ? RECORDED_NAMES[recordedOf(t)!.name] : INSTRUMENT_NAMES[t.instrument]);
 /** An electric piano's fork (Live 12's Electric): a tine with a magnetic pickup, or a reed with an electrostatic one. */
 export const FORKS = ['tine', 'reed'] as const;
 export type Fork = (typeof FORKS)[number];
@@ -158,7 +186,7 @@ export function readFm(v: unknown): FmSound {
   }) as FmSound['operators'];
   return { algorithm: Math.round(fit(w.algorithm, FM_RANGE.algorithm, d.algorithm)), feedback: fit(w.feedback, FM_RANGE.feedback, d.feedback), cutoff: fit(w.cutoff, FM_RANGE.cutoff, d.cutoff), resonance: fit(w.resonance, FM_RANGE.resonance, d.resonance), operators: ops };
 }
-export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', electric: 'Electric', wavetable: 'Wavetable', fm: 'FM', device: 'Instrument Device' };
+export const INSTRUMENT_NAMES: Record<Instrument, string> = { piano: 'Piano', bass: 'Bass', pad: 'Pad', lead: 'Lead', drums: 'Drums', string: 'String', mallet: 'Mallet', electric: 'Electric', wavetable: 'Wavetable', fm: 'FM', device: 'Instrument Device', recorded: 'Recorded' };
 export interface SongNote { pitch: number; start: number; length: number; velocity: number; /** The chance it plays each time it comes round, 0 to 1 (Live 12's note Chance); left out, always. */ chance?: number; /** How many times it plays, evenly over its length (Live 13's step Repeat), 2 to 8; left out, once. */ repeat?: number; /** The word it is sung to (Sing, studio-sing.ts), up to 40 letters; `-` holds the word before. Left out, none. */ word?: string; /** Its own pitch bend (MPE, Live 12's Note Expression), in semitones (-48 to 48), along beats from its start. */ bend?: AutoPoint[]; /** Its own slide (MPE's Y), 0 to 1 from its start: above the middle opens its filter, below closes it. */ slide?: AutoPoint[]; /** Its own pressure, 0 to 1 from its start: it swells from 30% of its level at none to all of it. */ pressure?: AutoPoint[] }
 /** A note's expression lines (MPE), each with what its values may be. */
 export const EXPRESSIONS = { bend: { lo: -48, hi: 48 }, slide: { lo: 0, hi: 1 }, pressure: { lo: 0, hi: 1 } } as const;
@@ -809,7 +837,7 @@ export interface ArrangeClip { id: string; start: number; length: number; name?:
 /** A take lane (Live 12's take lanes, for comping): one recorded pass, or a lane made by hand, under its track in Arrange. Only the track's main lane (`clips`) plays. */
 export interface Take { id: string; name: string; clips: ArrangeClip[] }
 
-export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler' | 'plugin'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** A plug-in track's instrument (`kind` "plugin"): its notes play the plug-in. */ plugin?: PluginInstrument; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string; /** How long the file is, in seconds (to flatten it). */ seconds?: number; }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; /** An audio track that records what Main plays (Live 12's Resampling, 19.1) in place of an input; it is not heard as it records. */ resample?: true; /** An audio track that records another track's sound (Live 12's Audio From a track, 19.1), by its id: what it sends to Main, after its effects, volume and pan. */ audioFrom?: string; /** When an audio track hears its input (Live 12's Monitor, 19.2): left out, Auto (while armed); "in" always, in place of its clips; "off" never, though an armed one still records. */ monitor?: 'in' | 'off'; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** A wavetable track's own table (Live 12's Wavetable takes a dropped sample): the sample in the song's folder that one cycle from each of 16 places along it is cut from, played by an oscillator on table `user`. */ userTable?: { file: string }; /** An FM synth track's settings (`instrument` "fm"). */ fm?: FmSound; /** An instrument device track's device (`instrument` "device"), built in the Workbench: it plays the notes. */ device?: Device; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number>; /** Its take lanes, oldest first (studio-takes.ts); they never play, the main lane does. */ takes?: Take[]; /** Its take lanes are shown under it in Arrange. */ takesShown?: true }
+export interface Track { id: string; name: string; /** "audio" for an audio track (it plays its clips' sounds, not notes); left out, a MIDI track. */ kind?: 'audio' | 'sampler' | 'plugin'; /** A sampler track's sound: its notes play it (none until a sample is dropped on it). */ sampler?: SamplerSound; /** A plug-in track's instrument (`kind` "plugin"): its notes play the plug-in. */ plugin?: PluginInstrument; /** Frozen (Live 12, 38.1.4): this render plays in Arrange in place of its notes, clips and effects, which can't be edited until it is unfrozen. */ frozen?: { file: string; /** How long the file is, in seconds (to flatten it). */ seconds?: number; }; /** An audio track's input, by channel of the sound input (Live 12, 19.1). */ input?: number; /** An audio track that records what Main plays (Live 12's Resampling, 19.1) in place of an input; it is not heard as it records. */ resample?: true; /** An audio track that records another track's sound (Live 12's Audio From a track, 19.1), by its id: what it sends to Main, after its effects, volume and pan. */ audioFrom?: string; /** When an audio track hears its input (Live 12's Monitor, 19.2): left out, Auto (while armed); "in" always, in place of its clips; "off" never, though an armed one still records. */ monitor?: 'in' | 'off'; instrument: Instrument; volume: number; pan: number; muted: boolean; solo: boolean; color: TrackColour; /** False when the instrument is switched off (bypassed); the track's effects stay as they are. */ instrumentOn?: false; /** The Arrange view's clips, in time order. */ clips: ArrangeClip[]; sound?: Sound; /** A string track's settings (`instrument` "string"). */ string?: StringSound; /** A mallet track's settings (`instrument` "mallet"). */ mallet?: MalletSound; /** A recorded track's settings (`instrument` "recorded"). */ recorded?: RecordedSound; /** An electric piano track's settings (`instrument` "electric"). */ electric?: ElectricSound; /** A wavetable synth track's settings (`instrument` "wavetable"). */ wavetable?: WavetableSound; /** A wavetable track's own table (Live 12's Wavetable takes a dropped sample): the sample in the song's folder that one cycle from each of 16 places along it is cut from, played by an oscillator on table `user`. */ userTable?: { file: string }; /** An FM synth track's settings (`instrument` "fm"). */ fm?: FmSound; /** An instrument device track's device (`instrument` "device"), built in the Workbench: it plays the notes. */ device?: Device; /** An instrument stack (Live 12's Instrument Rack): see `InstrumentStack`. */ stack?: InstrumentStack; kit?: KitSound; pads?: Record<number, DrumPad>; fx?: Effect[]; /** How the track's settings move along the song, by name ("volume", "pan", "send:<return id>"); none keeps each where it is set. A pre-`auto` file's `volumeAuto` is read as `auto.volume`. */ auto?: Automation; /** Automated settings moved by hand, playing their own value until automation is re-enabled (Live 12, 25.4). */ autoOff?: string[]; /** LFOs and envelope followers moving its settings (Live 12's LFO and Envelope Follower devices). */ mods?: Modulator[]; /** Its MIDI effects (Live 12, 30), in order: its notes go through them before the instrument. */ midiFx?: MidiEffect[]; /** The Session view's clips, one slot per scene; an empty slot is null. */ slots?: (Clip | null)[]; /** How much goes to each return track (0 to 1), after the fader, by the return's id. */ sends?: Record<string, number>; /** The group track it plays into (Live 12, 18.3), by the group's id; left out, Main. */ group?: string; /** Step rows with a length of their own (Live 13's step sequencer), in steps, by pitch; a row left out runs the whole clip. */ stepRows?: Record<string, number>; /** Its take lanes, oldest first (studio-takes.ts); they never play, the main lane does. */ takes?: Take[]; /** Its take lanes are shown under it in Arrange. */ takesShown?: true }
 /** A controller's knob, fader or button mapped to a track's setting (studio-midimap.ts). */
 export interface MidiMapping {
   /** The control change: its channel (0 to 15) and controller number (0 to 127). */
@@ -1146,6 +1174,16 @@ export function parseSong(text: string): { song: Song } | { error: string } {
         hardness: num(ml.hardness, d.hardness, r.hardness.lo, r.hardness.hi), position: num(ml.position, d.position, r.position.lo, r.position.hi),
       };
     }
+    if (instrument === 'recorded' && to.recorded && typeof to.recorded === 'object') {
+      const re = to.recorded as Record<string, unknown>;
+      const r = RECORDED_RANGE;
+      const d = RECORDED_DEFAULTS;
+      track.recorded = {
+        name: RECORDED.includes(re.name as RecordedName) ? (re.name as RecordedName) : d.name,
+        attack: num(re.attack, d.attack, r.attack.lo, r.attack.hi), tone: num(re.tone, d.tone, r.tone.lo, r.tone.hi), dynamics: num(re.dynamics, d.dynamics, r.dynamics.lo, r.dynamics.hi),
+        ...(typeof re.release === 'number' ? { release: num(re.release, 0.4, r.release.lo, r.release.hi) } : {}),
+      };
+    }
     if (instrument === 'electric' && to.electric && typeof to.electric === 'object') {
       const el = to.electric as Record<string, unknown>;
       const r = ELECTRIC_RANGE;
@@ -1448,6 +1486,7 @@ export function writeSong(song: Song): string {
     if (t.sound && isSynth(t.instrument)) head.sound = t.sound;
     if (t.string && t.instrument === 'string') head.string = t.string;
     if (t.mallet && t.instrument === 'mallet') head.mallet = t.mallet;
+    if (t.recorded && t.instrument === 'recorded') head.recorded = t.recorded;
     if (t.electric && t.instrument === 'electric') head.electric = t.electric;
     if (t.wavetable && t.instrument === 'wavetable') head.wavetable = t.wavetable;
     if (t.userTable && t.instrument === 'wavetable') head.userTable = { file: t.userTable.file };

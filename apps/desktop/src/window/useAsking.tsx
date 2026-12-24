@@ -13,7 +13,7 @@ import { terminalFixPrompt } from '../code-mobius';
 import { OPEN_BOOKMARKS_MANAGER } from '../BookmarksBar';
 import { setChatMode } from '../chat-mode';
 import { useMorningBrief, BRIEF_TOOLS, BRIEF_TITLE } from '../brief';
-import { useCheckIns, checkInTitle } from '../checkins';
+import { useForesight } from '../useForesight';
 import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../assign';
 import { START_BRANCH_EVENT } from '../code-branch';
 import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../AskHere';
@@ -142,7 +142,7 @@ export function useAsking(w: WithSidePanels) {
     }
     void conversation.assign(a.ask, a.context ?? [], a.app, a.bot ? { bot: a.bot.id } : {}).then((result) => {
       if ('error' in result) { setToast(`${who} could not take it: ${result.error}`); return; }
-      handoffs.start(result.id, a.title, undefined, undefined, key);
+      handoffs.start(result.id, a.title, undefined, key);
       if (!a.quiet) setToast(`Assigned to ${who}. It will be on Home when done.`);
     });
   };
@@ -158,14 +158,8 @@ export function useAsking(w: WithSidePanels) {
     handoffs.start(result.id, BRIEF_TITLE, 'brief');
     return true;
   });
-  // Check-ins: the first time each day the person stays in Mail, Tasks, Calendar or Notes, Mobius looks there (Ask
-  // mode, that app's tools only) and leaves a few suggestions in the Inbox. Not while Settings is open.
-  useCheckIns(settingsOpen ? '' : app, preferences.value.checkInApps, preferences.loaded, async (where, text) => {
-    const result = await conversation.assign(text, [], where, { ask: true, tools: [where] });
-    if ('error' in result) return false;
-    handoffs.start(result.id, checkInTitle(where), 'check-in', where);
-    return true;
-  });
+  // Foresight: a few things found and got ready before the person asks, shown on Home (docs/design/foresight.md).
+  useForesight(preferences.value, preferences.loaded && !WORK_WINDOW);
   useEffect(() => {
     const onAssign = (event: Event) => { const a = (event as CustomEvent<Assignment>).detail; if (a && typeof a.ask === 'string' && a.ask.trim()) assignNow.current(a); };
     window.addEventListener(ASSIGN_EVENT, onAssign);
@@ -250,7 +244,7 @@ export function useAsking(w: WithSidePanels) {
   // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
-  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // What Mobius remembers about the person: the facts to keep, change or forget.
   const openRemembered = () => openSettingHit({ section: 'memory', subpage: 'memory', row: 'remembered', label: 'What Mobius remembers', description: '', where: 'What Mobius remembers' });
   // Where who listens is chosen: a page of its own under Voice.

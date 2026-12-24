@@ -5,6 +5,7 @@ import { PREVIEW_FILES } from './preview-files';
 import { PREVIEW_DATABASES } from './preview-databases';
 import { PREVIEW_PROJECTS } from './preview-projects';
 import { PREVIEW_CALENDAR } from './preview-calendar';
+import { PREVIEW_FORESIGHT } from './preview-foresight';
 import { PREVIEW_DOCS } from './preview-docs';
 import { PREVIEW_READING } from './preview-reading';
 import { PREVIEW_NIGHT_BEFORE, PREVIEW_SONGS } from './preview-songs';
@@ -260,7 +261,9 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ],
   'providers.accounts': () => [{ id: 'claude', name: 'Claude Code', note: 'Your Claude plan, through Claude Code on this computer.', active: true, kind: 'cli', models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] }],
   'providers.accountStatus': () => ({ installed: true, signedIn: true, account: 'you@example.com' }),
-  'providers.catalog': () => ({ current: 'claude-sonnet-5-5', groups: [{ kind: 'subscription', id: 'claude', name: 'Claude plan', active: true, models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }], error: null }, { kind: 'local', id: 'local', name: 'On this computer', active: false, models: [{ id: 'qwen3-8b', label: 'Qwen3 8B' }], error: null }] }),
+  'providers.catalog': () => ({ current: 'claude-sonnet-5-5', groups: [{ kind: 'subscription', id: 'claude', name: 'Claude plan', active: true, models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }], error: null }, { kind: 'local', id: 'local', name: 'On this computer', active: false, models: [{ id: 'qwen3-8b', label: 'Qwen3 8B' }], error: null }] }),
+  ...PREVIEW_FORESIGHT,
+  'foresight.mail': ((id: string) => { const m = MAIL.find((x) => x.id === id); return m ? { ...m, text: MAIL_TEXT[id] ?? m.preview, attachments: [] } : { ok: false, message: 'that message is not there' }; }) as never,
   'mail.accounts': () => [{ id: 'a1', name: 'Northway', email: 'you@northway.example', lastSyncMs: now, problem: null }],
   // Flags and Archive are kept for as long as the preview is open.
   // With words to look for (the launcher), only the messages whose subject, sender or first lines have them.
@@ -316,7 +319,7 @@ Object.assign(ANSWERS, {
 });
 
 /** The Browser's settings in the preview, with ads and trackers blocked so that the shield beside the address shows. */
-const BROWSER_SETTINGS: BrowserSettings = { blockThirdPartyCookies: false, blockAds: true, adsAllowedOn: [], httpsOnly: false, clearOnExit: false, downloadFolder: null, askWhereToSave: false, defaultZoom: 1, spellcheck: true, spellcheckLanguages: [] };
+const BROWSER_SETTINGS: BrowserSettings = { blockThirdPartyCookies: false, blockAds: true, adsAllowedOn: [], httpsOnly: false, clearOnExit: false, downloadFolder: null, askWhereToSave: false, defaultZoom: 1, spellcheck: true, spellcheckLanguages: [], restTabs: true };
 let adsHere = false;
 const adBlocking = (): AdBlocking => ({ on: BROWSER_SETTINGS.blockAds, site: 'wikipedia.org', offHere: adsHere, blocked: adsHere ? 0 : 14, ready: true, problem: null });
 Object.assign(ANSWERS, {

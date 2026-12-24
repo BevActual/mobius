@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent, Message } from '@mobius/shared';
-import { STOPPED_NOTE, dataOf, MAX_RESULT_SHOWN, findToolArguments, findToolResult, appsSeen, initialConversation, replySources, proposedPlan, reduce, type ConversationState } from './conversation';
+import { STOPPED_NOTE, dataOf, MAX_RESULT_SHOWN, findToolArguments, findToolResult, appsSeen, initialConversation, replySources, proposedPlan, ranSince, reduce, type ConversationState } from './conversation';
 
 const note = (event: AgentEvent, turn = 1) => ({ type: 'notification' as const, notification: { method: 'agent.event' as const, params: { conversation: 'main', turn, event } } });
 const delta = (text: string, turn = 1) => ({ type: 'notification' as const, notification: { method: 'agent.delta' as const, params: { conversation: 'main', turn, text } } });
@@ -534,5 +534,18 @@ describe('a chat opened while its turn runs elsewhere', () => {
   it('leaves a turn this window sent to its own news, and ignores other chats', () => {
     expect(run({ type: 'sent', text: 'hi' }, { type: 'running', conversation: 'main', working: false }).busy).toBe(true);
     expect(run({ type: 'running', conversation: 'other', working: true }).busy).toBe(false);
+  });
+
+  it('counts a turn that came and went between two looks, so its reply is read aloud and what waits is sent', () => {
+    const before = initialConversation('main');
+    const sent = reduce(before, { type: 'sent', text: 'hi' });
+    const over = reduce(sent, { type: 'reset-busy' });
+    expect(over.busy).toBe(false);
+    expect(ranSince(before, over)).toBe(true);
+    expect(ranSince(sent, over)).toBe(true);
+    // Looked at again, nothing has run since; and neither opening its saved messages nor another chat counts as a turn.
+    expect(ranSince(over, over)).toBe(false);
+    expect(ranSince(over, reduce(over, { type: 'loaded', messages: [] }))).toBe(false);
+    expect(ranSince({ conversation: 'other', busy: false }, over)).toBe(false);
   });
 });

@@ -7,14 +7,15 @@ import type { CalendarDraft, CalendarEvent, CalendarMeeting, CalendarPerson, Cal
 import { meetingKey, meetingOfKey, roomLabel, roomName, teamCallChoices, useTeamRooms, type TeamRoom } from './calendar-meeting';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
-import { growFrom } from './motion';
+import { GROW_MS, growFrom } from './motion';
 import { slideIn } from './app-motion';
 import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
-import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
+import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from './calendar-view';
 import { parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
+import { landing, newIn, useArrivals } from './arrive';
 import './calendar.css';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { MobiusMark } from './MobiusMark';
@@ -316,7 +317,7 @@ type Shown = CalendarEvent & { suggestion?: CalendarSuggestion };
 /** A suggestion placed like an event. Its all-day end is the last day; an event's is the day after. */
 function asShown(s: CalendarSuggestion): Shown {
   const end = s.allDay ? isoDay(addDays(localDate(s.end), 1)) : s.end;
-  return { id: `suggested:${s.id}`, calendar: s.calendar, title: s.title, start: s.start, end, allDay: s.allDay, location: s.location, notes: s.notes, repeats: false, suggestion: s };
+  return { id: suggestedId(s.id), calendar: s.calendar, title: s.title, start: s.start, end, allDay: s.allDay, location: s.location, notes: s.notes, repeats: false, suggestion: s };
 }
 
 /**
@@ -324,8 +325,6 @@ function asShown(s: CalendarSuggestion): Shown {
  * waits for an answer, and the sidebar counts it, so a hidden one would be counted but nowhere to be found.
  */
 const onScreen = (calendar: CalendarState): Shown[] => [...calendar.events, ...calendar.suggestions.map(asShown)];
-/** One time of an event: a repeating event's times share its id. */
-const keyOf = (e: CalendarEvent) => `${e.id}:${e.start}`;
 /** Whether an event can be dragged: not a suggestion, and not from a calendar that can only be read. */
 const movable = (calendar: CalendarState, e: Shown) => !e.suggestion && !e.readOnly && !calendar.readOnly(e.calendar);
 /** A move to make: the event as it was, and where it goes, as the editor would send it. */
@@ -358,7 +357,6 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
       data-suggested={event.suggestion ? true : undefined}
       data-suggestion={event.suggestion?.id}
       data-all-day={event.allDay || undefined}
-      data-fresh={calendar.fresh.has(event.id) || undefined}
       data-proposed={picking.proposed.has(event.id) || undefined}
       data-clash={event.clash !== undefined || undefined}
       data-compact={compact || undefined}
@@ -534,6 +532,25 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [drag, setDragState] = useState<Drag | null>(null);
   const [sweep, setSweepState] = useState<Sweep | null>(null);
+  // What Mobius has just put at an hour that is scrolled away comes into view as it arrives, or it would land unseen.
+  // Not while the person is placing something themselves.
+  const madeBefore = useRef(calendar.made);
+  useLayoutEffect(() => {
+    const before = madeBefore.current;
+    madeBefore.current = calendar.made;
+    const box = scroller.current;
+    if (!box || before === calendar.made || drag || sweep || pending || !landing()) return;
+    const seen = box.getBoundingClientRect();
+    const at = newIn(before, calendar.made).flatMap((key) => grid.current?.querySelector(`.cal-column [data-key="${CSS.escape(key)}"]`)?.getBoundingClientRect() ?? []);
+    if (at.length === 0 || at.some((r) => r.top >= seen.top && r.top + Math.min(r.height, HOUR_PX / 2) <= seen.bottom)) return;
+    const first = Math.min(...at.map((r) => r.top));
+    const from = box.scrollTop;
+    box.scrollTop = from + first - seen.top - 1.5 * HOUR_PX;
+    const by = box.scrollTop - from;
+    // There at once, so the arrival is played in view; the hours then slide to it, once its place has been read.
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    queueMicrotask(() => grid.current?.animate?.([{ translate: `0 ${by}px` }, { translate: '0 0' }], { duration: GROW_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' }));
+  }, [calendar.made]); // eslint-disable-line react-hooks/exhaustive-deps
   // A drag ends in a click on the event; that click must not open it.
   const dragged_ = useRef(false);
   const drop = useDrop(onMove);
@@ -787,7 +804,7 @@ function AgendaList({ calendar, days, onOpen, picking }: { calendar: CalendarSta
               const when = e.allDay ? 'All day' : span && !span.from && !span.to ? 'All day' : span && !span.from ? `Until ${clock(e.end)}` : span && !span.to ? `From ${clock(e.start)}` : `${clock(e.start)} – ${clock(e.end)}`;
               return (
                 <li key={keyOf(e)}>
-                  <button type="button" className="cal-agenda-event" aria-label={`${e.title || 'Untitled event'}, ${when}`} data-picked={picking.selected === keyOf(e) || undefined}
+                  <button type="button" className="cal-agenda-event" data-key={keyOf(e)} aria-label={`${e.title || 'Untitled event'}, ${when}`} data-picked={picking.selected === keyOf(e) || undefined}
                     data-proposed={e.suggestion || picking.proposed.has(e.id) ? true : undefined} style={{ ['--event' as string]: calendarColor(calendar.calendars, e.calendar) }}
                     onClick={(ev) => onOpen(e, ev.currentTarget.getBoundingClientRect())}
                     onContextMenu={(ev) => { ev.preventDefault(); picking.onMenu(e, ev.clientX, ev.clientY); }}>
@@ -969,7 +986,7 @@ function RepeatScopeDialog({ asking, onDone }: { asking: Asking | null; onDone: 
   );
 }
 
-function EventEditor({ calendar, editing, onClose, onDeleted, onPlaced, onMeeting, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** A new event's hours as its fields have them now; null while it lasts all day. */ onPlaced?: (at: Pending | null) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
+function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced, onMeeting, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** A new event is in the calendar, starting then. */ onAdded?: (start: string) => void; /** A new event's hours as its fields have them now; null while it lasts all day. */ onPlaced?: (at: Pending | null) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
   const original = 'event' in editing ? editing.event : null;
   const startText = 'event' in editing ? editing.event.start : editing.start;
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
@@ -1091,6 +1108,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onPlaced, onMeetin
     }
     setBusy(false);
     if (!done) return;
+    if (!original) onAdded?.(draft.start!);
     if (!stay) { onClose(); return; }
     base.current = { title, where, notes, allDay, repeat, alert, call: teamCall, invite, start: allDay ? startDay : `${startDay}T${startTime}`, end: allDay ? endDay : `${endDay}T${endTime}`, attendees: invited as typeof base.current.attendees };
     setKept(true);
@@ -1707,6 +1725,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
 
   // Keys as in other calendars: T for today, arrows back and forward, D, W and M for the view, N for a new event, Q for a quick one.
   const page = useRef<HTMLElement>(null);
+  useArrivals(page, `${calendar.mode} ${firstDay}`, calendar.made, 'down', (root, key) => root.querySelector(`[data-key="${CSS.escape(key)}"]`));
   // Quick event, opened by Q or from the Calendar menu.
   const [quick, setQuick] = useState(false);
   const closeQuick = useCallback(() => setQuick(false), []);
@@ -1834,7 +1853,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
       {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} edit={asking.edit} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
       {scopeDialog}
-      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
+      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={(start) => { if (!days.some((d) => sameDay(d, localDate(start)))) calendar.setAnchor(localDate(start)); }} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}
       {person && <PanelTab id="person" name="Person" shown><ContactPanel person={person} empty="Pick someone invited to an event to see who they are." onOpenEvent={(event) => setEditing({ event })} /></PanelTab>}
     </section>

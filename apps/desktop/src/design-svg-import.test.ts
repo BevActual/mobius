@@ -104,4 +104,21 @@ describe('SVG import', () => {
     expect(placeSvg(d, f, 'not svg')).toBeNull();
     expect(f.children).toHaveLength(1);
   });
+
+  it('brings straight and round gradients in, where they lie on the shape', () => {
+    const d = doc();
+    const f = d.frames[0]!;
+    const ids = placeSvg(d, f, `<svg width="100" height="100"><defs>
+      <linearGradient id="base"><stop offset="0" stop-color="#ff0000"/><stop offset="40%" stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff" stop-opacity="0.5"/></linearGradient>
+      <linearGradient id="down" href="#base" x1="0" y1="0" x2="0" y2="1"/>
+      <linearGradient id="half" gradientUnits="userSpaceOnUse" x1="50" y1="0" x2="150" y2="0"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+      <radialGradient id="sun" cx="0.5" cy="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/></radialGradient></defs>
+      <rect width="100" height="100" fill="url(#down)"/><rect width="100" height="100" fill="url(#half)"/><rect width="100" height="100" fill="url(#sun)"/></svg>`)!;
+    const [down, half, sun] = ids.map((id) => f.children.find((c) => c.id === id)!.gradient);
+    expect(down).toEqual({ angle: 180, from: '#ff0000', to: '#0000ff80', mid: [{ color: '#00ff00', at: 0.4 }] });
+    // Only the part of it over the shape: from its middle on, half way to white.
+    expect(half).toEqual({ angle: 90, from: '#000000', to: '#808080', mid: [{ color: '#000000', at: 0.5 }] });
+    expect(sun).toMatchObject({ radial: true, cy: 1, from: '#ffffff', to: '#000000' });
+    expect(sun!.mid![0]!.at).toBeCloseTo(50 / Math.hypot(50, 100), 2);
+  });
 });

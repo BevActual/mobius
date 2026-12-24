@@ -301,7 +301,7 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   open.writeUInt32LE(11, 80);
   fs.writeFileSync(path.join(scratch, 'Open.stl'), open);
   await start();
-  await view().getByLabel('STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Peg.stl'));
+  await view().getByLabel('STEP, STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Peg.stl'));
   await expect(inspector().getByLabel('Shape name')).toHaveValue('Peg');
   await expect(inspector()).toContainText('10 × 10 × 20 mm, brought in from Peg.stl');
   await expect.poll(() => saved().shapes[1]).toMatchObject({ kind: 'mesh', size: [10, 10, 20], at: [0, 0, 4] });
@@ -317,7 +317,7 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await shot('model-brought-in.png');
 
   // A mesh with a hole in its surface cannot be a solid, and says so.
-  await view().getByLabel('STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Open.stl'));
+  await view().getByLabel('STEP, STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Open.stl'));
   await expect(shell().getByRole('status').filter({ hasText: 'not a closed solid' })).toBeVisible();
   await expect.poll(() => saved().shapes.length).toBe(2);
 
@@ -338,7 +338,7 @@ test('bring in a DXF drawing: its closed outlines become drawn shapes, the circl
     '0', 'SPLINE', '8', '0', '70', '8', '0', 'ENDSEC', '0', 'EOF'].join('\r\n');
   fs.writeFileSync(path.join(scratch, 'Plate.dxf'), dxf);
   await start();
-  await view().getByLabel('STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Plate.dxf'));
+  await view().getByLabel('STEP, STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Plate.dxf'));
   await expect(shell().getByRole('status').filter({ hasText: 'Brought in 1 outline and 1 hole from Plate.dxf (mm), 10 mm thick. Left out: 1 spline.' })).toBeVisible();
   await expect.poll(() => saved().shapes.map((s) => [s.name, s.kind, s.op ?? 'add', s.h, s.at])).toEqual([
     ['Base', 'box', 'add', undefined, [0, 0, 0]], ['Plate', 'prism', 'add', 10, [0, 0, 4]], ['Plate hole 1', 'prism', 'cut', 12, [0, 0, 3]],
@@ -524,6 +524,18 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
   // The hole is hidden from the front and the side: dashed lines.
   await expect(sheet.locator('path[data-layer="hidden"]')).not.toHaveCount(0);
   await shot('model-drawing.png');
+  // A size's tolerance is typed beside the sheet, marked on it and kept in the part's file; the hole's place is given from the corner.
+  const asks = dialog.getByRole('group', { name: 'Tolerances' });
+  await asks.getByLabel('Tolerance of ⌀10').fill('H7');
+  await asks.getByLabel('Tolerance of Width 60').fill('close');
+  await expect(asks.getByText('Not a fit or a tolerance')).toBeVisible();
+  await asks.getByLabel('Tolerance of Width 60').fill('±0.1');
+  await asks.getByRole('combobox', { name: 'Everything not marked' }).click();
+  await shell().getByRole('option', { name: 'Medium (ISO 2768-m)' }).click();
+  for (const words of ['⌀10 H7 (+0.015/0)', '60 ±0.1', '30', '20', 'Tolerances not shown: ISO 2768-m']) await expect(sheet.getByText(words, { exact: true }).first()).toBeVisible();
+  await expect(asks.getByLabel('Tolerance of Height 8')).toHaveAttribute('placeholder', '±0.2');
+  await expect.poll(() => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { drawing?: unknown }).drawing).toEqual({ sizes: { d10: 'H7', width: '±0.1' }, general: 'm' });
+  await shot('model-drawing-tolerances.png');
   await dialog.getByRole('switch', { name: 'Hidden lines' }).click();
   await expect(sheet.locator('path[data-layer="hidden"]')).toHaveCount(0);
   await dialog.getByRole('radio', { name: 'First angle' }).click();
@@ -804,4 +816,49 @@ test('All parts shows each part as it is built, in the list too, and a click goe
   await shot('cad-wall.png');
   await wall.getByRole('button', { name: /^Bracket/ }).click();
   await expect(canvas()).toBeVisible();
+});
+
+test('toolpaths: a plate is worked out, played, changed and saved as G-code for the machine', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [90, 60, 12], at: [0, 0, 0] }, { id: 's2', name: 'Pocket', kind: 'prism', points: [[-36, -18], [-4, -18], [-4, 4], [-14, 18], [-36, 18]], h: 10, at: [0, 0, 5], op: 'cut' },
+    { id: 's3', name: 'Bore', kind: 'cylinder', r: 13, h: 10, at: [22, 0, 6], op: 'cut' }, { id: 's4', name: 'Hub', kind: 'cylinder', r: 6, h: 9, at: [22, 0, 0] },
+    { id: 's5', name: 'Holes', kind: 'cylinder', r: 2.5, h: 14, at: [40, 25, -1], op: 'cut', mirror: ['x', 'y'] },
+  ] }));
+  await start();
+  await go('Drawing');
+  await shell().getByRole('button', { name: 'Toolpaths' }).click();
+  await inspector().getByRole('button', { name: 'Work out the paths' }).click();
+  const result = inspector().getByRole('status', { name: 'Result' });
+  await expect(result).toContainText('Drill 4 holes', { timeout: 60_000 });
+  await expect(result).toContainText('Cut it out');
+  const strip = view().getByRole('group', { name: 'See it cut' });
+  await expect(strip).toContainText('Done');
+  await shot('cad-mill-done.png');
+  const track = (await strip.locator('.cad-mill-time').boundingBox())!;
+  await shell().mouse.click(track.x + track.width * 0.3, track.y + track.height / 2);
+  await expect(strip).toContainText('Clear around and inside');
+  await shot('cad-mill-part.png');
+  await strip.getByRole('button', { name: 'Paths' }).click();
+  await strip.getByRole('button', { name: 'Play' }).click();
+  await expect(strip.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await strip.getByRole('button', { name: 'Pause' }).click();
+  // The hobby machine cannot change tools: a file for each, in order.
+  await inspector().getByRole('button', { name: 'Save G-code' }).click();
+  await expect(view().getByRole('status').filter({ hasText: 'Saved 3 files' })).toBeVisible();
+  const files = () => fs.readdirSync(path.join(folder(), 'Bracket files')).sort();
+  expect(files()).toEqual(['Bracket 1 6 mm flat cutter.nc', 'Bracket 2 5 mm drill.nc', 'Bracket 3 6 mm flat cutter.nc']);
+  expect(fs.readFileSync(path.join(folder(), 'Bracket files', files()[1]!), 'utf8')).toMatch(/G21 G90[\s\S]*M3 S\d+[\s\S]*G1 Z-/);
+  // A change asks for the paths again, and is kept in the part.
+  await inspector().getByRole('combobox', { name: 'Machine' }).click();
+  await shell().getByRole('option', { name: 'Fanuc or Haas' }).click();
+  await expect(result).toBeHidden();
+  await inspector().getByRole('button', { name: 'Add a smaller cutter' }).click();
+  await expect.poll(() => (saved() as Part & { mill?: unknown }).mill).toMatchObject({ machine: 'fanuc', cutters: [{ d: 6 }, { d: 3 }] });
+  await inspector().getByRole('button', { name: 'Work out the paths' }).click();
+  await expect(result).toContainText('Clear what is left', { timeout: 60_000 });
+  await inspector().getByRole('button', { name: 'Save G-code' }).click();
+  await expect.poll(files).toContain('Bracket.nc');
+  expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.nc'), 'utf8')).toContain('T2 M6');
+  await inspector().getByRole('button', { name: 'Close' }).click();
+  await expect(strip).toBeHidden();
 });

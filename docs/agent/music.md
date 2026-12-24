@@ -9,7 +9,7 @@ Change the song with `files.edit`, not by writing the whole file: it is much fas
 - Write the whole file with `files.write` only for a new song, or when most of it changes.
 
 ## A track
-`{"id","name","instrument":"piano|bass|pad|lead|drums|fm","color","volume" 0-1,"pan" -1 (left) to 1,"clips":[...],"sound"?,"kit"?,"pads"?,"fx"?,"auto"?,"autoOff"?}`
+`{"id","name","instrument":"piano|bass|pad|lead|drums|fm|recorded","color","volume" 0-1,"pan" -1 (left) to 1,"clips":[...],"sound"?,"kit"?,"pads"?,"fx"?,"auto"?,"autoOff"?}`
 - colours: blue, amber, green, violet, teal, pink, yellow, coral, stone.
 - a clip (the song is `"version": 2`): `{"id","start" beat from 0,"length" beats,"name"?,"muted"?,"notes":[...]}`, in time order, never overlapping. Its notes' `start` is from the clip's own start.
 - a clip may have `"envelopes"`: `{"volume"|"pan"|"send:<return id>"|"fx:<effect id>:<setting>"|"transpose": [{"beat","value","curve"?}]}` in the clip's own beats, going round its loop: volume and sends 0-1 as a share of the track's, pan -1 to 1 added to the track's, an effect setting in its own units (it wins over the track's automation while the clip plays), transpose (audio clips) semitones added to the clip's own `transpose`. `"unlinked":{"<envelope name>":{"start","end"}}` gives an envelope its own loop in beats from the clip's start, whatever the clip's loop (a 3-beat filter sweep over a 4-beat clip).
@@ -25,6 +25,9 @@ Starting points: piano shape 0.2 cutoff 5000 attack 0.005 decay 0.8 sustain 0.3 
 
 ## fm (an FM synth, instrument "fm")
 `"fm":{"algorithm" 1-8,"feedback" 0-1,"cutoff" Hz,"resonance" 0-1,"operators":[4 × {"ratio" 0.5-16,"level" 0-1,"attack" s,"decay" s,"sustain" 0-1,"release" s}]}`. Algorithms: 1 stack 4→3→2→1; 2 3 and 4 into 2 into 1; 3 3→2→1 and 4→1; 4 2 and 3 into 1, 4→3; 5 two pairs 2→1 and 4→3, 1 and 3 heard; 6 4 into 1, 2 and 3, all three heard; 7 4→3, 1 2 3 heard; 8 all four heard. A heard operator's level is its loudness and its envelope the note's; a modulator's level is brightness and its envelope how the brightness moves. Whole ratios stay in tune; 3.5 or 1.41 ring like bells. An electric piano: algorithm 5, ratios 1 1 1 14, levels 1 0.45 0.5 0.25, short decays on 2 and 4. A bass: algorithm 1, ratios 1 1, levels 1 0.7, feedback 0.3, cutoff 3000.
+
+## recorded (real players, instrument "recorded")
+`"recorded":{"name","attack" 0-4 s,"release"? 0.01-8 s,"tone" 0-1,"dynamics" 0-1}`: recordings of the instrument itself, in Mobius already (no file to add). Use these when someone asks for strings, brass, an orchestra, a real piano or a film score. `name`, and the notes it was recorded over: `strings` 36-88 (cellos below 57, violins above), `violins` 55-88, `cellos` 36-77, `short-strings` 36-79 (bouncing bows, for driving rhythms), `brass` 29-77 (tuba, trombones, horns), `horns` 33-77, `trombones` 34-67, `tuba` 29-62, `piano` 21-103 (an upright), `concert-drums` (36 and below the bass drum, 41-57 timpani at their pitch). Velocity 0.62 and up plays the louder recording: brighter, not only louder. Leave `release` out for the instrument's own; `tone` 1 is as recorded. Long notes hold as long as you like; a line of `pressure` on a note swells it. Give an orchestra one `reverb` on a return and send every track to it, and write few voices: violins on the tune, horns under it, strings holding, cellos and tuba on the roots.
 
 ## stack (an instrument rack, any track but drums)
 `"stack":{"chains":[{"instrument","sound"?,"keys"?:{"low","high"} MIDI 0-127,"velocities"?:{"low","high"} 1-127,"volume"? 0-2,"pan"? -1 to 1,"muted"?}]}`, up to 16 chains. Each note plays on every chain whose zones hold it, in place of the track's own instrument; no zone plays every note. A split: a bass chain with `keys` 0-59 and a pad chain with `keys` 60-127. A layer: two chains with no zones.
@@ -130,4 +133,6 @@ When none of the instruments makes the sound ("a two-operator bell", "a noisy pl
 
 
 ## Hearing a song
+Measure and listen. `audio.analyze` measures; `audio.listen` (when the person chose a hearing model) has a model hear the song and says what numbers can't: is the hook catchy, does the build work, what sounds cheap. It answers with both for the same parts of the song, so hold one against the other. After changing the sound, keep the version before beside it and ask `audio.compare` which works better and why, instead of trusting that the change helped. Ask open questions; a leading one gets the answer it hints at.
+
 `audio.analyze` with `path` set to a song (`studio/<folder>/<name>.json`, rendered as it plays) or a sound in its folder (a sample, a recording, a stem) gives tempo, beats, key, chords, sections, loudness (LUFS), true peak, clipping, stereo and tonal balance, with times in seconds. Give `from`/`to` for a part. To judge one part of a mix (the vocal's tuning, the bass), separate stems first and hear the stem: the pitch reading follows one voice. `audio.picture` shows it with `marks` on the times you talk about; `kind: "spectrum"` for the mix's balance. Song times are seconds; beats are `seconds * tempo / 60`.

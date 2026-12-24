@@ -361,7 +361,7 @@ impl Bridge {
             return report.map(|v| Value::String(v.to_string()));
         }
         if crate::hearing::is_audio_tool(tool) {
-            let listener = if tool == crate::hearing::LISTEN { self.hearing_model().ok() } else { None };
+            let listener = if crate::hearing::listens(tool) { self.hearing_model().ok() } else { None };
             return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener, speaker_print: self.device_voice.speaker_print() }).map(Value::String);
         }
         if crate::pdf_tools::is_pdf_tool(tool) {
@@ -387,7 +387,7 @@ impl Bridge {
             return result;
         }
         if mobius_workspace::tasks::is_task_tool(tool) {
-            let result = self.tasks.run(tool, &args).map(Value::String);
+            let result = self.tasks.run_heard(tool, &args, mobius_workspace::said_days::Heard::from_params(params).as_ref()).map(Value::String);
             if result.is_ok() && tool != "tasks.list" {
                 (self.emit)("mobius:tasks-changed", json!({ "list": args.get("list").and_then(Value::as_str).unwrap_or(mobius_workspace::tasks::DEFAULT_LIST), "by": "assistant" }));
             }
@@ -785,11 +785,22 @@ impl Bridge {
         let path = crate::cad_tools::part_path(args)?;
         let text = self.cad.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
         if tool == crate::cad_tools::CHECK {
-            let load = |file: &str| self.cad.asset_file(&path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
-            let built = mobius_workspace::cad::build_with(&text, &load)?;
-            return Ok(Value::String(crate::cad_tools::report(&built).to_string()));
+            let built = mobius_workspace::cad::build_with(&text, &self.cad_files(Some(&path)))?;
+            let mut said = crate::cad_tools::report(&built);
+            if let Some(stress) = mobius_workspace::cad::stress_words(&text, &self.cad_files(Some(&path))) { said["stress"] = stress; }
+            if serde_json::from_str::<Value>(&text).is_ok_and(|v| v.get("mill").is_some()) {
+                said["mill"] = mobius_workspace::cad::mill(&text, &self.cad_files(Some(&path))).map_or_else(|why| json!({ "problem": why }), |job| job.words());
+            }
+            return Ok(Value::String(said.to_string()));
         }
         let kind = args.get("kind").and_then(Value::as_str).unwrap_or("stl");
+        if kind == "gcode" {
+            let title = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".json");
+            let saved = self.save_gcode(&path, &mobius_workspace::cad::mill(&text, &self.cad_files(Some(&path)))?.files(title));
+            let Some(files) = saved.get("saved").and_then(Value::as_array) else { return Err(saved.get("message").and_then(Value::as_str).unwrap_or("the G-code could not be saved").to_owned()) };
+            let folder = path.rsplit_once('/').map_or("", |(f, _)| f);
+            return Ok(Value::String(json!({ "saved": files.iter().filter_map(Value::as_str).map(|f| format!("cad/{folder}/{f}")).collect::<Vec<_>>() }).to_string()));
+        }
         let saved = self.cad_export(&path, kind, &text);
         if saved.get("ok") == Some(&Value::Bool(false)) {
             return Err(saved.get("message").and_then(Value::as_str).unwrap_or("the part could not be exported").to_owned());

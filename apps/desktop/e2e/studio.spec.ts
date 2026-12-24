@@ -398,14 +398,14 @@ test('Scale and Pitch follow the song key, and the notes editor folds to the not
   await shell().getByRole('radio', { name: 'Notes', exact: true }).click();
   const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
   const rows = roll.getByRole('row');
-  await expect(rows).toHaveCount(49);
+  await expect(rows).toHaveCount(88);
   await shell().getByRole('button', { name: 'Fold', exact: true }).click();
   await shell().getByRole('menuitemcheckbox', { name: /^Fold to notes/ }).click();
   await expect(rows).toHaveCount(2);
   await shell().getByRole('button', { name: 'Folded to notes' }).click();
   await shell().getByRole('menuitemcheckbox', { name: /^Fold to scale/ }).click();
-  // D major from C2 to C6: seven notes in each of four octaves (C6 is not one), and C4, out of the key, stays.
-  await expect(rows).toHaveCount(28 + 1);
+  // D major from A0 to C8: its notes in each octave, and C4, out of the key, stays.
+  await expect(rows).toHaveCount(51 + 1);
 });
 
 test('an Arpeggiator plays the notes held in a pattern: style, rate, transpose and hold set, kept in the song (Live 12, 30.1)', async () => {
@@ -2238,7 +2238,7 @@ test('Record plays from the playhead and writes what is played on the computer k
   await start();
   // Wide enough that the Computer keyboard button stays in the toolbar rather than the ⋯ menu.
   await resizeWindow(mobius!.app, 1600, 900);
-  const rec = shell().getByRole('button', { name: 'Record' });
+  const rec = shell().getByRole('button', { name: 'Record', exact: true });
   await rec.click();
   await expect(rec).toHaveAttribute('aria-pressed', 'true');
   await expect(shell().getByRole('button', { name: 'Computer keyboard' })).toHaveAttribute('aria-pressed', 'true');
@@ -2274,7 +2274,7 @@ test('with the loop on, each time round a MIDI recording goes is its own take la
   await start();
   await resizeWindow(mobius!.app, 1600, 900);
   await shell().getByRole('button', { name: 'Loop', exact: true }).click();
-  const rec = shell().getByRole('button', { name: 'Record' });
+  const rec = shell().getByRole('button', { name: 'Record', exact: true });
   await rec.click();
   await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 10_000 });
   // A in the first pass, H in a later one.
@@ -2300,7 +2300,7 @@ test('a MIDI keyboard records into the track too, its wheel, slide and pressure 
   await resizeWindow(mobius!.app, 1600, 900);
   // MIDI messages as the engine hears them from a keyboard: each note of an MPE keyboard on a channel of its own.
   const send = (...bytes: number[]) => shell().evaluate((b) => (window as unknown as { mobius: { music: { keyboardMessage: (b: number[]) => Promise<unknown> } } }).mobius.music.keyboardMessage(b), bytes);
-  const rec = shell().getByRole('button', { name: 'Record' });
+  const rec = shell().getByRole('button', { name: 'Record', exact: true });
   await rec.click();
   await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 10_000 });
   await shell().waitForTimeout(300);
@@ -2950,7 +2950,7 @@ test('an audio track arms with its Arm button, not by being chosen, and Record a
   const arm = vox.getByRole('button', { name: 'Arm Vox' });
   await expect(arm).toHaveAttribute('aria-pressed', 'false');
   // Chosen but not armed: Record says to arm it and doesn't start.
-  const rec = shell().getByRole('button', { name: 'Record' });
+  const rec = shell().getByRole('button', { name: 'Record', exact: true });
   await rec.click();
   await expect(shell().getByText('Arm Vox to record its input.')).toBeVisible();
   await expect(rec).toHaveAttribute('aria-pressed', 'false');
@@ -4148,4 +4148,28 @@ test('Flatten turns a frozen track into an audio track playing its freeze file',
   // 8.571 seconds at 112 beats a minute: 16 beats.
   expect(bass.clips[0]!.length).toBeCloseTo(16, 2);
   await expect(shell().getByRole('status').filter({ hasText: 'is an audio track now' })).toBeVisible();
+});
+
+test('a recorded instrument is chosen by what it is, saved in the song, and its render sounds', async () => {
+  await start();
+  await addTrack('Recorded');
+  await expect(tracks().getByRole('listitem', { name: 'Strings' })).toBeVisible();
+  const device = (await openDevice('Strings')).getByRole('region', { name: 'Recorded' });
+  await expect(device.getByText('Cellos below, violins above')).toBeVisible();
+  await device.getByRole('combobox', { name: 'Instrument' }).click();
+  await shell().getByRole('option', { name: 'Horns' }).click();
+  // The track was still called what it played, so it is called what it plays now.
+  await expect(tracks().getByRole('listitem', { name: 'Horns' })).toBeVisible();
+  type Recorded = { instrument: string; recorded?: { name: string } };
+  await expect.poll(() => (saved().tracks[1] as Recorded).recorded?.name).toBe('horns');
+  expect((saved().tracks[1] as Recorded).instrument).toBe('recorded');
+});
+
+test('opening a clip late in a song shows its notes, however high they are', async () => {
+  const late = { id: 'late', name: 'High', instrument: 'recorded', recorded: { name: 'violins' }, volume: 0.8, color: 'violet', clips: [{ id: 'c1', start: 48, length: 8, name: 'Late', notes: [{ pitch: 91, start: 0, length: 2, velocity: 0.8 }] }] };
+  fs.writeFileSync(file(), JSON.stringify({ ...SONG, bars: 16, tracks: [...SONG.tracks, late] }));
+  await start();
+  await tracks().getByRole('button', { name: /^Late, bars/ }).dblclick();
+  const roll = shell().getByRole('grid', { name: 'Notes of High' });
+  await expect(roll.getByLabel(/^G6 at beat 49/)).toBeInViewport();
 });

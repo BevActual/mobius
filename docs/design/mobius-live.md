@@ -46,6 +46,12 @@ replaces the small working pill in the title row.
 Closing the panel no longer ends Live. The panel is kept out of sight while Live is on, because it is what listens and
 speaks.
 
+The bar is shown without ever coming to the front (Chromium brings a window forward when it makes its page, unless the
+window may not be: `never_in_front` in cef_engine/chromium/interface.rs), and closing Live's card (Escape with nothing typed, its X, or its mark)
+brings the program you were in back to the front, so what you type next goes there (`back_from` in front.rs,
+e2e/front.spec.ts). The card opened from the mark leaves the keyboard where it is until you click in it; opened by its keys, its message box
+has the keyboard as soon as Mobius is ready. Escape closes Little Mobius with Live off too, except while Mobius works, when it is for Stop.
+
 ## How it moves
 
 The bar is one body that changes shape, never one bar replaced by another (`live-flow.ts`).
@@ -58,6 +64,65 @@ The bar is one body that changes shape, never one bar replaced by another (`live
   travels it while Mobius works, and it is the plain logo again when the work is done or Mobius waits for you
   (`ui/trefoilFluid.ts`).
 - In a window of its own the bar keeps its size and only the words change. With Reduce Motion there is one short fade.
+
+## "This" and "that"
+
+Point at something and say "Add this to my budget", or "Swap that for this one" (Andrew, 2026-12-23: "Build both,
+pointing first"). What the pointer rests on while you speak is what you mean.
+
+- **Resting, not passing.** The pointer has to stay about a quarter of a second. The last four rests are kept, in order.
+- **The whole thing, not the pixel.** On a product's picture it means the product, with its name and price; on a word in
+  an email's row, the email. A big list or page is only named, never sent whole.
+- **You see what it took.** A ring in the bar's colors goes round it for two and a half seconds, and a thin one round
+  what you pointed at before it. So a wrong guess shows before anything is done with it.
+- **Words that only sound like it don't count**: "this week", "tell Priya that I'm late" (`saysThis`).
+- **"Click this"** presses what the pointer is on at once, unless it sends, pays, deletes or confirms.
+- **What is looked at.** Only where the pointer is, only while you speak with Live on; it is forgotten once the message is
+  sent. Over other programs only with "Let Mobius use this computer" on. A password field is never read.
+
+Inside Mobius it is `live-pointing.ts`; over other programs `pointing` in mobius-host's computer.rs follows the pointer and
+`computer.front` says what it was on. While Mobius works, what you add steers it, and it looks at what you point at
+itself if it needs to.
+
+## Show it once
+
+Say "Watch me do the Friday report", do it as you always do, and say "That's it". Mobius writes it down as an Ability, and
+next time you only ask for it (Andrew, 2026-12-23: "Build both, pointing first").
+
+- **It watches only when asked, and says so.** The bar reads "Watching you" with the number of steps from the first moment
+  to the last, whatever else is said, and never rests. Done, "That's it", "Never mind" or ending Live stops it.
+- **Steps in words, not a picture.** "Clicked button Export in till". What you type is not followed key by key: the field
+  is read once you leave it. Only keys that do something (Enter, Tab, Esc, Delete, F1 to F12, or a letter with Ctrl, Alt or
+  the Windows key) are steps.
+- **Never a password.** Not in another program, not in a page, and nothing done in Mobius's Passwords is told at all.
+  Some programs don't mark their password fields, so one named like a password, a PIN or a token, or showing only dots, is
+  left out too. A field with none of these signs can't be told apart.
+- **What you say is part of it.** "This number changes every week" goes beside the step it was said at.
+- **Other programs only with "Let Mobius use this computer" on.** Without it the bar reads "Watching you in Mobius" and says
+  why.
+- **You read it before it is kept.** The Ability comes back as a card on the bar with its steps, to Discard or Keep, by
+  hand or by saying so. "The last step is wrong, ask me first" changes it and the card comes back. It is the same change
+  as in the review strip, so an answer in either place settles both.
+- The Ability is told to ask before a step that sends, pays or deletes. Doing it later goes by your permissions like
+  anything else, so Auto and Run everything apply.
+
+Other programs are followed by mobius-host's `watching.rs`, from the hooks in mobius-shell's `computer_act.rs`, which carry
+nothing at any other time. Mobius's own window tells its part from `live-watch.ts`; the card is `shown-once.ts`. Not yet
+seen: a work tab taken out into a window of its own, and dragging.
+
+## Checking its own work
+
+Agents often say "done" when it isn't (in one study of computer use, most of the tasks that failed ended with the agent
+claiming success, arXiv 2604.21375). Every step's result already says what changed in the window. So:
+
+- **A doubtful end is looked at.** When Mobius's last step in another program changed nothing that showed, or was not
+  done, and it has not looked since, its "Done" is a guess. It is asked once, in the same turn, to look and compare
+  with what you asked for, then to put it right or say what isn't done (`mobius-agent/src/proof.rs`).
+- **It costs nothing when the program answered**, when Mobius looked after, when its answer already says it did not
+  work, or when you said no to the step.
+- **Never twice by guess.** Before it presses something that sends, pays or deletes again, it must be sure the first
+  time did not work. The person is asked as before.
+- **A job on many things ends with a count**: how many were done, and which were not or are uncertain.
 
 ## Built and next
 

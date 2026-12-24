@@ -28,6 +28,8 @@ export interface BrowserTabState {
   emulation?: BrowserEmulation | null;
   /** A private tab (see `openPrivate`). */
   private?: boolean;
+  /** Its page was let go after a long time out of sight; it loads again when the tab is shown. */
+  resting?: boolean;
 }
 
 /** Another screen for a page: its width in CSS pixels (200 to 3840) and what `prefers-color-scheme` answers. Only
@@ -100,6 +102,8 @@ export interface BrowserSettings {
   spellcheck: boolean;
   /** BCP 47 tags (`en-US`); empty for the system's language. */
   spellcheckLanguages: string[];
+  /** Pages out of sight for two hours give their memory back until their tab is shown again. */
+  restTabs: boolean;
 }
 
 /** Ads and trackers on the page a tab shows. */

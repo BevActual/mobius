@@ -148,7 +148,7 @@ export function usePhotos(active = true) {
     return made.name;
   }, [api, refresh]);
 
-  const addFiles = useCallback(async (album: string, files: readonly File[]) => {
+  const addFiles = useCallback(async (album: string, files: readonly File[], /** What was done to it already, for a photo that comes with that. */ edits?: string) => {
     if (!api) return;
     let last: string | null = null;
     for (const f of files) {
@@ -162,6 +162,7 @@ export function usePhotos(active = true) {
       const added = await api.add(album, f.name, data);
       if (isNotesFailure(added)) setMessage(added.message); else last = added.path;
     }
+    if (last && edits) await api.saveEdits(last, edits, null);
     await refresh();
     if (last) await openPhoto(last);
   }, [api, refresh, openPhoto]);

@@ -15,9 +15,9 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps whose access the person can set, and the levels: off, ask (the usual), read without asking, act without asking.
-pub const APP_ACCESS_APPS: [&str; 31] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
+pub const APP_ACCESS_APPS: [&str; 32] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media", "recorder"];
 /// Apps added later: a setting saved before them may leave them out, and they follow the mode.
-const LATER_APPS: [&str; 28] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
+const LATER_APPS: [&str; 29] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media", "recorder"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
 /// read (`ask`, `read` and `act` as follow, `off` as off) and written back in the new words.
 pub const APP_ACCESS_LEVELS: [&str; 3] = ["follow", "always", "off"];
@@ -130,7 +130,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 51] = [
+static FIELDS: [Field; 56] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -195,8 +195,15 @@ static FIELDS: [Field; 51] = [
     Field { name: "readAloud", default: || json!(false), check: is_flag },
     // Each morning Mobius writes a brief of the day into Home's Inbox, only reading to do it. On until turned off.
     Field { name: "morningBrief", default: || json!(true), check: is_flag },
-    // When an app is opened, once a day each, Mobius leaves a few suggestions for it in the Inbox, only reading to do it.
-    Field { name: "checkInApps", default: || json!(true), check: is_flag },
+    // Mobius Foresight (docs/design/foresight.md): empty until the person answers Home's offer, then on or off.
+    Field { name: "foresight", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
+    // The most it gets ready in a day, where it may look, and the dollars a month it stops at.
+    Field { name: "foresightMost", default: || json!(3), check: |v| v.as_u64().is_some_and(|n| (1..=3).contains(&n)) },
+    Field { name: "foresightLooks", default: foresight_looks_default, check: is_foresight_looks },
+    Field { name: "foresightStop", default: || json!(5), check: |v| v.as_u64().is_some_and(|n| (1..=100).contains(&n)) },
+    // The model that looks and the one that writes, as `gateway|model`; an empty writer is the same as the first.
+    Field { name: "foresightModel", default: || json!(""), check: is_quick_model },
+    Field { name: "foresightWriter", default: || json!(""), check: is_quick_model },
     Field { name: "appAccess", default: app_access_default, check: is_app_access },
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
@@ -215,6 +222,16 @@ static FIELDS: [Field; 51] = [
     // Paint became Canvas ("canvas").
     Field { name: "appIdsRenamed", default: || json!(false), check: is_flag },
 ];
+
+const FORESIGHT_LOOKS: [&str; 5] = ["mail", "calendar", "money", "messages", "pages"];
+
+fn foresight_looks_default() -> Value {
+    json!({ "mail": true, "calendar": true, "money": true, "messages": false, "pages": true })
+}
+
+fn is_foresight_looks(v: &Value) -> bool {
+    v.as_object().is_some_and(|o| o.len() == FORESIGHT_LOOKS.len() && FORESIGHT_LOOKS.iter().all(|k| o.get(*k).is_some_and(Value::is_boolean)))
+}
 
 pub fn open(file: PathBuf) -> Settings {
     let mut settings = Settings::open(file, &FIELDS);

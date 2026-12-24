@@ -13,7 +13,10 @@
  * - `fadeIn` / `fadeOut` from and to black, in seconds,
  * - `dissolve`: seconds over which it comes in through the shot before (a cross dissolve; that shot plays on past its
  *   end meanwhile, where its clip has more, or holds its last frame),
- * - `titleAt` (top, middle, bottom) and `titleSize` (s, m, l),
+ *   `between` makes that time another way of giving way (video-between.ts): a wipe, a push, a zoom through, light…,
+ * - its color `grade` (video-grade.ts): warmth, tint, a wheel each for shadows, midtones and highlights, a vignette and grain,
+ * - `titleAt` (top, middle, bottom) and `titleSize` (s, m, l), `titleUnder` (a smaller line under the title), `titleStyle`,
+ *   `titleIn` (how it comes in) and `titleColor` (video-title.ts),
  * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
  *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
  * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
@@ -25,14 +28,20 @@
  *   `{"id":"v1","clip":"drone.mp4","at":4,"in":0,"out":5,"place":"full","volume":0}` shows its clip from `in` to `out`
  *   seconds, starting `at` seconds in, over the whole picture (`full`, a cutaway) or small in a corner (`tl`, `tr`,
  *   `bl`, `br`, picture in picture), under the shot's title; `volume` is its own sound (0, silent, unless set),
+ *   `"round":true` shows a small one as a circle (a face beside a screen recording),
+ * - the cut's `background` (sunset, ocean, forest, dusk, paper, graphite): the picture stands on it with rounded corners,
  * - a shot's `move`: a slow push in or pull out, or a pan left or right, over the shot (the Ken Burns effect),
  * - or a shot's `points`, a move of its own (cut-points.ts), in place of `move`: each `{"at":2.5,"zoom":1.8,"x":0.6,"y":0.4}`
  *   has the picture that far in at `at` seconds of its clip, with that part of it in the middle,
  * - the cut's `captions`: words shown at the bottom of the picture from `at` to `end` seconds of the film, each
  *   `{"id":"c1","at":1.5,"end":4,"text":"Welcome to the terrace."}` (as an .srt file has them), drawn into the film,
+ * - the cut's `bars`: true for black bars above and below, the wide picture of the cinema (2.39 to 1),
  * - the cut's `size`: the export's height in lines (720, 1080 or 2160; 1080 when left out).
  */
 import { framingAt, readPoints, type MovePoint } from './cut-points';
+import { gradeFilter, readGrade, type Grade } from './video-grade';
+import type { TitleIn, TitleStyle } from './video-title';
+import type { Between } from './video-between';
 
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }
@@ -57,6 +66,11 @@ export interface Shot {
   move?: Move;
   /** A move of its own, in place of `move`. */
   points?: MovePoint[];
+  grade?: Grade;
+  /** How the shot before gives way over the `dissolve` seconds, when not by dissolving. */
+  between?: Between;
+  /** A smaller line under the title, how the words are set and come in, and the style's own color. */
+  titleUnder?: string; titleStyle?: TitleStyle; titleIn?: TitleIn; titleColor?: string;
 }
 export interface Music { clip: string; volume: number; fadeOut: number }
 export type Shape = '16:9' | '9:16' | '1:1';
@@ -65,8 +79,24 @@ export interface Sound { id: string; clip: string; at: number; in: number; out: 
 /** Where an overlay sits: over the whole picture, or small in a corner. */
 export type Place = 'full' | 'tl' | 'tr' | 'bl' | 'br';
 /** A clip over the shots (the second picture track): its clip from `in` to `out` seconds, starting `at` seconds in. */
-export interface Overlay { id: string; clip: string; at: number; in: number; out: number; place: Place; volume: number }
-export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[]; overlays?: Overlay[]; captions?: Caption[]; size?: FilmSize }
+export interface Overlay { id: string; clip: string; at: number; in: number; out: number; place: Place; volume: number; /** A small one as a circle. */ round?: boolean }
+export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; background?: BackgroundId; sounds?: Sound[]; overlays?: Overlay[]; captions?: Caption[]; size?: FilmSize; bars?: boolean }
+/** What a film's picture can stand on: colours from the top left to the bottom right. */
+export const BACKGROUNDS = [
+  { id: 'sunset', name: 'Sunset', stops: ['#e9a57f', '#a9537c', '#4d4d8f'] },
+  { id: 'ocean', name: 'Ocean', stops: ['#8fd0dd', '#3a86b7', '#1e3a6b'] },
+  { id: 'forest', name: 'Forest', stops: ['#bcd6a4', '#4f9a7f', '#1d4b4f'] },
+  { id: 'dusk', name: 'Dusk', stops: ['#c9b6ee', '#7f6fd0', '#33306f'] },
+  { id: 'paper', name: 'Paper', stops: ['#f7f4ee', '#ece7dd', '#ddd5c7'] },
+  { id: 'graphite', name: 'Graphite', stops: ['#55585f', '#2f3137', '#17181c'] },
+] as const;
+export type BackgroundId = (typeof BACKGROUNDS)[number]['id'];
+export const backgroundOf = (id: unknown) => BACKGROUNDS.find((b) => b.id === id);
+/** The same as CSS, for the viewer and the choices. */
+export const backgroundCss = (id: BackgroundId): string => `linear-gradient(135deg, ${backgroundOf(id)!.stops.join(', ')})`;
+/** How far in from the film's edge the picture stands on its background, and how round its corners are, as shares of the height. */
+export const BACKGROUND_EDGE = 0.065;
+export const BACKGROUND_CORNER = 0.018;
 export const MAX_SOUNDS = 50;
 export const MAX_OVERLAYS = 50;
 export const PLACES: readonly { id: Place; name: string }[] = [
@@ -79,6 +109,9 @@ export const LOOKS: readonly { id: Look | ''; name: string }[] = [
 ];
 export const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
 export const SHAPES: readonly { id: Shape | ''; name: string }[] = [{ id: '', name: 'As shot' }, { id: '16:9', name: 'Wide 16:9' }, { id: '9:16', name: 'Tall 9:16' }, { id: '1:1', name: 'Square 1:1' }];
+const BETWEEN_IDS: readonly string[] = ['wipe', 'push', 'zoom', 'iris', 'blur', 'light', 'white', 'black'];
+const STYLE_IDS: readonly string[] = ['cinema', 'story', 'name', 'poster', 'outline', 'glow'];
+const IN_IDS: readonly string[] = ['fade', 'rise', 'spread', 'focus', 'type'];
 const LOOK_IDS: readonly string[] = ['bw', 'warm', 'cool', 'vivid', 'faded'];
 /** Colours a title card can take: near black first, as most films use. */
 export const CARD_COLOURS: readonly { value: string; name: string }[] = [
@@ -99,6 +132,15 @@ const clampNum = (v: unknown, lo: number, hi: number): number | undefined => (ty
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const secs = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : fallback);
+
+/** What a card and a clip's shot both have beside their title and their start. */
+function readDressing(shot: Shot, o: Record<string, unknown>): void {
+  if (shot.dissolve && typeof o.between === 'string' && BETWEEN_IDS.includes(o.between)) shot.between = o.between as Between;
+  if (typeof o.titleUnder === 'string' && o.titleUnder) shot.titleUnder = o.titleUnder.slice(0, 200);
+  if (typeof o.titleStyle === 'string' && STYLE_IDS.includes(o.titleStyle)) shot.titleStyle = o.titleStyle as TitleStyle;
+  if (typeof o.titleIn === 'string' && IN_IDS.includes(o.titleIn)) shot.titleIn = o.titleIn as TitleIn;
+  if (typeof o.titleColor === 'string' && HEX.test(o.titleColor)) shot.titleColor = o.titleColor.toLowerCase();
+}
 
 export function parseCut(text: string | null): Cut {
   let raw: unknown = {};
@@ -124,6 +166,7 @@ export function parseCut(text: string | null): Cut {
       if (dv) card_.dissolve = dv;
       if (o.titleAt === 'top' || o.titleAt === 'middle') card_.titleAt = o.titleAt;
       if (o.titleSize === 's' || o.titleSize === 'l') card_.titleSize = o.titleSize;
+      readDressing(card_, o);
       return [card_];
     }
     const shot: Shot = { id, clip: (o.clip as string).slice(0, 200), in: start, out: Math.round(end * 100) / 100, title };
@@ -142,6 +185,9 @@ export function parseCut(text: string | null): Cut {
     if (fadeOut) shot.fadeOut = fadeOut;
     if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
     if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
+    readDressing(shot, o);
+    const grade = readGrade(o.grade);
+    if (grade) shot.grade = grade;
     const points = readPoints(o.points);
     if (points.length) shot.points = points;
     else if (typeof o.move === 'string' && MOVE_IDS.includes(o.move)) shot.move = o.move as Move;
@@ -152,6 +198,8 @@ export function parseCut(text: string | null): Cut {
   if (typeof m.clip === 'string' && m.clip) cut.music = { clip: m.clip.slice(0, 200), volume: clampNum(m.volume, 0, 1) ?? 0.6, fadeOut: clampNum(m.fadeOut, 0, 10) ?? 2 };
   const shape = obj(raw).shape;
   if (shape === '16:9' || shape === '9:16' || shape === '1:1') cut.shape = shape;
+  const background = backgroundOf(obj(raw).background);
+  if (background) cut.background = background.id;
   const soundIds = new Set<string>();
   const sounds = (Array.isArray(obj(raw).sounds) ? (obj(raw).sounds as unknown[]) : []).slice(0, MAX_SOUNDS).flatMap((v, i): Sound[] => {
     const o = obj(v);
@@ -172,7 +220,7 @@ export function parseCut(text: string | null): Cut {
     overlayIds.add(id);
     const start = secs(o.in, 0);
     const place = typeof o.place === 'string' && PLACE_IDS.includes(o.place) ? (o.place as Place) : 'full';
-    return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, place, volume: clampNum(o.volume, 0, 1) ?? 0 }];
+    return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, place, volume: clampNum(o.volume, 0, 1) ?? 0, ...(o.round === true && place !== 'full' ? { round: true } : {}) }];
   });
   if (overlays.length) cut.overlays = overlays;
   const captionIds = new Set<string>();
@@ -189,6 +237,7 @@ export function parseCut(text: string | null): Cut {
   if (captions.length) cut.captions = captions;
   const size = obj(raw).size;
   if (size === 720 || size === 2160) cut.size = size;
+  if (obj(raw).bars === true) cut.bars = true;
   return cut;
 }
 
@@ -200,13 +249,16 @@ export function writeCut(cut: Cut): string {
     ...(s.look ? { look: s.look } : {}), ...(s.adjust && (s.adjust.brightness !== 100 || s.adjust.contrast !== 100 || s.adjust.saturation !== 100) ? { adjust: s.adjust } : {}),
     ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}), ...(s.dissolve ? { dissolve: s.dissolve } : {}),
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
+    ...(s.dissolve && s.between ? { between: s.between } : {}), ...(s.titleUnder ? { titleUnder: s.titleUnder } : {}),
+    ...(s.title || s.titleUnder ? { ...(s.titleStyle ? { titleStyle: s.titleStyle } : {}), ...(s.titleIn ? { titleIn: s.titleIn } : {}), ...(s.titleColor ? { titleColor: s.titleColor } : {}) } : {}),
+    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}),
     ...(isCard(s) ? {} : s.points?.length ? { points: s.points } : s.move ? { move: s.move } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
   const sounds = cut.sounds?.length ? `,\n  "sounds": [\n${cut.sounds.map((a) => `    ${JSON.stringify({ id: a.id, clip: a.clip, at: a.at, in: a.in, out: a.out, volume: a.volume })}`).join(',\n')}\n  ]` : '';
-  const overlays = cut.overlays?.length ? `,\n  "overlays": [\n${cut.overlays.map((v) => `    ${JSON.stringify({ id: v.id, clip: v.clip, at: v.at, in: v.in, out: v.out, place: v.place, volume: v.volume })}`).join(',\n')}\n  ]` : '';
+  const overlays = cut.overlays?.length ? `,\n  "overlays": [\n${cut.overlays.map((v) => `    ${JSON.stringify({ id: v.id, clip: v.clip, at: v.at, in: v.in, out: v.out, place: v.place, volume: v.volume, ...(v.round && v.place !== 'full' ? { round: true } : {}) })}`).join(',\n')}\n  ]` : '';
   const captions = cut.captions?.length ? `,\n  "captions": [\n${cut.captions.map((c) => `    ${JSON.stringify({ id: c.id, at: c.at, end: c.end, text: c.text })}`).join(',\n')}\n  ]` : '';
-  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${cut.size && cut.size !== 1080 ? `,\n  "size": ${cut.size}` : ''}${sounds}${overlays}${captions}`;
+  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${cut.size && cut.size !== 1080 ? `,\n  "size": ${cut.size}` : ''}${cut.bars ? ',\n  "bars": true' : ''}${cut.background ? `,\n  "background": ${JSON.stringify(cut.background)}` : ''}${sounds}${overlays}${captions}`;
   return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]${extra}\n}\n`;
 }
 
@@ -234,6 +286,8 @@ export function lookFilter(s: Shot): string {
   if (a && a.brightness !== 100) parts.push(`brightness(${a.brightness / 100})`);
   if (a && a.contrast !== 100) parts.push(`contrast(${a.contrast / 100})`);
   if (a && a.saturation !== 100) parts.push(`saturate(${a.saturation / 100})`);
+  const grade = gradeFilter(s.grade);
+  if (grade) parts.push(grade);
   return parts.length ? parts.join(' ') : 'none';
 }
 
@@ -418,6 +472,12 @@ export function overlayRect(place: Place, ratio: number, w: number, h: number): 
   if (oh > h * 0.5) { oh = h * 0.5; ow = oh * r; }
   const m = h * CORNER_MARGIN;
   return { x: place === 'tl' || place === 'bl' ? m : w - m - ow, y: place === 'tl' || place === 'tr' ? m : h - m - oh, w: ow, h: oh };
+}
+
+/** A round overlay's circle: a little larger than a corner picture is high, so a face reads well. */
+export function roundRect(place: Place, w: number, h: number): { x: number; y: number; w: number; h: number } {
+  const size = Math.min(w, h) * 0.25, m = h * CORNER_MARGIN;
+  return { x: place === 'tl' || place === 'bl' ? m : w - m - size, y: place === 'tl' || place === 'tr' ? m : h - m - size, w: size, h: size };
 }
 
 /** How far a shot's slow move is drawn `dt` seconds in: its scale, and how far its centre has moved (fractions of the frame). */

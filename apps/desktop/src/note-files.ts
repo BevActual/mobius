@@ -20,6 +20,16 @@ export function fileAddress(page: string, src: string, kind: 'notes' | 'docs' = 
   return got;
 }
 
+/** A film or a voice in a page: written as a picture is, and played there. */
+export const isFilmFile = (src: string) => isPageFile(src) && /\.(webm|mp4)$/i.test(src);
+/** A film read from the page's files, as an address a player takes. */
+export async function filmAddress(page: string, src: string, kind: 'notes' | 'docs' = 'notes'): Promise<string | null> {
+  const data = await fileAddress(page, src, kind);
+  if (!data) return null;
+  const bytes = Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: /\.mp4$/i.test(src) ? 'video/mp4' : 'video/webm' }));
+}
+
 /** The Markdown for a file added to a page: a picture shows in it, anything else is a link to the file. */
 export function fileMarkdown(ref: string, name: string, image: boolean): string {
   const label = name.replace(/[[\]]/g, '');
@@ -62,12 +72,31 @@ export function noteImage(page: () => string | undefined, kind: 'notes' | 'docs'
         const img = document.createElement('img');
         img.draggable = false;
         dom.append(img);
+        let film: HTMLVideoElement | null = null;
+        const noFilm = () => { if (film?.src) URL.revokeObjectURL(film.src); film?.remove(); film = null; img.hidden = false; };
         const show = (src: string, alt: string) => {
           img.alt = alt;
           img.dataset.src = src;
           dom.dataset.missing = '';
           const at = page();
+          noFilm();
           if (!at) return;
+          if (isFilmFile(src)) {
+            const el = document.createElement('video');
+            film = el;
+            el.controls = true;
+            el.preload = 'metadata';
+            el.setAttribute('aria-label', alt);
+            // A voice has no picture: only its controls show.
+            el.onloadedmetadata = () => { dom.dataset.film = el.videoWidth ? 'film' : 'voice'; if (el.videoWidth) el.currentTime = 0.1; };
+            img.hidden = true;
+            dom.append(el);
+            void filmAddress(at, src, kind).then((url) => {
+              if (film !== el) { if (url) URL.revokeObjectURL(url); return; }
+              if (url) { el.src = url; delete dom.dataset.missing; } else { dom.dataset.missing = 'true'; dom.title = `${src.replace(/%20/g, ' ')} is not there`; }
+            });
+            return;
+          }
           void fileAddress(at, src, kind).then((url) => {
             if (img.dataset.src !== src) return;
             if (url) { img.src = url; delete dom.dataset.missing; }
@@ -82,6 +111,9 @@ export function noteImage(page: () => string | undefined, kind: 'notes' | 'docs'
             if (next.attrs.src !== img.dataset.src || next.attrs.alt !== img.alt) show(String(next.attrs.src ?? ''), String(next.attrs.alt ?? ''));
             return true;
           },
+          // The player's own buttons are pressed, not the page under them.
+          stopEvent: (e) => film !== null && e.target === film && !/^(drag|drop)/.test(e.type),
+          destroy: noFilm,
         };
       };
     },

@@ -385,7 +385,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "kind": { "type": "string", "enum": ["column", "line", "area"] }, "range": { "type": "string", "description": "Such as A1:C7." },
                         "title": { "type": "string" }, "at": { "type": "string", "description": "The cell its top left corner sits on, such as E2." },
                         "remove": { "type": "boolean" } }, "required": ["at"] } },
-                "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
+                "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number, or a date such as 2026-12-06), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
                     "items": { "type": "object", "properties": {
                         "id": { "type": "string", "description": "Leave out for a new rule." }, "range": { "type": "string", "description": "Such as B2:B20." },
                         "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
@@ -398,6 +398,11 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "pick": { "type": "array", "items": { "type": "string" } }, "check": { "type": "boolean" }, "open": { "type": "boolean" }, "plain": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
+}
+
+/// What a rule can compare with: a number, a day or a time.
+fn amount(value: &str) -> bool {
+    value.parse::<f64>().is_ok() || crate::when::read(value).is_some()
 }
 
 pub fn is_sheet_tool(name: &str) -> bool {
@@ -863,11 +868,11 @@ impl Sheets {
             }
             let value = want.get("value").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
             let value2 = want.get("value2").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
-            if matches!(when, "gt" | "lt" | "between") && value.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
-                return Err(format!("a {when} rule needs value, a number"));
+            if matches!(when, "gt" | "lt" | "between") && value.as_deref().is_none_or(|v| !amount(v)) {
+                return Err(format!("a {when} rule needs value, a number or a date"));
             }
-            if when == "between" && value2.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
-                return Err("a between rule needs value2, a number".into());
+            if when == "between" && value2.as_deref().is_none_or(|v| !amount(v)) {
+                return Err("a between rule needs value2, a number or a date".into());
             }
             if matches!(when, "eq" | "neq" | "contains") && value.is_none() {
                 return Err(format!("a {when} rule needs value"));
@@ -1021,6 +1026,25 @@ impl Sheets {
         self.store(&chosen, "Sheet 1", &[])?;
         self.set_order(&chosen, &["Sheet 1".to_owned()])?;
         Ok(json!({ "name": chosen, "sheet": "Sheet 1" }))
+    }
+
+    /// Gives a workbook another name. Its folder moves whole, so its sheets, charts, looks and comments go with it.
+    pub fn rename_workbook(&self, workbook: &str, name: &str) -> Res<Value> {
+        let order = self.sheets_of(workbook)?;
+        if name.trim().is_empty() {
+            return Err("a name is needed".into());
+        }
+        let name = file_name_for(name.trim());
+        // Names differing only in case are one folder on Windows, so they are one name here too; a workbook's own name in
+        // another case is not in its way.
+        let taken = |e: fs::DirEntry| e.file_name().to_str().is_some_and(|n| n != workbook && n.eq_ignore_ascii_case(&name));
+        if fs::read_dir(&self.root).map_err(|e| e.to_string())?.flatten().any(taken) {
+            return Err("there is already a workbook with that name".into());
+        }
+        if name != workbook {
+            fs::rename(self.root.join(workbook), self.root.join(&name)).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "name": name, "sheet": order.first() }))
     }
 
     /// An Excel file (base64) as a new workbook named after it, each of its sheets a sheet. Sheets past Sheets' own
@@ -1950,6 +1974,25 @@ mod tests {
         assert!(s.move_sheet("Offsite budget", "Nope", 0).is_err());
         assert!(s.duplicate_sheet("Offsite budget", "Nope").is_err());
         assert!(s.read("../x", "Budget").is_err());
+    }
+
+    #[test]
+    fn a_workbook_takes_another_name_with_all_that_is_in_it() {
+        let (_d, s) = store();
+        s.create_workbook("Workbook").unwrap();
+        s.create_workbook("Trip").unwrap();
+        s.set_cells("Workbook", "Sheet 1", &[(0, 1, "Cost".into()), (1, 0, "Hotel".into()), (1, 1, "320".into())], None).unwrap();
+        s.run("sheets.write", &json!({ "workbook": "Workbook", "sheet": "Sheet 1", "charts": [{ "range": "A1:B2", "at": "D2" }] })).unwrap();
+        assert!(s.rename_workbook("Workbook", "trip").unwrap_err().contains("already"));
+        assert!(s.rename_workbook("Workbook", "  ").is_err());
+        assert!(s.rename_workbook("Nope", "Other").is_err());
+        assert!(s.rename_workbook("../x", "Other").is_err());
+        assert_eq!(s.rename_workbook("Workbook", "Lisbon costs").unwrap(), json!({ "name": "Lisbon costs", "sheet": "Sheet 1" }));
+        let read = s.read("Lisbon costs", "Sheet 1").unwrap();
+        assert_eq!(read["cells"][1][1], "320");
+        assert_eq!(read["charts"].as_array().unwrap().len(), 1);
+        assert!(s.read("Workbook", "Sheet 1").is_err());
+        assert_eq!(s.rename_workbook("Lisbon costs", "Lisbon Costs").unwrap()["name"], "Lisbon Costs");
     }
 
     #[test]

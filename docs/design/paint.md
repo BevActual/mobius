@@ -43,6 +43,11 @@ was.
   - A stabiliser (a trailing average) smooths shaky lines.
   - Input uses Pointer Events. `getCoalescedEvents` gives the full pen rate, and `pressure` and `tiltX`/`tiltY` come
     through Windows Ink in WebView2.
+- **Natural media** (`paint-media.ts`). Oil, watercolor and dry sticks are worked out pixel by pixel in plain arrays, and
+  come out as ordinary color and alpha, so layers, masks, selections, undo and the file need nothing new. Paper and
+  canvas stay where they are on the picture; the light on thick paint is part of the color, so other apps show it too.
+- **Turn into a painting** (`paint-by-hand.ts`) runs in a worker with the same strokes: rounds of smaller and smaller
+  brushes, each laid only where the painting is still off (after Hertzmann, 1998), along the picture's own directions.
 - **Undo** keeps each step as a snapshot of the tiles that changed (256 px tiles). That way a long session doesn't
   hold a full copy of the picture per step.
 - **Rust side** (`crates/mobius-workspace/src/paint.rs`) lists, reads and writes `.ora` files atomically.

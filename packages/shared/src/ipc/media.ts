@@ -70,6 +70,17 @@ export interface CadDrawingData {
   size: [number, number, number];
   problems: { id: string; problem: string }[];
 }
+/** A solid in a STEP file: its name there, its box in the file’s own place in mm, and why it cannot be used when the file does not close it. */
+export interface CadStepSolid { name: string; min: [number, number, number]; max: [number, number, number]; volume: number; problem?: string | null }
+/** Toolpaths to mill a part: the moves as base64 (x, y, z and 0 through the air or 1 cutting), the block's corners, where the machine's zero is, what each stretch does, the tools as they run, what to know, and the G-code files. */
+export interface CadMillData {
+  moves: string; min: [number, number, number]; max: [number, number, number]; zero: [number, number, number]; notes: string[];
+  tools: { name: string; drill: boolean; d: number; rpm: number; feed: number; deep: number }[];
+  ops: { says: string; tool: number; first: number; count: number; minutes: number }[];
+  files: { name: string; text: string }[];
+}
+/** A part's stress check: its surface as base64 (corners and triangles), at each corner the stress in MPa and the move in mm; the highest stress and where, the furthest move, and how many times the load bends it for good. */
+export interface CadStressData { positions: string; triangles: string; stress: string; moved: string; most: number; mostAt: [number, number, number]; furthest: number; safety: number }
 export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[]; /** Separate pieces. */ pieces?: number; /** mm² facing down steeper than 45° above the floor. */ overhang?: number; /** mm² flat on the floor. */ base?: number; /** An assembly's components: each one's triangles (the first one's number, and how many), volume and box. */ components?: { id: string; first: number; count: number; volume: number; min: number[]; max: number[] }[] }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
@@ -126,8 +137,12 @@ export interface MediaBridge {
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
     peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
-    /** Where someone may be speaking between `from` and `to` seconds of a clip, in the clip's own time. */
-    spoken?(project: string, clip: string, from: number, to: number): Promise<{ ok: true; stretches: [number, number][] } | NotesFailure>;
+    /** What is said in the project's clips, as kept before (film-words.ts); `text` is null when nobody has listened yet. */
+    readWords?(project: string): Promise<{ project: string; text: string | null } | NotesFailure>;
+    saveWords?(project: string, text: string): Promise<{ project: string } | NotesFailure>;
+    /** Where someone may be speaking between `from` and `to` seconds of a clip, in the clip's own time. `phrases` ends a
+     *  stretch at every pause; without it, those close together are one. */
+    spoken?(project: string, clip: string, from: number, to: number, phrases?: boolean): Promise<{ ok: true; stretches: [number, number][] } | NotesFailure>;
     /**
      * That part of a clip written down by the listener chosen in Settings. `segments` are timed from `from`; a listener
      * that gives no times gives only `text`. `setup`: nobody is chosen to listen, or what was chosen isn't set up.
@@ -402,6 +417,11 @@ export interface MediaBridge {
   designs?: NonNullable<MobiusBridge['notes']> & {
     /** Name the design as it is now (`whenMs` left out) or a kept version, so it is kept for good; an empty name takes it off. */
     nameVersion?(path: string, name: string, whenMs?: number): Promise<{ whenMs: number; name: string } | NotesFailure>;
+    /** The design saved as a website, in the person's own web pages (`pages/<name>`); the same folder again after the
+     *  first time. `kept` names the files the person had changed there, kept beside the new ones. */
+    saveSite?(path: string, name: string, files: { path: string; text?: string; base64?: string }[]): Promise<{ folder: string; files: number; kept: string[] } | NotesFailure>;
+    /** Where the design's website was saved, or null. */
+    site?(path: string): Promise<{ folder: string; files: number } | null>;
   };
   /** The Whiteboard app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
   boards?: NonNullable<MobiusBridge['notes']>;
@@ -448,8 +468,16 @@ export interface MediaBridge {
     mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
     /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. */
     export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The solids in a STEP file that is in the part's files (`file` is its `ref`), before they are brought in. */
+    stepSolids?(path: string, file: string): Promise<{ ok: true; solids: CadStepSolid[] } | NotesFailure>;
+    /** The stress check the part's text sets up in `stress`, worked out by finite elements: seconds, not at once. */
+    stress?(text: string, path?: string): Promise<({ ok: true } & CadStressData) | NotesFailure>;
+    /** The toolpaths the part's text sets up in `mill`: seconds, not at once. */
+    toolpaths?(text: string, path?: string): Promise<({ ok: true } & CadMillData) | NotesFailure>;
+    /** The toolpaths' G-code saved in the part's files folder, each file taking the place of one with its name. */
+    saveToolpaths?(path: string, files: { name: string; text: string }[]): Promise<{ ok: true; saved: string[] } | NotesFailure>;
     /** The part's drawing views (front, top, right, from a corner) on CAD's exact kernel: lines on the page in mm. */
-    drawing(text: string): Promise<{ ok: true; drawing: CadDrawingData } | NotesFailure>;
+    drawing(text: string, path?: string): Promise<{ ok: true; drawing: CadDrawingData } | NotesFailure>;
     /** A drawing laid out on its sheet, saved in the part's files folder as `<name> drawing.dxf` or `.svg`. */
     saveDrawing(path: string, kind: 'dxf' | 'svg', content: string): Promise<NoteAttachment | NotesFailure>;
   };

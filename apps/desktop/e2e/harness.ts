@@ -113,11 +113,11 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   // Every fixture page lives on this computer, so the tests start with the agent allowed to use local addresses. They
   // also start in Ask me first, so each tool the agent uses shows its approval, unless the test is about a new person,
-  // and with no morning brief or check-ins, which would otherwise take a test's scripted answers.
+  // and with no morning brief, which would otherwise take a test's scripted answers.
   const prefsFile = path.join(userData, 'preferences.json');
   if (!options.realNetworkRules && !fs.existsSync(prefsFile)) {
     fs.mkdirSync(userData, { recursive: true });
-    fs.writeFileSync(prefsFile, JSON.stringify(options.newPerson ? { agentPrivateUrls: true, morningBrief: false, checkInApps: false } : { agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, checkInApps: false }));
+    fs.writeFileSync(prefsFile, JSON.stringify(options.newPerson ? { agentPrivateUrls: true, morningBrief: false, foresight: 'off' } : { agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
   }
   // Setup's screens cover the window for someone new, so only a test about a new person that doesn't ask for the panel starts with them.
   const setupScreens = options.newPerson && !options.openMobius;
@@ -681,7 +681,7 @@ export async function openSettings(shell: Page): Promise<void> {
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Conversations: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Conversations: 'General', Advanced: 'General', Store: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {

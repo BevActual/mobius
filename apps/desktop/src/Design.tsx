@@ -12,8 +12,10 @@ import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
-import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
-import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
+import { GradientEditor } from './DesignGradient';
+import { fading } from './design-gradient';
+import { addressOf, addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
+import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCircle, gradientCss, gradientLine, gradientStops, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
 import type { Guest } from './guest-pages';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
@@ -33,6 +35,7 @@ import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPo
 /** A path's points where they are in its frame, in px. */
 const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
 import { Present } from './design-present';
+import { SITE_WIDTHS, SitePanel, SiteStage, useDesignSite } from './DesignSite';
 import { DesignHistory } from './design-history';
 import { FindReplaceDialog } from './FindReplace';
 import { onFindKey } from './ui/find-box';
@@ -409,7 +412,7 @@ function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
  */
 /** No list of the shell's to show at the left (the app shown on its own). */
 const NO_LISTS: readonly PanelSpec[] = [];
-type DesignProps = { /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> };
+type DesignProps = { /** Opens a file of the workspace where it belongs: a web page in the Browser. */ onOpenFile?: (path: string) => void; /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> };
 
 export function DesignEditor(props: DesignProps) {
   const { designs } = props;
@@ -433,7 +436,7 @@ export function DesignEditor(props: DesignProps) {
   );
 }
 
-function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobius, onAll }: DesignProps & { /** Every design there is, on the wall. */ onAll: () => void }) {
+function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode, onAskMobius, onAll }: DesignProps & { /** Every design there is, on the wall. */ onAll: () => void }) {
   const aside = useListAside(listPanels);
   const newLook = useOneBar();
   const [part, setPart] = useState<DesignPart>('draw');
@@ -799,6 +802,9 @@ function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobiu
   /** The design's pictures, as `data:` addresses to draw, by the `src` each image layer keeps. */
   const [pictures, setPictures] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  /** The layer being given a web address, before it has one. */
+  const [addressFor, setAddressFor] = useState<string | null>(null);
+  const [siteWidth, setSiteWidth] = useState<number>(SITE_WIDTHS.computer);
   useEffect(() => { if (!notice) return undefined; const t = window.setTimeout(() => setNotice(null), 4000); return () => window.clearTimeout(t); }, [notice]);
   const pagePath = designs.page?.path ?? null;
   const wanted = useMemo(() => [...new Set((doc?.frames ?? []).flatMap((f) => f.children).filter((n) => n.type === 'image' && n.src).map((n) => n.src!))].sort().join('\n'), [doc]);
@@ -812,6 +818,8 @@ function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobiu
     }
     return () => { live = false; };
   }, [pagePath, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+  const siteOn = newLook && part === 'site';
+  const site = useDesignSite(siteOn, doc, page, pictures, pagePath, setNotice);
   const pickFile = useRef<HTMLInputElement>(null);
   /**
    * Pictures put on the canvas (picked, pasted or dropped): each is kept beside the design and becomes an image layer
@@ -1570,8 +1578,19 @@ function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobiu
         )}
     </div>
   ) };
+  const trySite = async () => {
+    const folder = await site.save();
+    if (folder) onOpenFile?.(`${folder}/index.html`);
+  };
   // The inspector is a panel in the right dock, beside Mobius, as in the Music mock; it hides from the Panels menu.
-  const panels: PanelSpec[] = [{ id: 'inspector', name: 'Inspector', dock: 'right', shown: true, keys: 'mod+alt+i', render: () => (
+  const panels: PanelSpec[] = [{ id: 'inspector', name: siteOn ? 'Website' : 'Inspector', dock: 'right', shown: true, keys: 'mod+alt+i', render: () => (siteOn ? (
+    <div className="design-inspector">
+      <SitePanel state={site} doc={doc} urls={pictures} onTry={() => void trySite()}
+        onWords={(words) => change((d) => { if (Object.keys(words).length) d.site = words; else delete d.site; })}
+        onAlt={(src, alt) => change((d) => { for (const f of d.frames) for (const n of f.children) if (n.type === 'image' && n.src === src && !n.alt) n.alt = alt; })}
+        onPick={(id) => { setPart('draw'); setSelected([id]); }} />
+    </div>
+  ) : (
     <div className="design-inspector">
           {selected.length === 0 && (
             <>
@@ -1842,12 +1861,14 @@ function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobiu
               {at.node.type !== 'line' && (
                 <Section title="Prototype">
                   <label className="design-text"><span>On click</span>
-                    <select aria-label="On click" value={at.node.link ?? ''} onChange={(e) => setNode((n) => { if (e.target.value) n.link = e.target.value; else { delete n.link; delete n.transition; delete n.overlay; delete n.trigger; } if (n.link === 'back') delete n.overlay; })}>
+                    <select aria-label="On click" value={at.node.href !== undefined || addressFor === at.node.id ? ADDRESS : at.node.link ?? ''} onChange={(e) => { if (e.target.value === ADDRESS) { setAddressFor(at.node!.id); return; } setAddressFor(null); setNode((n) => { delete n.href; if (e.target.value) n.link = e.target.value; else { delete n.link; delete n.transition; delete n.overlay; delete n.trigger; } if (n.link === 'back') delete n.overlay; }); }}>
                       <option value="">Nothing</option>
                       <option value="back">Go back</option>
                       {doc.frames.filter((f) => !f.component && f.id !== at.frame.id).map((f) => <option key={f.id} value={f.id}>Go to {f.name}</option>)}
+                      <option value={ADDRESS}>Open a web or email address</option>
                     </select>
                   </label>
+                  {(at.node.href !== undefined || addressFor === at.node.id) && <AddressField key={at.node.id} value={at.node.href ?? ''} onSet={(href) => { setAddressFor(null); setNode((n) => { if (href) { n.href = href; delete n.link; delete n.transition; delete n.overlay; delete n.trigger; } else delete n.href; }); }} />}
                   {at.node.link && (
                     <label className="design-text"><span>Starts</span>
                       <select aria-label="Starts" value={at.node.trigger ?? 'click'} onChange={(e) => setNode((n) => { if (e.target.value === 'hover') n.trigger = 'hover'; else delete n.trigger; })}>
@@ -1879,7 +1900,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobiu
             </>
           )}
     </div>
-  ) }];
+  )) }];
 
   /** A frame's layer list (or a group's), front-most first: layers alone, and each group with its layers and groups under it. */
   type LayerRowT = { kind: 'layer'; node: DesignNode } | { kind: 'group'; group: DesignGroup; nodes: DesignNode[]; rows: LayerRowT[] };
@@ -1981,6 +2002,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobiu
           component: { run: createComponent, off: !picked.some((x) => x.node.type !== 'instance') }, present: { run: present, off: !presentStart() },
           react: { run: () => { if (one) void asReact(one, 'copy'); }, off: !oneFrame }, code: { run: () => { if (one) void asReact(one, 'code'); }, off: !oneFrame || !onOpenInCode } }}
         arrange={[{ label: 'Bring to front', keys: 'Ctrl+Alt+]', disabled: picked.length === 0, run: () => arrange('front') }, { label: 'Send to back', keys: 'Ctrl+Alt+[', disabled: picked.length === 0, run: () => arrange('back') }]}
+        site={{ width: siteWidth, onWidth: setSiteWidth, open: { run: () => void trySite(), off: !site.site?.pages.length || site.busy } }}
         versions={window.mobius.designs?.versions ? { run: () => setVersionsOpen((o) => !o), on: versionsOpen } : null}
         add={[{ label: 'Frame', keys: 'F', icon: <Icon d={ICON.frame} />, run: () => add('frame') }, { label: 'Page', icon: BAR_ICONS.snippet, run: () => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); } },
           { label: 'Picture…', keys: 'Ctrl+Shift+K', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() }, { label: 'React component…', separated: true, run: () => reactFile.current?.click() }]}
@@ -2046,9 +2068,12 @@ function OpenDesign({ designs, review, listPanels = [], onOpenInCode, onAskMobiu
       <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
       <PanelLayout app="design" mode="edit" panels={[...aside.panels, layersPanel, assets, ...panels]}>
       <div className="design-body">
-        {newLook && <div className="design-zoom-over" role="group" aria-label="Zoom">{zoomTools}</div>}
+        {siteOn && <SiteStage state={site} width={siteWidth} onWidth={setSiteWidth} say={setNotice} />}
+        {siteOn && notice && <span className="design-tool-hint" role="status" data-bad>{notice}</span>}
+        {newLook && !siteOn && <div className="design-zoom-over" role="group" aria-label="Zoom">{zoomTools}</div>}
         <div
           className="design-view"
+          hidden={siteOn}
           ref={view}
           role="application"
           aria-label="Canvas"
@@ -2281,11 +2306,15 @@ function NodeArt({ node, doc, pictures, hit }: { node: DesignNode; doc: DesignDo
 
 /** A gradient for an SVG fill, running across the box at its angle as CSS draws it. */
 function SvgGradient({ id, g, box, doc }: { id: string; g: Gradient; box: { x: number; y: number; w: number; h: number }; doc: DesignDoc }) {
+  const stops = gradientStops(g).map((s, i) => <stop key={i} offset={s.at} stopColor={resolveColor(s.color, doc.styles)} />);
+  if (g.radial) {
+    const c = gradientCircle(g, box.w, box.h);
+    return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={box.x + c.x} cy={box.y + c.y} r={c.r}>{stops}</radialGradient>;
+  }
   const l = gradientLine(g.angle, box.w, box.h);
   return (
     <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={box.x + l.x0} y1={box.y + l.y0} x2={box.x + l.x1} y2={box.y + l.y1}>
-      <stop offset="0" stopColor={resolveColor(g.from, doc.styles)} />
-      <stop offset="1" stopColor={resolveColor(g.to, doc.styles)} />
+      {stops}
     </linearGradient>
   );
 }
@@ -2554,28 +2583,32 @@ function TypeFields({ node, doc, onType, onNode, onStyle, onNewStyle }: { node: 
   );
 }
 
-/** A shape's or frame's fill: one colour, or a gradient between two at an angle. */
+/** A shape's or frame's fill: one colour, or a gradient. */
 function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }: { fill: string; gradient: Gradient | undefined; doc: DesignDoc; onFill: (c: string) => void; onGradient: (g: Gradient | null) => void; /** More fills over it, for shapes. */ fills?: readonly Paint[]; onFills?: (list: Paint[]) => void }) {
   return (
     <Section title="Fill" add={fills && onFills && fills.length < 8 ? { label: 'Add fill', title: 'another over this one, such as a see-through color to tint it', run: () => onFills([...fills, { color: '#00000040' }]) } : undefined}>
-      <div className="design-segment" role="radiogroup" aria-label="Fill kind">
+      <div className="design-segment" data-pair role="radiogroup" aria-label="Fill kind">
         <button type="button" role="radio" aria-checked={!gradient} onClick={() => onGradient(null)}>Solid</button>
         <button type="button" role="radio" aria-checked={!!gradient} onClick={() => { if (!gradient) onGradient({ angle: 180, from: fill === 'transparent' ? '#ffffff' : fill, to: '#5856d6' }); }}>Gradient</button>
       </div>
       {gradient ? (
-        <>
-          <ColorField label="From" value={gradient.from} doc={doc} onChange={(c) => onGradient({ ...gradient, from: c })} />
-          <ColorField label="To" value={gradient.to} doc={doc} onChange={(c) => onGradient({ ...gradient, to: c })} />
-          <div className="design-grid"><Field label="Angle" value={gradient.angle} onChange={(v) => onGradient({ ...gradient, angle: Math.max(-360, Math.min(360, v)) })} /></div>
-        </>
+        <GradientEditor gradient={gradient} css={(c) => resolveColor(c, doc.styles)} onChange={onGradient}
+          color={(label, value, set) => <ColorField label={label} value={value} doc={doc} onChange={set} />}
+          field={(label, value, set) => <Field label={label} value={value} onChange={set} />} />
       ) : <ColorField label="Fill" bare value={fill} doc={doc} onChange={onFill} />}
       {fills && onFills && (
         <>
           {fills.map((p, i) => (
             <div key={i} className="design-row design-fill-more">
               {'gradient' in p
-                ? <ColorField label={`Fill ${i + 2} from`} value={p.gradient.from} doc={doc} onChange={(c) => onFills(fills.map((x, j) => (j === i ? { gradient: { ...p.gradient, from: c } } : x)))} />
+                ? <div className="design-fill-gradient" role="group" aria-label={`Fill ${i + 2}`}>
+                    <GradientEditor gradient={p.gradient} css={(c) => resolveColor(c, doc.styles)} onChange={(g) => onFills(fills.map((x, j) => (j === i ? { gradient: g } : x)))}
+                      color={(label, value, set) => <ColorField label={label} value={value} doc={doc} onChange={set} />}
+                      field={(label, value, set) => <Field label={label} value={value} onChange={set} />} />
+                  </div>
                 : <ColorField label={`Fill ${i + 2}`} value={p.color} doc={doc} onChange={(c) => onFills(fills.map((x, j) => (j === i ? { color: c } : x)))} />}
+              {'color' in p && <button type="button" className="strip-btn" aria-label={`Make fill ${i + 2} a gradient`} title="Make this fill a gradient, fading out"
+                onClick={() => onFills(fills.map((x, j) => (j === i ? { gradient: fading(resolveColor(p.color, doc.styles)) } : x)))}><Icon d="M4 4h12v12H4zM4 16 16 4" /></button>}
               <button type="button" className="strip-btn" aria-label={`Remove fill ${i + 2}`} title="Remove this fill" onClick={() => onFills(fills.filter((_, j) => j !== i))}><Icon d="M5 10h10" /></button>
             </div>
           ))}
@@ -2734,6 +2767,20 @@ function FormatPick({ value, onChange }: { value: ImageFormat; onChange: (f: Ima
 }
 
 interface SectionAdd { label: string; title?: string; run: () => void; disabled?: boolean }
+const ADDRESS = 'address:';
+/** The web or email address a layer opens on a website: typed as people type them, kept as a link needs them. */
+function AddressField({ value, onSet }: { value: string; onSet: (href: string | null) => void }) {
+  const [bad, setBad] = useState(false);
+  return (
+    <label className="design-text"><span>Address</span>
+      <input aria-label="Address" defaultValue={value.replace(/^mailto:/i, '')} placeholder="example.com or name@example.com" autoFocus={!value} aria-invalid={bad || undefined}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        onBlur={(e) => { const typed = e.target.value.trim(), href = typed ? addressOf(typed) : null; if (typed && !href) { setBad(true); return; } setBad(false); if (href !== (value || null)) onSet(href); }} />
+      {bad && <span className="design-hint" data-bad>That is not a web or email address.</span>}
+    </label>
+  );
+}
+
 function Section({ title, add, children }: { title: string; /** Its plus, at the end of its title. */ add?: SectionAdd | undefined; children?: ReactNode }) {
   return <section className="design-section" aria-label={title}><SectionHead title={title} add={add} />{children}</section>;
 }
@@ -2769,7 +2816,7 @@ function LayerMark({ node, doc, pictures }: { node: DesignNode; doc: DesignDoc; 
   const flat = resolveColor(node.fill, doc.styles);
   const line = node.strokeWidth > 0 ? resolveColor(node.stroke, doc.styles) : undefined;
   if ((node.type === 'rect' || node.type === 'ellipse') && (paint || flat !== 'transparent' || line)) {
-    const background = paint ? `linear-gradient(${paint.angle}deg, ${resolveColor(paint.from, doc.styles)}, ${resolveColor(paint.to, doc.styles)})` : flat;
+    const background = paint ? gradientCss(paint, doc.styles) : flat;
     // Its own proportions, in the room a row has.
     const wide = node.w / Math.max(1, node.h), w = wide >= 1 ? 16 : Math.max(6, 16 * wide), h = wide >= 1 ? Math.max(6, 16 / wide) : 16;
     return <span className="design-layer-kind" aria-hidden="true"><span className="design-layer-swatch" style={{ width: w, height: h, background, borderRadius: node.type === 'ellipse' ? '50%' : Math.min(5, Math.max(1, (node.radius / Math.max(1, node.w)) * w)), ...(line ? { borderColor: line } : {}) }} /></span>;

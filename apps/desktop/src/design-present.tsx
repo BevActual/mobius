@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { DesignDoc, DesignFrame, DesignNode, Transition } from './design-format';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { shadowsOf, type DesignDoc, type DesignFrame, type DesignNode, type Transition } from './design-format';
 import { frameSvg } from './design-svg';
 import { measurer } from './design-export';
 
@@ -80,7 +80,7 @@ export function Present({ doc, start, order, pictures, onClose }: { doc: DesignD
   const scaleOf = (f: DesignFrame) => Math.min(room.w / f.w, room.h / shown(f), 2);
   // An overlay is drawn at the scale of the screen under it, so it sits on it at its own size.
   const card = (f: DesignFrame, s: Step, key: string, overlay: boolean) => (
-    <PresentFrame key={key} doc={doc} frame={f} from={!overlay && s.transition === 'smart' && before ? frameOf(before) : null} scale={overlay ? Math.min(scaleOf(frame), scaleOf(f)) : scaleOf(f)} shown={shown(f)} pictures={pictures} measure={measure} hint={hint > 0} enter={s.transition ?? 'dissolve'} back={s.back === true} overlay={overlay} onLink={go} />
+    <PresentFrame key={key} doc={doc} frame={f} from={!overlay && s.transition !== 'instant' && before ? frameOf(before) : null} scale={overlay ? Math.min(scaleOf(frame), scaleOf(f)) : scaleOf(f)} shown={shown(f)} pictures={pictures} measure={measure} hint={hint > 0} enter={s.transition ?? 'dissolve'} back={s.back === true} overlay={overlay} onLink={go} />
   );
   return createPortal(
     <div className="design-present" role="dialog" aria-modal="true" aria-label="Present">
@@ -108,34 +108,49 @@ export function Present({ doc, start, order, pictures, onClose }: { doc: DesignD
 
 /** One frame in Present: drawn at its scale, scrolling in its screen when taller, with its links as buttons over it. */
 function PresentFrame({ doc, frame, from, scale, shown, pictures, measure, hint, enter, back, overlay, onLink }: {
-  doc: DesignDoc; frame: DesignFrame; /** For a smart transition: the frame its layers move from. */ from: DesignFrame | null; scale: number; shown: number; pictures: Readonly<Record<string, string>>; measure: (text: string, font: string) => number;
+  doc: DesignDoc; frame: DesignFrame; /** The screen it takes over from, which stays under it on the way. */ from: DesignFrame | null; scale: number; shown: number; pictures: Readonly<Record<string, string>>; measure: (text: string, font: string) => number;
   hint: boolean; enter: Transition | 'dissolve'; back: boolean; overlay: boolean; onLink: (link: string, how: { transition?: Transition; overlay?: boolean }) => void;
 }) {
-  const svg = useMemo(() => frameSvg(doc, frame, pictures, measure, { tag: enter === 'smart' }), [doc, frame, pictures, measure, enter]);
+  const ids = `p${useId().replace(/\W/g, '')}`;
+  const svg = useMemo(() => frameSvg(doc, frame, pictures, measure, { tag: enter === 'smart', ids }), [doc, frame, pictures, measure, enter, ids]);
+  // The screen before stays under this one while it takes its place; `under` is null once it has.
+  const leaving = from && from.id !== frame.id ? from : null;
+  const [settled, setSettled] = useState(false);
+  const under = useMemo(() => (leaving && !settled ? frameSvg(doc, leaving, pictures, measure, { tag: enter === 'smart', ids: `${ids}-was` }) : null), [doc, leaving, settled, pictures, measure, ids, enter]);
+  const was = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const root = art.current;
-    if (!root || enter !== 'smart' || !from || from.id === frame.id) return undefined;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const moves = smartMoves(from, frame);
+    if (!root || !leaving || settled) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setSettled(true); return undefined; }
+    if (enter !== 'smart') return undefined; // The style sheet moves it, and says when it is there.
+    const moves = smartMoves(leaving, frame);
     const tagged = [...root.querySelectorAll<SVGGElement>('g[data-layer]')];
-    const ms = 320;
+    const timing = { duration: 400, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
     // How many layers moved from the frame before, for anyone checking (and the tests).
     root.dataset.moved = String(tagged.filter((g) => moves.get(g.dataset.layer ?? '')?.from).length);
+    // What moves is only drawn once, where it is going; the rest of the screen before is covered as this one comes in.
+    const taken = new Set([...moves.values()].map((m) => m.was));
+    for (const g of was.current?.querySelectorAll<SVGGElement>('g[data-layer]') ?? []) if (taken.has(g.dataset.layer)) g.style.visibility = 'hidden';
     const running = tagged.map((g) => {
       const m = moves.get(g.dataset.layer ?? '');
       if (!m) return null;
       g.style.transformOrigin = '0 0';
       g.style.transformBox = 'view-box';
-      return g.animate(m.from ? [{ transform: m.from, opacity: m.opacity }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+      return g.animate(m.from ? [{ transform: m.from, opacity: m.opacity, ...(m.clip ? { clipPath: m.clip[0] } : {}) }, { transform: 'none', opacity: 1, ...(m.clip ? { clipPath: m.clip[1] } : {}) }] : [{ opacity: 0 }, { opacity: 1 }], timing);
     });
-    return () => running.forEach((a) => a?.cancel());
-  }, [svg]); // eslint-disable-line react-hooks/exhaustive-deps
+    const back = root.querySelector('g[data-back]')?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    const end = back ?? running.find(Boolean);
+    if (end) end.onfinish = () => setSettled(true); else setSettled(true);
+    return () => { running.forEach((a) => a?.cancel()); back?.cancel(); };
+  }, [svg, settled]); // eslint-disable-line react-hooks/exhaustive-deps
   const spots = frame.children.filter((n) => n.link && !n.hidden && (n.link === 'back' || doc.frames.some((f) => f.id === n.link)));
   return (
-    <div className="design-present-frame" aria-label={`Frame ${frame.name}`} data-enter={enter} data-back={back || undefined} data-overlay={overlay || undefined} data-scrolls={shown < frame.h || undefined}
+    <div className="design-present-frame" aria-label={`Frame ${frame.name}`} data-enter={enter} data-back={back || undefined} data-overlay={overlay || undefined} data-scrolls={shown < frame.h || undefined} data-over={leaving ? '' : undefined}
+      onAnimationEnd={(e) => { if (leaving && e.target !== e.currentTarget) setSettled(true); }}
       style={{ width: frame.w * scale, height: shown * scale, borderRadius: frame.radius * scale }}>
       <div className="design-present-scroll" style={{ width: frame.w * scale, height: frame.h * scale }}>
+        {under && leaving && <div ref={was} className="design-present-art" data-was="" aria-hidden="true" style={{ width: leaving.w, height: leaving.h, transform: `scale(${(frame.w * scale) / leaving.w})` }} dangerouslySetInnerHTML={{ __html: under }} />}
         <div ref={art} className="design-present-art" style={{ width: frame.w, height: frame.h, transform: `scale(${scale})` }} dangerouslySetInnerHTML={{ __html: svg }} />
         {spots.map((n) => (
           <button key={n.id} type="button" className="design-present-spot" data-hint={hint || undefined}
@@ -150,12 +165,20 @@ function PresentFrame({ doc, frame, from, scale, shown, pictures, measure, hint,
   );
 }
 
-/** A top-level layer's move in a smart transition: where it starts (as a transform onto its new place), or null to fade in. */
-export interface SmartMove { from: string | null; opacity: number }
+/**
+ * A top-level layer's move in a smart transition: where it starts (as a transform onto its new place), or null to fade
+ * in; the part of it shown on the way, when its box changes shape; and the layer it takes over from (`was`).
+ */
+export interface SmartMove { from: string | null; opacity: number; clip?: [string, string]; was?: string }
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/** A layer's corners, no rounder than its box allows. */
+const cornersOf = (n: DesignNode): number[] => { const most = Math.min(n.w, n.h) / 2; return n.type === 'ellipse' ? [most, most, most, most] : (n.corners ?? [n.radius, n.radius, n.radius, n.radius]).map((v) => Math.min(v, most)); };
 
 /**
  * For each top-level layer of `to` that is drawn, by its id: the move from the layer of the same name in `from` (the
- * first of that name matched with the first, and so on), or a fade in when `from` has none.
+ * first of that name matched with the first, and so on), or a fade in when `from` has none. Pictures and plain shapes
+ * keep their proportions and are uncovered as their box changes; text grows by its size, and other words fade in.
  */
 export function smartMoves(from: DesignFrame, to: DesignFrame): Map<string, SmartMove> {
   const drawn = (f: DesignFrame) => f.children.filter((n) => !n.hidden);
@@ -163,12 +186,28 @@ export function smartMoves(from: DesignFrame, to: DesignFrame): Map<string, Smar
   for (const n of drawn(from)) pool.set(n.name, [...(pool.get(n.name) ?? []), n]);
   return new Map(drawn(to).map((n): [string, SmartMove] => {
     const was = pool.get(n.name)?.shift();
-    if (!was) return [n.id, { from: null, opacity: 0 }];
-    const sx = n.w ? was.w / n.w : 1;
-    const sy = n.h ? was.h / n.h : 1;
-    const r = (v: number) => Math.round(v * 1000) / 1000;
-    const same = was.x === n.x && was.y === n.y && sx === 1 && sy === 1;
+    if (!was || (n.type === 'text' && was.type === 'text' && n.text !== was.text)) return [n.id, { from: null, opacity: 0 }];
     const opacity = Math.min(1, (was.opacity ?? 1) / (n.opacity || 1));
-    return [n.id, { from: same ? 'none' : `translate(${r(was.x - n.x * sx)}px, ${r(was.y - n.y * sy)}px) scale(${r(sx)}, ${r(sy)})`, opacity }];
+    let sx = n.w ? was.w / n.w : 1, sy = n.h ? was.h / n.h : 1;
+    let tx = was.x - n.x * sx, ty = was.y - n.y * sy;
+    let clip: [string, string] | undefined;
+    if (n.type === 'text' && was.type === 'text') {
+      sx = sy = was.size / n.size;
+      const along = n.align === 'center' ? 0.5 : n.align === 'right' ? 1 : 0;
+      tx = was.x + was.w * along - (n.x + n.w * along) * sx;
+      ty = was.y - n.y * sy;
+    } else if ((n.type === 'image' || n.type === 'rect') && n.w && n.h && was.w && was.h && !shadowsOf(n).length && !n.strokeWidth && !n.rotate && !was.rotate) {
+      const k = Math.max(sx, sy), w = was.w / k, h = was.h / k, x = n.x + (n.w - w) / 2, y = n.y + (n.h - h) / 2;
+      const inset = (bx: number, by: number, bw: number, bh: number, round: number[]) => `inset(${r3(by)}px ${r3(to.w - bx - bw)}px ${r3(to.h - by - bh)}px ${r3(bx)}px round ${round.map((v) => `${r3(v)}px`).join(' ')}) view-box`;
+      const a = inset(x, y, w, h, cornersOf(was).map((v) => v / k)), b = inset(n.x, n.y, n.w, n.h, cornersOf(n));
+      sx = sy = k;
+      tx = was.x - x * k;
+      ty = was.y - y * k;
+      if (a !== b) clip = [a, b];
+    }
+    const still = Math.abs(tx) < 0.001 && Math.abs(ty) < 0.001 && sx === 1 && sy === 1;
+    // In the same place in other colors: it fades in over the one it was.
+    if (still && !clip && JSON.stringify([was.fill, was.gradient, was.fills, was.src]) !== JSON.stringify([n.fill, n.gradient, n.fills, n.src])) return [n.id, { from: 'none', opacity: 0 }];
+    return [n.id, { from: still ? 'none' : `translate(${r3(tx)}px, ${r3(ty)}px) scale(${r3(sx)}, ${r3(sy)})`, opacity, was: was.id, ...(clip ? { clip } : {}) }];
   }));
 }

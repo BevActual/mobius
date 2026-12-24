@@ -2,13 +2,13 @@ import type { Vec2 } from './rooms-format';
 
 /**
  * Rooms' furniture: each piece is a kind (bed, sofa, table…) at a point on a level, with its own size and turn, drawn
- * from a few boxes. The plan shows the boxes from above (so a bed shows its pillows, a sofa its back and arms); 3D
- * builds them. A piece's back is the side that goes against a wall: at turn 0 it faces north (up the plan), so the
+ * on the plan from a few boxes seen from above (so a bed shows its pillows, a sofa its back and arms). A piece's back is the side that goes against a wall: at turn 0 it faces north (up the plan), so the
  * piece faces south; turn is anticlockwise in degrees.
  */
 export type FurnitureKind =
   | 'bed' | 'double-bed' | 'sofa' | 'armchair' | 'table' | 'chair' | 'desk' | 'wardrobe' | 'shelves' | 'tv-unit' | 'rug'
-  | 'counter' | 'fridge' | 'cooker' | 'bath' | 'shower' | 'toilet' | 'basin';
+  | 'counter' | 'fridge' | 'cooker' | 'bath' | 'shower' | 'toilet' | 'basin'
+  | 'round-table' | 'coffee-table' | 'stool' | 'nightstand' | 'island' | 'plant' | 'floor-lamp' | 'pendant' | 'picture';
 
 export interface Piece {
   id: string; level: string; kind: FurnitureKind;
@@ -26,13 +26,13 @@ export interface Piece {
 export type Tone = 'main' | 'soft' | 'dark' | 'white' | 'glass';
 /**
  * A box of a piece as fractions of its size: `u` side to side (0 left, 1 right, seen from the front), `v` back to
- * front (0 the back), `z` floor to top.
+ * front (0 the back), `z` floor to top. The plan draws these; 3D has fuller shapes (rooms-models.ts).
  */
-export interface Part { u: [number, number]; v: [number, number]; z: [number, number]; tone?: Tone }
+export interface Part { u: [number, number]; v: [number, number]; z: [number, number]; tone?: Tone; /** Round from above: it fills the oval in its box. */ round?: boolean }
 
 const legs = (z1: number, t = 0.05, inset = 0.03): Part[] => [[inset, inset + t], [1 - inset - t, 1 - inset]].flatMap((u) => [[inset, inset + t], [1 - inset - t, 1 - inset]].map((v) => ({ u: u as [number, number], v: v as [number, number], z: [0, z1] as [number, number], tone: 'dark' as const })));
 
-export interface FurnitureType { name: string; group: 'Living' | 'Bedroom' | 'Kitchen' | 'Bathroom'; w: number; d: number; h: number; colour: string; parts: Part[] }
+export interface FurnitureType { name: string; group: 'Living' | 'Bedroom' | 'Kitchen' | 'Bathroom' | 'Light and decor'; w: number; d: number; h: number; colour: string; parts: Part[] }
 
 export const FURNITURE: Record<FurnitureKind, FurnitureType> = {
   sofa: { name: 'Sofa', group: 'Living', w: 2.0, d: 0.9, h: 0.85, colour: '#7d8794', parts: [
@@ -47,6 +47,8 @@ export const FURNITURE: Record<FurnitureKind, FurnitureType> = {
   shelves: { name: 'Bookshelf', group: 'Living', w: 0.9, d: 0.35, h: 1.8, colour: '#a0784f', parts: [
     { u: [0, 0.04], v: [0, 1], z: [0, 1] }, { u: [0.96, 1], v: [0, 1], z: [0, 1] }, { u: [0.04, 0.96], v: [0, 0.06], z: [0, 1] },
     ...[0, 0.24, 0.48, 0.72, 0.97].map((z): Part => ({ u: [0.04, 0.96], v: [0.06, 1], z: [z, z + 0.03] }))] },
+  'round-table': { name: 'Round table', group: 'Living', w: 1.2, d: 1.2, h: 0.75, colour: '#a0784f', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1], round: true }] },
+  'coffee-table': { name: 'Coffee table', group: 'Living', w: 1.1, d: 0.6, h: 0.38, colour: '#a0784f', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1] }] },
   rug: { name: 'Rug', group: 'Living', w: 2.0, d: 1.4, h: 0.01, colour: '#b7a58c', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1] }] },
   bed: { name: 'Single bed', group: 'Bedroom', w: 0.9, d: 2.0, h: 0.9, colour: '#a0784f', parts: [
     { u: [0, 1], v: [0, 1], z: [0, 0.35] }, { u: [0, 1], v: [0, 0.04], z: [0, 1] }, { u: [0.02, 0.98], v: [0.04, 1], z: [0.35, 0.6], tone: 'soft' },
@@ -54,19 +56,26 @@ export const FURNITURE: Record<FurnitureKind, FurnitureType> = {
   'double-bed': { name: 'Double bed', group: 'Bedroom', w: 1.6, d: 2.0, h: 0.9, colour: '#a0784f', parts: [
     { u: [0, 1], v: [0, 1], z: [0, 0.35] }, { u: [0, 1], v: [0, 0.04], z: [0, 1] }, { u: [0.02, 0.98], v: [0.04, 1], z: [0.35, 0.6], tone: 'soft' },
     { u: [0.06, 0.47], v: [0.06, 0.2], z: [0.6, 0.7], tone: 'white' }, { u: [0.53, 0.94], v: [0.06, 0.2], z: [0.6, 0.7], tone: 'white' }] },
+  nightstand: { name: 'Bedside table', group: 'Bedroom', w: 0.45, d: 0.4, h: 0.5, colour: '#a0784f', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1] }, { u: [0.25, 0.75], v: [0.15, 0.7], z: [1, 1.1], tone: 'soft', round: true }] },
   wardrobe: { name: 'Wardrobe', group: 'Bedroom', w: 1.0, d: 0.6, h: 2.1, colour: '#d8cfc2', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1] }, { u: [0.495, 0.505], v: [1, 1.01], z: [0.05, 0.97], tone: 'dark' }] },
   desk: { name: 'Desk', group: 'Bedroom', w: 1.4, d: 0.7, h: 0.75, colour: '#a0784f', parts: [{ u: [0, 1], v: [0, 1], z: [0.95, 1] }, { u: [0, 0.03], v: [0, 1], z: [0, 0.95] }, { u: [0.97, 1], v: [0, 1], z: [0, 0.95] }] },
   counter: { name: 'Kitchen counter', group: 'Kitchen', w: 2.4, d: 0.6, h: 0.9, colour: '#e9e5de', parts: [{ u: [0, 1], v: [0, 0.96], z: [0, 0.96] }, { u: [0, 1], v: [0, 1], z: [0.96, 1], tone: 'dark' }, { u: [0.6, 0.85], v: [0.15, 0.8], z: [0.99, 1.005], tone: 'white' }] },
   fridge: { name: 'Fridge', group: 'Kitchen', w: 0.6, d: 0.65, h: 1.8, colour: '#f2f2f2', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1] }, { u: [0.85, 0.9], v: [1, 1.04], z: [0.45, 0.7], tone: 'dark' }] },
   cooker: { name: 'Cooker', group: 'Kitchen', w: 0.6, d: 0.6, h: 0.9, colour: '#f2f2f2', parts: [{ u: [0, 1], v: [0, 1], z: [0, 0.97] }, { u: [0, 1], v: [0, 1], z: [0.97, 1], tone: 'dark' }] },
+  island: { name: 'Kitchen island', group: 'Kitchen', w: 2.0, d: 0.95, h: 0.92, colour: '#5f6b5a', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1], tone: 'white' }] },
+  stool: { name: 'Stool', group: 'Kitchen', w: 0.38, d: 0.38, h: 0.66, colour: '#a0784f', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1], round: true }] },
   bath: { name: 'Bath', group: 'Bathroom', w: 1.7, d: 0.75, h: 0.55, colour: '#f7f7f5', parts: [
     { u: [0, 1], v: [0, 1], z: [0, 0.15] }, { u: [0, 1], v: [0, 0.1], z: [0.15, 1] }, { u: [0, 1], v: [0.9, 1], z: [0.15, 1] }, { u: [0, 0.07], v: [0.1, 0.9], z: [0.15, 1] }, { u: [0.93, 1], v: [0.1, 0.9], z: [0.15, 1] }] },
   shower: { name: 'Shower', group: 'Bathroom', w: 0.9, d: 0.9, h: 2.0, colour: '#f7f7f5', parts: [{ u: [0, 1], v: [0, 1], z: [0, 0.03] }, { u: [0, 0.01], v: [0, 1], z: [0.03, 1], tone: 'glass' }, { u: [0, 1], v: [0.99, 1], z: [0.03, 1], tone: 'glass' }] },
   toilet: { name: 'Toilet', group: 'Bathroom', w: 0.38, d: 0.7, h: 0.8, colour: '#f7f7f5', parts: [{ u: [0, 1], v: [0, 0.25], z: [0, 1] }, { u: [0.1, 0.9], v: [0.25, 1], z: [0, 0.5] }] },
   basin: { name: 'Basin', group: 'Bathroom', w: 0.55, d: 0.45, h: 0.85, colour: '#f7f7f5', parts: [{ u: [0.35, 0.65], v: [0.1, 0.45], z: [0, 0.85] }, { u: [0, 1], v: [0, 1], z: [0.85, 1] }] },
+  plant: { name: 'Plant', group: 'Light and decor', w: 0.9, d: 0.9, h: 1.5, colour: '#5d7a4f', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1], round: true }, { u: [0.3, 0.7], v: [0.3, 0.7], z: [0.2, 1.1], tone: 'soft', round: true }] },
+  'floor-lamp': { name: 'Floor lamp', group: 'Light and decor', w: 0.45, d: 0.45, h: 1.6, colour: '#f0e4cf', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1], round: true }, { u: [0.44, 0.56], v: [0.44, 0.56], z: [0, 1.1], tone: 'dark', round: true }] },
+  pendant: { name: 'Hanging lamp', group: 'Light and decor', w: 0.45, d: 0.45, h: 1.7, colour: '#2f3a36', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1], tone: 'glass', round: true }] },
+  picture: { name: 'Picture', group: 'Light and decor', w: 0.7, d: 0.04, h: 0.95, colour: '#3a332c', parts: [{ u: [0, 1], v: [0, 1], z: [0, 1] }] },
 };
 export const FURNITURE_KINDS = Object.keys(FURNITURE) as FurnitureKind[];
-export const FURNITURE_GROUPS = ['Living', 'Bedroom', 'Kitchen', 'Bathroom'] as const;
+export const FURNITURE_GROUPS = ['Living', 'Bedroom', 'Kitchen', 'Bathroom', 'Light and decor'] as const;
 export const isFurnitureKind = (v: unknown): v is FurnitureKind => typeof v === 'string' && v in FURNITURE;
 
 /** The colour of a tone on a piece. */
@@ -93,6 +102,7 @@ export function partOutline(p: Piece, part: Part): Vec2[] {
   const { d, n } = pieceFrame(p);
   const { u, v } = partSpans(p, part);
   const at = (s: number, t: number): Vec2 => [p.at[0] + d[0] * s + n[0] * t, p.at[1] + d[1] * s + n[1] * t];
+  if (part.round) return Array.from({ length: 32 }, (_, i) => { const a = (i / 32) * Math.PI * 2; return at((u[0] + u[1]) / 2 + ((u[1] - u[0]) / 2) * Math.cos(a), (v[0] + v[1]) / 2 + ((v[1] - v[0]) / 2) * Math.sin(a)); });
   return [at(u[0], v[0]), at(u[1], v[0]), at(u[1], v[1]), at(u[0], v[1])];
 }
 /** The piece's parts from above, lowest first, so what is on top is drawn last. */

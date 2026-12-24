@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Notebook } from '@mobius/shared';
 import { Dialog } from './ui';
-import { fileAddress, isPageFile } from './note-files';
+import { fileAddress, isFilmFile, isPageFile } from './note-files';
 
 /** A picture or file a note shows or links to, kept beside it. */
 export interface NoteAttachment { page: string; title: string; ref: string; name: string; image: boolean }
@@ -46,8 +46,8 @@ export function NoteAttachments({ open, notebooks, onClose, onOpen }: { open: bo
     })();
     return () => { live = false; };
   }, [open, notebooks]);
-  const pictures = found?.filter((a) => a.image) ?? [];
-  const files = found?.filter((a) => !a.image) ?? [];
+  const pictures = found?.filter((a) => a.image && !isFilmFile(a.ref)) ?? [];
+  const files = found?.filter((a) => !a.image || isFilmFile(a.ref)) ?? [];
   const go = (a: NoteAttachment) => { onClose(); onOpen(a.page, a.title); };
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="Attachments" wide className="note-attachments"

@@ -88,13 +88,13 @@ function times(a: Float32Array, b: Float32Array): Float32Array {
   return out;
 }
 
-const LIT_VS = `attribute vec3 p; attribute vec3 n; uniform mat4 m; uniform mat4 pose; varying vec3 vn; varying vec3 vp; varying vec3 own; varying vec3 on;
-void main() { own = p; on = n; vn = mat3(pose[0].xyz, pose[1].xyz, pose[2].xyz) * n; vec4 w = pose * vec4(p, 1.0); vp = w.xyz; gl_Position = m * w; }`;
+const LIT_VS = `attribute vec3 p; attribute vec3 n; attribute float heat; uniform mat4 m; uniform mat4 pose; varying float hot; varying vec3 vn; varying vec3 vp; varying vec3 own; varying vec3 on;
+void main() { hot = heat; own = p; on = n; vn = mat3(pose[0].xyz, pose[1].xyz, pose[2].xyz) * n; vec4 w = pose * vec4(p, 1.0); vp = w.xyz; gl_Position = m * w; }`;
 /**
  * A part under a photographer's lights: a big soft box above, a tall one at each side, and a pale room. They turn with
  * the view, so a shape shows its best from everywhere. What is cut open by a section is drawn matte in its own color.
  */
-const LIT_FS = `precision highp float; varying vec3 vn; varying vec3 vp; varying vec3 own; varying vec3 on;
+const LIT_FS = `precision highp float; varying float hot; varying vec3 vn; varying vec3 vp; varying vec3 own; varying vec3 on;
 uniform vec3 c; uniform vec3 eye; uniform vec3 toward; uniform float metal; uniform float rough;
 uniform vec3 cut; uniform vec3 cuts; uniform vec3 cutc; uniform sampler2D ao; uniform vec2 size; uniform float shade;
 float box(vec3 d, vec3 at, vec2 half_, float edge) {
@@ -113,6 +113,10 @@ vec3 room(vec3 d, float r) {
   float air = mix(0.26, 0.7, smoothstep(-0.7, 0.8, d.z));
   return vec3(air) + (top * vec3(1.0, 0.99, 0.97) + left * vec3(1.0, 0.97, 0.93) + right * vec3(0.9, 0.95, 1.05) + back) * hold;
 }
+vec3 heats(float t) {
+  vec3 a = vec3(0.13, 0.22, 0.62), b = vec3(0.08, 0.60, 0.72), d = vec3(0.45, 0.80, 0.36), e = vec3(0.98, 0.80, 0.15), f = vec3(0.84, 0.12, 0.10);
+  return t < 0.25 ? mix(a, b, t * 4.0) : t < 0.5 ? mix(b, d, t * 4.0 - 1.0) : t < 0.75 ? mix(d, e, t * 4.0 - 2.0) : mix(e, f, t * 4.0 - 3.0);
+}
 void main() {
   vec3 n = normalize(vn), v = normalize(eye - vp);
   if (dot(n, v) < 0.0) n = normalize(n - v * dot(n, v) * 1.02);
@@ -120,6 +124,7 @@ void main() {
   // The faces a section leaves, painted as a cutaway engine's are.
   vec3 there = cuts * step(abs(own - cut), vec3(0.002)) * step(vec3(0.999), abs(on));
   if (there.x + there.y + there.z > 0.5) { base = pow(cutc, vec3(2.2)); me = 0.0; ro = 0.6; }
+  if (hot > -0.5) { base = pow(heats(clamp(hot, 0.0, 1.0)), vec3(2.2)); me = 0.0; ro = 0.8; }
   // The lights stand round the view: its way is +x here.
   vec3 fwd = normalize(vec3(toward.xy, 0.0001)), aside = vec3(-fwd.y, fwd.x, 0.0);
   vec3 ln = vec3(dot(n, fwd), dot(n, aside), n.z), r = reflect(-v, n), lr = vec3(dot(r, fwd), dot(r, aside), r.z);
@@ -283,6 +288,8 @@ const BOX_EDGES = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2
 export interface PartLook { colour: Vec3; metal: number; rough: number }
 const PLAIN: PartLook = { colour: hex('#8a94ff'), metal: 0, rough: 0.45 };
 const STILL = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+/** The id the tool's own look is asked for by, while a block is cut. */
+export const TOOL = '\u0000tool';
 /** One component's triangles and edges in the buffers. */
 interface Range { id: string; first: number; count: number; edge: number; edges: number }
 
@@ -357,7 +364,9 @@ export class PartView {
     this.put('picked', own, 6);
   }
 
-  setMesh(mesh: PartMesh | null) {
+  private hot = false;
+  /** The mesh shown; `heat` colors each of its corners from 0 to 1, for a stress check. */
+  setMesh(mesh: PartMesh | null, heat: Float32Array | null = null) {
     const parts = mesh?.components ?? (mesh ? [{ id: '', first: 0, count: mesh.triangles.length / 3 }] : []);
     // Only the components that changed are worked out again: a machine has many, and a change is to one.
     const made = parts.map((c) => {
@@ -375,6 +384,8 @@ export class PartView {
       return r;
     });
     this.put('tris', this.tris, 6);
+    this.hot = !!heat && !!mesh;
+    if (heat && mesh) this.put('heat', Float32Array.from(mesh.triangles, (i) => heat[i]!), 1);
     this.setFaces(new Set());
     this.put('edges', edges, 3);
     const span = mesh ? Math.max(...mesh.min.map(Math.abs), ...mesh.max.map(Math.abs)) : 0;
@@ -389,6 +400,21 @@ export class PartView {
       this.put('ay', g.y, 3);
     }
   }
+  /** A block being cut, with the tool in it, in place of the mesh: triangles ready to draw, corner and normal. */
+  setCutting(block: Float32Array, tool: Float32Array) {
+    this.made = new Map();
+    this.tris = new Float32Array(block.length + tool.length);
+    this.tris.set(block);
+    this.tris.set(tool, block.length);
+    this.ranges = [{ id: '', first: 0, count: block.length / 18, edge: 0, edges: 0 }, { id: TOOL, first: block.length / 18, count: tool.length / 18, edge: 0, edges: 0 }];
+    this.put('tris', this.tris, 6);
+    this.hot = false;
+    this.setFaces(new Set());
+  }
+  /** The lines a tool follows: cutting, and through the air. */
+  setPaths(p: { cut: Float32Array; air: Float32Array } | null) { this.put('cut', p?.cut ?? new Float32Array(), 3); this.put('air', p?.air ?? new Float32Array(), 3); }
+  /** How many of those lines are drawn; none when they are not shown. */
+  gone: { cut: number; air: number } | null = null;
   setColour(c: string) { this.colour = hex(c); }
 
   private fade = 0;
@@ -446,6 +472,9 @@ export class PartView {
     gl.enableVertexAttribArray(p);
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, 24, 0);
     if (n >= 0) { gl.enableVertexAttribArray(n); gl.vertexAttribPointer(n, 3, gl.FLOAT, false, 24, 12); }
+    const heat = gl.getAttribLocation(prog, 'heat'), hot = this.hot && heat >= 0;
+    if (hot) { gl.bindBuffer(gl.ARRAY_BUFFER, this.buf.get('heat')!.b); gl.enableVertexAttribArray(heat); gl.vertexAttribPointer(heat, 1, gl.FLOAT, false, 4, 0); }
+    else if (heat >= 0) gl.vertexAttrib1f(heat, -1);
     for (const r of this.ranges) {
       if (!r.count) continue;
       gl.uniformMatrix4fv(this.u(prog, tag, 'pose'), false, this.pose(r.id));
@@ -454,6 +483,7 @@ export class PartView {
     }
     gl.disableVertexAttribArray(p);
     if (n >= 0) gl.disableVertexAttribArray(n);
+    if (hot) { gl.disableVertexAttribArray(heat); gl.vertexAttrib1f(heat, -1); }
   }
 
   /** Works out how much of the room each place sees; false where this window cannot. */
@@ -589,6 +619,10 @@ export class PartView {
       const mine = r.id === this.picked && this.ranges.length > 1;
       const c = mine ? this.accent : (this.looks(r.id).colour.map((x) => x * 0.3) as Vec3);
       this.lines('edges', times(m, this.pose(r.id)), [...c, mine ? 1 : faint], 'lines', { from: r.edge, count: r.edges });
+    }
+    if (this.gone) {
+      this.lines('cut', m, [...this.accent, 0.6], 'lines', { from: 0, count: this.gone.cut * 2 });
+      this.lines('air', m, [1, 0.55, 0.1, 0.45], 'lines', { from: 0, count: this.gone.air * 2 });
     }
     if (size) return;
     // The floor: seen through from below, never hiding the part.

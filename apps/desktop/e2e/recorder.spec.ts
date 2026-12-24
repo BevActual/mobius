@@ -1,0 +1,230 @@
+import { expect, test, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, LOCAL_URL, otherWindows, removeTestData, startFixture, type Fixture, type Launched } from './harness';
+import { standInForScreen } from './recorder-stand-in';
+
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let userData: string;
+test.beforeEach(async () => { fixture = await startFixture(); userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-recorder-')); });
+test.afterEach(async () => { await mobius?.close(); mobius = undefined; await fixture.close(); removeTestData(userData); });
+
+const shell = () => mobius!.shell;
+const view = (): Locator => shell().getByRole('region', { name: 'Recorder', exact: true });
+const bar = (name: string): Locator => shell().getByRole('button', { name, exact: true });
+const choose = (): Locator => shell().getByRole('dialog');
+const kept = () => fs.readdirSync(path.join(userData, 'workspace', 'recordings')).filter((n) => !n.startsWith('.'));
+const aboutOf = (name: string) => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'recordings', name, 'about.json'), 'utf8')) as Record<string, unknown>;
+const shot = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  await shell().waitForTimeout(500);
+  await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
+};
+
+/** The colour in the middle of what is drawn: black when nothing was recorded. */
+const middle = (film: Locator) => film.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(Math.round(c.width * 0.4), Math.round(c.height * 0.4), 1, 1).data; return d[0]! + d[1]! + d[2]!; });
+
+async function start(real = false): Promise<void> {
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  if (!real) await standInForScreen(shell(), userData);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Recorder');
+  await shell().keyboard.press('Enter');
+  await expect(view()).toBeVisible({ timeout: 15_000 });
+}
+
+test('the screen is recorded with the camera, finished with switches, and goes on to a note', async () => {
+  await start();
+  await expect(view().getByText('Nothing recorded yet')).toBeVisible();
+  await shot('01-empty.png');
+  await bar('Record').first().click();
+  await expect(choose().getByRole('button', { name: /Screen 1/ })).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Camera', 'Microphone']) if (!(await choose().getByRole('switch', { name }).isChecked())) await choose().getByRole('switch', { name }).click();
+  await shot('02-choose.png');
+  await choose().getByRole('button', { name: 'Record', exact: true }).click();
+  await expect(view().getByRole('timer')).toContainText('0:0', { timeout: 10_000 });
+  await shell().waitForTimeout(6500);
+  await shot('03-recording.png');
+  await view().getByRole('button', { name: 'Stop' }).click();
+  await expect(shell().getByRole('complementary', { name: 'The finished film' })).toBeVisible({ timeout: 20_000 });
+  const [name] = kept();
+  await expect.poll(() => aboutOf(name!).clicks).toHaveLength(1);
+  expect(aboutOf(name!)).toMatchObject({ kind: 'screen', camera: true, sound: true });
+  // The film is drawn: its middle is not empty.
+  const film = view().getByRole('img', { name: 'The finished film' });
+  await expect.poll(() => film.evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(600);
+  await expect.poll(() => middle(film)).toBeGreaterThan(300);
+  await expect(view().getByText('Zoom', { exact: true })).toBeAttached();
+  await shot('04-finished.png');
+  await shell().emulateMedia({ colorScheme: 'dark' });
+  await shot('04-finished-dark.png');
+  await shell().emulateMedia({ colorScheme: 'light' });
+  await view().getByRole('button', { name: 'Play', exact: true }).click();
+  await expect.poll(async () => Number(await view().getByRole('slider', { name: 'Where the film is' }).getAttribute('aria-valuenow'))).toBeGreaterThan(1.5);
+  await shot('05-zoomed.png');
+  await view().getByRole('button', { name: 'Pause', exact: true }).click();
+  // Each switch changes the film and is kept.
+  const captions = view().getByRole('switch', { name: 'Camera in the corner' });
+  await captions.click();
+  await expect.poll(() => (aboutOf(name!).film as { camera?: string } | undefined)?.camera).toBe('off');
+  await captions.click();
+  await view().getByRole('button', { name: 'A note' }).click();
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'notes')) && fs.readdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true }).some((f) => /\.webm$/.test(String(f))), { timeout: 60_000 }).toBe(true);
+  // It plays in the note, so it is a kind this window plays (Windows makes MP4 but Chromium there cannot show it).
+  const inNote = shell().getByRole('region', { name: /./ }).locator('.note-figure video').first();
+  await expect.poll(() => inNote.evaluate((el: HTMLVideoElement) => el.videoWidth), { timeout: 15_000 }).toBeGreaterThan(600);
+  // It says how long it is, so it can be moved along.
+  const length = await inNote.evaluate((el: HTMLVideoElement) => el.duration);
+  expect(length).toBeGreaterThan(5);
+  expect(length).toBeLessThan(20);
+  await inNote.evaluate((el: HTMLVideoElement) => { el.currentTime = 2; });
+  await shell().waitForTimeout(500);
+  await shot('06-note.png');
+});
+
+test('a part of the screen is recorded, its pauses are cut, and Video opens it as a project', async () => {
+  await start();
+  await bar('Record').first().click();
+  await choose().getByRole('radio', { name: 'Part' }).click();
+  await choose().getByRole('button', { name: 'Choose the part' }).click();
+  const whole = shell().getByRole('group', { name: /Drag over the part you want/ });
+  await expect(whole).toBeVisible({ timeout: 15_000 });
+  const b = (await whole.boundingBox())!;
+  await shell().mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5);
+  await shell().mouse.down();
+  await shell().mouse.move(b.x + b.width * 0.8, b.y + b.height * 0.8);
+  await shell().mouse.move(b.x + b.width, b.y + b.height);
+  await shell().mouse.up();
+  await shell().getByRole('button', { name: 'Record this part' }).click();
+  await expect(view().getByText('Recording your screen')).toBeVisible({ timeout: 10_000 });
+  await shell().waitForTimeout(3000);
+  await view().getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(view().getByText('Paused')).toBeVisible();
+  await shell().waitForTimeout(1500);
+  await view().getByRole('button', { name: 'Go on' }).click();
+  await shell().waitForTimeout(2500);
+  await view().getByRole('button', { name: 'Stop' }).click();
+  await expect(shell().getByRole('complementary', { name: 'The finished film' })).toBeVisible({ timeout: 20_000 });
+  const [name] = kept();
+  // The time it was paused is not in it.
+  expect(Number(aboutOf(name!).seconds)).toBeGreaterThan(4.5);
+  expect(Number(aboutOf(name!).seconds)).toBeLessThan(7);
+  const film = view().getByRole('img', { name: 'The finished film' });
+  await expect.poll(() => film.evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(500);
+  await view().getByRole('slider', { name: 'Where the film is' }).click();
+  await expect.poll(() => middle(film)).toBeGreaterThan(300);
+  await shot('29-part.png');
+  await view().getByRole('switch', { name: 'Pauses cut' }).click();
+  await shot('30-pauses.png');
+  await view().getByRole('button', { name: 'Video', exact: true }).click();
+  await expect(shell().getByRole('region', { name: /Video/ }).first()).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'video')) ? fs.readdirSync(path.join(userData, 'workspace', 'video')).filter((n) => !n.startsWith('.')) : []).toHaveLength(1);
+  await shot('31-video.png');
+});
+
+test('the bar over other programs says how long it has run and stops it', async () => {
+  test.skip(process.platform === 'win32', 'the shell opens the bar there: the real screen\'s test presses it');
+  await start();
+  await shell().goto(`${LOCAL_URL}?view=recorder-bar`);
+  await shell().setViewportSize({ width: 330, height: 64 });
+  await expect(shell().getByRole('button', { name: 'Stop' })).toBeVisible({ timeout: 15_000 });
+  await shot('40-bar.png');
+});
+
+test('a screenshot is marked up, a word is hidden, and the picture kept has the marks in it', async () => {
+  await start();
+  await bar('Screenshot').first().click();
+  await shot('10-choose-shot.png');
+  await choose().getByRole('button', { name: 'Take it' }).click();
+  const canvas = view().locator('.rec-shot canvas');
+  await expect(canvas).toBeVisible({ timeout: 15_000 });
+  const [name] = kept();
+  const drag = async (x: number, y: number, x2: number, y2: number) => {
+    const b = (await canvas.boundingBox())!;
+    await shell().mouse.move(b.x + x * b.width, b.y + y * b.height);
+    await shell().mouse.down();
+    await shell().mouse.move(b.x + ((x + x2) / 2) * b.width, b.y + ((y + y2) / 2) * b.height);
+    await shell().mouse.move(b.x + x2 * b.width, b.y + y2 * b.height);
+    await shell().mouse.up();
+  };
+  await bar('Arrow').click();
+  await drag(0.62, 0.6, 0.79, 0.8);
+  await bar('Hide').click();
+  await drag(0.29, 0.25, 0.42, 0.29);
+  await shot('11-marked.png');
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'recordings', name!, 'Marked up.png')), { timeout: 10_000 }).toBe(true);
+  await view().getByRole('radio', { name: 'Sunset' }).click();
+  await shot('12-background.png');
+  await view().getByRole('button', { name: 'A slide' }).click();
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'slides')) && fs.readdirSync(path.join(userData, 'workspace', 'slides'), { recursive: true }).some((f) => /\.png$/.test(String(f))), { timeout: 20_000 }).toBe(true);
+  await shot('13-slide.png');
+});
+
+test('only a part of the screen, a voice, and everything in the library by day', async () => {
+  await start();
+  await bar('Screenshot').first().click();
+  await choose().getByRole('radio', { name: 'Part' }).click();
+  await choose().getByRole('button', { name: 'Choose the part' }).click();
+  const whole = shell().getByRole('group', { name: /Drag over the part you want/ });
+  await expect(whole).toBeVisible({ timeout: 15_000 });
+  const b = (await whole.boundingBox())!;
+  await shell().mouse.move(b.x + b.width * 0.28, b.y + b.height * 0.1);
+  await shell().mouse.down();
+  await shell().mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.5);
+  await shell().mouse.move(b.x + b.width * 0.78, b.y + b.height * 0.7);
+  await shell().mouse.up();
+  await shot('20-part.png');
+  await shell().getByRole('button', { name: 'Keep this part' }).click();
+  await expect(view().locator('.rec-shot canvas')).toBeVisible({ timeout: 15_000 });
+  await bar('Record').first().click();
+  await choose().getByRole('radio', { name: 'Voice' }).click();
+  await choose().getByRole('button', { name: 'Record', exact: true }).click();
+  await expect(view().getByText('Recording your voice')).toBeVisible({ timeout: 10_000 });
+  await shell().waitForTimeout(5000);
+  await shot('21-voice-running.png');
+  await view().getByRole('button', { name: 'Stop' }).click();
+  await expect(view().getByRole('button', { name: 'Write down the words' })).toBeVisible({ timeout: 20_000 });
+  await shot('22-voice.png');
+  // Without its pauses it is shorter, in what is sent on too.
+  await view().getByRole('switch', { name: 'Pauses cut' }).click();
+  await expect(view().getByText(/pauses?, \d/)).toBeVisible({ timeout: 20_000 });
+  await bar('Save the film as a file').click();
+  await expect.poll(() => { const at = path.join(userData, 'workspace', 'recordings', kept().find((n) => n.startsWith('Voice'))!, 'Exports'); return fs.existsSync(at) ? fs.readdirSync(at).length : 0; }, { timeout: 30_000 }).toBe(1);
+  expect(kept()).toHaveLength(2);
+  await shell().getByRole('complementary', { name: 'Recorder' }).getByRole('button', { name: /^Everything/ }).click();
+  await expect(view().getByRole('region', { name: 'Today' }).getByRole('listitem')).toHaveCount(2);
+  await shot('23-library.png');
+  // Moved to the Trash from its menu.
+  await view().getByRole('listitem').first().getByRole('button').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();
+  await expect(view().locator('.rec-toast')).toHaveText(/is in the Trash/, { timeout: 10_000 });
+  await expect.poll(() => kept().map((n) => [n, fs.readdirSync(path.join(userData, 'workspace', 'recordings', n))])).toHaveLength(1);
+});
+
+test('the real screen of a Windows computer is recorded, and only when it is asked for', async () => {
+  test.skip(process.platform !== 'win32', 'recording a screen needs Windows');
+  await start(true);
+  // Without the person's press the window may not see the screen.
+  const refused = await shell().evaluate(() => navigator.mediaDevices.getUserMedia({ video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:0:0' } } } as unknown as MediaStreamConstraints).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'seen'; }, () => 'refused'));
+  expect(refused).toBe('refused');
+  await bar('Record').first().click();
+  await expect(choose().getByRole('button', { name: /Screen 1/ })).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+  await shot('50-real-choose.png');
+  for (const name of ['Camera', 'Microphone', 'Computer sound']) if (await choose().getByRole('switch', { name }).isChecked()) await choose().getByRole('switch', { name }).click();
+  await choose().getByRole('button', { name: 'Record', exact: true }).click();
+  // The bar opens over other programs and its clock runs. When it does not come, what Recorder says is in the failure.
+  const bars = async () => { for (const page of await otherWindows(mobius!.app)) if (await page.locator('.rec-bar').count()) return page; return null; };
+  await expect.poll(async () => ((await bars()) ? 'the bar' : `no bar: ${await view().innerText()}`), { timeout: 20_000 }).toBe('the bar');
+  const over = (await bars())!;
+  await expect(over.getByRole('timer', { name: 'Recording' })).toHaveText(/0:0[4-9]/, { timeout: 20_000 });
+  await over.evaluate(() => document.querySelector<HTMLButtonElement>('.rec-bar [data-stop]')!.click());
+  await expect.poll(() => kept().map((n) => Number(aboutOf(n).seconds ?? 0)), { timeout: 30_000 }).toHaveLength(1);
+  await expect.poll(() => Number(aboutOf(kept()[0]!).seconds ?? 0), { timeout: 30_000 }).toBeGreaterThan(3);
+  const film = view().getByRole('img', { name: 'The finished film' });
+  await expect.poll(() => film.evaluate((c: HTMLCanvasElement) => c.width), { timeout: 20_000 }).toBeGreaterThan(600);
+  await shot('51-real-film.png');
+  // The bar went with the recording.
+  await expect.poll(bars).toBeNull();
+});

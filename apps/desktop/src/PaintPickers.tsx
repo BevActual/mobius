@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { BRUSHES, brushById, dabsAlong, hexOf, hexToRgb, hsvToHex, rgbToHsv, SWATCHES, type BrushSettings, type Dab } from './paint-doc';
-import { loadBrush, stampDabs } from './paint-brush';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { BRUSHES, BRUSH_GROUPS, brushById, brushGroup, dabsAlong, hexOf, hexToRgb, hsvToHex, rgbToHsv, SWATCHES, type BrushMedia, type BrushPreset, type BrushSettings, type Dab } from './paint-doc';
+import { beginMedia, loadBrush, runMedia, stampDabs } from './paint-brush';
 import { Button, Popover, PopoverTitle, Slider, Switch, TextField } from './ui';
 
 /**
@@ -11,16 +11,21 @@ import { Button, Popover, PopoverTitle, Slider, Switch, TextField } from './ui';
 
 type BrushPick = BrushSettings & { preset: string };
 
-/** A short wavy stroke drawn with the brush, so each preset shows how it paints. */
-function StrokePreview({ settings, color }: { settings: BrushSettings; color: string }) {
+/** How light a color looks, 0 to 1. */
+const lightness = (color: string): number => { const [r, g, b] = hexToRgb(color) ?? [0, 0, 0]; return (r * 0.3 + g * 0.59 + b * 0.11) / 255; };
+/** A short wavy stroke drawn with the brush, so each preset shows how it paints: on paper that shows the color, or in the bar in the color of its words. */
+function StrokePreview({ settings, color: painted, inBar = false }: { settings: BrushSettings; color: string; inBar?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
     const g = c?.getContext('2d');
     if (!c || !g) return;
+    const words = /\d+/g, ink = inBar ? getComputedStyle(c).color.match(words)?.map(Number) : null;
+    const color = ink ? hexOf(ink[0]!, ink[1]!, ink[2]!) : painted;
     const w = c.width, h = c.height;
     g.clearRect(0, 0, w, h);
-    const width = Math.min(h * 0.55, Math.max(2, settings.size));
+    const width = Math.min(h * (settings.media ? 0.7 : 0.55), Math.max(2, settings.size));
+    const media = beginMedia(settings, color, w, h, null, 7);
     const s = { ...settings, size: width };
     const brush = loadBrush(s, color, false);
     let seed = 7;
@@ -28,6 +33,7 @@ function StrokePreview({ settings, color }: { settings: BrushSettings; color: st
     let last: Dab = { x: 8, y: h / 2, width: width * 0.4, pressure: 0.2 };
     let carry = 0;
     const steps = 24;
+    if (media) runMedia(g, media, s, [last]);
     g.save();
     g.globalAlpha = s.opacity / 100;
     for (let i = 1; i <= steps; i++) {
@@ -36,46 +42,64 @@ function StrokePreview({ settings, color }: { settings: BrushSettings; color: st
       const next: Dab = { x: 8 + t * (w - 16), y: h / 2 + Math.sin(t * Math.PI * 2) * h * 0.18, width: s.pressureSize ? width * (0.3 + 0.7 * p) : width, pressure: p };
       const along = dabsAlong(last, next, carry, s.spacing);
       carry = along.carry;
-      stampDabs(g, brush, along.dabs, random);
+      if (media) runMedia(g, media, s, along.dabs); else stampDabs(g, brush, along.dabs, random);
       last = next;
     }
     g.restore();
-  }, [settings, color]);
-  return <canvas ref={ref} className="paint-brush-preview" width={160} height={36} aria-hidden="true" />;
+  }, [settings, painted, inBar]);
+  return <canvas ref={ref} className="paint-brush-preview" {...(inBar ? {} : { 'data-paper': lightness(painted) > 0.62 ? 'dark' : 'light' })} width={160} height={36} aria-hidden="true" />;
 }
+
+/** A preset taken in hand: what the last brush had and this one has not is let go. */
+const taken = (b: BrushPreset): Partial<BrushPick> => ({ ...b, pixel: !!b.pixel, media: b.media, preset: b.id });
+/** What can be set about each medium, in the words for it. */
+const mediaSliders = (medium: BrushMedia['medium']): readonly { key: 'bristles' | 'mix' | 'body' | 'paper'; label: string }[] =>
+  medium === 'oil' ? [{ key: 'bristles', label: 'Bristles' }, { key: 'mix', label: 'Mixing' }, { key: 'body', label: 'Thickness' }, { key: 'paper', label: 'Canvas' }]
+    : medium === 'wash' ? [{ key: 'mix', label: 'Spread' }, { key: 'paper', label: 'Paper' }] : [{ key: 'paper', label: 'Paper' }];
 
 export function BrushPicker({ brush, color = '#1f2430', onChange }: { brush: BrushPick; color?: string; onChange: (b: Partial<BrushPick>) => void }) {
   const preset = brushById(brush.preset);
+  const media = preset.media ? brush.media ?? preset.media : null;
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   return (
     <Popover
       label="Brush"
       className="paint-brush-pop"
-      trigger={<button type="button" className="paint-brush-trigger" aria-label={`Brush: ${preset.name}`} title={`Brush: ${preset.name}`}><StrokePreview settings={brush} color={color} />{preset.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>}
+      trigger={<button type="button" className="paint-brush-trigger" aria-label={`Brush: ${preset.name}`} title={`Brush: ${preset.name}`}><StrokePreview settings={brush} color={color} inBar />{preset.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>}
     >
-      <PopoverTitle>Brushes</PopoverTitle>
-      <div className="paint-brush-list" role="radiogroup" aria-label="Brushes">
-        {BRUSHES.map((b) => (
-          <button key={b.id} type="button" role="radio" aria-checked={b.id === brush.preset} className="paint-brush-row" onClick={() => onChange({ ...b, pixel: !!b.pixel, preset: b.id })}>
-            <span className="paint-brush-name">{b.name}</span>
-            <StrokePreview settings={b} color={color} />
-          </button>
+      <div role="radiogroup" aria-label="Brushes">
+        {BRUSH_GROUPS.map((group) => (
+          <Fragment key={group.id}>
+            <PopoverTitle>{group.label}</PopoverTitle>
+            <div className="paint-brush-list">
+              {BRUSHES.filter((b) => brushGroup(b) === group.id).map((b) => (
+                <button key={b.id} type="button" role="radio" aria-checked={b.id === brush.preset} className="paint-brush-row" onClick={() => onChange(taken(b))}>
+                  <span className="paint-brush-name">{b.name}</span>
+                  <StrokePreview settings={b} color={color} />
+                </button>
+              ))}
+            </div>
+          </Fragment>
         ))}
       </div>
       <PopoverTitle>{preset.name} settings</PopoverTitle>
       <div className="paint-brush-settings">
         <Slider label="Flow" min={1} max={100} value={brush.flow} format={(v) => `${Math.round(v)}%`} onChange={(v) => onChange({ flow: Math.round(v) })} reset={preset.flow} />
+        {media ? mediaSliders(media.medium).map(({ key, label }) => (
+          <Slider key={key} label={label} min={0} max={1} step={0.01} value={media[key]} format={pct} onChange={(v) => onChange({ media: { ...media, [key]: v } })} reset={preset.media![key]} />
+        )) : <>
         <Slider label="Hardness" min={0} max={100} value={brush.hardness} format={(v) => `${Math.round(v)}%`} onChange={(v) => onChange({ hardness: Math.round(v) })} reset={preset.hardness} />
         <Slider label="Spacing" min={0.02} max={1} step={0.01} value={brush.spacing} format={pct} onChange={(v) => onChange({ spacing: v })} reset={preset.spacing} />
         <Slider label="Size jitter" min={0} max={1} step={0.01} value={brush.jitter} format={pct} onChange={(v) => onChange({ jitter: v })} reset={preset.jitter} />
         <Slider label="Scatter" min={0} max={2} step={0.01} value={brush.scatter} format={pct} onChange={(v) => onChange({ scatter: v })} reset={preset.scatter} />
         <Slider label="Grain" min={0} max={1} step={0.01} value={brush.grain} format={pct} onChange={(v) => onChange({ grain: v })} reset={preset.grain} />
+        </>}
         <Slider label="Smoothing" min={0} max={0.95} step={0.01} value={brush.stabiliser} format={pct} onChange={(v) => onChange({ stabiliser: v })} reset={preset.stabiliser} />
         <Switch label="Pressure sets size" checked={brush.pressureSize} onChange={(v) => onChange({ pressureSize: v })} />
         <Switch label="Pressure sets opacity" checked={brush.pressureOpacity} onChange={(v) => onChange({ pressureOpacity: v })} />
       </div>
       <div className="paint-brush-foot">
-        <Button kind="quiet" onClick={() => onChange({ ...preset, preset: preset.id })}>Reset brush</Button>
+        <Button kind="quiet" onClick={() => onChange(taken(preset))}>Reset brush</Button>
       </div>
     </Popover>
   );

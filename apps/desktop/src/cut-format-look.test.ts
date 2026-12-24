@@ -22,6 +22,13 @@ describe('speed', () => {
 });
 
 describe('the file', () => {
+  it('keeps the bars, the background and a round clip together', () => {
+    const cut = parseCut(JSON.stringify({ version: 1, bars: true, background: 'dusk', shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 4, dissolve: 1, between: 'push' }], overlays: [{ id: 'v1', clip: 'b.mp4', at: 0, in: 0, out: 2, place: 'tr', volume: 0, round: true }] }));
+    if ('problem' in cut) throw new Error('the cut could not be read');
+    const again = parseCut(writeCut(cut));
+    expect(again).toEqual(cut);
+    expect(again).toMatchObject({ bars: true, background: 'dusk', overlays: [{ round: true }] });
+  });
   it('keeps the new fields, drops defaults and nonsense, and writes back what it read', () => {
     const text = JSON.stringify({ version: 1, shots: [
       { id: 's1', clip: 'a.mp4', in: 0, out: 4, title: 'Hi', speed: 2, volume: 0, look: 'warm', adjust: { brightness: 120, contrast: 100, saturation: 80 }, fadeIn: 1, titleAt: 'top', titleSize: 'l' },
@@ -69,4 +76,15 @@ describe('look, fades, titles, music and shape', () => {
     expect(exportSize(1280, 720, shapeRatio('1:1'))).toEqual({ width: 1080, height: 1080 });
     expect(exportSize(1280, 720, shapeRatio('16:9'))).toEqual({ width: 1920, height: 1080 });
   });
+});
+
+it('keeps a grade, a transition, a title\u2019s style and the cinema\u2019s bars, and drops what it does not know', () => {
+  const shot = { id: 's1', clip: 'a.mp4', in: 0, out: 4, title: 'Cape', dissolve: 1, between: 'light', titleUnder: 'Two oceans', titleStyle: 'cinema', titleIn: 'spread', titleColor: '#ffb000', grade: { temp: 6, shadows: { h: 192, s: 46, l: -4 }, vignette: 26 } };
+  const cut = parseCut(JSON.stringify({ version: 1, bars: true, shots: [shot] }));
+  expect(cut.shots[0]).toEqual(shot);
+  expect(cut.bars).toBe(true);
+  expect(parseCut(writeCut(cut))).toEqual(cut);
+  const odd = parseCut(JSON.stringify({ version: 1, bars: 'yes', shots: [{ ...shot, dissolve: 0, between: 'light', titleStyle: 'comic', titleIn: 'spin', titleColor: 'red', grade: { temp: 'hot' } }] }));
+  expect(odd.shots[0]).toEqual({ id: 's1', clip: 'a.mp4', in: 0, out: 4, title: 'Cape', titleUnder: 'Two oceans' });
+  expect(odd.bars).toBeUndefined();
 });

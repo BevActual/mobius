@@ -15,13 +15,16 @@ import { mentionQuery, mentionsFor, withoutMention, type Mention } from './menti
 import type { Activity } from '../activity';
 import { CameraDialog } from './CameraDialog';
 import { MAX_PICTURES, pictureFromFile, pictureFromUrl, pictureOfWindow } from '../picture';
-import { isStarter, mailItem, noteContext, sheetItem, suggestionsFor, tasksItem, withSelection, type Here, type Suggestion, type SuggestedRead, type SurfaceState } from '../surface';
+import { isStarter, libraryItem, mailItem, personItem, noteContext, sheetItem, suggestionsFor, tasksItem, withSelection, type Here, type Suggestion, type SuggestedRead, type SurfaceState } from '../surface';
 import { useStageSelection } from '../useStageSelection';
 import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
-import { setLive, setLiveEnder, setLiveMuter } from '../live-state';
+import { followPointer, saysThis, takePointed } from '../live-pointing';
+import { setLive, setLiveEnder, setLiveMuter, setWatchEnder } from '../live-state';
+import { SHOWN_ASK, asksToWatch, canWatch, didAnything, endsWatching, shownItem, startWatching, stopWatching, told as toldWatching, useWatching, watchingNow } from '../live-watch';
+import { answersShown, expectShown } from '../shown-once';
 import { mayBeReflex, noteReflex, reflexLine, takeReflexes } from '../reflex';
 import { appReflex } from '../app-reflex';
 import { useStartWord } from './useStartWord';
@@ -224,7 +227,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const listening = dictation.state !== 'idle';
   // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
   const talkSend = useRef<(said: string) => void>(() => undefined);
-  const talk = useTalk((said) => talkSend.current(said), onHeard, busy);
+  // While they show a job, Live stays on however long they work without speaking.
+  const watching = useWatching() !== null;
+  const talk = useTalk((said) => talkSend.current(said), onHeard, busy || watching);
   // The start word, if chosen (Settings › Voice): "Hey Mobius" starts Live from the main window, listening on this
   // computer only, and what was said after it is the first thing heard.
   const startWord = !!preferences.value.liveStartWord && startWordCanListen(preferences.value.listenWith, preferences.value.listenFallback) && talk.status === 'off' && canType && inMainWindow();
@@ -243,9 +248,13 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const end = () => stopTalk.current();
     setLiveEnder(end);
     setLiveMuter((muted) => muteTalk.current(muted));
-    return () => { setLiveEnder(null); setLiveMuter(null); setLive({ status: 'off' }); };
+    // Ending Live ends watching too, and nothing of it is kept.
+    return () => { setLiveEnder(null); setLiveMuter(null); void stopWatching(); setLive({ status: 'off' }); };
   }, [talkOn]);
   useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
+  // While they speak, what their pointer rests on is what "this" and "that" mean (live-pointing.ts).
+  const speaking = talk.status === 'hearing';
+  useEffect(() => { if (speaking) return followPointer(); }, [speaking]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
   // The first time, Live says what it is and sets up what it needs (LiveStart.tsx); after that, a press starts it.
   const [meeting, setMeeting] = useState(false);
@@ -412,11 +421,45 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     return true;
   };
 
+  const surfaceNow = useRef(surface);
+  surfaceNow.current = surface;
+  const finishWatching = useRef<() => void>(() => undefined);
+  finishWatching.current = () => {
+    void stopWatching().then((did) => {
+      if (!didAnything(did)) { setLive({ heard: '', saying: 'I didn’t see you do anything, so there is nothing to write down.' }); return; }
+      const items = [...context, shownItem(did)].slice(-MAX_CONTEXT_ITEMS);
+      if (conversation) expectShown(conversation);
+      if (busy) onQueue?.(SHOWN_ASK, items, undefined);
+      else go(SHOWN_ASK, items, sendOptionsOf(mode, surface?.app), false);
+    });
+  };
+  useEffect(() => {
+    if (!watching) return;
+    setWatchEnder(() => finishWatching.current());
+    return () => setWatchEnder(null);
+  }, [watching]);
+
   // What Talk heard: with any words typed meanwhile in front, it starts a turn, or tells the running one, or waits.
   talkSend.current = (said) => {
     const text = talkMessage(latest.current, said);
     if (!text || !canType) return;
+    // Showing a job (live-watch.ts): what is said goes beside the steps, until "that's it" has them written down.
+    if (watchingNow()) {
+      onDraft('');
+      const end = endsWatching(said);
+      if (!end) toldWatching(said);
+      else if (end === 'cancel') { void stopWatching(); setLive({ heard: '', saying: 'Not kept.' }); }
+      else finishWatching.current();
+      return;
+    }
     setLive({ heard: said.trim(), saying: '' });
+    if (answersShown(said)) { onDraft(''); return; }
+    if (canWatch() && asksToWatch(said)) {
+      onDraft('');
+      // What is in Passwords is never told.
+      void startWatching(said, () => { const app = surfaceNow.current?.app; return app === 'passwords' ? null : app ? appName(app) : 'the main window'; });
+      return;
+    }
     if (voiceWords(text, true)) { setLive({ saying: speakWordsDone(speakWords(text, true)!) }); return; }
     onDraft('');
     if (busy && onSteer) { onSteer(text); return; }
@@ -424,7 +467,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const send = () => {
       // What reflexes did since the last message goes with it, so the model knows (docs/design/instant.md).
       const done = takeReflexes();
-      go(text, done ? [...context, done].slice(-MAX_CONTEXT_ITEMS) : context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
+      const pointed = saysThis(text) ? takePointed() : null;
+      const extra = [done, pointed].filter((item) => item !== null);
+      go(text, extra.length > 0 ? [...context, ...extra].slice(-MAX_CONTEXT_ITEMS) : context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
     };
     // A plain command in Mobius ("open Calendar", "new note") runs as Ctrl+K would, at once.
     const mine = appReflex(text);
@@ -610,6 +655,8 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     if (s.attach === 'picture' && surface?.picture) item = sheetItem(surface.picture);
     if (s.attach === 'mail' && surface?.mail) item = mailItem(surface.mail);
     if (s.attach === 'chat' && surface?.chat) item = surface.chat.item;
+    if (s.attach === 'person' && surface?.person) item = personItem(surface.person);
+    if (s.attach === 'library' && surface?.library) item = libraryItem(surface.library);
     if (s.attach === 'page') {
       const result = await window.mobius.context.page();
       if (!result.ok) { setProblem(result.error); return; }
@@ -765,7 +812,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       {suggestions.length > 0 && !startersIn && (
         <div className="suggest" role="group" aria-label="Suggestions">
           {suggestions.map((s) => (
-            <button key={s.label} type="button" className="suggest-chip" title={s.attach === 'page' ? 'Attaches this page' : s.attach === 'note' ? 'Attaches this note' : s.attach === 'tasks' ? 'Attaches this list' : s.attach === 'sheet' ? 'Attaches this sheet' : s.attach === 'mail' ? 'Attaches this email' : s.attach === 'code' ? 'Attaches this file' : s.attach === 'photo' ? 'Attaches this photo, described, and its edits' : s.attach === 'cut' ? 'Attaches the clips and the cut' : s.attach === 'picture' ? 'Attaches this picture\'s layers' : undefined} onClick={() => void suggest(s)}>
+            <button key={s.label} type="button" className="suggest-chip" title={s.attach === 'page' ? 'Attaches this page' : s.attach === 'note' ? 'Attaches this note' : s.attach === 'tasks' ? 'Attaches this list' : s.attach === 'sheet' ? 'Attaches this sheet' : s.attach === 'mail' ? 'Attaches this email' : s.attach === 'person' ? 'Attaches this person\'s card' : s.attach === 'library' ? 'Attaches the list of what is in Media' : s.attach === 'code' ? 'Attaches this file' : s.attach === 'photo' ? 'Attaches this photo, described, and its edits' : s.attach === 'cut' ? 'Attaches the clips and the cut' : s.attach === 'picture' ? 'Attaches this picture\'s layers' : undefined} onClick={() => void suggest(s)}>
               {s.label}
             </button>
           ))}

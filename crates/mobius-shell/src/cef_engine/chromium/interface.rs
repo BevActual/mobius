@@ -76,11 +76,15 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
     lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, dark, deaths: Vec::new(), ipc });
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
+    // As the window is now: Chromium makes the page a moment later.
+    let stays_behind = never_in_front(window) || (label == crate::CARD && crate::card_opens_beside());
     let make = move || {
         let Some(mut context) = lock(&shared.interface.context).clone() else { return };
         let (width, height) = client_size(window);
         let info = WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_child(sys::HWND(window as *mut _), &Rect { x: 0, y: 0, width, height });
-        let mut client = InterfaceClient::new(shared.clone(), label);
+        // Chromium shows a new page by bringing its window to the front, unless told not to.
+        let info = if stays_behind { WindowInfo { ex_style: info.ex_style | windows::Win32::UI::WindowsAndMessaging::WS_EX_NOACTIVATE.0, ..info } } else { info };
+        let mut client = InterfaceClient::new(shared.clone(), label, stays_behind);
         browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(format!("{ORIGIN}/").as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, Some(&mut context));
     };
     let shared = again.clone();
@@ -190,6 +194,15 @@ pub fn drawn(shared: &Shared, label: &str) -> bool {
     lock(&shared.interface.pages).contains_key(label)
 }
 
+/// Whether the window may not come to the front, as a bar over other programs.
+fn never_in_front(window: isize) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, WS_EX_NOACTIVATE};
+    // SAFETY: only reads the style of a window of ours.
+    let style = unsafe { GetWindowLongPtrW(HWND(window as *mut _), GWL_EXSTYLE) };
+    style & WS_EX_NOACTIVATE.0 as isize != 0
+}
+
 fn client_size(window: isize) -> (i32, i32) {
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
@@ -284,6 +297,7 @@ wrap_client! {
     struct InterfaceClient {
         shared: Arc<Shared>,
         label: String,
+        stays_behind: bool,
     }
     impl Client {
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
@@ -302,7 +316,7 @@ wrap_client! {
             Some(InterfaceLoad::new())
         }
         fn focus_handler(&self) -> Option<FocusHandler> {
-            Some(InterfaceFocus::new(self.label.clone()))
+            Some(InterfaceFocus::new(self.label.clone(), self.stays_behind))
         }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
             Some(InterfaceMenu::new())
@@ -325,14 +339,17 @@ wrap_load_handler! {
     }
 }
 
-// The Live bar never takes the keyboard from the program the person is in, not even as its page loads.
+// The Live bar and Recorder's bar never take the keyboard from the program the person is in, not even as their page loads.
+// Little Mobius opened beside that program doesn't as its page loads, and does once clicked.
 wrap_focus_handler! {
     struct InterfaceFocus {
         label: String,
+        stays_behind: bool,
     }
     impl FocusHandler {
-        fn on_set_focus(&self, _browser: Option<&mut cef::Browser>, _source: FocusSource) -> i32 {
-            i32::from(self.label == crate::live_float::LABEL)
+        fn on_set_focus(&self, _browser: Option<&mut cef::Browser>, source: FocusSource) -> i32 {
+            let loading = source == FocusSource::NAVIGATION;
+            i32::from((loading && self.stays_behind) || self.label == crate::live_float::LABEL || self.label == crate::recorder::LABEL)
         }
 
         fn on_got_focus(&self, _browser: Option<&mut cef::Browser>) {
@@ -353,16 +370,20 @@ wrap_life_span_handler! {
             any_size(&host);
             let mut observer = TabDevTools::new(self.shared.clone());
             let registration = host.add_dev_tools_message_observer(Some(&mut observer));
-            let (factor, dark) = {
+            let (factor, dark, window) = {
                 let mut pages = lock(&self.shared.interface.pages);
                 let Some(page) = pages.get_mut(&self.label) else { return };
                 page.browser = Some(browser);
                 page._answers = registration;
-                (page.zoom, page.dark)
+                (page.zoom, page.dark, page.parent)
             };
             host.set_zoom_level(level(factor));
             if dark.is_some() {
                 host.send_dev_tools_message(Some(scheme_message(dark).as_bytes()));
+            }
+            // The window came to the front before it had a page to give the keyboard to.
+            if crate::front::shows_in_front(window) {
+                host.set_focus(1);
             }
             // The window may have changed size while its page was being made.
             fit(&self.shared, &self.label);
@@ -440,7 +461,11 @@ wrap_permission_handler! {
         }
         fn on_request_media_access_permission(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, requesting_origin: Option<&CefString>, requested_permissions: u32, callback: Option<&mut MediaAccessCallback>) -> i32 {
             if let Some(callback) = callback {
-                if ours(requesting_origin) { callback.cont(requested_permissions) } else { callback.cancel() }
+                // The screen only just after the person pressed Record or Screenshot, and once for each press.
+                // Chromium shows no picker here, so this refuses a request that Recorder did not prepare. It is no
+                // guard against a script in Mobius's own page, which can call `recording.allow` itself.
+                let screen = sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE as u32 | sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE as u32;
+                if ours(requesting_origin) && (requested_permissions & screen == 0 || crate::recorder::leave_to_record()) { callback.cont(requested_permissions) } else { callback.cancel() }
             }
             1
         }

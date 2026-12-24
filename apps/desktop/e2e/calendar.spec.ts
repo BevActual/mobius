@@ -669,6 +669,14 @@ test('a new event is named and timed by its title, repeats when said, and its bo
   await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(new RegExp(`DTSTART[^:]*:${tomorrow}T100000`));
   expect(fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/SUMMARY:Coffee with Ana\r?\n/);
 
+  // One on a day that is not on screen: the calendar goes there, so it is seen.
+  const far = new Date(Date.now() + 40 * 86_400_000);
+  await shell().keyboard.press('Control+n');
+  await title.fill(`Reunion ${far.getMonth() + 1}/${far.getDate()} 2pm`);
+  await editor.getByRole('button', { name: 'Add' }).click();
+  await expect(page().getByRole('button', { name: /Reunion/ }).first()).toBeVisible();
+  await page().getByRole('button', { name: 'Today' }).or(shell().getByRole('button', { name: 'Today' })).first().click();
+
   // The words can stay in the title: the box goes back to its own time.
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('Control+n');

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { EmptyState } from './EmptyState';
 import { MediaArt } from './MediaArt';
 import type { MediaPlace, MediaState } from './media-state';
-import { addToPlaylist, albumsOf, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf, type Album, type Library, type MediaItem, type Shelf } from './media-format';
+import { addToPlaylist, albumsOf, catalogue, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf, type Album, type Library, type MediaItem, type Shelf } from './media-format';
 import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from './ui';
 import './media-app.css';
 
@@ -82,20 +82,6 @@ export function mediaPrompt(words: string): string {
   ].join('\n');
 }
 export const MEDIA_IDEAS = ['Make a playlist for a long drive', 'A playlist of my jazz albums, oldest first', 'Which films have I not finished?', 'Make a playlist of short podcast episodes'];
-
-/** The library's items as lines for Mobius: as many as fit. */
-export function catalogue(items: readonly MediaItem[], max = 18_000): string {
-  const lines: string[] = [];
-  let size = 0;
-  for (const it of items) {
-    const year = it.year ?? (it.kind === 'video' ? (() => { const g = guessFilm(it.key); return g.kind === 'film' ? g.year : undefined; })() : undefined);
-    const line = [it.key, shelfOf(it), titleOf(it), it.artist ?? it.show ?? '', it.album ?? '', year ?? '', it.duration ? Math.round(it.duration / 60) : ''].join(' | ');
-    if (size + line.length + 1 > max) { lines.push(`… and ${items.length - lines.length} more`); break; }
-    lines.push(line);
-    size += line.length + 1;
-  }
-  return lines.join('\n');
-}
 
 const coverCache = new Map<string, Promise<string | null>>();
 function coverOf(key: string): Promise<string | null> {

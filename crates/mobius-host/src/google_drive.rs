@@ -255,7 +255,7 @@ impl GoogleDrive {
             .max_redirects(0)
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_global(Some(Duration::from_secs(120)))
-            .user_agent(format!("Mobius/{}", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("Mobius/{}", mobius_core::VERSION))
             .build()
             .into();
         let at = Endpoints { auth: at.auth, token: at.token, api: at.api.trim_end_matches('/').to_owned(), revoke: at.revoke };

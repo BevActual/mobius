@@ -320,6 +320,12 @@ impl Host {
         self.active.get(&turn_id).map(|a| a.conversation.as_str())
     }
 
+    /// What a running turn has to go on: the person's own words, and what was read for them or said before.
+    #[must_use]
+    pub fn heard(&self, core: &Core, turn_id: u64) -> Option<(String, String)> {
+        self.active.get(&turn_id).map(|a| a.turn.heard(core))
+    }
+
     pub fn text(&mut self, turn_id: u64, text: &str) -> Vec<Out> {
         match self.active.get(&turn_id) {
             // A summary being written is not part of the answer.

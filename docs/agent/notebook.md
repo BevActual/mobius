@@ -30,6 +30,10 @@ they open in Jupyter and VS Code too. The person runs the cells; you write them.
   matplotlib figures show as pictures. Use only what the person has installed; say what a cell needs (`pip install`).
 - JavaScript cells run one after another in one context: `const` and `function` stay for later cells, `require`
   works, a promise as the last value is awaited (no top-level `await`; end with `(async () => { ... })()`).
+- **Numbers to play with**: put the numbers a person may want to change in a cell of their own, one to a line, each with a
+  comment that names it and ends in its range: `rate = 4  # percent a year, 0 to 12`. Such a cell (nothing but numbers and
+  comments) shows sliders, and the cells that use them run again as one is dragged; keep those quick.
+- `"metadata": {"jupyter": {"source_hidden": true}}` folds a cell's code away and shows what it gives.
 - **SQL cells** are code cells whose first line is `%%sql <database>` (a Database app database's name), then one
   read-only query (SQLite). Their rows show as a table. Use db.query first to see the tables and columns.
   `%%sql sheet:<workbook>` reads a Sheets workbook instead: each sheet the query names is a table called as the sheet,

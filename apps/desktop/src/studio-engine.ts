@@ -1,6 +1,6 @@
 import { beatAt, secondsAt, tempoChanges } from './studio-tempo';
 import type { MusicPosition, MusicTake } from '@mobius/shared';
-import { BEATS_PER_BAR, barBeats, type ArrangeClip, type DrumPad, type Instrument, type KitSound, type Song, type Sound, type Track } from './song-format';
+import { BEATS_PER_BAR, barBeats, type ArrangeClip, type DrumPad, type Instrument, type KitSound, type RecordedSound, type Song, type Sound, type Track } from './song-format';
 import type { Cycle } from './studio-view';
 
 export interface Player {
@@ -308,10 +308,10 @@ export function previewOn(track: Pick<Track, 'id' | 'instrument' | 'sound' | 'ki
 }
 
 /** A sound from the Library on its own (no track): through the engine, or the window. */
-export function previewSound(item: { instrument: Instrument; sound?: Sound; kit?: KitSound }, pitch: number, velocity = 0.8, seconds?: number): void {
+export function previewSound(item: { instrument: Instrument; sound?: Sound; kit?: KitSound; recorded?: RecordedSound }, pitch: number, velocity = 0.8, seconds?: number): void {
   const m = music();
   if (engineOn() && m?.preview) {
-    const sound = { instrument: item.instrument, ...(item.sound ? { sound: item.sound } : {}), ...(item.kit ? { kit: item.kit } : {}) };
+    const sound = { instrument: item.instrument, ...(item.sound ? { sound: item.sound } : {}), ...(item.kit ? { kit: item.kit } : {}), ...(item.recorded ? { recorded: item.recorded } : {}) };
     send(() => m.preview!(sound, pitch, velocity, seconds));
   }
 }

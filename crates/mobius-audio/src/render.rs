@@ -1561,7 +1561,7 @@ impl Renderer {
                 // An audio track's sound comes in with two channels, as a sampler's does.
                 let plugin = if is_frozen { None } else { Song::plugin_of(t) };
                 let instrument = plugin.and_then(|p| crate::plugin::Instrument::new(&crate::plugin::instrument_key(&t.id), Some(p)));
-                let stereo = is_frozen || plugin.is_some() || Song::is_audio(t) || Song::sampler_of(t).is_some() || !samplers.pads.is_empty() || (t.instrument == Instrument::Drums && t.pads.values().any(|p| p.pan.abs() > 1e-9 || !p.fx.is_empty())) || t.chains().iter().any(|c| c.pan.abs() > 1e-9);
+                let stereo = is_frozen || plugin.is_some() || Song::is_audio(t) || Song::sampler_of(t).is_some() || samplers.recorded.is_some() || !samplers.pads.is_empty() || (t.instrument == Instrument::Drums && t.pads.values().any(|p| p.pan.abs() > 1e-9 || !p.fx.is_empty())) || t.chains().iter().any(|c| c.pan.abs() > 1e-9);
                 let chain = if is_frozen { None } else { Chain::new(&t.fx, sample_rate, 60.0 / song.tempo, stereo) };
                 // Clip envelopes: what they move gets a level for each sample, as automation does.
                 let enveloped: std::collections::BTreeSet<&str> = t.clips.iter().map(|c| &c.envelopes).chain(t.slots.iter().flatten().map(|c| &c.envelopes)).flat_map(|e| e.keys().map(String::as_str)).collect();

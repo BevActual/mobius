@@ -23,6 +23,8 @@ const shell = () => mobius!.shell;
 const titles = () => shell().locator('.tab-title');
 const address = () => shell().getByRole('textbox', { name: 'Address or question' });
 const openIn = async (path: string) => {
+  // The first tab may not be drawn yet on a busy computer.
+  await expect(titles()).not.toHaveCount(0);
   const before = await titles().count();
   await shell().getByTitle('New tab (Ctrl+T)').click();
   await expect(titles()).toHaveCount(before + 1);

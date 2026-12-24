@@ -266,7 +266,7 @@ fn to_value<T: Serialize>(value: T) -> Result<Value, RpcError> {
 
 fn dispatch(core: &mut Core, extension: &mut dyn Extension, method: &str, params: Option<&Value>) -> Result<Value, RpcError> {
     match method {
-        "core.ping" => to_value(PingResult { protocol: PROTOCOL_VERSION, version: env!("CARGO_PKG_VERSION").to_owned() }),
+        "core.ping" => to_value(PingResult { protocol: PROTOCOL_VERSION, version: crate::VERSION.to_owned() }),
         "tools.list" => to_value(core.tools()),
         "tools.invoke" => {
             let params: InvokeParams = parse_params(params)?;

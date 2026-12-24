@@ -64,9 +64,17 @@ export function MiniApp() {
   // Brought forward by its key from another program (Settings › Keyboard): straight into the message box.
   const [focusToken, setFocusToken] = useState(0);
   useEffect(() => window.mobius.mini.onKeys?.(() => setFocusToken((n) => n + 1)), []);
-  // Esc in the card, with nothing typed, puts it away and gives the keyboard back to the program before it.
+  // Just opened, the message box can't be typed in until Mobius has started: it gets the keyboard then, unless
+  // something else in the card has it.
+  const ready = coreStatus === 'ready' && !!settings?.configured;
   useEffect(() => {
-    if (!live) return;
+    if (ready && document.hasFocus() && document.activeElement === document.body) setFocusToken((n) => n + 1);
+  }, [ready]);
+  // Esc with nothing typed puts it away and gives the keyboard back to the program before it. Also with Live off: Live
+  // may have ended while its card was open, or be on in another window. Then, while Mobius works, Esc is only for Stop.
+  const stops = conversation.state.busy && !live;
+  useEffect(() => {
+    if (stops) return;
     const away = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, [contenteditable="true"], [contenteditable=""]');
@@ -77,7 +85,7 @@ export function MiniApp() {
     };
     window.addEventListener('keydown', away);
     return () => window.removeEventListener('keydown', away);
-  }, [live]);
+  }, [stops]);
   const toMain = () => void window.mobius.mini.showMain();
   const controls = (
     <span className="mini-controls">

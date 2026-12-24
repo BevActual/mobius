@@ -46,6 +46,8 @@ export interface ConversationState {
   context?: { used: number; limit: number };
   /** How the last turn ended: well, failed, or stopped. */
   ended?: 'done' | 'failed' | 'cancelled';
+  /** How many turns have ended here: a turn over within one redraw is never drawn as busy, but it is counted. */
+  over?: number;
   /** Busy only because the chat list said its turn was running when it was opened (handed off, scheduled, left running). */
   adopted?: boolean;
 }
@@ -77,6 +79,12 @@ export type ConversationAction =
   | { type: 'control'; control: { step: number; of?: number } | null }
   /** What the chat list says of the open chat: a turn running elsewhere is shown as running here, with Stop. */
   | { type: 'running'; conversation: string; working: boolean };
+
+/** What a panel saw of a conversation when it last looked, to tell whether a turn has run since. */
+export type TurnSeen = Pick<ConversationState, 'conversation' | 'busy' | 'over'>;
+
+/** Whether a turn was running then, or has come and gone since. Another conversation's turns don't count. */
+export const ranSince = (seen: TurnSeen, now: TurnSeen): boolean => seen.busy || (seen.conversation === now.conversation && (now.over ?? 0) > (seen.over ?? 0));
 
 export const initialConversation = (conversation: string): ConversationState => ({ conversation, items: [], busy: false, turn: null, nextId: 1 });
 
@@ -124,7 +132,7 @@ const cancelOpenTools = (items: Item[]): Item[] =>
     : item.kind === 'question' && (item.status === 'open' || item.status === 'sending') ? { ...item, status: 'cancelled' as const }
     : item);
 
-const finished = (state: ConversationState, ended: 'done' | 'failed' | 'cancelled'): ConversationState => ({ ...state, busy: false, turn: null, control: null, ended, items: settleStreaming(state.items) });
+const finished = (state: ConversationState, ended: 'done' | 'failed' | 'cancelled'): ConversationState => ({ ...state, busy: false, turn: null, control: null, ended, over: (state.over ?? 0) + 1, items: settleStreaming(state.items) });
 
 function fromHistory(state: ConversationState, messages: Message[]): ConversationState {
   let next: ConversationState = { ...state, items: [], nextId: 1 };

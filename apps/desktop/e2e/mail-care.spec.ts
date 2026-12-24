@@ -54,11 +54,24 @@ async function open(app: string) {
 const made = () => page().getByRole('region', { name: 'What Mobius made from this email' });
 
 test('one tap makes the event, the task and the document, they go together, and one Undo takes all back', async () => {
+  // The test window is hidden, where nothing animates; this one is watched. Only arrivals carry the tint.
+  await shell().evaluate(() => {
+    document.documentElement.setAttribute('data-motion-always', '');
+    const played: string[] = [];
+    Object.assign(window, { played });
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, frames, options) {
+      if ((frames as Keyframe[])[0]?.backgroundColor) played.push(this.className);
+      return animate.call(this, frames, options);
+    };
+  });
   await page().getByRole('button', { name: 'Take care of this' }).click();
   await expect(made().getByRole('status')).toHaveText('Done from this email. Nothing was sent.', { timeout: 30_000 });
   await expect(made().getByRole('button', { name: /^Motor call brief|^Send|^Motor call with/ })).toHaveText([/^Motor call with Sam/, /^Send Sam/, /^Motor call brief/]);
   await expect(made().getByRole('button', { name: /Send Sam the load figures/ })).toContainText('Kestrel P2');
   await expect(made().locator('.day-slice-event')).toHaveText(['Motor call with Sam']);
+  // Each card is seen arriving once, and the event in its day.
+  expect((await shell().evaluate(() => (window as unknown as { played: string[] }).played)).sort()).toEqual(['day-slice-event', 'taken-care-card', 'taken-care-card', 'taken-care-card']);
   expect(servers.sent ?? []).toEqual([]);
 
   // The event knows its email, document and task, and opens them.

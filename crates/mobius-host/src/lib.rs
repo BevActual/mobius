@@ -72,6 +72,7 @@ pub mod page_menus;
 pub mod browser_import;
 pub mod browser_sync;
 pub mod open_elsewhere;
+pub mod design_site;
 pub mod pages;
 pub mod database;
 pub mod db_lists;
@@ -141,6 +142,7 @@ pub mod models;
 pub mod notify;
 pub mod process;
 pub mod quick_entry;
+pub mod watching;
 pub mod protocol;
 pub mod start;
 #[cfg(feature = "dev-bridge")]

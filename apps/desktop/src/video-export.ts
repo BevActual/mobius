@@ -1,6 +1,9 @@
 import { Mp4Recorder, SystemMp4Failed, systemMp4 } from './system-mp4';
-import { cardInk, dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, backgroundOf, BACKGROUND_CORNER, BACKGROUND_EDGE, roundRect, type BackgroundId, type Cut, type Shot } from './cut-format';
 import { captionAt } from './cut-captions';
+import { barHeight, drawOver } from './video-grade';
+import { drawTitle } from './video-title';
+import { drawBetween } from './video-between';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -184,34 +187,73 @@ export function exportName(project: string, format: ExportFormat): string {
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
  * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[], caption?: string | null): void {
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[], caption?: string | null, background?: BackgroundId): void {
   // A title card is its colour, its words dark or light to suit it.
   g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
+  const stands = !isCard(shot) && background !== undefined;
+  if (stands) drawBackground(g, background, w, h);
   if (el && !isCard(shot) && el.videoWidth > 0) {
-    const box = fitRect(el.videoWidth, el.videoHeight, w, h);
+    // On a background the picture is a little smaller, with round corners and a shadow, and moves inside them.
+    const edge = stands ? h * BACKGROUND_EDGE : 0;
+    const inner = fitRect(el.videoWidth, el.videoHeight, w - edge * 2, h - edge * 2);
+    const box = { x: inner.x + edge, y: inner.y + edge, w: inner.w, h: inner.h };
+    const frame = stands ? box : { x: 0, y: 0, w, h };
+    if (stands) {
+      g.save();
+      g.shadowColor = 'rgba(0, 0, 0, 0.4)';
+      g.shadowBlur = h * 0.04;
+      g.shadowOffsetY = h * 0.012;
+      g.beginPath();
+      g.roundRect(box.x, box.y, box.w, box.h, h * BACKGROUND_CORNER);
+      g.fill();
+      g.restore();
+    }
     g.filter = lookFilter(shot);
     // A slow move: the picture enlarged about the frame's centre, and moved across.
     const m = moveAt(shot, dt);
     g.save();
-    if (m.scale !== 1 || m.x || m.y) {
+    if (stands || m.scale !== 1 || m.x || m.y) {
       g.beginPath();
-      g.rect(0, 0, w, h);
+      if (stands) g.roundRect(frame.x, frame.y, frame.w, frame.h, h * BACKGROUND_CORNER);
+      else g.rect(0, 0, w, h);
       g.clip();
-      g.translate(w / 2 + m.x * w, h / 2 + m.y * h);
+      const middle = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 };
+      g.translate(middle.x + m.x * frame.w, middle.y + m.y * frame.h);
       g.scale(m.scale, m.scale);
-      g.translate(-w / 2, -h / 2);
+      g.translate(-middle.x, -middle.y);
     }
     g.drawImage(el, box.x, box.y, box.w, box.h);
     g.restore();
     g.filter = 'none';
+    // The vignette and the grain belong to the picture, not to what it stands on.
+    g.save();
+    if (stands) {
+      g.beginPath();
+      g.roundRect(box.x, box.y, box.w, box.h, h * BACKGROUND_CORNER);
+      g.clip();
+      g.translate(box.x, box.y);
+    }
+    drawOver(g, shot.grade, dt, stands ? box.w : w, stands ? box.h : h);
+    g.restore();
   }
   // The second picture track, over the shot and under its title: a cutaway over the whole picture, or a corner.
   for (const o of over ?? []) drawOverlay(g, o.el, o.overlay, w, h);
   const dark = fadeAt(shot, dt);
   if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
-  drawTitle(g, shot, w, h, 1 - dark);
+  drawTitle(g, shot, dt, w, h, 1 - dark);
   if (caption) drawCaption(g, caption, w, h);
+}
+
+/** What the picture stands on, over the whole frame. */
+export function drawBackground(g: CanvasRenderingContext2D, id: BackgroundId, w: number, h: number): void {
+  const stops = backgroundOf(id)?.stops ?? [];
+  // Corner to corner as CSS draws 135 degrees, whatever the frame's shape.
+  const reach = (w + h) / 4;
+  const fill = g.createLinearGradient(w / 2 - reach, h / 2 - reach, w / 2 + reach, h / 2 + reach);
+  stops.forEach((c, i) => fill.addColorStop(i / (stops.length - 1), c));
+  g.fillStyle = fill;
+  g.fillRect(0, 0, w, h);
 }
 
 /** A caption's lines, each no wider than `max` as `measure` says: its own lines, wrapped at spaces. */
@@ -255,6 +297,25 @@ export function drawCaption(g: CanvasRenderingContext2D, text: string, w: number
 /** An overlay's picture where its place says, on black when it covers the whole picture. */
 export function drawOverlay(g: CanvasRenderingContext2D, el: HTMLVideoElement, overlay: Overlay, w: number, h: number): void {
   if (!(el.videoWidth > 0) || el.readyState < 2) return;
+  if (overlay.round && overlay.place !== 'full') {
+    // The middle of the picture, filling a circle with a light edge.
+    const c = roundRect(overlay.place, w, h);
+    const side = Math.min(el.videoWidth, el.videoHeight);
+    const circle = (inset: number) => { g.beginPath(); g.arc(c.x + c.w / 2, c.y + c.h / 2, c.w / 2 - inset, 0, Math.PI * 2); };
+    g.save();
+    g.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    g.shadowBlur = h * 0.03;
+    g.fillStyle = '#fff';
+    circle(0);
+    g.fill();
+    g.restore();
+    g.save();
+    circle(c.w * 0.02);
+    g.clip();
+    g.drawImage(el, (el.videoWidth - side) / 2, (el.videoHeight - side) / 2, side, side, c.x, c.y, c.w, c.h);
+    g.restore();
+    return;
+  }
   const r = overlayRect(overlay.place, el.videoWidth / el.videoHeight, w, h);
   if (overlay.place === 'full') { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); }
   else {
@@ -271,27 +332,13 @@ export function drawOverlay(g: CanvasRenderingContext2D, el: HTMLVideoElement, o
 /** A film's size when no clip gives one (every shot a title card): 1920 wide, in the cut's shape. */
 export const cardSize = (ratio: number | null, lines = 1080): { width: number; height: number } => exportSize(1920, 1080, ratio, lines);
 
-/** A title over the picture, as the viewer shows it: bold, white, centred, where and how large the shot says, with a soft shadow. */
-function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number, alpha = 1): void {
-  const text = shot.title;
-  if (!text) return;
-  const box = titleBox(shot);
-  const size = Math.round(Math.max(14, Math.min(h * box.size, w * box.size * 0.8)));
-  g.save();
-  g.font = `700 ${size}px -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'alphabetic';
-  g.fillStyle = shot.card ? cardInk(shot.card) : '#fff';
-  // On a card the words sit on flat colour, so they need no shadow.
-  if (!shot.card) {
-    g.shadowColor = 'rgba(0, 0, 0, 0.6)';
-    g.shadowBlur = size * 0.4;
-    g.shadowOffsetY = size * 0.06;
-  }
-  // Under a dissolve the whole frame is already see-through: the title fades with it.
-  g.globalAlpha *= alpha;
-  g.fillText(text, w / 2, h * box.y, w * 0.9);
-  g.restore();
+/** The cinema's black bars, over the picture and under the captions. */
+export function drawBars(g: CanvasRenderingContext2D, w: number, h: number): void {
+  const bar = barHeight(w, h);
+  if (bar <= 0) return;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, bar);
+  g.fillRect(0, h - bar, w, bar);
 }
 
 /** How long the sound takes to fade out and in at a cut (seconds): too short to hear as a fade, long enough not to click. */
@@ -314,8 +361,8 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
   const total = cutLength(cut);
   if (cut.shots.length === 0 || total <= 0) throw new Error('The cut has no shots yet.');
   const canvas = document.createElement('canvas');
-  const g = canvas.getContext('2d');
-  if (!g) throw new Error('This window cannot draw the film.');
+  const g = canvas.getContext('2d'), b = document.createElement('canvas').getContext('2d');
+  if (!g || !b) throw new Error('This window cannot draw the film.');
   // 48 kHz whatever the sound card runs at: the window's MP4 recorder turns down other rates (96 kHz said "encoder
   // configuration is not supported" at every size), and 48 kHz is what films use.
   const audio = new AudioContext({ sampleRate: 48_000 });
@@ -435,6 +482,9 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     const size = first ? exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape), cut.size ?? 1080) : cardSize(shapeRatio(cut.shape), cut.size ?? 1080);
     canvas.width = size.width;
     canvas.height = size.height;
+    // The shot before is drawn whole on a canvas of its own, then laid over the new one as the transition has it.
+    b.canvas.width = size.width;
+    b.canvas.height = size.height;
     g.fillStyle = '#000';
     g.fillRect(0, 0, size.width, size.height);
     const stream = canvas.captureStream(30);
@@ -458,13 +508,11 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       const a = prev ? dissolveAt(cut, i, dt) : 0;
       if (!prev) return;
       if (a <= 0) { prev.el?.pause(); prev = null; return; }
-      g.save();
-      g.globalAlpha = a;
-      drawFrame(g, prev.el, prev.shot, prev.el ? shotTimeAt(prev.shot, prev.el.currentTime) : shotLength(prev.shot), canvas.width, canvas.height);
-      g.restore();
+      drawFrame(b, prev.el, prev.shot, prev.el ? shotTimeAt(prev.shot, prev.el.currentTime) : shotLength(prev.shot), canvas.width, canvas.height, undefined, null, cut.background);
+      drawBetween(g, cut.shots[i]!.between, a, b.canvas, canvas.width, canvas.height);
     };
-    /** The caption showing at film time `t`, over everything else. */
-    const words = (t: number) => { const c = captionAt(cut, t); if (c) drawCaption(g, c.text, canvas.width, canvas.height); };
+    /** The bars and the caption showing at film time `t`, over everything else. */
+    const words = (t: number) => { if (cut.bars) drawBars(g, canvas.width, canvas.height); const c = captionAt(cut, t); if (c) drawCaption(g, c.text, canvas.width, canvas.height); };
     /** At a shot's end: kept as the shot before when the next dissolves from it, else stopped. */
     const handOn = (i: number, shot: Shot, el: HTMLVideoElement | null) => {
       prev?.el?.pause();
@@ -520,7 +568,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       // Silent until it plays, then faded in: the sound starts without a click.
       silence(el);
       let fading = false;
-      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true)); over(i, dt); words(start + dt); };
+      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true), null, cut.background); over(i, dt); words(start + dt); };
       draw();
       roll();
       if (music) void music.el.play().catch(() => undefined);

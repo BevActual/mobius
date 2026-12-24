@@ -33,7 +33,7 @@ export function describeChange(path: string): ReturnType<typeof describeFile> {
   return title ? { kind: described.kind, name: p.split('/').length === 3 && folder ? `${folder} / ${title}` : title } : described;
 }
 
-function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Skill' | 'File'; name: string } {
+function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Recording' | 'Skill' | 'File'; name: string } {
   const strip = (p: string) => p.replace(/\.md$/i, '');
   if (path.startsWith('notes/')) return { kind: 'Note', name: strip(path.slice('notes/'.length)).replace('/', ' / ') };
   if (path.startsWith('docs/')) return { kind: 'Doc', name: strip(path.slice('docs/'.length)).replace('/', ' / ') };
@@ -53,6 +53,7 @@ function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | '
   if (path.startsWith('pdf/')) return { kind: 'PDF', name: path.slice('pdf/'.length).replace(/\.pdf$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('type/')) return { kind: 'Typeface', name: path.slice('type/'.length).replace(/\.json$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('cards/')) return { kind: 'Deck', name: path.slice('cards/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
+  if (path.startsWith('recordings/')) return { kind: 'Recording', name: path.slice('recordings/'.length).split('/')[0]! };
   if (path.startsWith('media/')) return { kind: 'Library', name: 'Media' };
   if (path.startsWith('forms/')) return { kind: 'Form', name: path.slice('forms/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('money/')) return { kind: 'Book', name: path.slice('money/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
@@ -117,7 +118,7 @@ export const keepTurn = (id: string, scope: KeepScope = 'all') => {
 };
 /** The apps a list of changed files belongs to, by name, in the order they first appear: "Tasks, Calendar, Sheets". */
 export function appsOf(paths: readonly string[]): string[] {
-  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Skill: 'Store', File: 'Files' };
+  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Recording: 'Recorder', Skill: 'Store', File: 'Files' };
   const out: string[] = [];
   for (const p of paths) { const name = NAMES[describeChange(p).kind] ?? 'Files'; if (!out.includes(name)) out.push(name); }
   return out;
@@ -412,7 +413,7 @@ export function WaitingRow({ icon, name, state, title, onOpen }: { icon: ReactNo
 }
 
 /** The rail's icon for each app the summary names. */
-const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
+const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Recorder: 'recorder', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
 
 interface SummaryEntry { key: string; app: string; name: string; count: number; unit: string; title: string; target: HubTarget | null; undo: () => void }
 
@@ -461,27 +462,42 @@ export async function undoAt(conversation: string, paths: readonly string[]): Pr
  * own file and discards the change there, as its own Discard does, rather than having the file put back under it.
  */
 const DISCARD_EVENT = 'mobius:discard-turn';
-interface DiscardAsk { conversation: string; take: (file: string, discard: () => Promise<void>) => void }
+interface DiscardAsk { conversation: string; take: (file: string, discard: () => Promise<void>) => void; /** The page is open but has not worked out the turn's change yet. */ soon: (file: string) => void }
+/** How long Discard waits for an open page to work out what the turn changed in it. */
+const DISCARD_WAIT_MS = 3000;
 
 /** Discards what a turn changed in these files: in the open pages first, then the rest from the turn's checkpoint. */
 export async function discardTurn(conversation: string, files: readonly string[]): Promise<{ ok: true } | { ok: false; error: string }> {
   const taken = new Map<string, () => Promise<void>>();
-  window.dispatchEvent(new CustomEvent<DiscardAsk>(DISCARD_EVENT, { detail: { conversation, take: (file, discard) => { if (files.includes(file)) taken.set(file, discard); } } }));
+  // Pressed at once on a busy computer, Discard can come before the page has read what it was before the turn. The file
+  // is not put back under it then: with something typed since, that is refused.
+  for (const end = Date.now() + DISCARD_WAIT_MS; ;) {
+    let soon = false;
+    taken.clear();
+    window.dispatchEvent(new CustomEvent<DiscardAsk>(DISCARD_EVENT, { detail: { conversation, take: (file, discard) => { if (files.includes(file)) taken.set(file, discard); }, soon: (file) => { soon ||= files.includes(file); } } }));
+    if (!soon || Date.now() >= end) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
   const rest = files.filter((f) => !taken.has(f));
   const result = rest.length > 0 ? await undoAt(conversation, rest) : { ok: true as const };
   if (result.ok) for (const discard of taken.values()) await discard();
   return result;
 }
 
-/** An open page's part in `discardTurn`: `discard` puts its changes back, or is null while it shows none of them. */
-export function useDiscardTurn(conversation: string | null | undefined, file: string | null, discard: (() => Promise<void>) | null): void {
-  const now = useRef(discard);
-  now.current = discard;
+/**
+ * An open page's part in `discardTurn`: `discard` puts its changes back, or is null while it shows none of them. `soon`
+ * says it may still find some: its reading of the page before the turn is not back yet.
+ */
+export function useDiscardTurn(conversation: string | null | undefined, file: string | null, discard: (() => Promise<void>) | null, soon = false): void {
+  const now = useRef({ discard, soon });
+  now.current = { discard, soon };
   useEffect(() => {
-    if (!conversation || !file) return undefined;
+    if (!file) return undefined;
     const on = (event: Event) => {
       const ask = (event as CustomEvent<DiscardAsk>).detail;
-      if (ask.conversation === conversation && now.current) ask.take(file, now.current);
+      if (conversation && ask.conversation !== conversation) return;
+      if (conversation && now.current.discard) ask.take(file, now.current.discard);
+      else if (now.current.soon) ask.soon(file);
     };
     window.addEventListener(DISCARD_EVENT, on);
     return () => window.removeEventListener(DISCARD_EVENT, on);

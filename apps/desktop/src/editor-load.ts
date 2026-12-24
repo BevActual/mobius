@@ -3,6 +3,7 @@ import { EditorState, Selection } from '@tiptap/pm/state';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { Step } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
+import { arriveInPage } from './arrive';
 
 /**
  * Each document's editor state while another is shown in the same editor (docs/design/work-tabs.md), so going back
@@ -137,8 +138,10 @@ export function loadIntoEditor(editor: Editor, text: string, fresh: boolean, to?
     // moved onto this one's schema and plugins (`movedState`).
     if (to.key && restoreKept(editor, to.states, to.key, text)) return;
   }
-  editor.chain().setMeta('mobius-load', true).setMeta('addToHistory', false).setContent(text, { contentType: 'markdown', emitUpdate: false }).run();
-  if (!fresh) return;
+  const put = () => { editor.chain().setMeta('mobius-load', true).setMeta('addToHistory', false).setContent(text, { contentType: 'markdown', emitUpdate: false }).run(); };
+  // The open page changed from outside: what Mobius just wrote in it is seen arriving.
+  if (!fresh) { arriveInPage(editor.view.dom, put); return; }
+  put();
   const { doc, selection, plugins } = editor.state;
   editor.view.updateState(EditorState.create({ doc, selection, plugins }));
 }

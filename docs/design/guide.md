@@ -139,10 +139,13 @@ People move between pieces of work, not between apps, so what is open is one lis
 
 ## The suite
 
-Wherever apps are listed they are in three families, in this order: **Every day** (Mail, Calendar, Messages, Contacts,
-Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides, Database, Whiteboard, Money) and **Studio**
-(Photo, Paint, Design, Video, Music, 3D, CAD, Code). The smaller apps stand in the family of the app they are to
-become part of. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
+Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
+**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media), **Business** (Docs, Sheets, Slides, Whiteboard, Money),
+**Engineering and architecture** (CAD, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
+Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
+is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit
+engineers, architects, developers, scientists, business owners, designers, film makers and musicians, or teachers and
+students, to add together (`fields.ts`). A field is named for the people, so it is never mistaken for a group. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
 
 ### Nothing open
 
@@ -607,6 +610,12 @@ moves.
   fade in 150ms, as System Settings turns a page (`pageIn`).
 - The launcher grows in, and fades out in 120ms as it closes (`popOut`). The focus is back in the app at once, so the
   next keys never wait for it, and it takes no clicks on its way out.
+- **What Mobius has just made is seen arriving** (`arrive.ts`), in every app the same way. It grows from where it belongs:
+  a row opens its height, an event or a clip opens from its start, a card or a slide settles from 96%, a page's blocks
+  come down into place, the words in a table's cells fade in, a chart's bars rise from the axis. Several come one after another, 60ms
+  apart or closer, all within 700ms, and a light tint fades after them. Only while Mobius works or has just finished,
+  and only what is new: opening an app, scrolling and typing never play it. The thing is real from its first frame, so
+  nothing waits, and a number never counts up to its value. With Reduce Motion it is a fade.
 - Keep settles a proposal solid in place; Discard fades it out and the space closes.
 - Only one thing loops at a time: Mobius working, or the playhead.
 - **The logo keeps still.** It never turns, sways or swells: light and color move in it, and only while Mobius listens or
@@ -682,6 +691,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 23 Dec 2026 | What Mobius has just made is seen arriving, one way in every app | It was simply there, or pulsed, or rose, each app its own way | You see what was made and where, without looking for it |
 | 2026-12-23 | With no AI chosen, Home keeps the day and the apps and offers the choice as one card; the Ask box says the app works without one | The choice of a model filled Home and hid everything else | The apps work without an AI, and a new person should see that first |
 | 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |
 | 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
@@ -689,13 +699,14 @@ Newest first. The full older pages are in [the archive](../archive/).
 | 23 Dec 2026 | Every command is in sentence case | Title Case in menus, sentence case on buttons | The same tool stood in both, so its name was written two ways; nine labels in ten already had this one |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
+| 23 Dec 2026 | Apps are in seven groups by kind of work, and Store has fields of work whose apps are added together (Andrew: "Seven groups, plus sets by field") | Every day, Work, Studio | Those were too broad: CAD, Code and Music sat side by side, and nothing said what an engineer needs |
 | 23 Dec 2026 | Canvas is called Paint, Board Whiteboard, Scene 3D, and Publish Page layout (Andrew: "Rename all four"). Ids, folders and file formats keep the old words, and search finds both | The old names | Canvas and Board sounded alike, Scene did not say 3D, Publish sounded like putting something online |
 | 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
 | 23 Dec 2026 | Typefaces are in Design and animations in Video (Andrew: "We will go with your recommendation") | An app each | A typeface is drawn for a design, an animation for a cut. Rooms stays its own app: CAD is parts, Rooms is a home |
 | 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |
-| 22 Dec 2026 | Apps are in three families: Every day, Work, Studio | Browse and find, Write and plan, Create | Named for when they are used, so each has one obvious place |
+| 22 Dec 2026 | Replaced on 23 December. Apps are in three families: Every day, Work, Studio | Browse and find, Write and plan, Create | Named for when they are used, so each has one obvious place |
 | 22 Dec 2026 | Settings opens under the same one-row bar as the app it is opened from | Two rows of its own, whatever the app had | Opening Settings changed the whole frame of the window |
 | 22 Dec 2026 | The new look's left panel runs to the edge; open work is a row of app icons | A box on the frame; a list of names over the app's list | Two lists squeezed each other |
 | 22 Dec 2026 | Home, Docs, Mail, Files and Messages have one row and an Ask box; Docs has comments beside their words | Two rows, the side panel, a list of comments | Fewer things on screen, and each one where it is needed |

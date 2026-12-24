@@ -11,6 +11,9 @@ Presentations, played as Keynote plays them.
   what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
   slide.
+- **A new slide** says in grey where its title, bullets and text go; what you leave empty is not shown in Play. A
+  **Layout** in Format changes how a slide looks and keeps its words. A deck is called what its first slide says until its
+  file has a name of its own.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
   opens its slide, and Replace all is one step to undo.
 - **Print or save as PDF** (**Share**, or Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
@@ -21,9 +24,13 @@ Presentations, played as Keynote plays them.
 - **The slides** are in the left panel, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
   shows and hides them). **All decks**, over them, goes to your other decks, and picking the open deck comes back. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
-- **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**.
+- **Email as PowerPoint** and **Email as PDF** in **Share** put the deck on a new message in Mail. With no
+  mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
+- **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**. Tables and
+  charts stay tables and charts both ways, so their numbers can still be changed.
 - **Pictures:** add one with **Picture** in the bar, or paste or drop it on the slide. It sits beside the words, or
-  fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
+  fills a slide that has none, and is kept in a `<deck> files` folder beside the deck. A second one is a box you can
+  move, size and **Crop** (double-click it); **Show all of it** takes the crop off, and the file never changes.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
   a slide to leave it out of Play. A skipped slide stays in the navigator as a short, dimmed bar with its title and a crossed-out eye.
 - **Keys:** ↑ ↓ pick a slide, Alt+↑ ↓ moves it, Ctrl+D duplicates, Delete removes, and Ctrl+Enter plays from the
@@ -46,7 +53,7 @@ Frames on a canvas, as in Sketch and Figma.
   (Ctrl+N).
 - **All designs**, in the menu under the design's name, shows every design by its first frame, the newest first. Pick one
   to open it, or the one you were in to go back. The list at the left has the same small pictures.
-- The top bar has **Draw**, **Prototype** and **Hand off**, each with its own tools; the shapes are behind one **Shape**
+- The top bar has **Draw**, **Prototype**, **Hand off** and **Website**, each with its own tools; the shapes are behind one **Shape**
   icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
   **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
   or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
@@ -56,7 +63,7 @@ Frames on a canvas, as in Sketch and Figma.
   `<design> files/`.
 - **SVG** comes in as layers you can change: paste SVG text (an icon site's Copy SVG), or drop or pick an `.svg` file.
   Each shape becomes a path with its fill and border, a shape with holes becomes an Exclude group so the holes stay,
-  and the whole picture one group named after its title or file. Gradients, text and filters are left out; an SVG
+  and the whole picture one group named after its title or file. Gradients come with it; text and filters are left out; an SVG
   with no shapes Design can read is placed as a picture instead.
 - The **Inspector** is a panel on the right, beside Mobius. Hide or show it from the View menu or with Ctrl+Alt+I.
 - Pick with a click, Shift-click or a box. Move with smart guides, size from any edge, line layers up from the
@@ -94,8 +101,9 @@ Frames on a canvas, as in Sketch and Figma.
   the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
   underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the
   style from the inspector or Assets, and changing a layer's own type takes it off the style.
-- **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** (from, to and
-  angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, color) to a frame or layer, and
+- **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** on frames
+  and shapes: **Straight** at an angle, or **Round** from a middle you place. Click its strip to add a color, drag one
+  along, press Delete to take it away; the arrows beside it turn the colors round. **Effects** adds a **drop shadow** (offset, blur, spread, color) to a frame or layer, and
   **Layer blur** softens a layer. PNG export draws all of them.
 - **More effects**: **Add another shadow** stacks shadows, and each can be a **Drop shadow** or an **Inner shadow**
   (inside the edge). **Blend** mixes a layer with what is under it (Multiply, Screen, Overlay and the rest), and
@@ -128,6 +136,20 @@ Frames on a canvas, as in Sketch and Figma.
 - **Big designs**: a design can hold up to 16 MB (200 frames of up to 2,000 layers). On a page of more than 12 frames,
   frames far from the view are drawn without their layers, frames seen from far out (under 30%) are one picture each
   until something in them is picked, and the layer list shows a frame's layers when its arrow opens it.
+- **Website** turns the page of the design you are on into a website. Each frame is a web page, shown on a computer and a
+  phone side by side; drag the handle between them, or pick computer, tablet or phone in the bar, to try any width.
+  Mobius finds the sections, rows and columns in where your layers are: big type and wide spaces shrink with the screen,
+  and columns stand below each other on a phone. To draw the phone yourself, add a frame named after the page
+  (**Home, phone** beside **Home**) and a phone gets that one. Layers drawn across each other stay as drawn and grow and
+  shrink together.
+  - Links from **Prototype** become links between pages, and a frame that opens over another opens over the page.
+    **On click** can also **Open a web or email address**.
+  - **Before it goes out** tries every page from 320 to 2560 wide, and lists links that go nowhere, words too small for a
+    phone, and pictures with no description for people who can't see them, which you can write there.
+  - **Save website** writes ordinary web pages (HTML, one style sheet, pictures made small, the fonts it uses, no scripts)
+    to `pages/<name>/` in your workspace, to put with any web host. Saving again brings the same folder up to date; a file
+    you changed there yourself is kept beside the new one as `name (yours)`. **Try it in Browser** saves and opens it.
+    Mobius puts nothing online by itself.
 - **Version history** (the clock in **Hand off**, or under the design's name): a version is kept every few minutes as you work and before Mobius
   changes the design. **Save version** names the design as it is now, and a name keeps a version for good; double-click
   an autosave (or **Name it**) to name it. Picking a version shows its frames and what restoring it would change
@@ -141,7 +163,9 @@ Frames on a canvas, as in Sketch and Figma.
   link as a line to the frame. **Present** (the play button, Ctrl+Alt+Enter) plays the design from the picked frame:
   clicking a linked layer follows it, a click elsewhere shows where the links are, the arrow keys step through the
   page's frames, Backspace goes back, R starts again and Esc closes.
-  A link's **Comes in** is Fade, At once, Slide from the right (back slides the other way) or Slide up; **Open over
+  A link's **Comes in** is Fade, At once, Slide from the right, Slide up (both leave the way they came on
+  Back) or **Smart animate**: a layer with the same name on both screens grows or moves from the one to the other, so a
+  small picture becomes the large one, and the rest fades. **Open over
   this frame** shows its frame over the current one, dimmed behind it, for menus and sheets (a click outside or Esc
   closes it). A frame taller than a phone can **Scroll in a shorter screen** (its Present section): Present shows a
   screen that tall and the rest scrolls.
@@ -202,6 +226,8 @@ Your pictures, with edits you can always take back.
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
+- With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
+  **Above the clouds** opens a photograph with its adjustments, to see how each was done.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
@@ -310,11 +336,24 @@ library and for adjusting photos.
   goes to its place by itself; hold Space to move the picture about (or **H** for the hand).
 - Over the picture stand the settings of the tool in hand: the brush, the color, and sliders for **Size** (or **[** and
   **]**) and **Opacity**. The zoom is at their right.
-- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk, Spatter and Pixel, each with a
-  sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
-  **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
-  steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
+- **Brush** opens the brushes, each with a sample stroke. **Brushes and pens**: Round, Pencil, Ink pen, Marker, Soft round,
+  Airbrush, Chalk, Spatter and Pixel. **Paint**: Oil, Palette knife, Dry brush, Gouache and Watercolor. **Charcoal and
+  pastel**: Charcoal, Pastel and Colored pencil.
+- Under them are the chosen brush's settings. **Flow** is each touch's strength and **Smoothing** lets the line trail the
+  pen to steady a shaky hand. A plain brush has **Hardness**, **Spacing**, **Size jitter**, **Scatter** and **Grain** (a
+  dry, papery edge). With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
   Your brush and color are remembered next time.
+- The paints behave as paint does. Oil is laid in streaks by the brush's hairs, runs out along the stroke, and stands up
+  off the canvas in ridges lit from the top left. **Bristles** sets how far the hairs stand apart, **Mixing** how much of
+  the color already on the layer it picks up and drags along, **Thickness** how high it stands, and **Canvas** how much
+  of the weave shows. Watercolor pools and gathers at its edge as it dries: **Spread** is how far the edge wanders, and
+  **Paper** how rough the paper is. Charcoal, pastel and colored pencil catch on the paper's tops and leave its hollows
+  bare.
+- **Turn into a painting…** (**Adjust** > **Filters**) paints the picture again with real strokes, in oil, watercolor or
+  pastel: a loose ground first, then smaller strokes where the picture asks for them, each following the shapes under it.
+  **Detail** sets how fine it gets. Watch it, press **Stop here** when you like it as it is, or let it finish: the
+  painting is a layer of its own, with your picture untouched under it. With something selected, only that part is
+  painted. A large picture takes a few minutes.
 - **Color** opens the color picker: drag in the square for saturation and brightness and along the strip for hue (the
   arrow keys work on both), or type a hex color. Under them are the colors you painted with most recently, then
   swatches.
@@ -413,8 +452,12 @@ A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
+- **First Light**, offered where there are no songs yet, is a finished piece for strings, brass, piano and drums to open,
+  play and change.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
-  track of it to the open song. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
+  track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
+  trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the
+  track's device; they come with Mobius and need no download. A louder note is played louder, not just turned up. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
   last song you had open opens when you come back. Right-click a song to delete it; Music asks first.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
@@ -535,7 +578,9 @@ A studio for writing, recording and mixing songs.
   the workspace's `Exports` folder (Show in folder opens it), never over an earlier export.
 - **Loop**: drag along the top of the ruler to loop some bars. Right-click the ruler (or press its top twice quickly)
   to loop the whole song again; its menu also turns the metronome on (K), adds or removes four bars, and zooms.
-- Mobius writes songs as notes, never audio. A song is a JSON file it can read and write like a score.
+- Mobius writes songs as notes, not finished audio. A song is a JSON file it can read and write like a score, with your
+  recordings beside it.
+- A song just opened has the keyboard, so **Space** plays it straight away.
 - **Ask Mobius** for a part ("a bassline under this") or a sound ("make the pad warmer", "more space on the keys").
   Its change is a proposal: new parts are dashed, and a sound change opens the track's devices, with the bar above
   the tracks naming each setting it moved ("Pad: cutoff 4.2 kHz → 1.8 kHz"). Keep, Discard or Try another. While the
@@ -558,6 +603,11 @@ Cut footage into a short film.
   breath is left at each side of the words, and captions, sounds and clips over the shots stay on their moments. With a
   shot chosen it does that shot; with none, every shot whose sound is on. A shot nobody speaks in is left alone. It
   listens on this computer and nothing is sent, and one Undo brings it all back.
+- **Words**, in **Cut**, is the film to read. **Write down what is said** listens once to what the shots say, a phrase
+  at a time; choose a phrase and the film goes there. **Take out** (or Delete) removes it from the film with the pause
+  after it, and the film closes up. It stays in the words, crossed out, and **Put back** (or Enter) returns it. Drag or
+  hold Shift for several. A phrase is what is said between two pauses; a single word inside one is not cut, since
+  nobody can hear exactly where it ends. The listener chosen in Settings, Voice does it, as for captions.
 - **The viewer** plays the shots in order, and full screen with F. Beside its buttons are saving the frame as a
   picture and the timeline's zoom.
 - **The top bar** has four ways to work on the film, each with its own tools and its own part of the Shot panel. **Cut**
@@ -567,6 +617,14 @@ Cut footage into a short film.
   removing the chosen shot are there in all four, and **Export** is at the end.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
   plain seconds), its title, and its place in the cut.
+- **Color**, in **Look**. Start from a film look, each shown on the shot's own picture, then finish it by hand: a wheel
+  each for the shadows, midtones and highlights with its own brightness, then warmth, tint, dark corners and film grain.
+  **Match another shot** gives this shot the light and color of any other in the film, so clips from different cameras
+  or times of day belong together. **Use on all shots** gives the whole film one look.
+- **From the shot before**, in **Look**, is how a shot takes over: a cut, a dissolve, a wipe, a push, a zoom through, an
+  iris, a blur, a light leak, a white flash or a dip to black, each drawn on your own two shots.
+- **Title styles**, in **Titles**: Plain, Cinema, Story, Name, Poster, Outline and Glow, with a smaller second line and
+  a way to come in. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
 - **Move**, in **Look**, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
   moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
   to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as
@@ -586,8 +644,45 @@ Cut footage into a short film.
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
   takes two minutes; Stop ends it early.
 
-**Kept in:** `workspace/video/<project>/`, the cut as `cut.json` and exported films in `Exports/`. Your clips are never
+**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. Your clips are never
 changed.
+
+## Recorder
+
+Record your screen, your camera or your voice, take screenshots, and have them ready to share.
+
+![The Recorder app in Mobius](../readme/apps/recorder.png)
+
+- **Record** asks what to record: a whole screen, one window, a part of the screen, the camera, or only your voice. Your
+  camera, your microphone and the sound of any program on the computer can go with the screen, and it can wait three
+  seconds first. Mobius steps out of the picture, and a small bar over your other programs shows how long it has run, with
+  Pause, Discard and Stop.
+- **The finished film** is there when you stop, with a few switches beside it: zoom in where you clicked, captions, cut
+  the pauses, your camera in a round corner, and a background behind the screen. Change any of them at any time; the
+  recording itself stays as it was made.
+- **Screenshots** of a screen, a window or a part, with "The same part again" for a series. Mark one up with arrows, boxes,
+  freehand lines, a highlighter, text and numbered steps, put a spotlight on what matters, hide what nobody should see,
+  crop it, and put a background behind it. Ctrl+C copies the marked-up picture.
+- **Use it in** sends it on: a film opens in Video as a project you can cut further, or goes into a new slide, note or
+  email draft; a screenshot can also open in Paint. A slide, a note and an email take up to 20 MB. Nothing is sent
+  for you.
+- **The library** keeps everything by day, by kind and in collections of your own. Search finds a recording by its name and
+  by what was said in it.
+- **Words** of a voice recording are written down when you ask, by the listener chosen in Settings, Voice.
+
+Only you can start a recording. Mobius's agent has no tool for it, and Mobius may look at a screen only for the moment after
+you press Record or Screenshot. While a screen is recorded, Mobius notes where the mouse is pressed, for the zooms, in that
+recording's own files and nowhere else. It never notes keys.
+
+What you hide in a screenshot is gone from the picture you copy, save or send on. The picture as it was taken stays in the
+recording's folder as `Screenshot.png`, so you can change your mind: delete the screenshot if that should not be kept.
+
+**Kept in:** `workspace/recordings/<name>/`, on this computer: `Screen.webm`, `Camera.webm`, `Voice.webm` or
+`Screenshot.png`, what was chosen in `about.json`, the marked-up picture as `Marked up.png`, and saved films in `Exports/`.
+
+**Good to know:** recording a screen needs Windows for now; the camera and the voice work elsewhere too. Films are saved
+as MP4 where the window can make it, otherwise as WebM. Mobius's own window can't be recorded by itself; record the whole
+screen instead.
 
 ## Code
 
@@ -905,7 +1000,7 @@ in [Video](#video), under its projects: New animation is beside New project, and
 - **Animate with Mobius…** (**With Mobius…** in the toolbar, or the Motion menu): say how things should move ("make
   the title slide in and settle", "fade it all out at the end") and Mobius sets the keys, starting from the chosen
   layer and the playhead. The change comes back for you to keep or discard.
-- **Start from a slide…** picks a deck and one of its slides: its kicker, title, each bullet and its text boxes and
+- **Start from a slide…** picks a deck and one of its slides: its small heading, title, each bullet and its text boxes and
   shapes become layers that come in one after another, on the slide's colour. Pictures, charts, tables and clips stay
   behind.
 - **To Video…** records the animation as a film (it takes as long as the animation plays) and adds it to the end of a
@@ -925,6 +1020,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
+- **Planetary gearbox**, offered where there are no parts yet and under **All parts**, is a finished one to open and take
+  apart; opening it makes a file of your own.
 - **All parts**, in the menu under the part's name, shows every part as it is built, in its own color; the list at the
   left has the same pictures.
 - **Three ways of working** in the bar: **Shape** (add shapes, cut a hole, finish the edges, measure), **Check**
@@ -992,6 +1089,19 @@ format is described in `apps/desktop/src/motion-format.ts`.
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
   above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
   FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
+  Holes of one size are marked once, with how many there are, and **Hole places** gives the middle of each from the
+  part's corner. Under **Tolerances**, beside the sheet, say how exact a size must be: a fit such as H7 (Mobius works out
+  its limits), ±0.1, or +0.2/-0. Choose one for everything not marked, and how smooth the faces are.
+- **Toolpaths** (in Drawing) works out how to mill the part out of a block on a three-axis machine, from above. Say what
+  the block is made of, which machine it is and which cutters you have; Mobius clears the pockets and steps, drills the
+  round holes, cuts the part out and leaves small tabs to hold it. **Play** shows it being cut. **Save G-code** keeps the
+  files for the machine with the part's files: one for each tool on a hobby machine (GRBL), or one with tool changes for
+  LinuxCNC, Mach3, Fanuc and Haas. It says what a cutter is too wide for and what can't be reached from above. The speeds
+  are careful starting values: check them against your cutter's own, and run the job in the air first.
+- **Parts list** (in Drawing), for a machine: each different component once, with how many there are, its material, size
+  and weight. Components with the same name, finish and volume are counted together, and so are duplicates. Click a name to choose it
+  in the view. **Open in Sheets** makes a workbook of it with columns for prices: weights, costs and totals are sums, so
+  they follow what you type.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.
@@ -1005,14 +1115,26 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Check for printing** (in Check) checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
   need supports) and stands on a flat base.
-- **Bring in** (in Add, or under the part's name) an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
+- **Stress check** (in Check) says whether a part holds what it has to carry. Choose what it is made of, click the faces
+  it is held at, then the faces that are pushed or pulled, with how hard (in newtons, with the weight that is) and which way.
+  **Check it** takes a few seconds and colors the part by how stressed it is, with the highest stress, how many times the
+  load it would take to bend it for good, and how far it moves, drawn larger so it can be seen. In a machine it checks one
+  component at a time. The set-up is kept with the part; Mobius reads the answer too when it checks a part. It is an
+  estimate for a steady load on one solid, by finite elements on up to 60,000 small bricks: it leaves out knocks,
+  wear, screws and joints, and doesn't stand in for an engineer's check where someone could get hurt.
+- **Bring in a STEP file** (in Add, or under the part's name) from a supplier or another CAD program (SolidWorks, Fusion,
+  Inventor, FreeCAD): one solid comes in as a shape; a machine comes in as its components, with the names and places
+  the file gives them, up to 200. They start as steel; choose each one's finish. Their curves stay true, so they go into
+  drawings and out as STEP again exactly. A file over two meters across, or with more solids, comes in as one shape.
+- **Bring in** an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
   added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
   closed solid to join or cut; one with holes in its surface says so.
 - **Save a picture** (in Drawing) keeps the part as it is seen, 3840 pixels wide and without the floor, as a PNG with the part's files, to put in Docs or
   Slides.
 - **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
-  and roundings are true curves rather than flat sides; a brought-in mesh is left out of it.
+  and roundings are true curves rather than flat sides; a machine's components stay solids of their own with their
+  names. A brought-in mesh is left out of it.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 
@@ -1021,6 +1143,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 (It was called Scene before.) 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
 through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
+- **Rangefinder camera**, offered where there are no scenes yet and under **All scenes**, is a finished one to open;
+  switch on **Rendered** in **Look** to see its glass and metal.
 - **All scenes**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
   has the same pictures.
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
@@ -1074,14 +1198,24 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   scene's files; **Send to Video** adds it to the end of a Video project's cut.
 - **Lit** (Z, in **Look**): off, the view shows the shapes in a plain studio light; on, it shows the scene's own lights on its
   materials, with the world's light all round.
-- **The Inspector** has the chosen object's name and size; ten **materials** to pick at a click, or a color of your own; its
-  **finish** (rough, metal, glow) and its turn and size as sliders, with place, turn and scale to type under **Exact numbers**;
+- **Rendered** (Shift+Z, in **Look**) follows the light itself, as a photograph has it: soft shadows, reflections,
+  clear and frosted glass, light that carries color from one thing to the next. A quick picture follows the view as it
+  turns; standing still, it grows cleaner for as long as you look (the thin line at the bottom says how far it is). While something
+  is dragged, Lit stands in for it. It uses this computer's graphics card and nothing online. Through the camera it
+  also has the camera's **blur** (as a lens opened wide), its **focus** (what is in the middle, or an object chosen
+  together with the camera) and its **exposure**.
+- **Light**: a point, a sun, a spot or a **soft box** (a square that shines, as large as you say), each with its
+  softness. All round it is one color, a photographer's **studio** for shiny things to show, or a day's **sky**, blue
+  or red by how high the scene's sun stands.
+- **The Inspector** has the chosen object's name and size; fifteen **materials** to pick at a click (gold, chrome, lacquer and glass among them), or a color of your own; its
+  **finish** (rough, metal, glass, a shiny coat, glow) and its turn and size as sliders, with place, turn and scale to type under **Exact numbers**;
   a **picture** over it (Add a picture…: a PNG, JPEG or WebP kept with the scene's files, tinted by the color;
   each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
   smooth shading; a light's kind, power and color; a camera's lens. With nothing chosen it sets the
   **world**, the light all round.
 - **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
-  scene's files (a new picture replaces the last).
+  scene's files (a new picture replaces the last). In the Rendered look it takes a rendered one, and says how far it is;
+  **Export** has it at 3840 × 2160 too. A film is rendered as well when the view is, frame by frame, however long each takes.
 - **glTF** (in **Export**, at the bar's end): **Export glTF (.glb)** saves the scene as one glTF file
   with its files, for Blender, a game engine or the web (meshes, materials, lights in Blender's units, cameras);
   exporting again replaces it. **Bring in glTF…** (in **Add**) adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its
@@ -1096,10 +1230,12 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 ## Rooms
 
 Homes drawn as a plan: walls, doors and windows, and the rooms they close round, with their areas; the same home in
-3D, a plan to print, and a 3D scene to furnish and render. Sizes are in metres. A new home starts as one 6 × 4 m room
+3D, a plan to print, and a 3D scene to furnish and render. Sizes show in feet and inches for US
+English and in metres elsewhere (Settings > Rooms). A new home starts as one 6 × 4 m room
 with a door and a window.
 
-- **Starting**: with no home yet, start from a furnished studio flat, one-bedroom flat or garden office.
+- **Starting**: with no home yet, open **House above the bay**, a finished house, or start from a furnished studio apartment, one-bedroom apartment or garden
+  office.
 - **Walls** (W): click where a wall starts, then each corner; walls snap to the 5 cm grid, to other walls' corners
   and sides, and square or at 45°. Type a length and press Enter to place the next corner that far along. Click the
   first corner again, double-click or press Esc to stop. Alt places off the grid.
@@ -1107,8 +1243,8 @@ with a door and a window.
   the Inspector chooses which side it opens to and where it hangs.
 - **Rooms** appear by themselves where walls close round, with their floor area inside the walls. Click one to name
   it and choose its floor (oak, walnut, tiles, slate, carpet, concrete or any colour). Drag a name to move it.
-- **Furniture** (U): choose a piece from the toolbar's **Furniture** menu (sofas, beds, tables, wardrobes, kitchen
-  and bathroom pieces), then click where it goes. Near a wall it stands back against it, facing into the room; Alt
+- **Furniture** (U): choose a piece from the toolbar's **Furniture** menu (sofas, beds, tables, wardrobes, an island
+  with stools, kitchen and bathroom pieces, plants, pictures, floor lamps and pendants), then click where it goes. Near a wall it stands back against it, facing into the room; Alt
   puts it just where you click. Drag it to move it, **R** turns it a quarter (Shift+R back 15°), and the Inspector
   sets its size, turn and colour. Furniture shows from above on the plan and in 3D, and goes with the home into the
   plan, the picture, glTF and 3D.
@@ -1118,12 +1254,18 @@ with a door and a window.
 - **Levels**: the toolbar's level menu shows another floor (the one below is drawn faintly to trace over) or adds one.
   The Inspector, with nothing chosen, renames the level and sets its height above the ground and its wall height.
 - **Plan and 3D**: the plan shows walls, door swings, window panes, rooms with names and areas, and wall lengths.
-  **3D** shows the home lit, with walls cut round the openings, glass in the windows and doors standing open: drag
-  to turn round it, Shift or right-drag to move, the wheel to zoom.
-- **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the home in 3D, a
+  **3D** shows the home furnished, its floors laid in planks, tiles or carpet, with frames and glass in the windows and
+  doors standing open: drag to turn round it, Shift or right-drag to move, the wheel to zoom.
+- **Time of day** (under the 3D view): drag from 6 AM to 9 PM. The sun rises in the east and sets in the west (north is
+  up the plan), and the home's lamps come on in the evening.
+- **See inside** cuts down the walls between you and the rooms, and follows as you turn. Switch it off for the whole
+  house. **Rendered** follows the light ray by ray, so the sun falls in through the windows and lamps glow on the walls;
+  it starts grainy and grows cleaner while you look.
+- **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the 3D view as
+  it looks now, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
   the home to furnish, light and render.
-- **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom flat with an
+- **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom apartment with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (roofs and stairs, IFC) is in

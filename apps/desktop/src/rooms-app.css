@@ -4,9 +4,12 @@
 .rooms-problem { margin: var(--sp-6); color: var(--danger, #d93025); }
 .rooms-body { display: grid; min-height: 0; }
 .rooms-stage { position: relative; min-height: 0; overflow: hidden; background: var(--bg); }
-.rooms-3d { background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--panel, var(--bg)) 70%, var(--bg)), var(--bg)); }
+.rooms-3d { background: var(--panel, var(--bg)); }
 .rooms-plan, .rooms-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
 .rooms-canvas { cursor: grab; }
+.rooms-canvas[data-behind] { opacity: 0; }
+.rooms-day { position: absolute; left: 50%; bottom: var(--sp-4); z-index: 2; width: min(calc(var(--sp-8) * 11), calc(100% - var(--sp-8))); display: grid; align-items: center; transform: translateX(-50%); }
+.rooms-day .ui-slider { margin: 0 var(--sp-4); }
 .rooms-stage[data-tool="select"] .rooms-plan { cursor: default; }
 .rooms-stage[data-tool="wall"] .rooms-plan, .rooms-stage[data-tool="door"] .rooms-plan, .rooms-stage[data-tool="window"] .rooms-plan { cursor: crosshair; }
 .rooms-stage[data-gesture="pan"] .rooms-plan { cursor: grabbing; }
@@ -28,10 +31,12 @@
 .rooms-opening[data-chosen] .rooms-gap { fill: color-mix(in srgb, var(--accent) 22%, var(--bg)); }
 .rooms-ghost { fill: var(--accent); stroke: none; opacity: 0.45; }
 .rooms-length { fill: var(--muted); font-size: var(--fs-floor); font-variant-numeric: tabular-nums; pointer-events: none; }
+/* An edge of the page's own color, so a name reads over a rug or a table as well as over the floor. */
 .rooms-label { pointer-events: none; }
+.rooms-plan .rooms-label text { paint-order: stroke; stroke: color-mix(in srgb, var(--bg) 72%, transparent); stroke-width: 3px; stroke-linejoin: round; }
 .rooms-name { fill: var(--ink); font-size: 13px; font-weight: 600; }
 .rooms-label:not([data-named]) .rooms-name { fill: var(--muted); font-weight: 400; font-style: italic; }
-.rooms-area { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.rooms-area { fill: color-mix(in srgb, var(--ink) 80%, var(--bg)); font-size: 11px; font-variant-numeric: tabular-nums; }
 .rooms-handle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; cursor: move; }
 .rooms-snap { fill: none; stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
 .rooms-snap[data-snapped="corner"] { fill: color-mix(in srgb, var(--accent) 25%, transparent); }

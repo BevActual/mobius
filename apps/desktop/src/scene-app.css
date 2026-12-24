@@ -29,6 +29,7 @@
 .scene-stage:focus, .scene-stage:focus-visible { outline: none; box-shadow: none; }
 .scene-stage { position: relative; min-height: 0; outline: none; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--panel, var(--bg)) 70%, var(--bg)), var(--bg)); }
 .scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; color: var(--muted); }
+/* The Rendered look's picture, under the view: that one then holds only what is chosen. */
 .scene-stage[data-gesture="orbit"] .scene-canvas, .scene-stage[data-gesture="pan"] .scene-canvas { cursor: grabbing; }
 .scene-stage[data-gesture="move"] .scene-canvas { cursor: move; }
 .scene-stage[data-gesture="turn"] .scene-canvas, .scene-stage[data-gesture="scale"] .scene-canvas { cursor: crosshair; }
@@ -107,6 +108,8 @@ input.scene-name:hover { background: var(--soft); }
 .scene-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; justify-items: center; }
 .scene-swatch { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--ball) 55%, #fff), var(--ball) 46%, color-mix(in srgb, var(--ball) 68%, #000)); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 20%, transparent); }
 .scene-swatch[data-metal] { background: linear-gradient(165deg, color-mix(in srgb, var(--ball) 40%, #fff) 12%, var(--ball) 40%, color-mix(in srgb, var(--ball) 55%, #000) 62%, color-mix(in srgb, var(--ball) 70%, #fff) 88%); }
+/* Glass: what is behind shows through, darker at its rim, with a light in it. */
+.scene-swatch[data-glass] { background: radial-gradient(circle at 34% 26%, #fff 0 7%, transparent 16%), radial-gradient(circle at 50% 50%, transparent 42%, color-mix(in srgb, var(--ink) 34%, transparent) 72%), linear-gradient(160deg, color-mix(in srgb, var(--ink) 16%, transparent), color-mix(in srgb, #fff 60%, transparent)); }
 .scene-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .scene-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .scene-line > span:first-child { color: var(--ink); }

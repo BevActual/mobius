@@ -9,6 +9,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { exampleStart } from './examples';
 import { SvgPreview } from './StartChoices';
 import { HOME_STARTS } from './home-starts';
 import { useUndo } from './useUndo';
@@ -16,13 +17,18 @@ import type { NotesState } from './useNotes';
 import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, type MenuEntry } from './ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Vec2, type Wall } from './rooms-format';
 import {
-  EPS, FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, toScene, wallOutline, type Room,
+  EPS, FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, toScene, wallOutline, wallsInTheWay, type Room,
 } from './rooms-plan';
 import { FOV, VIEWS, framing, type Camera } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
 import { geometryOf, writeScene, type SceneDoc, type Vec3 } from './scene-format';
 import { toGlb } from './scene-gltf';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_KINDS, againstWall, onPiece, planParts, toneColour, turned, type FurnitureKind, type Piece } from './rooms-furniture';
+import { SceneRendered } from './SceneRendered';
+import { PictureMaker, renderShape } from './scene-render';
+import { surfacePicture } from './rooms-surfaces';
+import { FIRST_LIGHT, LAST_LIGHT, atHour, daylight, hourWords } from './rooms-day';
+import { Slider } from './ui/Slider';
 import './rooms-app.css';
 
 export const ROOMS_WORDS: SidebarWords = {
@@ -45,6 +51,8 @@ const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactN
 const ROOMS_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'make', label: 'Make', key: 'K' }] as const;
 function RoomsTabs() { useToolbarTabs(ROOMS_TABS); return null; }
 const SOFA = <path d="M3 15v-5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M3 12h14M5 8V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M4 15v1.500M16 15v1.500" />;
+const RENDERED = <><circle cx="10" cy="10" r="6.500" /><path d="M6.200 8.200a4.500 4.500 0 0 1 3-2.400" /><path d="M4.500 13.500c3.500 1.800 8.500 1 11-3" /></>;
+const INSIDE = <><path d="M3 16V6l7-3 7 3v10" opacity="0.5" /><path d="M3 16h14M3 12.500h14M8 16v-3.500" /></>;
 const LEVELS = <path d="m10 3.500 7 3.500-7 3.500L3 7zM3 10.500l7 3.500 7-3.500M3 13.500l7 3.500 7-3.500" />;
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
 
@@ -99,7 +107,7 @@ export function roomsPrompt(words: string, home: Home, level: Level | undefined)
   ].filter(Boolean).join(' ');
 }
 export const ROOMS_IDEAS = [
-  'A two-bedroom flat of about 70 m² with an open kitchen and living room',
+  'A two-bedroom apartment of about 70 m² with an open kitchen and living room',
   'Split the living room with a wall and a door to make a study',
   'Add a window to every outside wall that has none',
   'A first floor above the ground floor with three bedrooms and a bathroom',
@@ -470,6 +478,12 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   // ---- Saving ----
   const sceneDoc = useMemo(() => (home ? toScene(home) : null), [home]);
   const geometry = useMemo(() => geometryCache(geometryOf), []);
+  // How the home in 3D is seen; kept on this computer, not in the home.
+  const [look3d, setLook3dNow] = useState<Look3D>(readLook3D);
+  const setLook3d = (to: Partial<Look3D>) => setLook3dNow((l) => { const next = { ...l, ...to }; try { window.localStorage.setItem(LOOK_KEY, JSON.stringify(next)); } catch { /* Not kept. */ } return next; });
+  /** What the 3D view shows by the moment, for a picture of just that. */
+  const seen = useRef<Seen | null>(null);
+  const [taking, setTaking] = useState(false);
   const keep = async (file: string, base64: string, what: string) => {
     const api = window.mobius.rooms;
     if (!api?.keep || !path) return;
@@ -479,21 +493,40 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const title = notes.page?.title ?? 'Home';
   const savePlan = () => { if (home) void keep(`${title} plan.svg`, base64(new TextEncoder().encode(planSvg(home, lv))), ''); };
   const savePicture = () => {
-    if (!sceneDoc) return;
+    if (!sceneDoc || taking) return;
+    // From where it is seen in 3D, in that light; from the plan, the home from the south-west.
+    const now = show === '3d' ? seen.current : null;
+    if (now?.rendered) { void takeRendered(now); return; }
     const c = document.createElement('canvas');
     c.width = PICTURE[0]; c.height = PICTURE[1];
     let r: SceneRenderer;
     try { r = new SceneRenderer(c); } catch { setNote('This computer could not draw in 3D here (WebGL is off).'); return; }
     const cam = sceneDoc.objects.find((o) => o.kind === 'camera')!;
-    r.look = 'lit'; r.clean = true;
-    r.draw(sceneDoc, geometry, throughCamera(cam), cameraFrame(cam.camera?.lens ?? 35, ...PICTURE).fov, PICTURE);
+    r.look = 'lit'; r.clean = true; r.pictures = surfacePicture;
+    r.draw(now?.doc ?? atHour(sceneDoc, look3d.hour), geometry, now?.cam ?? throughCamera(cam), now ? FOV : cameraFrame(cam.camera?.lens ?? 35, ...PICTURE).fov, PICTURE);
     const url = c.toDataURL('image/png');
     r.dispose();
     void keep(`${title}.png`, url.slice(url.indexOf(',') + 1), '');
   };
+  /** The Rendered look at full size: a minute or so on most computers. */
+  const takeRendered = async (now: Seen) => {
+    setTaking(true);
+    setNote('Making the picture…');
+    const size: [number, number] = [PICTURE[0] * 2, PICTURE[1] * 2];
+    try {
+      const maker = new PictureMaker(size, 256, geometryCache(renderShape), surfacePicture);
+      try {
+        const camera = { lens: 35, exposure: exposureAt(look3d.hour) };
+        const c = await maker.take(now.doc, null, { cam: now.cam, fov: FOV }, new AbortController().signal, (u) => setNote(`Making the picture, ${Math.round(u * 100)}%…`), camera);
+        const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
+        if (!blob) throw new Error('The picture could not be made.');
+        await keep(`${title}.png`, base64(new Uint8Array(await blob.arrayBuffer())), '');
+      } finally { maker.dispose(); }
+    } catch (e) { setNote(e instanceof Error ? e.message : String(e)); } finally { setTaking(false); }
+  };
   const saveGltf = () => {
     if (!sceneDoc) return;
-    void keep(`${title}.glb`, base64(toGlb(sceneDoc, geometry, title)), ', for Blender, SketchUp and other 3D apps');
+    void keep(`${title}.glb`, base64(toGlb(sceneDoc, geometry, title, (ref) => { const got = surfaceBytes(ref); return got && { mime: 'image/png', bytes: got }; })), ', for Blender, SketchUp and other 3D apps');
   };
   const openInScene = async () => {
     const api = window.mobius.scene;
@@ -507,7 +540,14 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     }
     const made = await api.createPage(folder, title);
     if (isNotesFailure(made)) { setNote(made.message); return; }
-    const saved = await api.save(made.path, writeScene(sceneDoc), null);
+    // Its surfaces go along as pictures kept with the scene.
+    const kept = new Map<string, string>();
+    for (const ref of new Set(sceneDoc.objects.flatMap((o) => o.material?.texture ?? []))) {
+      const bytes = surfaceBytes(ref), got = bytes && api.attach ? await api.attach(made.path, `${ref.split(':')[1]}.png`, base64(bytes)) : null;
+      if (got && !isNotesFailure(got)) kept.set(ref, got.ref);
+    }
+    const whole: SceneDoc = { ...sceneDoc, objects: sceneDoc.objects.map((o) => { if (!o.material?.texture) return o; const { texture, ...plain } = o.material, ref = kept.get(texture); return { ...o, material: ref ? { ...plain, texture: ref } : plain }; }) };
+    const saved = await api.save(made.path, writeScene(whole), null);
     if (isNotesFailure(saved)) { setNote(saved.message); return; }
     onOpenScene?.(made.path, made.path.split('/').pop()?.replace(/\.json$/i, '') ?? title);
   };
@@ -551,7 +591,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     return (
       <section className="rooms-view rooms-empty-view" aria-label="Rooms">
         <EmptyState waiting={!notes.arrived} app="rooms" label="No home open" title={notes.notebooks.some((n) => n.pages.length) ? 'No home open' : 'No homes yet'} line="Draw a house or flat: walls, doors and windows, rooms with their areas, and see it in 3D." action={{ label: 'New home', run: () => newItemIn(notes, null, ROOMS_WORDS.defaultGroup), keys: 'Ctrl+N' }}
-          starts={HOME_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SvgPreview svg={planSvg(s.home, 'l1')} />, run: () => void startPage(notes, { id: s.id, name: s.name, title: s.name, content: writeHome(s.home) }, ROOMS_WORDS.defaultGroup ?? 'Homes') }))} />
+          starts={[exampleStart('rooms', notes, ROOMS_WORDS.defaultGroup ?? 'Homes'), ...HOME_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SvgPreview svg={planSvg(s.home, 'l1')} />, run: () => void startPage(notes, { id: s.id, name: s.name, title: s.name, content: writeHome(s.home) }, ROOMS_WORDS.defaultGroup ?? 'Homes') }))]} />
       </section>
     );
   }
@@ -595,7 +635,10 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
               { label: 'Furniture', title: 'Put furniture in a room: choose a piece, then click where it goes (U)', icon: <Icon>{SOFA}</Icon>, pressed: tool === 'furniture', menu: furniture },
             ],
             [{ label: 'Level', name: `Level: ${level.name}`, title: `The level on the plan: ${level.name}`, icon: <Icon>{LEVELS}</Icon>, menu: levelRows }],
-          ] : []} />
+          ] : [[
+            { label: 'Rendered', title: 'Rendered: light followed ray by ray, with soft shadows and reflections', icon: <Icon>{RENDERED}</Icon>, pressed: look3d.rendered, run: () => setLook3d({ rendered: !look3d.rendered }) },
+            { label: 'See inside', title: 'See inside: walls in the way are cut down', icon: <Icon>{INSIDE}</Icon>, pressed: look3d.inside, run: () => setLook3d({ inside: !look3d.inside }) },
+          ]]} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: save the plan, a picture or the home in 3D', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
       </>}
       {!one && <>
@@ -695,7 +738,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
             <p className="rooms-hint muted" aria-hidden="true">Drag the plan to move it · wheel to zoom · Alt to place off the grid · F to fit</p>
           </div>
         ) : (
-          <Rooms3D doc={sceneDoc} geometry={geometry} />
+          <Rooms3D home={home} doc={sceneDoc} geometry={geometry} look={look3d} onLook={setLook3d} seen={seen} paused={taking} onFail={(why) => { setLook3d({ rendered: false }); setNote(why); }} />
         )}
       </div>
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
@@ -715,32 +758,75 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
 
 /** The 3D view's first look: from the south-west and high, into the rooms as into a doll's house. */
 const LOOK = { yaw: VIEWS['3d'].yaw, pitch: (50 * Math.PI) / 180 };
-/** The home in 3D: drag to turn round it, Shift or right-drag to move, wheel to come closer. */
-function Rooms3D({ doc, geometry }: { doc: SceneDoc | null; geometry: ReturnType<typeof geometryCache> }) {
+const hexOf = (css: string): string | null => { const m = /^rgba?\((\d+), (\d+), (\d+)/.exec(css); return m ? `#${[1, 2, 3].map((i) => Number(m[i]).toString(16).padStart(2, '0')).join('')}` : null; };
+/** How the home in 3D is seen. */
+interface Look3D { hour: number; rendered: boolean; inside: boolean }
+const LOOK_KEY = 'mobius.rooms.look3d';
+function readLook3D(): Look3D {
+  let o: Partial<Look3D> = {};
+  try { o = JSON.parse(window.localStorage.getItem(LOOK_KEY) ?? '{}') as Partial<Look3D>; } catch { /* As at first. */ }
+  return { hour: typeof o.hour === 'number' ? Math.max(FIRST_LIGHT, Math.min(LAST_LIGHT, o.hour)) : 10, rendered: o.rendered !== false, inside: o.inside !== false };
+}
+interface Seen { doc: SceneDoc; cam: Camera; rendered: boolean }
+/** An evening is seen with wider eyes, in stops. */
+const exposureAt = (hour: number) => Math.round((0.25 + 0.9 * daylight(hour).lamps) * 100) / 100;
+/** A surface's picture as a PNG file. */
+function surfaceBytes(ref: string): Uint8Array | null {
+  const url = surfacePicture(ref)?.toDataURL('image/png');
+  return url ? Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : null;
+}
+
+/** The home in 3D: drag to turn round it, Shift or right-drag to move, wheel to come closer; the hour sets its light. */
+function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFail }: {
+  home: Home; doc: SceneDoc | null; geometry: ReturnType<typeof geometryCache>; look: Look3D; onLook: (to: Partial<Look3D>) => void;
+  seen: { current: Seen | null }; paused: boolean; onFail: (why: string) => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<SceneRenderer | null>(null);
   const [failed, setFailed] = useState(false);
   const box = useMemo(() => {
     const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
-    for (const o of doc?.objects ?? []) {
+    for (const o of plain?.objects ?? []) {
       const p = o.mesh?.positions ?? [];
       for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, p[i + k]!); max[k] = Math.max(max[k]!, p[i + k]!); }
     }
     return min[0] === Infinity ? { min: [0, 0, 0] as Vec3, max: [6, 4, 2.7] as Vec3 } : { min, max };
-  }, [doc]);
+  }, [plain]);
   const [cam, setCam] = useState<Camera>(() => framing(box.min, box.max, LOOK, 1.5, 4));
+  // Which walls are in the way goes by the side it is seen from, in steps, so the home is not built again at every turn.
+  const side = Math.round((cam.yaw * 180) / Math.PI / 15) * 15;
+  const cut = useMemo(() => (look.inside ? wallsInTheWay(home, side) : null), [home, side, look.inside]);
+  const cutKey = cut ? JSON.stringify([...cut]) : '';
+  const [ground, setGround] = useState('#e9e4da');
+  useEffect(() => {
+    // The ground is the window's own background, so the home stands in it.
+    const read = () => { const el = canvas.current; if (el) setGround(hexOf(getComputedStyle(el.parentElement!).backgroundColor) ?? '#e9e4da'); };
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(document.documentElement, { attributes: true });
+    // With the theme following the computer's, nothing on the page changes but its colors.
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    dark.addEventListener('change', read);
+    return () => { watch.disconnect(); dark.removeEventListener('change', read); };
+  }, []);
+  const doc = useMemo(() => atHour(toScene(home, { cut: cut ?? undefined, ground }), look.hour), [home, cutKey, ground, look.hour]); // eslint-disable-line react-hooks/exhaustive-deps
+  seen.current = { doc, cam, rendered: look.rendered };
+  const [pictured, setPictured] = useState(false);
+  const camera = useMemo(() => ({ lens: 35, exposure: exposureAt(look.hour) }), [look.hour]);
   const drag = useRef<{ x: number; y: number; cam: Camera; pan: boolean } | null>(null);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;
-    try { view.current = new SceneRenderer(el); view.current.look = 'lit'; view.current.clean = true; } catch { setFailed(true); }
+    try { view.current = new SceneRenderer(el); view.current.look = 'lit'; view.current.clean = true; view.current.pictures = surfacePicture; } catch { setFailed(true); }
     const a = el.clientWidth / Math.max(1, el.clientHeight);
-    setCam(framing(box.min, box.max, LOOK, a, 4));
+    const c = framing(box.min, box.max, LOOK, a, 4);
+    // A home is flat and wide: it can stand closer than the box round it.
+    setCam({ ...c, dist: c.dist * 0.94 });
     return () => { view.current?.dispose(); view.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const draw = useCallback(() => {
     const el = canvas.current, v = view.current;
-    if (!el || !v || !doc) return;
+    if (!el || !v) return;
     const w = el.clientWidth, h = el.clientHeight;
     if (el.width !== Math.round(w * devicePixelRatio)) { el.width = Math.round(w * devicePixelRatio); el.height = Math.round(h * devicePixelRatio); }
     v.draw(doc, geometry, cam, FOV);
@@ -757,7 +843,8 @@ function Rooms3D({ doc, geometry }: { doc: SceneDoc | null; geometry: ReturnType
   }, [draw]);
   return (
     <div className="rooms-stage rooms-3d">
-      <canvas ref={canvas} className="rooms-canvas" role="application" aria-label="3D view" onContextMenu={(e) => e.preventDefault()}
+      {look.rendered && !failed && <SceneRendered doc={doc} cam={cam} fov={FOV} camera={camera} pictures={surfacePicture} picturesIn={0} busy={false} paused={paused} onPicture={setPictured} onFail={onFail} />}
+      <canvas ref={canvas} className="rooms-canvas" role="application" aria-label="3D view" data-behind={(look.rendered && pictured) || undefined} onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, cam, pan: e.button !== 0 || e.shiftKey }; }}
         onPointerMove={(e) => {
           const d = drag.current;
@@ -772,6 +859,9 @@ function Rooms3D({ doc, geometry }: { doc: SceneDoc | null; geometry: ReturnType
         }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
       {failed && <p className="rooms-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the plan can still be drawn and saved.</p>}
+      <div className="rooms-day glass-over">
+        <Slider label="Time of day" value={look.hour} min={FIRST_LIGHT} max={LAST_LIGHT} step={0.25} bigStep={1} reset={10} format={hourWords} onChange={(hour) => onLook({ hour })} />
+      </div>
       <p className="rooms-hint muted" aria-hidden="true">Drag to turn · Shift or right‑drag to move · wheel to zoom</p>
     </div>
   );

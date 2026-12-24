@@ -28,3 +28,9 @@ export function readBefore(conversation: string, file: string, use: (text: strin
   read(false);
   return () => { live = false; clearTimeout(again); };
 }
+
+/** The file as Mobius's last turn left it; null when that is not known (the turn still runs, or took the file away). */
+export async function readAfter(conversation: string, file: string): Promise<string | null> {
+  const got = await window.mobius.changes.after?.(conversation, file).catch(() => null);
+  return got && got.ok ? got.text : null;
+}

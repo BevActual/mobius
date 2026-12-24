@@ -24,7 +24,7 @@ pub fn peak_of(instrument: Instrument) -> f64 {
         Instrument::String => 0.5,
         Instrument::Mallet => 0.4,
         Instrument::Electric => 0.45,
-        Instrument::Wavetable | Instrument::Fm | Instrument::Device => 0.3,
+        Instrument::Wavetable | Instrument::Fm | Instrument::Device | Instrument::Recorded => 0.3,
     }
 }
 
@@ -336,7 +336,7 @@ impl Voice {
             Instrument::Bass => &[osc(Wave::Saw, 1.0, 0.0)],
             Instrument::Pad => &[osc(Wave::Saw, 1.0, -7.0), osc(Wave::Saw, 1.0, 7.0)],
             Instrument::Lead => &[osc(Wave::Square, 1.0, 0.0)],
-            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
+            Instrument::Piano | Instrument::Drums | Instrument::String | Instrument::Mallet | Instrument::Electric | Instrument::Wavetable | Instrument::Fm | Instrument::Device | Instrument::Recorded => &[osc(Wave::Triangle, 1.0, 0.0), osc(Wave::Sine, 2.0, 0.0)],
         };
         oscs[..list.len()].copy_from_slice(list);
         let cutoff = match instrument {

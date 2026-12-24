@@ -379,6 +379,34 @@ test('a layer is turned, filled with a gradient, given a drop shadow and blurred
   expect(saved().frames[0]!.children[1]).not.toHaveProperty('gradient');
 });
 
+test('a gradient takes more colors on its strip, and runs round from a middle', async () => {
+  await start();
+  await shell().getByRole('tree', { name: 'Frames and layers' }).getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('radio', { name: 'Gradient' }).click();
+  const gradient = () => (saved().frames[0]!.children[1] as { gradient?: { from: string; mid?: { color: string; at: number }[]; radial?: boolean; cx?: number } }).gradient;
+  // A click on the strip adds the color that is there; the arrow keys move it, Delete takes it away.
+  const strip = inspector().locator('.design-gradient-strip'), box = (await strip.boundingBox())!;
+  await strip.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect.poll(() => gradient()?.mid).toEqual([{ color: '#a5a4e7', at: 0.5 }]);
+  const stop = inspector().getByRole('slider', { name: 'Color 2 place' });
+  await stop.focus();
+  await stop.press('Shift+ArrowLeft');
+  await expect.poll(() => gradient()?.mid?.[0]?.at).toBe(0.4);
+  await inspector().getByRole('radio', { name: 'Round' }).click();
+  const middle = inspector().getByRole('textbox', { name: 'Middle X %', exact: true });
+  await middle.fill('20');
+  await middle.press('Enter');
+  await expect.poll(gradient).toMatchObject({ radial: true, cx: 0.2 });
+  await expect(canvas().getByLabel('Rectangle Card')).toHaveCSS('background-image', /^radial-gradient\(.*20% 50%.*40%/);
+  await inspector().getByRole('button', { name: 'Reverse gradient' }).click();
+  await expect.poll(gradient).toMatchObject({ from: '#5856d6', mid: [{ color: '#a5a4e7', at: 0.6 }] });
+  await stop.focus();
+  await stop.press('Delete');
+  await expect.poll(() => gradient()?.mid).toBeUndefined();
+  await inspector().getByRole('radio', { name: 'Straight' }).click();
+  await expect.poll(() => gradient()?.radial).toBeUndefined();
+});
+
 test('the pen draws a path, closed on its first point, whose points move; two shapes become a boolean group', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);
@@ -1082,7 +1110,7 @@ test('with no designs at all, the empty page starts one itself: New design is ri
 test('the top bar’s tabs: Draw groups the picked layers, Prototype plays the design, Hand off exports the picked frame', async () => {
   await start();
   const bar = barTools(shell());
-  await expect(shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio')).toHaveText(['Draw', 'Prototype', 'Hand off']);
+  await expect(shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio')).toHaveText(['Draw', 'Prototype', 'Hand off', 'Website']);
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
     await shell().waitForTimeout(400);
@@ -1202,6 +1230,24 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
   await shell().keyboard.press('Escape');
 });
 
+test('a screen slides up over the one before, which goes once it is there, and back slides it away again', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...HOME, frames: [
+    { ...HOME.frames[0], children: HOME.frames[0]!.children.map((n) => (n.name === 'Card' ? { ...n, link: 'f2', transition: 'slide-up' } : n)) },
+    { id: 'f2', name: 'Next', x: 473, y: 0, w: 393, h: 852, fill: '#ffffff', radius: 30, children: [] },
+  ] }));
+  await start();
+  await canvas().focus();
+  await shell().keyboard.press('Control+Alt+Enter');
+  const show = shell().getByRole('dialog', { name: 'Present' });
+  await show.getByRole('button', { name: 'Card: go to Next' }).click();
+  await expect(show.getByLabel('Frame Next')).toHaveAttribute('data-over', '');
+  await expect(show.locator('[data-was]')).toHaveCount(0);
+  await shell().keyboard.press('Backspace');
+  await expect(show.getByLabel('Frame Home')).toHaveAttribute('data-back', 'true');
+  await expect(show.locator('[data-was]')).toHaveCount(0);
+  await expect(show.getByRole('button', { name: 'Card: go to Next' })).toBeVisible();
+});
+
 test('smart animate moves a layer of the same name from one frame to the next; the eyedropper picks a fill and, with I, a text color', async () => {
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
@@ -1237,11 +1283,13 @@ test('smart animate moves a layer of the same name from one frame to the next; t
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-smart-animate-moving.png') });
   await expect(next).toHaveAttribute('data-enter', 'smart');
   // Title and Card move from where they were; Details is new and fades in.
-  await expect(next.locator('.design-present-art')).toHaveAttribute('data-moved', '2');
+  await expect(next.locator('.design-present-art:not([data-was])')).toHaveAttribute('data-moved', '2');
+  // The screen before goes once this one is in its place.
+  await expect(next.locator('[data-was]')).toHaveCount(0);
   await expect(next.locator('g[data-layer]')).toHaveCount(3);
   // Back plays it the other way.
   await shell().keyboard.press('Backspace');
-  await expect(show.getByLabel('Frame Home').locator('.design-present-art')).toHaveAttribute('data-moved', '2');
+  await expect(show.getByLabel('Frame Home').locator('.design-present-art:not([data-was])')).toHaveAttribute('data-moved', '2');
   await shell().keyboard.press('Escape');
   await expect(show).toHaveCount(0);
 

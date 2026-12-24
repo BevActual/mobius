@@ -122,7 +122,7 @@ describe('the home in 3D and on paper', () => {
   it('makes a scene of walls, floors, glass and doors that the renderer can draw', () => {
     const doc = toScene(starterHome());
     const names = doc.objects.map((o) => o.name);
-    expect(names).toEqual(['Living room floor', 'Wall w1', 'Door o1', 'Wall w2', 'Wall w3', 'Window o2', 'Wall w4', 'Sun', 'Camera']);
+    expect(names).toEqual(['Living room floor', 'Wall w1', 'Door o1', 'Frames in wall w1', 'Handles in wall w1', 'Wall w2', 'Wall w3', 'Window o2', 'Frames in wall w3', 'Wall w4', 'Sun', 'Camera']);
     for (const o of doc.objects.filter((x) => x.kind === 'mesh')) {
       const g = geometryOf(o)!;
       expect(g.indices.length).toBeGreaterThan(0);

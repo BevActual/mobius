@@ -1,5 +1,6 @@
 /** Paint's brush engine (docs/design/paint.md): each stroke is a run of dabs, each dab a small round picture stamped on. */
-import { pixelSquare, spacingFor, type BrushSettings, type Dab } from './paint-doc';
+import { hexToRgb, pixelSquare, spacingFor, type BrushSettings, type Dab } from './paint-doc';
+import { MediaStroke } from './paint-media';
 
 const SPRITE = 128;
 /** A round dab in `color` at a hardness (0 soft to 1 hard), with a grainy edge when `grain` is above 0. */
@@ -34,6 +35,25 @@ export interface LoadedBrush { settings: BrushSettings; sprites: HTMLCanvasEleme
 export function loadBrush(settings: BrushSettings, color: string, erase: boolean): LoadedBrush {
   const n = settings.grain > 0 ? 4 : 1;
   return { settings, erase, color: erase ? '#000000' : color, sprites: Array.from({ length: n }, (_, i) => dabSprite(settings.hardness / 100, erase ? '#000000' : color, settings.grain, i + 1)) };
+}
+
+/** A stroke of real paint begun on a `w` × `h` picture, for a brush with a medium; `under` is the layer it goes on. */
+export interface MediaRun { stroke: MediaStroke; image: ImageData }
+export function beginMedia(settings: BrushSettings, color: string, w: number, h: number, under: Uint8ClampedArray | null, seed: number): MediaRun | null {
+  const m = settings.media;
+  if (!m) return null;
+  const stroke = new MediaStroke({ x: 0, y: 0, w, h }, { ...m, flow: settings.flow / 100 }, hexToRgb(color) ?? [0, 0, 0], under, seed);
+  return { stroke, image: new ImageData(stroke.out, w, h) };
+}
+/** Paints on through `dabs` (`copies` of each, for symmetry) and puts what changed on `g`; the part changed, or null. */
+export function runMedia(g: CanvasRenderingContext2D, run: MediaRun, settings: BrushSettings, dabs: readonly Dab[] | null, copies = 1): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const take = (b: { x: number; y: number; w: number; h: number } | null) => { if (b) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); } };
+  if (dabs) dabs.forEach((d, i) => take(run.stroke.to(settings.pressureOpacity ? d : { ...d, pressure: 1 }, i % copies)));
+  else take(run.stroke.end());
+  if (x1 <= x0) return null;
+  g.putImageData(run.image, 0, 0, x0, y0, x1 - x0, y1 - y0);
+  return { x0, y0, x1, y1 };
 }
 
 /** The dab width at a pen's pressure, as the brush says (a mouse presses fully). */

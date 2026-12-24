@@ -109,7 +109,7 @@ fn main() -> ExitCode {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--version" => {
-                println!("mobius-cored {}", env!("CARGO_PKG_VERSION"));
+                println!("mobius-cored {}", mobius_core::VERSION);
                 return ExitCode::SUCCESS;
             }
             "--demo-tools" => demo_tools = true,

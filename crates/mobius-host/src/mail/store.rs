@@ -2277,10 +2277,22 @@ impl Mail {
 
     // ---- drafts ----
 
+    /// Every draft, the newest first. One to a bare address says as `toName` what its first person calls themselves.
     pub fn drafts(&self) -> Value {
-        let mut list = self.lock().drafts.clone();
+        let saved = self.lock();
+        let names = own_names(&saved.messages);
+        let mut list = saved.drafts.clone();
+        drop(saved);
         list.sort_by_key(|d| std::cmp::Reverse(d.updated_ms));
-        json!(list)
+        json!(list.iter().map(|d| {
+            let first = d.to.split(',').next().unwrap_or_default();
+            let email = first.split_once('<').map_or(first, |(_, rest)| rest.trim_end().trim_end_matches('>')).trim().to_lowercase();
+            let mut one = json!(d);
+            if let Some(name) = names.get(&email) {
+                one["toName"] = json!(name);
+            }
+            one
+        }).collect::<Vec<_>>())
     }
 
     /// A new draft, or a change to one. A reply takes its account, subject and recipient from the message it answers.
@@ -2770,6 +2782,9 @@ mod tests {
         let (mail, _dir) = local_mail();
         arrives(&mail, 7, "From: Harlow Dental <desk@harlow.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Your cleaning\r\nMessage-ID: <h1@harlow.example>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\n\r\nReply C to confirm.\r\n");
         let d = mail.save_draft(&json!({ "to": "desk@harlow.example", "subject": "Re: Your cleaning", "body": "C" }), "you").unwrap();
+        assert_eq!(mail.drafts()[0]["toName"], "Harlow Dental");
+        let unknown = mail.save_draft(&json!({ "to": "Desk <who@x.example>, desk@harlow.example", "subject": "Hi", "body": "" }), "you").unwrap();
+        assert!(mail.drafts().as_array().unwrap().iter().any(|m| m["id"] == unknown["id"] && m.get("toName").is_none()));
         mail.send(d["id"].as_str().unwrap()).unwrap();
         assert_eq!(mail.correspondents(10)[0]["name"], "Harlow Dental");
         let sent = mail.list("sent", "all", "", 10);

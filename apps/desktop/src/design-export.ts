@@ -2,7 +2,7 @@ import { linePieces, pieces, placeLines, type Piece } from './design-text';
 import { insetRadii } from './design-shapes';
 import type { Corners } from './design-shapes';
 import { isNotesFailure } from '@mobius/shared';
-import { shadowsOf, containBox, isMask, masksOf, inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientLine, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
+import { shadowsOf, containBox, isMask, masksOf, inMode, componentOf, coverCrop, DEFAULT_FONT, fontStack, gradientCircle, gradientLine, gradientStops, type Gradient, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 
 /** The design's pictures, loaded, by the `src` each image layer keeps. */
@@ -58,10 +58,9 @@ function border(ctx: CanvasRenderingContext2D, t: { type?: DesignNode['type']; x
 
 /** A gradient across a box, as the canvas shows it. */
 function gradientFill(ctx: CanvasRenderingContext2D, g: Gradient, b: { x: number; y: number; w: number; h: number }, doc: DesignDoc): CanvasGradient {
-  const l = gradientLine(g.angle, b.w, b.h);
-  const out = ctx.createLinearGradient(b.x + l.x0, b.y + l.y0, b.x + l.x1, b.y + l.y1);
-  out.addColorStop(0, resolveColor(g.from, doc.styles));
-  out.addColorStop(1, resolveColor(g.to, doc.styles));
+  const l = gradientLine(g.angle, b.w, b.h), c = gradientCircle(g, b.w, b.h);
+  const out = g.radial ? ctx.createRadialGradient(b.x + c.x, b.y + c.y, 0, b.x + c.x, b.y + c.y, c.r) : ctx.createLinearGradient(b.x + l.x0, b.y + l.y0, b.x + l.x1, b.y + l.y1);
+  for (const s of gradientStops(g)) out.addColorStop(s.at, resolveColor(s.color, doc.styles));
   return out;
 }
 

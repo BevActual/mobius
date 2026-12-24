@@ -37,6 +37,7 @@ import { useCodeTasks } from '../code-task';
 import { useNewLook } from '../new-look';
 import { useCardsDue } from '../cards-due';
 import { useMedia } from '../media-state';
+import { useRecorder } from '../recorder-state';
 import { usePasswords } from '../passwords-state';
 import { useContacts } from '../contacts-state';
 import { setRegion } from '../dates';
@@ -86,7 +87,7 @@ export function useAppData() {
   const cad = useNotes('cad', used('cad'));
   const scenes = useNotes('scene', used('scene'));
   const homes = useNotes('rooms', used('rooms'));
-  const nbooks = useNotes('notebooks', used('notebook'));
+  const nbooks = useNotes('notebooks', used('notebook') || used('code')); // Code's Explorer lists them.
   const books = useNotes('money', used('money'));
   const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
   const decks = useNotes('cards', used('cards') || used('notes')); // Notes' list has the decks too.
@@ -95,6 +96,7 @@ export function useAppData() {
   const pdfs = useNotes('pdf', used('pdf'));
   const contacts = useContacts(used('contacts'));
   const media = useMedia(used('media'));
+  const recorder = useRecorder(used('recorder'));
   // Passwords: nothing from it is ever put in front of Mobius (no page context, no Ask box).
   const pw = usePasswords(used('passwords'));
   const views = useNotes('views', used('views') || used('database') || used('forms')); // Database's sidebar lists them too.
@@ -125,7 +127,7 @@ export function useAppData() {
   const video = useVideo(used('video') || used('motion'));
   const skills = useSkills();
   const sheets = useSheets(used('sheets'));
-  const code = useCode(used('code'));
+  const code = useCode(used('code') || used('notebook')); // A notebook opens beside Code's Explorer.
   conversation.codeOpen.current = code.project ? { project: code.project, beside: code.folders.map((f) => f.name).filter((n) => n !== code.project) } : undefined;
   const mail = useMail();
   const chat = useMessages(used('messages'));
@@ -155,7 +157,7 @@ export function useAppData() {
   // Mobius sits in the right panel, beside the work, in every app (docs/design: five zones). The sidebar is always the
   // app's own; it no longer turns into Mobius.
   const [chatOpen, setChatOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
   // A short message about something done without the agent, such as a task made from a selection.
   const [toast, setToast] = useState<string | null>(null);
   // Pinned favourites: notes and task lists one click away in the sidebar.
@@ -168,7 +170,7 @@ export function useAppData() {
     browser, coreStatus, bots, botIds, conversation, handoffs, codeTasks, archive, sideMode, setSideMode, agentView,
     setAgentView, agentRun, setAgentRun, appearance, newLook, downloads, preferences, bookmarks, notes, docs,
     setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, nbooks, books, formsList, decks,
-    cardsDue, faces, pdfs, contacts, media, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
+    cardsDue, faces, pdfs, contacts, media, recorder, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
     wikiPlace, setWikiPlace, databases, terminal, review, files, terminalFocus, setTerminalFocus, lastTerminal,
     askingResearch, setAskingResearch, photos, paint, songs, video, skills, sheets, code, mail, chat, chatSpaceSetup,
     tasks, calendar, ahead, myAddresses, startedUp, chatOpen, setChatOpen, settingsSection, setSettingsSection, toast,

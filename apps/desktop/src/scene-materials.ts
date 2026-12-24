@@ -1,12 +1,13 @@
 import type { Material, SceneObject, Vec3 } from './scene-format';
 
 /** The materials to pick from at a click: a color with the finish it is known by. */
-export const SCENE_MATERIALS: readonly { name: string; colour: string; metal: number; rough: number }[] = [
+export const SCENE_MATERIALS: readonly { name: string; colour: string; metal: number; rough: number; glass?: number; coat?: number }[] = [
   { name: 'Black', colour: '#1d2430', metal: 0, rough: 0.4 }, { name: 'Brass', colour: '#b08a45', metal: 1, rough: 0.3 }, { name: 'Stone', colour: '#b3aa9b', metal: 0, rough: 0.9 },
   { name: 'Silver', colour: '#d5d8de', metal: 1, rough: 0.25 }, { name: 'Clay', colour: '#a8483b', metal: 0, rough: 0.8 }, { name: 'Green', colour: '#35604f', metal: 0, rough: 0.5 },
   { name: 'Blue', colour: '#4a559c', metal: 0, rough: 0.5 }, { name: 'Cream', colour: '#e3d4b8', metal: 0, rough: 0.6 }, { name: 'Gray', colour: '#707275', metal: 0, rough: 0.6 }, { name: 'White', colour: '#f4f4f2', metal: 0, rough: 0.5 },
+  { name: 'Gold', colour: '#e8b04a', metal: 1, rough: 0.15 }, { name: 'Copper', colour: '#c8744f', metal: 1, rough: 0.2 }, { name: 'Chrome', colour: '#eef0f2', metal: 1, rough: 0.03 }, { name: 'Red lacquer', colour: '#a3121f', metal: 0, rough: 0.45, coat: 1 }, { name: 'Glass', colour: '#f2f8f7', metal: 0, rough: 0, glass: 1 },
 ];
-export const isMaterial = (m: Material, s: (typeof SCENE_MATERIALS)[number]): boolean => m.colour.toLowerCase() === s.colour && m.metal === s.metal && m.rough === s.rough;
+export const isMaterial = (m: Material, s: (typeof SCENE_MATERIALS)[number]): boolean => m.colour.toLowerCase() === s.colour && m.metal === s.metal && m.rough === s.rough && (m.glass ?? 0) === (s.glass ?? 0) && (m.coat ?? 0) === (s.coat ?? 0);
 
 /** An object's size in words: "12 × 12 × 18 cm", or in meters once a side is a meter or more. */
 export function sizeWords(box: { min: Vec3; max: Vec3 }): string {

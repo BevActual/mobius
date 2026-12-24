@@ -457,6 +457,13 @@ impl Live for NodeSession {
         self.last.lock().map(|l| l.clone()).unwrap_or(Value::Null)
     }
     fn kill(&self) {
+        // A program attached to runs on, so the inspector is switched off before the connection closes: cut while the
+        // program logs, Node itself crashed about 1 time in 12 (Node 22, SIGSEGV), and the person's program with it.
+        if self.live() && self.child.lock().is_ok_and(|c| c.is_none()) {
+            for method in ["Runtime.disable", "Debugger.disable"] {
+                let _ = self.ask(method, json!({}));
+            }
+        }
         self.let_go();
         if let Ok(mut child) = self.child.lock()
             && let Some(child) = child.as_mut()
@@ -802,7 +809,11 @@ mod tests {
         session.kill();
         assert!(heard.wait("ended")["exitCode"].is_null());
         std::thread::sleep(Duration::from_millis(200));
-        assert!(child.try_wait().unwrap().is_none(), "the program runs on");
+        if let Some(status) = child.try_wait().unwrap() {
+            let mut rest = String::new();
+            let _ = said.read_to_string(&mut rest);
+            panic!("the program ended: {status}: {rest}");
+        }
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(attach(dir.path(), "site", port, &Value::Null, "none", &heard.emit()).err().unwrap().contains("--inspect"));

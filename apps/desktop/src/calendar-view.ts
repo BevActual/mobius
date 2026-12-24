@@ -701,3 +701,8 @@ export function scoped(event: CalendarEvent, change: CalendarDraft, scope: Repea
   if (scope === 'one') delete out.repeat;
   return out;
 }
+
+/** One time of an event: a repeating event's times share its id. */
+export const keyOf = (e: Pick<CalendarEvent, 'id' | 'start'>): string => `${e.id}:${e.start}`;
+/** A suggestion's id among the events it is drawn with. */
+export const suggestedId = (id: string): string => `suggested:${id}`;

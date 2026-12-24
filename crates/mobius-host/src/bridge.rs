@@ -9,6 +9,8 @@ mod browser;
 mod code;
 mod conversations;
 mod documents;
+mod follow;
+mod foresight;
 mod media;
 mod models;
 mod people;
@@ -161,12 +163,37 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Waits (a minute at most) until no checkpoint before a turn is still being taken.
 fn wait_for_marks(marking: &(Mutex<u32>, std::sync::Condvar)) {
+    wait_for_marks_at_most(marking, std::time::Duration::from_secs(60));
+}
+
+fn wait_for_marks_at_most(marking: &(Mutex<u32>, std::sync::Condvar), most: std::time::Duration) {
     let (count, done) = marking;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let deadline = std::time::Instant::now() + most;
     let mut n = lock(count);
     while *n > 0 {
         let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) else { break };
         n = done.wait_timeout(n, left).map(|(g, _)| g).unwrap_or_else(|e| e.into_inner().0);
+    }
+}
+
+/// Whether a call from the window changes a file the person keeps, as a save or a rename in an app does. Looking,
+/// exporting and what is kept outside the workspace do not.
+fn edits_files(namespace: &str, method: &str) -> bool {
+    const APPS: [&str; 34] = [
+        "boards", "cad", "calendar", "cards", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "pdf", "photos", "projects",
+        "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "slides", "songs", "tasks", "type", "video", "views", "wiki",
+    ];
+    const EDITS: [&str; 25] = [
+        "add", "attach", "clear", "compress", "copy", "create", "delete", "duplicate", "edit", "empty", "extract", "fill", "import", "keep", "move", "new", "putBack", "recover", "remove", "rename", "replace",
+        "restore", "save", "set", "trash",
+    ];
+    // A verb is the whole name or its first word: "set" and "setViews", not "settle".
+    let starts = |verb: &&str| method.strip_prefix(*verb).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_uppercase()));
+    match (namespace, method) {
+        // The Trash's list only looks; a query may change rows, and says so only in its words.
+        ("files", "trashList") => false,
+        ("databases", "query") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
+        _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
 }
 
@@ -610,6 +637,8 @@ pub struct Bridge {
     quit: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     /// The window system's side of Mobius using the computer (computer.rs). Set by the shell where it can.
     computer: OnceLock<Arc<dyn crate::computer::Computer>>,
+    /// A job the person shows Mobius Live once.
+    watching: crate::watching::Watching,
     /// The conversation whose turn last acted in another program, and when: the person's own mouse or keys pause it.
     /// Also whether they already took over since, so a stream of mouse moves pauses it once.
     computer_acting: Mutex<Option<(String, std::time::Instant, bool)>>,
@@ -645,6 +674,9 @@ pub struct Bridge {
     /// Turns whose end checkpoint is still being taken. What a turn changed is read once it is saved: from the two
     /// saved states, a quick comparison, rather than a second look at the whole folder racing the first for git.
     ending: Arc<(Mutex<u32>, std::sync::Condvar)>,
+    /// End checkpoints not yet taken. What the person changes in an app waits for them (`edits_files`), or a change made
+    /// in the moment after a turn would be counted as the turn's, and its Discard would lose it.
+    end_marks: Arc<(Mutex<u32>, std::sync::Condvar)>,
     /// Every turn's checkpoints, not only the last, so older turns can be looked at and put back too.
     turn_history: Arc<crate::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone: its conversation, the checkpoint before it, and the turns it took out.
@@ -725,6 +757,7 @@ pub struct Bridge {
     paint: mobius_workspace::paint::Paint,
     skills: mobius_workspace::skills::Skills,
     video: mobius_workspace::video::Video,
+    recordings: mobius_workspace::recordings::Recordings,
     sheets: mobius_workspace::sheets::Sheets,
     code: mobius_workspace::code::Code,
     /// Commands left running in Code projects.
@@ -931,6 +964,9 @@ impl Bridge {
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
                     notes_emit("mobius:video-changed", json!({ "project": project, "by": "another app" }));
                 }
+                if let Some(name) = path.replace('\\', "/").strip_prefix("recordings/").and_then(|p| p.split('/').next().map(str::to_owned)) {
+                    notes_emit("mobius:recordings-changed", json!({ "name": name, "by": "another app" }));
+                }
                 if let Some(photo) = path.replace('\\', "/").strip_prefix("photos/") {
                     notes_emit("mobius:photos-changed", json!({ "path": photo.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(photo), "by": "another app" }));
                 }
@@ -986,6 +1022,7 @@ impl Bridge {
             last_downloads: Mutex::new(json!([])),
             quit: OnceLock::new(),
             computer: OnceLock::new(),
+            watching: crate::watching::Watching::default(),
             computer_acting: Mutex::new(None),
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
@@ -1038,6 +1075,7 @@ impl Bridge {
                 queue
             },
             ending: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
+            end_marks: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             mcp: {
                 let mcp = Arc::new(crate::mcp::McpState::default());
                 mcp.use_secrets(secrets.clone());
@@ -1061,11 +1099,12 @@ impl Bridge {
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
-            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").named_by_file().with_files(),
+            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").decks().with_files(),
             photos: mobius_workspace::photos::Photos::new(data_dir.join("workspace")),
             paint: mobius_workspace::paint::Paint::new(data_dir.join("workspace")),
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             video: mobius_workspace::video::Video::new(data_dir.join("workspace")),
+            recordings: mobius_workspace::recordings::Recordings::new(data_dir.join("workspace")),
             music: crate::music::Music::new(emit.clone()),
             homeserver: Arc::new(crate::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
             device_voice: Arc::new(crate::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
@@ -1201,6 +1240,13 @@ impl Bridge {
 
     pub fn call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {
         let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
+        // A turn that just ended is saved first, so this change is the person's and not the turn's. A second or so at
+        // most, on Windows; past five the change goes on, as a save must never hang.
+        if edits_files(namespace, method) {
+            let waited = std::time::Instant::now();
+            wait_for_marks_at_most(&self.end_marks, std::time::Duration::from_secs(5));
+            slow("changes", "a change waiting for the turn's end to be saved", waited);
+        }
         match (namespace, method) {
             ("core", "getStatus") => Ok(json!(self.core.status().word())),
             ("window", "quickEntryActive") => Ok(json!(lock(&self.quick).as_ref().is_some_and(QuickEntry::active))),
@@ -1222,6 +1268,31 @@ impl Bridge {
                 let window = arg(1).as_u64().ok_or_else(|| BridgeError::Invalid("window is needed".into()))?;
                 crate::computer::run(computer.as_ref(), crate::computer::FOCUS, &json!({ "app": arg(0).as_str().unwrap_or_default(), "window": window })).map(|_| Value::Null).map_err(BridgeError::Invalid)
             }
+
+            // The person started (true) or stopped (false) speaking to Mobius Live: what they point at meanwhile is what
+            // "this" and "that" mean (computer.front).
+            ("computer", "pointing") => {
+                match self.computer.get().filter(|_| arg(0) == &json!(true) && self.preference("computerUse") == Value::Bool(true)) {
+                    Some(computer) => crate::computer::pointing::start(computer.clone()),
+                    None => crate::computer::pointing::stop(),
+                }
+                Ok(Value::Null)
+            }
+
+            // "Watch me do this": what the person does is kept as steps until they say that's it (watching.rs). Answers
+            // whether other programs are seen too, or only Mobius.
+            ("computer", "watch") => {
+                let computer = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)).cloned();
+                let everywhere = computer.is_some();
+                let emit = self.emit.clone();
+                self.watching.start(computer, move |steps| emit("mobius:watching", json!({ "steps": steps })));
+                Ok(json!({ "everywhere": everywhere }))
+            }
+            ("computer", "watched") => {
+                self.watching.told(arg(0).as_str().unwrap_or_default(), arg(1).as_str().unwrap_or_default());
+                Ok(Value::Null)
+            }
+            ("computer", "stopWatching") => Ok(json!(self.watching.stop())),
 
             // A reflex (docs/design/instant.md): what the person said to Mobius Live, done at once on this computer when
             // it is one plain, safe command in the program in front; `done: false` sends it to the model as before.
@@ -1561,6 +1632,14 @@ impl Bridge {
             ("music", _) => Ok(self.music.call(method, args, &self.songs)),
             ("space", _) => self.homeserver.call(method).map_err(BridgeError::Invalid),
             ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
+            // A design saved as a website, in the person's own web pages, where the Browser opens it.
+            ("designs", "saveSite") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), Some(name)) => crate::design_site::read_files(args.get(2).unwrap_or(&Value::Null))
+                    .and_then(|files| crate::design_site::save(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path, name, &files))
+                    .unwrap_or_else(|message| json!({ "ok": false, "message": message })),
+                _ => json!({ "ok": false, "message": "a design, a name and its pages are needed" }),
+            }),
+            ("designs", "site") => Ok(args.first().and_then(Value::as_str).map_or(Value::Null, |path| crate::design_site::site_of(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path))),
             ("designs", _) => Ok(self.notes_call(&self.designs, "mobius:designs-changed", method, args)),
             ("boards", _) => Ok(self.notes_call(&self.boards, "mobius:boards-changed", method, args)),
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
@@ -1771,15 +1850,43 @@ impl Bridge {
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
                 Some(text) => {
-                    let path = args.get(1).and_then(Value::as_str);
-                    let load = |file: &str| path.and_then(|p| self.cad.asset_file(p, file)).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
+                    let load = self.cad_files(args.get(1).and_then(Value::as_str));
                     mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
                 }
                 None => cad_failed("a part is needed"),
             }),
+            // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
+            ("cad", "stepSolids") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), Some(file)) => match self.cad_files(Some(path))(file) {
+                    Some(bytes) => mobius_workspace::cad::step_json(&bytes).unwrap_or_else(cad_failed),
+                    None => cad_failed("that file is not in the part’s files, or is too big (64 MB at most)"),
+                },
+                _ => cad_failed("a part and one of its files are needed"),
+            }),
+            // The stress check the part's text sets up: seconds of sums, away from the window.
+            ("cad", "stress") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::stress_json(text, &self.cad_files(args.get(1).and_then(Value::as_str))).unwrap_or_else(cad_failed),
+                None => cad_failed("a part is needed"),
+            }),
+            // The toolpaths the part's text sets up, and their G-code: seconds too.
+            ("cad", "toolpaths") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => {
+                    let path = args.get(1).and_then(Value::as_str);
+                    let name = path.map_or("Part", |p| p.rsplit('/').next().unwrap_or(p).trim_end_matches(".json"));
+                    mobius_workspace::cad::mill(text, &self.cad_files(path)).map_or_else(cad_failed, |job| job.json(name))
+                }
+                None => cad_failed("a part is needed"),
+            }),
+            ("cad", "saveToolpaths") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_array)) {
+                (Some(path), Some(files)) if !files.is_empty() && files.len() <= 100 => {
+                    let files: Vec<(String, String)> = files.iter().filter_map(|f| Some((f.get("name")?.as_str()?.to_owned(), f.get("text")?.as_str()?.to_owned()))).collect();
+                    self.save_gcode(path, &files)
+                }
+                _ => cad_failed("a part and its G-code files are needed"),
+            }),
             // A drawing's views (front, top, right, from a corner) on CAD's exact kernel.
             ("cad", "drawing") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::drawing(text).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
+                Some(text) => mobius_workspace::cad::drawing(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
                 None => cad_failed("a part is needed"),
             }),
             // A drawing laid out on its sheet, saved beside the part as `<name> drawing.dxf` or `.svg` (the new one
@@ -1844,6 +1951,7 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("video", _) => Ok(self.video_call(method, args)),
+            ("recordings", _) => Ok(self.recordings_call(method, args)),
             // A sign-in code that came by email, for the page that asks for it (code_fill.rs).
             ("mail", "codeFor") => Ok(self.code_for_page(arg(0).as_str().unwrap_or(""))),
             ("mail", "fillCode") => Ok(match self.fill_code(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")) {
@@ -1852,6 +1960,7 @@ impl Bridge {
             }),
             ("mail", _) => Ok(self.mail_call(method, args)),
             ("tasks", _) => Ok(self.tasks_call(method, args)),
+            ("follow", _) => Ok(self.follow_call(method, args)),
             // A call to someone, started in the computer's own app for calls.
             ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
                 Ok(()) => json!({ "ok": true }),
@@ -1895,6 +2004,7 @@ impl Bridge {
                 Ok(self.mcp_server.set(flag("enabled"), flag("allowChanges"), port))
             }
             ("agent", _) => self.agent_call(method, args),
+            ("foresight", _) => self.foresight_call(method, args),
             ("usage", "query") => {
                 let range = arg(0);
                 let day = |k: &str| range.get(k).and_then(Value::as_str).filter(|d| crate::usage::is_day(d)).map(str::to_owned);
@@ -2409,7 +2519,7 @@ impl Bridge {
             .ok()
             .and_then(|p| Some(json!({ "version": p.get("version")?.as_str()?, "protocol": p.get("protocol")?.as_u64()? })));
         json!({
-            "app": env!("CARGO_PKG_VERSION"),
+            "app": mobius_core::VERSION,
             "engine": self.engine.get().map_or("unknown", String::as_str),
             "platform": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
@@ -2505,6 +2615,18 @@ mod tool_schema_tests {
     }
 }
 
+#[cfg(test)]
+mod edits_files_tests {
+    #[test]
+    fn a_change_to_a_file_is_told_from_a_look_at_one() {
+        for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
+            assert!(super::edits_files(app, method), "{app}.{method}");
+        }
+        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
+            assert!(!super::edits_files(app, method), "{app}.{method}");
+        }
+    }
+}
 #[cfg(test)]
 mod checkpoint_tests {
     #[test]

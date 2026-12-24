@@ -206,7 +206,7 @@ impl Telegram {
 
     fn connect(&self, session: Arc<Kept>) -> Res<Arc<Live>> {
         let (api_id, _) = self.keys()?;
-        let params = grammers_client::sender::ConnectionParams { device_model: "Mobius".into(), app_version: env!("CARGO_PKG_VERSION").into(), ..Default::default() };
+        let params = grammers_client::sender::ConnectionParams { device_model: "Mobius".into(), app_version: mobius_core::VERSION.into(), ..Default::default() };
         let _inside = self.rt.enter();
         let pool = SenderPool::with_configuration(Arc::clone(&session), *api_id, params);
         let client = Client::new(pool.handle);

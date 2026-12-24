@@ -15,6 +15,7 @@ use ts_rs::TS;
 use crate::claims;
 use crate::compaction::{self, Budget, Compaction};
 use crate::message::{Message, ToolCall};
+use crate::proof;
 use crate::provider::{ChatRequest, Completion, ProviderError, ToolDef};
 use crate::review::{Verdict, parse_verdict, review_request};
 use crate::untrusted;
@@ -127,6 +128,9 @@ pub struct TodoItem {
 /// The tools the engine itself answers. They change nothing outside the conversation, so they need no permission.
 pub const TODO_TOOL: &str = "todo.write";
 pub const ASK_TOOL: &str = "ask.person";
+/// How many messages before the turn, and how many characters in all, go with a call that is checked against them.
+const HEARD_BEFORE: usize = 4;
+const HEARD_CHARS: usize = 60_000;
 /// Offered when some kinds of tools are held back from the request: the model adds the kinds it needs, by name, and
 /// they are offered from its next step on, for the rest of the conversation.
 pub const MORE_TOOLS: &str = "tools.add";
@@ -136,12 +140,12 @@ const MAX_QUESTION: usize = 1000;
 const MAX_CHOICES: usize = 6;
 const MAX_CHOICE: usize = 200;
 
-/// What the model is sent, with the check on its false claim in its place. It stays there for the rest of the turn, so a
+/// What the model is sent, with the check on its last answer in its place. It stays there for the rest of the turn, so a
 /// model on this computer does not read the request again from there on.
 fn corrected(mut messages: Vec<Message>, turn: &Turn) -> Vec<Message> {
     // Counted from the end: a summary may stand for the earliest messages.
-    if let Some(place) = turn.corrected.and_then(|at| messages.len().checked_sub(turn.messages.len() - at)) {
-        messages.insert(place, Message::user(NOTHING_CHANGED));
+    if let Some(place) = turn.corrected.and_then(|(at, _)| messages.len().checked_sub(turn.messages.len() - at)) {
+        messages.insert(place, Message::user(turn.corrected.map_or("", |(_, check)| check)));
     }
     messages
 }
@@ -474,6 +478,9 @@ fn passing(error: &ProviderError) -> bool {
 /// Said to a model that told the person something was made or changed when nothing was.
 const NOTHING_CHANGED: &str = "(A check by Mobius, not written by the person.) Your last answer says you made or changed something, but no tool that makes or changes anything has worked since the person's message, so nothing was made or changed. If they asked for it, do it now with the right tool, then say in one sentence what you did. If you cannot, or it was done earlier, say so plainly. Do not mention this check.";
 
+/// Said to a model that ended its turn on a step in another program that may not have worked, without looking.
+const LOOK_FIRST: &str = "(A check by Mobius, not written by the person.) Your last step in that program changed nothing that showed, or was not done, and you have not looked since. Look now with computer.read or computer.look and compare what is there with what the person asked for. If it did work, say so in one short sentence. If it did not, put it right if you can, then say what is done and what is not. Before pressing anything that sends, pays, deletes or confirms a second time, be sure the first time did not work. Do not mention this check.";
+
 const SAY_WHAT_YOU_DID: &str = "You finished without writing anything to the person. Now tell them, in a sentence or two, what you did and anything they should check. Do not call any more tools.";
 
 /// The most of a hand-back note the model is told.
@@ -540,9 +547,10 @@ pub struct Turn {
     nudged: bool,
     /// Where the person's message of this turn is in `messages`.
     began: usize,
-    /// The model said it had made or changed something and nothing had been: where in `messages` it is told so. It is
-    /// told once a turn, and only in what the model is sent; the conversation does not keep it.
-    corrected: Option<usize>,
+    /// The model's last answer did not hold up (it said it changed something and nothing had been, or ended on a step
+    /// that may not have worked): where in `messages` it is told so, and what. It is told once a turn, and only in what
+    /// the model is sent; the conversation does not keep it.
+    corrected: Option<(usize, &'static str)>,
     /// The person allowed reading the web for this question: web.search and web.read run without asking again
     /// until the turn ends.
     web_for_turn: bool,
@@ -632,6 +640,41 @@ impl Turn {
 
     pub fn messages(&self) -> &[Message] {
         &self.messages
+    }
+
+    /// The person's own words in this turn; and what tools read in it, with the messages just before it, newest first.
+    /// Not the clock: every date it gives is only today's. An application tool checks a detail the model gives against them, such as the day of a new task.
+    pub fn heard(&self, core: &Core) -> (String, String) {
+        let mut said = Vec::new();
+        let mut read = Vec::new();
+        for message in self.messages[self.began..].iter().rev() {
+            match message {
+                Message::User { text, .. } => {
+                    let (own, reads) = text.split_once(READS_OPEN).unwrap_or((text, ""));
+                    said.push(own);
+                    read.push(reads);
+                }
+                Message::Tool { name, content, is_error: false, .. } if name == ASK_TOOL || name != "clock.now" && core.capability_of(name).is_some_and(|c| is_reading(c.as_str())) => read.push(content),
+                _ => {}
+            }
+        }
+        // "Yes, do that" is about what was said before it.
+        read.extend(self.messages[..self.began].iter().rev().filter_map(|m| match m {
+            Message::User { text, .. } | Message::Assistant { text, .. } => Some(text.as_str()),
+            Message::Tool { .. } => None,
+        }).take(HEARD_BEFORE));
+        let mut left = HEARD_CHARS;
+        let mut together = |parts: Vec<&str>| {
+            let mut out = String::new();
+            for part in parts.into_iter().filter(|p| !p.is_empty()) {
+                let taken: String = part.chars().take(left).collect();
+                left -= taken.chars().count();
+                out.push_str(&taken);
+                out.push('\n');
+            }
+            out
+        };
+        (together(said), together(read))
     }
 
     pub fn into_messages(self) -> Vec<Message> {
@@ -882,10 +925,9 @@ impl Engine {
                         turn.nudged = true;
                         return self.next_model_call(core, turn);
                     }
-                    // A model that says it made something when no tool of this turn did is told so once, and either
-                    // does it or says it did not. Not while the turn is being brought to an end.
-                    if turn.corrected.is_none() && turn.wrapping.is_none() && self.claims_what_it_did_not_do(core, turn) {
-                        turn.corrected = Some(turn.messages.len());
+                    // An answer that does not hold up is sent back once. Not while the turn is being brought to an end.
+                    if turn.corrected.is_none() && turn.wrapping.is_none() && let Some(check) = self.check_on_answer(core, turn) {
+                        turn.corrected = Some((turn.messages.len(), check));
                         return self.next_model_call(core, turn);
                     }
                     return self.finish(turn);
@@ -893,6 +935,15 @@ impl Engine {
                 self.run_calls(turn, core, calls.into(), true)
             }
         }
+    }
+
+    /// What to say to the model about its last answer: it says it made something when no tool of this turn did, and
+    /// either does it or says it did not; or it ends on a step in another program that may not have worked, and looks.
+    fn check_on_answer(&self, core: &Core, turn: &Turn) -> Option<&'static str> {
+        if self.claims_what_it_did_not_do(core, turn) {
+            return Some(NOTHING_CHANGED);
+        }
+        proof::ends_in_doubt(&turn.messages[turn.began..]).then_some(LOOK_FIRST)
     }
 
     /// The turn's last answer says something was made or changed, and no tool that could have done it has worked since
@@ -1086,7 +1137,7 @@ impl Engine {
             queue.push_front(parked.call);
             self.run_calls(turn, core, queue, false)
         } else {
-            self.push_result(turn, &parked.call, "the user declined this action".to_owned(), true);
+            self.push_result(turn, &parked.call, proof::DECLINED.to_owned(), true);
             self.run_calls(turn, core, parked.remaining, true)
         }
     }

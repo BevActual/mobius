@@ -40,6 +40,8 @@ pub struct Job {
     pub chat: bool,
     /// Each answer must be JSON following this schema (a name and the schema): see the core's `agent.ask_each`.
     pub format: Option<(String, Value)>,
+    /// Ask this model and no other (`AgentService::model_params`), in place of the quick and chat models.
+    pub only: Option<Value>,
 }
 
 /// The answers the core is still sending, by job.
@@ -101,6 +103,9 @@ impl Asks {
         }
         if let Some((name, schema)) = &job.format {
             params["format"] = json!({ "name": name, "schema": schema });
+        }
+        if let Some(only) = &job.only {
+            params["with"] = only.clone();
         }
         call("agent.ask_each", params)?;
         let mut got: HashMap<String, Result<String, String>> = HashMap::new();

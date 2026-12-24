@@ -32,8 +32,11 @@ function between(from: number, to: number, spans: readonly Span[]): Span[] {
 /** A piece of a shot left on the film, and the moment of the film before that it began at. */
 export interface Piece { id: string; of: string; was: number }
 
-/** The film without `away`: for each shot's id, the parts of its clip (in the clip's own seconds) to take out. */
-export function takeOut(cut: Cut, away: ReadonlyMap<string, readonly Span[]>): { cut: Cut; pieces: Piece[]; gone: number } {
+/**
+ * The film without `away`: for each shot's id, the parts of its clip (in the clip's own seconds) to take out. `words`:
+ * what is said there goes too, so its captions go with it.
+ */
+export function takeOut(cut: Cut, away: ReadonlyMap<string, readonly Span[]>, words = false): { cut: Cut; pieces: Piece[]; gone: number } {
   const shots: Shot[] = [];
   const pieces: Piece[] = [];
   // What leaves the film, in the film's own time.
@@ -46,13 +49,13 @@ export function takeOut(cut: Cut, away: ReadonlyMap<string, readonly Span[]>): {
     const left = !parts?.length || isCard(s) ? [[s.in, s.out] as Span] : between(s.in, s.out, parts).map(([a, b]): Span => [round(a), round(b)]).filter(([a, b]) => b - a >= LEAST);
     for (const [a, b] of between(s.in, s.out, left)) gaps.push([at + (a - s.in) / speed, at + (b - s.in) / speed]);
     left.forEach(([a, b], i) => {
-      const { fadeIn, fadeOut, dissolve, move, ...rest } = s;
+      const { fadeIn, fadeOut, dissolve, between: change, move, ...rest } = s;
       const id = i === 0 ? s.id : freshShotId({ ...cut, shots: [...cut.shots, ...shots] });
       const whole = left.length === 1 && a === s.in && b === s.out;
       shots.push(whole ? s : {
         ...rest, id, in: a, out: b,
         // How the shot comes in belongs to its first piece, how it goes out to its last. Its move runs on through them all.
-        ...(i === 0 && fadeIn ? { fadeIn } : {}), ...(i === 0 && dissolve ? { dissolve } : {}), ...(i === left.length - 1 && fadeOut ? { fadeOut } : {}),
+        ...(i === 0 && fadeIn ? { fadeIn } : {}), ...(i === 0 && dissolve ? { dissolve, ...(change ? { between: change } : {}) } : {}), ...(i === left.length - 1 && fadeOut ? { fadeOut } : {}),
         ...(move && !s.points?.length ? { points: moveToPoints(s) } : {}),
       });
       pieces.push({ id, of: s.id, was: at + (a - s.in) / speed });
@@ -67,9 +70,11 @@ export function takeOut(cut: Cut, away: ReadonlyMap<string, readonly Span[]>): {
   if (cut.overlays) next.overlays = cut.overlays.map((o) => ({ ...o, at: now(o.at) }));
   if (cut.captions) {
     const total = cutLength(next);
-    const starts = cut.captions.map((c) => now(c.at));
+    const captions = words ? cut.captions.filter((c) => { const mid = (c.at + c.end) / 2; return !gaps.some(([a, b]) => mid >= a && mid < b); }) : cut.captions;
+    const starts = captions.map((c) => now(c.at));
     // Words that were up during a pause stay up long enough to read, but not over the next ones.
-    next.captions = cut.captions.map((c, i) => ({ ...c, at: starts[i]!, end: Math.max(now(c.end), round(Math.min(starts[i]! + Math.min(1, c.end - c.at), starts[i + 1] ?? total))) }));
+    next.captions = captions.map((c, i) => ({ ...c, at: starts[i]!, end: Math.max(now(c.end), round(Math.min(starts[i]! + Math.min(1, c.end - c.at), starts[i + 1] ?? total))) }));
+    if (!captions.length) delete next.captions;
   }
   return { cut: next, pieces, gone };
 }

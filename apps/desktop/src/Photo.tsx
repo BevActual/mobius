@@ -3,12 +3,14 @@ import { RowMark } from './RowMark';
 import { ContextMenu } from './ContextMenu';
 import { FromMobius } from './FromMobius';
 import { EmptyState } from './EmptyState';
+import { EXAMPLE_LABEL, PHOTO_EXAMPLE } from './examples';
+import { PicturePreview } from './StartChoices';
 import { usePhotoLift } from './PhotoLift';
 import { SideNew } from './SideNew';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { LABELS, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter, MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart, type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type Geometry, type PhotoEdits, type Spot } from './photo-edit';
+import { LABELS, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter, MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart, type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type Geometry, type PhotoEdits, type Spot } from './photo-edit';
 import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, exportMax, exportWords, readExportSettings, type ExportSettings, watermarkAt, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, surveyPick, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
@@ -25,6 +27,7 @@ import { PanoSheet } from './PhotoPano';
 import { DupesSheet } from './PhotoDupes';
 import { discardFiles } from './discard-file';
 import './photo.css';
+import { ColourWheel } from './ColourWheel';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
 const HOLD_ALSO = ['\\'] as const;
@@ -890,6 +893,14 @@ function useThumbs(read: PhotosState['read'], paths: readonly { path: string; mo
 }
 const forgetThumb = (path: string) => { for (const k of THUMBS.keys()) if (k.startsWith(`${path}@`)) THUMBS.delete(k); };
 
+/** Photos chosen or dropped before there is any album: the first one is made for them. */
+async function addToFirstAlbum(photos: PhotosState, files: readonly File[], edits?: string): Promise<void> {
+  const made = await photos.createAlbum('Photos');
+  if (!made) return;
+  photos.showAlbum(made);
+  await photos.addFiles(made, files, edits);
+}
+
 /** The album's photos as a grid of square pictures, as Photos shows a library. */
 function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (e: DragEvent) => void; /** Photos Mobius edited, waiting for Keep: dashed. */ changed?: ReadonlySet<string> }) {
   const bin = photos.album === RECENTLY_DELETED;
@@ -1015,7 +1026,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   if (!album && !bin && !everything) {
     return (
       <section className="photo-page empty" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-        <EmptyState app="photo" title="No albums yet" line="Make an album, then drop pictures on the window to add them." action={{ label: 'New album', run: () => void photos.createAlbum('Album').then((made) => { if (made) photos.showAlbum(made); }) }} />
+        <EmptyState app="photo" title="No photos yet" line="Choose pictures, or drop them on the window. They are copied into an album; the ones you chose are never changed." action={{ label: 'Add photos', run: () => picker.current?.click() }} also={{ label: 'New empty album', run: () => void photos.createAlbum('Album').then((made) => { if (made) photos.showAlbum(made); }) }}
+          startsLabel={EXAMPLE_LABEL} starts={[{ id: 'clouds', name: PHOTO_EXAMPLE.name, preview: <PicturePreview src={PHOTO_EXAMPLE.picture} />, run: () => void PHOTO_EXAMPLE.open().then((e) => addToFirstAlbum(photos, [e.file], e.edits)) }]} />
+        <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void addToFirstAlbum(photos, files); }} />
       </section>
     );
   }
@@ -1200,48 +1213,6 @@ function Slider({ label, value, min = -100, max = 100, step = 1, origin, tint, o
  * The tone curve (Lightroom's Point Curve): drag a point to bend it, click the curve to add one, double-click a point
  * (or drag it out of the box) to take it away. A focused point moves with the arrow keys, and Delete takes it away.
  */
-/**
- * One range's colour wheel, as Lightroom's Color Grading wheels: the puck's angle is the hue and its distance from the
- * middle the strength. Drag it, or use the arrow keys (left and right turn the hue, up and down change the strength);
- * a double-click takes the colour away.
- */
-function GradeWheel({ zone, tint, onChange }: { zone: Zone; tint: ZoneTint | undefined; onChange: (next: ZoneTint | undefined, tag: string) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const h = tint?.h ?? 0, s = tint?.s ?? 0;
-  const put = (next: ZoneTint, tag: string) => onChange(next.s > 0 ? { h: Math.round(((next.h % 360) + 360) % 360), s: Math.round(Math.min(100, Math.max(0, next.s))) } : undefined, tag);
-  const at = (e: { clientX: number; clientY: number }): ZoneTint => {
-    const b = box.current!.getBoundingClientRect();
-    const dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2);
-    // Hue 0 (red) at the top, going clockwise, as a colour wheel is usually read.
-    return { h: (Math.atan2(dx, -dy) * 180) / Math.PI, s: (Math.hypot(dx, dy) / (b.width / 2)) * 100 };
-  };
-  const drag = useRef<string | null>(null);
-  const angle = (h * Math.PI) / 180;
-  const name = ZONE_NAMES[zone];
-  return (
-    <div className="photo-wheel" data-zone={zone}>
-      <div ref={box} className="photo-wheel-disc"
-        onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = `grade:${zone}:${e.timeStamp}`; put(at(e), drag.current); }}
-        onPointerMove={(e) => { if (drag.current) put(at(e), drag.current); }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        onDoubleClick={() => onChange(undefined, `grade:${zone}:clear`)}>
-        <span role="slider" tabIndex={0} className="photo-wheel-puck" aria-label={`${name} color`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s}
-          aria-valuetext={s > 0 ? `hue ${h}°, strength ${s}` : 'none'}
-          style={{ left: `${50 + Math.sin(angle) * s / 2}%`, top: `${50 - Math.cos(angle) * s / 2}%`, background: s > 0 ? `hsl(${h} 80% 55%)` : undefined }}
-          onKeyDown={(e) => {
-            const by = e.shiftKey ? 15 : 3;
-            const d = e.key === 'ArrowLeft' ? [-by, 0] : e.key === 'ArrowRight' ? [by, 0] : e.key === 'ArrowUp' ? [0, by] : e.key === 'ArrowDown' ? [0, -by] : null;
-            if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onChange(undefined, `grade:${zone}:clear`); return; }
-            if (!d) return;
-            e.preventDefault(); e.stopPropagation();
-            put({ h: h + d[0]!, s: s + d[1]! }, `grade:${zone}:keys`);
-          }} />
-      </div>
-      <span className="photo-wheel-name">{name}</span>
-    </div>
-  );
-}
-
 function CurveEditor({ points, channel, onChange }: { points: CurvePoints; channel: Channel; onChange: (next: CurvePoints, tag: string) => void }) {
   const box = useRef<SVGSVGElement>(null);
   // The points as this drag has made them, so each move builds on the last even before the edits come back.
@@ -1379,7 +1350,7 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
     e.preventDefault();
     const files = [...e.dataTransfer.files].filter(photoFile);
     const album = photos.album ?? photos.albums[0]?.name;
-    if (files.length && album) void photos.addFiles(album, files);
+    if (files.length) void (album ? photos.addFiles(album, files) : addToFirstAlbum(photos, files));
   };
   const one = useOneBar();
   if (!photos.available) return <PanelLayout app="photo" panels={listPanels}><section className="photo-page empty" aria-label="Photo"><EmptyState app="photo" title="Photo is not available here" /></section></PanelLayout>;
@@ -2364,9 +2335,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
                     </Section>
                   ))}
                   <Section name="Color grading" open={!closed.has('Color grading')} changed={groupChanged(sel, 'grade')} onToggle={() => toggleSection('Color grading')} onReset={() => set('reset:grade', (a) => { delete a.grade; })}>
-                    <div className="photo-wheels" role="group" aria-label="Color wheels">
+                    <div className="colour-wheels" role="group" aria-label="Color wheels">
                       {ZONES.map((z) => (
-                        <GradeWheel key={z} zone={z} tint={sel.grade?.[z]} onChange={(next, tag) => set(tag, (a) => {
+                        <ColourWheel key={z} zone={z} name={ZONE_NAMES[z]} tint={sel.grade?.[z]} onChange={(next, tag) => set(tag, (a) => {
                           const g = { ...a.grade };
                           if (next) g[z] = next; else delete g[z];
                           if (ZONES.some((k) => g[k])) a.grade = g; else delete a.grade;

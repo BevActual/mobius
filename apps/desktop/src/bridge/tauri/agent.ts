@@ -20,6 +20,7 @@ export function agentCalls(): AgentBridge {
       steps,
       undoStep: (conversation, callId, tool, nth) => call('changes', 'undoStep', [conversation, callId, tool, nth], () => refused),
       before: (conversation, path) => call('changes', 'before', [conversation, path], () => refused),
+      after: (conversation, path) => call('changes', 'after', [conversation, path], () => refused),
       turns,
       turnBefore: (conversation, start, path) => call('changes', 'turnBefore', [conversation, start, path], () => refused),
       undoTurnFile: (conversation, start, path, force) => call('changes', 'undoTurnFile', [conversation, start, path, force === true], () => refused),

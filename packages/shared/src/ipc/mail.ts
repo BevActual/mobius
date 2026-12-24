@@ -22,7 +22,7 @@ export interface MailDraft {
   /** Send later: when it goes, as you scheduled it. */
   sendAtMs?: number | null;
   /** Remind if no reply: once sent, when to remind you unless someone it went to has answered (null: no reminder). */
-  remindMs?: number | null; id: string; account: string; to: string; cc: string; subject: string; body: string; replyTo: string | null; by: 'you' | 'mobius'; why: string; updatedMs: number; /** Files attached, sent with it. */ files?: { name: string; size: number }[]; /** On the first save only: the message forwarded, whose files the draft takes. */ forwardOf?: string }
+  remindMs?: number | null; id: string; account: string; to: string; /** What the first person it goes to calls themselves, when Mail knows. */ toName?: string; cc: string; subject: string; body: string; replyTo: string | null; by: 'you' | 'mobius'; why: string; updatedMs: number; /** Files attached, sent with it. */ files?: { name: string; size: number }[]; /** On the first save only: the message forwarded, whose files the draft takes. */ forwardOf?: string }
 /** A sent message waiting on an answer (Remind if no reply). `due`: its time came with no answer. */
 export interface MailFollowUp { messageId: string; /** Its copy in Sent here, once Sent has it. */ sentId: string | null; account: string; to: string[]; subject: string; sentMs: number; remindMs: number; replyId: string | null; repliedMs: number | null; status: 'waiting' | 'due' | 'replied' }
 export interface MailAccount { id: string; name: string; email: string; lastSyncMs: number; problem: string | null }
@@ -57,6 +57,8 @@ export interface MailBridge {
     deleteDraft(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Attaches a file (as base64) to a kept draft; answers the draft. At most 25 MB in all. */
     attach?(id: string, name: string, base64: string): Promise<MailDraft | NotesFailure>;
+    /** Moves a file Mobius just made to send (in the workspace's Exports, or the PDF app's Saved) onto a draft, named `title`. */
+    attachMade?(id: string, file: string, title: string): Promise<MailDraft | NotesFailure>;
     detach?(id: string, name: string): Promise<MailDraft | NotesFailure>;
     /** Leaves the list a message came from: done here with a one-click address, else where to go (a page, or a message to send). */
     unsubscribe?(id: string): Promise<{ done: true } | { web: string } | { mail: string; subject: string } | NotesFailure>;

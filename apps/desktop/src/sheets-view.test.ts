@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellName, changedCells, chartData, columnName, isNumeric, nextError, parseCsv, pasted, sheetContext, withoutDuplicates } from './sheets-view';
+import { cellName, changedCells, chartData, columnName, fillSeries, filterChoices, formatted, isNumeric, nextError, parseCsv, pasted, selectionGlance, selectionStats, sheetContext, sortedRows, withoutDuplicates } from './sheets-view';
 
 describe('sheets', () => {
   it('names columns and cells as spreadsheets do', () => {
@@ -53,5 +53,33 @@ describe('the function library', () => {
     const grouped = FUNCTION_GROUPS.flatMap((g) => g.names);
     expect([...grouped].sort()).toEqual(FUNCTIONS.map((f) => f.name).sort());
     expect(new Set(grouped).size).toBe(grouped.length);
+  });
+});
+
+describe('days and times in cells', () => {
+  it('sorts them by when they are, however they were typed', () => {
+    const col = [['12/6/2026'], ['1/7/2027'], ['2026-03-01'], ['6:00 PM'], ['9:30']];
+    const by = (r0: number, r1: number) => { const at = col.map((r) => [...r]); for (const c of sortedRows(col, col, r0, r1, 0, true)) at[c.row]![c.col] = c.text; return at.slice(r0, r1 + 1).flat(); };
+    expect(by(0, 2)).toEqual(['2026-03-01', '12/6/2026', '1/7/2027']);
+    expect(by(3, 4)).toEqual(['9:30', '6:00 PM']);
+  });
+  it('fills them on, by the day, the hour, the step given or the month', () => {
+    expect(fillSeries(['2026-12-30'], 3, 'down')).toEqual(['2026-12-31', '2027-01-01', '2027-01-02']);
+    expect(fillSeries(['12/30/2026', '1/6/2027'], 2, 'down')).toEqual(['1/13/2027', '1/20/2027']);
+    expect(fillSeries(['2026-10-31', '2026-12-31'], 2, 'down')).toEqual(['2027-02-28', '2027-04-30']);
+    expect(fillSeries(['9:00', '9:30'], 2, 'down')).toEqual(['10:00', '10:30']);
+    expect(fillSeries(['11:00 AM'], 2, 'down')).toEqual(['12:00 PM', '1:00 PM']);
+    expect(fillSeries(['Week 1'], 1, 'down')).toEqual(['Week 2']);
+  });
+  it('adds selected hours up, and only counts days', () => {
+    expect(selectionGlance(selectionStats(['8:30', '7:45', '']))).toEqual([{ label: 'Sum', value: '16:15' }, { label: 'Average', value: '8:07:30' }, { label: 'Count', value: '2' }]);
+    expect(selectionGlance(selectionStats(['2026-12-06', '2026-12-07']))).toEqual([{ label: 'Count', value: '2' }]);
+    expect(filterChoices([['1/7/2027'], ['12/6/2026'], ['']], 0, 0, 2)).toEqual(['12/6/2026', '1/7/2027', '(Blanks)']);
+  });
+  it('shows a day in a Date column the way this computer writes one', () => {
+    expect(formatted('2026-12-06', 'date', 'en-GB')).toBe('6 Dec 2026');
+    expect(formatted('2026-12-06 09:30', 'date', 'en-GB')).toBe('6 Dec 2026, 09:30');
+    expect(formatted('9:30', 'date', 'en-GB')).toBe('9:30');
+    expect(formatted('2026-02-31', 'date', 'en-GB')).toBe('2026-02-31');
   });
 });

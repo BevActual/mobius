@@ -43,6 +43,13 @@ The speaker in the message box chooses when Mobius answers out loud. You don't n
 - **Always speak**: every reply is read aloud.
 - **Stay quiet**: Mobius answers in writing only.
 
+In Mobius Live you can point at something and say "this" or "that": "Add this to my budget", "Move that to Friday". A
+ring shows what Mobius took you to mean. In other programs this needs "Let Mobius use this computer" on.
+
+You can also show Mobius a job once. Say "Watch me do the Friday report", do it as you always do, and say "That's it".
+Mobius Live says "Watching you" the whole time, and it never reads a password field. It then shows you the steps it wrote
+down, to keep or discard. Once kept, it is an Ability: next time, just ask for the Friday report.
+
 You can also say or type "be quiet" or "talk to me". In Mobius Live, the speaker on the bar turns the voice off and on,
 and stops it at once if it is speaking; what it says still shows on the bar. The same choice is in Settings › Voice ›
 Speaking, as **Read replies aloud**.

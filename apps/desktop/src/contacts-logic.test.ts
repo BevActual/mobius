@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Contact } from '@mobius/shared';
-import { dialOf, birthdaysSoon, changedFields, daysToBirthday, draftOf, duplicates, initialsOf, keeperOf, letterOf, mergedDraft, shownIn, turning, timeThere } from './contacts-logic';
+import { cardWords, dialOf, birthdaysSoon, changedFields, daysToBirthday, draftOf, duplicates, initialsOf, keeperOf, letterOf, mergedDraft, shownIn, turning, timeThere } from './contacts-logic';
 
 const person = (id: string, more: Partial<Contact> = {}): Contact => ({
   book: 'Contacts', id, name: id, emails: [], phones: [], org: '', title: '', note: '', birthday: '', addresses: [], urls: [], groups: [], photo: '', version: 'v', ...more,
@@ -95,6 +95,14 @@ describe('round 2: people from Mail, anniversaries', () => {
     const events = birthdayEvents([person('priya', { name: 'Priya Raman', birthday: '1985-06-09', anniversary: '2012-06-09' })], '2026-06-01', '2026-06-30', null);
     expect(events.map((e) => e.title)).toEqual(["Priya Raman's anniversary (14)", "Priya Raman's birthday (41)"]);
     expect(events.map((e) => birthdayOf(e))).toEqual([{ book: 'Contacts', id: 'priya' }, { book: 'Contacts', id: 'priya' }]);
+  });
+});
+
+describe('what Mobius is told of the open card', () => {
+  it('says who they are and how to write to them, and only that there is a number and an address', () => {
+    const words = cardWords(person('priya', { name: 'Priya Raman', title: 'Buyer', org: 'Northway', emails: [{ value: 'priya@northway.example', label: 'work' }], phones: [{ value: '+44 7700 900123', label: 'cell' }], addresses: [{ value: '1 Dock Road', label: '' }], note: 'Likes mornings' }));
+    for (const said of ['Name: Priya Raman', 'Work: Buyer, Northway', 'Email: priya@northway.example (work)', 'Note: Likes mornings', 'also has phone numbers and postal addresses']) expect(words).toContain(said);
+    for (const kept of ['7700', 'Dock Road', 'Birthday']) expect(words).not.toContain(kept);
   });
 });
 

@@ -1965,6 +1965,31 @@ fn a_project_thread_tells_the_model_its_project() {
     assert_eq!(call(&b, "projects", "made", json!(["nope"]))["ok"], false);
 }
 
+/// The moment after a turn ends its checkpoint is still being taken: a change made then waits for it, so it is the
+/// person's, and Discard says so instead of losing it.
+#[test]
+fn a_change_made_the_moment_a_turn_ends_is_not_the_turns() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let ws = dir.path().join("workspace");
+    assert_eq!(call(&b, "databases", "create", json!(["Data"]))["ok"], true);
+    call(&b, "databases", "importCsv", json!(["Data", "hotels", "Name,Price\nMemmo,100\nAmora,200\n"]));
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "make Memmo 999"]))["ok"], true);
+    let start = Instant::now();
+    while call(&b, "changes", "turns", json!(["c-1"]))["turns"].as_array().is_none_or(Vec::is_empty) {
+        assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let price = |name: &str| call(&b, "databases", "read", json!(["Data", format!("SELECT Price FROM hotels WHERE Name = '{name}'")])).to_string();
+    b.host_request("host.tool", &json!({ "tool": "db.execute", "arguments": { "database": "Data", "sql": "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" } })).unwrap();
+    b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
+    // At once, as someone already at the keyboard does.
+    call(&b, "databases", "query", json!(["Data", "UPDATE hotels SET Price = 250 WHERE Name = 'Amora'"]));
+    assert!(price("Amora").contains("250"), "{}", price("Amora"));
+    let undone = call(&b, "changes", "undoFile", json!(["c-1", "databases/Data.sqlite"]));
+    assert_eq!((undone["ok"].clone(), undone["later"].clone()), (json!(false), json!(true)), "{undone}, {:?}", std::fs::read_dir(ws.join("databases")).unwrap().flatten().map(|f| f.file_name()).collect::<Vec<_>>());
+    assert!(price("Amora").contains("250") && price("Memmo").contains("999"));
+}
+
 /// What the person changes after a turn ends is theirs: never listed with the turn, never put back by its Undo.
 #[test]
 fn changes_after_a_turn_ends_do_not_join_it() {
@@ -1986,8 +2011,12 @@ fn changes_after_a_turn_ends_do_not_join_it() {
     std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"][0]["ended"] == true);
-    // The person writes their own doc afterwards.
+    // The person writes their own doc afterwards, and in the turn's note, which can still be read as the turn left it.
     std::fs::write(ws.join("docs/Mine.md"), "# Mine\n").unwrap();
+    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n\nMore\n").unwrap();
+    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
+    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": null }));
+    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
     assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Turn.md"]));
     assert_eq!(call(&b, "changes", "undoFile", json!(["c-1", "docs/Mine.md"]))["ok"], false, "not the turn's to put back");
     let undone = call(&b, "changes", "undo", json!(["c-1"]));

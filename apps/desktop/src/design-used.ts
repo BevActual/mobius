@@ -1,4 +1,4 @@
-import { type DesignDoc, type DesignNode, resolveColor } from './design-format';
+import { type DesignDoc, type DesignNode, gradientStops, recolored, resolveColor } from './design-format';
 
 /** A color the design is drawn with: how many places use it, the layers that do, and its style's name when it has one. */
 export interface UsedColor { color: string; count: number; ids: string[]; style?: string }
@@ -7,8 +7,8 @@ export interface UsedColor { color: string; count: number; ids: string[]; style?
 function colorsOf(n: DesignNode): string[] {
   if (n.type === 'image' || n.type === 'instance') return [];
   if (n.type === 'line') return [n.stroke];
-  const fill = n.gradient ? [n.gradient.from, n.gradient.to] : [n.fill];
-  const more = (n.fills ?? []).flatMap((p) => ('gradient' in p ? [p.gradient.from, p.gradient.to] : [p.color]));
+  const fill = n.gradient ? gradientStops(n.gradient).map((s) => s.color) : [n.fill];
+  const more = (n.fills ?? []).flatMap((p) => ('gradient' in p ? gradientStops(p.gradient).map((s) => s.color) : [p.color]));
   return [...(n.type === 'text' ? [n.color] : []), ...fill, ...more, ...(n.strokeWidth > 0 ? [n.stroke] : [])];
 }
 
@@ -41,8 +41,8 @@ export function styleFromColor(doc: DesignDoc, color: string): string {
     f.fill = to(f.fill);
     for (const n of f.children) {
       n.fill = to(n.fill); n.color = to(n.color); n.stroke = to(n.stroke);
-      if (n.gradient) n.gradient = { ...n.gradient, from: to(n.gradient.from), to: to(n.gradient.to) };
-      if (n.fills) n.fills = n.fills.map((p) => ('gradient' in p ? { gradient: { ...p.gradient, from: to(p.gradient.from), to: to(p.gradient.to) } } : { color: to(p.color) }));
+      if (n.gradient) n.gradient = recolored(n.gradient, to);
+      if (n.fills) n.fills = n.fills.map((p) => ('gradient' in p ? { gradient: recolored(p.gradient, to) } : { color: to(p.color) }));
     }
   }
   return name;

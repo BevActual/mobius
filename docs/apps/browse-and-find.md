@@ -43,11 +43,12 @@ A full web browser, with Mobius able to read and work on pages for you.
 - **Folders**: right-click a tab and choose **New folder with tab** to keep pinned tabs together, as in Arc. A folder opens and closes with a click; right-click it to rename or delete it.
 - **Zoom**: Ctrl+= and Ctrl+- zoom the page and Ctrl+0 resets it. Each site keeps its size; the address shows it, and a click resets it.
 - **Sound**: a speaker shows on a tab playing sound. Click it, or choose **Mute tab** from the tab's menu, to mute that tab.
+- **Idle tabs rest** (Windows): a page you have not looked at for two hours gives its memory back and its icon turns gray. Click the tab and it loads again, scrolled to where you were, with Back and Forward as before. Pinned and private tabs never rest, nor do pages that are playing sound, that may use your camera, microphone or notifications, or that you have typed into. Turn it off in **Settings › Browser › Rest idle tabs**.
 - **Air Traffic Control**: right-click a tab and choose **Always open <site> in <space>**, and links to that site open in that space from then on. Tabs options lists them.
 - **Peek**: Shift+click a link, or follow a link off a pinned tab's site, to see it in a card over the page. **Open as tab** keeps it; Escape closes it.
 - **Split view**: right-click a tab and choose **Open in split view** to show it beside the page you are on, or press **Ctrl+Shift+=**. Drag the divider to resize; **End split view** (or Ctrl+Shift+= again) goes back to one page.
 
-Settings: **Settings › Browser** (default browser, page zoom, spelling, cookies and other privacy choices, downloads,
+Settings: **Settings › Browser** (default browser, idle tabs, page zoom, spelling, cookies and other privacy choices, downloads,
 allowed sites, local addresses, bookmarks and history).
 
 ## Mail
@@ -107,6 +108,9 @@ Everyone you know in one address book: the same one Mail offers names from and C
   save changes only the fields you changed, so whatever else the card holds (from a phone or a server) is kept.
 - **Address books**: each is a folder; **+** makes a new one. A CardDAV account (iCloud, Fastmail and others, in Settings
   › Accounts) syncs each of its books. **Move**, or a right-click, puts someone in another book.
+- **Ask Mobius** about the person whose card is open, with the Mobius button at the top right: **Catch me up on** them,
+  **Write an email**, **Prepare me to meet**. Their name, work, email addresses, birthday, groups and note go with what
+  you ask, as a chip you can take off; phone numbers and postal addresses do not, unless Mobius looks them up.
 - **Groups**: type groups on a card ("Family, Book club"); each group is listed in the sidebar.
 - **More on a card**: a nickname (shown under the name), an anniversary, and related people (a spouse, a child, an
   assistant) by name. A related person who has a card of their own is a link to it. These are written the way phones
@@ -218,6 +222,10 @@ Your whole workspace as a drive.
   folder's name and how many items it holds are at the top left; **Go to folder** is under the name. Back and Forward,
   the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work: each
   as a picture of what is in it, under its own title.
+- **The grid** shows what is inside each file: a picture or painting, a deck's first slide, a PDF's first page, the start
+  of a page or a sheet, a design, a whiteboard, a CAD part, a 3D scene, or a moment of a film in a Video project that Mobius
+  can play. Anything else keeps its icon. Recents, tags and a search everywhere have the grid too. **Space** looks at one
+  file over the list, a PDF by its first page.
 - **Search**, at the top of the Places panel, narrows the open folder by name; type a
   folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).
@@ -295,6 +303,8 @@ the folders they are in; Media only reads them.
   up from there.
 - **Podcasts**: **Podcast…** under Add follows a show by its feed address. An episode is downloaded when you play
   it, into Media's Podcasts folder. **Check for new episodes** reads the feeds again.
+- **Ask Mobius** about your library, with the Mobius button at the top right: what to finish, something for tonight, a
+  playlist. The list of your files goes with what you ask, as a chip you can take off; the files themselves never do.
 - **Playlists**: right-click a song, album, film or episode to add it to a playlist. **Media with Mobius…** (under **Media**) makes playlists
   from what is in your library ("music for a long drive").
 

@@ -441,6 +441,20 @@ fn a_tool_the_application_runs_is_sent_out_after_approval_and_its_answer_goes_ba
 }
 
 #[test]
+fn new_tasks_go_out_with_the_words_their_days_are_checked_against() {
+    let server = fake(vec![says(&["For Friday?"], 0), calls("tasks-add", "{\"list\":\"Inbox\"}"), says(&["Added."], 0)]);
+    let mut d = Daemon::start(&[]);
+    configure(&mut d, &server);
+    d.call(50, "tools.register_external", json!({ "name": "tasks.add", "description": "Add tasks", "capability": "tasks.write", "resource_arg": "list", "input_schema": { "type": "object", "properties": { "list": { "type": "string" } }, "required": ["list"] } }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "call the bank" }));
+    d.until_event("done");
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "yes" }));
+    approve_next(&mut d, "once");
+    let request = d.take_host_request();
+    assert_eq!(request["params"]["heard"], json!({ "said": "yes\n", "read": "For Friday?\ncall the bank\n" }), "{request}");
+}
+
+#[test]
 fn an_error_from_the_application_reaches_the_model_as_an_error() {
     let server = fake(vec![calls("browser-open", "{\"url\":\"https://example.com/\"}"), says(&["It failed."], 0)]);
     let mut d = Daemon::start(&[]);
@@ -1097,4 +1111,26 @@ fn ask_each_needs_a_model() {
     let mut d = Daemon::start(&[]);
     let r = d.call(1, "agent.ask_each", json!({ "job": "j", "conversation": "c1", "items": [{ "id": "a", "prompt": "hi" }] }));
     assert!(r["error"]["message"].as_str().unwrap().contains("no model"), "{r}");
+}
+
+#[test]
+fn ask_each_with_a_model_of_its_own_asks_no_other() {
+    let chat = fake(vec![]);
+    let own = fake(vec![says(&["{\"worth\":true}"], 0)]);
+    let mut d = Daemon::start(&[]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    let ask = |id: u64, d: &mut Daemon| d.call(id, "agent.ask_each", json!({ "job": format!("f{id}"), "conversation": "foresight", "items": [{ "id": "m1", "prompt": "From: Sam" }], "with": { "base_url": own.url(), "model": "small-model" } }));
+    let answer = |d: &mut Daemon| loop {
+        let n = d.note();
+        if n["method"] == "agent.asked" {
+            break n;
+        }
+    };
+    assert!(ask(2, &mut d)["result"].is_object());
+    assert_eq!(answer(&mut d)["params"]["text"], "{\"worth\":true}");
+    assert_eq!(own.bodies.lock().unwrap()[0]["model"], "small-model");
+    // It has no more to say: the question fails, and the chat model is not asked in its place.
+    ask(3, &mut d);
+    assert!(answer(&mut d)["params"]["error"].is_string());
+    assert!(chat.bodies.lock().unwrap().is_empty());
 }

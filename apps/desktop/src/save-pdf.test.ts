@@ -42,6 +42,16 @@ describe('Save to PDFs', () => {
     expect(seen.printed + seen.opened.length).toBe(0);
   });
 
+  it('puts it on a new message for Email, and never prints instead', async () => {
+    const seen = fake({ ok: true, path: 'Saved/Trip 2.pdf' });
+    await saveToPdfs('Trip', undefined, true);
+    expect(seen.opened).toEqual([{ file: 'pdf/Saved/Trip 2.pdf', title: 'Trip' }]);
+    const none = fake();
+    const said: string[] = [];
+    await saveToPdfs('Trip', (n) => said.push(n), true);
+    expect([none.printed, said.length]).toEqual([0, 1]);
+  });
+
   it('names untitled pages', () => {
     expect(pdfName('  ')).toBe('Untitled');
     expect(pdfName('a/b\\c')).toBe('a b c');

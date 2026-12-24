@@ -16,21 +16,21 @@
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
 use crate::computer::win::{automation, cache_request, control_of, focus, hwnd, with_menus};
-use mobius_host::computer::{Action, Button, Control, Mark, Person, Target};
+use mobius_host::computer::{Action, Button, Control, Hand, Mark, Person, Target};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreatePen, CreateSolidBrush, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect, GetStockObject, HGDIOBJ, InvalidateRect,
-    NULL_BRUSH, PAINTSTRUCT, PS_SOLID, Polygon, Rectangle, RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    BeginPaint, CreatePen, CreateSolidBrush, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect, GetStockObject, HDC, HGDIOBJ, IntersectClipRect, InvalidateRect,
+    NULL_BRUSH, NULL_PEN, PAINTSTRUCT, PS_SOLID, Polygon, Rectangle, RestoreDC, RoundRect, SaveDC, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL,
     MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput,
-    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE,
+    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_RMENU, GetAsyncKeyState, GetDoubleClickTime, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE,
     VK_TAB, VK_UP, VkKeyScanW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -43,6 +43,18 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BSTR, w};
 
 const CLOSED: &str = "That window has closed. Use computer.windows to see what is open now.";
+
+/// Where the person's pointer is on the screen, and the window it is over: for "this" and "that". A menu the window has
+/// open counts as that menu, which is no window a person switches to, so nothing is said of it.
+pub fn pointer() -> Option<((i32, i32), u64)> {
+    let mut at = POINT::default();
+    // SAFETY: plain queries.
+    let over = unsafe {
+        GetCursorPos(&mut at).ok()?;
+        GetAncestor(WindowFromPoint(at), GA_ROOT)
+    };
+    (!over.is_invalid()).then_some(((at.x, at.y), over.0 as usize as u64))
+}
 
 /// The element under a point, checked to be in the window named (or a menu it has open).
 fn element_at(window: u64, x: i32, y: i32) -> Result<IUIAutomationElement, String> {
@@ -963,6 +975,77 @@ fn overlay() {
     }
 }
 
+/// The Live bar's colors, left to right (live.css, --live-colors), as red, green, blue.
+const SPECTRUM: [(u8, u8, u8); 7] = [(38, 132, 255), (145, 92, 255), (226, 62, 196), (250, 92, 84), (248, 172, 60), (150, 212, 84), (46, 208, 196)];
+/// How many strips the ring's color changes in.
+const STRIPS: i32 = 28;
+
+/// A color `along` (0 to 1) the spectrum.
+fn spectrum(along: f32) -> COLORREF {
+    let at = along.clamp(0.0, 1.0) * (SPECTRUM.len() - 1) as f32;
+    let i = (at as usize).min(SPECTRUM.len() - 2);
+    let t = at - i as f32;
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u32;
+    let (a, b) = (SPECTRUM[i], SPECTRUM[i + 1]);
+    COLORREF(mix(a.0, b.0) | mix(a.1, b.1) << 8 | mix(a.2, b.2) << 16)
+}
+
+/// A rounded ring round what the person pointed at, with its name in the corner.
+///
+/// # Safety
+/// `dc` must be a device context being painted. Every object made here is deleted before returning.
+unsafe fn ring_meant(dc: HDC, (x, y, w, h): (i32, i32, i32, i32), name: &str, latest: bool) {
+    let (l, t, r, b) = (x - 6, y - 6, x + w + 6, y + h + 6);
+    let round = |color: COLORREF| {
+        // SAFETY: as the function's own.
+        unsafe {
+            let pen = CreatePen(PS_SOLID, if latest { 4 } else { 2 }, color);
+            let before = SelectObject(dc, HGDIOBJ(pen.0));
+            let _ = RoundRect(dc, l, t, r, b, 28, 28);
+            SelectObject(dc, before);
+            let _ = DeleteObject(HGDIOBJ(pen.0));
+        }
+    };
+    if !latest {
+        round(COLORREF(0x008C_8C8C));
+        return;
+    }
+    let (from, wide) = (l - 4, r - l + 8);
+    for i in 0..STRIPS {
+        // SAFETY: as the function's own; the clip is put back after each strip.
+        unsafe {
+            let saved = SaveDC(dc);
+            IntersectClipRect(dc, from + wide * i / STRIPS, t - 4, from + wide * (i + 1) / STRIPS, b + 4);
+            round(spectrum(i as f32 / (STRIPS - 1) as f32));
+            let _ = RestoreDC(dc, saved);
+        }
+    }
+    let mut text: Vec<u16> = name.encode_utf16().collect();
+    if text.is_empty() {
+        return;
+    }
+    // SAFETY: as the function's own.
+    unsafe {
+        let mut size = RECT::default();
+        DrawTextW(dc, &mut text, &mut size, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+        let (tall, long) = (size.bottom + 8, size.right + 20);
+        // Above the ring, or under it at the top of the screen, so it never covers what it names.
+        let top = if t - tall - 5 < 0 { b + 5 } else { t - tall - 5 };
+        let mut place = RECT { left: l + 16, top, right: l + 16 + long, bottom: top + tall };
+        let back = CreateSolidBrush(LABEL_BACK);
+        let before = SelectObject(dc, HGDIOBJ(back.0));
+        let before_pen = SelectObject(dc, GetStockObject(NULL_PEN));
+        let _ = RoundRect(dc, place.left, place.top, place.right, place.bottom, tall, tall);
+        SelectObject(dc, before_pen);
+        SelectObject(dc, before);
+        let _ = DeleteObject(HGDIOBJ(back.0));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, COLORREF(0x00FF_FFFF));
+        place.left += 10;
+        DrawTextW(dc, &mut text, &mut place, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+    }
+}
+
 unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         WM_TIMER if wparam.0 == GLIDE_TIMER => {
@@ -1022,6 +1105,10 @@ unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARA
                     if let Some((x, y, w, h)) = mark.area {
                         let (x, y) = (x - left, y - top);
                         let _ = Ellipse(dc, x - 10, y - 8, x + w + 10, y + h + 8);
+                    }
+                    // What the person meant by "this", in the Live bar's colors; what came before it, quieter.
+                    for (i, (area, name)) in mark.meant.iter().enumerate() {
+                        ring_meant(dc, (area.0 - left, area.1 - top, area.2, area.3), name, i + 1 == mark.meant.len());
                     }
                     if let Some(point) = mark.point {
                         let (x, y) = lock(&GLIDE).map_or(point, |g| g.now());
@@ -1111,6 +1198,9 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
             if press && on_target(event.pt) {
                 tell(Person::TookOver);
             }
+            if matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN) {
+                shown_click(event.pt, wparam.0 as u32 == WM_RBUTTONDOWN, event.time);
+            }
         }
     }
     // SAFETY: passing the event on, as every hook must.
@@ -1122,6 +1212,7 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
         // SAFETY: for WH_KEYBOARD_LL, lparam points at a KBDLLHOOKSTRUCT for the length of the call.
         let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         if event.flags.0 & LLKHF_INJECTED.0 == 0 {
+            shown_key(event.vkCode);
             if event.vkCode == u32::from(VK_ESCAPE.0) {
                 let mut last = LAST_ESCAPE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if last.is_some_and(|at| at.elapsed() <= ESCAPE_TWICE) {
@@ -1155,6 +1246,69 @@ pub fn watch(on_person: Arc<dyn Fn(Person) + Send + Sync>) {
             on_person(person);
         }
     });
+}
+
+type OnHand = Arc<dyn Fn(Hand) + Send + Sync>;
+/// Who hears what the person does while they show Mobius a job. Empty at every other time.
+static SHOWN_TO: Mutex<Option<OnHand>> = Mutex::new(None);
+/// The last left click shown: where and when, to tell a double click.
+static LAST_CLICK: Mutex<Option<(POINT, u32)>> = Mutex::new(None);
+
+/// Tell `on_hand` what the person does with the mouse and keyboard, or stop.
+pub fn record(on_hand: Option<OnHand>) {
+    if on_hand.is_some() {
+        hooks();
+    }
+    *LAST_CLICK.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    *SHOWN_TO.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = on_hand;
+}
+
+fn shown_to() -> Option<OnHand> {
+    SHOWN_TO.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+
+fn shown_click(at: POINT, right: bool, time: u32) {
+    let Some(tell) = shown_to() else { return };
+    // SAFETY: plain queries.
+    let (over, quick) = unsafe { (GetAncestor(WindowFromPoint(at), GA_ROOT), GetDoubleClickTime()) };
+    let mut last = LAST_CLICK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let double = !right && last.is_some_and(|(was, when)| time.wrapping_sub(when) <= quick && (was.x - at.x).abs() <= 4 && (was.y - at.y).abs() <= 4);
+    // A third click starts again, as Windows counts them.
+    *last = (!right && !double).then_some((at, time));
+    drop(last);
+    if !over.is_invalid() {
+        tell(Hand::Click { at: (at.x, at.y), window: over.0 as usize as u64, right, double });
+    }
+}
+
+/// Only keys that do something by themselves, or with Ctrl, Alt or the Windows key. Letters being typed are never told.
+fn shown_key(code: u32) {
+    let Some(tell) = shown_to() else { return };
+    // SAFETY: plain queries of whether a key is down.
+    let down = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0;
+    let (ctrl, alt, win) = (down(VK_CONTROL), down(VK_MENU), down(VK_LWIN));
+    // Ctrl and Alt together with the right Alt key is AltGr, which types letters such as @ and €.
+    let chord = (ctrl || alt || win) && !(ctrl && down(VK_RMENU));
+    let Some(name) = key_shown(code, chord) else { return };
+    let mut keys: Vec<String> = [(ctrl, "ctrl"), (alt, "alt"), (win, "win"), (down(VK_SHIFT), "shift")].into_iter().filter(|(held, _)| *held).map(|(_, name)| name.to_owned()).collect();
+    keys.push(name);
+    tell(Hand::Keys(keys));
+}
+
+/// A key's name as `keys` steps write it, when it is one to tell.
+fn key_shown(code: u32, chord: bool) -> Option<String> {
+    let code = u16::try_from(code).ok()?;
+    let name = match VIRTUAL_KEY(code) {
+        VK_RETURN => "enter",
+        VK_TAB => "tab",
+        VK_ESCAPE => "esc",
+        VK_DELETE => "delete",
+        _ if (VK_F1.0..VK_F1.0 + 12).contains(&code) => return Some(format!("f{}", code - VK_F1.0 + 1)),
+        // The codes of A to Z and 0 to 9 are their letters.
+        _ if chord => return u8::try_from(code).ok().filter(u8::is_ascii_alphanumeric).filter(|c| !c.is_ascii_lowercase()).map(|c| char::from(c).to_ascii_lowercase().to_string()),
+        _ => return None,
+    };
+    Some(name.to_owned())
 }
 
 static HOOKED: OnceLock<()> = OnceLock::new();
@@ -1210,8 +1364,8 @@ unsafe extern "system" fn heard(_hook: HWINEVENTHOOK, _event: u32, window: HWND,
     LAST_HEARD.store(u64::try_from(base.elapsed().as_millis()).unwrap_or(u64::MAX - 1) + 1, Relaxed);
 }
 
-/// Start hearing the person's own mouse and keyboard, the first time Mobius acts (not before: a computer where
-/// Mobius never acts carries no hooks). They run on a thread with its own message loop (Windows calls them there)
+/// Start hearing the person's own mouse and keyboard, the first time Mobius acts or is shown a job (not before: a
+/// computer where neither happens carries no hooks). They run on a thread with its own message loop (Windows calls them there)
 /// and only hand news to a worker, which tells Mobius.
 fn hooks() {
     if HOOKED.set(()).is_err() {

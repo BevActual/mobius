@@ -81,8 +81,10 @@ import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
 import './doc-picture.css';
+import './picture-grips.css';
 import './docs-one.css';
 import { afterPaint, askingMobius, focusOpened } from './ui/frame';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
 import { saveToPdfs } from './save-pdf';
 
 export const DEFAULT_FOLDER = 'Documents';
@@ -268,9 +270,10 @@ const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0], STYLES[4]];
 /** Docs' tabs in the window's top bar, with their Alt letters. */
 const DOC_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'layout', label: 'Layout', key: 'P' }, { id: 'review', label: 'Review', key: 'R' }] as const;
 /** Share's choices: a copy, a file in another form, or paper. */
-const shareRows = (onShare: (how: ShareHow) => void): MenuEntry[] => [
+const shareRows = (onShare: (how: ShareHow) => void, canEmail = false): MenuEntry[] => [
   { label: 'Copy', run: () => onShare('formatted') },
   { label: 'Copy as Markdown', run: () => onShare('markdown') },
+  ...(canEmail ? [{ label: 'Email as Word', run: () => onShare('email-docx'), separated: true }, { label: 'Email as PDF', run: () => onShare('email-pdf') }] : [{ ...EMAIL_NEEDS_ACCOUNT, separated: true }]),
   { label: 'Export as web page', run: () => onShare('html'), separated: true },
   { label: 'Export as Markdown', run: () => onShare('md') },
   { label: 'Export as Word (.docx)', run: () => onShare('docx') },
@@ -304,7 +307,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -427,7 +430,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     const share = extras.onShare && (() => {
       const onShare = extras.onShare;
       return (
-        <Menu label="Share" align="end" entries={shareRows(onShare)} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
+        <Menu label="Share" align="end" entries={shareRows(onShare, extras.canEmail)} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
       );
     })();
     const link = () => (state.link ? editor.chain().focus().extendMarkRange('link').unsetLink().run() : extras.onLink());
@@ -444,7 +447,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
         }).sort((a, b) => (order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99)),
         ...SECTION_WAYS.map((w) => ({ label: w.label.startsWith('On ') ? `New section ${w.label.replace('On', 'on')}` : w.label, run: run((c) => c.setSectionBreak(w.look)) })),
       ];
-      const shares = extras.onShare ? shareRows(extras.onShare) : [];
+      const shares = extras.onShare ? shareRows(extras.onShare, extras.canEmail) : [];
       return (<>
         {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />}
         <OneBarEnd>
@@ -757,7 +760,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
   return bar;
 }
 
-type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print' | 'pdf';
+type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print' | 'pdf' | 'email-docx' | 'email-pdf';
 
 /**
  * The open document: a page you write on (headings, lists, checklists, tables, pictures, links to other documents),
@@ -768,10 +771,12 @@ type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print' | 'p
 /** What another app adds to this editor's one-row bar. */
 export interface DocBarOwn { app: string; tools: readonly BarTool[]; add: readonly MenuEntry[]; name: readonly MenuEntry[] }
 
-export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onComments, busy = false, toolbarEnd, barOwn, inFrame = false, afterPage, besidePage, flush = false }: {
+export function DocEditor({ docs, canEmail = false, autoFocus = true, review, onTool, onAsk, onComments, busy = false, toolbarEnd, barOwn, inFrame = false, afterPage, besidePage, flush = false }: {
   /** The format tools start right after the title in the top bar (Knowledge). */
   flush?: boolean;
   docs: NotesState;
+  /** Mail has an account: Share offers the document on a new message. */
+  canEmail?: boolean;
   /** What goes under the page, in its scroll (Knowledge's Linked from). */
   afterPage?: ReactNode;
   /** What goes beside the page's text, at its top right (Knowledge's info box). */
@@ -1339,14 +1344,16 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (how === 'formatted') { setNote((await copyFormatted(editor?.getHTML() ?? docs.text, docs.text)) ? 'Copied. It pastes with its formatting.' : 'The document could not be copied.'); return; }
     if (how === 'print') { afterPaint(() => window.print()); return; }
     if (how === 'pdf') { afterPaint(() => void saveToPdfs(docTitle(), setNote)); return; }
+    if (how === 'email-pdf') { afterPaint(() => void saveToPdfs(docTitle(), setNote, true)); return; }
     const exportIt = own?.export;
     if (!exportIt) return;
     if (docs.status !== 'saved') await new Promise((r) => window.setTimeout(r, 900));
     const html = how === 'html' ? await pageAsHtml(docTitle(), editor?.getHTML() ?? '', page, 'docs') : undefined;
     // The Word copy is on the same paper, with the same page numbers and title, as the printed one.
     // Drawings and other pictures Word can't be counted on to show go drawn.
-    const look = how === 'docx' ? { ...setup, pictures: await picturesForOffice(docPictures(docs.text), (ref) => fileAddress(page, ref, 'docs')) } : undefined;
-    const done = await exportIt(page, how, html, look).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
+    const look = how === 'docx' || how === 'email-docx' ? { ...setup, pictures: await picturesForOffice(docPictures(docs.text), (ref) => fileAddress(page, ref, 'docs')) } : undefined;
+    const done = await exportIt(page, how === 'email-docx' ? 'docx' : how, html, look).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
+    if (how === 'email-docx' && 'saved' in done) { emailFile({ file: done.saved, title: docTitle() }); return; }
     setNote('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
   };
 
@@ -1373,6 +1380,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // Worked out again each time Mobius's change reads the page again, so its changes show as each call lands (and a
   // last one read just after the turn ends is not missed). Kept or put back one by one, they are left as they are.
   const reckoned = useRef(-1);
+  /** What the page was before the turn is still to be read: a Discard pressed now waits for it. */
+  const [reading, setReading] = useState(true);
+  useEffect(() => { setReading(true); }, [path, review?.conversation]);
   const landed = useLanded(docs);
   // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
   // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
@@ -1387,11 +1397,16 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   useEffect(() => {
     if (!review || kept || !path || (diff && reckoned.current === docs.reloads)) return;
     reckoned.current = docs.reloads;
+    // Read again with nothing changed: compared from the file now, words the person typed and saved since the turn
+    // would count as Mobius's, and Discard would take them away.
+    if (diff && docs.sameAgain.current) return;
+    setReading(true);
     return readBefore(review.conversation, `docs/${path}`, (text) => {
+      setReading(false);
       const { was, lines: d } = text === null ? { was: null, lines: compare(null, docs.text) } : landed(text);
       setBefore(was);
       if (d.some((l) => l.kind !== 'same')) setDiff(d);
-    });
+    }, () => { setReading(false); });
   }, [review?.conversation, kept, path, docs.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepAll = async () => {
@@ -1418,7 +1433,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (lastChange(diff) || !rest.some((line) => line.kind !== 'same')) void keepAll(); else setDiff(rest);
   };
   // Every change discarded from the Ask box: put back in the page, as Discard on each one does.
-  useDiscardTurn(review?.conversation, path ? `docs/${path}` : null, diff && before !== null && !kept ? async () => { docs.edit(before); await keepAll(); } : null);
+  useDiscardTurn(review?.conversation, path ? `docs/${path}` : null, diff && before !== null && !kept ? async () => { docs.edit(before); await keepAll(); } : null, !kept && reading);
   const lastChange = (lines: DiffLine[]) => new Set(changeGroups(lines).filter((g) => g !== null)).size <= 1;
   // Keeping one change takes it into "before", so it stops showing; the last one kept keeps the whole turn.
   const keepOne = (group: number) => {
@@ -1521,7 +1536,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
           onLink: () => setLinking(''),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
           ...(own?.versions ? { onHistory: () => setHistory('time') } : {}),
-          ...(own ? { onShare: (how: ShareHow) => void share(how) } : {}),
+          ...(own ? { onShare: (how: ShareHow) => void share(how), canEmail } : {}),
           outline: inFrame ? inspector.open && inspector.active === 'outline' : outlineOpen,
           onOutline: inFrame ? () => (inspector.open && inspector.active === 'outline' ? inspector.setOpen(false) : inspector.show('outline')) : toggleOutline,
           comments: oneBar ? openThreads.length : openComments, commentsOpen: commentsOpen && (inFrame || commentState.comments.length > 0),

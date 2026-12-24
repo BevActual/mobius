@@ -106,7 +106,9 @@ for line in sys.stdin:
             plt = sys.modules['matplotlib.pyplot']
             for n in plt.get_fignums():
                 b = io.BytesIO()
-                plt.figure(n).savefig(b, format='png', bbox_inches='tight')
+                # Twice as fine as it is shown, so a figure is sharp on every screen.
+                f = plt.figure(n)
+                f.savefig(b, format='png', bbox_inches='tight', dpi=2 * f.dpi, facecolor=f.get_facecolor())
                 images.append(base64.b64encode(b.getvalue()).decode())
             plt.close('all')
         except Exception:

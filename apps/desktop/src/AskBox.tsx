@@ -54,6 +54,10 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
   // so what Mobius said is still there, until the person asks something else or about other words, or goes to another chat.
   const [askedIn, setAskedIn] = useState<string | null>(null);
   const asked = askedIn === chat;
+  // Asked in the first moment after opening, it can go to the chat just started in place of the one shown here: the box
+  // follows it there, or it would forget the answer.
+  const going = useRef(false);
+  useEffect(() => { if (busy && going.current) { going.current = false; setAskedIn(chat); } }, [busy, chat]);
   // What Mobius changed waits for Keep or Discard, in the box: "Keep talking" beside Keep would be misread.
   const [waiting, setWaiting] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -86,7 +90,7 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
   const here = useRef<() => void>(() => undefined);
   here.current = () => { look(); if (panelOpen) { onPanel(true); return; } fresh(); setOpen(true); };
   useEffect(() => { const on = () => here.current(); window.addEventListener(ASK_HERE, on); return () => window.removeEventListener(ASK_HERE, on); }, []);
-  const start = (run: () => void) => { dictation.clearProblem(); setAskedIn(chat); setQuestion(''); run(); };
+  const start = (run: () => void) => { dictation.clearProblem(); setAskedIn(chat); setQuestion(''); going.current = true; run(); };
   const send = (e: FormEvent) => { e.preventDefault(); const q = question.trim(); if (q && !busy && ready) start(() => onAsk(q, words)); };
   const label = panelOpen && !busy ? 'Close' : needsYou ? 'Needs you' : paused ? 'Paused' : busy ? 'Working' : 'Ask';
   const doing = paused ? `Paused${paused.step > 0 ? ` at step ${paused.of ? `${Math.min(paused.step, paused.of)} of ${paused.of}` : paused.step}` : ''}` : activity?.label ?? 'Working';

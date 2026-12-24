@@ -120,7 +120,7 @@ const EXPIRED: &str = "The ChatGPT sign-in has expired. Sign in again in Setting
 impl ChatGpt {
     /// `issuer` and `api` are `ISSUER` and `API` except in tests.
     pub fn new(issuer: &str, api: &str, secrets: Arc<dyn Secrets>) -> ChatGpt {
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(10))).timeout_global(Some(Duration::from_secs(20))).user_agent(format!("Mobius/{}", env!("CARGO_PKG_VERSION"))).build().into();
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(10))).timeout_global(Some(Duration::from_secs(20))).user_agent(format!("Mobius/{}", mobius_core::VERSION)).build().into();
         ChatGpt { issuer: issuer.trim_end_matches('/').to_owned(), api: api.trim_end_matches('/').to_owned(), secrets, state: Mutex::default(), refreshing: Mutex::new(()), agent }
     }
 

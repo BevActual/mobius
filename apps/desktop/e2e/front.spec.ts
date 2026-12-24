@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { expectVisibleView, launch, letLauncherGo, moveWindow, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowAt, windowsOnScreen } from './harness';
+import { startModel } from './model-fixture';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
 // so only keys pressed on the computer itself show where they go. It brings windows forward and types, so it runs on
@@ -83,6 +84,66 @@ test('Escape in the launcher gives the keyboard back to the program it was opene
   } finally {
     other.close();
     await mobius.close();
+    await fixture.close();
+  }
+});
+
+test('closing Mobius Live\'s card gives the keyboard back to the program you were in, with Live on, ended or never started', async () => {
+  const fixture = await startFixture();
+  // Without a model the card's message box can't be typed in.
+  const model = await startModel([]);
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0', MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const { shell } = mobius;
+  const other = anotherProgram();
+  const windows = () => windowsOnScreen(mobius.app);
+  // The Live bar as the main window puts it over another program: resting as the mark, or gone.
+  const live = (on: boolean) => shell.evaluate(async (on) => {
+    const bar = window.mobius.liveBar!;
+    if (!on) { await bar.hide(); return; }
+    await bar.push({ state: 'Listening', step: '', mode: 'listening', voice: 0, line: null, countdown: null, canTakeOver: false, canHandBack: false, canStop: false, rest: true });
+    await bar.show();
+  }, on);
+  try {
+    await expect.poll(() => { press(other.at); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    let typed = other.typed();
+    const cardThenAway = async (word: string, away: () => Promise<void> | void) => {
+      await shell.evaluate(() => window.mobius.liveBar!.card!());
+      await expect.poll(async () => (await windows()).mini, { timeout: 20_000 }).toEqual({ visible: true, front: true });
+      await expect.poll(async () => (await Promise.all((await otherWindows(mobius.app)).map((page) => page.evaluate(() => document.activeElement?.matches('.mini textarea') ?? false)))).some(Boolean)).toBe(true);
+      await away();
+      await expect.poll(async () => (await windows()).mini).toBeUndefined();
+      type(word);
+      typed += word;
+      await expect.poll(other.typed).toBe(typed);
+    };
+    const escape = () => type('{ESC}');
+    await live(true);
+    await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });
+    // Pressing the mark opens the card without taking the keyboard, also once its page is there.
+    await shell.evaluate(() => window.mobius.liveBar!.act('card'));
+    await expect.poll(async () => (await windows()).mini).toEqual({ visible: true, front: false });
+    await expect.poll(async () => (await Promise.all((await otherWindows(mobius.app)).map((page) => page.locator('.mini textarea:enabled').count()))).some(Boolean)).toBe(true);
+    type('beside');
+    typed += 'beside';
+    await expect.poll(other.typed).toBe(typed);
+    expect((await windows()).mini).toEqual({ visible: true, front: false });
+    await shell.evaluate(() => window.mobius.mini.close());
+    await expect.poll(async () => (await windows()).mini).toBeUndefined();
+    await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });
+    await cardThenAway('live', escape);
+    // The mark is back, and stays behind the program that is typed in.
+    await expect.poll(async () => (await windows())['live-bar']).toEqual({ visible: true, front: false });
+    type('still');
+    typed += 'still';
+    await expect.poll(other.typed).toBe(typed);
+    await cardThenAway('closed', () => shell.evaluate(() => window.mobius.mini.close()));
+    // Live ends while its card is open, and then the card with Live off from the start.
+    await cardThenAway('ended', async () => { await live(false); escape(); });
+    await cardThenAway('off', escape);
+  } finally {
+    other.close();
+    await mobius.close();
+    await model.close();
     await fixture.close();
   }
 });

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, runTool, goToPlace, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, standInForPrint } from './harness';
+import { barShare, barTools, runTool, goToPlace, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, standInForPrint } from './harness';
 import { startMailServers, startSieveServer, type MailFixture } from './mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -840,4 +840,61 @@ test('Ctrl+P prints the open message on its own, with who it is from and no way 
   await expect(inside.getByRole('heading', { level: 1 }).first()).toContainText('Your booking LX7Q2M');
   await expect(inside.getByRole('banner')).toContainText('From');
   await expect.poll(prints).toBe(1);
+});
+
+test('Email from Share: a document goes as Word, a workbook as Excel and a deck as PowerPoint on a new message, and nothing is sent until Send', async () => {
+  const workspace = path.join(userData, 'workspace');
+  const write = (file: string, text: string) => { fs.mkdirSync(path.dirname(path.join(workspace, file)), { recursive: true }); fs.writeFileSync(path.join(workspace, file), text); };
+  write('docs/Work/Autumn plan.md', '# Autumn plan\n\nWe go on the 13th.\n');
+  write('sheets/Offsite budget/Budget.csv', 'Item,Cost\nHotel,4480\n');
+  write('slides/Decks/Kickoff.md', '# Kickoff\n\nThree days in Lisbon\n');
+  await start();
+  const shots = process.env.MOBIUS_SCREENS;
+  const go = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().keyboard.press('Enter');
+  };
+  const letter = page().getByRole('form', { name: 'New message' });
+  const attached = letter.getByRole('list', { name: 'Attached' });
+  const left = () => (fs.existsSync(path.join(workspace, 'Exports')) ? fs.readdirSync(path.join(workspace, 'Exports')).filter((f) => !f.startsWith('.')) : []);
+
+  await go('Docs');
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Autumn plan', exact: true }).first().click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('We go on the 13th.');
+  await barShare(shell()).click();
+  if (shots) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(shots, 'docs-share-email.png') }); }
+  await shell().getByRole('menuitem', { name: 'Email as Word' }).click();
+  await expect(attached).toContainText('Autumn plan.docx');
+  await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('Autumn plan');
+  if (shots) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(shots, 'mail-from-docs.png') }); }
+  // The copy went with the message: none is left in Exports.
+  expect(left()).toEqual([]);
+  expect(servers.sent).toHaveLength(0);
+  await letter.getByRole('combobox', { name: 'To' }).fill('lee@example.com');
+  await letter.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('filename="Autumn plan.docx"');
+
+  await go('Sheets');
+  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await expect(shell().getByRole('grid')).toBeVisible();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Email as Excel' }).click();
+  await expect(attached).toContainText('Offsite budget.xlsx');
+  // Discarded, the file goes with it.
+  const drafts = path.join(userData, 'mail', 'drafts');
+  const files = () => (fs.existsSync(drafts) ? fs.readdirSync(drafts, { recursive: true }).map(String).filter((f) => f.endsWith('.xlsx')) : []);
+  expect(files()).toHaveLength(1);
+  await letter.getByRole('button', { name: 'Delete draft' }).click();
+  await expect(letter).toHaveCount(0);
+  await expect.poll(files).toEqual([]);
+
+  await go('Slides');
+  // The only deck opens by itself.
+  await expect(shell().locator('.slides-page')).toContainText('Kickoff');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Email as PowerPoint' }).click();
+  await expect(attached).toContainText('Kickoff.pptx');
+  expect(left()).toEqual([]);
+  expect(servers.sent).toHaveLength(1);
 });

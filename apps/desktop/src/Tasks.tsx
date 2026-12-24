@@ -6,7 +6,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type D
 import { onCommand } from './commands';
 import type { TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
 import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
-import type { Chosen, TasksState } from './useTasks';
+import { taskKey, type Chosen, type TasksState } from './useTasks';
+import { useArrivals } from './arrive';
 import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { keepTurn, turnId } from './ReviewStrip';
 import { useTurnFileChanged } from './liveMarks';
@@ -447,7 +448,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
   const note = (task.notes ?? '').split('\n')[0] ?? '';
   const subsDone = subtasks.filter((s) => s.done).length;
   return (
-    <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-fresh={tasks.isFresh(list, task) || undefined} data-proposed={proposed || undefined} data-picked={isPicked || undefined}
+    <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-task={taskKey(list, task.text)} data-proposed={proposed || undefined} data-picked={isPicked || undefined}
       data-color={listColor(list)} data-sub={task.parent != null || undefined} data-drop={dropBefore || undefined}
       draggable={reorder && !editing && !dating}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG, JSON.stringify({ list, line: task.line, text: task.text })); e.dataTransfer.effectAllowed = 'move'; }}
@@ -762,6 +763,8 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   const now = new Date();
   const view = tasks.view;
   const query = tasks.query.trim();
+  const main = useRef<HTMLDivElement>(null);
+  useArrivals(main, `${JSON.stringify(view)} ${query}`, tasks.made, 'row', (root, key) => [...root.querySelectorAll<HTMLElement>('.task')].find((el) => el.dataset.task === key) ?? null);
   // Undo, from the menus or Ctrl+Z outside a text field, puts back the task just deleted or ticked off.
   useEffect(() => onCommand('undo', () => void tasks.undoLast()), [tasks]);
   useEffect(() => {
@@ -1050,7 +1053,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     <PanelLayout app="tasks" panels={panels}>
       {bar}
       <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined}>
-        <div className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
+        <div ref={main} className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
           {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
           {(() => {
             const name = !query && (

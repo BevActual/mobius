@@ -150,6 +150,61 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await expect(grid.getByRole('row', { name: /Memmo/ })).toContainText('260');
 });
 
+test('a database starts from an example, with its columns and pick list ready', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const page = shell.getByRole('region', { name: 'Database' });
+  await expect(page.getByRole('button', { name: 'New database' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(600); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'database-start.png') }); }
+  await page.getByRole('button', { name: 'Reading list' }).click();
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('columnheader')).toHaveText(['Title', 'Author', 'Status', 'Pages', 'Rating']);
+  await expect(grid.getByRole('row', { name: /Middlemarch/ })).toContainText('Reading');
+  await grid.getByRole('row', { name: /Walden/ }).getByRole('gridcell').nth(2).dblclick();
+  await expect(shell.getByRole('option', { name: 'Finished' })).toBeAttached();
+  if (process.env.MOBIUS_SCREENS) await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'database-reading.png') });
+});
+
+test('Discard says why a database stays once the person has changed it too', async () => {
+  model = await startModel([
+    callsTool('db-execute', { database: 'Data', sql: "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" }),
+    says(['Changed Memmo to 999.']),
+  ]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
+  await expect(composer).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  await composer.fill('Make Memmo 999');
+  await composer.press('Enter');
+  const log = shell.getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: db.execute' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Changed Memmo to 999.');
+  await expect(grid.getByRole('row', { name: /Memmo/ })).toContainText('999');
+  const rooms = grid.getByRole('row', { name: /Casa Amora/ }).getByRole('gridcell').nth(1);
+  await rooms.dblclick();
+  await grid.getByRole('textbox', { name: 'Cell value' }).fill('12');
+  await grid.getByRole('textbox', { name: 'Cell value' }).press('Enter');
+  await expect(rooms).toHaveText('12');
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'You changed this database after Mobius did' })).toBeVisible();
+  await expect(rooms).toHaveText('12');
+  await expect(grid.getByRole('row', { name: /Memmo/ })).toContainText('999');
+});
+
 test('a sheet from Sheets becomes a table, with its worked-out values', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Budget'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Budget', 'Costs.csv'), 'Item,Cost\nHotel,1200\nFlights,800\nTotal,=SUM(B2:B3)\n');

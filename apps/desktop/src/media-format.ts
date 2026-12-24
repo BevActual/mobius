@@ -446,3 +446,27 @@ export function sleepVolume(sleep: Sleep | null, now: number): number {
   const left = (sleep.until - now) / 1000;
   return left >= 10 ? 1 : Math.max(0, left / 10);
 }
+
+/** The library's items as lines for Mobius: as many as fit. */
+export function catalogue(items: readonly MediaItem[], max = 18_000): string {
+  const lines: string[] = [];
+  let size = 0;
+  for (const it of items) {
+    const year = it.year ?? (it.kind === 'video' ? (() => { const g = guessFilm(it.key); return g.kind === 'film' ? g.year : undefined; })() : undefined);
+    const line = [it.key, shelfOf(it), titleOf(it), it.artist ?? it.show ?? '', it.album ?? '', year ?? '', it.duration ? Math.round(it.duration / 60) : ''].join(' | ');
+    if (size + line.length + 1 > max) { lines.push(`… and ${items.length - lines.length} more`); break; }
+    lines.push(line);
+    size += line.length + 1;
+  }
+  return lines.join('\n');
+}
+
+/** The library as Mobius is told of it while Media is open: what is playing, what was left partway, then every file by its key. */
+export function libraryWords(lib: Library, items: readonly MediaItem[], playing?: string): string {
+  const begun = continuing(lib, items).slice(0, 30);
+  return [
+    ...(playing ? [`Playing now: ${playing}`] : []),
+    ...(begun.length ? ['Started and not finished, the latest first:', ...begun.map((it) => `- ${titleOf(it)}: ${leftWords(lib.places[it.key])}`)] : []),
+    'Files, as key | shelf | title | artist or show | album | year | minutes:', catalogue(items, 15_000),
+  ].join('\n');
+}

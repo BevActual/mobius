@@ -19,6 +19,8 @@ export interface EmptyStateProps {
   also?: { label: string; run: () => void };
   /** Things a new one can start from, each with a small picture, under the action. */
   starts?: readonly Start[];
+  /** What stands over them; "Or start from" when not given. */
+  startsLabel?: string;
   /** Still finding out whether there is anything to open: nothing is said until it is known. */
   waiting?: boolean;
 }
@@ -27,7 +29,7 @@ export interface EmptyStateProps {
  * What an app shows when there is nothing to show: its icon, a bold title, one grey line, and the one thing to do next,
  * as macOS apps do. Every app uses this one, so empty places look and read the same everywhere.
  */
-export function EmptyState({ app, icon, title, line, action, label, also, starts, waiting }: EmptyStateProps) {
+export function EmptyState({ app, icon, title, line, action, label, also, starts, startsLabel = 'Or start from', waiting }: EmptyStateProps) {
   if (waiting) return null;
   const glyph = icon ?? (app ? APP_ICONS[app] : null);
   // With things to start from in view, "Start a new one." says nothing more.
@@ -45,7 +47,7 @@ export function EmptyState({ app, icon, title, line, action, label, also, starts
       {action && <button type="button" className="btn primary empty-state-action" onClick={action.run} aria-keyshortcuts={action.keys}>{action.label}</button>}
       {action?.keys && <KeyCaps keys={action.keys} className="empty-state-keys" />}
       {also && <button type="button" className="btn quiet empty-state-also" onClick={also.run}>{also.label}</button>}
-      {starts && starts.length > 0 && <Starts starts={starts} label="Or start from" />}
+      {starts && starts.length > 0 && <Starts starts={starts} label={startsLabel} />}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'local' | 'voice' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'local' | 'voice' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'foresight' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
 
 import { appName, APPS, isInstalled, isListed } from '../apps';
 import { APP_SETTINGS } from './app-settings';
@@ -194,6 +194,7 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'general', label: 'General', rows: [
         row('default-browser', 'Default browser', 'Make Mobius the browser links from other programs open in.', 'default browser', 'default apps', 'open links', 'http', 'https', 'chrome', 'edge', 'replace chrome'),
+        row('rest-tabs', 'Rest idle tabs', 'Pages you have not looked at for two hours give their memory back until you open them again.', 'memory', 'ram', 'sleeping tabs', 'memory saver', 'idle', 'unused tabs', 'discard', 'slow'),
         row('default-zoom', 'Page zoom', 'How big pages are shown, for sites you have not zoomed yourself.', 'zoom', 'page size', 'text size', 'magnify', 'bigger', 'smaller', 'percent'),
         row('spellcheck', 'Spelling', 'Underline misspelled words in what you type into web pages, in the languages you choose.', 'spell check', 'spellcheck', 'spelling', 'dictionary', 'languages', 'typos'),
       ] },
@@ -298,10 +299,37 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'scheduled', label: 'Scheduled', rows: [
         row('schedules', 'Scheduled requests', 'Ask Mobius something at a time of day, on the days you choose. Each run is a new conversation, and it asks before acting as usual.', 'schedule', 'cron', 'every day', 'weekdays', 'morning brief', 'daily', 'recurring', 'automation', 'timer'),
       ] },
-      { id: 'check-ins', label: 'Check-ins', rows: [
+      { id: 'brief', label: 'Morning brief', rows: [
         row('morning-brief', 'Morning brief', 'Each morning after 5, Mobius writes what the day holds on Home: tasks due, events and mail waiting. It only reads to do it. Play reads it aloud.', 'brief', 'daily', 'digest', 'summary', 'today', 'inbox', 'check in', 'morning'),
-        row('app-check-ins', 'When I open an app', 'The first time each day you open Mail, Tasks, Calendar or Notes, Mobius looks there and leaves up to three suggestions on Home. It only reads and suggests; it never acts on them alone.', 'check in', 'suggestions', 'ideas', 'next steps', 'proactive', 'inbox', 'how often', 'frequency'),
       ] },
+    ],
+  },
+  {
+    id: 'foresight',
+    label: 'Foresight',
+    description: 'Mobius gets a few things ready before you ask. You edit, keep or discard them on Home.',
+    keywords: ['proactive', 'suggestions', 'ahead', 'before you ask', 'ideas', 'check in'],
+    subpages: [
+      { id: 'foresight', label: 'Foresight', rows: [
+        row('foresight', 'Get things ready', 'Looks each morning and when new mail comes, while Mobius is open. Never sends, pays or deletes.', 'on', 'off', 'automatic', 'turn off'),
+        row('foresight-most', 'At most each day', 'Fewer when there is little worth it', 'how many', 'how often', 'number', 'limit'),
+      ] },
+      { id: 'looks', label: 'What it looks at', rows: [
+        row('foresight-mail', 'Mail', 'Promises you made, and questions waiting for you', 'email', 'read'),
+        row('foresight-calendar', 'Calendar', 'Meetings with nothing prepared', 'events', 'brief'),
+        row('foresight-money', 'Money', 'Bills that went up or were charged twice', 'subscriptions', 'price'),
+        row('foresight-messages', 'Messages', 'Questions people asked you directly', 'chat', 'slack'),
+        row('foresight-pages', 'Notes, Docs and Tasks', 'Read only to get something ready', 'documents', 'pages'),
+      ] },
+      { id: 'model', label: 'Which model', rows: [
+        row('foresight-model', 'Which model', 'From any service you have or on this computer, and about what a month comes to.', 'provider', 'local', 'cost', 'price'),
+        row('foresight-reads', 'Reads what comes in', 'Any model from any service you have.', 'small model', 'provider'),
+        row('foresight-writes', 'Writes what is ready', 'A stronger one writes better.', 'writer', 'provider'),
+        row('foresight-stop', 'Stop for the month at', 'The most it may spend in a month.', 'budget', 'cost', 'limit', 'dollars', 'spending'),
+      ] },
+      { id: 'learned', label: 'What it has learned to leave out', rows: [row('foresight-learned', 'What Foresight has learned', 'From what you discarded and changed, with a way to remove each.', 'discard', 'less', 'forget')] },
+      { id: 'last', label: 'Last looked', rows: [row('foresight-last', 'When Foresight last looked', 'What it read, what came of it and what it cost, and Look now.', 'activity', 'history', 'look now')] },
+      { id: 'once', label: 'Change it once', rows: [row('change-once', 'Change it once', 'When you change a date, a price or a name in Docs, Notes or Slides, Mobius offers the other places that still have the old one. It looks on this computer, without a model, and changes nothing until you keep it.', 'follow', 'same date', 'everywhere', 'update', 'places', 'proactive', 'suggestions')] },
     ],
   },
   {
@@ -467,7 +495,7 @@ const ORDER: ReadonlyArray<[SectionId, string]> = [
 /** Sections a page leads to, after its own settings: less used, or a page's worth of their own. In order. */
 const UNDER: ReadonlyArray<[SectionId, SectionId]> = [
   ['providers', 'model'], ['local', 'model'], ['usage', 'model'],
-  ['schedules', 'safety'],
+  ['foresight', 'safety'], ['schedules', 'safety'],
   ['launcher', 'keyboard'],
   ['sessions', 'general'], ['advanced', 'general'],
   ['extensions', 'apps'], ['mail', 'apps'], ['calendar', 'apps'], ['contacts', 'apps'], ['messages', 'apps'],
@@ -518,7 +546,7 @@ export function placeOf(section: SectionId, subpage: string | undefined, row: st
 export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string; /** An app's own page under All apps, when the setting is on one. */ detail?: string }
 
 /** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */
-const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'extensions', 'advanced', 'about'];
+const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'foresight', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'extensions', 'advanced', 'about'];
 
 /** The way to a setting in words: AI model › AI services. A page named as its section is said once. */
 const whereOf = (section: SettingsSection, page: string): string =>

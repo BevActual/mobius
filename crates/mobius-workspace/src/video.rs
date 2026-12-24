@@ -17,6 +17,9 @@ type Res<T> = Result<T, String>;
 pub const FOLDER: &str = "video";
 pub const CUT: &str = "cut.json";
 const MAX_CUT: usize = 512 * 1024;
+/// What is said in the clips, phrase by phrase, so a film is listened to once (apps/desktop/src/film-words.ts).
+pub const WORDS: &str = "words.json";
+const MAX_WORDS: usize = 8 * 1024 * 1024;
 const MAX_ADD: usize = 150 * 1024 * 1024;
 /// Where films made from the cut go, inside the project.
 pub const EXPORTS: &str = "Exports";
@@ -148,6 +151,16 @@ fn wav_duration(file: &mut fs::File, len: u64) -> Option<u64> {
     None
 }
 
+/// Puts `text` in place of the file's in one step, so it is never half written.
+fn replace(file: &Path, text: &str) -> Res<()> {
+    let temp = file.with_extension("json.mobius-tmp");
+    fs::write(&temp, text).map_err(|e| e.to_string())?;
+    fs::rename(&temp, file).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        e.to_string()
+    })
+}
+
 /// 1:05, or 1:02:03 for an hour or more.
 pub fn clock(ms: u64) -> String {
     let s = ms / 1000;
@@ -181,7 +194,12 @@ pub struct Video {
 
 impl Video {
     pub fn new(workspace: impl Into<PathBuf>) -> Video {
-        Video { root: workspace.into().join(FOLDER) }
+        Video::in_folder(workspace, FOLDER)
+    }
+
+    /// The same store in another folder of the workspace: Recorder's recordings are films of this kind too.
+    pub fn in_folder(workspace: impl Into<PathBuf>, folder: &str) -> Video {
+        Video { root: workspace.into().join(folder) }
     }
 
     fn project(&self, name: &str) -> Res<PathBuf> {
@@ -292,13 +310,23 @@ impl Video {
         if file.is_file().then(|| modified_ms(&file)) != base {
             return Err("changed elsewhere".into());
         }
-        let temp = file.with_extension("json.mobius-tmp");
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        replace(&file, text)?;
         Ok(json!({ "project": project, "modified": modified_ms(&file) }))
+    }
+
+    /// What is said in the project's clips, as written down before; null when nobody has listened yet.
+    pub fn read_words(&self, project: &str) -> Res<Value> {
+        let file = self.project(project)?.join(WORDS);
+        let small = fs::metadata(&file).is_ok_and(|m| m.len() <= MAX_WORDS as u64);
+        Ok(json!({ "project": project, "text": small.then(|| fs::read_to_string(&file).ok()).flatten() }))
+    }
+
+    pub fn save_words(&self, project: &str, text: &str) -> Res<Value> {
+        if text.len() > MAX_WORDS {
+            return Err("that is too many words to keep".into());
+        }
+        replace(&self.project(project)?.join(WORDS), text)?;
+        Ok(json!({ "project": project }))
     }
 
     /// A clip dropped on the window, under a name not yet taken. Big footage is better copied into the folder.
@@ -356,6 +384,10 @@ impl Video {
         }
         let file = dir.join(&chosen);
         fs::write(&file, bytes).map_err(|e| e.to_string())?;
+        if lower.ends_with(".webm") {
+            // The window's recorder leaves out how long a film is, so players could not show or move along it.
+            let _ = crate::webm::finish_in_place(&file);
+        }
         Ok(json!({ "project": project, "file": format!("{EXPORTS}/{chosen}"), "path": file.display().to_string() }))
     }
 }
@@ -363,6 +395,22 @@ impl Video {
 #[cfg(test)]
 mod export_tests {
     use super::*;
+
+    #[test]
+    fn the_words_said_are_kept_beside_the_cut_and_are_not_footage() {
+        let tmp = std::env::temp_dir().join(format!("mobius-video-words-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let v = Video::new(&tmp);
+        v.create_project("Trip").unwrap();
+        assert_eq!(v.read_words("Trip").unwrap()["text"], Value::Null);
+        v.save_words("Trip", "{}").unwrap();
+        v.save_words("Trip", "{\"version\":1}").unwrap();
+        assert_eq!(v.read_words("Trip").unwrap()["text"], "{\"version\":1}");
+        assert!(v.save_words("Nope", "{}").is_err());
+        assert!(v.save_words("../Trip", "{}").is_err());
+        assert_eq!(v.projects().unwrap()[0]["clips"].as_array().unwrap().len(), 0);
+        let _ = fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn exports_go_in_their_own_folder_under_fresh_names_and_are_not_footage() {

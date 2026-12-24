@@ -25,8 +25,8 @@ export const callsTool = (wireName: string, args: object = {}): ModelReply => ({
 export interface ModelOptions {
   /** What GET /models lists. */
   models?: string[];
-  /** What the speech endpoint answers: the words, or a failing status. Without it the endpoint does not exist (404). */
-  transcript?: string | { status: number };
+  /** What the speech endpoint answers: the words (several: one after another, by request), or a failing status. Without it the endpoint does not exist (404). */
+  transcript?: string | readonly string[] | { status: number };
 }
 
 export interface ModelFixture {
@@ -62,7 +62,7 @@ export async function startModel(replies: ModelReply[], options: ModelOptions = 
         audio.push({ type: req.headers['content-type'], bytes: body.length, text: body.toString('latin1') });
         const answer = options.transcript;
         if (answer === undefined) res.writeHead(404, { 'content-type': 'application/json' }).end('{}');
-        else if (typeof answer === 'string') res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ text: answer }));
+        else if (typeof answer === 'string' || 'length' in answer) res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ text: typeof answer === 'string' ? answer : answer[audio.length - 1] ?? '' }));
         else res.writeHead(answer.status, { 'content-type': 'application/json' }).end('{}');
         return;
       }

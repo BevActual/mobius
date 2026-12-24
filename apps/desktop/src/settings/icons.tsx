@@ -17,6 +17,7 @@ export const SECTION_ICONS: Record<SectionId, ReactNode> = {
   safety: <path d="M10 2.5 16 5v4.5c0 3.8-2.6 6.6-6 8-3.4-1.4-6-4.2-6-8V5z" />,
   memory: <><path d="M10 3.5c-3 0-5.5 2.2-5.5 5 0 1.6.8 3 2 4v3h7v-3c1.2-1 2-2.4 2-4 0-2.8-2.5-5-5.5-5Z" /><path d="M8 16.5h4" /></>,
   privacy: <><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></>,
+  foresight: <><path d="M2.5 10S5.2 5 10 5s7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" /><circle cx="10" cy="10" r="2.25" /></>,
   schedules: <><circle cx="10" cy="10" r="7" /><path d="M10 6v4l2.5 2" /></>,
   browser: APP_ICONS.browser,
   mail: APP_ICONS.mail,
@@ -35,7 +36,7 @@ export const SECTION_ICONS: Record<SectionId, ReactNode> = {
 /** Each section's tile, in one of the app colours (tokens.css); an app's section has its app's own. */
 const TILE: Record<SectionId, string> = {
   general: 'agent', appearance: 'tasks', notifications: 'calendar', keyboard: 'agent', launcher: 'agent', sessions: 'messages', advanced: 'agent',
-  model: 'code', providers: 'docs', local: 'messages', usage: 'slides', safety: 'slides', schedules: 'calendar', voice: 'cad', memory: 'studio',
+  model: 'code', providers: 'docs', local: 'messages', usage: 'slides', safety: 'slides', schedules: 'calendar', foresight: 'agent', voice: 'cad', memory: 'studio',
   connections: 'docs', apps: 'skills', extensions: 'skills', browser: 'browser', sync: 'rooms', mail: 'mail', calendar: 'calendar', contacts: 'contacts', messages: 'messages',
   privacy: 'docs', about: 'agent',
 };

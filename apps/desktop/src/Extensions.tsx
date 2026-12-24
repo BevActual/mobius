@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import type { ConnectorStatus } from '@mobius/shared';
 import { BringInDialog, InstallDialog } from './Skills';
 import type { SkillsState } from './useSkills';
-import { APP_GROUPS, APPS, CORE_APPS, isAdded, isInstalled, isListed, withApp, wordsOf, type AppId, type AppInfo } from './apps';
+import { APP_GROUPS, APPS, CORE_APPS, isAdded, isInstalled, isListed, withApps, wordsOf, type AppId, type AppInfo } from './apps';
+import { appsOf, FIELDS, type Field } from './fields';
 import { APP_ICONS } from './Rail';
 import { usePreferences } from './usePreferences';
 import { ContextMenu } from './ContextMenu';
@@ -96,6 +97,8 @@ function signal<T>(initial: T) {
 /** What is typed in the sidebar's search: it narrows the apps, the skills and the connectors. */
 const query = signal('');
 export function useAbilitiesQuery(): [string, (next: string) => void] { return [query.use(), query.set]; }
+/** The field of work whose apps Store shows; null shows them all. */
+const storeField = signal<Field | null>(null);
 /** Each New skill (the sidebar head's New) opens the naming field in the Skills section. */
 const newSkill = signal(0);
 export const requestNewSkill = (): void => newSkill.set(newSkill.get() + 1);
@@ -104,7 +107,7 @@ const addingConnector = signal(false);
 /** The app whose page is open in Store's Apps; null shows the grid. */
 const storeItem = signal<AppId | null>(null);
 export const useStoreItem = (): AppId | null => storeItem.use();
-export const openStoreItem = (id: AppId | null): void => storeItem.set(id);
+export const openStoreItem = (id: AppId | null): void => { storeField.set(null); storeItem.set(id); };
 
 const matches = (q: string, ...words: (string | undefined)[]) => { const t = q.trim().toLowerCase(); return t === '' || words.some((w) => w?.toLowerCase().includes(t)); };
 /** Whether an app is found by the search: by its name, its other names or what it is for. */
@@ -112,7 +115,7 @@ export const appMatches = (q: string, app: AppInfo) => matches(q, wordsOf(app), 
 
 /** The apps the library lists: every app that can be added, leaving out Mobius's own apps, which are always there. */
 const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as readonly string[]).includes(a.id));
-/** Store's groups are the three families the app list has (apps.ts). */
+/** Store's groups are the ones the app list has (apps.ts). */
 const STORE_GROUPS = APP_GROUPS.filter((g) => g !== 'Assistant');
 /** Mobius's own apps that Store shows among the rest: always there, so never added or removed. */
 const ALWAYS = APPS.filter((a) => a.id === 'files');
@@ -121,12 +124,12 @@ const STORE_APPS = APPS.filter((a) => LIBRARY.includes(a) || ALWAYS.includes(a))
 const insideOf = (id: AppId): AppInfo[] => APPS.filter((a) => a.modeOf === id && a.available && APP_PURPOSE[a.id]);
 
 /** The added apps, from the preferences, so a change shows at once everywhere. */
-function useInstalled(): { installed: AppInfo[]; available: AppInfo[]; change: (id: AppId, add: boolean) => Promise<boolean> } {
+function useInstalled(): { installed: AppInfo[]; available: AppInfo[]; change: (ids: readonly AppId[], add: boolean) => Promise<boolean> } {
   const preferences = usePreferences();
   const list = preferences.value.installedApps;
   const added = (a: AppInfo) => (Array.isArray(list) ? isAdded(a.id, new Set(list)) : isInstalled(a.id));
-  const change = async (id: AppId, add: boolean) => {
-    try { await preferences.set({ installedApps: withApp(id, add) }); return true; } catch { return false; }
+  const change = async (ids: readonly AppId[], add: boolean) => {
+    try { await preferences.set({ installedApps: withApps(ids, add) }); return true; } catch { return false; }
   };
   return { installed: LIBRARY.filter(added), available: LIBRARY.filter((a) => !added(a)), change };
 }
@@ -151,8 +154,9 @@ export function AbilitiesSub({ place, skills }: { place: ExtensionPlace; skills:
   const [q] = useAbilitiesQuery();
   // While searching, how many of them match: "4 of 21 apps".
   const of = (list: readonly AppInfo[]) => { const n = list.filter((a) => appMatches(q, a)).length; return `${n} of ${plural(list.length, 'app')}`; };
-  const item = storeItem.use();
+  const item = storeItem.use(), field = storeField.use();
   if (place === 'apps' && item) return <>Store</>;
+  if (place === 'apps' && field) return <>{plural(appsOf(field).length, 'app')}</>;
   // The same apps the Apps category counts: every card, the always-there ones too.
   if (place === 'apps') return <>{q.trim() ? of(STORE_APPS) : `${plural(STORE_APPS.length, 'app')}${available.length ? ` · ${available.length} to add` : ''}`}</>;
   if (place === 'connectors') return <>{plural(connectorCount(status), 'connector')}</>;
@@ -170,15 +174,18 @@ export function ExtensionsSidebar({ place, onPlace, skills, pin, changed }: { pl
   useEffect(() => { if (nameToken > 0) { setNaming(true); onPlace('skills'); } }, [nameToken]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = async (e: FormEvent) => { e.preventDefault(); if (await skills.create(name.trim() || 'New skill', about)) { setNaming(false); setName(''); setAbout(''); onPlace('skills'); } };
   const shownSkills = skills.list.filter((s) => matches(q, s.name, s.description));
-  const item = storeItem.use();
-  const row = (p: ExtensionPlace, count: number, icon: ReactNode) => <SidebarRow label={PLACE_NAMES[p]} icon={<svg viewBox="0 0 20 20" aria-hidden="true" className="store-cat-icon">{icon}</svg>} {...(count ? { count } : {})} current={place === p && !(p === 'skills' && skills.open) && !(p === 'apps' && item)} onSelect={() => { onPlace(p); storeItem.set(null); if (p === 'skills') skills.close(); }} />;
+  const item = storeItem.use(), field = storeField.use();
+  const row = (p: ExtensionPlace, count: number, icon: ReactNode) => <SidebarRow label={PLACE_NAMES[p]} icon={<svg viewBox="0 0 20 20" aria-hidden="true" className="store-cat-icon">{icon}</svg>} {...(count ? { count } : {})} current={place === p && !(p === 'skills' && skills.open) && !(p === 'apps' && (item || field))} onSelect={() => { onPlace(p); storeItem.set(null); storeField.set(null); if (p === 'skills') skills.close(); }} />;
   return (
     <AppSidebar label="Store">
-      <SidebarSearch label="Search Store" value={q} onChange={setQ} />
+      <SidebarSearch label="Search Store" value={q} onChange={(next) => { setQ(next); if (next.trim()) storeField.set(null); }} />
       <SidebarSection title="Categories" action={pin}>
         {row('apps', STORE_APPS.length, <><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.2" /><rect x="11" y="3.5" width="5.5" height="5.5" rx="1.2" /><rect x="3.5" y="11" width="5.5" height="5.5" rx="1.2" /><rect x="11" y="11" width="5.5" height="5.5" rx="1.2" /></>)}
         {row('skills', skills.available ? skills.list.length : 0, <path d="M6 4.5h8M6 8.5h8M6 12.5h5M4 16h12" />)}
         {row('connectors', connectorCount(status), <><path d="M8 3.5v3M12 3.5v3M6.5 6.5h7v3a3.5 3.5 0 0 1-7 0z" /><path d="M10 13v3.5" /></>)}
+      </SidebarSection>
+      <SidebarSection title="Fields of work">
+        {FIELDS.map((f) => <SidebarRow key={f.id} label={f.name} count={appsOf(f).length} current={place === 'apps' && !item && field === f} onSelect={() => { onPlace('apps'); setQ(''); storeItem.set(null); storeField.set(f); }} />)}
       </SidebarSection>
       {(skills.list.length > 0 || naming) && (
         <SidebarSection title="Skills" action={<button type="button" className="strip-btn" aria-label="New skill" title="New skill (Ctrl+N)" onClick={() => setNaming(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg></button>}>
@@ -298,12 +305,13 @@ function useUndo(): [Undoable | null, (u: Undoable | null) => void] {
 }
 
 /**
- * The app library, as rows by family with the app's icon in front: a row opens the app's page; an added app opens from its
+ * The app library, as rows by group, or a field of work's own apps to add together, with the app's icon in front: a row opens the app's page; an added app opens from its
  * Open and is removed from its ⋯ menu (its files are kept, and Undo puts it back); one not added yet has Add.
  */
 function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; onOpenApp?: ((id: AppId) => void) | undefined; onAdjust?: ((section: AdjustSection) => void) | undefined }) {
   const { installed, change } = useInstalled();
   const [q] = useAbilitiesQuery();
+  const field = storeField.use();
   const [problem, setProblem] = useState<string | null>(null);
   const [undoable, setUndoable] = useUndo();
   const [menu, setMenu] = useState<{ app: AppInfo; x: number; y: number } | null>(null);
@@ -313,8 +321,15 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
   const groups = STORE_GROUPS.map((group) => ({ group, members: list.filter((a) => a.group === group) })).filter((g) => g.members.length > 0);
   const set = async (app: AppInfo, add: boolean) => {
     setProblem(null);
-    if (!(await change(app.id, add))) { setProblem('That could not be changed.'); return; }
-    setUndoable({ text: add ? `Added ${app.name}` : `Removed ${app.name}. Its files are kept.`, undo: () => { void change(app.id, !add); setUndoable(null); } });
+    if (!(await change([app.id], add))) { setProblem('That could not be changed.'); return; }
+    setUndoable({ text: add ? `Added ${app.name}` : `Removed ${app.name}. Its files are kept.`, undo: () => { void change([app.id], !add); setUndoable(null); } });
+  };
+  /** A field's apps that are not here yet, added in one go. */
+  const addRest = async (apps: readonly AppInfo[]) => {
+    const ids = apps.map((a) => a.id);
+    setProblem(null);
+    if (!(await change(ids, true))) { setProblem('That could not be changed.'); return; }
+    setUndoable({ text: `Added ${apps.length > 3 ? plural(apps.length, 'app') : apps.map((a) => a.name).join(' and ')}`, undo: () => { void change(ids, false); setUndoable(null); } });
   };
   const adjust = (app: AppInfo) => { const at = ADJUST_IN[app.id]; return at && onAdjust ? () => onAdjust(at) : undefined; };
   const entries = (app: AppInfo) => [
@@ -335,7 +350,7 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
     const fix = adjust(item);
     return (
       <article className="store-item" aria-label={item.name}>
-        <button type="button" className="store-back" onClick={() => storeItem.set(null)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5 7 10l5 5" /></svg>Apps</button>
+        <button type="button" className="store-back" onClick={() => storeItem.set(null)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5 7 10l5 5" /></svg>{field ? field.name : 'Apps'}</button>
         <header className="store-item-head">
           <span className="store-item-icon">{icon(item, 32)}</span>
           <span className="store-item-title">
@@ -365,6 +380,49 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
       </article>
     );
   }
+  /** An app's row: what it is for, and Open or Add. In a field of work the one filled button adds them all, so each Add is quiet. */
+  const card = (app: AppInfo, line = APP_PURPOSE[app.id], filled = true) => {
+    const on = added(app);
+    return (
+      <li key={app.id} className="store-card" data-added={on || undefined}
+        onKeyDown={(e) => { if (on && !always(app) && e.key === 'Delete' && e.target === e.currentTarget.querySelector('.store-card-main')) { e.preventDefault(); void set(app, false); } }}
+        onContextMenu={(e) => { if (!on || always(app)) return; e.preventDefault(); setMenu({ app, x: e.clientX, y: e.clientY }); }}>
+        <button type="button" className="store-card-main" aria-label={`About ${app.name}`} onClick={() => storeItem.set(app.id)}>
+          {icon(app, 26)}
+          <span className="store-card-words">
+            <span className="store-card-name">{app.name}</span>
+            <span className="store-card-line">{line}</span>
+          </span>
+        </button>
+        <span className="store-card-foot">
+          {on
+            ? <>{!always(app) && more(app)}{onOpenApp && <button type="button" className="store-get" aria-label={`Open ${app.name}`} onClick={() => onOpenApp(app.id)}>Open</button>}</>
+            : <button type="button" className="store-get" data-add={filled || undefined} aria-label={`Add ${app.name}`} onClick={() => void set(app, true)}>Add</button>}
+        </span>
+      </li>
+    );
+  };
+  if (field) {
+    const missing = appsOf(field).flatMap((id) => STORE_APPS.find((a) => a.id === id && !added(a)) ?? []);
+    const part = (title: string, apps: Field['main']) => (
+      <section className="store-group" aria-label={title}>
+        <h2 className="store-group-title">{title}</h2>
+        <ul role="list" className="store-grid">{apps.flatMap(([id, line]) => { const app = STORE_APPS.find((a) => a.id === id); return app ? [card(app, line, false)] : []; })}</ul>
+      </section>
+    );
+    return (
+      <>
+        <header className="store-field">
+          <div><h1>{field.name}</h1><p>{field.line}</p></div>
+          {missing.length > 0 && <button type="button" className="btn primary" onClick={() => void addRest(missing)}>{missing.length === appsOf(field).length ? `Add all ${missing.length}` : missing.length === 1 ? `Add ${missing[0]!.name}` : `Add the other ${missing.length}`}</button>}
+        </header>
+        {problem && <p className="field-error abl-problem" role="alert">{problem}</p>}
+        {part('Made for it', field.main)}
+        {part('What goes with it', field.beside)}
+        {toast}
+      </>
+    );
+  }
   return (
     <>
       {problem && <p className="field-error abl-problem" role="alert">{problem}</p>}
@@ -373,27 +431,7 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
         <section key={group} className="store-group" aria-label={group}>
           <h2 className="store-group-title">{group}</h2>
           <ul role="list" className="store-grid">
-            {members.map((app) => {
-              const on = added(app);
-              return (
-                <li key={app.id} className="store-card" data-added={on || undefined}
-                  onKeyDown={(e) => { if (on && !always(app) && e.key === 'Delete' && e.target === e.currentTarget.querySelector('.store-card-main')) { e.preventDefault(); void set(app, false); } }}
-                  onContextMenu={(e) => { if (!on || always(app)) return; e.preventDefault(); setMenu({ app, x: e.clientX, y: e.clientY }); }}>
-                  <button type="button" className="store-card-main" aria-label={`About ${app.name}`} onClick={() => storeItem.set(app.id)}>
-                    {icon(app, 26)}
-                    <span className="store-card-words">
-                      <span className="store-card-name">{app.name}</span>
-                      <span className="store-card-line">{APP_PURPOSE[app.id]}</span>
-                    </span>
-                  </button>
-                  <span className="store-card-foot">
-                    {on
-                      ? <>{!always(app) && more(app)}{onOpenApp && <button type="button" className="store-get" aria-label={`Open ${app.name}`} onClick={() => onOpenApp(app.id)}>Open</button>}</>
-                      : <button type="button" className="store-get" data-add aria-label={`Add ${app.name}`} onClick={() => void set(app, true)}>Add</button>}
-                  </span>
-                </li>
-              );
-            })}
+            {members.map((app) => card(app))}
           </ul>
         </section>
       ))}

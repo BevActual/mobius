@@ -244,15 +244,18 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
           </div>
         )}
       </div>
-      <table id={tableId} className="sr-only">
-        <caption>{label}</caption>
-        <thead><tr><th scope="col">{''}</th>{series.map((s) => <th key={s.name} scope="col">{s.name}</th>)}</tr></thead>
-        <tbody>
-          {categories.map((c, i) => (
-            <tr key={i}><th scope="row">{c}</th>{series.map((s) => <td key={s.name}>{s.values[i] == null ? '' : format(s.values[i]!)}</td>)}</tr>
-          ))}
-        </tbody>
-      </table>
+      {/* In a box of its own: a table does not keep to a size of one pixel, and would make the page round it scroll on. */}
+      <div className="sr-only">
+        <table id={tableId}>
+          <caption>{label}</caption>
+          <thead><tr><th scope="col">{''}</th>{series.map((s) => <th key={s.name} scope="col">{s.name}</th>)}</tr></thead>
+          <tbody>
+            {categories.map((c, i) => (
+              <tr key={i}><th scope="row">{c}</th>{series.map((s) => <td key={s.name}>{s.values[i] == null ? '' : format(s.values[i]!)}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
