@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { isNotesFailure, type CodeCellResult, type DbResult, type NotesFailure } from '@mobius/shared';
+import { isNotesFailure, type CodeCellFailure, type CodeCellResult, type DbResult } from '@mobius/shared';
 import { colourLines } from './code-view';
 import { IS_MAC } from './code-edit';
 import {
@@ -9,6 +9,7 @@ import {
 import { RichText } from './RichText';
 import { cellsAfter, numberText, numbersOf, withNumber, type NbNumber } from './notebook-numbers';
 import { CHART_ORDER, Chart } from './ui/Chart';
+import { Button } from './ui/Button';
 import { Select } from './ui/Field';
 import { Menu, type MenuEntry } from './ui/Menu';
 import { Segmented } from './ui/Segmented';
@@ -18,9 +19,11 @@ import type { CodeState } from './useCode';
 
 /** Runs a notebook's code cells: its own kernel, kept between cells until stopped. */
 export interface NotebookRunner {
-  run(code: string, lang: NbLang): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
+  run(code: string, lang: NbLang): Promise<CodeCellResult | CodeCellFailure>;
   stop(): void;
 }
+/** Where a language that is not on this computer comes from. */
+const GET = { python: { name: 'Python', url: 'https://www.python.org/downloads/' }, node: { name: 'Node.js', url: 'https://nodejs.org/en/download' } } as const;
 /** How a SQL cell names a workbook in place of a database: `%%sql sheet:Budget` reads its sheets as tables. */
 export const SHEET_SQL = 'sheet:';
 /** SQL cells, read-only, on the person's databases and workbooks. */
@@ -87,6 +90,8 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
   const [editing, setEditing] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** The cell that could not run because its language is not on this computer, and what is said about it. */
+  const [missing, setMissing] = useState<{ cell: string; what: keyof typeof GET; words: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ id: string; n: number } | null>(null);
   const [took, setTook] = useState<Record<string, number>>({});
@@ -101,7 +106,7 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
   const going = useRef(false);
   const follow = useRef<string | null>(null);
   const typed = useRef<{ id: string; at: number } | null>(null);
-  useEffect(() => { counter.current = Math.max(0, ...(nb?.cells.map((c) => c.count ?? 0) ?? [0])); setNote(null); setEditing(null); setSelected(null); setTook({}); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { counter.current = Math.max(0, ...(nb?.cells.map((c) => c.count ?? 0) ?? [0])); setNote(null); setMissing(null); setEditing(null); setSelected(null); setTook({}); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   // A cell chosen from the keyboard takes the focus (the cell itself, not its text).
   useLayoutEffect(() => { if (picked) cellEls.current.get(picked.id)?.focus({ preventScroll: false }); }, [picked]);
 
@@ -142,6 +147,7 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
     going.current = true;
     stopped.current = false;
     setNote(null);
+    setMissing(null);
     let slow = 0;
     for (let k = 0; k < ids.length; k += 1) {
       const id = ids[k]!;
@@ -158,7 +164,9 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
         if (!runner) { setNote('Cells cannot run here.'); break; }
         const got = await runner.run(cell.source, live.current ? notebookLang(live.current) : lang);
         if (isNotesFailure(got)) {
-          setNote(got.message);
+          // Nothing ran, so what the cell gave last time still stands.
+          if (!('stopped' in got && got.stopped) && !quietly) change(id, (c) => ({ ...c, outputs: cell.outputs }), 'output');
+          if (got.missing) { setMissing({ cell: id, what: got.missing, words: got.message }); setSelected(id); } else setNote(got.message);
           if ('stopped' in got && got.stopped) change(id, (c) => ({ ...c, count: null }), 'output');
           break;
         }
@@ -362,6 +370,13 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
                   : hidden ? <button type="button" className="nb-hidden" onClick={() => change(cell.id, (c) => withSourceHidden(c, false))}>Show the code</button>
                   : <CellEditor cell={cell} lang={isSql ? 'sql' : lang} focus={focus?.id === cell.id ? focus.n : 0} onChange={(t) => typing(cell.id, t)} onKeyDown={(e) => keys(e, cell)} />}
                 {numbers.length > 0 && <CellNumbers key={numbers.map((n) => n.name).join()} numbers={numbers} follows={Object.keys(took).length > 0} onChange={(name, v) => setNumber(cell, name, v)} />}
+                {missing?.cell === cell.id && (
+                  <div className="nb-missing" role="alert">
+                    <p>{missing.words}</p>
+                    <Button kind="primary" onClick={() => { void window.mobius.browser.open(GET[missing.what].url); }}>Get {GET[missing.what].name}</Button>
+                    <Button onClick={() => void run(nb.cells.slice(i).map((c) => c.id))}>Try again</Button>
+                  </div>
+                )}
                 {cell.outputs.length > 0 && (
                   <div className="nb-out" aria-label={`Output of cell ${i + 1}`}>
                     {cell.outputs.map((o, k) => (o.kind === 'image'

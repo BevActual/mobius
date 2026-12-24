@@ -8,10 +8,12 @@ import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { Menu, Select } from './ui';
 import { MAX_HOLD, MAX_ONION, SPEEDS } from './paint-animation';
-import { MAX_LAYERS } from './paint-doc';
+import { MAX_LAYERS, roomIn } from './paint-doc';
 import { alphaBounds } from './paint-select';
 import { useFrame, usePlaying } from './paint-playhead';
-import { animateLayer, covers, drawingAt, drawingsOf, endOf, evenHolds, lengthOf, moveDrawing, roomFor, rowOf, rowsOf, setHold, stillLayer } from './paint-timeline';
+import { MAX_FRAMES, animateLayer, covers, drawingAt, drawingsOf, endOf, evenHolds, lengthOf, moveDrawing, roomFor, rowOf, rowsOf, setHold, stillLayer } from './paint-timeline';
+import { MAX_SOUNDS, beatFrames, framesOf, heightsOf, lastOf, moveSound, saidOf, type Heard, type PaintSound } from './paint-sound';
+import { timeWords } from './paint-mouths';
 import { blankCanvas, type PaintLayer, type PaintState } from './usePaint';
 
 /** A frame's width, in pixels. */
@@ -59,7 +61,8 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
   const shown = Math.max(length, frame) + MORE;
   const layer = paint.layers.find((l) => l.id === paint.current) ?? null;
   const activeRow = layer ? rowOf(layer) : null;
-  const full = paint.layers.length >= MAX_LAYERS;
+  const sounds = open.sounds ?? [];
+  const full = !roomIn(paint.layers);
   const change = (label: string, next: PaintLayer[], id: string | null = paint.current) => paint.changeLayers(label, next, id);
   /** Goes to `at`, with the drawing there marked, or the row's nearest one before it when the frame is empty. */
   const goIn = (row: string, at: number) => {
@@ -125,6 +128,8 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
       { label: 'Hold one frame longer', keys: 'Shift+Right', run: () => hold(l, 1) },
       { label: 'Hold one frame less', keys: 'Shift+Left', disabled: l.cel!.hold <= 1, run: () => hold(l, -1) },
       { label: `Hold every drawing here for ${anim.hold}`, run: () => change('Hold drawings', evenHolds(paint.layers, row, anim.hold), l.id) },
+      { label: 'Draw the ones between it and the next', keys: 'Shift+N', separated: true, disabled: full || drawingsOf(paint.layers, row).pop()?.id === l.id, run: () => paint.startBetween(l.id) },
+      ...(l.pose ? [{ label: 'Make it its own drawing', separated: true, disabled: full, run: () => paint.makeOwn(l.id) }] : []),
       { action: 'duplicate', label: 'Duplicate drawing', separated: true, disabled: full, run: () => paint.duplicateLayer(l.id) },
       { label: 'Show on every frame', run: () => change('Show on every frame', stillLayer(paint.layers, l.id), l.id) },
       { action: 'delete', label: 'Delete drawing', danger: true, separated: true, disabled: paint.layers.length <= 1, run: () => paint.deleteLayer(l.id) },
@@ -138,8 +143,23 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
   const gap = !playing && !drag && layer?.cel && !drawingAt(layers, rowOf(layer), frame) ? roomFor(layers, rowOf(layer), frame, Math.max(anim.hold, 4)).cel : null;
   const past = frame > length;
   const every = anim.fps % 12 === 0 ? 6 : 5;
+  const changeSound = (label: string, s: PaintSound, patch: Partial<PaintSound> | null) => paint.changeSounds(label, sounds.flatMap((x) => (x.id !== s.id ? [x] : patch ? [{ ...x, ...patch }] : [])));
+  const soundMenu = (s: PaintSound): ContextMenuItem[] => {
+    const heard = paint.heardSounds.get(s.id)?.heard;
+    return [
+      { label: 'Start on this frame', disabled: s.at === frame && s.from === 0, run: () => changeSound('Move sound', s, { at: frame, from: 0 }) },
+      { label: 'End the animation with it', disabled: !heard, run: () => paint.setAnimation({ length: Math.min(MAX_FRAMES, lastOf(s, heard!.seconds, anim.fps)) }) },
+      { label: 'Mouths that follow it…', disabled: !heard, run: () => paint.showMouths(s.id) },
+      ...(heard?.beats.length ? [{ label: s.beats === false ? 'Show its beats' : 'Hide its beats', run: () => changeSound('Show beats', s, { beats: s.beats === false }) }] : []),
+      ...[1, 0.75, 0.5, 0.25].map((v, i): ContextMenuItem => ({ label: `${s.volume === v ? 'Volume is' : 'Volume to'} ${v * 100}%`, separated: i === 0, disabled: s.volume === v, run: () => changeSound('Sound volume', s, { volume: v }) })),
+      { action: 'delete', label: 'Remove sound', danger: true, separated: true, run: () => changeSound('Remove sound', s, null) },
+    ];
+  };
+  const beats = sounds.flatMap((s) => { const k = paint.heardSounds.get(s.id); return k && s.beats !== false ? beatFrames(s, k.heard, anim.fps, shown) : []; });
   return (
-    <div className="paint-timeline" role="group" aria-label="Timeline" data-playing={playing || undefined}>
+    <div className="paint-timeline" role="group" aria-label="Timeline" data-playing={playing || undefined}
+      onDragOver={(e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith('audio/'))) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; } }}
+      onDrop={(e) => { const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('audio/')); if (f) { e.preventDefault(); e.stopPropagation(); void paint.addSound(f); } }}>
       <div className="paint-tl-head" role="toolbar" aria-label="Playing">
         <button type="button" className="paint-tl-play" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Enter)' : 'Play (Enter)'} onClick={() => paint.play(!playing)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d={playing ? 'M6 5h3v10H6zM11 5h3v10h-3z' : 'M7 4.8v10.4l8.2-5.2z'} /></svg>
@@ -152,10 +172,11 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
           { label: 'End with the last drawing', checked: anim.length === undefined, run: () => paint.setAnimation({ length: undefined }) },
         ]} trigger={<button type="button" className="paint-tl-at" title="How long the animation is"><span><b>Frame {frame}</b> {past ? `after the end, ${length}` : `of ${length}`}</span></button>} />
         <button type="button" className="strip-btn paint-tl-new" title={full ? `A picture has at most ${MAX_LAYERS} layers, drawings included` : 'A new drawing after this one (N)'} disabled={full} onClick={() => paint.addDrawing()}><Icon d="M10 5v10M5 10h10" />New drawing</button>
+        <button type="button" className="strip-btn" aria-label="In-between drawings" title={full ? `A picture has at most ${MAX_LAYERS} layers, drawings included` : 'Mobius draws the ones between this drawing and the next (Shift+N)'} aria-pressed={paint.between?.kind === 'between'} disabled={full && !paint.between} onClick={() => { if (paint.between?.kind === 'between') paint.discardBetween(); else paint.startBetween(); }}><Icon d="M3.5 6.5h4v7h-4zM12.5 6.5h4v7h-4zM10 5v1.4M10 9.3v1.4M10 13.6V15" /></button>
         <span className="paint-tl-end">
           <span className="paint-tl-set" data-side="before"><span>Before</span><Select label="Drawings shown faint before this one" hideLabel value={String(anim.before)} choices={counts(0, MAX_ONION)} onChange={(v) => paint.setAnimation({ before: Number(v) })} /></span>
           <span className="paint-tl-set" data-side="after"><span>After</span><Select label="Drawings shown faint after this one" hideLabel value={String(anim.after)} choices={counts(0, MAX_ONION)} onChange={(v) => paint.setAnimation({ after: Number(v) })} /></span>
-          <span className="paint-tl-set"><span>New drawings hold</span><Select label="Frames a new drawing is held for" hideLabel value={String(anim.hold)} choices={counts(1, MAX_HOLD).map((c) => ({ ...c, label: frames(Number(c.value)) }))} onChange={(v) => paint.setAnimation({ hold: Number(v) })} /></span>
+          <span className="paint-tl-set" title="How many frames a new drawing is held for"><span>Hold</span><Select label="Frames a new drawing is held for" hideLabel value={String(anim.hold)} choices={counts(1, MAX_HOLD).map((c) => ({ ...c, label: frames(Number(c.value)) }))} onChange={(v) => paint.setAnimation({ hold: Number(v) })} /></span>
           <Select label="Speed" hideLabel value={String(anim.fps)} choices={[...new Set([...SPEEDS, anim.fps])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${n} fps` }))} onChange={(v) => paint.setAnimation({ fps: Number(v) })} />
         </span>
       </div>
@@ -192,7 +213,7 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
                       const here = l.id === paint.current && covers(l.cel, frame);
                       return (
                         <button key={l.id} type="button" role="option" className="paint-tl-card" data-drawing={l.id} aria-selected={here} tabIndex={l.id === paint.current || (!active && i === 0) ? 0 : -1}
-                          aria-label={`${l.name}, frame ${l.cel.at}, held for ${frames(l.cel.hold)}`} data-hidden={!l.visible || undefined} data-drag={drag?.id === l.id || undefined}
+                          aria-label={`${l.name}, frame ${l.cel.at}, held for ${frames(l.cel.hold)}`} data-hidden={!l.visible || undefined} data-drag={drag?.id === l.id || undefined} data-between={paint.between?.ids.includes(l.id) || undefined}
                           style={{ left: (l.cel.at - 1) * FRAME, width: l.cel.hold * FRAME - 2 }}
                           onPointerDown={(e) => cardDown(e, l)} onPointerMove={cardMove} onPointerUp={(e) => cardUp(e, l)} onPointerCancel={() => { dragging.current = null; setDrag(null); }} onKeyDown={(e) => cardKeys(e, l)}
                           onContextMenu={(e) => { e.preventDefault(); paint.setCurrent(l.id); setMenu({ x: e.clientX, y: e.clientY, label: l.name, items: cardMenu(l) }); }}>
@@ -215,12 +236,71 @@ export function PaintTimeline({ paint }: { paint: PaintState }) {
               </div>
             );
           })}
-          <button type="button" className="paint-tl-add" title="A new row, with a drawing on this frame" disabled={full} onClick={() => paint.addDrawing(true)}><Icon d="M10 5v10M5 10h10" />New row</button>
+          {sounds.map((s) => <SoundRow key={s.id} sound={s} heard={paint.heardSounds.get(s.id)?.heard} fps={anim.fps} shown={shown}
+            onChange={(label, patch) => changeSound(label, s, patch)} onGo={(at) => { paint.play(false); paint.goTo(at); }} onPlay={() => paint.play(!playing)}
+            onMenu={(x, y) => setMenu({ x, y, label: s.name, items: soundMenu(s) })} frameUnder={frameUnder} />)}
+          {beats.map((b, i) => <span key={i} className="paint-tl-beat" data-strong={b.strong || undefined} aria-hidden="true" style={{ left: NAMES + (b.frame - 1) * FRAME }} />)}
+          <span className="paint-tl-adds"><button type="button" className="paint-tl-add" title="A new row, with a drawing on this frame" disabled={full} onClick={() => paint.addDrawing(true)}><Icon d="M10 5v10M5 10h10" />New row</button>
+            <button type="button" className="paint-tl-add" title={sounds.length >= MAX_SOUNDS ? `An animation has at most ${MAX_SOUNDS} sounds` : 'Music or a voice to draw to: pick a file, or drop one here'} disabled={sounds.length >= MAX_SOUNDS || paint.hearing} onClick={paint.pickSound}><Icon d="M10 5v10M5 10h10" />{paint.hearing ? 'Listening…' : 'Sound'}</button></span>
           <span className="paint-tl-after" aria-hidden="true" style={{ left: NAMES + length * FRAME }} />
           <span className="paint-tl-line" aria-hidden="true" style={{ transform: `translateX(${NAMES + (frame - 0.5) * FRAME}px)` }} />
         </div>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}
+    </div>
+  );
+}
+
+const LOUD = 'M4 8v4h2.5L10 15V5L6.500 8zM12.500 7.500a3.500 3.500 0 0 1 0 5M14.500 5.500a6.300 6.300 0 0 1 0 9';
+const MUTE = 'M4 8v4h2.5L10 15V5L6.500 8zM13 8l4 4M17 8l-4 4';
+/** How many bars a frame of a sound is drawn with. */
+const BARS = 5;
+
+/** A sound under the drawings: its shape, from the frame it starts on. Drag it to put it elsewhere. */
+function SoundRow({ sound: s, heard, fps, shown, onChange, onGo, onPlay, onMenu, frameUnder }: {
+  sound: PaintSound; heard: Heard | undefined; fps: number; shown: number; onChange: (label: string, patch: Partial<PaintSound> | null) => void;
+  onGo: (frame: number) => void; onPlay: () => void; onMenu: (x: number, y: number) => void; frameUnder: (e: { clientX: number }) => number;
+}) {
+  const [moved, setMoved] = useState<PaintSound | null>(null);
+  const drag = useRef<{ x: number; now: PaintSound | null } | null>(null);
+  const at = moved ?? s;
+  const wide = heard ? Math.min(framesOf(at, heard.seconds, fps), shown - at.at + 1) : 0;
+  const path = useMemo(() => (heard ? heightsOf(at, heard, fps, Math.max(0, wide * BARS), BARS).map((h, i) => { const half = Math.max(0.6, h * 0.46); return `M${i + 0.5} ${50 - half}V${50 + half}`; }).join('') : ''), [heard, at, fps, wide]);
+  // What is said, over where it is said.
+  const words = useMemo(() => (heard ? saidOf(s).flatMap((x) => timeWords(x, heard).words) : []), [heard, s]);
+  const placeOf = (t: number) => (t - at.from) * fps * FRAME;
+  const by = (n: number) => { if (heard) { const { at: a, from } = moveSound(s, n, heard.seconds, fps); onChange('Move sound', { at: a, from }); } };
+  return (
+    <div className="paint-tl-row" data-kind="sound" data-voice={heard?.voice || words.length > 0 || undefined} data-words={words.length > 0 || undefined} data-hidden={s.muted || undefined}>
+      <div className="paint-tl-name">
+        <button type="button" className="paint-eye" aria-label={s.muted ? `Hear ${s.name}` : `Mute ${s.name}`} aria-pressed={!!s.muted} title={s.muted ? 'Hear it' : 'Mute it'} onClick={() => onChange(s.muted ? 'Hear sound' : 'Mute sound', { muted: !s.muted })}><Icon d={s.muted ? MUTE : LOUD} /></button>
+        <span title={s.file}>{s.name}</span>
+      </div>
+      <div className="paint-tl-track" onPointerDown={(e) => { if (e.target === e.currentTarget && e.button === 0) onGo(frameUnder(e)); }}>
+        {heard && wide > 0 && (
+          <button type="button" className="paint-tl-sound" aria-label={`${s.name}, from frame ${at.at}${at.from ? `, ${at.from.toFixed(1)} seconds in` : ''}`} title={`${s.name}. Drag it to start elsewhere.`}
+            style={{ left: (at.at - 1) * FRAME, width: wide * FRAME - 2 }}
+            onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, now: null }; }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              if (!d || (!d.now && Math.abs(e.clientX - d.x) < SLOP)) return;
+              d.now = moveSound(s, Math.round((e.clientX - d.x) / FRAME), heard.seconds, fps);
+              setMoved(d.now);
+            }}
+            onPointerUp={(e) => { const d = drag.current; drag.current = null; setMoved(null); if (!d) return; if (!d.now) onGo(frameUnder(e)); else if (d.now.at !== s.at || d.now.from !== s.from) onChange('Move sound', { at: d.now.at, from: d.now.from }); }}
+            onPointerCancel={() => { drag.current = null; setMoved(null); }}
+            onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') by(1); else if (e.key === 'ArrowLeft') by(-1);
+              else if (e.key === 'Delete' || e.key === 'Backspace') onChange('Remove sound', null);
+              else if (e.key === 'Enter') onPlay(); else return;
+              e.preventDefault(); e.stopPropagation();
+            }}>
+            <svg viewBox={`0 0 ${wide * BARS} 100`} preserveAspectRatio="none" aria-hidden="true"><path d={path} /></svg>
+            {words.map((w, i) => { const x = placeOf(w.from), next = words[i + 1]; return x < 0 ? null : <span key={i} className="paint-tl-word" style={{ left: x, ...(next ? { maxWidth: Math.max(0, placeOf(next.from) - x - 2) } : {}) }}>{w.text}</span>; })}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -245,7 +325,7 @@ const StillStrip = memo(function StillStrip({ layer, name, width }: { layer: Pai
 });
 
 /** What is on a drawing, small, cropped to it. Drawn again only when its own pixels change (`stamp`). */
-const DrawingThumb = memo(function DrawingThumb({ canvas, width }: { canvas: HTMLCanvasElement; stamp: number; /** The room its card has for it. */ width: number }) {
+export const DrawingThumb = memo(function DrawingThumb({ canvas, width, center }: { center?: boolean; canvas: HTMLCanvasElement; stamp: number; /** The room its card has for it. */ width: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
@@ -264,7 +344,7 @@ const DrawingThumb = memo(function DrawingThumb({ canvas, width }: { canvas: HTM
     const x = Math.max(0, b.x - pad) / s, y = Math.max(0, b.y - pad) / s, w = (b.w + pad * 2) / s, h = (b.h + pad * 2) / s;
     const k = Math.min(c.width / w, c.height / h);
     g.imageSmoothingQuality = 'high';
-    g.drawImage(canvas, x, y, w, h, 0, (c.height - h * k) / 2, w * k, h * k);
+    g.drawImage(canvas, x, y, w, h, center ? (c.width - w * k) / 2 : 0, (c.height - h * k) / 2, w * k, h * k);
   });
   return <canvas ref={ref} width={width * 2} height={80} style={{ width }} className="paint-tl-thumb" aria-hidden="true" />;
 });

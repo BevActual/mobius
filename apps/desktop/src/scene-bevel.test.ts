@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newObject } from './scene-format';
 import { extrude, topologyOf, toEditable, trianglesOfFaces, type MeshData } from './scene-edit';
-import { bevel, bevelAt, sharpEdges, triangulateFace } from './scene-bevel';
+import { bevel, bevelAt, sharpEdges, triangulateFace, withoutSlivers } from './scene-bevel';
 
 const cube = () => toEditable(newObject([], 'cube'))!.mesh! as MeshData;
 const at = (m: MeshData, i: number) => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!] as const;
@@ -140,5 +140,25 @@ describe('Scene bevel', () => {
       return s + ((q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!)) / 2;
     }, 0);
     expect(area).toBeCloseTo(3, 9);
+  });
+});
+
+describe('a bevel after a round cut', () => {
+  // A block with a round bite out of its corner: the bite's first piece is 3 mm long.
+  const outline: [number, number][] = [[0, 0], [1.4, 0], [1.4005, 0.003], [1.43, 0.15], [1.5, 0.3], [1.62, 0.43], [1.78, 0.5], [2, 0.52], [2, 2], [0, 2]];
+  const n = outline.length, positions = [0, 1].flatMap((z) => outline.flatMap(([x, y]) => [x, y, z])), at = (i: number) => positions.slice(i * 3, i * 3 + 3) as [number, number, number];
+  const cap = triangulateFace(at, outline.map((_, i) => i));
+  const block = { positions, indices: [...cap.flatMap(([a, b, c]) => [a, c, b, a + n, b + n, c + n]), ...outline.flatMap((_, i) => { const j = (i + 1) % n; return [i, j, j + n, i, j + n, i + n]; })] };
+
+  it('is as wide as asked, not as narrow as the thinnest piece the cut left', () => {
+    expect(bevel(block, sharpEdges(block, 30))!.limit).toBeLessThan(0.004);
+    const clean = withoutSlivers(block, 0.04, 30);
+    expect(clean.positions.length / 3).toBe(2 * n - 2);
+    expect(bevel(clean, sharpEdges(clean, 30))!.limit).toBeGreaterThan(0.04);
+  });
+
+  it('leaves a shape with no such piece as it is, and a round edge its points', () => {
+    expect(withoutSlivers(block, 0.002, 30)).toBe(block);
+    expect(withoutSlivers(block, 0.1, 30).positions.length / 3).toBe(2 * n - 2);
   });
 });

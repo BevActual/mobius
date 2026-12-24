@@ -32,7 +32,7 @@ export interface WorkTabsSpec {
   active: string;
   choose: (id: string) => void;
   close: (id: string) => void;
-  /** The + at the end: a new tab, at Home. */
+  /** The + at the end: a new tab, at Home; pressed on a new Home already, the launcher. */
   add: () => void;
   /** A tab put at another place in the row (0 is first). */
   move: (id: string, to: number) => void;
@@ -280,10 +280,30 @@ interface FrameProps {
   mobiusAsked?: string | number;
 }
 
-/** An app's own Undo and Redo, which the pinned buttons press. */
+/** A field that holds words, so has an Undo of its own; a tick box or a slider has none. */
+const isTextField = (el: Element | null): boolean => el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
+  || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'button', 'submit', 'reset', 'file', 'image'].includes(el.type));
+
+/** Whether the caret is in a field: its own Undo is then what the pinned buttons press. */
+function useTyping(): boolean {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const look = () => { const el = document.activeElement; setTyping(isTextField(el)); };
+    // Leaving a field for another one says so twice; only where it ends up counts.
+    const later = () => queueMicrotask(look);
+    look();
+    document.addEventListener('focusin', look);
+    document.addEventListener('focusout', later);
+    return () => { document.removeEventListener('focusin', look); document.removeEventListener('focusout', later); };
+  }, []);
+  return typing;
+}
+
+/** An app's own Undo and Redo, which the pinned buttons press. Dimmed while there is nothing to take back. */
 export interface ToolbarUndo {
-  undo: () => void;
-  redo: () => void;
+  /** Left out by an app that hears the Undo command itself: the buttons then send that, or undo in the field being typed in. */
+  undo?: () => void;
+  redo?: () => void;
   canUndo?: boolean;
   canRedo?: boolean;
   /** What Undo would undo ("Blur"), for its tooltip. */
@@ -441,7 +461,11 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   const tucked = prefs.collapsed || !!toolbar.plain;
   const viewing = active === VIEW.id;
   viewingNow.current = viewing;
-  const press = (command: 'undo' | 'redo') => (undo ? (command === 'undo' ? undo.undo() : undo.redo()) : toolbar.edit?.(command));
+  const press = (command: 'undo' | 'redo') => { const own = command === 'undo' ? undo?.undo : undo?.redo; if (own) own(); else toolbar.edit?.(command); };
+  // With no history to undo (nothing open yet), or one behind the Undo command, a field being typed in still has its own.
+  const typing = useTyping();
+  const canUndo = undo ? undo.canUndo !== false || (!undo.undo && typing) : typing;
+  const canRedo = undo ? undo.canRedo !== false || (!undo.redo && typing) : typing;
   const mod = isMac() ? '⌘' : 'Ctrl+';
   // What is open: its folder in grey (outside the heading, so the heading stays the name alone), then its name.
   const title = toolbar.title && <span className="title-name">{toolbar.title}</span>;
@@ -545,8 +569,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             <div className="one-place" data-tauri-drag-region>
               {toolbar.history !== false && (
                 <div className="one-history" role="group" aria-label="History">
-                  <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${undo?.undoLabel ? ` ${undo.undoLabel}` : ''} (${mod}Z)`} disabled={undo?.canUndo === false} onMouseDown={keep} onClick={() => press('undo')}>{UNDO_ICON}</button>
-                  <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${mod}${isMac() ? '⇧Z' : 'Shift+Z'})`} disabled={undo?.canRedo === false} onMouseDown={keep} onClick={() => press('redo')}>{REDO_ICON}</button>
+                  <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${undo?.undoLabel ? ` ${undo.undoLabel}` : ''} (${mod}Z)`} disabled={!canUndo} onMouseDown={keep} onClick={() => press('undo')}>{UNDO_ICON}</button>
+                  <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${mod}${isMac() ? '⇧Z' : 'Shift+Z'})`} disabled={!canRedo} onMouseDown={keep} onClick={() => press('redo')}>{REDO_ICON}</button>
                 </div>
               )}
               <div ref={setSlot} className="one-slot" data-tauri-drag-region />
@@ -596,8 +620,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
         {slot && !one && toolbar.history !== false && createPortal(
           <div className="ui-toolbar-group bar-pinned" role="group" aria-label="History" data-pinned data-name="History">
             <ToolbarItem priority="keep">
-              <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${undo?.undoLabel ? ` ${undo.undoLabel}` : ''} (${mod}Z)`} disabled={undo?.canUndo === false} onMouseDown={keep} onClick={() => press('undo')}>{UNDO_ICON}</button>
-              <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${mod}${isMac() ? '⇧Z' : 'Shift+Z'})`} disabled={undo?.canRedo === false} onMouseDown={keep} onClick={() => press('redo')}>{REDO_ICON}</button>
+              <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${undo?.undoLabel ? ` ${undo.undoLabel}` : ''} (${mod}Z)`} disabled={!canUndo} onMouseDown={keep} onClick={() => press('undo')}>{UNDO_ICON}</button>
+              <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${mod}${isMac() ? '⇧Z' : 'Shift+Z'})`} disabled={!canRedo} onMouseDown={keep} onClick={() => press('redo')}>{REDO_ICON}</button>
             </ToolbarItem>
           </div>,
           slot,
@@ -679,10 +703,11 @@ export function useToolbarUndo(undo: ToolbarUndo | null): void {
   latest.current = undo;
   const on = undo !== null;
   // The buttons read the newest handlers through a stable object, so a new closure each draw does not churn the frame.
-  const stable = useMemo<ToolbarUndo>(() => ({
-    undo: () => latest.current?.undo(),
-    redo: () => latest.current?.redo(),
-  }), []);
+  const own = undo?.undo !== undefined;
+  const stable = useMemo<ToolbarUndo>(() => (own ? {
+    undo: () => latest.current?.undo?.(),
+    redo: () => latest.current?.redo?.(),
+  } : {}), [own]);
   useEffect(() => {
     if (!set || !on) return undefined;
     return () => set(null);

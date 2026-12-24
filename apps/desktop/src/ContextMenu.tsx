@@ -47,21 +47,23 @@ export interface ContextMenuItem {
   checked?: boolean;
 }
 
+/** The rows of a menu for `items`, so a button can open the same menu as a right-click. */
+export const contextEntries = (items: readonly ContextMenuItem[]): MenuEntry[] => items.map((item) => ({
+  label: item.label ?? (item.action ? ACTION_LABELS[item.action] : ''),
+  icon: item.action ? <ActionIcon action={item.action} /> : undefined,
+  run: item.run,
+  danger: item.danger,
+  disabled: item.disabled,
+  separated: item.separated,
+  keys: item.keys,
+  ...(item.checked !== undefined ? { checked: item.checked } : {}),
+}));
+
 /**
  * A row's context menu: glass, growing out of where it was asked for and going back there when it closes. Its first
  * items should be the row's own hover actions, in the same order, so the two never disagree. Built on the shared
  * menu (ui/Menu), so Escape, a click elsewhere, the arrow keys and typing a name all work as in every other menu.
  */
 export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: number; label: string; items: readonly ContextMenuItem[]; onClose: () => void }) {
-  const entries: MenuEntry[] = items.map((item) => ({
-    label: item.label ?? (item.action ? ACTION_LABELS[item.action] : ''),
-    icon: item.action ? <ActionIcon action={item.action} /> : undefined,
-    run: item.run,
-    danger: item.danger,
-    disabled: item.disabled,
-    separated: item.separated,
-    keys: item.keys,
-    ...(item.checked !== undefined ? { checked: item.checked } : {}),
-  }));
-  return <PointMenu x={x} y={y} label={label} entries={entries} onClose={onClose} />;
+  return <PointMenu x={x} y={y} label={label} entries={contextEntries(items)} onClose={onClose} />;
 }

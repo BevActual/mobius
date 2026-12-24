@@ -31,7 +31,19 @@ export interface SheetsChanged { workbook: string | null; /** The sheet the pers
 /** The Database app: SQLite files in `databases/`, their tables, and what a query gave. */
 /** A pick-list column's choice: its name, as written in the cells, and its colour. */
 export interface DbChoice { name: string; colour: 'stone' | 'red' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'coral' }
-export interface DbColumn { name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[]; /** A link column: the table whose rows it points at by rowid (older cores send none). */ link?: string }
+/** A column that works itself out: a formula over its own row (`work`), a column of the row a link points at (`look`), or the rows of another table that link here, added up (`add`). */
+export interface DbWork {
+  name: string; kind: 'work' | 'look' | 'add';
+  /** work: columns in square brackets, such as `[Qty] * [Unit price]`. */
+  formula?: string;
+  /** look: this table's link column. add: the other table's link column that points here. */
+  link?: string;
+  /** The column looked up or added up. */
+  column?: string;
+  table?: string; how?: 'sum' | 'count' | 'average' | 'min' | 'max';
+  where?: { column: string; op: string; value: string } | null;
+}
+export interface DbColumn { /** A column that works itself out, which the table does not keep: what it does, and its SQL, or why it does not work out any more. */ works?: DbWork & { sql?: string; error?: string }; name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[]; /** A link column: the table whose rows it points at by rowid (older cores send none). */ link?: string }
 /** A row another table can link to: its rowid and the text that names it. */
 export interface DbLinkRow { rowid: number; label: string }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
@@ -60,6 +72,8 @@ export interface SheetsBridge {
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
+    /** What the cells that differ come to while a filter hides `hidden` (rows, first and last of each run): SUBTOTAL and what looks at one. Writes nothing. */
+    filtered?(workbook: string, sheet: string, hidden: readonly (readonly [number, number])[]): Promise<{ version: string; values: [number, number, string][] } | NotesFailure>;
     /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
     goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */
@@ -123,6 +137,12 @@ export interface SheetsBridge {
     covers?(name: string, table: string, column: string, rowids: number[]): Promise<{ ok: true; covers: Record<string, string> } | NotesFailure>;
     /** Make a column point at another table's rows ('' = plain column again). */
     setLink?(name: string, table: string, column: string, to: string): Promise<{ ok: true } | NotesFailure>;
+    /** Adds a column that works itself out, changes the one called `was`, or takes it away (null). Refused with why when it does not work out. */
+    setWork?(name: string, table: string, was: string, work: DbWork | null): Promise<{ ok: true; name?: string } | NotesFailure>;
+    /** What one would come to for the first rows: each row's name and its value. Keeps nothing. */
+    tryWork?(name: string, table: string, was: string, work: DbWork): Promise<{ ok: true; type: string; rows: [DbCell, DbCell][] } | NotesFailure>;
+    /** After a column (or with null, the table) was renamed: columns that work themselves out follow. A table gone has no new name. */
+    worksFollow?(name: string, table: string, from: string | null, to: string): Promise<{ ok: true } | NotesFailure>;
     /** Rows of a table whose name matches q, for picking a link. */
     linkRows?(name: string, table: string, q: string): Promise<{ ok: true; rows: DbLinkRow[] } | NotesFailure>;
     /** The names of the given rows of a table. */

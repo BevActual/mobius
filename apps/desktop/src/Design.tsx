@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { isNotesFailure } from '@mobius/shared';
 import { newItemIn, NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { newestPage } from './useNotes';
-import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, type PanelSpec } from './ui';
+import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, ToolbarUndoFrom, type PanelSpec } from './ui';
 import { DesignBar, type DesignPart } from './DesignBar';
 import { EmptyState } from './EmptyState';
 import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
@@ -1988,6 +1988,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   </>;
   return (
     <section className="design-page" aria-label="Design">
+      <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
       {newLook ? <DesignBar part={part} onPart={setPart} grouped={!!pickedGroup(doc)} view={[{ label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', run: () => setRulers((r) => !r) }, { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) }, { label: 'Zoom to fit', keys: 'Shift+1', run: fit }, { label: 'Actual size', keys: 'Shift+0', run: () => zoomTo(1) }]}
         draw={[
           { label: 'Move', title: 'Move (V)', icon: <Icon d={ICON.move} />, pressed: tool === 'move', run: () => setTool('move') },

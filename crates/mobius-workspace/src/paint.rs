@@ -24,6 +24,8 @@ const MIMETYPE: &str = "image/openraster";
 /// The largest picture, a side, in pixels; and the most layers one picture holds.
 pub const MAX_SIDE: u64 = 8192;
 pub const MAX_LAYERS: usize = 100;
+/// A drawing on several frames (a mouth) is a layer for each, all with one PNG: this many layers in all.
+const MAX_PLACES: usize = 1000;
 /// The largest file read or written.
 const MAX_FILE: u64 = 1024 * 1024 * 1024;
 /// The largest part of a file read for its size alone (stack.xml).
@@ -133,6 +135,70 @@ fn size_of(stack: &str) -> Option<(u64, u64)> {
     Some((attr(&image, "w")?.parse().ok()?, attr(&image, "h")?.parse().ok()?))
 }
 
+/// The most a drawing's lines take in the file, as text.
+const MAX_MARKS: u64 = 8 * 1024 * 1024;
+/// The most sounds an animation has, and how large each may be.
+const MAX_SOUNDS: usize = 8;
+/// The mouths, eyes and brows Paint puts on frames to follow a voice (paint-mouths.ts).
+const POSES: [&str; 10] = ["mbp", "ah", "ee", "oh", "oo", "fv", "lth", "rest", "blink", "brows"];
+const MAX_SOUND: u64 = 50 * 1024 * 1024;
+
+/// An animation's sounds as `mobius:sounds` keeps them on the image (JSON: `{ id, name, file, at, from, volume, muted }`,
+/// `at` a frame, `from` seconds into the sound), each checked. The sound itself is `data/sound-<id>.<ending>` in the
+/// picture; `file` is the name it came with, whose ending says what it is.
+fn sounds_of(list: &Value) -> Vec<Value> {
+    let mut ids = std::collections::HashSet::new();
+    list.as_array().into_iter().flatten().filter_map(|s| {
+        let id = s["id"].as_str().filter(|id| (1..=16).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric()))?;
+        let file: String = s["file"].as_str()?.chars().take(120).collect();
+        ending_of(&file)?;
+        ids.insert(id.to_owned()).then(|| json!({
+            "id": id,
+            "name": s["name"].as_str().unwrap_or("Sound").chars().take(80).collect::<String>(),
+            "file": file,
+            "at": s["at"].as_u64().unwrap_or(1).clamp(1, MAX_FRAMES),
+            "from": s["from"].as_f64().filter(|f| f.is_finite()).unwrap_or(0.0).clamp(0.0, 36_000.0),
+            "volume": s["volume"].as_f64().filter(|f| f.is_finite()).unwrap_or(1.0).clamp(0.0, 1.0),
+            "muted": s["muted"].as_bool() == Some(true),
+            "beats": s["beats"].as_bool() != Some(false),
+            "said": said_of(&s["said"]),
+        }))
+    }).take(MAX_SOUNDS).collect()
+}
+/// What is said in a voice, a phrase at a time (`[from, to, words]`, in seconds): heard, or typed. Null when nothing is known.
+fn said_of(list: &Value) -> Value {
+    let Some(list) = list.as_array() else { return Value::Null };
+    Value::from(list.iter().filter_map(|p| {
+        let (from, to) = (p[0].as_f64()?, p[1].as_f64()?);
+        let words: String = p[2].as_str()?.chars().take(400).collect();
+        (from >= 0.0 && to > from && to <= 36_000.0 && !words.trim().is_empty()).then(|| json!([from, to, words]))
+    }).take(1000).collect::<Vec<_>>())
+}
+/// A sound file's ending, lower case, when it is a plain one.
+fn ending_of(file: &str) -> Option<String> {
+    let ending = file.rsplit_once('.')?.1.to_ascii_lowercase();
+    ((1..=5).contains(&ending.len()) && ending.chars().all(|c| c.is_ascii_alphanumeric())).then_some(ending)
+}
+fn sound_entry(sound: &Value) -> Option<String> {
+    Some(format!("data/sound-{}.{}", sound["id"].as_str()?, ending_of(sound["file"].as_str()?)?))
+}
+
+/// How long a stack.xml's animation plays, in seconds; none for a still picture. It is as long as it was set to be, or
+/// as its drawings need; a flipbook from before the timeline has a frame for each layer but its background.
+fn seconds_of(stack: &str) -> Option<f64> {
+    let image = tags(stack, "image").into_iter().next()?;
+    let how: Value = serde_json::from_str(attr(&image, "mobius:animation")?).ok()?;
+    let layers = tags(stack, "layer");
+    let (plain, frames) = if how["hold"].is_null() {
+        (8, (layers.len() as u64).saturating_sub(u64::from(how["background"] != json!(false))))
+    } else {
+        let end = layers.iter().filter_map(|l| cel_of(attr(l, "mobius:cel")?)).map(|(at, hold)| at + hold - 1).max().unwrap_or(0);
+        (12, end.max(how["length"].as_u64().unwrap_or(0).min(MAX_FRAMES)))
+    };
+    let fps = how["fps"].as_u64().unwrap_or(plain).clamp(1, 60);
+    Some((frames.max(1) as f64 / fps as f64 * 1000.0).round() / 1000.0)
+}
+
 fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str, max: u64) -> Res<Vec<u8>> {
     let entry = zip.by_name(name).map_err(|_| format!("this picture has no {name}"))?;
     if entry.size() > max {
@@ -215,8 +281,17 @@ impl Paint {
                     return None;
                 }
                 let modified = modified_ms(&e.path());
-                let size = self.open(&name).ok().and_then(|(_, mut zip)| read_entry(&mut zip, "stack.xml", MAX_STACK).ok()).and_then(|s| size_of(&String::from_utf8_lossy(&s)));
-                Some((modified, json!({ "name": name, "modified": modified, "width": size.map(|s| s.0), "height": size.map(|s| s.1) })))
+                let stack = self.open(&name).ok().and_then(|(_, mut zip)| read_entry(&mut zip, "stack.xml", MAX_STACK).ok());
+                let stack = stack.map(|s| String::from_utf8_lossy(&s).into_owned()).unwrap_or_default();
+                let size = size_of(&stack);
+                let mut info = json!({ "name": name, "modified": modified, "width": size.map(|s| s.0), "height": size.map(|s| s.1) });
+                if let Some(seconds) = seconds_of(&stack) {
+                    info["animation"] = json!(seconds);
+                    if tags(&stack, "image").first().is_some_and(|i| attr(i, "mobius:sounds").is_some()) {
+                        info["sound"] = json!(true);
+                    }
+                }
+                Some((modified, info))
             })
             .collect();
         list.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
@@ -246,10 +321,14 @@ impl Paint {
             return Err("Paint opens pictures up to 8192 pixels a side".into());
         }
         let mut layers = Vec::new();
+        let mut srcs = std::collections::HashMap::new();
         let groups = layer_groups(&stack);
-        for (i, l) in tags(&stack, "layer").into_iter().enumerate().take(MAX_LAYERS) {
+        for (i, l) in tags(&stack, "layer").into_iter().enumerate().take(MAX_PLACES) {
             let Some(src) = attr(&l, "src") else { continue };
-            let data = read_entry(&mut zip, src, MAX_FILE)?;
+            // A drawing that is there already, on other frames: its picture is sent once.
+            let same = srcs.get(src).copied();
+            let data = if same.is_some() { Vec::new() } else { read_entry(&mut zip, src, MAX_FILE)? };
+            srcs.entry(src.to_owned()).or_insert(layers.len());
             let blend = attr(&l, "composite-op").map_or("src-over", |op| op.trim_start_matches("svg:"));
             let blend = BLENDS.iter().find(|b| **b == blend).copied().unwrap_or(if blend == "plus" { "lighter" } else { "src-over" });
             // A layer mask is Mobius's own (OpenRaster has none): its PNG's alpha is how much of the layer shows.
@@ -267,6 +346,13 @@ impl Paint {
                 "blend": blend,
                 "data": base64_encode(&data),
             });
+            if let Some(same) = same {
+                layer["same"] = json!(same);
+            }
+            // Which mouth it is, for mouths that follow a voice (Mobius's own).
+            if let Some(pose) = attr(&l, "mobius:mouth").filter(|p| POSES.contains(p)) {
+                layer["pose"] = json!(pose);
+            }
             // A text layer keeps its words (Mobius's own; other apps see its pixels).
             if let Some(text) = attr(&l, "mobius:text") {
                 layer["text"] = json!(text);
@@ -292,6 +378,10 @@ impl Paint {
             }
             if let Some((at, hold)) = attr(&l, "mobius:cel").and_then(cel_of) {
                 layer["cel"] = json!({ "at": at, "hold": hold });
+            }
+            // One that can't be read is only missed by in-between drawings: the picture still opens.
+            if let Some(marks) = attr(&l, "mobius:marks").and_then(|m| read_entry(&mut zip, m, MAX_MARKS).ok()).and_then(|b| String::from_utf8(b).ok()) {
+                layer["marks"] = json!(marks);
             }
             // A layer group (OpenRaster's nested stack): its name, whether it shows, its opacity, and whether its
             // layers are folded away in the list.
@@ -322,6 +412,15 @@ impl Paint {
             // Animation (Mobius's own): its frames per second, length, onion skin and looping.
             if let Some(anim) = attr(&image, "mobius:animation").filter(|t| t.len() <= 256) {
                 doc["animation"] = json!(anim);
+            }
+            let mut sounds = attr(&image, "mobius:sounds").and_then(|s| serde_json::from_str(s).ok()).map(|s| sounds_of(&s)).unwrap_or_default();
+            // How large each is, so one read before is known to be the same.
+            for s in &mut sounds {
+                let bytes = sound_entry(s).and_then(|e| zip.by_name(&e).ok().map(|f| f.size()));
+                s["bytes"] = json!(bytes);
+            }
+            if !sounds.is_empty() {
+                doc["sounds"] = json!(sounds);
             }
         }
         Ok(doc)
@@ -371,6 +470,16 @@ impl Paint {
         fs::rename(&part, &path).map_err(|e| e.to_string())
     }
 
+    /// The bytes of sound `id` in the picture's animation, and the name it came with.
+    pub fn sound(&self, name: &str, id: &str) -> Res<(Vec<u8>, String)> {
+        let (_, mut zip) = self.open(name)?;
+        let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
+        let kept = tags(&stack, "image").first().and_then(|i| attr(i, "mobius:sounds").and_then(|s| serde_json::from_str(s).ok())).map(|s| sounds_of(&s)).unwrap_or_default();
+        let sound = kept.iter().find(|s| s["id"] == id).ok_or("that sound is not in the picture")?;
+        let bytes = read_entry(&mut zip, &sound_entry(sound).ok_or("that sound is not in the picture")?, MAX_SOUND)?;
+        Ok((bytes, sound["file"].as_str().unwrap_or("sound").to_owned()))
+    }
+
     /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
     pub fn thumbnail(&self, name: &str) -> Res<Value> {
         let (_, mut zip) = self.open(name)?;
@@ -396,8 +505,26 @@ impl Paint {
             return Err("Paint keeps pictures up to 8192 pixels a side".into());
         }
         let layers = doc["layers"].as_array().ok_or("a picture needs its layers")?;
-        if layers.is_empty() || layers.len() > MAX_LAYERS {
+        if layers.is_empty() || layers.len() > MAX_PLACES || layers.iter().filter(|l| l["same"].is_null()).count() > MAX_LAYERS {
             return Err("a picture has 1 to 100 layers".into());
+        }
+        // One that is the same drawing as another names that one, which comes before it and has the picture.
+        let drawn_at = |i: usize| layers[i]["same"].as_u64().map_or(Some(i), |j| usize::try_from(j).ok().filter(|j| *j < i && layers[*j]["same"].is_null()));
+        if (0..layers.len()).any(|i| drawn_at(i).is_none()) {
+            return Err("a layer names a drawing that is not there".into());
+        }
+        // Its sounds: new ones come with their bytes (`data`); the others are taken over from the file as it is.
+        let sounds = sounds_of(&doc["sounds"]);
+        let sent = |id: &Value| doc["sounds"].as_array().and_then(|a| a.iter().find(|s| s["id"] == *id)).and_then(|s| s["data"].as_str());
+        let mut had = if sounds.iter().any(|s| sent(&s["id"]).is_none()) { self.open(name).ok().map(|(_, zip)| zip) } else { None };
+        for s in &sounds {
+            let there = match sent(&s["id"]) {
+                Some(data) => data.len() as u64 / 4 * 3 <= MAX_SOUND + 3,
+                None => sound_entry(s).is_some_and(|e| had.as_mut().is_some_and(|zip| zip.by_name(&e).is_ok())),
+            };
+            if !there {
+                return Err(if sent(&s["id"]).is_some() { "a sound can be up to 50 MB" } else { "a sound is not in the file yet" }.into());
+            }
         }
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let part = path.with_extension("ora.part");
@@ -409,10 +536,21 @@ impl Paint {
             let z = |e: zip::result::ZipError| e.to_string();
             zip.start_file("mimetype", stored).map_err(z)?;
             zip.write_all(MIMETYPE.as_bytes()).map_err(|e| e.to_string())?;
-            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}{}>\n <stack>\n",
+            let mut stack = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.6\" w=\"{w}\" h=\"{h}\" xres=\"72\" yres=\"72\" xmlns:mobius=\"https://mobiusworkspace.com/ns/ora\"{}{}{}{}>\n <stack>\n",
                 doc["source"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:source=\"{}\"", escape(t))).unwrap_or_default(),
                 doc["savedTo"].as_str().filter(|t| t.len() <= 1024).map(|t| format!(" mobius:saved-to=\"{}\"", escape(t))).unwrap_or_default(),
-                doc["animation"].as_str().filter(|t| t.len() <= 256).map(|t| format!(" mobius:animation=\"{}\"", escape(t))).unwrap_or_default());
+                doc["animation"].as_str().filter(|t| t.len() <= 256).map(|t| format!(" mobius:animation=\"{}\"", escape(t))).unwrap_or_default(),
+                if sounds.is_empty() { String::new() } else { format!(" mobius:sounds=\"{}\"", escape(&json!(sounds).to_string())) });
+            for s in &sounds {
+                let entry = sound_entry(s).ok_or("a sound has no name")?;
+                match sent(&s["id"]) {
+                    Some(data) => {
+                        zip.start_file(&entry, stored).map_err(z)?;
+                        zip.write_all(&base64_decode(data)?).map_err(|e| e.to_string())?;
+                    }
+                    None => zip.raw_copy_file(had.as_mut().ok_or("a sound is not in the file yet")?.by_name(&entry).map_err(z)?).map_err(z)?,
+                }
+            }
             // A run of layers with the same group id is written as one nested stack.
             let mut in_group: Option<&str> = None;
             for (i, l) in layers.iter().enumerate() {
@@ -433,14 +571,16 @@ impl Paint {
                     }
                     in_group = group;
                 }
-                let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
-                if !data.starts_with(b"\x89PNG") {
-                    return Err("a layer's picture is not a PNG".into());
+                let src = format!("data/layer{}.png", drawn_at(i).unwrap_or(i));
+                if l["same"].is_null() {
+                    let data = base64_decode(l["data"].as_str().ok_or("a layer has no picture")?)?;
+                    if !data.starts_with(b"\x89PNG") {
+                        return Err("a layer's picture is not a PNG".into());
+                    }
+                    // PNGs are compressed already.
+                    zip.start_file(&src, stored).map_err(z)?;
+                    zip.write_all(&data).map_err(|e| e.to_string())?;
                 }
-                let src = format!("data/layer{i}.png");
-                // PNGs are compressed already.
-                zip.start_file(&src, stored).map_err(z)?;
-                zip.write_all(&data).map_err(|e| e.to_string())?;
                 let mut mask = String::new();
                 if let Some(m) = l["mask"].as_str() {
                     let png = base64_decode(m)?;
@@ -474,6 +614,16 @@ impl Paint {
                     if let Some((at, hold)) = cel_of(&format!("{at} {hold}")) {
                         mask.push_str(&format!(" mobius:cel=\"{at} {hold}\""));
                     }
+                }
+                if let Some(pose) = l["pose"].as_str().filter(|p| POSES.contains(p)) {
+                    mask.push_str(&format!(" mobius:mouth=\"{pose}\""));
+                }
+                // The lines a drawing is made of, in a file of their own: Paint works out in-between drawings from them.
+                if let Some(marks) = l["marks"].as_str().filter(|t| t.len() as u64 <= MAX_MARKS) {
+                    let msrc = format!("data/marks{i}.json");
+                    zip.start_file(&msrc, deflated).map_err(z)?;
+                    zip.write_all(marks.as_bytes()).map_err(|e| e.to_string())?;
+                    mask.push_str(&format!(" mobius:marks=\"{msrc}\""));
                 }
                 let blend = l["blend"].as_str().filter(|b| BLENDS.contains(b) || *b == "lighter").unwrap_or("src-over");
                 let op = if blend == "lighter" { "svg:plus".to_owned() } else { format!("svg:{blend}") };
@@ -631,6 +781,42 @@ mod tests {
         assert_eq!(paint.read("Walk").unwrap()["animation"], r#"{"fps":12,"onion":2,"background":true}"#);
         paint.save("Still", &doc(&[("A", "src-over", true)]), None).unwrap();
         assert!(paint.read("Still").unwrap().get("animation").is_none());
+        // The list says how long each one plays, so Video can offer it.
+        let listed = |name: &str| paint.list().unwrap().as_array().unwrap().iter().find(|p| p["name"] == name).unwrap()["animation"].clone();
+        assert_eq!((listed("Walk"), listed("Still")), (json!(0.083), Value::Null));
+        let mut d = doc(&[("One", "src-over", true), ("Two", "src-over", true), ("Paper", "src-over", true)]);
+        d["animation"] = json!(r#"{"fps":24,"before":2,"after":1,"hold":2,"loop":true,"length":30}"#);
+        d["layers"][0]["cel"] = json!({ "at": 1, "hold": 2 });
+        d["layers"][1]["cel"] = json!({ "at": 25, "hold": 12 });
+        paint.save("Leap", &d, None).unwrap();
+        assert_eq!(listed("Leap"), json!(1.5));
+    }
+
+    #[test]
+    fn an_animations_sounds_are_kept_in_the_picture_and_sent_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("One", "src-over", true)]);
+        d["animation"] = json!(r#"{"fps":24,"before":2,"after":1,"hold":2,"loop":true}"#);
+        d["sounds"] = json!([{ "id": "a1", "name": "Drums & bass", "file": "Loop.WAV", "at": 5, "from": 0.25, "volume": 0.5, "said": [[0.5, 1.0, "Hey <moon>"], [2.0, 1.0, "back"], "no"], "data": base64_encode(b"RIFFsound") }]);
+        paint.save("Beat", &d, None).unwrap();
+        let kept = json!([{ "id": "a1", "name": "Drums & bass", "file": "Loop.WAV", "at": 5, "from": 0.25, "volume": 0.5, "muted": false, "beats": true, "said": [[0.5, 1.0, "Hey <moon>"]], "bytes": 9 }]);
+        assert_eq!(paint.read("Beat").unwrap()["sounds"], kept);
+        assert_eq!(paint.sound("Beat", "a1").unwrap(), (b"RIFFsound".to_vec(), "Loop.WAV".to_owned()));
+        // Saved again without its bytes, moved: they are taken over from the file.
+        d["sounds"][0].as_object_mut().unwrap().remove("data");
+        d["sounds"][0]["at"] = json!(9);
+        paint.save("Beat", &d, None).unwrap();
+        assert_eq!(paint.read("Beat").unwrap()["sounds"][0]["at"], 9);
+        assert_eq!(paint.sound("Beat", "a1").unwrap().0, b"RIFFsound");
+        // A new file has to be sent them, and nothing is written without.
+        assert_eq!(paint.save("Other", &d, None).unwrap_err(), "a sound is not in the file yet");
+        assert!(paint.read("Other").is_err());
+        // Taken away, it is gone from the file; names that are no sound's are never kept.
+        d["sounds"] = json!([{ "id": "../x", "file": "a.wav", "data": "" }, { "id": "b", "file": "noending", "data": "" }]);
+        paint.save("Beat", &d, None).unwrap();
+        assert!(paint.read("Beat").unwrap().get("sounds").is_none());
+        assert!(paint.sound("Beat", "a1").is_err());
     }
 
     #[test]
@@ -640,16 +826,55 @@ mod tests {
         let mut d = doc(&[("Two", "src-over", true), ("One", "src-over", true), ("Paper", "src-over", true)]);
         d["layers"][0]["cel"] = json!({ "at": 25, "hold": 2 });
         d["layers"][1]["cel"] = json!({ "at": 0, "hold": 4 });
+        d["layers"][0]["marks"] = json!(r#"{"v":1,"b":[],"m":[]}"#);
         paint.save("Fox", &d, None).unwrap();
         assert!(paint.stack("Fox").unwrap().stack.contains("mobius:cel=\"25 2\""));
         let back = paint.read("Fox").unwrap();
         assert_eq!(back["layers"][0]["cel"], json!({ "at": 25, "hold": 2 }));
+        // What it is made of is a file of its own beside its picture.
+        assert_eq!(back["layers"][0]["marks"], r#"{"v":1,"b":[],"m":[]}"#);
+        assert!(paint.stack("Fox").unwrap().stack.contains("mobius:marks=\"data/marks0.json\""));
+        assert!(back["layers"][1].get("marks").is_none());
         // Frames count from 1: a drawing with no such place stays a still layer.
         assert!(back["layers"][1].get("cel").is_none());
         assert!(back["layers"][2].get("cel").is_none());
         for bad in ["", "3", "0 2", "3 0", "a b", "3 2 1", "99999 1"] {
             assert_eq!(cel_of(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_mouth_on_many_frames_is_one_picture_in_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = Paint::new(dir.path());
+        let mut d = doc(&[("Ah", "src-over", true), ("Ah", "src-over", true), ("Rest", "src-over", true), ("Ah", "src-over", true), ("Paper", "src-over", true)]);
+        for (i, (pose, at)) in [("ah", 9), ("ah", 3), ("rest", 1), ("ah", 0)].into_iter().enumerate() {
+            d["layers"][i]["pose"] = json!(pose);
+            if at > 0 {
+                d["layers"][i]["cel"] = json!({ "at": at, "hold": 2 });
+            }
+        }
+        for i in [1, 3] {
+            d["layers"][i]["same"] = json!(0);
+            d["layers"][i]["data"] = json!("");
+        }
+        paint.save("Talk", &d, None).unwrap();
+        let stack = paint.stack("Talk").unwrap().stack;
+        assert_eq!(stack.matches("src=\"data/layer0.png\"").count(), 3);
+        assert_eq!(stack.matches("mobius:mouth=\"ah\"").count(), 3);
+        let back = paint.read("Talk").unwrap();
+        assert_eq!((&back["layers"][1]["same"], &back["layers"][1]["data"], &back["layers"][1]["pose"]), (&json!(0), &json!(""), &json!("ah")));
+        assert!(back["layers"][0].get("same").is_none() && back["layers"][3].get("cel").is_none());
+        let told = crate::paint_tools::run(&paint, "canvas.read", &json!({ "picture": "Talk" })).unwrap();
+        assert_eq!(told.said.matches("- Ah").count(), 1, "{}", told.said);
+        assert!(told.said.contains("(times used: 2)"));
+        // Past a hundred places it is still only as many pictures; one that names a drawing after it is refused.
+        let many: Vec<Value> = std::iter::once(d["layers"][0].clone()).chain((1..400).map(|_| d["layers"][1].clone())).collect();
+        d["layers"] = json!(many);
+        paint.save("Talk", &d, None).unwrap();
+        assert_eq!(paint.read("Talk").unwrap()["layers"].as_array().unwrap().len(), 400);
+        d["layers"][0]["same"] = json!(1);
+        assert!(paint.save("Talk", &d, None).is_err());
     }
 
     #[test]
