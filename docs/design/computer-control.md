@@ -82,7 +82,9 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
    closed, a new title, controls that appeared or went), so the model knows at once whether the step worked.
    `computer.look` (capability `computer.read`, so the same per-app answer covers it) gives a picture of the window,
    at most 1280 pixels on its longest side and 600 KB, with the controls a person can press boxed in violet and
-   numbered, and a list of those numbers with each control's centre on the screen. A window that reads as almost
+   numbered, and a list of those numbers with each control's centre on the screen. Password fields are painted over
+   first, since their letters can be showing ("Show password"): those marked as one, and those named like one. When
+   Mobius can't tell where they are, it gives no picture and says why. A window that reads as almost
    nothing (three controls or fewer) points the model to it. Tool results can now carry pictures: a result that is
    JSON with a `pictures` list of `data:` URLs has them taken out and sent to the model as pictures after the
    results, inside the same "this is data" envelope, the newest two only, and never kept in the saved conversation.

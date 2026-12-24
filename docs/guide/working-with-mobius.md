@@ -81,7 +81,8 @@ beside the message box or in **Settings › What Mobius can do › Other program
   deleting and confirming there still ask.
 - A frame round the screen shows when Mobius is acting. Moving your mouse or pressing a key pauses it, and **Esc twice**
   stops it from anywhere.
-- It never types into a password field, and what it reads goes only to the model you chose.
+- It never types into a password field and never reads one, also when its letters are showing: a field marked or named
+  as a password is covered in every picture it takes of a program. What it reads goes only to the model you chose.
 
 ### Reading the web for one question
 
