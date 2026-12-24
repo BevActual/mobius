@@ -27,7 +27,7 @@ Mobius's own words, defined once. Pages link here instead of explaining them aga
 | **Keep** | Accept Mobius's change; the dashed edge goes. |
 | **Knowledge** | Pages about people, projects and topics, with links and sources, kept in Notes' list. |
 | **Launcher** | The box that finds, opens and asks anything (Ctrl+K). See [The launcher](guide/launcher.md). |
-| **Little Mobius** | The conversation in a small window that stays above other apps (View › Little Mobius). |
+| **Floating Mobius** | Mobius over other programs: one field at the top of the screen (Ctrl+Space) to ask, find or open, which grows into the answer. It replaced Little Mobius and the launcher's own window. |
 | **Mobius** | The app, and the agent inside it. |
 | **Mobius panel** | The panel beside every app that holds Mobius: its Glance, Actions, the conversation and the message box. |
 | **Mobius server** | A program you can run yourself to keep computers in step and work with a team. See [Sync and teams](guide/sync-and-teams.md). |

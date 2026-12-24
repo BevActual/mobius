@@ -12,6 +12,8 @@ pub const DEFAULT_EXCLUDES: &[&str] = &[
     ".versions/",
     // Notes' record of when each page was made, kept as pages are listed: not a change anyone made.
     ".created.json",
+    // The film Mobius planned for a Video project: shown as a plan, not as a change to the film.
+    ".film-plan.json", ".film-plan.json.new",
     "*.so", "*.dylib", "*.dll", "*.o", "*.a", "*.jar", "*.class", "*.exe", "*.obj", "*.mp4", "*.mov", "*.mkv", "*.webm", "*.zip", "*.tar", "*.gz", "*.7z", "*.rar",
 ];
 

@@ -897,4 +897,16 @@ test('Email from Share: a document goes as Word, a workbook as Excel and a deck 
   await expect(attached).toContainText('Kickoff.pptx');
   expect(left()).toEqual([]);
   expect(servers.sent).toHaveLength(1);
+  await letter.getByRole('button', { name: 'Delete draft' }).click();
+  await expect(letter).toHaveCount(0);
+
+  // The same from Files, without opening it first.
+  await go('Files');
+  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Autumn plan' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Email…' }).click();
+  await expect(attached).toContainText('Autumn plan.docx');
+  await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('Autumn plan');
+  expect(left()).toEqual([]);
+  expect(servers.sent).toHaveLength(1);
 });

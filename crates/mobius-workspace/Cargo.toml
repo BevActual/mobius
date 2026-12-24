@@ -9,7 +9,10 @@ rust-version.workspace = true
 description = "Work on real local folders: checkpoints the agent's changes can be rolled back to."
 
 [dependencies]
+serde.workspace = true
 serde_json.workspace = true
+# Joining two versions of one text line by line (ways.rs). Apache-2.0.
+similar = "3"
 rusqlite.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Writing a checkpoint's commit and ref without starting git for each (a process start is slow on Windows).

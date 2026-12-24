@@ -154,3 +154,11 @@ fn a_model_run_for_quick_jobs_does_not_become_the_chat_model() {
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(*asked.lock().unwrap(), 0);
 }
+
+#[test]
+fn a_model_says_what_it_holds_rests_when_told_and_the_window_hears() {
+    let (m, _core, events) = models(ok_assistant());
+    assert_eq!(m.held(), Some(mobius_host::model_memory::Held { bytes: 7, idle: Some(Duration::from_secs(5)) }));
+    assert!(m.rest());
+    assert_eq!(events.lock().unwrap().last().unwrap()["kind"], "runtime");
+}

@@ -63,7 +63,7 @@ export function ringsOf(song: Song, from = 0): Ring[] {
 }
 
 /** What the next song to open is made for, set as it is made on the first page. */
-export type Way = { kind: 'hum' } | { kind: 'keys' } | { kind: 'sound'; file: File };
+export type Way = { kind: 'song' } | { kind: 'hum' } | { kind: 'keys' } | { kind: 'sound'; file: File };
 let way: Way | null = null;
 export const setWay = (next: Way) => { way = next; };
 /** Asked once by the song as it opens. */

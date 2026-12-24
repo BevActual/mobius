@@ -217,6 +217,7 @@ impl Code {
     /// Writes a file the person changed; `base` is the `modified` it had when read, and the save is refused if the file
     /// changed since (the agent, or another editor).
     pub fn save(&self, project: &str, path: &str, text: &str, base: Option<u64>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         if text.len() > MAX_FILE {
             return Err("that file is too big".into());
         }

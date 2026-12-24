@@ -10,6 +10,7 @@ import { readCharacters, writeCharacters, type Character } from './scene-charact
 import { readPlaces, type Place } from './scene-places';
 import { letterShapes } from './scene-letter-shapes';
 import { readAnimation, readFall, readKeys, type Animation, type Fall, type Key, type Run } from './scene-anim';
+import { apartId } from './apart-id';
 
 export type Vec3 = [number, number, number];
 export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'text' | 'mesh' | 'light' | 'camera';
@@ -172,10 +173,7 @@ const goodRef = (v: unknown): v is string => typeof v === 'string' && v.length >
 let made = 0;
 /** An id no object in `objects` has. */
 export function freshId(objects: readonly { id: string }[]): string {
-  const taken = new Set(objects.map((o) => o.id));
-  let id = '';
-  do id = `o${(made += 1)}`; while (taken.has(id));
-  return id;
+  return apartId('o', (made += 1), new Set(objects.map((o) => o.id)));
 }
 
 /** A name like `base`, or `base.001` and on as Blender numbers them, that no object has. */

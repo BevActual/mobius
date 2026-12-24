@@ -842,7 +842,31 @@ impl Workspace {
                 }
             }
         }
+        // A person's card is saved under an id: it goes by their name.
+        if path.starts_with("contacts/") && path.ends_with(".vcf") && let Ok(file) = self.inside(path) {
+            let mut start = Vec::new();
+            if fs::File::open(file).and_then(|f| f.take(4096).read_to_end(&mut start)).is_ok()
+                && let Some(name) = crate::contacts::name_in(&String::from_utf8_lossy(&start))
+            {
+                item["title"] = json!(name);
+            }
+        }
         item
+    }
+
+    /// A file as it is, to hand to another app (an email, a message, a slide): its name and its bytes. One over `most`
+    /// bytes is refused before it is read.
+    pub fn file_copy(&self, path: &str, most: u64) -> Res<(String, Vec<u8>)> {
+        let file = self.inside(path)?;
+        let meta = fs::metadata(&file).map_err(|_| "it is not there any more".to_owned())?;
+        if !meta.is_file() {
+            return Err("a folder can’t go: compress it first".into());
+        }
+        if meta.len() > most {
+            return Err(format!("it is bigger than {} MB", most / (1024 * 1024)));
+        }
+        let name = file.file_name().and_then(|n| n.to_str()).ok_or("its name could not be read")?.to_owned();
+        Ok((name, fs::read(&file).map_err(|e| e.to_string())?))
     }
 
     /// Files changed most lately anywhere in the workspace, newest first, as Finder's Recents and Explorer's Recent.
@@ -1196,6 +1220,9 @@ impl Workspace {
                 if !file.is_file() {
                     return Err("that file is not there".into());
                 }
+                // Held from reading the text to the changed one in its place: a save or a synced change between the two
+                // would be written over.
+                let _turn = crate::saving::turn();
                 let text = Self::read_text(&file)?;
                 let exact = text.matches(old).count();
                 // Not found as written: the same words with the line breaks and spaces between them laid out
@@ -1781,6 +1808,21 @@ mod tests {
     }
     fn call(ws: &Workspace, name: &str, args: Value) -> Res<Value> {
         ws.run(name, &args).map(|s| serde_json::from_str(&s).unwrap())
+    }
+
+    #[test]
+    fn a_file_is_handed_on_whole_and_a_card_goes_by_its_name() {
+        let (_dir, ws) = setup();
+        fs::create_dir_all(ws.root().join("contacts/Contacts")).unwrap();
+        fs::write(ws.root().join("contacts/Contacts/1a2-0.vcf"), "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Jonas Weber\\, Jr\r\nEND:VCARD\r\n").unwrap();
+        fs::write(ws.root().join("plan.bin"), [1, 2, 3]).unwrap();
+        assert_eq!(ws.file_copy("plan.bin", 3).unwrap(), ("plan.bin".to_owned(), vec![1, 2, 3]));
+        assert!(ws.file_copy("plan.bin", 2).unwrap_err().contains("bigger"));
+        assert!(ws.file_copy("contacts", 9).unwrap_err().contains("compress"));
+        assert!(ws.file_copy("../secret", 9).is_err());
+        let recent = ws.recent(10).unwrap();
+        let card = recent["entries"].as_array().unwrap().iter().find(|e| e["name"] == "1a2-0.vcf").unwrap();
+        assert_eq!(card["title"], "Jonas Weber, Jr");
     }
 
     #[test]

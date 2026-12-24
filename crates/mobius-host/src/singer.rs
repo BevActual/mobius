@@ -152,9 +152,14 @@ fn score_of(said: &mobius_audio::wav::Sound, line: &str, dictionary: &Dictionary
         add(seconds - at, "<SP>", "<SP>".into(), 0.0, 1);
     }
     let ms = (seconds * 1000.0).round() as i64;
+    // Its pitch line too, for a part sung to a drawn one.
+    let length: f64 = duration.iter().filter_map(|d| d.parse::<f64>().ok()).sum();
+    let line: Vec<String> = (0..(length / crate::sing::FRAME).round() as usize)
+        .map(|i| curve.get((i as f64 * crate::sing::FRAME / hop).round() as usize).copied().flatten().map(f64::from).filter(|p| (33.0..=74.0).contains(p)).map_or_else(|| "0.0".to_owned(), |p| format!("{:.1}", crate::sing::hertz(p))))
+        .collect();
     Ok(json!([{
         "index": format!("vocal_0_{ms}"), "language": "English", "time": [0, ms],
-        "duration": duration.join(" "), "text": text.join(" "), "phoneme": phoneme.join(" "), "note_pitch": pitch.join(" "), "note_type": kind.join(" "),
+        "duration": duration.join(" "), "text": text.join(" "), "phoneme": phoneme.join(" "), "note_pitch": pitch.join(" "), "note_type": kind.join(" "), "f0": line.join(" "),
     }]))
 }
 

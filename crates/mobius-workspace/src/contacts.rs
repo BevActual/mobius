@@ -35,6 +35,15 @@ const MAX_GROUP: usize = 60;
 const MAX_PHOTO: usize = 400_000;
 const MAX_IMPORT: usize = 5000;
 
+/// The name on a person's card, read from its start: what the card goes by where files are listed.
+pub fn name_in(card: &str) -> Option<String> {
+    unfold(card).iter().find_map(|line| {
+        let (head, value) = line.split_once(':')?;
+        let key = head.split(';').next()?.rsplit('.').next()?;
+        (key.eq_ignore_ascii_case("FN") && !value.trim().is_empty()).then(|| unescape(value.trim()))
+    })
+}
+
 /// One person, as Mobius shows them. `id` is the file's name in its book, without `.vcf`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contact {
@@ -672,6 +681,7 @@ impl Contacts {
 
     /// Adds a contact (no `id`) or changes one. `expect` is the version last seen; a change made since is refused.
     pub fn save(&self, book: &str, id: Option<&str>, draft: &Draft, expect: Option<&str>) -> Res<Contact> {
+        let _turn = crate::saving::turn();
         let book = if book.trim().is_empty() { DEFAULT_BOOK } else { book.trim() };
         match id {
             Some(id) => {
@@ -704,6 +714,7 @@ impl Contacts {
 
     /// Removes a contact. `text` is what its file held, for `restore` (Undo).
     pub fn remove(&self, book: &str, id: &str, expect: Option<&str>) -> Res<Value> {
+        let _turn = crate::saving::turn();
         let path = self.file(book, id)?;
         let text = fs::read_to_string(&path).map_err(|_| "That contact is gone.".to_owned())?;
         if expect.is_some_and(|v| v != version_of(&text)) {
@@ -736,6 +747,7 @@ impl Contacts {
 
     /// Puts a card's text back over the one there (Undo of a change), checked against the version last seen.
     pub fn replace(&self, book: &str, id: &str, text: &str, expect: Option<&str>) -> Res<Contact> {
+        let _turn = crate::saving::turn();
         let path = self.file(book, id)?;
         let now = fs::read_to_string(&path).map_err(|_| "That contact is gone.".to_owned())?;
         if expect.is_some_and(|v| v != version_of(&now)) {
@@ -763,6 +775,7 @@ impl Contacts {
 
     /// Moves a contact to another book, keeping its card whole (a new id only when that book has one the same).
     pub fn move_to(&self, book: &str, id: &str, to: &str, expect: Option<&str>) -> Res<Contact> {
+        let _turn = crate::saving::turn();
         let from = self.file(book, id)?;
         let text = fs::read_to_string(&from).map_err(|_| "That contact is gone.".to_owned())?;
         if expect.is_some_and(|v| v != version_of(&text)) {

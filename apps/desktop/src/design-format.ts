@@ -200,6 +200,7 @@ import type { BoolOp, PathPoint } from './design-path';
 import { BOOL_OPS } from './design-path';
 import type { Corners, PolyShape } from './design-shapes';
 import { readCorners, readShape } from './design-shapes';
+import { apartId } from './apart-id';
 
 const num = (v: unknown, fallback: number, min = -100_000, max = 100_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback);
 const str = (v: unknown, fallback: string, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : fallback);
@@ -637,9 +638,7 @@ export function changedIds(before: DesignDoc | null, after: DesignDoc): Set<stri
 /** An id not used anywhere in the design yet. */
 export function freshId(doc: DesignDoc, prefix: 'f' | 'n' | 'g'): string {
   const used = new Set(doc.frames.flatMap((f) => [f.id, ...f.children.map((c) => c.id), ...(f.groups ?? []).map((g) => g.id)]));
-  let n = used.size + 1;
-  while (used.has(`${prefix}${n}`)) n++;
-  return `${prefix}${n}`;
+  return apartId(prefix, used.size + 1, used);
 }
 
 /** The relative luminance contrast of two #rrggbb colours (1 to 21); AA for body text needs 4.5. */
@@ -1211,9 +1210,7 @@ export function tidyPages(doc: DesignDoc): void {
 /** A new page at the end, named for its place. Returns its id. */
 export function addPage(doc: DesignDoc): string {
   const pages = pagesOf(doc).slice();
-  let n = pages.length + 1;
-  while (pages.some((p) => p.id === `p${n}`)) n++;
-  const id = `p${n}`;
+  const id = apartId('p', pages.length + 1, new Set(pages.map((p) => p.id)));
   let k = pages.length + 1;
   while (pages.some((p) => p.name === `Page ${k}`)) k++;
   doc.pages = [...pages, { id, name: `Page ${k}` }];

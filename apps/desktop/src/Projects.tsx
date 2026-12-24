@@ -216,7 +216,7 @@ function SpaceToolbar({ project, onNewThread }: { project: ProjectInfo; onNewThr
  * At the end of the space's heading on Home: its Tasks list with how far it has come (where its goal is), and the ⋯
  * with The making of, Space settings, the folder in Files, the memory page in Knowledge, and the pieces kept beside the work.
  */
-export function SpaceTools({ project, onMakingOf, onSettings, onOpenFiles, onOpenMemory, onOpenList }: { project: ProjectInfo; onMakingOf: () => void; onSettings: () => void; onOpenFiles: () => void; onOpenMemory: () => void; onOpenList: (list: string) => void }) {
+export function SpaceTools({ project, onMakingOf, onTryAnother, onSettings, onOpenFiles, onOpenMemory, onOpenList }: { project: ProjectInfo; /** Starts the question that tries something another way (docs/design/both-ways.md); left out while one is being tried. */ onTryAnother?: () => void; onMakingOf: () => void; onSettings: () => void; onOpenFiles: () => void; onOpenMemory: () => void; onOpenList: (list: string) => void }) {
   const lists = useTaskLists();
   // Pieces kept with the space (pieces.ts): the menu says how many, and offers to forget them.
   const beside = usePieces().filter((p) => p.by === 'you').length;
@@ -238,6 +238,7 @@ export function SpaceTools({ project, onMakingOf, onSettings, onOpenFiles, onOpe
       </button>
       {more && (
         <PointMenu x={more.x} y={more.y} label={`More for ${project.name}`} onClose={() => setMore(null)} entries={[
+          ...(onTryAnother ? [{ label: 'Try it another way…', run: onTryAnother }] : []),
           { label: 'The making of…', run: onMakingOf },
           { label: 'Space settings…', run: onSettings },
           { label: 'Show the folder in Files', run: onOpenFiles },

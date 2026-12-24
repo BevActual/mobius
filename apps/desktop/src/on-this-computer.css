@@ -1,0 +1,6 @@
+/* Setting up what makes pictures and shots on this computer (OnThisComputer.tsx), in the right panel of Photo and Video. */
+.here-setup { display: flex; flex-direction: column; align-items: start; gap: var(--sp-2); }
+.here-setup h3 { margin: 0; color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.here-setup p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.here-setup .field-error { color: var(--danger); }
+.here-setup progress { width: 100%; accent-color: var(--accent); }
