@@ -6,7 +6,7 @@ import { isObject, isString } from './checks';
 
 /** A file added beside a page; `ref` is the link to it from the page, `image` whether it shows in the page. */
 /** An image model Settings can offer: on a gateway with a key. */
-export interface ImageModelChoice { gateway: string; gatewayName: string; model: string; label: string }
+export interface ImageModelChoice { gateway: string; gatewayName: string; model: string; label: string; /** About what one picture costs, in US dollars. */ about?: number; /** How many pictures it can work from. */ references?: number }
 
 /** A model provider in Settings > Providers. The key itself is never sent to the window. */
 export interface ProviderInfo {

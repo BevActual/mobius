@@ -147,15 +147,17 @@ export function QuickPopUp({ quick, onChanged }: { quick: string; onChanged?: ()
  */
 export function ImagesRow({ path, highlight, chosen }: { path: string; highlight: boolean; chosen: string }) {
   const [choices, setChoices] = useState<ImageModelChoice[] | null>(null);
+  const [used, setUsed] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
     const got = await window.mobius.providers?.imageModels?.().catch(() => null);
     setChoices(got?.choices ?? []);
+    setUsed(got?.chosen ?? '');
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
   const description = 'Makes pictures for Photo, Design and Slides when you ask. Each picture may cost money on that service.'
     // With no gateway that makes pictures, what to add says so under the row's help, where every row's help is.
-    + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter, Together AI or xAI in AI services first.' : '');
+    + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter or xAI in AI services first.' : '');
   if (choices === null) return <Row path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const choose = async (key: string) => {
     setProblem(null);
@@ -166,7 +168,8 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
     if (!result.ok) setProblem(result.error);
   };
   const gateways = [...new Set(choices.map((c) => c.gatewayName))];
-  const value = choices.some((c) => `${c.gateway}|${c.model}` === chosen) ? chosen : 'none';
+  // A model its service has closed since it was chosen shows as the one used in its place.
+  const value = [chosen, chosen && used].find((v) => choices.some((c) => `${c.gateway}|${c.model}` === v)) || 'none';
   return (
     <Row path={path} title="Pictures" description={description} highlight={highlight}>
       <Select label="Image model" hideLabel value={value} onChange={(v) => void choose(v)}

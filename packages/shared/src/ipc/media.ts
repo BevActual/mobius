@@ -208,6 +208,10 @@ export interface MediaBridge {
     /** Generative fill: `picture`, `mask` (see-through where it may change) and `marked` (that part white on black) are
      *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, AI model, Pictures; `data` is its picture. */
     fill?(picture: string, mask: string, marked: string, prompt: string): Promise<{ ok: true; data: string } | NotesFailure>;
+    /** Makes one picture from words with the image model chosen in Settings, AI model, Pictures, working from the pictures
+     *  given (`data:` addresses), and keeps it in the album Made by Mobius with its words and `cost` (US dollars, null
+     *  when the service did not say) in its edits file. Ask several times at once for several. */
+    make?(prompt: string, shape: 'square' | 'wide' | 'tall', from: string[]): Promise<{ ok: true; path: string; cost: number | null } | NotesFailure>;
     /** Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder; `file` is how the
      *  photo's edits place it (`.layers/<name>`), `path` is where it is (`album/.layers/<name>`). */
     addLayer?(album: string, name: string, data: string): Promise<{ path: string; file: string } | NotesFailure>;

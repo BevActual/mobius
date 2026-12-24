@@ -33,6 +33,8 @@ import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type AdBlocking, type BrowserS
  * It is installed only by the dev server; a built app never includes a working copy of it.
  */
 
+/** The model that makes pictures in the preview. */
+const PICTURES = { chosen: 'openrouter|google/gemini-3.1-flash-image' };
 const day = (offset: number): string => {
   const d = new Date();
   d.setDate(d.getDate() + offset);
@@ -259,6 +261,13 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
     { id: 'elevenlabs', name: 'ElevenLabs', baseUrl: 'https://api.elevenlabs.io/v1', note: 'Voice only: listening and speaking, in Settings, Voice.', keyUrl: 'https://elevenlabs.io/app/settings/api-keys', needsKey: true, voiceOnly: true, hasKey: false, active: false, storage: 'none' },
     { id: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', note: 'Models you run with Ollama on this computer. No key needed.', keyUrl: null, needsKey: false, voiceOnly: false, hasKey: false, active: false, storage: 'none' },
   ],
+  'providers.imageModels': () => ({ chosen: PICTURES.chosen, choices: [
+    { gateway: 'openai', gatewayName: 'OpenAI', model: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare', about: 0.03, references: 16 },
+    { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'google/gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image', about: 0.067, references: 14 },
+    { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'black-forest-labs/flux.2-pro', label: 'FLUX.2 Pro', about: 0.03, references: 8 },
+    { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'recraft/recraft-v4.1', label: 'Recraft 4.1', about: 0.035, references: 1 },
+  ] }),
+  'providers.useImages': (id, model) => { PICTURES.chosen = id === 'none' ? '' : `${String(id)}|${String(model)}`; return { ok: true }; },
   'providers.accounts': () => [{ id: 'claude', name: 'Claude Code', note: 'Your Claude plan, through Claude Code on this computer.', active: true, kind: 'cli', models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] }],
   'providers.accountStatus': () => ({ installed: true, signedIn: true, account: 'you@example.com' }),
   'providers.catalog': () => ({ current: 'claude-sonnet-5-5', groups: [{ kind: 'subscription', id: 'claude', name: 'Claude plan', active: true, models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }], error: null }, { kind: 'local', id: 'local', name: 'On this computer', active: false, models: [{ id: 'qwen3-8b', label: 'Qwen3 8B' }], error: null }] }),

@@ -10,7 +10,7 @@ import { SideNew } from './SideNew';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { LABELS, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter, MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart, type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type Geometry, type PhotoEdits, type Spot } from './photo-edit';
+import { LABELS, type Made, type Label, LENS_SLIDERS, correctLens, isPlainLens, lensToPhoto, photoToLens, plainLens, type Lens, MAX_SNAPSHOTS, changeSnapshot, sameLook, takeSnapshot, withSnapshot, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, FILTERS, FILTER_ID, MAX_SPOTS, applyEdits, averageAround, clipping, neutralBalance, autoAmounts, blankAdjustment, coverScale, describePixels, editsPathFor, filterOf, lookOf, withLook, fromSource, heal, channelHistogram, isPlain, parseEdits, pickSource, plainGeometry, toSource, turnedSize, unedited, withFilter, MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart, type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type Geometry, type PhotoEdits, type Spot } from './photo-edit';
 import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, exportMax, exportWords, readExportSettings, type ExportSettings, watermarkAt, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, surveyPick, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
@@ -20,11 +20,13 @@ import { onCommand } from './commands';
 import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, type MenuEntry, type PanelSpec } from './ui';
 
 import { ExportDialog, ExportFields } from './PhotoExport';
-import { PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
+import { PHOTO_ICONS, PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
 import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
 import { PanoSheet } from './PhotoPano';
 import { DupesSheet } from './PhotoDupes';
+import { PhotoMakePage } from './PhotoMake';
+import { money } from './photo-make';
 import { discardFiles } from './discard-file';
 import './photo.css';
 import { ColourWheel } from './ColourWheel';
@@ -68,7 +70,7 @@ function toBase64(bytes: Uint8Array): string {
 const INFO = 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 9v4.5M10 6.5h.01';
 
 /** What the open photo's camera wrote in it (Lightroom's Metadata panel, Photos' Info): when, with what, and how. */
-function PhotoInfoButton({ info, size }: { info: CameraInfo; size: string }) {
+function PhotoInfoButton({ info, size, made }: { info: CameraInfo; size: string; /** What it was made from, for a picture Mobius made. */ made?: Made | undefined }) {
   const settings = settingsLine(info);
   const none = !info.taken && !info.camera && !info.lens && !settings;
   return (
@@ -81,8 +83,9 @@ function PhotoInfoButton({ info, size }: { info: CameraInfo; size: string }) {
         {info.lens && <><dt>Lens</dt><dd>{info.lens}</dd></>}
         {settings && <><dt>Settings</dt><dd>{settings}</dd></>}
         {size && <><dt>Size</dt><dd>{size}</dd></>}
+        {made && <><dt>Made from</dt><dd className="photo-info-words">{made.words}</dd><dt>Made with</dt><dd>{made.model}{made.cost === undefined ? '' : `, ${money(made.cost)}`}</dd></>}
       </dl>
-      {none && <p className="photo-keyword-none">The camera wrote nothing about this photo.</p>}
+      {none && !made && <p className="photo-keyword-none">The camera wrote nothing about this photo.</p>}
     </Popover>
   );
 }
@@ -1027,7 +1030,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     return (
       <section className="photo-page empty" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <EmptyState app="photo" title="No photos yet" line="Choose pictures, or drop them on the window. They are copied into an album; the ones you chose are never changed." action={{ label: 'Add photos', run: () => picker.current?.click() }} also={{ label: 'New empty album', run: () => void photos.createAlbum('Album').then((made) => { if (made) photos.showAlbum(made); }) }}
-          startsLabel={EXAMPLE_LABEL} starts={[{ id: 'clouds', name: PHOTO_EXAMPLE.name, preview: <PicturePreview src={PHOTO_EXAMPLE.picture} />, run: () => void PHOTO_EXAMPLE.open().then((e) => addToFirstAlbum(photos, [e.file], e.edits)) }]} />
+          startsLabel={EXAMPLE_LABEL} starts={[{ id: 'make', name: 'Make pictures from words', preview: <span className="photo-start-make" aria-hidden="true">{PHOTO_ICONS.make}</span>, run: () => photos.maker.setOpen(true) }, { id: 'clouds', name: PHOTO_EXAMPLE.name, preview: <PicturePreview src={PHOTO_EXAMPLE.picture} />, run: () => void PHOTO_EXAMPLE.open().then((e) => addToFirstAlbum(photos, [e.file], e.edits)) }]} />
         <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void addToFirstAlbum(photos, files); }} />
       </section>
     );
@@ -1057,7 +1060,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   );
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      {one && <PhotoLibraryBar onAdd={album ? () => picker.current?.click() : null} show={showEntries} sort={sortEntries}
+      {one && <PhotoLibraryBar onAdd={album ? () => picker.current?.click() : null} onMake={bin ? null : () => photos.maker.setOpen(true)} show={showEntries} sort={sortEntries}
         picked={!bin && forSurvey.length ? {
           count: forSurvey.length, onCompare: survey, onClear: () => setForSurvey([]),
           onRate: (rating) => void withPicked(async (path) => { await photos.mark(path, { rating }); }),
@@ -1345,7 +1348,7 @@ const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filte
 
 /** The open photo: the album's grid, or one photo with Adjust, Filters and Crop beside it, and Mobius's change to keep. */
 /** `working`: Mobius's turn is still running, so its change shows as it lands and Keep and Discard wait for the end. */
-export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], onEditInPaint, onServices }: { /** Settings, AI services: where a service that makes pictures is connected. */ onServices?: () => void; photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     const files = [...e.dataTransfer.files].filter(photoFile);
@@ -1354,6 +1357,7 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
   };
   const one = useOneBar();
   if (!photos.available) return <PanelLayout app="photo" panels={listPanels}><section className="photo-page empty" aria-label="Photo"><EmptyState app="photo" title="Photo is not available here" /></section></PanelLayout>;
+  if (photos.maker.open) return <PanelLayout app="photo" panels={listPanels}><PhotoMakePage photos={photos} onServices={onServices} /></PanelLayout>;
   if (photos.browsing || !photos.open) return <PanelLayout app="photo" panels={listPanels}><PhotoGrid photos={photos} onDrop={onDrop} changed={changed} /></PanelLayout>;
   // Filmstrip (bottom dock, shown): the album's photos in a row under the open one, to step through them.
   const filmstrip: PanelSpec = { id: 'filmstrip', name: 'Filmstrip', dock: 'bottom', shown: true, size: 112, render: () => <Filmstrip photos={photos} changed={changed} /> };
@@ -1408,7 +1412,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const [exportOpen, setExportOpen] = useState(false);
   const [choosingCopy, setChoosingCopy] = useState(false);
   const showPanel = useShowPanelTab();
-  const [tab, setTab] = useState<Tab>('adjust');
+  const [tab, setTab] = useState<Tab>(photos.firstTab ?? 'adjust');
+  useEffect(() => { if (photos.firstTab) { photos.setFirstTab(null); showPanel('adjust'); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [aspect, setAspect] = useState<AspectId>('free');
   const [zoomed, setZoomed] = useState(false);
   const [bins, setBins] = useState<number[][]>([]);
@@ -2078,7 +2083,14 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const filter = filterOf(edits);
   const look = lookOf(edits, photos.looks);
   const c = geometry.crop;
-  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
+  /** Opens Make pictures with this photo, as it shows, to work from. */
+  const makeLikeThis = () => {
+    const now = shown.current;
+    if (!now) return;
+    photos.maker.addFrom([{ dataUrl: now.toDataURL('image/jpeg', 0.92), name: photoName(open.path) }]);
+    photos.maker.setOpen(true);
+  };
+  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Make pictures like this…', disabled: !img || cropping, run: makeLikeThis }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
@@ -2141,7 +2153,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
             <span>{one ? (img ? shownSize(img, geometry) : '') : `${photoName(open.path)}${img ? ` · ${shownSize(img, geometry)}` : ''}`}</span>
-            <PhotoInfoButton info={photos.info} size={img ? shownSize(img, geometry) : ''} />
+            <PhotoInfoButton made={edits.made} info={photos.info} size={img ? shownSize(img, geometry) : ''} />
             <Marks rating={edits.rating ?? 0} flag={edits.flag} label={edits.label} onMark={(m) => void photos.mark(open.path, m)} />
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
             <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />

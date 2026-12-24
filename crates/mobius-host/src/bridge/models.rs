@@ -171,8 +171,8 @@ impl Bridge {
         })
     }
 
-    /// The image model chosen in Settings, AI model, Pictures: its gateway's address, its key and its name.
-    pub(super) fn image_model(&self) -> Result<(String, Option<String>, String), String> {
+    /// The image model chosen in Settings, AI model, Pictures: its gateway's address and key, and its name there now.
+    pub(super) fn image_model(&self) -> Result<crate::images::Service, String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
         let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
         let provider = crate::providers::find(id).ok_or("The image model's gateway is not known.")?;
@@ -180,24 +180,45 @@ impl Bridge {
         if provider.needs_key && key.is_none() {
             return Err(format!("The key for {} is gone. The person can add it again in Settings, AI services.", provider.name));
         }
-        Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
+        let address = self.providers.address(id).ok_or("The image model's gateway has no address.")?;
+        Ok(crate::images::Service { gateway: id.to_owned(), address, key, model: crate::images::current(id, model).to_owned() })
+    }
+
+    /// Makes a picture and keeps it in `album` at once, so nothing paid for is lost, with its words, model and cost beside
+    /// it. Answers with where it is and what it cost.
+    pub(super) fn make_picture(&self, prompt: &str, name: Option<&str>, shape: &str, album: &str, references: &[String], by: &str) -> Result<(String, Option<f64>), String> {
+        let to = self.image_model()?;
+        let picture = crate::images::generate(&to, prompt, shape, references)?;
+        let album = mobius_workspace::notes::file_name_for(album);
+        {
+            // Several are made at once: only one of them makes the album, and none takes another's name.
+            static KEEPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _one = lock(&KEEPING);
+            if !self.photos.albums()?.as_array().is_some_and(|a| a.iter().any(|x| x["name"] == album.as_str())) {
+                self.photos.create_album(&album)?;
+            }
+            let kept = self.photos.add(&album, &crate::images::file_name(name, prompt, picture.ext), &picture.data)?;
+            let path = kept["path"].as_str().unwrap_or("").to_owned();
+            // The picture is what matters: it stays even if the note beside it could not be written.
+            let _ = self.photos.save_edits(&path, &crate::images::made_note(&to, prompt, shape, picture.cost), None);
+            (self.emit)("mobius:photos-changed", json!({ "path": path, "by": by }));
+            Ok((path, picture.cost))
+        }
     }
 
     /// Mobius making a picture and keeping it in Photo.
     pub(super) fn image_tool(&self, args: &Value) -> Result<String, String> {
         let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
         let prompt = text("prompt").filter(|p| p.len() <= 4000).ok_or("prompt must describe the picture")?;
-        let (address, key, model) = self.image_model()?;
-        let picture = crate::images::generate(&address, key.as_deref(), &model, prompt, text("shape").unwrap_or("square"))?;
-        let album = mobius_workspace::notes::file_name_for(text("album").unwrap_or("Made by Mobius"));
-        let known = self.photos.albums()?.as_array().is_some_and(|a| a.iter().any(|x| x["name"] == album.as_str()));
-        if !known {
-            self.photos.create_album(&album)?;
+        let like: Vec<&str> = args.get("like").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let mut references = Vec::new();
+        for path in like {
+            let read = self.photos.read_as(path.strip_prefix("photos/").unwrap_or(path), false).map_err(|e| format!("{path}: {e}"))?;
+            references.push(read["dataUrl"].as_str().unwrap_or("").to_owned());
         }
-        let made = self.photos.add(&album, &crate::images::file_name(text("name"), prompt), &picture)?;
-        let path = made["path"].as_str().unwrap_or("").to_owned();
-        (self.emit)("mobius:photos-changed", json!({ "path": path, "by": "assistant" }));
-        Ok(format!("Made the picture and kept it in Photo as photos/{path}."))
+        let (path, cost) = self.make_picture(prompt, text("name"), text("shape").unwrap_or("square"), text("album").unwrap_or("Made by Mobius"), &references, "assistant")?;
+        let cost = cost.map(|c| format!(" It cost ${c:.3}.")).unwrap_or_default();
+        Ok(format!("Made the picture and kept it in Photo as photos/{path}.{cost}"))
     }
 
     /// Point a provider at a local fake server. Does nothing unless the test hooks are on.
@@ -475,10 +496,13 @@ impl Bridge {
             "imageModels" => {
                 let choices: Vec<Value> = crate::images::MODELS
                     .iter()
-                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
-                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
+                    .filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| (m, g)))
+                    .map(|(m, g)| json!({ "gateway": m.gateway, "gatewayName": g.name, "model": m.id, "label": m.label, "about": m.about, "references": m.references }))
                     .collect();
-                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["imageModel"] })
+                // One chosen before its service closed it reads as the model that is used in its place.
+                let chosen = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
+                let chosen = chosen.split_once('|').map(|(id, model)| format!("{id}|{}", crate::images::current(id, model))).unwrap_or_default();
+                json!({ "choices": choices, "chosen": chosen })
             }
             "useImages" => {
                 let choice = match (text(0), text(1).map(str::trim)) {
