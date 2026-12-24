@@ -19,6 +19,9 @@ impl Computer for SystemComputer {
     fn read(&self, window: u64, limit: usize) -> Result<Vec<Control>, String> {
         win::read(window, limit)
     }
+    fn fields(&self, window: u64) -> Result<Vec<Control>, String> {
+        win::fields(window)
+    }
     fn open(&self, app: &str) -> Result<(), String> {
         // Already running: its front window comes forward rather than a second copy starting.
         if let Some(open) = win::windows()?.into_iter().find(|w| mobius_host::computer::same_app(&w.app, app)) {
@@ -173,6 +176,20 @@ pub(crate) mod win {
             .collect())
     }
 
+    /// How large a program draws its window, as a share of its size on the screen: less than 1 for one that doesn't know
+    /// this screen's scale, which Windows then enlarges.
+    fn own_scale(handle: HWND) -> f32 {
+        use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+        use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+        let (mut across, mut down) = (0u32, 0u32);
+        // SAFETY: plain queries on a window handle.
+        unsafe {
+            let own = GetDpiForWindow(handle);
+            let known = GetDpiForMonitor(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &mut across, &mut down).is_ok();
+            if known && own != 0 && across != 0 { own as f32 / across as f32 } else { 1.0 }
+        }
+    }
+
     /// A picture of the window: drawn by the window itself (so one behind others comes out whole), or copied from
     /// the screen where it cannot draw itself.
     pub fn capture(window: u64) -> Result<Shot, String> {
@@ -234,7 +251,7 @@ pub(crate) mod win {
             if rgba.is_empty() {
                 return Err("Windows could not draw a picture of that window.".into());
             }
-            Ok(Shot { left: rect.left, top: rect.top, width: width as u32, height: height as u32, rgba })
+            Ok(Shot { left: rect.left, top: rect.top, width: width as u32, height: height as u32, rgba, own_scale: own_scale(handle) })
         }
     }
 
@@ -372,6 +389,14 @@ pub(crate) mod win {
             if element.CachedIsOffscreen().is_ok_and(|o| o.as_bool()) {
                 return None;
             }
+        }
+        Some(described(element, depth))
+    }
+
+    /// An element as a control, whether or not Windows says it is in view.
+    fn described(element: &IUIAutomationElement, depth: u16) -> Control {
+        // SAFETY: COM calls on a live element; the properties read were cached with it.
+        unsafe {
             let password = element.CachedIsPassword().is_ok_and(|p| p.as_bool());
             let kind = element.CachedControlType().unwrap_or_default();
             let RECT { left, top, right, bottom } = element.CachedBoundingRectangle().unwrap_or_default();
@@ -385,7 +410,7 @@ pub(crate) mod win {
                     .and_then(|pattern| pattern.CurrentValue().ok())
                     .map(|v: BSTR| v.to_string())
             };
-            Some(Control {
+            Control {
                 depth,
                 role: role(kind).to_owned(),
                 name: element.CachedName().map(|n| n.to_string()).unwrap_or_default(),
@@ -394,8 +419,70 @@ pub(crate) mod win {
                 enabled: element.CachedIsEnabled().is_ok_and(|e| e.as_bool()),
                 focused: element.CachedHasKeyboardFocus().is_ok_and(|f| f.as_bool()),
                 password,
-            })
+            }
         }
+    }
+
+    /// How long a browser gets to tell Windows what is on its page: it starts doing so only once asked.
+    const PAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+    /// Every field a password could be typed in, in the window and what it has open. Windows itself looks for them in
+    /// the whole tree, so neither the outline's limit nor its depth leaves one out.
+    pub fn fields(window: u64) -> Result<Vec<Control>, String> {
+        use windows::Win32::System::Variant::VARIANT;
+        let handle = hwnd(window);
+        let failed = |_| "Windows could not read that window.".to_owned();
+        let automation = automation()?;
+        let mut out = Vec::new();
+        // SAFETY: COM calls on objects owned here, and plain queries on a window handle.
+        unsafe {
+            let cache = cache_request(&automation).map_err(failed)?;
+            cache.SetTreeFilter(&automation.RawViewCondition().map_err(failed)?).map_err(failed)?;
+            let mut any = vec![Some(automation.CreatePropertyCondition(UIA_IsPasswordPropertyId, &VARIANT::from(true)).map_err(failed)?)];
+            for kind in [UIA_EditControlTypeId, UIA_ComboBoxControlTypeId, UIA_DocumentControlTypeId] {
+                any.push(Some(automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(kind.0)).map_err(failed)?));
+            }
+            let any = automation.CreateOrConditionFromNativeArray(&any).map_err(failed)?;
+            let walker = automation.RawViewWalker().map_err(failed)?;
+            for part in with_menus(handle) {
+                let mut class = [0u16; 32];
+                let length = GetClassNameW(part, &mut class);
+                let browser = part == handle && String::from_utf16_lossy(&class[..length.max(0) as usize]).starts_with("Chrome_WidgetWin_");
+                let started = std::time::Instant::now();
+                loop {
+                    let root = match automation.ElementFromHandleBuildCache(part, &cache) {
+                        Ok(root) => root,
+                        // A menu that closed meanwhile shows nothing.
+                        Err(_) if part != handle && !IsWindowVisible(part).as_bool() => break,
+                        Err(e) => return Err(failed(e)),
+                    };
+                    let found = root.FindAllBuildCache(TreeScope_Subtree, &any, &cache).map_err(failed)?;
+                    let mut page = false;
+                    let mut here = Vec::new();
+                    for i in 0..found.Length().map_err(failed)? {
+                        let element = found.GetElement(i).map_err(failed)?;
+                        let control = described(&element, 0);
+                        if control.role == "document" {
+                            page = true;
+                            // One with something in it is a page, not a field.
+                            if !control.password && walker.GetFirstChildElement(&element).is_ok() {
+                                continue;
+                            }
+                        }
+                        here.push(control);
+                    }
+                    if !browser || page {
+                        out.extend(here);
+                        break;
+                    }
+                    if started.elapsed() >= PAGE_WAIT {
+                        return Err("The page in it has not told Windows what it shows.".into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// The window and what it has open on top of it, in the order read: its menus (a Win32 context menu is a window of

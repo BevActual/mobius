@@ -7,6 +7,7 @@ import { DEFAULT_ANIMATION, poseAt, posedScene, withoutFall, type Animation, typ
 import { BONE_NAMES, BONE_PAIRS, characterAt, type Character } from './scene-character';
 import type { Geometry, SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { shapeOf } from './scene-modifiers';
+import { patterns } from './scene-places';
 import { solidsReady } from './scene-solids';
 import { turnMatrix, turnOf } from './scene-turn';
 import { thinKeys } from './scene-gltf';
@@ -131,11 +132,12 @@ function bonesOf(doc: SceneDoc, c: Character, anim: Animation): Thing[] {
 
 /** The scene as the shell is asked about it: what falls first, in its order, then what stays and what goes by its keys. */
 export function fallAsk(doc: SceneDoc): FallAsk {
-  const anim = doc.animation ?? DEFAULT_ANIMATION, start = posedScene(doc, anim.start, false, null, false), bones = bony(doc), falling = new Set(fallers(doc).map((o) => o.id));
+  const anim = doc.animation ?? DEFAULT_ANIMATION, start = posedScene(doc, anim.start, false, null, false), bones = bony(doc), grow = patterns(doc), falling = new Set(fallers(doc).map((o) => o.id));
   const frames = anim.end - anim.start + 1, first: Thing[] = [], rest: Thing[] = [];
   let low = 0;
   for (const o of start.objects) {
-    if (!solid(o) || (o.group && bones.has(o.group))) continue;
+    // What grows over the ground is not met: thousands of copies would take minutes.
+    if (!solid(o) || (o.group && (bones.has(o.group) || grow.has(o.group)))) continue;
     const made = shapeFor(o), m = turnMatrix(o.turn);
     if (made?.shape.kind === 'mesh') for (let i = 0; i < made.shape.positions.length; i += 3) low = Math.min(low, o.at[2] + m[6] * made.shape.positions[i]! + m[7] * made.shape.positions[i + 1]! + m[8] * made.shape.positions[i + 2]!);
     else if (made) low = Math.min(low, o.at[2] - (made.shape.kind === 'box' ? Math.abs(m[6]) * made.shape.half[0] + Math.abs(m[7]) * made.shape.half[1] + (made.down ? 0 : Math.abs(m[8]) * made.shape.half[2]) : Math.max(made.shape.r, made.shape.kind === 'ball' ? 0 : made.shape.half)));

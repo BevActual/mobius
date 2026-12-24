@@ -504,6 +504,8 @@ pub(crate) struct Formula {
     pub(crate) refs: Vec<(usize, (usize, usize), (usize, usize))>,
     /// It uses TODAY or NOW, so its value changes with nothing in the workbook changing.
     pub(crate) clock: bool,
+    /// Whether it has a SUBTOTAL, which leaves out the rows a filter hides.
+    pub(crate) subtotal: bool,
 }
 
 /// How far a cell is worked out.
@@ -531,6 +533,15 @@ pub struct Calc<'a> {
     depth: usize,
     /// The cell being worked out, for ROW() and COLUMN().
     me: Option<(usize, usize)>,
+    /// The rows of one sheet that a filter hides: SUBTOTAL leaves them out, and nothing else does.
+    pub(crate) hidden: Option<(usize, &'a [bool])>,
+}
+
+/// Which functions that need looking after a formula has.
+#[derive(Default)]
+struct Calls {
+    clock: bool,
+    subtotal: bool,
 }
 
 impl<'a> Calc<'a> {
@@ -552,7 +563,7 @@ impl<'a> Calc<'a> {
         for (sheet, (_, rows)) in done.iter_mut().zip(&sheets) {
             sheet.resize(rows.len(), Vec::new());
         }
-        Calc { sheets, names, done, read, depth: 0, me: None }
+        Calc { sheets, names, done, read, depth: 0, me: None, hidden: None }
     }
 
     fn sheet_at(&self, sheet: &str) -> Option<usize> {
@@ -574,24 +585,25 @@ impl<'a> Calc<'a> {
 
     fn understand(&self, here: usize, text: &str) -> Formula {
         let expr = parse(text, self.names);
-        let (mut refs, mut clock) = (Vec::new(), false);
+        let (mut refs, mut calls) = (Vec::new(), Calls::default());
         if let Ok(e) = &expr {
-            self.looks_at(here, e, &mut refs, &mut clock);
+            self.looks_at(here, e, &mut refs, &mut calls);
         }
-        Formula { expr, refs, clock }
+        Formula { expr, refs, clock: calls.clock, subtotal: calls.subtotal }
     }
-    fn looks_at(&self, here: usize, e: &Expr, refs: &mut Vec<(usize, (usize, usize), (usize, usize))>, clock: &mut bool) {
+    fn looks_at(&self, here: usize, e: &Expr, refs: &mut Vec<(usize, (usize, usize), (usize, usize))>, calls: &mut Calls) {
         match e {
             Expr::Cell(sheet, r, c) => refs.extend(self.on(here, sheet.as_ref()).map(|s| (s, (*r, *c), (*r, *c)))),
             Expr::Range(sheet, from, to) => refs.extend(self.on(here, sheet.as_ref()).map(|s| (s, *from, *to))),
-            Expr::Neg(x) | Expr::Percent(x) => self.looks_at(here, x, refs, clock),
+            Expr::Neg(x) | Expr::Percent(x) => self.looks_at(here, x, refs, calls),
             Expr::Bin(_, a, b) => {
-                self.looks_at(here, a, refs, clock);
-                self.looks_at(here, b, refs, clock);
+                self.looks_at(here, a, refs, calls);
+                self.looks_at(here, b, refs, calls);
             }
             Expr::Call(name, args) => {
-                *clock |= matches!(name.as_str(), "TODAY" | "NOW");
-                args.iter().for_each(|a| self.looks_at(here, a, refs, clock));
+                calls.clock |= matches!(name.as_str(), "TODAY" | "NOW");
+                calls.subtotal |= name == "SUBTOTAL";
+                args.iter().for_each(|a| self.looks_at(here, a, refs, calls));
             }
             Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) => {}
         }
@@ -1296,7 +1308,9 @@ impl Calc<'_> {
                     };
                     if (to.0 - from.0 + 1).saturating_mul(to.1 - from.1 + 1) > MAX_RANGE { return Err("#REF!") }
                     let on = self.on(here, sheet.as_ref());
+                    let hidden = self.hidden.filter(|(s, _)| Some(*s) == on).map(|(_, rows)| rows);
                     for r in from.0..=to.0.min(self.rows_of(on).saturating_sub(1)) {
+                        if hidden.is_some_and(|rows| rows.get(r) == Some(&true)) { continue }
                         for c in from.1..=to.1 {
                             if on.is_some_and(|s| self.raw((s, r, c)).to_ascii_uppercase().contains("SUBTOTAL(")) { continue }
                             cells.push(self.at(on, r, c).clone());
@@ -1801,6 +1815,15 @@ pub fn compute_named(book: &Book<'_>, names: &Names, sheet: &str) -> Vec<Vec<Str
     let rows = book.get(sheet).map_or(0, |s| s.len());
     let width = book.get(sheet).map_or(0, |s| s.iter().map(Vec::len).max().unwrap_or(0));
     (0..rows).map(|r| (0..width).map(|c| calc.cell(sheet, r, c).show()).collect()).collect()
+}
+
+/// The same while a filter hides the rows of `sheet` that are true in `gone`.
+#[cfg(test)]
+pub(crate) fn compute_hidden(book: &Book<'_>, names: &Names, sheet: &str, gone: &[bool]) -> Vec<Vec<String>> {
+    let mut calc = Calc::with_names(book, names);
+    calc.hidden = calc.sheet_at(sheet).map(|s| (s, gone));
+    let width = book[sheet].iter().map(Vec::len).max().unwrap_or(0);
+    (0..book[sheet].len()).map(|r| (0..width).map(|c| calc.cell(sheet, r, c).show()).collect()).collect()
 }
 
 /// Excel's Goal Seek: the number for the `changing` cell that makes the formula in `target` come to `want`, both on

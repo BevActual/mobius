@@ -22,13 +22,14 @@ import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
 import { NameManagerDialog, isCellName } from './SheetNames';
 import { SheetPivotDialog } from './SheetPivot';
-import { tableAround } from './sheets-pivot';
+import { pivotStyles, tableAround } from './sheets-pivot';
 import './sheets.css';
 import { onSheetWritten, type SheetsState } from './useSheets';
 import { arrive } from './arrive';
 import { rowsOf, useRowsToDraw } from './sheets-rows';
+import { useFiltered } from './sheets-filtered';
 import { COL_W, textWidth, useSheetSums } from './sheets-sums';
-import { ReviewActions, WhyThis } from './ReviewBar';
+import { ChangeBar, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
@@ -170,6 +171,8 @@ const HEADER_KEY = 'mobius.sheets.header';
 const FORMATS_KEY = 'mobius.sheets.formats';
 /** Per sheet, kept on this device: its filter (each filtered column with the values it hides), and a frozen first column. */
 const FILTERS_KEY = 'mobius.sheets.filters';
+/** SUBTOTAL's number for each quick sum: while a filter hides rows, a sum put in counts the ones in view, as in Excel. */
+const SUBTOTAL_OF = { SUM: 9, AVERAGE: 1, MIN: 5, MAX: 4, COUNT: 2 } as const;
 const FREEZE_KEY = 'mobius.sheets.freeze';
 /** Each sheet's undo and redo, kept while Mobius is open (kept-steps.ts), so its work tab brings them back. */
 const SHEET_STEPS = new KeptSteps<{ undo: Step[]; redo: Step[] }>();
@@ -278,6 +281,46 @@ function CellSelectionBar({ grid, at, children }: { grid: HTMLDivElement | null;
   );
 }
 
+/** What answers Mobius's change, by the cells it changed: under them, else beside them, wherever no filled cell would be
+ *  covered; at the foot of the sheet when neither has room or the cells are scrolled out of sight. */
+function BesideChange({ grid, at, children }: { grid: HTMLDivElement | null; /** The changed cells, so a new change is measured again. */ at: string; children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!grid || !el) return undefined;
+    const measure = () => {
+      const box = grid.getBoundingClientRect();
+      const size = el.getBoundingClientRect();
+      const head = grid.querySelector('thead')?.getBoundingClientRect().bottom ?? box.top;
+      const side = grid.querySelector('tbody th')?.getBoundingClientRect().right ?? box.left;
+      const seen = [...grid.querySelectorAll('td[data-changed]')].map((td) => td.getBoundingClientRect()).filter((r) => r.bottom > head && r.top < box.bottom && r.right > side && r.left < box.right);
+      const clear = (top: number, left: number) => {
+        if (top < head || left < side || top + size.height > box.top + grid.clientHeight || left + size.width > box.left + grid.clientWidth) return false;
+        for (let x = left + 4; x <= left + size.width; x += 32) {
+          for (const y of [top + 2, top + size.height - 2]) {
+            if (document.elementsFromPoint(x, y).find((n) => n.closest('td[data-cell]') && grid.contains(n))?.closest('td')?.textContent?.trim()) return false;
+          }
+        }
+        return true;
+      };
+      const foot = { top: box.top + grid.clientHeight - size.height - 12, left: Math.max(side + 8, box.left + (grid.clientWidth - size.width) / 2) };
+      const under = seen.length ? { top: Math.max(...seen.map((r) => r.bottom)) + 8, left: Math.max(side + 8, Math.min(Math.min(...seen.map((r) => r.left)), box.left + grid.clientWidth - size.width - 8)) } : foot;
+      const beside = seen.length ? { top: Math.max(head, Math.min(...seen.map((r) => r.top)) - 4), left: Math.max(...seen.map((r) => r.right)) + 12 } : foot;
+      const to = [under, beside].find((p) => clear(p.top, p.left)) ?? foot;
+      const from = el.offsetParent?.getBoundingClientRect() ?? box;
+      setPlace({ top: to.top - from.top, left: to.left - from.left });
+    };
+    measure();
+    const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    seen?.observe(grid);
+    seen?.observe(el);
+    grid.addEventListener('scroll', measure, { passive: true });
+    return () => { seen?.disconnect(); grid.removeEventListener('scroll', measure); };
+  }, [grid, at]);
+  return <div ref={bar} className="sheet-change" role="status" style={place ?? { visibility: 'hidden' }}>{children}</div>;
+}
+
 const NO_SHARE: readonly MenuEntry[] = [];
 /** The open sheet: a grid of cells, the formula bar above it, and its sheets as tabs below. */
 export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_SHARE }: { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
@@ -372,8 +415,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     const taken = new Set(data?.sheets.map((n) => n.toLowerCase()));
     let name = 'Pivot';
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Pivot ${n}`;
-    if (!(await sheets.addSheet(name))) return false;
-    return sheets.set(cells.flatMap((row, r) => row.map((text, c) => ({ row: r, col: c, text }))).filter((c) => c.text !== ''));
+    // Its first row is a title and its headings are in the third, so the sheet is told not to take the title for them.
+    return sheets.addSheet(name, { cells, styles: pivotStyles(cells), view: { header: false } });
   };
   useEffect(() => {
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
@@ -437,7 +480,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   };
 
   const raw = (r: number, c: number) => data?.cells[r]?.[c] ?? '';
-  const shown = (r: number, c: number) => data?.values[r]?.[c] ?? '';
+  const shown = (r: number, c: number) => values[r]?.[c] ?? '';
   /** A SPARKLINE cell's little chart, drawn from its range's shown numbers (null for any other cell). */
   const sparkAt = (r: number, c: number) => {
     const f = raw(r, c);
@@ -457,6 +500,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // What a cell shows in its column's number format; copying and sums still use the plain value.
   // Automatic columns group their thousands (48,000), except a column of years.
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
+  // Subtotals count only the rows in view; what the filter itself looks at stays the sheet's own.
+  const values = useFiltered(data, hidden);
   const display = (r: number, c: number) => {
     // A day a formula came to reads as one; one that was typed stays as it was.
     if ((formats[c] ?? 'auto') === 'auto' && raw(r, c).startsWith('=') && /^\d{4}-/.test(shown(r, c))) return formatted(shown(r, c), 'date');
@@ -813,19 +858,22 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // ---------- Selecting, filling and clipboard ----------
   const valuesIn = (g: Range) => {
     const out: string[] = [];
-    for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) out.push(shown(r, c));
+    for (let r = g.r0; r <= g.r1; r++) if (!hidden.has(r)) for (let c = g.c0; c <= g.c1; c++) out.push(shown(r, c));
     return out;
   };
   const block = (g: Range, of: (r: number, c: number) => string) => Array.from({ length: g.r1 - g.r0 + 1 }, (_, i) => Array.from({ length: g.c1 - g.c0 + 1 }, (_, j) => of(g.r0 + i, g.c0 + j)));
   const clearRange = (g: Range) => {
     const out: Change[] = [];
-    for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) if (raw(r, c)) out.push({ row: r, col: c, text: '' });
+    // Rows a filter hides are not what the person sees chosen, so they are left as they are.
+    for (let r = g.r0; r <= g.r1; r++) if (!hidden.has(r)) for (let c = g.c0; c <= g.c1; c++) if (raw(r, c)) out.push({ row: r, col: c, text: '' });
     void apply(out);
   };
   const copyRange = (g: Range, e?: ClipboardEvent<HTMLDivElement>) => {
-    const values = block(g, shown);
+    // Only the rows in view are copied; with some left out, formulas would look at the wrong rows, so what they came to is.
+    const inView = (rows: string[][]) => rows.filter((_, i) => !hidden.has(g.r0 + i));
+    const values = inView(block(g, shown));
     const tsv = toTsv(values);
-    clip.current = { tsv, cells: block(g, raw), at: { r: g.r0, c: g.c0 } };
+    clip.current = { tsv, cells: values.length < g.r1 - g.r0 + 1 ? values : block(g, raw), at: { r: g.r0, c: g.c0 } };
     if (e) {
       e.clipboardData.setData('text/plain', tsv);
       const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -896,10 +944,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     const rows = block ? { r0: Math.max(sel.r0, r0), r1: Math.min(sel.r1, r1) } : { r0, r1 };
     void apply(sortedRows(data.cells, data.values, rows.r0, rows.r1, col, ascending));
   };
-  const quick = (fn: string) => {
+  const quick = (fn: keyof typeof SUBTOTAL_OF) => {
     const t = quickTarget(data.cells, data.values, sel);
     if (!t) return;
-    void apply([{ row: t.at.r, col: t.at.c, text: `=${fn}(${rangeName(t.over)})` }]);
+    void apply([{ row: t.at.r, col: t.at.c, text: hidden.size ? `=SUBTOTAL(${SUBTOTAL_OF[fn]},${rangeName(t.over)})` : `=${fn}(${rangeName(t.over)})` }]);
     select(t.at);
   };
   const keepFormats = (next: Record<number, NumberFormat>) => { setFormats(next); writeKept(FORMATS_KEY, place, Object.keys(next).length ? next : undefined); keepView({ formats: next as SheetView['formats'] }); };
@@ -1004,6 +1052,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     const k = e.key;
     if (mod && !e.altKey && !e.shiftKey && k.toLowerCase() === 'f') { openFind(); e.preventDefault(); e.stopPropagation(); return; }
     if (mod && !e.altKey && !e.shiftKey && k.toLowerCase() === 'h') { openFind(true); e.preventDefault(); e.stopPropagation(); return; }
+    // By the key, not the letter: with Alt held, a Mac's = types something else.
+    if (e.altKey && !mod && !e.shiftKey && e.code === 'Equal') { quick('SUM'); e.preventDefault(); e.stopPropagation(); return; }
     if (mod && e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { toggleFilter(); e.preventDefault(); e.stopPropagation(); return; }
     // Bold, italic and underline, as in Excel.
     if (mod && !e.altKey && !e.shiftKey && sheets.canStyle && ['b', 'i', 'u'].includes(k.toLowerCase())) { void styleCells({ toggle: k.toLowerCase() as 'b' | 'i' | 'u' }); e.preventDefault(); e.stopPropagation(); return; }
@@ -1446,17 +1496,16 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           <button type="button" className="btn link" onClick={() => { keepFilters({}); grid.current?.focus(); }}>Clear filters</button>
         </p>
       )}
-      {showReview && !working && (
-        <div className="note-review sheet-review" role="status">
-          <span className="review-dot" aria-hidden="true" />
-          <span className="note-review-text">{`Mobius changed ${changed.size === 1 ? 'one cell' : `${changed.size} cells`} here in its last turn, marked below.`}{review && <WhyThis conversation={review.conversation} />}</span>
-          <ReviewActions onKeep={keepAll} onDiscard={discardAll} discardTitle="Put this sheet back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
-        </div>
-      )}
       {sheets.message && <p className="tasks-message" role="alert">{sheets.message}</p>}
       {notice && <p className="sheet-filter-note" role="status">{notice}</p>}
       {/* The grid and its charts: charts under the grid, or beside it when the page is wide. */}
       <div className="sheet-body" ref={setBodyEl} data-charts={(data.charts?.length ?? 0) > 0 ? (chartsBeside ? 'beside' : 'below') : undefined} style={chartsBeside ? { ['--chart-w' as string]: `${chartW}px` } : undefined}>
+      {showReview && !working && (
+        <BesideChange grid={gridEl} at={[...changed].join()}>
+          <ChangeBar floating who={`Mobius changed ${changed.size === 1 ? 'one cell' : `${changed.size} cells`} here`} why={review && <WhyThis conversation={review.conversation} />}
+            onKeep={keepAll} onDiscard={discardAll} discardTitle="Put this sheet back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
+        </BesideChange>
+      )}
       <div
         className="sheet-scroll"
         ref={(el) => { grid.current = el; setGridEl(el); }}

@@ -110,7 +110,7 @@ pub fn overview(dir: &Path, tools: &Tools) -> Value {
             json!({ "name": l.name, "endings": endings, "uses": names.join(" or "), "found": found(&names), "install": install })
         })
         .collect();
-    let python = [".venv", "venv"].iter().any(|v| dir.join(v).is_dir()) || found(&["python3", "python"]).is_some();
+    let python = crate::code_debug::python(dir).is_some();
     let debuggers = json!([
         { "name": "JavaScript and TypeScript", "endings": ".js .mjs .ts", "uses": "Node's inspector", "found": found(&["node"]), "install": "Install Node.js" },
         { "name": "Python", "endings": ".py", "uses": "debugpy", "found": if python { Value::from("python") } else { Value::Null }, "install": "pip install debugpy" },

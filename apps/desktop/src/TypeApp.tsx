@@ -208,7 +208,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
 
   return (
     <section className="type-view" aria-label={`Type: ${notes.page.title}`}>
-      <ToolbarUndoFrom undo={undo} redo={redo} />
+      <ToolbarUndoFrom undo={undo} redo={redo} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one && <>
         <OneBarTools app="type" first={{ label: 'Add glyphs', title: 'Add glyphs for the characters you type', icon: BAR_ICONS.add, run: () => setAdding(true) }}
           modes={{ label: 'Show', now: view, choose: (v) => { setView(v as View); setChosen(null); }, items: [{ id: 'letters', label: 'Letters' }, { id: 'spacing', label: 'Spacing' }, { id: 'about', label: 'About' }] }}

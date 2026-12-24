@@ -915,7 +915,8 @@ test('a shape just added takes the keys at once, is cut out of another, and can 
   await tool('Join and cut').click();
   await shell().getByRole('menuitem', { name: /^Join shapes/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'open or flat' })).toBeVisible();
-  expect(object('Plane')?.kind).toBe('plane');
+  // Kept in the file a moment after it was added.
+  await expect.poll(() => object('Plane')?.kind).toBe('plane');
 });
 
 test('things grouped are chosen, moved and copied as one, and let go again', async () => {
@@ -1154,6 +1155,55 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   await expect.poll(() => falls('Post 4.1')).toEqual(made);
 });
 
+test('places: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
+  await start();
+  type Doc = { places?: { name: string; many: number; off?: object; paint?: number[][] }[]; world: { mist?: number; sky?: string } };
+  const doc = () => saved() as unknown as Doc, pines = () => doc().places?.find((p) => p.name === 'Pines');
+  await tool('Grow').click();
+  await shell().getByRole('menuitem', { name: /^Forest on a hill/ }).click();
+  await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Pines', 'Rocks', 'Flowers', 'Grass']);
+  await expect(inspector()).toContainText('4 kinds, scattered over “Hill”');
+  await expect(inspector().getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true');
+  await shot('50-forest.png');
+
+  // It stands where it grows: moving it does nothing, and says why.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('g');
+  await expect(view()).toContainText('It stands where it grows');
+
+  // A slider from 1 to 20,000 by its place along the track: about three tenths of the way is 20.
+  await inspector().getByRole('slider', { name: 'How many' }).fill('302');
+  await expect.poll(() => pines()?.many).toBe(20);
+  await inspector().getByRole('button', { name: 'Paint more' }).click();
+  const brush = view().getByLabel('Paint where Pines grows'), box = (await brush.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
+  await shell().mouse.move(x, y);
+  await expect(brush.locator('polygon')).toBeVisible();
+  await shot('51-brush.png');
+  await shell().mouse.down();
+  await shell().mouse.move(x + 40, y, { steps: 3 });
+  await shell().mouse.move(x + 160, y + 10, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => pines()?.paint?.length ?? 0).toBeGreaterThan(1);
+  expect(pines()!.paint!.every((d) => d[3] === 1)).toBe(true);
+  await shot('52-painted.png');
+  // A stroke is one step back.
+  await shell().keyboard.press('Escape');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => pines()?.paint).toBeUndefined();
+  await inspector().getByRole('button', { name: 'Rub out' }).click();
+  await shell().mouse.click(x, y);
+  await expect.poll(() => pines()?.paint?.map((d) => d[3])).toEqual([-1]);
+
+  await inspector().getByRole('radio', { name: 'Morning' }).click();
+  await inspector().getByRole('slider', { name: 'Mist' }).fill('0.5');
+  await expect.poll(() => doc().world).toMatchObject({ mist: 0.5, sky: 'day' });
+  await inspector().getByRole('button', { name: 'Snow' }).click();
+  await expect.poll(() => (object('Hill') as unknown as { material: { colour: string } }).material.colour).toBe('#eef3f8');
+  await shot('53-morning.png');
+  await inspector().getByRole('button', { name: 'Stop growing' }).click();
+  await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Rocks', 'Flowers', 'Grass']);
+});
+
 test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
   await start();
   await runTool(shell(), 'All scenes');
@@ -1163,4 +1213,50 @@ test('All scenes shows each scene through its camera, and a click goes back into
   await wall.getByRole('button', { name: /^Still life/ }).click();
   await expect(canvas()).toBeVisible();
   await expect(wall).toHaveCount(0);
+});
+
+test('letters: words that stand in the scene, with a font, depth and rounded edges', async () => {
+  await start();
+  const word = () => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: { kind: string; at: number[]; letters?: Record<string, unknown> }[] }).objects.find((o) => o.kind === 'text');
+  await shell().getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Letters' }).click();
+  await expect.poll(() => word()?.letters).toEqual({ text: 'Hello', style: 'sans', height: 1, depth: 0.25, round: 0.02 });
+  const group = shell().getByRole('group', { name: 'Letters' });
+  await group.getByRole('textbox', { name: 'What Letters says' }).fill('HILL\nMILL');
+  await group.getByRole('combobox', { name: 'Font' }).click();
+  await shell().getByRole('option', { name: 'Serif' }).click();
+  await expect.poll(() => word()?.letters).toMatchObject({ text: 'HILL\nMILL', style: 'serif' });
+  // Two lines of capitals a metre tall stand 2.6 m high, on the floor. Straight ones: small letters and numbers reach
+  // higher or lower in some fonts (Georgia's 3 hangs below the line).
+  await expect(shell().getByLabel('About Letters')).toContainText(/2\.[56]\d* m/);
+  await shell().keyboard.press('Escape');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'letters.png') }); }
+});
+
+test('what is moved lines up with what is near it, and moves freely with Alt held', async () => {
+  const doc = JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: Record<string, unknown>[] };
+  doc.objects.push({ ...doc.objects[0], id: 'post', name: 'Post', at: [4, 0.4, 1], scale: [0.5, 0.5, 1] });
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await start();
+  await outliner().getByRole('button', { name: 'Post, cube' }).click();
+  const box = (await canvas().boundingBox())!, changing = view().getByLabel('Changing');
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.move(from.x, from.y);
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('y');
+  // Slowly along y until its middle is in line with the cube's.
+  let steps = 0;
+  for (; steps < 60 && !(await changing.textContent())?.includes('in line with Cube'); steps++) await shell().mouse.move(from.x - steps * 2, from.y + steps * 2);
+  await expect(changing).toContainText('in line with Cube');
+  await expect(view().locator('.scene-lines line')).toHaveCount(1);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'in-line.png') });
+  await shell().keyboard.down('Alt');
+  await shell().mouse.move(from.x - steps * 2 + 1, from.y + steps * 2);
+  await expect(changing).not.toContainText('in line');
+  await shell().keyboard.up('Alt');
+  await shell().mouse.move(from.x - steps * 2, from.y + steps * 2);
+  await expect(changing).toContainText('in line with Cube');
+  await shell().keyboard.press('Enter');
+  // Its middle, or a side, is exactly where the cube's is.
+  await expect.poll(() => [-0.5, 0, 0.5].some((y) => Math.abs((object('Post')!.at[1] ?? 9) - y) < 1e-3)).toBe(true);
 });

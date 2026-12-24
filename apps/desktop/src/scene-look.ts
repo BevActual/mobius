@@ -7,6 +7,7 @@ import { FOV, VIEWS, framing, type ViewName } from './cad-view';
 import { posedScene } from './scene-anim';
 import { fallen, fallsReady } from './scene-falls';
 import { parseScene, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { letterProblem } from './scene-letters';
 import { shapeOf } from './scene-modifiers';
 import { solidProblem, solidsReady } from './scene-solids';
 import { SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
@@ -73,7 +74,7 @@ export async function lookAtScene(ask: { path: string; from: 'camera' | 'around'
   const frames = ask.frames?.length ? ask.frames.slice(0, 4) : [doc.animation?.start ?? 1], several = frames.length > 1;
   const canvas = await drawScene(ask.path, doc, around ? [640, 400] : several ? [800, 450] : [1280, 720], around ? ['3d', 'front', 'right', 'top'] : frames.map(() => 'camera' as const), ask.look, frames);
   if (!canvas) return { message: 'There is nothing in this scene to see yet: it has no shapes that are shown.' };
-  const notes = doc.objects.flatMap((o) => { const why = solid(o) ? solidProblem(o) : null; return why ? [`${o.name} is drawn without its joins and cuts: ${why}`] : []; });
+  const notes = doc.objects.flatMap((o) => { const words = o.letters && !o.hidden ? letterProblem(o.letters) : null; if (words) return [`${o.name} is not drawn: ${words}`]; const why = solid(o) ? solidProblem(o) : null; return why ? [`${o.name} is drawn without its joins and cuts: ${why}`] : []; });
   const falling = several ? await fallsReady(doc) : null;
   if (falling) notes.push(`What falls is shown where it starts: ${falling}`);
   if (noCamera) notes.unshift('The scene has no camera, so it is seen from a corner.');

@@ -1,7 +1,7 @@
 /** Pictures, film, sound and drawing. */
 import type { MobiusBridge } from '../ipc';
 import type { NoteAttachment, NotesFailure } from './notes';
-import type { DeviceSoundStatus } from './voice';
+import type { DeviceSoundStatus, SpeakTune } from './voice';
 
 /** What a plug-in's own window tells the device (docs/design/plugins.md, step 4). */
 export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: number } | { fx: string; event: 'dirty' | 'closed' };
@@ -98,12 +98,16 @@ export interface CadMeshData { positions: string; triangles: string; volume: num
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
 export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its colour label, when it has one. */ label?: 'red' | 'yellow' | 'green' | 'blue' | 'purple'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string; /** A copy of a photo (`album/photo.jpg~1`): its number. Its name says so, as `photo.jpg (copy 1)`. */ copy?: number }
 /** A Paint picture in the list: its name (the file is `canvas/<name>.ora`), size and when it last changed. */
-export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null }
+export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null; /** An animation's length in seconds; not there for a still picture. */ animation?: number; /** It has a sound under it. */ sound?: boolean }
+/** A sound under an animation: the frame it starts on, how many seconds into itself, and how loud (0 to 1). */
+export interface PaintSoundData { id: string; name: string; file: string; at: number; from: number; volume: number; muted?: boolean; beats?: boolean; /** What is said in it, a phrase at a time: seconds from, to, and the words. */ said?: [from: number, to: number, words: string][] | null; /** How large the file's copy is. */ bytes?: number | null; /** Its bytes, base64, sent when the file doesn't have them yet. */ data?: string }
+/** A sound as it was heard: heights 0 to 100, `rate` of them a second, and the seconds its beats and the first beat of each bar fall on. */
+export interface PaintHeard { seconds: number; rate: number; heights: number[]; beats: number[]; bars: number[]; voice: boolean }
 /** One layer as kept: `data` is its PNG as base64. Blend modes are the canvas's own words (`src-over`, `multiply`, …). */
-export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean; /** A text layer's words and style, as JSON (Mobius's own). */ text?: string; /** An adjustment layer's settings, as JSON (Mobius's own). */ adjust?: string; /** Clipped to the layer below it (Mobius's own). */ clip?: boolean; /** Added by Mobius and not kept yet, shown dashed: the same token for the layers of one change (Mobius's own). */ proposed?: string; /** A drop shadow and outline, as JSON (Mobius's own). */ style?: string; /** The group it is in (an OpenRaster nested stack): layers next to each other with the same id are one group. */ group?: { id: string; name: string; visible: boolean; opacity: number; closed?: boolean }; /** The reference layer: the paint bucket and magic wand read its lines (Mobius's own). */ reference?: boolean; /** In an animation, when this drawing shows: its first frame (from 1) and how many it is held for (Mobius's own). A layer without it shows on every frame. */ cel?: { at: number; hold: number } }
+export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean; /** A text layer's words and style, as JSON (Mobius's own). */ text?: string; /** An adjustment layer's settings, as JSON (Mobius's own). */ adjust?: string; /** Clipped to the layer below it (Mobius's own). */ clip?: boolean; /** Added by Mobius and not kept yet, shown dashed: the same token for the layers of one change (Mobius's own). */ proposed?: string; /** A drop shadow and outline, as JSON (Mobius's own). */ style?: string; /** The group it is in (an OpenRaster nested stack): layers next to each other with the same id are one group. */ group?: { id: string; name: string; visible: boolean; opacity: number; closed?: boolean }; /** The reference layer: the paint bucket and magic wand read its lines (Mobius's own). */ reference?: boolean; /** In an animation, when this drawing shows: its first frame (from 1) and how many it is held for (Mobius's own). A layer without it shows on every frame. */ cel?: { at: number; hold: number }; /** What a drawing's pixels are made of, its lines and filled areas, as JSON (Paint's paint-marks.ts). */ marks?: string; /** The place in the list of the layer that is the same drawing, on other frames: this one's `data` is then empty. */ same?: number; /** Which mouth it is, for mouths that follow a voice (Paint's paint-mouths.ts); one without a `cel` is the mouth as it was drawn. */ pose?: string }
 /** A picture to keep: its layers top first, and the picture flattened and small (base64 PNGs). */
-export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string; /** The photo it came from (Edit in Paint), and where it was last saved back. */ source?: string; savedTo?: string; /** The animation's settings, as JSON (paint-animation.ts). */ animation?: string }
-export interface PaintContent { name: string; width: number; height: number; modified: number; layers: PaintLayerData[]; source?: string; savedTo?: string; animation?: string }
+export interface PaintDoc { sounds?: PaintSoundData[]; width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string; /** The photo it came from (Edit in Paint), and where it was last saved back. */ source?: string; savedTo?: string; /** The animation's settings, as JSON (paint-animation.ts). */ animation?: string }
+export interface PaintContent { sounds?: PaintSoundData[]; name: string; width: number; height: number; modified: number; layers: PaintLayerData[]; source?: string; savedTo?: string; animation?: string }
 export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
 /** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
 export interface CameraInfo { taken?: string; camera?: string; lens?: string; fNumber?: number; exposure?: number; iso?: number; focal?: number }
@@ -176,6 +180,16 @@ export interface MediaBridge {
     /** A name no picture has yet: `name`, or `name 2` and so on. */
     freshName(name: string): Promise<{ name: string } | NotesFailure>;
     read(name: string): Promise<PaintContent | NotesFailure>;
+    /** A sound file (`data` base64) as it is heard, for the timeline. */
+    hear?(file: string, data: string): Promise<PaintHeard | NotesFailure>;
+    /** Sound `id` of a picture's animation: its bytes (base64), and as it is heard. */
+    sound?(name: string, id: string): Promise<(PaintHeard & { data: string }) | NotesFailure>;
+    /** Where someone speaks in it, between two seconds of it, and what is said there, by the listener chosen in Settings. */
+    spoken?(name: string, id: string, from: number, to: number): Promise<{ ok: true; stretches: [number, number][] } | NotesFailure>;
+    writeDown?: NonNullable<MediaBridge['video']>['writeDown'];
+    doneListening?(): Promise<{ ok: boolean }>;
+    /** Its bytes alone. */
+    soundData?(name: string, id: string): Promise<{ data: string } | NotesFailure>;
     /** The picture small, as base64 PNG. */
     thumbnail(name: string): Promise<{ data: string } | NotesFailure>;
     /** Refused with `conflict` when the file changed since `base` (null: a new picture). */
@@ -417,8 +431,9 @@ export interface MediaBridge {
     singCancel?(): Promise<{ ok: boolean; message?: string }>;
     singRemove?(): Promise<{ ok: boolean; message?: string }>;
     onSing?(listener: (status: DeviceSoundStatus) => void): () => void;
-    /** Sing: `notes` (seconds from the clip's start) sung to `lyrics`, kept in Samples/Processed/Sing/<name>.wav. */
-    sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
+    /** Sing: `notes` (seconds from the clip's start) sung to `lyrics`, kept in Samples/Processed/Sing/<name>.wav, by
+     * `singer` (a voice as `speakVoice` names it, with its voice box) or the example singer. `octaves` is how far the part was moved to where that singer sings easily. */
+    sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number; singer?: { voice: string; tune?: SpeakTune } }): Promise<{ ok: true; file: string; octaves?: number } | { ok: false; message: string }>;
     onSingProgress?(listener: (progress: { done: number }) => void): () => void;
     /** Listens to the song and says what to turn each track's fader by so it is as loud as `parts` asks (LU against each other). */
     balance?(path: string, song: unknown, parts: Record<string, number>): Promise<{ ok: true; tracks: { id: string; by: number; before: number; after: number }[] } | { ok: false; message: string }>;
@@ -461,6 +476,8 @@ export interface MediaBridge {
   scene?: NonNullable<MobiusBridge['notes']> & {
     /** Shapes joined, the others cut out of the first, or only where they overlap: closed meshes in one space, one mesh back. */
     combine?(op: 'join' | 'cut' | 'overlap', shapes: { positions: number[]; indices: number[] }[]): Promise<{ positions: number[]; indices: number[] } | NotesFailure>;
+    /** Words as a closed solid shape that stands on the floor, in metres. */
+    letters?(ask: { text: string; style: string; height: number; depth: number; round?: number }): Promise<{ positions: number[]; indices: number[] } | NotesFailure>;
     /** Where what falls is at every frame: seven numbers a frame (a place, and a turn as a quaternion) for each thing that falls, in their order. */
     fall?(ask: { fps: number; frames: number; floor: number; things: unknown[] }): Promise<{ paths: number[][] } | NotesFailure>;
     /** Mobius wants to see a scene (its `scene.look`): the window draws it and answers with `looked`. */

@@ -1055,6 +1055,12 @@ impl DeviceSound {
             .collect()
     }
 
+    /// Whether [`DeviceSound::sing_part`] has a program and model to sing with.
+    #[must_use]
+    pub fn can_sing(&self) -> bool {
+        self.stand_ins().is_some() || self.ready()
+    }
+
     /// Sings the notes in `target` (SoulX-Singer's target metadata, sing.rs) in the voice of `reference` (a WAV) and
     /// `reference_notes` (its metadata), into `out` (a 24 kHz WAV). The program and model are the ones set up here,
     /// or the stand-ins named by `MOBIUS_VOICE_PROGRAM` and `MOBIUS_VOICE_MODEL` (tests), given first as for a change.
