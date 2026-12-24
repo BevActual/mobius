@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /** The apps whose files are drawn as pictures by work-cover-draw.ts. */
-export type CoverKind = 'designs' | 'boards' | 'cad' | 'scene';
+export type CoverKind = 'designs' | 'boards' | 'cad' | 'scene' | 'circuits';
 /** The files drawn as pictures wherever they are, by file-cover.ts, with their whole path. */
 export type FileCover = 'picture' | 'pdf' | 'video';
 

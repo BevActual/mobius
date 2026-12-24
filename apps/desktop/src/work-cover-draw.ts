@@ -5,6 +5,8 @@ import { boardSvg } from './canvas-export';
 import { parsePart, readMesh, type Vec3 } from './cad-format';
 import { lookOfComponent } from './cad-assembly';
 import { FOV, PartView, VIEWS, framing, hex } from './cad-view';
+import { parseCircuit } from './circuit-format';
+import { circuitSvg } from './circuit-picture';
 import { drawFrame, loadPictures } from './design-export';
 import { parseDesign } from './design-format';
 import { parseScene, worldBox } from './scene-format';
@@ -14,13 +16,14 @@ import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } fro
 /** A cover's longest sides, twice what a tile shows it at. */
 const SIZE: [number, number] = [480, 300];
 
-/** Loaded once the covers are first needed: the drawing code of four apps, which Mobius's start does without. */
+/** Loaded once the covers are first needed: the drawing code of five apps, which Mobius's start does without. */
 export async function drawCover(kind: CoverKind, path: string): Promise<string | null> {
   const got = await window.mobius[kind]?.read(path);
   if (!got || isNotesFailure(got)) return null;
   if (kind === 'designs') return design(path, got.content);
   if (kind === 'boards') return board(path, got.content);
   if (kind === 'cad') return part(path, got.content);
+  if (kind === 'circuits') return circuit(got.content);
   return scene(path, got.content);
 }
 
@@ -59,7 +62,17 @@ async function board(path: string, text: string): Promise<string | null> {
   const read = parseBoard(text);
   if ('error' in read) return null;
   const pictures = await used('boards', path, read.board.items.flatMap((i) => (i.type === 'image' ? [i.src] : [])));
-  const svg = boardSvg(read.board, new Map(Object.entries(pictures)), 24);
+  return drawing(boardSvg(read.board, new Map(Object.entries(pictures)), 24));
+}
+
+/** A circuit as it is printed. */
+async function circuit(text: string): Promise<string | null> {
+  const read = parseCircuit(text);
+  return 'problem' in read || !read.circuit.parts.length ? null : drawing(circuitSvg(read.circuit));
+}
+
+/** A picture made of lines, at a cover's size. */
+async function drawing(svg: string | null): Promise<string | null> {
   const img = svg && await image(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
   if (!img) return null;
   const scale = Math.min(SIZE[0] / img.width, SIZE[1] / img.height, 2);

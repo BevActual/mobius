@@ -30,6 +30,7 @@ pub mod live_docs;
 pub mod projects;
 pub mod projects_tools;
 pub mod cad_tools;
+pub mod circuit_tools;
 pub mod pdf_tools;
 pub mod hearing;
 pub mod scene_tools;

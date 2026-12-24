@@ -33,6 +33,7 @@ export const APP_ICONS: Record<string, ReactNode> = {
   terminal: <><rect x="3" y="4" width="14" height="12" rx="2" /><path d="m6.5 8 2.5 2-2.5 2M10.5 13h3" /></>,
   board: <><rect x="3" y="3.5" width="6" height="6" rx="1" /><rect x="11" y="10.5" width="6" height="6" rx="1" /><path d="M9 6.5h3.5a1.5 1.5 0 0 1 1.5 1.5v2.5" /></>,
   publish: <><path d="M5 3.5h7l3 3v10H5z" /><path d="M7.5 8h5M7.5 10.5h5M7.5 13h3" /><path d="M12 3.5v3h3" /></>,
+  circuits: <><rect x="6" y="6" width="8" height="8" rx="1.500" /><path d="M8 6V3M12 6V3M8 17v-3M12 17v-3M6 8H3M6 12H3M17 8h-3M17 12h-3" /></>,
   rooms: <><path d="M3 17V8.5L10 3l7 5.5V17z" /><path d="M10 17v-5h4v5M3 11h7" /></>,
   money: <><rect x="2.5" y="5" width="15" height="10" rx="1.5" /><circle cx="10" cy="10" r="2.2" /><path d="M5 8v4M15 8v4" /></>,
   cards: <><rect x="6" y="3" width="11" height="13" rx="1.5" /><path d="M4 6v10.5A1.5 1.5 0 0 0 5.5 18H13" /><path d="M9 8h5M9 11h3" /></>,
