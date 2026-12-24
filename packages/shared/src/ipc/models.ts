@@ -7,6 +7,8 @@ import { isObject, isString } from './checks';
 /** A file added beside a page; `ref` is the link to it from the page, `image` whether it shows in the page. */
 /** An image model Settings can offer: on a gateway with a key. */
 export interface ImageModelChoice { gateway: string; gatewayName: string; model: string; label: string; /** About what one picture costs, in US dollars. */ about?: number; /** How many pictures it can work from. */ references?: number }
+/** A model that makes shots: the lengths (seconds) and shapes it takes, about what a second costs in US dollars without sound and with it, and whether a shot can end on a picture. */
+export interface VideoModelChoice { gateway: string; gatewayName: string; model: string; label: string; seconds: number[]; shapes: string[]; silent: number; sound: number; ends: boolean }
 
 /** A model provider in Settings > Providers. The key itself is never sent to the window. */
 export interface ProviderInfo {
@@ -208,6 +210,9 @@ export interface ModelsBridge {
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
     useImages?(id: string, model?: string): Promise<AgentResult>;
+    /** The models that make shots for Video, on gateways with a key, and the one used (`gateway|model`; the first until another is chosen). */
+    videoModels?(): Promise<{ choices: VideoModelChoice[]; chosen: string }>;
+    useVideo?(id: string, model: string): Promise<AgentResult>;
     /**
      * The models that can listen to recordings, on this computer and on gateways with a key (Settings, AI model, Hearing),
      * the one chosen, where another may be named (`own` is the person's own server) and that server's address.

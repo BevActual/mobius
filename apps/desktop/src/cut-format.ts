@@ -19,6 +19,7 @@
  *   `titleIn` (how it comes in) and `titleColor` (video-title.ts),
  * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
  *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
+ * - `draft`: true on a shot Mobius made that the person is trying in the film (Make a shot): dashed until they keep it,
  * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
  *   left out, the first clip's own shape),
  * - the cut's `sounds`: sound clips placed at a moment of the film (a voiceover, an effect), each
@@ -67,6 +68,8 @@ export interface Shot {
   /** A move of its own, in place of `move`. */
   points?: MovePoint[];
   grade?: Grade;
+  /** A shot being tried in the film: dashed until kept. */
+  draft?: boolean;
   /** How the shot before gives way over the `dissolve` seconds, when not by dissolving. */
   between?: Between;
   /** A smaller line under the title, how the words are set and come in, and the style's own color. */
@@ -185,6 +188,7 @@ export function parseCut(text: string | null): Cut {
     if (fadeOut) shot.fadeOut = fadeOut;
     if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
     if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
+    if (o.draft === true) shot.draft = true;
     readDressing(shot, o);
     const grade = readGrade(o.grade);
     if (grade) shot.grade = grade;
@@ -251,7 +255,7 @@ export function writeCut(cut: Cut): string {
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
     ...(s.dissolve && s.between ? { between: s.between } : {}), ...(s.titleUnder ? { titleUnder: s.titleUnder } : {}),
     ...(s.title || s.titleUnder ? { ...(s.titleStyle ? { titleStyle: s.titleStyle } : {}), ...(s.titleIn ? { titleIn: s.titleIn } : {}), ...(s.titleColor ? { titleColor: s.titleColor } : {}) } : {}),
-    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}),
+    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}), ...(s.draft ? { draft: true } : {}),
     ...(isCard(s) ? {} : s.points?.length ? { points: s.points } : s.move ? { move: s.move } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');

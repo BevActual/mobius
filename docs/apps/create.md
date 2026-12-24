@@ -714,12 +714,23 @@ Cut footage into a short film.
   words and times in the list, and save them out as an `.srt`.
 - **Keys** as in other editors: Space plays, S splits, I and O set the shot's start and end at the playhead,
   Ctrl+D (⌘D on a Mac) duplicates, the arrows step a frame and Up and Down jump between edits.
+- **Make a shot**, in **Cut** and in a shot's own menu, makes footage you don't have. Start from **Words**, from **A
+  picture** (the one at the playhead, one from Photo, or a file), or **Join two shots**, which starts on the last picture
+  of the chosen shot and ends on the first of the next. Choose how long, whether it has sound of its own, how many to
+  make and what makes it; the button says about what they cost before you press it. It takes a minute or more, and goes
+  on if Mobius is closed. The first to arrive is tried in the film, dashed; choose another take to see that in its
+  place, then **Keep in the film** or **Discard**. A shot Mobius made says so in the Shot panel, with its words and cost.
+  It uses a service you have connected in Settings, AI services (OpenRouter or xAI), and the words and pictures you give
+  it are sent there.
+
+![Make a shot in Video](../readme/apps/video-make.png)
+
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
   takes two minutes; Stop ends it early.
 
-**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. Your clips are never
-changed.
+**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. What shots Mobius made were
+made from is in `made.json`, and discarded ones go to `Discarded/`. Your clips are never changed.
 
 ## Recorder
 

@@ -171,6 +171,85 @@ impl Bridge {
         })
     }
 
+    /// Where shots are made: `gateway`'s address and key, for `model`.
+    fn shot_service(&self, gateway: &str, model: &str) -> Result<crate::images::Service, String> {
+        let provider = crate::providers::find(gateway).ok_or("The video model's gateway is not known.")?;
+        let key = self.providers.key(gateway);
+        if provider.needs_key && key.is_none() {
+            return Err(format!("The key for {} is gone. Add it again in Settings, AI services.", provider.name));
+        }
+        let address = self.providers.address(gateway).ok_or("The video model's gateway has no address.")?;
+        Ok(crate::images::Service { gateway: gateway.to_owned(), address, key, model: model.to_owned() })
+    }
+
+    /// Asks for a shot for a Video project, with the model chosen, and follows it until its film is with the footage.
+    pub(super) fn make_shot(&self, project: &str, ask: &crate::shots::Ask, by: &'static str) -> Result<Value, String> {
+        let chosen = self.providers_call("videoModels", &[])["chosen"].as_str().unwrap_or("").to_owned();
+        let (gateway, model) = chosen.split_once('|').ok_or("No service that makes video is connected. OpenRouter and xAI do: add a key in Settings, AI services.")?;
+        let to = self.shot_service(gateway, model)?;
+        let take = crate::shots::start(&self.video, project, &to, ask)?;
+        self.follow_shot(project, take.clone(), to, by);
+        (self.emit)("mobius:shots-changed", json!({ "project": project }));
+        Ok(take)
+    }
+
+    fn follow_shot(&self, project: &str, take: Value, to: crate::images::Service, by: &'static str) {
+        let every = std::time::Duration::from_millis(if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) { 100 } else { 10_000 });
+        let (video, project, emit) = (mobius_workspace::video::Video::new(self.data_dir.join("workspace")), project.to_owned(), self.emit.clone());
+        std::thread::spawn(move || {
+            crate::shots::follow(&video, &project, &take, &to, every, &|| {
+                emit("mobius:shots-changed", json!({ "project": project }));
+                emit("mobius:video-changed", json!({ "project": project, "by": by }));
+            });
+        });
+    }
+
+    /// The shots made for a project. Any still being made from before Mobius was last closed are asked after again.
+    pub(super) fn shot_takes(&self, project: &str) -> Result<Value, String> {
+        let takes = crate::shots::takes(&self.video, project)?;
+        for take in takes.iter().filter(|t| t["state"] == "making") {
+            if let Ok(to) = self.shot_service(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or("")) {
+                self.follow_shot(project, take.clone(), to, "person");
+            }
+        }
+        Ok(json!({ "ok": true, "takes": takes }))
+    }
+
+    /// Shots asked for before Mobius was last closed: the service keeps them for a short while only, so they are fetched
+    /// without waiting for Video to be opened.
+    pub fn resume_shots(self: &std::sync::Arc<Self>) {
+        let bridge = std::sync::Arc::clone(self);
+        std::thread::spawn(move || {
+            for project in bridge.video.projects_making() {
+                let _ = bridge.shot_takes(&project);
+            }
+        });
+    }
+
+    /// Mobius making a shot for a film.
+    pub(super) fn shot_tool(&self, args: &Value) -> Result<String, String> {
+        let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+        let project = text("project").ok_or("project must name a Video project")?;
+        let picture = |k: &str| {
+            text(k).map(|path| self.photos.read_as(path.strip_prefix("photos/").unwrap_or(path), false).map(|r| r["dataUrl"].as_str().unwrap_or("").to_owned()).map_err(|e| format!("{path}: {e}"))).transpose()
+        };
+        let chosen = self.providers_call("videoModels", &[])["chosen"].as_str().unwrap_or("").to_owned();
+        let model = chosen.split_once('|').and_then(|(g, m)| crate::shots::find(g, m));
+        // The nearest length the model makes.
+        let wanted = args.get("seconds").and_then(Value::as_u64).unwrap_or(6);
+        let seconds = model.and_then(|m| m.seconds.iter().copied().min_by_key(|s| u64::from(*s).abs_diff(wanted))).unwrap_or(6);
+        let ask = crate::shots::Ask {
+            words: text("prompt").ok_or("prompt must describe the shot")?.to_owned(),
+            seconds,
+            shape: text("shape").unwrap_or("16:9").to_owned(),
+            sound: args.get("sound").and_then(Value::as_bool).unwrap_or(true),
+            first: picture("starts_on")?,
+            last: picture("ends_on")?,
+        };
+        let take = self.make_shot(project, &ask, "assistant")?;
+        Ok(format!("{} is making a {seconds} second shot for {project}, about ${:.2}. It takes a minute or more, and then its clip is in the project's footage: video.clips shows it.", take["label"].as_str().unwrap_or("The model"), take["about"].as_f64().unwrap_or(0.0)))
+    }
+
     /// The image model chosen in Settings, AI model, Pictures: its gateway's address and key, and its name there now.
     pub(super) fn image_model(&self) -> Result<crate::images::Service, String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
@@ -503,6 +582,30 @@ impl Bridge {
                 let chosen = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
                 let chosen = chosen.split_once('|').map(|(id, model)| format!("{id}|{}", crate::images::current(id, model))).unwrap_or_default();
                 json!({ "choices": choices, "chosen": chosen })
+            }
+            // Settings, AI model, Video, and Make a shot: the models that make shots on gateways with a key.
+            "videoModels" => {
+                let choices: Vec<Value> = crate::shots::MODELS
+                    .iter()
+                    .filter_map(|m| crate::providers::find(m.gateway).filter(|g| !g.needs_key || p.key(m.gateway).is_some()).map(|g| (m, g)))
+                    .map(|(m, g)| json!({ "gateway": m.gateway, "gatewayName": g.name, "model": m.id, "label": m.label, "seconds": m.seconds, "shapes": m.shapes, "silent": m.silent, "sound": m.sound, "ends": m.ends }))
+                    .collect();
+                let chosen = lock(&self.preferences).get()["videoModel"].as_str().unwrap_or("").to_owned();
+                let key = |c: &Value| format!("{}|{}", c["gateway"].as_str().unwrap_or(""), c["model"].as_str().unwrap_or(""));
+                let chosen = choices.iter().map(key).find(|k| *k == chosen).or_else(|| choices.first().map(key)).unwrap_or_default();
+                json!({ "choices": choices, "chosen": chosen })
+            }
+            "useVideo" => {
+                let (Some(id), Some(model)) = (text(0), text(1).map(str::trim)) else { return failed("Choose a model.") };
+                let Some(provider) = crate::providers::find(id).filter(|_| crate::shots::find(id, model).is_some()) else { return failed("That model does not make shots here.") };
+                if provider.needs_key && p.key(id).is_none() {
+                    return failed(format!("Add a key for {} first.", provider.name));
+                }
+                if !lock(&self.preferences).set(&json!({ "videoModel": format!("{id}|{model}") })) {
+                    return failed("That model cannot be used.");
+                }
+                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                json!({ "ok": true })
             }
             "useImages" => {
                 let choice = match (text(0), text(1).map(str::trim)) {

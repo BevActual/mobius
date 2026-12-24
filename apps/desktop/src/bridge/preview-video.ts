@@ -3,6 +3,8 @@
  * memory. The window's player reads clips from the shell's media address, which the preview has not got, so a player
  * given one of those addresses is pointed at the recorded clip instead.
  */
+import type { ShotAsk, ShotTake } from '@mobius/shared';
+
 type Clip = { name: string; seconds: number; sky: [string, string]; ground: string; label: string };
 const PROJECT = 'Kestrel P2 launch';
 const CLIPS: Clip[] = [
@@ -75,6 +77,11 @@ function patchPlayers(): void {
   });
 }
 
+/** Make a shot: the preview's "model" films another of its small scenes, a little later, and says what it cost. */
+const TAKES: ShotTake[] = [];
+const SKIES: Pick<Clip, 'sky' | 'ground'>[] = [{ sky: ['#284b63', '#f4a261'], ground: '#1b2a35' }, { sky: ['#5a7d9a', '#f6d8ae'], ground: '#2f3e34' }];
+let tell: (change: { project: string }) => void = () => undefined;
+
 export const PREVIEW_VIDEO: Record<string, (...args: never[]) => unknown> = {
   'video.projects': () => { patchPlayers(); return [{ name: PROJECT, clips: CLIPS.map((c) => ({ name: c.name, bytes: c.seconds * 200_000, kind: 'video' as const })), hasCut: true }]; },
   'video.readCut': ((project: string) => ({ project, text: CUT, modified: MODIFIED })) as never,
@@ -82,4 +89,19 @@ export const PREVIEW_VIDEO: Record<string, (...args: never[]) => unknown> = {
   // A film made from the cut is kept for as long as the preview is open, so its size can be looked at.
   'video.saveExport': ((project: string, name: string, data: string) => { (window as unknown as { exportedFilm?: { name: string; bytes: number; data: string } }).exportedFilm = { name, bytes: Math.floor(data.length * 3 / 4), data }; return { project, file: `Exports/${name}` }; }) as never,
   'video.showExports': () => ({ ok: true }),
+  'video.onShots': ((listener: typeof tell) => { tell = listener; return () => { tell = () => undefined; }; }) as never,
+  'video.takes': () => ({ ok: true, takes: TAKES.map((t) => ({ ...t })) }),
+  'video.makeShot': ((project: string, ask: ShotAsk) => {
+    const n = TAKES.length + 1;
+    const take: ShotTake = { id: `t${n}`, state: 'making', words: ask.words, label: 'Veo 3.1 Fast', service: 'openrouter', model: 'google/veo-3.1-fast', seconds: ask.seconds, shape: ask.shape, sound: ask.sound, about: ask.seconds * 0.1, at: Date.now() };
+    TAKES.unshift(take);
+    window.setTimeout(() => {
+      take.state = 'made'; take.cost = take.about; take.clip = `${ask.words.split(/[,.]/)[0]!.slice(0, 40).trim() || 'Shot'}${n > 1 ? ` ${n}` : ''}.webm`;
+      CLIPS.push({ name: take.clip, seconds: ask.seconds, ...SKIES[n % SKIES.length]!, label: `Take ${n}` });
+      tell({ project });
+    }, 700 + n * 600);
+    return { ok: true, take };
+  }) as never,
+  'video.keepTake': ((_project: string, id: string) => { const t = TAKES.find((x) => x.id === id); if (t) t.kept = true; return { ok: true }; }) as never,
+  'video.forgetTake': ((_project: string, id: string) => { const i = TAKES.findIndex((x) => x.id === id); if (i >= 0) TAKES.splice(i, 1); return { ok: true }; }) as never,
 };

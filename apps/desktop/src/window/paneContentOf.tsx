@@ -95,7 +95,7 @@ export function paneContentOf(w: WithRequests) {
           {skills.open ? <SkillEditor skills={skills} review={liveMarks.skills.has(skills.open.name) ? { conversation: conversation.state.conversation } : null} /> : <SkillList skills={skills} />}
         </>;
       case 'video':
-        return <VideoEditor video={video} listPanels={listFor('video')} onOpenVoice={openListening} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
+        return <VideoEditor video={video} onServices={() => openSettingsAt('providers')} listPanels={listFor('video')} onOpenVoice={openListening} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
       case 'studio':
         return <StudioEditor songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':

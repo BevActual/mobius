@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { DeviceSoundStatus, ImageModelChoice, ModelCatalog, ModelGroup } from '@mobius/shared';
+import type { DeviceSoundStatus, ImageModelChoice, VideoModelChoice, ModelCatalog, ModelGroup } from '@mobius/shared';
 import { asCatalog } from '../composer/model-catalog';
 import { Row } from './primitives';
 import { megabytes } from './voice-status';
@@ -258,6 +258,31 @@ function TryListener() {
       {said && <p className="srow-text" role="status">{said}</p>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
     </div>
+  );
+}
+
+/** Who makes shots for Video: a model on a service with a key. The first is used until another is chosen, so there is no "None". */
+export function VideoModelRow({ path, highlight, chosen }: { path: string; highlight: boolean; chosen: string }) {
+  const [got, setGot] = useState<{ choices: VideoModelChoice[]; chosen: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(async () => setGot((await window.mobius.providers?.videoModels?.().catch(() => null)) ?? { choices: [], chosen: '' }), []);
+  // Asked again when it changes elsewhere too (Make a shot in Video chooses here as well).
+  useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
+  const none = got?.choices.length === 0;
+  const description = `Makes shots for Video when you ask. Each second costs money on that service.${none ? ' Add a key for OpenRouter or xAI in AI services first.' : ''}`;
+  const choose = async (key: string) => {
+    const at = key.indexOf('|');
+    const result = await window.mobius.providers?.useVideo?.(key.slice(0, at), key.slice(at + 1));
+    setProblem(result?.ok ? null : result?.error ?? 'That cannot be set here.');
+    await load();
+  };
+  return (
+    <Row path={path} title="Video" description={description} highlight={highlight}>
+      {got === null ? <span className="srow-text" role="status">Loading models…</span> : none ? <span className="srow-text">None yet</span> : (
+        <Select label="Video model" hideLabel value={got.chosen} onChange={(v) => void choose(v)} choices={got.choices.map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: c.gatewayName }))} />
+      )}
+      {problem && <span className="field-error" role="alert">{problem}</span>}
+    </Row>
   );
 }
 

@@ -33,8 +33,8 @@ import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type AdBlocking, type BrowserS
  * It is installed only by the dev server; a built app never includes a working copy of it.
  */
 
-/** The model that makes pictures in the preview. */
-const PICTURES = { chosen: 'openrouter|google/gemini-3.1-flash-image' };
+/** The models that make pictures and shots in the preview. */
+const PICTURES = { chosen: 'openrouter|google/gemini-3.1-flash-image', video: 'openrouter|google/veo-3.1-fast' };
 const day = (offset: number): string => {
   const d = new Date();
   d.setDate(d.getDate() + offset);
@@ -261,6 +261,12 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
     { id: 'elevenlabs', name: 'ElevenLabs', baseUrl: 'https://api.elevenlabs.io/v1', note: 'Voice only: listening and speaking, in Settings, Voice.', keyUrl: 'https://elevenlabs.io/app/settings/api-keys', needsKey: true, voiceOnly: true, hasKey: false, active: false, storage: 'none' },
     { id: 'ollama', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', note: 'Models you run with Ollama on this computer. No key needed.', keyUrl: null, needsKey: false, voiceOnly: false, hasKey: false, active: false, storage: 'none' },
   ],
+  'providers.videoModels': () => ({ chosen: PICTURES.video, choices: [
+    { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'google/veo-3.1-lite', label: 'Veo 3.1 Lite', seconds: [4, 6, 8], shapes: ['16:9', '9:16'], silent: 0.03, sound: 0.05, ends: true },
+    { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'google/veo-3.1-fast', label: 'Veo 3.1 Fast', seconds: [4, 6, 8], shapes: ['16:9', '9:16'], silent: 0.08, sound: 0.1, ends: true },
+    { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'alibaba/wan-3.0', label: 'Wan 3.0', seconds: [4, 6, 8, 10, 15], shapes: ['16:9', '9:16', '1:1'], silent: 0.1, sound: 0.1, ends: true },
+  ] }),
+  'providers.useVideo': (id, model) => { PICTURES.video = `${String(id)}|${String(model)}`; return { ok: true }; },
   'providers.imageModels': () => ({ chosen: PICTURES.chosen, choices: [
     { gateway: 'openai', gatewayName: 'OpenAI', model: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare', about: 0.03, references: 16 },
     { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'google/gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image', about: 0.067, references: 14 },

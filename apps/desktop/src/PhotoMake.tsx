@@ -1,33 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
-import type { ImageModelChoice } from '@mobius/shared';
+import type { ImageModelChoice, NotesFailure, PhotoContent, PhotoInfo } from '@mobius/shared';
 import { PHOTO_ACCEPT, photoFile, photoName } from './photo-view';
-import { COUNTS, MADE_ALBUM, modelKey, money, SHAPES, spent, STYLES, type Reference, type Take } from './photo-make';
+import { COUNTS, readPicture, shrunk, MADE_ALBUM, modelKey, money, SHAPES, spent, STYLES, type Reference, type Take } from './photo-make';
 import { PhotoMakeBar, PhotoOver } from './PhotoBar';
 import type { PhotosState } from './usePhotos';
 import { Button, PanelTab, Popover, PopoverTitle, Select, useShowPanelTab } from './ui';
 import './photo-make.css';
 
-/** The longest side of a picture given to work from: enough for a face or a thing to be known again. */
-const REFERENCE_MAX = 1024;
 /** Things to try, for a page with nothing made yet. */
 const IDEAS = ['A lighthouse on a cliff at first light, waves below, seen from the air', 'A small robot watering plants on a sunny windowsill', 'A bowl of ramen from above on a dark wooden table, steam rising'];
 
-const readFile = (f: File) => new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error ?? new Error('That picture could not be read.')); r.readAsDataURL(f); });
-/** A picture made small enough to send. */
-async function shrunk(dataUrl: string): Promise<string> {
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error('That picture could not be opened.')); img.src = dataUrl; });
-  const k = Math.min(1, REFERENCE_MAX / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(img.naturalWidth * k));
-  c.height = Math.max(1, Math.round(img.naturalHeight * k));
-  const g = c.getContext('2d')!;
-  // See-through parts would turn black as a JPEG.
-  g.fillStyle = 'white';
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.92);
-}
 const pictures = (n: number) => (n === 1 ? '1 picture' : `${n} pictures`);
 
 /** Make pictures: words at the foot, the pictures as they come, and what makes them at the right. */
@@ -48,7 +30,7 @@ export function PhotoMakePage({ photos, onServices }: { photos: PhotosState; /**
   const cost = spent(m.takes);
   const give = async (files: readonly File[]) => {
     const good: Omit<Reference, 'id'>[] = [];
-    for (const f of files.filter(photoFile)) await readFile(f).then(shrunk).then((dataUrl) => good.push({ dataUrl, name: f.name }), (e: Error) => m.setProblem(e.message));
+    for (const f of files.filter(photoFile)) await readPicture(f).then(shrunk).then((dataUrl) => good.push({ dataUrl, name: f.name }), (e: Error) => m.setProblem(e.message));
     m.addFrom(good);
   };
   const onDrop = (e: DragEvent) => { e.preventDefault(); void give([...e.dataTransfer.files]); };
@@ -155,7 +137,7 @@ function MadeWith({ photos, onFiles, onServices }: { photos: PhotosState; onFile
           <li>
             <Popover label="Add a picture" open={adding} onOpenChange={setAdding} trigger={<button type="button" className="photo-make-add" aria-label="Add a picture" title="Add a picture">+</button>}>
               <PopoverTitle>Add a picture</PopoverTitle>
-              {adding && <FromLibrary photos={photos} onPick={(r) => { setAdding(false); m.addFrom([r]); }} />}
+              {adding && <FromLibrary list={photos.photosIn(photos.album)} read={(path) => photos.read(path, true)} onPick={(r) => { setAdding(false); m.addFrom([r]); }} />}
               <Button kind="quiet" onClick={() => { setAdding(false); picker.current?.click(); }}>Choose files…</Button>
             </Popover>
           </li>
@@ -175,15 +157,15 @@ function ModelRow({ model: c, on, choose }: { model: ImageModelChoice; on: boole
   );
 }
 
-/** The newest photos of the album shown (or of every album), to work from. */
-function FromLibrary({ photos, onPick }: { photos: PhotosState; onPick: (r: Omit<Reference, 'id'>) => void }) {
-  const list = photos.photosIn(photos.album).slice(0, 12);
+/** A few photos from the library, to work from. */
+export function FromLibrary({ list: all, read, onPick }: { list: readonly PhotoInfo[]; read: (path: string) => Promise<PhotoContent | NotesFailure> | undefined; onPick: (r: Omit<Reference, 'id'>) => void }) {
+  const list = all.slice(0, 12);
   const [shown, setShown] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
     void (async () => {
       for (const p of list) {
-        const got = await photos.read(p.path, true)?.catch(() => null);
+        const got = await read(p.path)?.catch(() => null);
         if (!live) return;
         if (got && 'dataUrl' in got) { const small = await shrunk(got.dataUrl).catch(() => null); if (live && small) setShown((all) => ({ ...all, [p.path]: small })); }
       }
