@@ -808,6 +808,9 @@ test('Insert › PivotTable sums a table by two of its columns on a new sheet, a
   expect(await row(5)).toEqual(['North', '10', '6', '16']);
   expect(await row(6)).toEqual(['South', '0', '4', '4']);
   expect(await row(7)).toEqual(['Total', '13', '10', '23']);
+  // Its headings are the third row, not the title over them.
+  await expect(cell('B3')).toHaveCSS('font-weight', /^[67]00$/);
+  await expect.poll(() => fs.existsSync(path.join(book, '.styles.json')) ? fs.readFileSync(path.join(book, '.styles.json'), 'utf8') : '').toContain('"B3"');
   await cell('B5').click();
   await expect(shell().getByRole('textbox', { name: 'Cell contents' })).toHaveValue("=SUMIFS('Sales'!$C$2:$C$5,'Sales'!$A$2:$A$5,$A5,'Sales'!$B$2:$B$5,B$3)");
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-pivot.png') }); }

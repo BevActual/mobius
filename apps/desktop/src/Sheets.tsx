@@ -22,7 +22,7 @@ import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
 import { NameManagerDialog, isCellName } from './SheetNames';
 import { SheetPivotDialog } from './SheetPivot';
-import { tableAround } from './sheets-pivot';
+import { pivotStyles, tableAround } from './sheets-pivot';
 import './sheets.css';
 import { onSheetWritten, type SheetsState } from './useSheets';
 import { arrive } from './arrive';
@@ -412,8 +412,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     const taken = new Set(data?.sheets.map((n) => n.toLowerCase()));
     let name = 'Pivot';
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `Pivot ${n}`;
-    if (!(await sheets.addSheet(name))) return false;
-    return sheets.set(cells.flatMap((row, r) => row.map((text, c) => ({ row: r, col: c, text }))).filter((c) => c.text !== ''));
+    // Its first row is a title and its headings are in the third, so the sheet is told not to take the title for them.
+    return sheets.addSheet(name, { cells, styles: pivotStyles(cells), view: { header: false } });
   };
   useEffect(() => {
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
