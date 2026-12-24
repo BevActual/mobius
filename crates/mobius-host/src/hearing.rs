@@ -49,6 +49,12 @@ pub fn is_audio_tool(name: &str) -> bool {
 
 const PATH_HELP: &str = "The recording: a sound or video file in the workspace (WAV, MP3, M4A, AAC, FLAC, OGG, Opus, WebM, MP4, MOV, AIFF, CAF), such as studio/Songs/Samples/Vocal.wav or video/Trip/interview.mp4; or a Music song (studio/<folder>/<name>.json), heard as it plays.";
 
+/// Whether a tool needs the listening model chosen in Settings.
+#[must_use]
+pub fn listens(name: &str) -> bool {
+    name == LISTEN || name == COMPARE
+}
+
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": ANALYZE, "capability": "files.read", "resource_arg": "path",
@@ -551,6 +557,13 @@ mod tests {
     fn a_service_that_refuses_mp3_gets_a_wav() {
         let out = run(LISTEN, &json!({ "path": "studio/Songs/Demo.json", "question": "What is it?" }), &Picky(files())).unwrap();
         assert!(out.contains("\"answer\":\"heard\""), "{out}");
+    }
+
+    #[test]
+    fn every_tool_that_sends_sound_gets_the_listener() {
+        for tool in tool_descriptions() {
+            assert_eq!(listens(tool["name"].as_str().unwrap()), tool["capability"] == "audio.listen", "{}", tool["name"]);
+        }
     }
 
     #[test]

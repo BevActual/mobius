@@ -361,7 +361,7 @@ impl Bridge {
             return report.map(|v| Value::String(v.to_string()));
         }
         if crate::hearing::is_audio_tool(tool) {
-            let listener = if tool == crate::hearing::LISTEN { self.hearing_model().ok() } else { None };
+            let listener = if crate::hearing::listens(tool) { self.hearing_model().ok() } else { None };
             return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener, speaker_print: self.device_voice.speaker_print() }).map(Value::String);
         }
         if crate::pdf_tools::is_pdf_tool(tool) {
