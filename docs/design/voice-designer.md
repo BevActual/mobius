@@ -86,6 +86,20 @@ more low. How good it sounds is for a person to say; nobody had listened when th
 - The recording is made evenly loud first: the part comes out as loud as its reference, and a loud one clipped.
 - A voice sings easily about six semitones above where it speaks. A part more than nine from there moves by octaves.
 
+**The Singer card** (`StudioSinger.tsx`, `studio-singer.ts`) is the first card of a track with a sung clip. A sung clip
+keeps who sang it and its notes with their words (`Sung` in `song-format.ts`), so it can be sung again:
+
+- **Another singer, or other words.** The whole part is sung again and takes the old one's place; undo brings it back.
+- **A few words again.** Choose words, then **Try again**. The phrase is sung with a word either side, and only the
+  chosen words are put into the take, joined over 16 ms (`Again` in `sing.rs`). Each try starts from the first take, so
+  the rest of the part never changes, and every try can be heard and used until **Keep**.
+- **Along a drawn line.** The line replaces the take's own pitch over the chosen words, and SoulX-Singer follows it
+  (`control=melody`).
+
+**New singer** (`StudioNewSinger.tsx`) makes one from words, from a recording or as a blend of two. It is saved with the
+other voices made here; the voice Mobius talks in stays the same. A singer's picture is its loudness in 48 bands from
+90 Hz to 9 kHz. Mobius's own were measured once (`studio-voice-prints.ts`); a new one is measured on this computer.
+
 ## Order to build
 
 1. **Voices folder and format**, the designer panel with words, controls and randomise, on MOSS-VoiceGenerator

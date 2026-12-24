@@ -61,7 +61,7 @@ function flow(bar: HTMLElement, was: Look | null): void {
   const glass = bar.querySelector<HTMLElement>('.live-glass');
   const box = bar.getBoundingClientRect();
   // In a window of its own the window is the glass, and only what it says moves. First on screen, it opens from the middle.
-  const held = !!bar.closest('.live-window, .mini-live');
+  const held = !!bar.closest('.live-window, .float-live');
   const from = was?.box ?? new DOMRect(box.left + box.width / 2 - 26, box.bottom - 52, 52, 52);
   // The words wait until there is glass under them when it has far to grow.
   const taller = Math.abs(box.height - from.height) > 40;
@@ -130,7 +130,7 @@ function flow(bar: HTMLElement, was: Look | null): void {
 
 /** Live ends, or the panel opens: a picture of the bar closes into the mark and is gone. */
 function leave(bar: HTMLElement): void {
-  if (typeof bar.animate !== 'function' || unseen() || bar.closest('.live-window, .mini-live')) return;
+  if (typeof bar.animate !== 'function' || unseen() || bar.closest('.live-window, .float-live')) return;
   const copy = bar.cloneNode(true) as HTMLElement;
   const drawn = bar.querySelector('canvas');
   const to = copy.querySelector('canvas');

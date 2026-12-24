@@ -94,6 +94,10 @@ impl Bridge {
         if crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"studio") {
             self.warm_studio();
         }
+        // Talking has begun, so the model on this computer that may answer loads too, when it rests.
+        if let Some(models) = self.models.get() {
+            models.wake();
+        }
         json!({ "ok": true })
     }
 
@@ -109,7 +113,10 @@ impl Bridge {
         }
         let (studio, warming) = (Arc::clone(&self.device_studio), Arc::clone(&self.studio_warming));
         let spawned = std::thread::Builder::new().name("mobius-studio-warm".into()).spawn(move || {
-            let _ = studio.speak("Ready.");
+            // Without room for it, the fallback goes on reading; with no fallback, the line waiting loads it anyway.
+            if studio.fits() {
+                let _ = studio.speak("Ready.");
+            }
             warming.store(false, std::sync::atomic::Ordering::Release);
         });
         if spawned.is_err() {

@@ -1,0 +1,25 @@
+# The phone page's end of the link (docs/design/phone.md), built for browsers. Its own workspace: it only builds for wasm.
+[workspace]
+
+[package]
+name = "mobius-phone-page"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+iroh = { version = "1.7", default-features = false, features = ["tls-ring"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+getrandom = { version = "0.3", features = ["wasm_js"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "debuginfo"

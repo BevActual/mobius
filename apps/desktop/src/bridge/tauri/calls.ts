@@ -65,7 +65,7 @@ export async function askMainWindow(query: string): Promise<LauncherAnswer> {
     const finish = (answer: LauncherAnswer) => { window.clearTimeout(timer); launcherWaiting.delete(seq); resolve(answer); };
     const timer = window.setTimeout(() => finish(NOTHING), 2000);
     launcherWaiting.set(seq, finish);
-    call('launcher', 'find', [query, seq], () => null).catch(() => finish(NOTHING));
+    call('float', 'find', [query, seq], () => null).catch(() => finish(NOTHING));
   });
 }
 

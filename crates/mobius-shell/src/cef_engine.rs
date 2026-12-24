@@ -747,13 +747,14 @@ mod chromium {
 
             // Asked on the IO thread before each request the tab makes. Only a request that is to be blocked gets a
             // handler, which cancels it; every other one goes on as if this were not here (mobius_host::ad_block).
-            fn resource_request_handler(&self, browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, request: Option<&mut Request>, is_navigation: i32, _is_download: i32, _request_initiator: Option<&CefString>, _disable_default_handling: Option<&mut i32>) -> Option<ResourceRequestHandler> {
+            fn resource_request_handler(&self, browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, request: Option<&mut Request>, is_navigation: i32, _is_download: i32, request_initiator: Option<&CefString>, _disable_default_handling: Option<&mut i32>) -> Option<ResourceRequestHandler> {
                 let bridge = self.shared.links.bridge().filter(|b| b.blocks_ads())?;
                 let request = request?;
                 let kind = kind_of(request.resource_type(), is_navigation != 0);
                 let url = CefString::from(&request.url()).to_string();
                 let page = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
-                bridge.blocks_request(&self.tab, &page, &url, kind).then(|| Blocked::new())
+                let asked_by = request_initiator.map(CefString::to_string).unwrap_or_default();
+                bridge.blocks_request(&self.tab, mobius_host::ad_block::page_of(&page, &asked_by), &url, kind).then(|| Blocked::new())
             }
 
             // A site (or a proxy) that wants a user name and password asks on the Browser's strip, not in Chromium's box.

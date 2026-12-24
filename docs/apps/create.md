@@ -322,6 +322,9 @@ Your pictures, with edits you can always take back.
   costs; under **Always the same person or thing**, add a picture or a few to have new ones keep to them. **Make
   pictures like this…**, in a photo's menu, starts from that photo. Your words and the pictures you add go to the service you
   chose, on your own account.
+- **Make them on this computer**, under **Made with**, is free and sends nothing anywhere. It needs a graphics card with 8 GB or
+  more and one download of about 7 GB (Windows). **Set up** starts it; after that **FLUX.2 klein** is one of the models. Settings, AI
+  model, Pictures sets it up too, and takes it off again.
 - Every picture Mobius makes is kept in the album **Made by Mobius**, with its words, its model and what it cost. **Info**,
   under the open picture, shows them.
 
@@ -498,7 +501,8 @@ A studio for writing, recording and mixing songs.
 
 - **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
   beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
-  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **Hum a
+  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **A song
+  from words** makes a whole one with singing (below), **Hum a
   tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
   a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
   the Music menu brings the page back.
@@ -510,6 +514,21 @@ A studio for writing, recording and mixing songs.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
+- **A song from words**, on the first page or under **Make**, **Song** in the Browser, makes a whole song with singing. Say
+  what it is, write the words or leave them empty to have them written, and choose the voice and the length. It opens as
+  tracks of its own (voice, drums, bass, and guitar and keys) with its verses and choruses as sections, so you can mute
+  the drums or play your own bass. A card lets you listen, make another take and switch between takes, and Keep or
+  Discard it. **Words**, at the right, lights the part being sung; press a part's name to go there. **Change** gives one
+  part other words and sings only that part again, its music too; the rest stays the sound it was. In a song that has
+  music already, the new one is made in its tempo and key and starts on the next bar.
+
+  It is made on this computer for free once that is set up (a graphics card with 6 GB or more), or by Lyria 4 through
+  OpenRouter or Google Gemini, about $0.10 a song; the button says the price. What you wrote is sent to the service you
+  choose. Splitting into tracks and singing a part again always happen on this computer, each after its own one-time
+  set-up.
+
+![A song made from words in Music, with its tracks, its words and the card to keep it](../readme/apps/music-song.png)
+
 - **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is for
   trying parts against each other and playing them: tracks are rows, the song's parts (scenes) run across, and a clip is
   a circle of its own notes with a hand that goes round as it plays. Press a clip's circle to start it on the next bar;
@@ -741,12 +760,35 @@ Cut footage into a short film.
   words and times in the list, and save them out as an `.srt`.
 - **Keys** as in other editors: Space plays, S splits, I and O set the shot's start and end at the playhead,
   Ctrl+D (⌘D on a Mac) duplicates, the arrows step a frame and Up and Down jump between edits.
+- **Make a shot**, in **Cut** and in a shot's own menu, makes footage you don't have. Start from **Words**, from **A
+  picture** (the one at the playhead, one from Photo, or a file), or **Join two shots**, which starts on the last picture
+  of the chosen shot and ends on the first of the next. Choose how long, whether it has sound of its own, how many to
+  make and what makes it; the button says about what they cost before you press it. It takes a minute or more, and goes
+  on if Mobius is closed. The first to arrive is tried in the film, dashed; choose another take to see that in its
+  place, then **Keep in the film** or **Discard**. A shot Mobius made says so in the Shot panel, with its words and cost.
+  It uses a service you have connected in Settings, AI services (OpenRouter, Google Gemini or xAI), and the words and
+  pictures you give it are sent there. **Make them on this computer** is free and sends nothing: shots of 3 or 5 seconds
+  without sound, with a graphics card with 12 GB or more and one download of about 10 GB (Windows). Those need Mobius
+  open while they are made. A shot finished in 3D is made there instead: its Shot panel has **Open the
+  scene**, and **Use the newest** once the scene has a newer take.
+
+![Make a shot in Video](../readme/apps/video-make.png)
+
+- **A whole film from one ask.** Tell Mobius what the film is ("a 28 second film of the Cape trip, with music") and it sets
+  out a plan: shots cut from your footage, title cards, animations from Motion, scenes from 3D, new shots only where nothing
+  else will do, a song, words read aloud and sounds. Each part shows what it costs with what you have connected. Press a part to
+  leave it out, open it or make it another way, or choose **Only the free ones**. Nothing is made or spent until you press
+  **Make it**; the parts then take their places as they come, and the song opens in Music as one of its own. **Put the old film
+  back** returns to what you had. A part that fails says why and can be tried again by itself.
+
+![A film Mobius planned, with what each part costs](../readme/apps/film-plan.png)
+
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
   takes two minutes; Stop ends it early.
 
-**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. Your clips are never
-changed.
+**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. What shots Mobius made were
+made from is in `made.json`, and discarded ones go to `Discarded/`. Your clips are never changed.
 
 ## Recorder
 
@@ -1357,6 +1399,17 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
   scene's files; **Send to Video** adds it to the end of a Video project's cut.
+- **Finish this shot**, in **Animate** and **Render**, opens at the right. **As it is** films the scene as it stands.
+  **Make it real** sends that film to a video model, which keeps your camera, your shapes and their timing and makes up
+  the surfaces, the light and the weather from what you say, and from pictures you give it where the model takes them. The button says
+  about what it costs before you press it. What comes back plays over the view beside your scene, with a line between
+  the two to drag. **Send to Video** adds it to a film there; **Discard** puts it away. Change the scene and make it
+  again as often as you like. It uses a service you have connected in Settings, AI services: Google Gemini (up to 15
+  seconds) or xAI (up to 8.7 seconds), and the film, words and pictures are sent there. Google does not offer this in the
+  European Economic Area, Switzerland or the United Kingdom. The takes stay with the scene's files.
+
+![Finish this shot in 3D](../readme/apps/scene-finish.png)
+
 - **Lit** (Z, in **Look**): off, the view shows the shapes in a plain studio light; on, it shows the scene's own lights on its
   materials, with the world's light all round.
 - **Rendered** (Shift+Z, in **Look**) follows the light itself, as a photograph has it: soft shadows, reflections,

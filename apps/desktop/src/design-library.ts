@@ -1,4 +1,5 @@
 import { addPage, pagesOf, type DesignDoc, type DesignFrame, type DesignNode, type DesignStyle, type TextStyle, gradientStops, type Gradient, type Paint } from './design-format';
+import { apartId } from './apart-id';
 
 /**
  * Libraries: a design marked `"library": true` shares its components and styles with every other design, from their
@@ -109,11 +110,10 @@ export function bringIn(doc: DesignDoc, lib: DesignDoc, libPath: string, id: str
     if (local(want)) continue;
     page ??= libraryPage(doc);
     const taken = usedIds(doc);
-    let n = doc.frames.length + 1;
-    while (taken.has(`f${n}`)) n++;
+    const id = apartId('f', doc.frames.length + 1, taken);
     const onPage = doc.frames.filter((f) => f.page === page);
     const x = onPage.reduce((m, f) => Math.max(m, f.x + f.w + 80), 0);
-    const frame: DesignFrame = { id: `f${n}`, name: '', x, y: 0, w: 1, h: 1, fill: 'transparent', radius: 0, stroke: 'transparent', strokeWidth: 0, page: page === pagesOf(doc)[0]?.id ? undefined : page, from: { design: libPath, id: want }, children: [] };
+    const frame: DesignFrame = { id, name: '', x, y: 0, w: 1, h: 1, fill: 'transparent', radius: 0, stroke: 'transparent', strokeWidth: 0, page: page === pagesOf(doc)[0]?.id ? undefined : page, from: { design: libPath, id: want }, children: [] };
     if (!frame.page) delete frame.page;
     doc.frames.push(frame);
     fill(frame, lib.frames.find((f) => f.id === want)!, local);

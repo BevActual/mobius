@@ -1,4 +1,5 @@
 import type { AppId } from './apps';
+import { apartId } from './apart-id';
 
 /**
  * A view in the Views app: a dashboard of live tiles, each showing something from another app. Kept as JSON in
@@ -113,9 +114,7 @@ export function writeView(view: View): string {
 }
 
 export function freshTileId(view: View): string {
-  let n = view.tiles.length + 1;
-  while (view.tiles.some((t) => t.id === `t${n}`)) n++;
-  return `t${n}`;
+  return apartId('t', view.tiles.length + 1, new Set(view.tiles.map((t) => t.id)));
 }
 
 export function addTile(view: View, kind: TileKind, fields: Partial<Omit<Tile, 'id' | 'kind'>> = {}): View {

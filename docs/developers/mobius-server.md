@@ -73,11 +73,12 @@ Each file is kept by what it is (`Content` in `doc.rs`):
 
 | Kind | Files | Two computers changing it at once |
 | --- | --- | --- |
-| Text | `.md`, `.txt`, `.csv`, `.ics`, `.vcf`, `.html`, `.svg`, `.yaml` and the like | Both edits land, line by line and inside lines |
-| JSON | `.json` | Different fields both land. A list of objects that each have a string `id` merges item by item: both computers' new items are kept, an edit and a move both land, a deleted item stays deleted. Any other value or list: the last change wins. The file is always valid JSON |
+| Text | `.md`, `.txt`, `.tsv`, `.ics`, `.vcf`, `.html`, `.svg`, `.yaml` and the like | Both edits land, line by line and inside lines |
+| JSON | `.json` | Different fields both land. A list of objects that each have a string `id` merges item by item: both computers' new items are kept, an edit and a move both land, a deleted item stays deleted, two new items that got the same id both stay (one is given another), and what two people wrote in one note, comment or description is merged as text (`PROSE` in `json.rs`). Any other value or list: the last change wins. The file is always valid JSON |
+| Sheet | `.csv` | Cell by cell (`table.rs`): a cell stays in its row and column while others fill in the ones beside it or insert rows and columns. The same cell changed by both: one of the two stays, the same on every computer. Above 200,000 cells it is kept as text |
 | Whole | everything else (pictures, recordings, video, models) | Both copies are kept: the other computer's at the name, this one's beside it as "Sky (2).png" |
 
-A JSON file the app wrote its own way (key order, spacing) is left as it is when it says the same values; a JSON file
+A JSON file or sheet the app wrote its own way (key order, spacing, quotes) is left as it is when it says the same values; a JSON file
 that doesn't parse (half written) is left alone and read again next round.
 
 A whole file over 1 MB goes in pieces (`chunk.rs`): 4 MB each, sealed, kept on the server under an id made from the
@@ -93,6 +94,20 @@ piece removed is sent again by any device that needs it later, because sending a
 
 Telling "changed at the same time" from "changed after": each change to a whole file carries the hash of the one it
 replaced. A computer whose own change was replaced by one that wasn't made on top of it keeps its copy.
+
+**When an edit leaves.** `server_sync.rs` watches the synced folders: a saved file starts a round after 100 ms, and the
+server tells the other computers, so an edit is there in about a second on one network. A document someone keeps typing
+in is saved every 2 seconds while sync is on. A big file still being written waits until it has been still for 3
+seconds. A round reads and writes only the documents that changed.
+
+**When a save and a change from elsewhere meet.** A round never puts a file in place over one saved since it looked:
+the look and the write happen in one turn (`mobius_workspace::saving`), which the apps' saves take too. While a change
+has reached a document and not yet its file, the round keeps the document as the file still has it (`as_filed`), and the
+next edit in the file is merged as an edit of that. In the window, a change that arrives during typing is merged into the
+page by the same rules (`text-merge.ts`, `useNotes.ts`); the person is asked only when both changed the same words.
+
+Computers that sync together should run the same version of Mobius: one from before sheets were kept by their cells
+doesn't see the changes made to a sheet after it.
 
 ## Shared folders
 
@@ -345,8 +360,8 @@ This is `server_sync/runner_chat.rs`.
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
 - `crates/mobius-sync`: what each computer runs. `round.rs` is the sync round, `key.rs` the keys, `seal.rs` the
-  sealing, `doc.rs` the documents, `json.rs` how JSON is kept, `chunk.rs` big files in pieces, `share.rs` shared folders.
-- `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when the server says another computer changed
+  sealing, `doc.rs` the documents, `json.rs` how JSON is kept, `table.rs` how a sheet is, `chunk.rs` big files in pieces, `share.rs` shared folders.
+- `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when a file is saved here or the server says another computer changed
   something, every minute besides, at once on Sync now, backing off 1, 2, 5, then 10 minutes when the server can't be
   reached), the key in the system's secret store, and the bridge's
   `serverSync` calls behind Settings › Sync.
