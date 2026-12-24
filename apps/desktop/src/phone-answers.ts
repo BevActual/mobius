@@ -49,9 +49,9 @@ function approvalOf(w: AgentWaiting): NonNullable<PhoneChat['approval']> {
   return { requestId: w.requestId, words: wants(w), detail: shown?.text ?? plainly(w.arguments), notes };
 }
 
-async function waiting(api: Api): Promise<{ items: PhoneItem[]; chats: { conversation: string; title: string; at: number }[] }> {
+async function waiting(api: Api, foresight: boolean): Promise<{ items: PhoneItem[]; chats: { conversation: string; title: string; at: number }[] }> {
   const chats = (await api.agent?.conversations().catch(() => [])) ?? [];
-  const ready = foresightState().ready.filter((r) => r.until > Date.now());
+  const ready = foresight ? foresightState().ready.filter((r) => r.until > Date.now()) : [];
   const asking = await Promise.all(chats.filter((c) => c.waiting > 0).map(async (c): Promise<PhoneItem> => {
     const w = (await api.agent!.waiting(c.id).catch(() => []))[0];
     return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New chat', text: w ? `Wants to ${wants(w)}` : 'Mobius has a question' };
@@ -175,11 +175,11 @@ async function act(api: Api, a: Record<string, unknown>, moved: (to: Ready['work
 }
 
 /** Answers one question from a phone. */
-export async function answerPhone(value: unknown, body: () => Promise<string | null>, api: Api, moved: (to: Ready['work']['type']) => void = () => undefined): Promise<PhoneAnswered> {
+export async function answerPhone(value: unknown, body: () => Promise<string | null>, api: Api, { moved = () => undefined, foresight = true }: { moved?: (to: Ready['work']['type']) => void; /** Whether Foresight is on: turned off, Home doesn't show what it has either. */ foresight?: boolean } = {}): Promise<PhoneAnswered> {
   const a = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
   try {
     switch (a.kind) {
-      case 'waiting': return { ok: await waiting(api) };
+      case 'waiting': return { ok: await waiting(api, foresight) };
       case 'open': {
         const r = readyOf(a.key), { work } = r;
         return { ok: { key: `ready:${r.id}`, app: readyApp(r), title: r.title, why: r.why, to: work.type === 'mail' ? work.to : work.type === 'message' ? work.name : '', subject: work.type === 'mail' ? work.subject : work.type === 'doc' ? work.title : '', body: work.body, from: r.from, says: saysOf(r), sends: sends(r) } satisfies PhoneReady };

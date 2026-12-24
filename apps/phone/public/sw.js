@@ -19,3 +19,13 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
+
+/* Something waits. The message is empty, so there is nothing to show but this. */
+self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('Mobius', { body: 'Something needs your answer', tag: 'waiting', icon: 'icon-192.png' })));
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [page] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    return page ? page.focus() : self.clients.openWindow('./');
+  })());
+});

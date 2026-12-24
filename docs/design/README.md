@@ -102,7 +102,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Team chat and meetings](mobius-team-chat.md) | How chat and calls sit on the server | In |
 | [Our own chat and calls](own-chat-and-calls.md) | Why Mobius has its own, and what follows | Partly |
 | [Jobs on a server](mobius-job-runner.md) | Work that goes on when the laptop is shut | In |
-| [Mobius on a phone](phone.md) | One screen: what waits for you, and a place to ask | Partly; no notifications yet |
+| [Mobius on a phone](phone.md) | One screen: what waits for you, and a place to ask | Partly; not tried on a real phone |
 
 ## The shell
 

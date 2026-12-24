@@ -16,6 +16,7 @@ use mobius_phone::{Answer, Link, Phone, Phones};
 use serde_json::{Value, json};
 
 use crate::bridge::Emit;
+use crate::phone_push::Push;
 use crate::secrets::Secrets;
 
 type Res<T> = Result<T, String>;
@@ -46,11 +47,19 @@ struct Asks {
     next: AtomicU64,
     open: Mutex<HashMap<u64, Asked>>,
     wait: Duration,
+    push: Arc<Push>,
 }
 
 impl Answer for Asks {
     fn answer(&self, phone: &Phone, head: Value, body: Vec<u8>) -> Res<(Value, Vec<u8>)> {
         let kind = head["kind"].as_str().unwrap_or_default();
+        // Whether to tell this phone when something waits: answered here, as the window has no part in it.
+        if kind == "notify" {
+            if let Some(to) = head.get("endpoint") {
+                self.push.set(&phone.id, to.as_str())?;
+            }
+            return Ok((json!({ "key": self.push.key()?, "on": self.push.has(&phone.id) }), Vec::new()));
+        }
         if !KINDS.contains(&kind) {
             return Err("Mobius on your computer doesn't know that. Update it, then try again.".into());
         }
@@ -83,7 +92,8 @@ pub struct PhoneLink {
 impl PhoneLink {
     pub fn new(data_dir: &Path, secrets: Arc<dyn Secrets>, emit: Emit) -> Arc<PhoneLink> {
         let relay = std::env::var("MOBIUS_PHONE_RELAY").unwrap_or_else(|_| RELAY.to_owned());
-        let asks = Arc::new(Asks { emit, next: AtomicU64::new(1), open: Mutex::default(), wait: ANSWER_WAIT });
+        let push = Arc::new(Push::new(data_dir.join("phones-told.json"), secrets.clone()));
+        let asks = Arc::new(Asks { emit, next: AtomicU64::new(1), open: Mutex::default(), wait: ANSWER_WAIT, push });
         Arc::new(PhoneLink { file: data_dir.join("phones.json"), secrets, asks, relay, running: Mutex::new(None) })
     }
 
@@ -151,7 +161,16 @@ impl PhoneLink {
                 }
                 Ok(json!({ "ok": true }))
             }
-            "remove" => text(0).ok_or_else(|| "a phone is needed".to_owned()).and_then(|id| self.with(|l| l.remove(id))).map(|gone| json!({ "ok": gone })),
+            "remove" => text(0).ok_or_else(|| "a phone is needed".to_owned()).and_then(|id| {
+                self.asks.push.set(id, None)?;
+                self.with(|l| l.remove(id))
+            }).map(|gone| json!({ "ok": gone })),
+            // Something new waits: the phones that asked are told, off this call, as it waits on the network.
+            "tell" => {
+                let push = self.asks.push.clone();
+                std::thread::spawn(move || push.tell());
+                Ok(json!({ "ok": true }))
+            }
             // The photo or recording that came with a question.
             "body" => Ok(json!(asked.and_then(|id| lock(&self.asks.open).get(&id).map(|a| base64::engine::general_purpose::STANDARD.encode(&a.body))))),
             "answer" => {
@@ -238,8 +257,18 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_asks_to_be_told_without_the_window() {
+        let (_dir, l) = link(Arc::new(|_, _| panic!("the window has no part in it")));
+        let ask = |v: Value| l.asks.answer(&ana(), v, vec![]).map(|(v, _)| v);
+        assert_eq!(ask(json!({ "kind": "notify" })).unwrap()["on"], false);
+        assert_eq!(ask(json!({ "kind": "notify", "endpoint": "https://web.push.apple.com/a" })).unwrap()["on"], true);
+        assert!(ask(json!({ "kind": "notify", "endpoint": "https://example.com/a" })).is_err());
+        assert_eq!(ask(json!({ "kind": "notify", "endpoint": null })).unwrap()["on"], false);
+    }
+
+    #[test]
     fn a_window_that_never_answers_is_not_waited_for_for_ever() {
-        let asks = Asks { emit: Arc::new(|_, _| {}), next: AtomicU64::new(1), open: Mutex::default(), wait: Duration::from_millis(30) };
+        let asks = Asks { emit: Arc::new(|_, _| {}), next: AtomicU64::new(1), open: Mutex::default(), wait: Duration::from_millis(30), push: link(Arc::new(|_, _| {})).1.asks.push.clone() };
         assert!(asks.answer(&ana(), json!({ "kind": "waiting" }), vec![]).unwrap_err().contains("didn't answer"));
         assert!(lock(&asks.open).is_empty());
     }

@@ -39,6 +39,10 @@ describe('what Mobius answers a phone', () => {
     expect(await say({ kind: 'waiting' })).toMatchObject({ ok: { items: [{ key: 'ready:r1', app: 'mail', title: 'Reply to Priya' }, { key: 'chat:c-1', app: 'agent' }], chats: [{ conversation: 'c-1' }] } });
   });
 
+  it('leaves out what Foresight had ready once it is off, as Home does', async () => {
+    expect(await answerPhone({ kind: 'waiting' }, none, api as never, { foresight: false })).toMatchObject({ ok: { items: [{ key: 'chat:c-1' }] } });
+  });
+
   it('sends a ready email in the person’s own words, once, and takes it off Home', async () => {
     expect(await say({ kind: 'do', act: 'send', key: 'ready:r1', body: 'Yes, 8:30.' })).toEqual({ ok: { said: 'Sent' } });
     expect(api.mail.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ to: 'priya@example.com', body: 'Yes, 8:30.', replyTo: 'm1' }));

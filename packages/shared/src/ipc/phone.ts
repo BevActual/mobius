@@ -28,6 +28,8 @@ export type PhoneAsk =
   | { kind: 'waiting' }
   | { kind: 'open'; key: string }
   | { kind: 'chat'; conversation: string }
+  /** Answered by the host: whether this phone is told when something waits, and the key its page needs to ask for an address. */
+  | { kind: 'notify'; endpoint?: string | null }
   | { kind: 'ask'; once: string; text: string; conversation?: string }
   | { kind: 'capture'; once: string; what: 'photo' | 'voice'; mime: string; at: number }
   | { kind: 'do'; once: string; act: 'keep' | 'send' | 'discard'; key: string; body?: string }
@@ -50,6 +52,8 @@ export interface PhoneBridge {
     /** The photo or recording that came with a question, as base64. */
     body(id: number): Promise<string | null>;
     answer(id: number, answer: PhoneAnswered): Promise<{ ok: boolean }>;
+    /** Something new waits: tells the phones that asked, without saying what. */
+    tell(): Promise<{ ok: true }>;
     onAsked(listener: (asked: PhoneAsked) => void): () => void;
   };
 }

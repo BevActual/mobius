@@ -162,7 +162,10 @@ export function useAsking(w: WithSidePanels) {
   // Foresight: a few things found and got ready before the person asks, shown on Home (docs/design/foresight.md).
   useForesight(preferences.value, preferences.loaded && !WORK_WINDOW);
   // A phone the person connected asks what waits, or to do one of these things (docs/design/phone.md).
-  usePhone(!WORK_WINDOW, (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } });
+  usePhone(!WORK_WINDOW && preferences.loaded, {
+    conversations: conversation.list, foresight: preferences.value.foresight === 'on',
+    onMoved: (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } },
+  });
   useEffect(() => {
     const onAssign = (event: Event) => { const a = (event as CustomEvent<Assignment>).detail; if (a && typeof a.ask === 'string' && a.ask.trim()) assignNow.current(a); };
     window.addEventListener(ASSIGN_EVENT, onAssign);

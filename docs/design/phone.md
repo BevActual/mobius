@@ -44,6 +44,13 @@ voice note, and the presses Home has.
   [Mobius always asks about](../guide/working-with-mobius.md#what-always-asks) is still asked about.
 - An ask whose answer was lost on the way is answered again, not done twice.
 
+## Being told
+
+The person turns it on with a press on the phone. When something new waits and Mobius isn't in front on the computer, the
+computer sends an empty message through the service of the phone's own maker (Apple, Google, Mozilla or Microsoft, and no
+other address), at most once a minute. The page shows the same words each time: "Something needs your answer". The service
+learns that Mobius sent something and when, never what (`crates/mobius-host/src/phone_push.rs`).
+
 ## Limits of a web page on an iPhone
 
 It has no place in the share sheet, sends nothing while it is closed, and its notifications have no buttons. An app from
@@ -65,9 +72,9 @@ To try all of it on one computer, run a relay there, then in `apps/phone` `npm r
 ## State
 
 - **Built:** connecting by code, the list in Settings with Remove, what waits, opening, changing, keeping, discarding and
-  sending it, asking, allowing once, answering a question, photos, voice notes, and holding what is added while the
-  computer is off.
-- **Not built:** notifications, and the words of a voice note while it is spoken (they are written down after).
+  sending it, asking, allowing once, answering a question, photos, voice notes, holding what is added while the computer
+  is off, and notifications.
+- **Not built:** the words of a voice note while it is spoken (they are written down after).
 - **Not tried:** a real phone, Safari, a mobile network, or the public relays. It ran in Chromium at a phone's size.
 - **Before a release has it:** the page has to be online at the address in `Phones.tsx`, because the code leads there. The
   website workflow builds it.

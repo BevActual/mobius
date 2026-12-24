@@ -5147,6 +5147,7 @@ dependencies = [
  "psl",
  "pulldown-cmark",
  "regex",
+ "ring",
  "ruma",
  "rusqlite",
  "rustls",

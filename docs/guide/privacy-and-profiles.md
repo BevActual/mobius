@@ -12,6 +12,7 @@ that leave it are the requests you send to the model services you chose.
 | API keys | The Windows credential store. Each key is only ever sent to its own service |
 | Synced files | Only if you turn on [sync](sync-and-teams.md): to the Mobius server you chose, sealed so it can't read them |
 | What you do on a [connected phone](sync-and-teams.md#connect-a-phone) | Between the phone and this computer, sealed, through a relay that can't read it. The relay sees when, how much and from which addresses |
+| Notifications on that phone, if you turn them on | An empty message through Apple, Google, Mozilla or Microsoft, whichever made the phone's browser. It never says what waits |
 | Mail | Mirrored from your mail account to this computer. Email is shown without scripts or remote images, so no tracking pixels load |
 
 ## The privacy report

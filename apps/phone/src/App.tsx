@@ -4,6 +4,7 @@ import { MOST_SECONDS, record, smallPhoto, type Recording } from './capture';
 import { Icon, Mark, Tile, type IconName } from './icons';
 import { add, computer as keptComputer, drop, forget, setComputer, waiting as keptWaiting, type Computer, type Waiting } from './keep';
 import { Away, linkTo, phoneName, readCode, Removed, Said, type Link } from './link';
+import { beTold, offerToTell } from './notify';
 import { Scan } from './Scan';
 import { Words } from './words';
 
@@ -118,6 +119,8 @@ function Connected({ mine, onForget }: { mine: Computer; onForget: () => void })
   const [view, setView] = useState<View>({ at: 'home' });
   const [said, setSaid] = useState('');
   const sending = useRef(false);
+  const [offer, setOffer] = useState(false);
+  useEffect(() => { if (state === 'on') void offerToTell(link).then(setOffer, () => undefined); }, [state, link]);
 
   const open = (v: View) => { if (view.at === 'home') history.pushState({ in: true }, ''); setSaid(''); setView(v); };
   const back = () => { if (history.state?.in) history.back(); else setView({ at: 'home' }); };
@@ -208,6 +211,7 @@ function Connected({ mine, onForget }: { mine: Computer; onForget: () => void })
           {state === 'on' && home && (home.items.length > 0
             ? <><h2>Waiting for you</h2><ul className="list">{home.items.map((i) => <Row key={i.key} tile={<Tile app={i.app} />} title={i.title} text={i.text} onClick={() => open(i.key.startsWith('chat:') ? { at: 'chat', conversation: i.key.slice(5) } : { at: 'ready', key: i.key })} />)}</ul></>
             : <p className="none">Nothing is waiting for you.</p>)}
+          {state === 'on' && home && offer && <button type="button" className="offer" onClick={() => { void beTold(link).then((on) => { setOffer(false); setSaid(on ? 'Mobius will tell you when something waits.' : 'Not turned on. Your phone’s settings can allow it later.'); }, (e: unknown) => setSaid(e instanceof Away || e instanceof Said ? wordsOf(e) : 'Notifications can’t be turned on here.')); }}>Tell me when something waits</button>}
         </div>
         {said && <p className="said" role="status">{said}</p>}
         <div className="foot"><Field hint="Ask Mobius" onText={(t) => void ask(t)} onPhoto={(f) => void photo(f)} onVoice={() => open({ at: 'voice' })} /></div>

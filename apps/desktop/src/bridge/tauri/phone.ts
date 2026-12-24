@@ -12,6 +12,7 @@ export function phoneCalls(): PhoneBridge {
       remove: (id) => call('phone', 'remove', [id], () => NOT_HERE),
       body: (id) => call('phone', 'body', [id], () => null),
       answer: (id, answer) => call('phone', 'answer', [id, answer], () => ({ ok: false })),
+      tell: () => call('phone', 'tell', [], () => ({ ok: true as const })),
       onAsked: (listener) => on<PhoneAsked>('mobius:phone-asked', listener),
     },
   };

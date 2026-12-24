@@ -42,6 +42,7 @@ test('a phone connects with the code, keeps what is ready, asks, sends a photo, 
       waiting: [], made: { day: '', count: 0 }, looked: [], leaves: [], discards: [], rewrites: [], last: null,
     }));
   }, letter);
+  await shell.evaluate(() => window.mobius.preferences.set({ foresight: 'on' }));
   await shell.reload();
   await shell.waitForSelector('html[data-keys-ready]', { state: 'attached' });
   await shell.keyboard.press('Control+,');
