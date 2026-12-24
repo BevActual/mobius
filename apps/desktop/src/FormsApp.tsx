@@ -229,7 +229,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'edit', label: 'Edit' }, { value: 'fill', label: 'Fill in' }, { value: 'answers', label: `Answers${table.rows.length ? ` ${table.rows.length}` : ''}` }]} />;
   return (
     <section className="forms-view" aria-label={`Forms: ${title}`}>
-      <ToolbarUndoFrom undo={() => { lastEdit.current = null; history.undo(); }} redo={() => { lastEdit.current = null; history.redo(); }} />
+      <ToolbarUndoFrom undo={() => { lastEdit.current = null; history.undo(); }} redo={() => { lastEdit.current = null; history.redo(); }} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one && <>
         <OneBarTools app="forms" add={kinds.map((k) => ({ ...k, run: () => { setView('edit'); k.run(); } }))} name={[
           { label: 'Bring in answers…', run: () => picker.current?.click() },

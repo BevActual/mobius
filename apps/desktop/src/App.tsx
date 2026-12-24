@@ -249,6 +249,9 @@ export function App() {
     return null;
   };
 
+  // Home with no chat begun, which is what the open work's + makes.
+  const freshHome = inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && conversation.state.items.length === 0;
+
   // Under the open document's name: out into a window of its own, or from there back to the main window.
   const windowRow: MenuEntry | undefined = settingsOpen || !work.active || !window.mobius.windows?.front || !((inDocs && docs.page) || (inNotes && notes.page)) ? undefined
     : ALONE ? { label: 'Move to main window', icon: BAR_ICONS.ownWindow, run: () => workToMain(work.active!) }
@@ -298,7 +301,8 @@ export function App() {
           choose: chooseWork,
           close: closeWork,
           // + is a new tab at Home: what was open lately, what waits, Mobius to ask, and an address to go to.
-          add: () => homeTab.current(),
+          // On a Home where nothing is begun there is nowhere newer to go: the launcher shows what can be opened instead.
+          add: () => { if (freshHome) openLauncher(true); else homeTab.current(); },
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => {

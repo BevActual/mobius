@@ -629,7 +629,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const levelRows: MenuEntry[] = [...levels.map((l) => ({ label: l.name, checked: l.id === level.id, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }];
   return (
     <section ref={root} className="rooms-view" aria-label={`Home: ${notes.page.title}`} tabIndex={-1}>
-      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one && <>
         <OneBarTools app="rooms" name={menu} modes={{ label: 'Show', now: show, choose: (s) => chooseShow(s as 'plan' | '3d'), items: [{ id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }] }}
           groups={show === 'plan' ? [

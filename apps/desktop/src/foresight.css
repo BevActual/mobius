@@ -24,7 +24,7 @@
 .fs-why { flex-wrap: wrap; }
 .fs-said { flex: 1; min-width: 160px; font-size: 14px; color: var(--muted); }
 .fs-said b { font-weight: var(--fw-medium); color: var(--ink); }
-.desk-act.fs-quiet { box-shadow: none; color: var(--muted); }
+.desk-act.fs-quiet { background: none; color: var(--muted); }
 /* The offer, once. */
 .fs-offer { padding: 18px; font-size: 14px; line-height: 1.5; }
 .fs-offer > b { font-size: 15px; font-weight: var(--fw-semibold); }

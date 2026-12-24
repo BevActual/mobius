@@ -8,8 +8,8 @@
 /* Back, Today and Forward are one control, in the same capsule as the Browser's back and forward. */
 .cal-step { display: flex; align-items: center; gap: 2px; }
 /* Today: a quiet bordered button between the arrows. */
-.cal-step > .cal-today { height: var(--control-h); padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); box-shadow: none; font-weight: var(--fw-regular); color: var(--ink); }
-.cal-step > .cal-today:hover { background: var(--sel); }
+.cal-step > .cal-today { height: var(--control-h); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--fill); box-shadow: none; font-weight: var(--fw-regular); color: var(--ink); }
+.cal-step > .cal-today:hover { background: var(--fill-hover); }
 
 /* Quick add: one line, said in words; what it will add shows underneath before Enter. */
 /* Calendar's controls in the toolbar's middle: where to go, the view, quick add and New. */
@@ -485,7 +485,6 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 /* ---- The new look (new-look.css): moving through time and the views stand over the calendar, with quick add under Add. */
 .cal-over { position: relative; z-index: 6; flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 48px; padding: 0 var(--sp-3); }
 .cal-over .cal-step { flex-direction: row; }
-.cal-over .cal-today { border-radius: 14px; }
 /* A new event in words: a pop-up out of New event, its field as large as a title, what was understood under it. */
 .cal-over .cal-quick-at { box-sizing: border-box; right: auto; top: 0; width: min(380px, calc(100vw - 24px)); max-width: none; padding: var(--sp-4); border-radius: 18px; }
 .cal-over .cal-quick { position: static; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); width: auto; height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }

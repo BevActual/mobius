@@ -932,7 +932,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   return (
     <PanelLayout app="cad" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, shapesPanel] : listPanels}>
     <section className="cad-view" aria-label={`Part: ${cad.page.title}`}>
-      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one ? <CadBar part={doing} onPart={setDoing} icons={Object.fromEntries([...ADDS, ...FINISH_ADDS].map((a) => [a.kind, <Icon key={a.kind}>{a.icon}</Icon>]))}
         act={{
           box: { run: () => add('box') }, cylinder: { run: () => add('cylinder') }, prism: { run: () => add('prism') }, face: { run: draw, on: onFace, off: !mesh?.triangles.length },
