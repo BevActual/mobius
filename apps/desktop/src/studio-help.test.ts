@@ -3,7 +3,7 @@ import { EFFECT_PARAMS, type EffectKind } from './song-format';
 import { effectHelp } from './studio-help';
 
 // Echo's and Beat Repeat's note values are chosen from lists, not knobs, so they have no sentence of their own here.
-const CHOSEN = new Set(['echo:left', 'echo:right', 'beatrepeat:interval', 'beatrepeat:grid', 'pump:rate', 'talkbox:time']);
+const CHOSEN = new Set(['echo:left', 'echo:right', 'beatrepeat:interval', 'beatrepeat:grid', 'pump:rate', 'beatshaper:rate', 'talkbox:time']);
 
 describe('effectHelp', () => {
   it('has a sentence for every knob of every built-in effect', () => {

@@ -10,7 +10,7 @@ describe('the Library', () => {
 
   it('a category narrows the results, sorted by name', () => {
     expect(names(search(LIBRARY, 'drums', '', {}))).toEqual(['Classic Kit', 'Deep Kit', 'House Kit', 'Tight Kit']);
-    expect(names(search(LIBRARY, 'effects', '', {}))).toEqual(['Auto Filter', 'Beat Repeat', 'Chorus-Ensemble', 'Compressor', 'Delay', 'Drum Buss', 'Echo', 'EQ', 'Gate', 'Limiter', 'Phaser', 'Pump', 'Reverb', 'Saturator', 'Talk Box']);
+    expect(names(search(LIBRARY, 'effects', '', {}))).toEqual(['Auto Filter', 'Beat Repeat', 'Beat Shaper', 'Chorus-Ensemble', 'Compressor', 'Delay', 'Drum Buss', 'Echo', 'EQ', 'Gate', 'Limiter', 'Phaser', 'Pump', 'Reverb', 'Saturator', 'Talk Box']);
   });
 
   it('every word must match a name or tag, and #word matches tags only', () => {

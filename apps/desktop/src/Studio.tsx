@@ -66,6 +66,7 @@ import { copyAb, settingsOf, switchAb } from './studio-ab';
 import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
 import { PresetPicker } from './StudioPresets';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, laneValueAt, LINE_SHAPES, LINE_SHAPE_NAMES, replaceStretch, shapePoints, simplify, takeStretch, type AutomationPoint, type LineShape, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
+import { ShaperPanel, shaperIdle } from './StudioShaper';
 import { SideNew } from './SideNew';
 import { SONG_ICONS, StudioBar } from './StudioBar';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
@@ -526,6 +527,8 @@ const EFFECT_CELLS: { [K in EffectKind]: readonly { k: string; name: string; ste
   // Interval and Grid are chosen from note values above the knobs, as Live 12's Beat Repeat (29.5) has them.
   // How often it ducks, and what it follows, are chosen above the knobs.
   pump: [{ k: 'amount', name: 'Amount', step: 0.01 }, { k: 'length', name: 'Length', step: 0.01 }],
+  // What the curves move, how often they go round and which part of the sound are chosen in its own panel (StudioShaper.tsx).
+  beatshaper: [{ k: 'amount', name: 'Amount', step: 0.01 }, { k: 'smooth', name: 'Smooth', step: 0.01 }, { k: 'resonance', name: 'Resonance', step: 0.01 }, { k: 'lowFreq', name: 'Lows to', step: 1, log: true }, { k: 'highFreq', name: 'Highs from', step: 1, log: true }],
   talkbox: [{ k: 'mouth', name: 'Mouth', step: 0.01 }, { k: 'tone', name: 'Tone', step: 0.1, origin: 0 }, { k: 'sharp', name: 'Sharp', step: 0.01 }, { k: 'drive', name: 'Drive', step: 0.01 }, { k: 'mix', name: 'Dry/Wet', step: 0.01 }],
   beatrepeat: [{ k: 'offset', name: 'Offset', step: 1 }, { k: 'chance', name: 'Chance', step: 0.01 }, { k: 'gate', name: 'Gate', step: 1 }, { k: 'volume', name: 'Volume', step: 0.5, origin: 0 }, { k: 'decay', name: 'Decay', step: 0.01 }],
 };
@@ -549,6 +552,7 @@ const EFFECT_DETAILS: { [K in EffectKind]: string } = {
   phaser: 'A sweeping, swirling notch',
   beatrepeat: 'Stutters: repeats a slice of the beat',
   pump: 'Ducks on the beat and swells back, as house music breathes',
+  beatshaper: 'Draw how its volume, filter, place, width, drive or time move with the beat',
   talkbox: 'Makes a synth say vowels, or what another track sings',
   drumbuss: 'Glues drums together: drive, punch and a tuned low boom',
   echo: 'Two echoes, ping-pong or wide, with filters, wobble and a room',
@@ -566,7 +570,7 @@ const CHORUS_MODES_SHOWN = [{ value: 'chorus', label: 'Chorus' }, { value: 'ense
 /** The high-pass a Chorus-Ensemble's switch turns on at, and its frequency knob's range (Live 12, 29.8: 20 Hz to 2 kHz). */
 const CHORUS_HIGHPASS = { on: 200, lo: 20, hi: 2000 } as const;
 /** Settings that do nothing in a mode, drawn dimmed as Live draws them: Vibrato has no Feedback or Dry/Wet. */
-const idleIn = (e: Effect, k: string) => (e.kind === 'autofilter' && k === 'drive' && e.circuit === 'clean') || (e.kind === 'talkbox' && k === 'mouth' && (e.moves !== 'hand' || !!e.sidechain?.track)) || (e.kind === 'chorus' && ((e.mode === 'vibrato' && (k === 'feedback' || k === 'mix')) || (e.mode === 'ensemble' && k === 'feedback'))) || (e.kind === 'echo' && echoIdle(e, k));
+const idleIn = (e: Effect, k: string) => (e.kind === 'beatshaper' && shaperIdle(e, k)) || (e.kind === 'autofilter' && k === 'drive' && e.circuit === 'clean') || (e.kind === 'talkbox' && k === 'mouth' && (e.moves !== 'hand' || !!e.sidechain?.track)) || (e.kind === 'chorus' && ((e.mode === 'vibrato' && (k === 'feedback' || k === 'mix')) || (e.mode === 'ensemble' && k === 'feedback'))) || (e.kind === 'echo' && echoIdle(e, k));
 /** Echo's knobs that a switch leaves idle: the ms times when synced, the right side's when linked, the filter's when it is off, and so on. */
 function echoIdle(e: Extract<Effect, { kind: 'echo' }>, k: string): boolean {
   if (k === 'leftMs' || k === 'rightMs') return e.sync || (k === 'rightMs' && e.link);
@@ -664,8 +668,8 @@ const NO_SIDECHAIN = ' none';
  * The compressor's Sidechain section (Live 12 manual, 29.9.1): Audio From picks the track whose level triggers it, Gain
  * raises or lowers that level, and Dry/Wet blends the keyed compression with its own.
  */
-/** The track Pump ducks to, or Talk Box says the words of: heard before its volume and effects, so it can be turned all the way down. */
-function FollowTrack({ effect, label, none, sources, onChange }: { effect: Extract<Effect, { kind: 'pump' | 'talkbox' }>; label: string; none: string; sources: readonly SideSource[]; onChange: (fn: (e: Effect) => void, tag?: string) => void }) {
+/** The track Pump ducks to, Beat Shaper starts with, or Talk Box says the words of: heard before its volume and effects, so it can be turned all the way down. */
+function FollowTrack({ effect, label, none, sources, onChange }: { effect: Extract<Effect, { kind: 'pump' | 'beatshaper' | 'talkbox' }>; label: string; none: string; sources: readonly SideSource[]; onChange: (fn: (e: Effect) => void, tag?: string) => void }) {
   const track = effect.sidechain?.track;
   const choices = [{ value: NO_SIDECHAIN, label: none }, ...sources.map((t) => ({ value: t.id, label: t.name || 'Untitled track' }))];
   if (track !== undefined && !sources.some((t) => t.id === track)) choices.push({ value: track, label: 'A track no longer in the song' });
@@ -970,6 +974,7 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
         </>;
       })()}
       {effect.kind === 'pump' && <PumpPicture amount={effect.amount} length={effect.length} rate={effect.rate} />}
+      {effect.kind === 'beatshaper' && <ShaperPanel effect={effect} onChange={onChange} />}
       {effect.kind === 'talkbox' && (() => {
         type Talk = Extract<Effect, { kind: 'talkbox' }>;
         const time = sixteenthChoices(MOUTH_TIMES, effect.time);
@@ -986,7 +991,7 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
       {effect.kind === 'chorus' && (
         <Segmented label="Mode" value={effect.mode} choices={CHORUS_MODES_SHOWN} onChange={(v) => onChange((e) => { setChorusMode(e as Chorus, v); }, 'fx:mode')} />
       )}
-      {effect.kind !== 'beatrepeat' && effect.kind !== 'chorus' && effect.kind !== 'talkbox' && Object.entries(EFFECT_WORDS[effect.kind] ?? {}).map(([k, w]) => (
+      {effect.kind !== 'beatrepeat' && effect.kind !== 'chorus' && effect.kind !== 'talkbox' && effect.kind !== 'beatshaper' && Object.entries(EFFECT_WORDS[effect.kind] ?? {}).map(([k, w]) => (
         <Select key={k} label={WORD_NAMES[k] ?? k} value={(effect as unknown as Record<string, string>)[k] ?? w.start} choices={w.choices.map((c) => ({ value: c, label: WORD_NAMES[c] ?? c }))}
           onChange={(v) => onChange((e) => { (e as unknown as Record<string, string>)[k] = v; }, `fx:${k}`)} />
       ))}
@@ -1008,6 +1013,7 @@ function EffectBlock({ effect, at, onChange, onRemove, onEdit, onOpen, folded, o
           <Select label={effect.sidechain?.track ? 'Swells back within' : 'Every'} value={rate.value} choices={rate.choices} onChange={(v) => onChange((e) => { (e as Extract<Effect, { kind: 'pump' }>).rate = Number(v); }, 'fx:rate')} />
         </>;
       })()}
+      {effect.kind === 'beatshaper' && <FollowTrack effect={effect} label="Starts with" none="The beat" sources={sources} onChange={onChange} />}
       {effect.kind === 'echo' && (() => {
         type Echo = Extract<Effect, { kind: 'echo' }>;
         const left = sixteenthChoices(ECHO_TIMES, effect.left), right = sixteenthChoices(ECHO_TIMES, effect.right);

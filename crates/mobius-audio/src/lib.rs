@@ -44,6 +44,7 @@ pub mod recorded;
 pub mod render;
 pub mod sample;
 pub mod sampler;
+pub mod shaper;
 pub mod song;
 pub mod mp3;
 pub mod string;

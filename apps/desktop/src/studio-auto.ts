@@ -21,6 +21,7 @@ export const AUTOMATABLE: { [K in EffectKind]: readonly string[] } = {
   phaser: ['rate', 'depth', 'mix'],
   beatrepeat: ['chance', 'decay', 'volume'],
   pump: ['amount', 'length'],
+  beatshaper: ['amount', 'smooth', 'resonance'],
   talkbox: ['mouth', 'tone', 'drive', 'mix'],
   drumbuss: ['drive', 'transients', 'boom', 'output', 'mix'],
   echo: ['feedback', 'reverb', 'modDelay', 'output', 'mix'],

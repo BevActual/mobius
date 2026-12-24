@@ -302,6 +302,10 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  *   `output` dB and `mix`.
  * - `pump` (ours, mobius-audio pump.rs): ducks by `amount` (0 to 1) every `rate` sixteenths and swells back over
  *   `length` (0.05 to 1) of that; with a `sidechain` track it ducks on that track's kicks instead of the song's beat.
+ * - `beatshaper` (ours, shaper.rs): `curves` drawn over one round of `rate` sixteenths, points at 0 to 1 along it with
+ *   values 0 to 1: `volume`, `filter` (0.5 leaves it alone, closing below and thinning above), `pan`, `width`, `drive`
+ *   and `time` (which moment of the round is heard). They move the whole sound or one `band` of it, split at `lowFreq` and
+ *   `highFreq`, as far as `amount`, with steps softened by `smooth`; a `sidechain` track's kicks start each round.
  * - `talkbox` (ours, talk.rs): the mouth's resonances on the sound, going `from` one vowel `to` another as each note
  *   starts, on the beat or by hand (`moves` "note", "beat", "hand"), over `time` sixteenths or where `mouth` (0 to 1) is;
  *   `tone` semitones up or down, `sharp` 0 to 1, driven first by `drive`, blended by `mix`. With a `sidechain` track it
@@ -311,7 +315,9 @@ export function nextColour(tracks: readonly { color: TrackColour }[]): TrackColo
  * A built-in effect's A/B states (Live 12 manual, 23.2.2 "Device A/B Comparison"): `other` holds the settings of the
  * state not shown, `b` marks that B is the one shown (A when left out). Switching swaps them.
  */
-export interface AbState { other?: Record<string, number | string | boolean>; b?: true }
+export interface AbState { other?: Record<string, EffectValue>; b?: true }
+/** A setting's value: a number, a word, a switch, or Beat Shaper's drawn curves. */
+export type EffectValue = number | string | boolean | ShaperCurves;
 export type Effect = AbState & (
   | { id: string; kind: 'eq'; on: boolean; low: number; lowFreq: number; mid: number; midFreq: number; midQ: number; high: number; highFreq: number }
   | { id: string; kind: 'compressor'; on: boolean; threshold: number; ratio: number; attack: number; release: number; makeup: number; sidechain?: Sidechain }
@@ -327,6 +333,7 @@ export type Effect = AbState & (
   | { id: string; kind: 'drumbuss'; on: boolean; trim: number; comp: boolean; type: BussDrive; drive: number; crunch: number; damp: number; transients: number; boom: number; freq: number; force: boolean; decay: number; output: number; mix: number }
   | { id: string; kind: 'beatrepeat'; on: boolean; interval: number; offset: number; gate: number; grid: number; chance: number; decay: number; volume: number; mix: BeatRepeatMix }
   | { id: string; kind: 'pump'; on: boolean; amount: number; length: number; rate: number; sidechain?: Sidechain }
+  | { id: string; kind: 'beatshaper'; on: boolean; curves: ShaperCurves; rate: number; band: ShaperBand; lowFreq: number; highFreq: number; amount: number; smooth: number; resonance: number; sidechain?: Sidechain }
   | { id: string; kind: 'talkbox'; on: boolean; from: Vowel; to: Vowel; moves: MouthMoves; time: number; mouth: number; tone: number; sharp: number; drive: number; mix: number; sidechain?: Sidechain }
   | { id: string; kind: 'device'; on: boolean; device: Device; sidechain?: Sidechain }
   | PluginEffect
@@ -441,8 +448,8 @@ export function readSidechain(v: unknown): Sidechain | undefined {
 /** The four built-in effects; a song's own devices (`kind: "device"`) are the rest. */
 export type EffectKind = Exclude<Effect['kind'], 'device' | 'stack' | 'plugin'>;
 export type BuiltinEffect = Extract<Effect, { kind: EffectKind }>;
-export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'pump', 'talkbox', 'delay', 'echo', 'reverb'];
-export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', pump: 'Pump', talkbox: 'Talk Box', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
+export const EFFECT_KINDS: EffectKind[] = ['eq', 'compressor', 'gate', 'limiter', 'saturator', 'drumbuss', 'autofilter', 'chorus', 'phaser', 'beatrepeat', 'pump', 'beatshaper', 'talkbox', 'delay', 'echo', 'reverb'];
+export const EFFECT_NAMES: Record<EffectKind, string> = { eq: 'EQ', compressor: 'Compressor', gate: 'Gate', limiter: 'Limiter', saturator: 'Saturator', drumbuss: 'Drum Buss', autofilter: 'Auto Filter', chorus: 'Chorus-Ensemble', phaser: 'Phaser', beatrepeat: 'Beat Repeat', pump: 'Pump', beatshaper: 'Beat Shaper', talkbox: 'Talk Box', delay: 'Delay', echo: 'Echo', reverb: 'Reverb' };
 /** An auto filter's filter types and LFO shapes, as a device's filter and LFO parts take them. */
 export const AUTO_FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const;
 export type AutoFilterType = (typeof AUTO_FILTER_TYPES)[number];
@@ -458,6 +465,12 @@ export const VIBRATO_START = { delay: 0.005, rate: 5, depth: 0.002 } as const;
 /** Beat Repeat's mix modes (Live 12, 29.5): its repeats with the input, in its place, or alone. */
 export const BEAT_REPEAT_MIXES = ['mix', 'insert', 'gate'] as const;
 export type BeatRepeatMix = (typeof BEAT_REPEAT_MIXES)[number];
+/** What Beat Shaper's curves move, and which part of the sound. */
+export const SHAPER_LANES = ['volume', 'filter', 'pan', 'width', 'drive', 'time'] as const;
+export type ShaperLane = (typeof SHAPER_LANES)[number];
+export type ShaperCurves = Partial<Record<ShaperLane, AutoPoint[]>>;
+export const SHAPER_BANDS = ['all', 'low', 'mid', 'high'] as const;
+export type ShaperBand = (typeof SHAPER_BANDS)[number];
 /** Talk Box's vowels (as in father, bed, see, go, too), and what moves its mouth from the first to the second. */
 export const VOWELS = ['ah', 'eh', 'ee', 'oh', 'oo'] as const;
 export type Vowel = (typeof VOWELS)[number];
@@ -481,6 +494,7 @@ export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: 
   autofilter: { filter: { choices: AUTO_FILTER_TYPES, start: 'lowpass' }, circuit: { choices: FILTER_CIRCUITS, start: 'clean' }, shape: { choices: LFO_SHAPES, start: 'sine' } },
   beatrepeat: { mix: { choices: BEAT_REPEAT_MIXES, start: 'mix' } },
   drumbuss: { type: { choices: BUSS_DRIVES, start: 'soft' } },
+  beatshaper: { band: { choices: SHAPER_BANDS, start: 'all' } },
   talkbox: { from: { choices: VOWELS, start: 'oh' }, to: { choices: VOWELS, start: 'ah' }, moves: { choices: MOUTH_MOVES, start: 'note' } },
   echo: { mode: { choices: ECHO_MODES, start: 'stereo' }, wave: { choices: ECHO_WAVES, start: 'sine' }, reverbAt: { choices: ECHO_REVERB_AT, start: 'post' } },
   chorus: { mode: { choices: CHORUS_MODES, start: 'chorus' } },
@@ -488,8 +502,10 @@ export const EFFECT_WORDS: Partial<Record<EffectKind, Record<string, { choices: 
 /** Effects with settings that are on or off, and where they start. */
 export const EFFECT_FLAGS: Partial<Record<EffectKind, Record<string, boolean>>> = { chorus: { invert: false }, limiter: { truePeak: false, softClip: false }, drumbuss: { comp: false, force: false },
   echo: { link: true, sync: true, distort: false, invert: false, filter: true, modSync: false, x4: false, gate: false, duck: false, repitch: false } };
+/** Effects with drawn curves, and what a new one starts with: Beat Shaper swells back from each beat. */
+export const EFFECT_CURVES: Partial<Record<EffectKind, ShaperCurves>> = { beatshaper: { volume: [{ beat: 0, value: 0, curve: 0.3 }, { beat: 0.6, value: 1 }] } };
 /** The effects another track can key (Live 12, 29.9.1). */
-export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate', 'pump', 'talkbox'];
+export const KEYED_KINDS: readonly EffectKind[] = ['compressor', 'gate', 'pump', 'beatshaper', 'talkbox'];
 /** Each effect's settings: range, and where a new one starts. */
 export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi: number; start: number }> } = {
   eq: {
@@ -528,6 +544,8 @@ export const EFFECT_PARAMS: { [K in EffectKind]: Record<string, { lo: number; hi
     interval: { lo: 0.5, hi: 64, start: 16 }, offset: { lo: 0, hi: 15, start: 0 }, gate: { lo: 1, hi: 64, start: 8 }, grid: { lo: 0.5, hi: 16, start: 2 },
     chance: { lo: 0, hi: 1, start: 1 }, decay: { lo: 0, hi: 1, start: 0 }, volume: { lo: -36, hi: 12, start: 0 },
   },
+  // Lows under `lowFreq`, highs over `highFreq`, the middle between (mobius-audio shaper.rs).
+  beatshaper: { rate: { lo: 1, hi: 64, start: 4 }, amount: { lo: 0, hi: 1, start: 1 }, smooth: { lo: 0, hi: 1, start: 0.1 }, resonance: { lo: 0, hi: 1, start: 0.2 }, lowFreq: { lo: 40, hi: 1000, start: 200 }, highFreq: { lo: 1000, hi: 12000, start: 3000 } },
   // `rate` and `time` in sixteenths, as the engine takes them (mobius-audio pump.rs, talk.rs).
   pump: { amount: { lo: 0, hi: 1, start: 0.7 }, length: { lo: 0.05, hi: 1, start: 0.6 }, rate: { lo: 1, hi: 32, start: 4 } },
   talkbox: { time: { lo: 0.25, hi: 64, start: 2 }, mouth: { lo: 0, hi: 1, start: 0 }, tone: { lo: -12, hi: 12, start: 0 }, sharp: { lo: 0, hi: 1, start: 0.5 }, drive: { lo: 0, hi: 1, start: 0.3 }, mix: { lo: 0, hi: 1, start: 1 } },
@@ -564,7 +582,7 @@ export function builtinDevice(e: BuiltinEffect): Device | null {
       return { name: 'Phaser', parts: [p('in', 'input'), ...stages.map((id) => p(id, 'filter', { type: 'allpass', cutoff: e.center, resonance: 0.7, gain: 0 })), p('lfo', 'lfo', { rate: e.rate, depth: e.depth }), p('mix', 'mix', { amount: e.mix }), p('out', 'output')],
         cables: [['in', 'mix.dry'], ['in', 'a1'], ['a1', 'a2'], ['a2', 'a3'], ['a3', 'a4'], ['a4', 'mix.wet'], ...stages.map((id): [string, string] => ['lfo', `${id}.cutoff`]), ['mix', 'out']], controls: [] };
     }
-    // The gate, limiter, Beat Repeat, Pump and Talk Box are parts the Workbench doesn't draw yet, and the chorus's delay is in seconds,
+    // The gate, limiter, Beat Repeat, Pump, Beat Shaper and Talk Box are parts the Workbench doesn't draw yet, and the chorus's delay is in seconds,
     // not beats.
     default:
       return null;
@@ -575,7 +593,7 @@ export const partStarts = (kind: DevicePart['kind']): Record<string, string | nu
 
 /** A new effect of a kind, with its starting settings. */
 export function newEffect(kind: EffectKind, id: string): Effect {
-  return { id, kind, on: true, ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, r.start])), ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.start])), ...EFFECT_FLAGS[kind] } as Effect;
+  return { id, kind, on: true, ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, r.start])), ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.start])), ...EFFECT_FLAGS[kind], ...(EFFECT_CURVES[kind] ? { curves: readCurves(EFFECT_CURVES[kind]) } : {}) } as Effect;
 }
 /** An effect id not yet on the track. */
 export function freshEffectId(track: { fx?: readonly Effect[] }): string {
@@ -764,6 +782,14 @@ export function readShaperPoints(v: unknown): AutoPoint[] {
     if (typeof o.curve === 'number' && Number.isFinite(o.curve) && Math.abs(o.curve) >= 0.001) point.curve = Math.round(Math.max(-1, Math.min(1, o.curve)) * 1e6) / 1e6;
     return [point];
   }).sort((a, b) => a.beat - b.beat).slice(0, MAX_SHAPER_POINTS);
+}
+/** Beat Shaper's curves from a file: each one it knows, up to 64 points in order, values 0 to 1; none with no points. */
+export function readCurves(v: unknown): ShaperCurves {
+  const o = obj(v);
+  return Object.fromEntries(SHAPER_LANES.flatMap((lane) => {
+    const points = readShaperPoints(o[lane]).map((p) => ({ ...p, value: Math.max(0, p.value) }));
+    return points.length ? [[lane, points]] : [];
+  }));
 }
 export function readMods(v: unknown): Modulator[] | undefined {
   const fit = (x: unknown, r: { lo: number; hi: number }) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.max(r.lo, Math.min(r.hi, x)) * 1e4) / 1e4 : undefined);
@@ -1454,6 +1480,7 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
     const params = Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, typeof eo[k] === 'number' && Number.isFinite(eo[k]) ? Math.min(r.hi, Math.max(r.lo, Math.round((eo[k] as number) * 1e6) / 1e6)) : r.start]));
     const words = Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, typeof eo[k] === 'string' && w.choices.includes(eo[k] as string) ? eo[k] : w.start]));
     const flags = Object.fromEntries(Object.entries(EFFECT_FLAGS[kind] ?? {}).map(([k, start]) => [k, typeof eo[k] === 'boolean' ? eo[k] : start]));
+    const curves = EFFECT_CURVES[kind] ? { curves: readCurves(eo.curves) } : {};
     // A Vibrato left without its own delay, rate or depth starts where the engine's Vibrato does, not a Chorus's.
     if (kind === 'chorus' && words.mode === 'vibrato') for (const [k, v] of Object.entries(VIBRATO_START)) if (typeof eo[k] !== 'number') params[k] = v;
     const side = KEYED_KINDS.includes(kind) ? readSidechain(eo.sidechain) : undefined;
@@ -1463,8 +1490,9 @@ function readFx(list: unknown, where: string, refuse: (why: string) => void, nes
       ...Object.fromEntries(Object.entries(EFFECT_PARAMS[kind]).map(([k, r]) => [k, typeof oo[k] === 'number' && Number.isFinite(oo[k]) ? Math.min(r.hi, Math.max(r.lo, Math.round((oo[k] as number) * 1e6) / 1e6)) : r.start])),
       ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, typeof oo[k] === 'string' && w.choices.includes(oo[k] as string) ? oo[k] as string : w.start])),
       ...Object.fromEntries(Object.entries(EFFECT_FLAGS[kind] ?? {}).map(([k, start]) => [k, typeof oo[k] === 'boolean' ? oo[k] as boolean : start])),
+      ...(EFFECT_CURVES[kind] ? { curves: readCurves(oo.curves) } : {}),
     };
-    return [{ id: fxId, kind, on: eo.on !== false, ...params, ...words, ...flags, ...(side ? { sidechain: side } : {}), ...(other ? { other } : {}), ...(eo.b === true && other ? { b: true } : {}) } as Effect];
+    return [{ id: fxId, kind, on: eo.on !== false, ...params, ...words, ...flags, ...curves, ...(side ? { sidechain: side } : {}), ...(other ? { other } : {}), ...(eo.b === true && other ? { b: true } : {}) } as Effect];
   });
 }
 

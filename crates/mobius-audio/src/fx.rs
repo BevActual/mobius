@@ -587,6 +587,8 @@ enum Kind {
     Echo(Box<crate::echo::Echo>),
     /// Pump (pump.rs); its amount and length rest in `rest`.
     Pump(Box<crate::pump::Pump>),
+    /// Beat Shaper (shaper.rs); its amount, smoothing and resonance rest in `rest`.
+    Shaper(Box<crate::shaper::Shaper>),
     /// Talk Box (talk.rs); its mouth, tone and drive rest in `rest`.
     Talk(Box<crate::talk::Talk>),
     /// Auto Filter's warm circuit (ladder.rs); its cutoff, resonance and drive rest in `rest`, as a filter's do.
@@ -1097,6 +1099,10 @@ impl Device {
                     rest = [num(p, "amount", 0.7).clamp(0.0, 1.0), num(p, "length", 0.6).clamp(0.05, 1.0), 0.0];
                     Kind::Pump(Box::new(crate::pump::Pump::new(p, seconds_per_beat, rate)))
                 }
+                "beatshaper" => {
+                    rest = [num(p, "amount", 1.0).clamp(0.0, 1.0), num(p, "smooth", 0.1).clamp(0.0, 1.0), num(p, "resonance", 0.2).clamp(0.0, 1.0)];
+                    Kind::Shaper(Box::new(crate::shaper::Shaper::new(p, seconds_per_beat, rate)))
+                }
                 "talk" => {
                     rest = [num(p, "mouth", 0.0).clamp(0.0, 1.0), num(p, "tone", 0.0).clamp(-12.0, 12.0), num(p, "drive", 0.3).clamp(0.0, 1.0)];
                     Kind::Talk(Box::new(crate::talk::Talk::new(p, seconds_per_beat, rate)))
@@ -1163,7 +1169,7 @@ impl Device {
             }
             for p in &mut parts {
                 // A compressor always sends two channels on, as browsers make it.
-                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_) | Kind::Pump(_) | Kind::Talk(_) | Kind::Ensemble(_) | Kind::Ladder(_)) {
+                if matches!(p.kind, Kind::Reverb(_) | Kind::Pan { .. } | Kind::Compressor(_) | Kind::Gate(_) | Kind::Limiter(_) | Kind::AutoPan(_) | Kind::Buss(_) | Kind::Echo(_) | Kind::Pump(_) | Kind::Shaper(_) | Kind::Talk(_) | Kind::Ensemble(_) | Kind::Ladder(_)) {
                     p.stereo = true;
                 }
             }
@@ -1478,6 +1484,12 @@ impl Device {
                     (out[0][i], out[1][i]) = pump.process((ins[0][0][i], ins[0][1][i]), at, key.get(i).copied().unwrap_or(0.0), [param(0, i), param(1, i)], rate);
                 }
             }
+            Kind::Shaper(shaper) => {
+                for i in 0..n {
+                    let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
+                    (out[0][i], out[1][i]) = shaper.process((ins[0][0][i], ins[0][1][i]), at, key.get(i).copied().unwrap_or(0.0), [param(0, i), param(1, i), param(2, i)], rate);
+                }
+            }
             Kind::Talk(talk) => {
                 for i in 0..n {
                     let at = clock.map(|(beat, per)| (beat + i as f64 * per, per));
@@ -1677,6 +1689,11 @@ fn builtin(e: &Value) -> Option<Value> {
         "pump" => (
             vec![part("in", "input", serde_json::json!({})), part("pump", "pump", e.clone()), part("out", "output", serde_json::json!({}))],
             vec![["in", "pump"], ["pump", "out"]],
+        ),
+        // Ours: curves over the beat (shaper.rs).
+        "beatshaper" => (
+            vec![part("in", "input", serde_json::json!({})), part("shaper", "beatshaper", e.clone()), part("out", "output", serde_json::json!({}))],
+            vec![["in", "shaper"], ["shaper", "out"]],
         ),
         // Ours: vowels, or another track's voice, on a synth (talk.rs), then Dry/Wet.
         "talkbox" => (
@@ -1945,7 +1962,7 @@ impl Chain {
                     let side = side.unwrap_or(&Value::Null);
                     let (gain, mix) = (num(side, "gain", 0.0), num(side, "mix", 1.0));
                     let mut keyed = false;
-                    // Before that track's volume and effects, when asked; Pump and Talk Box always hear it there.
+                    // Before that track's volume and effects, when asked; Pump, Beat Shaper and Talk Box always hear it there.
                     let mut before = side.get("pre").and_then(Value::as_bool) == Some(true);
                     for part in &mut d.parts {
                         match &mut part.kind {
@@ -1953,6 +1970,10 @@ impl Chain {
                             Kind::Gate(g) => g.key(gain, mix),
                             Kind::Pump(p) => {
                                 p.follow();
+                                before = true;
+                            }
+                            Kind::Shaper(s) => {
+                                s.follow(rate);
                                 before = true;
                             }
                             Kind::Talk(t) => {
@@ -2214,6 +2235,7 @@ impl Chain {
                 ("echo", "feedback" | "reverb" | "modDelay") => ("echo", setting, Scale::Same),
                 ("echo" | "talkbox", "mix") => ("mix", "amount", Scale::Same),
                 ("pump", "amount" | "length") => ("pump", setting, Scale::Same),
+                ("beatshaper", "amount" | "smooth" | "resonance") => ("shaper", setting, Scale::Same),
                 ("talkbox", "mouth" | "tone" | "drive") => ("talk", setting, Scale::Same),
                 ("drumbuss", "mix") => ("mix", "amount", Scale::Same),
                 _ => return None,
@@ -2243,6 +2265,9 @@ impl Chain {
             (Kind::Ensemble(_), "rate") => Slot::Rest(1),
             (Kind::Pump(_), "amount") => Slot::Rest(0),
             (Kind::Pump(_), "length") => Slot::Rest(1),
+            (Kind::Shaper(_), "amount") => Slot::Rest(0),
+            (Kind::Shaper(_), "smooth") => Slot::Rest(1),
+            (Kind::Shaper(_), "resonance") => Slot::Rest(2),
             (Kind::Talk(_), "mouth") => Slot::Rest(0),
             (Kind::Talk(_), "tone") => Slot::Rest(1),
             (Kind::Talk(_), "drive") => Slot::Rest(2),
@@ -3033,6 +3058,84 @@ mod tests {
         // At none of it, or with no song playing, the sound passes as it came.
         let input: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.02).sin() * 0.3).collect();
         assert_eq!(run_fx(&json!({ "id": "p", "kind": "pump" }), &input), input);
+    }
+
+    /// Two seconds of `input` through one effect at 120 bpm from beat 0, both channels.
+    fn round(fx: &Value, input: impl Fn(usize) -> f32) -> (Vec<f32>, Vec<f32>) {
+        let mut chain = Chain::new(std::slice::from_ref(fx), RATE, 0.5, false).unwrap();
+        let mut l: Vec<f32> = (0..96_000).map(input).collect();
+        let mut r = l.clone();
+        for (k, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
+            chain.set_clock(k as f64 * 1000.0 / 24_000.0, 1.0 / 24_000.0);
+            chain.process(l, r, 48_000.0);
+        }
+        (l, r)
+    }
+    fn loud(x: &[f32]) -> f64 {
+        (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn a_beat_shaper_moves_volume_pan_and_filter_along_its_curves() {
+        let tone = |hz: f64| move |i: usize| ((i as f64 * hz * std::f64::consts::TAU / 48_000.0).sin() * 0.5) as f32;
+        // A gate: open for the first half of each beat.
+        let gate = json!({ "id": "s", "kind": "beatshaper", "rate": 4, "smooth": 0, "curves": { "volume": [{"beat":0,"value":1},{"beat":0.5,"value":1},{"beat":0.5,"value":0},{"beat":1,"value":0}] } });
+        let (l, _) = round(&gate, tone(200.0));
+        assert!(loud(&l[25_000..34_000]) > 0.34 && loud(&l[37_000..47_500]) < 0.002, "{} {}", loud(&l[25_000..34_000]), loud(&l[37_000..47_500]));
+        // Left, then right.
+        let (l, r) = round(&json!({ "id": "s", "kind": "beatshaper", "rate": 8, "curves": { "pan": [{"beat":0,"value":0},{"beat":0.5,"value":0},{"beat":0.5,"value":1}] } }), tone(200.0));
+        assert!(loud(&r[2_000..23_000]) < 0.002 && loud(&l[26_000..47_000]) < 0.002 && loud(&l[2_000..23_000]) > 0.34);
+        // Closed at the bottom of the filter's curve, thin at its top, and left alone in the middle.
+        let at = |v: f64, hz: f64| loud(&round(&json!({ "id": "s", "kind": "beatshaper", "curves": { "filter": [{"beat":0,"value":v}] } }), tone(hz)).0[24_000..]);
+        assert!(at(0.1, 4_000.0) < 0.01 && at(0.1, 60.0) > 0.3);
+        assert!(at(0.9, 60.0) < 0.01 && at(0.9, 9_000.0) > 0.3);
+        assert!((at(0.5, 1_000.0) - 0.5 / 2f64.sqrt()).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_beat_shaper_plays_moments_of_the_round_again() {
+        // Every sample says where in the song it is, so what is heard says which moment it came from.
+        let ramp = |i: usize| i as f32 / 96_000.0;
+        let heard = |time: Value| round(&json!({ "id": "s", "kind": "beatshaper", "rate": 8, "curves": { "time": time } }), ramp).0;
+        let beat = 24_000;
+        // As drawn from corner to corner, nothing changes.
+        let same = heard(json!([{"beat":0,"value":0},{"beat":1,"value":1}]));
+        assert!(same.iter().enumerate().all(|(i, v)| (v - ramp(i)).abs() < 1e-3));
+        // The first quarter of the round again and again: a stutter.
+        let stutter = heard(json!([{"beat":0,"value":0},{"beat":0.25,"value":0.25},{"beat":0.25,"value":0},{"beat":0.5,"value":0.25},{"beat":0.5,"value":0},{"beat":1,"value":0.5}]));
+        assert!((stutter[beat / 2 + 3_000] - ramp(3_000)).abs() < 1e-3, "{}", stutter[beat / 2 + 3_000]);
+        assert!((stutter[2 * beat + beat / 2 + 3_000] - ramp(2 * beat + 3_000)).abs() < 1e-3);
+        // Its first half forward, then that half backwards.
+        let back = heard(json!([{"beat":0,"value":0},{"beat":0.5,"value":0.5},{"beat":1,"value":0}]));
+        assert!((back[beat + 6_000] - ramp(beat - 6_000)).abs() < 1e-3, "{}", back[beat + 6_000]);
+        // A moment that hasn't come yet is the one now.
+        let ahead = heard(json!([{"beat":0,"value":1}]));
+        assert!(ahead.iter().enumerate().all(|(i, v)| (v - ramp(i)).abs() < 1e-3));
+    }
+
+    #[test]
+    fn a_beat_shaper_on_one_band_leaves_the_others_alone() {
+        let two = |i: usize| { let t = i as f64 * std::f64::consts::TAU / 48_000.0; ((t * 50.0).sin() * 0.3 + (t * 6_000.0).sin() * 0.3) as f32 };
+        let off = json!([{"beat":0,"value":0}]);
+        let (l, _) = round(&json!({ "id": "s", "kind": "beatshaper", "band": "high", "highFreq": 1500, "curves": { "volume": off } }), two);
+        let (whole, one) = (loud(&(24_000..48_000).map(two).collect::<Vec<_>>()), 0.3 / 2f64.sqrt());
+        assert!((loud(&l[24_000..48_000]) - one).abs() < 0.03 && whole > 0.29, "{}", loud(&l[24_000..48_000]));
+        // With nothing drawn, or none of it, the bands together are the sound that came in.
+        for more in [json!({ "id": "s", "kind": "beatshaper", "band": "mid" }), json!({ "id": "s", "kind": "beatshaper", "band": "mid", "amount": 0, "curves": { "volume": off } })] {
+            let (l, _) = round(&more, two);
+            assert!(l.iter().enumerate().all(|(i, v)| (v - two(i)).abs() < 1e-6));
+        }
+    }
+
+    #[test]
+    fn a_beat_shapers_steps_and_jumps_do_not_click() {
+        // A low tone has no edges of its own: anything sharper came from the effect.
+        let low = |i: usize| ((i as f64 * 60.0 * std::f64::consts::TAU / 48_000.0).sin() * 0.5) as f32;
+        let step = |x: &[f32]| x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        let (l, _) = round(&json!({ "id": "s", "kind": "beatshaper", "rate": 4, "curves": { "time": [{"beat":0,"value":0},{"beat":0.3,"value":0.3},{"beat":0.3,"value":0},{"beat":1,"value":0.7}] } }), low);
+        assert!(step(&l) < 0.02, "{}", step(&l));
+        let (l, _) = round(&json!({ "id": "s", "kind": "beatshaper", "rate": 4, "curves": { "volume": [{"beat":0,"value":1},{"beat":0.5,"value":1},{"beat":0.5,"value":0}] } }), low);
+        assert!(step(&l) < 0.03, "{}", step(&l));
     }
 
     /// How much of `x` is at `hz` (one bin of a Fourier transform).

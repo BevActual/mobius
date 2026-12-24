@@ -1,8 +1,9 @@
 import { LIBRARY } from './studio-library';
+import { READY_CURVES } from './studio-shaper';
 import {
-  EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
-  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readFm, fmOf, isSynth, newEffect,
-  type Effect, type EffectKind, type Instrument, type Track,
+  EFFECT_CURVES, EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
+  SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readCurves, readFm, fmOf, isSynth, newEffect,
+  type Effect, type EffectKind, type ShaperCurves, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
 import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type BuiltinMidiEffect, type MidiEffectKind } from './midi-effects';
@@ -15,7 +16,7 @@ import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type Builtin
  */
 
 /** A device's settings: numbers, words and switches, and for a MIDI effect its lists (a Chord's notes, a Scale's steps). */
-export type Settings = Record<string, number | string | boolean | readonly unknown[]>;
+export type Settings = Record<string, number | string | boolean | readonly unknown[] | ShaperCurves>;
 export interface Preset { name: string; settings: Settings; own?: true }
 
 const fx = (name: string, settings: Settings): Preset => ({ name, settings });
@@ -89,6 +90,16 @@ export const FX_PRESETS: { [K in EffectKind]: Preset[] } = {
     fx('Hard Duck', { amount: 1, length: 0.45, rate: 4 }),
     fx('Off-Beat Chop', { amount: 1, length: 0.95, rate: 2 }),
     fx('Slow Swell', { amount: 0.9, length: 1, rate: 16 }),
+  ],
+  beatshaper: [
+    fx('Breathe', { rate: 4, curves: { volume: READY_CURVES.volume.Duck } }),
+    fx('Trance Gate', { rate: 16, smooth: 0.05, curves: { volume: READY_CURVES.volume.Gate } }),
+    fx('Stutter', { rate: 16, curves: { time: READY_CURVES.time.Stutter } }),
+    fx('Tape Stop', { rate: 16, curves: { time: READY_CURVES.time['Slow stop'], filter: [{ beat: 0, value: 0.5 }, { beat: 0.5, value: 0.45 }, { beat: 1, value: 0.2 }] } }),
+    fx('Turn Back', { rate: 8, curves: { time: READY_CURVES.time['Turn back'] } }),
+    fx('Opening Filter', { rate: 32, resonance: 0.5, curves: { filter: READY_CURVES.filter['Open up'] } }),
+    fx('Side to Side', { rate: 16, smooth: 0.3, curves: { pan: READY_CURVES.pan['Side to side'] } }),
+    fx('Dancing Highs', { rate: 4, band: 'high', curves: { volume: READY_CURVES.volume.Duck, width: [{ beat: 0, value: 1 }] } }),
   ],
   talkbox: [
     fx('Robot Yeah', { from: 'ee', to: 'ah', moves: 'note', time: 2, sharp: 0.6, drive: 0.5 }),
@@ -267,7 +278,7 @@ export function instrumentSettings(t: Track): Settings | null {
   return null;
 }
 
-type Shape = Record<string, { lo: number; hi: number } | readonly string[] | 'flag'>;
+type Shape = Record<string, { lo: number; hi: number } | readonly string[] | 'flag' | 'curves'>;
 const range = (r: Record<string, { lo: number; hi: number }>, words: Record<string, readonly string[]> = {}): Shape => ({ ...r, ...words });
 const SOUND_SHAPE: Shape = { ...SOUND_RANGE };
 const INSTRUMENT_SHAPES: Partial<Record<Instrument, Shape>> = {
@@ -283,7 +294,7 @@ export function shapeOf(device: string): Shape | null {
   if (device.startsWith('fx:')) {
     const kind = device.slice(3) as EffectKind;
     if (!(kind in EFFECT_PARAMS)) return null;
-    return { ...EFFECT_PARAMS[kind], ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.choices])), ...Object.fromEntries(Object.keys(EFFECT_FLAGS[kind] ?? {}).map((k) => [k, 'flag' as const])) };
+    return { ...EFFECT_PARAMS[kind], ...Object.fromEntries(Object.entries(EFFECT_WORDS[kind] ?? {}).map(([k, w]) => [k, w.choices])), ...Object.fromEntries(Object.keys(EFFECT_FLAGS[kind] ?? {}).map((k) => [k, 'flag' as const])), ...(EFFECT_CURVES[kind] ? { curves: 'curves' as const } : {}) };
   }
   if (device.startsWith('instrument:')) {
     const inst = device.slice(11) as Instrument;
@@ -312,6 +323,7 @@ export function readSettings(device: string, v: unknown): Settings {
   for (const [k, s] of Object.entries(shape)) {
     const x = at[k];
     if (s === 'flag') { if (typeof x === 'boolean') out[k] = x; }
+    else if (s === 'curves') { if (x && typeof x === 'object') out[k] = readCurves(x); }
     else if (Array.isArray(s)) { if (typeof x === 'string' && s.includes(x)) out[k] = x; }
     else if (typeof x === 'number' && Number.isFinite(x)) { const r = s as { lo: number; hi: number }; out[k] = Math.min(r.hi, Math.max(r.lo, x)); }
   }

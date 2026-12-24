@@ -512,11 +512,17 @@ A studio for writing, recording and mixing songs.
   Amount, Dry/Wet), a Phaser (Frequency, Rate, Amount, Dry/Wet) and a Beat Repeat (Live 12's, 29.5: every Interval,
   Offset sixteenths in and by Chance, it takes a Grid of what comes in and repeats it for its Gate, each repeat
   quieter by Decay, at its Volume, mixed with the input, in its place or alone; it follows the song's beat). The
-  Workbench can't draw the Gate, Limiter, Beat Repeat, Pump, Talk Box or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
+  Workbench can't draw the Gate, Limiter, Beat Repeat, Pump, Beat Shaper, Talk Box or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
   chain (or move it with the arrow keys), and a button to remove it. They are saved in the song as `fx`.
 - **Pump** makes a track breathe with the beat, as French house does: it ducks by **Amount** on every beat (or every
   1/8, 1/2 or bar) and swells back over **Length**. **Ducks to** picks a drums track instead, and then it follows that
   track's kicks and nothing else in it, even when that track is turned all the way down.
+- **Beat Shaper** moves a sound along curves you draw over the beat. **Moves** picks what the curve is for: Volume,
+  Filter, Pan, Width, Drive or Time, each with its own curve and a dot when it has one. Click to add a point, Alt-drag
+  the line to bend it, turn on **Draw steps** to draw in steps, or start from **Ready curves** (a gate, a wah, a
+  stutter, a slow stop, a turn backwards). The drawing **Goes round every** 1/16 to 4 bars, with the beat or from each
+  kick of the track in **Starts with**, and moves all of the sound or only its lows, middle or highs. **Amount** can be
+  automated, so a stutter comes in just where you want it.
 - **Talk Box** makes a synth say vowels: **From** one **To** another, with each note, with the beat or by hand
   (**Mouth**, which automation can move), in the time **Takes** gives. **Tone** makes the mouth smaller or bigger,
   **Sharp** clearer and **Drive** brighter. **Says** picks another track, a voice for instance, and the synth then says
@@ -582,7 +588,10 @@ A studio for writing, recording and mixing songs.
 - **Automation** (the line button in the top bar, in Arrange, or A): a line under each track in the Arrange view. Its name (Volume
   at first) chooses the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
   feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
-  a point to move it, double-click it (or Delete) to take it out. With points, the setting follows the line as it plays;
+  a point to move it, double-click it (or Delete) to take it out. **+** beside the name shows another line under the same
+  track. Alt-drag between two points bends the line. Shift-drag picks a stretch: right-click it for ready shapes (Rise,
+  Open up, Fall, Drop out, Wobble), or copy, paste and repeat it. B draws in steps, or freehand with Alt. **Record knob
+  moves** in the ruler's menu writes the knobs you turn as the song plays. With points, the setting follows the line as it plays;
   with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which grays with a
   Re-enable button; the track menu's Re-enable automation brings back every line (Live 12, 25.4). Saved as each
   track's `auto` and `autoOff`.

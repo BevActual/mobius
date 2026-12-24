@@ -3156,7 +3156,7 @@ test('an automation line takes ready shapes, copies and drawing, and a track sho
   const plot = keys.getByRole('group', { name: 'Volume automation' }).locator('.ui-lane-plot');
   await expect(plot).toBeVisible();
   const box = (await plot.boundingBox())!;
-  const line = () => saved().tracks[0]!.auto?.volume ?? [];
+  const line = (): { beat: number; value: number; curve?: number }[] => saved().tracks[0]!.auto?.volume ?? [];
   // Shift and a drag picks a stretch; its menu puts a shape there.
   await shell().keyboard.down('Shift');
   await shell().mouse.move(box.x + 4, box.y + box.height / 2);
@@ -4277,6 +4277,42 @@ test('Pump breathes with the beat or a drums track’s kicks, and Talk Box says 
   await pick('Says', 'Drums');
   await expect(device.getByRole('radiogroup', { name: 'To', exact: true })).toHaveCount(0);
   await expect.poll(() => fx(1)?.sidechain).toBeTruthy();
+});
+
+test('Beat Shaper draws how a track moves with the beat: a curve for each thing, ready ones, and the part of the sound it moves', async () => {
+  await start();
+  const device = await openDevice('Keys');
+  type Shaper = { kind: string; rate: number; band: string; curves: Record<string, { beat: number; value: number }[]> };
+  const shaper = () => (saved().tracks[0] as { fx?: Shaper[] }).fx?.[0];
+  await device.getByRole('button', { name: 'Add effect' }).click();
+  await shell().getByRole('menuitem', { name: /^Beat Shaper/ }).click();
+  await expect.poll(() => shaper()).toMatchObject({ kind: 'beatshaper', rate: 4, band: 'all', curves: { volume: [{ beat: 0, value: 0 }, { beat: 0.6, value: 1 }] } });
+  // Time starts as a line from corner to corner; a ready curve makes it stutter, and only what is drawn is kept.
+  const moves = device.getByRole('radiogroup', { name: 'Moves', exact: true });
+  await moves.getByRole('radio', { name: 'Time' }).click();
+  const curve = device.getByRole('group', { name: 'Time curve automation' });
+  await expect(curve.getByRole('slider')).toHaveCount(2);
+  await device.getByRole('button', { name: 'Ready curves', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Stutter', exact: true }).click();
+  await expect.poll(() => shaper()?.curves.time?.length).toBe(8);
+  // Drawing writes steps.
+  await moves.getByRole('radio', { name: 'Filter' }).click();
+  const resonance = device.getByRole('group', { name: 'Beat Shaper settings' }).getByRole('slider', { name: 'Resonance' });
+  await expect(resonance).toHaveAttribute('aria-disabled', 'true');
+  await device.getByRole('button', { name: 'Draw steps', exact: true }).click();
+  const plot = device.getByRole('group', { name: 'Filter curve automation' }).locator('.ui-lane-plot');
+  const box = (await plot.boundingBox())!;
+  await shell().mouse.move(box.x + 6, box.y + box.height * 0.8);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.5, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => shaper()?.curves.filter?.length ?? 0).toBeGreaterThan(6);
+  expect(shaper()!.curves.filter!.every((p) => p.beat >= 0 && p.beat <= 1)).toBe(true);
+  await expect(resonance).not.toHaveAttribute('aria-disabled', 'true');
+  await device.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect.poll(() => Object.keys(shaper()!.curves).sort()).toEqual(['time', 'volume']);
+  await device.getByRole('radiogroup', { name: 'Part of the sound', exact: true }).getByRole('radio', { name: 'Highs' }).click();
+  await expect.poll(() => shaper()?.band).toBe('high');
 });
 
 test('Finish the song builds a loop into a song, balances its tracks by listening, and sets how loud it is', async () => {

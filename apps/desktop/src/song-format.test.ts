@@ -219,6 +219,17 @@ describe('a track\'s effects', () => {
     expect(song(writeSong(s)).tracks[0]!.stack).toEqual(s.tracks[0]!.stack);
     expect(writeSong(s)).not.toContain('"stack":{"chains":[]}');
   });
+  it('keeps a beat shaper’s curves in order and in range, and leaves out what it does not know', () => {
+    const song = parseSong(JSON.stringify({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks: [{ id: 'a', name: 'A', instrument: 'keys', color: 'blue', volume: 0.8, notes: [], fx: [
+      { id: 's', kind: 'beatshaper', rate: 99, band: 'treble', curves: { volume: [{ beat: 2, value: 5 }, { beat: 0.5, value: -1, curve: 0.5 }], time: [], smell: [{ beat: 0, value: 1 }] }, other: { curves: { pan: [{ beat: 0, value: 0.25 }] } } },
+      newEffect('beatshaper', 'n'),
+    ] }] }));
+    if ('error' in song) throw new Error(song.error);
+    const [s, n] = song.song.tracks[0]!.fx!;
+    expect(s).toMatchObject({ rate: 64, band: 'all', amount: 1, curves: { volume: [{ beat: 0.5, value: 0, curve: 0.5 }, { beat: 1, value: 1 }] }, other: { curves: { pan: [{ beat: 0, value: 0.25 }] } } });
+    expect(Object.keys((s as unknown as { curves: object }).curves)).toEqual(['volume']);
+    expect(n).toEqual(newEffect('beatshaper', 'n'));
+  });
   it('keeps a pump and a talk box, in range, with the track they follow', () => {
     const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [], fx: [
       { id: 'p', kind: 'pump', amount: 3, sidechain: { track: 'kick', pre: true } },

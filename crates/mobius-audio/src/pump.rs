@@ -49,15 +49,42 @@ impl Starts {
     }
 }
 
+/// Hears the kicks in another track: where sounds start in what it has below [`KICK_HZ`].
+pub(crate) struct KickEar {
+    under: [f64; 5],
+    heard: [f64; 2],
+    starts: Starts,
+}
+
+impl KickEar {
+    pub(crate) fn new(rate: f64) -> KickEar {
+        let (sin, cos) = (TAU * KICK_HZ / rate).sin_cos();
+        let alpha = sin / 2f64.sqrt();
+        let a0 = 1.0 + alpha;
+        let b = (1.0 - cos) / 2.0 / a0;
+        KickEar { under: [b, 2.0 * b, b, -2.0 * cos / a0, (1.0 - alpha) / a0], heard: [0.0; 2], starts: Starts::new(rate) }
+    }
+
+    /// Whether a kick starts at this sample of the track.
+    pub(crate) fn hear(&mut self, key: f32) -> bool {
+        let [b0, b1, b2, a1, a2] = self.under;
+        let x = f64::from(key);
+        let y = b0 * x + self.heard[0];
+        self.heard = [b1 * x - a1 * y + self.heard[1], b2 * x - a2 * y];
+        if self.heard[0].abs() < 1e-20 {
+            self.heard = [0.0; 2];
+        }
+        self.starts.hear(y)
+    }
+}
+
 /// Pump's ducking; its amount and length rest in the part's `rest`.
 pub struct Pump {
     /// A cycle, in beats.
     every: f64,
     keyed: bool,
     seconds_per_beat: f64,
-    kick: [f64; 5],
-    heard: [f64; 2],
-    starts: Starts,
+    kick: KickEar,
     /// Beats since the last kick heard, when it follows one.
     since: f64,
     /// How far it has come back: 1 when it leaves the sound alone.
@@ -72,11 +99,7 @@ fn swell(at: f64) -> f64 {
 impl Pump {
     pub fn new(p: &Value, seconds_per_beat: f64, rate: f64) -> Pump {
         let every = p.get("rate").and_then(Value::as_f64).filter(|r| r.is_finite()).unwrap_or(4.0).clamp(1.0, 32.0) / 4.0;
-        let (sin, cos) = (TAU * KICK_HZ / rate).sin_cos();
-        let alpha = sin / 2f64.sqrt();
-        let a0 = 1.0 + alpha;
-        let b = (1.0 - cos) / 2.0 / a0;
-        Pump { every, keyed: false, seconds_per_beat, kick: [b, 2.0 * b, b, -2.0 * cos / a0, (1.0 - alpha) / a0], heard: [0.0; 2], starts: Starts::new(rate), since: f64::INFINITY, back: 1.0 }
+        Pump { every, keyed: false, seconds_per_beat, kick: KickEar::new(rate), since: f64::INFINITY, back: 1.0 }
     }
 
     /// Follows another track's kicks from now on, not the song's beat.
@@ -90,15 +113,8 @@ impl Pump {
         let window = self.every * length.clamp(0.05, 1.0);
         let dip = 1.0 / (DIP * rate);
         let aim = if self.keyed {
-            let [b0, b1, b2, a1, a2] = self.kick;
-            let x = f64::from(key);
-            let y = b0 * x + self.heard[0];
-            self.heard = [b1 * x - a1 * y + self.heard[1], b2 * x - a2 * y];
-            if self.heard[0].abs() < 1e-20 {
-                self.heard = [0.0; 2];
-            }
             self.since += clock.map_or(1.0 / (rate * self.seconds_per_beat), |(_, per)| per);
-            if self.starts.hear(y) {
+            if self.kick.hear(key) {
                 self.since = 0.0;
             }
             swell(self.since / window)
