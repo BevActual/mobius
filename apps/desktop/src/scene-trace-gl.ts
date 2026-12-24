@@ -19,7 +19,7 @@ const TRACE_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
 uniform sampler2D boxes, places, shading, mats, lights, glows, sky, skyPick, was0, was1, was2;
 uniform sampler2DArray pictures;
-uniform vec3 eye, right, up, look, backdrop; uniform vec2 size; uniform float slope, open, focus, eps, glow;
+uniform vec3 eye, right, up, look, backdrop; uniform vec2 size; uniform float slope, open, focus, eps, glow, mist;
 uniform int turn, lightCount, glowCount, skyKind, bounces, triangles; uniform bool anyGlass;
 layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2;
 const float PI = 3.14159265359; const float FAR = 1e20;
@@ -269,6 +269,12 @@ void main() {
   vec3 d = look + right * q.x + up * q.y, o = eye + (right * lens.x + up * lens.y) * open * 0.5;
   d = normalize(eye + d * focus - o);
   vec3 albedo; vec4 face; vec3 c = follow(o, d, albedo, face);
+  // Mist: the further away, the more of the sky's own light at its edge there is in front. The surface's color goes with it, so smoothing keeps its edges.
+  if (mist > 0.0) {
+    float far = dot(face.xyz, face.xyz) > 0.0 ? face.w : 15.0 / max(d.z, 0.004), clear = exp(-mist * far);
+    vec3 air = skyKind == 2 ? skyLight(normalize(vec3(d.xy, 0.03 * length(d.xy)))) : backdrop;
+    c = c * clear + air * (1.0 - clear); albedo = albedo * clear + clamp(air, 0.02, 1.0) * (1.0 - clear);
+  }
   if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
   float y = lum(c);
   o0 = vec4(c, y * y); o1 = vec4(albedo, 1.0); o2 = face;
@@ -336,7 +342,7 @@ export class SceneTracer {
   private data = new Map<string, WebGLTexture>();
   private pictures: WebGLTexture | null = null;
   private counts = { triangles: 0, lights: 0, glows: 0, glow: 0, eps: 1e-4, glass: false };
-  private sky = { kind: 0, backdrop: [0, 0, 0] as Vec3 };
+  private sky = { kind: 0, backdrop: [0, 0, 0] as Vec3, mist: 0 };
   private films = new Map<string, Film>();
   private fence: WebGLSync | null = null;
   private sent = 0;
@@ -411,13 +417,13 @@ export class SceneTracer {
     this.restart();
   }
   setLights(lights: Float32Array, count: number) { this.table('lights', lights); this.counts = { ...this.counts, lights: count }; this.restart(); }
-  /** The light all round. `kind`: 0 one color, 1 a studio (seen only in what shows it, before a plain `backdrop`), 2 a day. */
-  setSky(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3) { this.skyData(picture, kind, backdrop); this.restart(); }
+  /** The light all round. `kind`: 0 one color, 1 a studio (seen only in what shows it, before a plain `backdrop`), 2 a day. `mist`: how much of what is seen it hides, for each metre. */
+  setSky(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3, mist = 0) { this.skyData(picture, kind, backdrop); this.sky.mist = mist; this.restart(); }
   private skyData(picture: Float32Array, kind: 0 | 1 | 2, backdrop: Vec3) {
     // Places are only picked in a sky that has brighter ones; a plain one is a single color.
     this.table('sky', picture, kind ? SKY[0] : 1);
     if (kind) this.table('skyPick', pickTable(picture), SKY[0]); else if (!this.data.has('skyPick')) this.table('skyPick', new Float32Array(4), 1);
-    this.sky = { kind, backdrop };
+    this.sky = { kind, backdrop, mist: 0 };
   }
 
   /** The pictures materials show, in the order of their numbers; each is fitted into the same square. */
@@ -510,7 +516,7 @@ export class SceneTracer {
     for (const k of ['eye', 'right', 'up', 'look'] as const) gl.uniform3fv(p.u(k), e[k]);
     gl.uniform3fv(p.u('backdrop'), this.sky.backdrop);
     gl.uniform2f(p.u('size'), w, h);
-    for (const [k, v] of [['slope', e.slope], ['open', e.open], ['focus', e.focus], ['eps', c.eps], ['glow', c.glow]] as const) gl.uniform1f(p.u(k), v);
+    for (const [k, v] of [['slope', e.slope], ['open', e.open], ['focus', e.focus], ['eps', c.eps], ['glow', c.glow], ['mist', this.sky.mist]] as const) gl.uniform1f(p.u(k), v);
     for (const [k, v] of [['turn', f.turns], ['lightCount', c.lights], ['glowCount', c.glows], ['skyKind', this.sky.kind], ['bounces', this.bounces], ['triangles', c.triangles]] as const) gl.uniform1i(p.u(k), v);
     gl.bindVertexArray(this.none);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.b.fb);

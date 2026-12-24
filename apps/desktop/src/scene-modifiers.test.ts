@@ -92,6 +92,14 @@ describe('Scene modifiers', () => {
     expect(volume(full)).toBeCloseTo(8);
   });
 
+  it('array in a ring: each copy turned round the middle, which is straight ahead of the first', () => {
+    const m = array(cube(), 4, [1.5, 0, 0], 5), n = m.positions.length / 4, first = m.positions.slice(0, n), third = m.positions.slice(2 * n, 3 * n);
+    expect(first).toEqual(cube().positions);
+    for (let i = 0; i < n; i += 3) { expect(third[i]).toBeCloseTo(-first[i]!); expect(third[i + 1]).toBeCloseTo(10 - first[i + 1]!); expect(third[i + 2]).toBe(first[i + 2]); }
+    const kept = parseScene(JSON.stringify({ objects: [{ kind: 'cube', modifiers: [{ type: 'array', count: 6, ring: 2 }, { type: 'array', count: 2, ring: -1 }] }] })).objects[0]!.modifiers!;
+    expect(kept.map((x) => x.type === 'array' && x.ring)).toEqual([2, undefined]);
+  });
+
   it('repeats a cube in a row its own size apart', () => {
     const m = array(cube(), 3, [1.5, 0, 0]);
     expect(m.indices.length).toBe(cube().indices.length * 3);
