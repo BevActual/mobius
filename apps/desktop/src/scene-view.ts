@@ -9,7 +9,7 @@ import { mistOf } from './scene-places';
 import { solidsVersion } from './scene-solids';
 import { surfaceGlsl, surfaceNumber, surfacePlace } from './scene-surface';
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
-import { DEFAULT_MATERIAL, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, IN_METRES, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 /** Rendered (scene-trace.ts) follows the light itself: this view then draws only the lines and edges over it. */
 export type Look = 'solid' | 'lit' | 'rendered';
@@ -241,7 +241,7 @@ interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; /** Made when it is first
 export function geometryKey(o: SceneObject): string {
   // A join, a cut or letters are worked out in its own time: until its answer is in, what was drawn is asked for again.
   const solid = comesLater(o) ? `|${o.id}|${solidsVersion()}` : '';
-  const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}` : '';
+  const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}${o.modifiers.some((m) => m.on !== false && IN_METRES.has(m.type)) ? o.scale.join() : ''}` : '';
   return plainKey(o) + mods + solid;
 }
 function plainKey(o: SceneObject): string {

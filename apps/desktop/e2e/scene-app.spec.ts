@@ -679,6 +679,85 @@ test('Edit mode loop cut (Ctrl+R): a ring round the cube through the edge under 
   await shot('18-loop-cut.png');
 });
 
+test('Edit mode, more: the knife cuts along a line drawn, faces are cut in four, a soft area follows, and the chosen faces become a shape of their own', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await view().getByRole('button', { name: 'View from' }).click();
+  await shell().getByRole('menuitem', { name: /^Front/ }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('3');
+  const status = () => view().locator('.scene-status'), box = (await canvas().boundingBox())!, mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const mesh = () => (object('Cube') as { mesh?: { positions: number[]; indices: number[]; faces?: number[] } }).mesh;
+  const faces = () => new Set(mesh()?.faces ?? []).size;
+  // The knife from the bar, across the front: that face is two; with Shift, the back too.
+  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Cut and join' }).click();
+  await shell().getByRole('menuitem', { name: /^Knife/ }).click();
+  const knife = view().getByRole('application', { name: 'Knife' });
+  await expect(knife).toBeVisible();
+  const line = async (dy: number) => { await shell().mouse.move(box.x + 8, mid.y + dy); await shell().mouse.down(); await shell().mouse.move(mid.x, mid.y + dy, { steps: 3 }); await shell().mouse.move(box.x + box.width - 60, mid.y + dy, { steps: 3 }); };
+  await line(23);
+  await shot('48-knife.png');
+  await shell().mouse.up();
+  await expect.poll(faces).toBe(7);
+  await shell().keyboard.down('Shift');
+  await line(-23);
+  await shell().mouse.up();
+  await shell().keyboard.up('Shift');
+  await expect.poll(faces).toBe(11);
+  await shell().keyboard.press('Enter');
+  await expect(knife).toBeHidden();
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('3');
+  await shell().mouse.click(mid.x, mid.y);
+  await expect(status()).toContainText('1 of 6 faces chosen');
+  // A soft area: one corner of the cube cut in four, moved up, takes its neighbours part of the way.
+  await shell().keyboard.press('a');
+  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Cut and join' }).click();
+  await shell().getByRole('menuitem', { name: /^Cut in four/ }).click();
+  await expect.poll(faces).toBe(24);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('1');
+  await shell().mouse.click(mid.x, mid.y);
+  await expect(status()).toContainText('1 of 26 corners chosen');
+  await shell().keyboard.press('o');
+  await expect(status()).toContainText('soft area');
+  await shell().keyboard.press('g');
+  for (const k of ['z', '1']) await shell().keyboard.press(k);
+  for (let i = 0; i < 8; i++) await shell().mouse.wheel(0, -100);
+  await shot('49-soft.png');
+  await shell().keyboard.press('Enter');
+  const heights = () => { const p = mesh()!.positions; return Array.from({ length: p.length / 3 }, (_, i) => p[i * 3 + 2]!); };
+  // The one chosen stands a metre up; those round it went less far, and all are kept.
+  await expect.poll(() => heights().filter((z) => ![-1, 0, 1].some((v) => Math.abs(z - v) < 1e-3)).length).toBeGreaterThan(3);
+  expect(Math.max(...heights())).toBeLessThan(1.999);
+  await shell().keyboard.press('o');
+  // The faces chosen are a shape of their own.
+  await shell().keyboard.press('3');
+  await shell().mouse.click(mid.x + 12, mid.y - 12);
+  await shell().keyboard.press('p');
+  await expect.poll(() => saved().objects.filter((o) => (o as { mesh?: object }).mesh).length).toBe(2);
+});
+
+test('modifiers that bend a shape: from the bar, with sliders, kept in the file and drawn', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  type Mods = { modifiers?: Record<string, unknown>[]; smooth?: boolean };
+  const cube = () => object('Cube') as Mods, add = async (name: string) => { await tool('Add modifier').click(); await shell().getByRole('menuitem', { name: new RegExp(`^${name}`) }).click(); };
+  await add('Bumps');
+  await expect.poll(() => cube().modifiers).toEqual([{ type: 'bumps', height: 0.2, size: 0.5, seed: 0 }]);
+  expect(cube().smooth).toBe(true);
+  const card = inspector().getByRole('group', { name: 'Bumps modifier' });
+  await card.getByRole('button', { name: 'Others like these' }).click();
+  await expect.poll(() => cube().modifiers?.[0]?.seed).toBe(1);
+  await add('Twist');
+  await inspector().getByRole('group', { name: 'Twist modifier' }).getByRole('slider', { name: 'Twist' }).fill('120');
+  await expect.poll(() => cube().modifiers?.[1]).toEqual({ type: 'twist', along: 'z', angle: 120 });
+  await shot('50-twist.png');
+});
+
 test('Edit mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, and the Bevel modifier rounds every edge', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();

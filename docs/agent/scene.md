@@ -60,6 +60,16 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
   a plane a thickness in metres), `{"type": "bevel", "width": 0.05, "segments": 3, "angle": 30}` (rounds every edge
   sharper than 30°, 5 cm across in 3 faces: hard-surface pieces stop looking like raw boxes). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
+- **Modifiers that bend a shape out of the one it has** work in metres and make the corners they need themselves; set
+  `smooth: true` with them (edges sharper than 40° stay sharp). `{"type": "bend", "along": "z", "angle": 90, "toward": 0}`
+  bends it like a rod held at its low end (`toward` in degrees round its length); `{"type": "twist", "along": "z",
+  "angle": 180}`; `{"type": "taper", "along": "z", "end": 0.4, "bulge": 0.2}` (its far end that many times as wide, its
+  middle fuller: legs, vases, trunks); `{"type": "ball", "amount": 0.4}` (swollen towards a ball: cushions, pebbles);
+  `{"type": "bumps", "height": 0.1, "size": 0.4, "seed": 1}` (hills that high and that far apart: rocks, ground, dents;
+  another `seed`, another rock); `{"type": "smooth", "amount": 0.5, "times": 10}`; `{"type": "even", "size": 0.03}` (a new
+  skin of pieces that size, parts that overlap made one body: before `smooth` it melts joined shapes together);
+  `{"type": "fewer", "keep": 0.2}` (the same shape in a fifth of the triangles; low-poly without `smooth: true`);
+  `{"type": "wire", "thick": 0.02}` (its edges as rods: cages, lattices, frames).
 - **Joining and cutting** is a modifier too: `{"type": "combine", "op": "cut", "with": [{"kind": "cylinder", "name":
   "Window", "at": [0.5, 0, 0.3], "turn": [90, 0, 0], "scale": [0.4, 0.4, 1]}]}` cuts those shapes out of the object;
   `"join"` makes them one with it, `"overlap"` keeps only what they share. Each part is a shape as in `objects` (its own

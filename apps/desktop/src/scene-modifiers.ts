@@ -4,9 +4,10 @@
  * turn and scale, so a mirror goes through the object's middle along its own axes.
  */
 import './scene-letters';
-import { MAX_MESH_CORNERS, comesLater, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
-import { facesOf, weld, type MeshData } from './scene-edit';
+import { IN_METRES, MAX_MESH_CORNERS, comesLater, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
+import { facesOf, visibleEdges, weld, type MeshData } from './scene-edit';
 import { bevelAt, sharpEdges, withoutSlivers } from './scene-bevel';
+import { bend, bumps, even, fewer, rounded, smoothed, taper, twist, wire } from './scene-reshape';
 import { combine, whileMaking } from './scene-solids';
 
 /** Faces of any number of corners, counter-clockwise from outside: what subdivision works on. */
@@ -258,8 +259,13 @@ export function compact(m: MeshData): MeshData {
   return { positions, indices };
 }
 
-/** The mesh after one modifier. */
-export function applyModifier(m: MeshData, mod: Modifier): MeshData {
+const stretched = (m: MeshData, by: Vec3): MeshData => ({ positions: m.positions.map((v, i) => v * by[i % 3]!), indices: m.indices });
+/** The mesh after one modifier; `scale` is the object's, for those that work in metres. */
+export function applyModifier(m: MeshData, mod: Modifier, scale: Vec3 = [1, 1, 1]): MeshData {
+  if (IN_METRES.has(mod.type)) {
+    const s = scale.map((v) => Math.abs(v) || 1e-6) as Vec3, plain = s.every((v) => v === 1), out = inMetres(plain ? m : stretched(m, s), mod);
+    return plain ? out : stretched(out, s.map((v) => 1 / v) as Vec3);
+  }
   switch (mod.type) {
     case 'mirror': return mirror(m, mod.axes, mod.merge);
     case 'array': return array(m, mod.count, mod.offset, mod.ring);
@@ -271,6 +277,21 @@ export function applyModifier(m: MeshData, mod: Modifier): MeshData {
       const clean = withoutSlivers(m, mod.width, mod.angle);
       return bevelAt(clean, sharpEdges(clean, mod.angle), mod.width, mod.segments) ?? m;
     }
+    default: return m;
+  }
+}
+function inMetres(m: MeshData, mod: Modifier): MeshData {
+  switch (mod.type) {
+    case 'bend': return bend(m, mod.along, mod.angle, mod.toward);
+    case 'twist': return twist(m, mod.along, mod.angle);
+    case 'taper': return taper(m, mod.along, mod.end, mod.bulge);
+    case 'bumps': return bumps(m, mod.height, mod.size, mod.seed);
+    case 'smooth': return smoothed(m, mod.amount, mod.times);
+    case 'ball': return rounded(m, mod.amount);
+    case 'fewer': return fewer(m, mod.keep);
+    case 'even': return even(m, mod.size);
+    case 'wire': return wire(m, visibleEdges(m), mod.thick);
+    default: return m;
   }
 }
 
@@ -279,7 +300,7 @@ export function modifiedMesh(o: SceneObject, mods: readonly Modifier[] = activeM
   const g = geometryOf({ ...o, modifiers: undefined });
   if (!g) return null;
   let m = weld(g.positions, g.indices);
-  for (const mod of mods) m = applyModifier(m, mod);
+  for (const mod of mods) m = applyModifier(m, mod, o.scale);
   return m;
 }
 
@@ -320,6 +341,7 @@ function drawn(o: SceneObject, m: MeshData | null): Geometry | null {
   const positions = new Float32Array(m.positions);
   // Joined and cut shapes have sharp edges between round sides: those stay sharp when the rest is shaded smooth.
   if (comesLater(o)) return creased(m, o.smooth || o.kind === 'text' || hasRound(o) ? 30 : 0);
+  if (o.smooth && activeModifiers(o).some((x) => IN_METRES.has(x.type))) return creased(m, 40);
   const g: Geometry = { positions, normals: smoothNormals(positions, m.indices), indices: new Uint32Array(m.indices) };
   return o.smooth ? g : flatten(g);
 }

@@ -14,7 +14,7 @@ import { SceneRendered } from './SceneRendered';
 import { PictureMaker, renderShape } from './scene-render';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
-  DEFAULT_MATERIAL, KIND_NAMES, LETTER_STYLES, MAX_LETTERS, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, SOLID_NAMES, freshGroup, freshId, freshName, groupChosen, groupsOf, hitObject, withGroups, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
+  DEFAULT_MATERIAL, IN_METRES, KIND_NAMES, LETTER_STYLES, MAX_LETTERS, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, SOLID_NAMES, freshGroup, freshId, freshName, groupChosen, groupsOf, hitObject, withGroups, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
   lightSize, type Letters, type LetterStyle, type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type SkyKind, type SolidOp, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
@@ -30,7 +30,7 @@ import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
 import {
   EDIT_MODES, chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, invertAffine, loopCut, mergeCorners, middleOf, moveCorners, pickAfter, seenFrom, toEditable, toSegment,
-  topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type Topology,
+  topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type MeshData, type Topology,
 } from './scene-edit';
 import { turnAbout } from './scene-turn';
 import { BRUSHES, MAX_SCULPT_CORNERS, SCULPT_DETAIL, dab, densify, grab, neighboursOf, within, type Brush } from './scene-sculpt';
@@ -42,6 +42,9 @@ import { characterAt, cornersOf, freshCharacter, guessFor, joinedTo, jointsIn, p
 import { newFigure } from './scene-figure';
 import { asPng, newPerson, ourPicture, partId, peopleVersion, withPerson, type Person } from './scene-people';
 import { PersonInspector } from './ScenePerson';
+import { KnifeLayer } from './SceneKnife';
+import { dissolve, edgeLoop, fill, grown, knife, linked, parted, quarter, softly } from './scene-cut';
+import { MODIFIER_TYPES, ReshapeLines, modifierEntries } from './SceneReshape';
 import { SurfaceBalls, SurfaceLines } from './SceneSurface';
 import { withSurface } from './scene-surface';
 import { FallInspector, FallPaths } from './SceneFalls';
@@ -54,15 +57,6 @@ import './scene-app.css';
 
 /** A picture's file name, from its place among the scene's files (spaces come as %20 there). */
 const nameOfRef = (ref: string) => { const last = ref.split('/').pop() ?? ref; try { return decodeURIComponent(last); } catch { return last; } };
-
-/** The modifiers Add modifier offers, with what each does. */
-const MODIFIER_TYPES: { type: Exclude<ModifierType, 'combine'>; detail: string; keys?: string }[] = [
-  { type: 'mirror', detail: 'A copy across its own x, joined at the middle' },
-  { type: 'array', detail: 'Copies in a row' },
-  { type: 'subdivide', detail: 'Smooths it, each level four times the faces' },
-  { type: 'solidify', detail: 'Gives a thin surface thickness' },
-  { type: 'bevel', detail: 'Rounds every sharp edge' },
-];
 
 export const SCENE_WORDS: SidebarWords = {
   app: '3D', group: 'folder', groups: 'Folders', item: 'scene', items: 'scenes', defaultGroup: 'Scenes',
@@ -118,6 +112,8 @@ interface Modal {
   /** What is near what moves, to line up with; `free` while Alt is held. */
   near?: Near;
   free?: boolean;
+  /** A soft area: how much each corner round the chosen ones follows them, how far out, and that worked out again. */
+  soft?: { at: Map<number, number>; reach: number; of: (reach: number) => Map<number, number> };
 }
 type ModalChange = { kind: 'move'; d: Vec3; lines?: Lined[] } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number } | { kind: 'inset'; t: number } | { kind: 'bevel'; t: number; segments: number };
 
@@ -238,6 +234,7 @@ export function applyModal(m: Modal, w: number, h: number, fov: number): SceneOb
     const way = new Map(m.corners.map((corner, k) => [corner, m.ways![k]!]));
     return m.start.map((o) => moveCorners(o, new Set(m.corners), (p, corner) => add3(p, scale3(way.get(corner) ?? [0, 0, 0], c.t))));
   }
+  if (m.soft) { const { at: how } = m.soft; return m.start.map((o) => moveCorners(o, new Set(how.keys()), (p, corner) => { const k = how.get(corner)!, q = at(p); return k === 1 ? q : add3(p, scale3(sub3(q, p), k)); })); }
   if (m.corners) { const set = new Set(m.corners); return m.start.map((o) => moveCorners(o, set, at)); }
   return m.start.map((o) => ({
     ...o,
@@ -329,6 +326,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   /** Edit mode (Tab): the object whose corners, edges and faces are being changed, and which of its corners are chosen. */
   const [editing, setEditing] = useState<string | null>(null);
   const [editMode, setEditMode] = useState<EditMode>('corner');
+  /** Edit mode: whether what is near follows what is moved, and how far out (none yet: a fifth of the shape). */
+  const [soft, setSoft] = useState(false), softReach = useRef<number | null>(null);
+  const [cutting, setCutting] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   /** Sculpt mode: the object being sculpted, the brush, its size on screen and how hard it pushes; `stroke` is a stroke's mesh as it goes. */
   const [sculpting, setSculpting] = useState<string | null>(null);
@@ -460,6 +460,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const world = useMemo(() => (editObj ? worldCorners(editObj) : []), [editObj]);
   const pickedSet = useMemo(() => new Set(picked), [picked]);
   useEffect(() => {
+    if (!editing) setCutting(false);
     if (editing && doc && !baseObj) { setEditing(null); setPicked([]); }
     if (sculpting && doc && !doc.objects.some((o) => o.id === sculpting && !o.hidden && o.mesh)) setSculpting(null);
     else if (!modal && picked.some((i) => i >= world.length)) setPicked((p) => p.filter((i) => i < world.length));
@@ -616,7 +617,12 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     corners = corners.filter((i) => i < w.length);
     if (!corners.length) { setNote('Choose some corners, edges or faces first.'); return; }
     const { x, y } = pointer.current;
-    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: [structuredClone(base)], pivot: middleOf(corners.map((i) => w[i]!)), cam: viewCam, corners: [...corners], along, before });
+    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: [structuredClone(base)], pivot: middleOf(corners.map((i) => w[i]!)), cam: viewCam, corners: [...corners], along, before, ...(soft && !before ? { soft: softened(w, base.mesh, corners) } : {}) });
+  };
+  const softened = (w: Vec3[], mesh: MeshData, corners: readonly number[]): NonNullable<Modal['soft']> => {
+    const span = [0, 1, 2].map((k) => { let lo = Infinity, hi = -Infinity; for (const p of w) { lo = Math.min(lo, p[k]!); hi = Math.max(hi, p[k]!); } return hi - lo; });
+    const reach = softReach.current ?? (Math.max(...span) * 0.3 || 1), of = (r: number) => softly(w, mesh, corners, r);
+    return { reach, of, at: of(reach) };
   };
   /** The edited object written back as the mesh it now is. */
   const commitMesh = (o: SceneObject) => change((d) => { d.objects = d.objects.map((x) => (x.id === o.id ? o : x)); });
@@ -835,6 +841,52 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     commitMesh(mergeCorners(baseEditable, pickedSet));
     setPicked([]);
   };
+  /** What a tool made of the mesh, kept; or a word on what it needs. */
+  const editMesh = (made: { mesh: MeshData; made?: number[] } | null, needs: string, mode?: EditMode) => {
+    if (!baseEditable) return;
+    if (!made) { setNote(needs); return; }
+    commitMesh({ ...baseEditable, mesh: made.mesh });
+    setPicked(made.made ?? []);
+    if (mode) setEditMode(mode);
+  };
+  /** F: two faces or two rims joined, a hole closed, or loose corners made a face. */
+  const fillNow = () => { if (baseEditable?.mesh && topo) editMesh(fill(baseEditable.mesh, topo, pickedSet), 'Choose the rim of a hole to close it, or two faces to join them by a tunnel.'); };
+  const quarterNow = () => { if (baseEditable?.mesh && topo) { const f = chosenFaces(topo, pickedSet); editMesh(f.length ? quarter(baseEditable.mesh, f) : null, 'Choose faces to cut in four: press 3 for faces, then click one.'); } };
+  const dissolveNow = () => { if (baseEditable?.mesh && topo) { const mesh = dissolve(baseEditable.mesh, topo, pickedSet, editMode === 'corner'); editMesh(mesh && { mesh }, 'Choose edges or corners inside the surface to take away.'); } };
+  /** P: the chosen faces become a shape of their own. */
+  const partNow = () => {
+    if (!baseEditable?.mesh || !topo || !doc) return;
+    const f = chosenFaces(topo, pickedSet);
+    if (!f.length || f.length === topo.faceCorners.length) { setNote('Choose some of the faces: they become a shape of their own.'); return; }
+    const { out, rest } = parted(baseEditable.mesh, topo, f), o = baseEditable, id = freshId(doc.objects);
+    change((d) => { const i = d.objects.findIndex((x) => x.id === o.id); d.objects.splice(i, 1, { ...o, mesh: rest }, { ...structuredClone(o), id, name: freshName(d.objects, o.name), mesh: out }); });
+    setPicked([]);
+    setNote('The chosen faces are a shape of their own now. Tab goes back to objects to move it.');
+  };
+  /** The knife's line, from one place on the screen to another: the faces seen (with Shift, all behind them too) cut along it. */
+  const knifeNow = (a: { x: number; y: number }, b: { x: number; y: number }, through: boolean) => {
+    if (!baseEditable?.mesh) return;
+    const r = canvas.current!.getBoundingClientRect(), p = rayFor(r.left + a.x, r.top + a.y), q = rayFor(r.left + b.x, r.top + b.y), idx = baseEditable.mesh.indices;
+    const n: Vec3 = [p.d[1] * q.d[2] - p.d[2] * q.d[1], p.d[2] * q.d[0] - p.d[0] * q.d[2], p.d[0] * q.d[1] - p.d[1] * q.d[0]], l = Math.hypot(...n) || 1, way = scale3(n, 1 / l), len = Math.hypot(b.x - a.x, b.y - a.y);
+    const drawn = (at: Vec3) => { const s = toScreen(at, viewCam, r.width, r.height, viewFov), u = ((s[0] - a.x) * (b.x - a.x) + (s[1] - a.y) * (b.y - a.y)) / len; return u > -2 && u < len + 2 && (through || seenFrom(world, idx, p.o, at)); };
+    editMesh(knife(baseEditable.mesh, world, { way, at: way[0] * p.o[0] + way[1] * p.o[1] + way[2] * p.o[2] }, drawn), 'The line has to cross a face from edge to edge.', 'edge');
+  };
+  /** Where the knife's point goes: a corner or the middle of an edge close to the pointer, that can be seen. */
+  const knifeSnap = (at: { x: number; y: number }) => {
+    if (!topo || !editObj?.mesh) return at;
+    const r = canvas.current!.getBoundingClientRect(), eye = eyeOf(viewCam);
+    for (const [spots, near] of [[world, 9], [topo.edges.map(([a, b]) => scale3(add3(world[a]!, world[b]!), 0.5)), 7]] as const) {
+      const best = spots.map((p) => { const q = toScreen(p, viewCam, r.width, r.height, viewFov); return { p, x: q[0], y: q[1], d: Math.hypot(q[0] - at.x, q[1] - at.y) }; }).filter((c) => c.d < near).sort((a, b) => a.d - b.d).find((c) => seenFrom(world, editObj.mesh!.indices, eye, c.p));
+      if (best) return { x: best.x, y: best.y, on: true };
+    }
+    return at;
+  };
+  /** The whole loop the chosen edge (or the one at the pointer) belongs to. */
+  const loopOf = (edge: number | null) => (baseEditable?.mesh && topo && edge !== null ? edgeLoop(baseEditable.mesh, topo, edge) : null);
+  const wholeLoop = () => { const e = topo ? chosenEdges(topo, pickedSet) : [], l = e.length ? [...new Set(e.flatMap((x) => loopOf(topo!.edges.findIndex((y) => y[0] === x[0] && y[1] === x[1])) ?? []))] : null; if (!l) setNote('Choose an edge of the loop first: press 2 for edges, then click one.'); else setPicked(l); };
+  const linkedNow = () => { if (baseEditable?.mesh) { if (picked.length) setPicked(linked(baseEditable.mesh, picked)); else setNote('Choose something of the piece first.'); } };
+  const moreOrLess = (out: boolean) => { if (topo) setPicked(grown(topo, pickedSet, out)); };
+  const softNow = () => setSoft((v) => { setNote(v ? 'Only what is chosen moves.' : 'What is near follows what you move. The wheel changes how far.'); return !v; });
   const allCorners = () => setPicked((p) => (p.length === world.length ? [] : world.map((_, i) => i)));
   /** The corner, edge or face under the pointer that can be seen, or null. */
   const elementAt = (clientX: number, clientY: number): number | null => {
@@ -891,6 +943,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     if (hand !== 'select' && !sculpting && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && grabWith(hand, e)) return;
     if (editing && topo) {
       // In Edit mode a click chooses a corner, edge or face; a drag still turns the view.
+      if (e.altKey && editMode === 'edge') {
+        const l = loopOf(elementAt(e.clientX, e.clientY));
+        if (l) { setPicked(e.shiftKey ? [...new Set([...picked, ...l])] : l); return; }
+      }
       const next = pickAfter(topo, pickedSet, editMode, elementAt(e.clientX, e.clientY), e.shiftKey || e.ctrlKey || e.metaKey);
       setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, corners: [...next] });
       return;
@@ -961,6 +1017,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       if (next) setModal({ ...m, ...next });
       return;
     }
+    if (m?.soft) { const reach = m.soft.reach * (e.deltaY < 0 ? 1.12 : 1 / 1.12); softReach.current = reach; setModal({ ...m, soft: { ...m.soft, reach, at: m.soft.of(reach) } }); return; }
     following.current = false;
     if (throughNow.current) { setCam(viewCamNow.current); setThrough(null); }
     setCam((c) => ({ ...c, dist: Math.max(0.2, Math.min(5000, c.dist * Math.exp(e.deltaY * 0.0012))) }));
@@ -1095,7 +1152,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const addModifier = (type: Exclude<ModifierType, 'combine'>) => {
     const ids = chosen.filter((id) => doc?.objects.some((o) => o.id === id && shaped(o) && (o.modifiers?.length ?? 0) < MAX_MODIFIERS));
     if (!ids.length) return;
-    edit(ids, (o) => { o.modifiers = [...(o.modifiers ?? []), newModifier(type)]; });
+    edit(ids, (o) => withModifier(o, type));
   };
   /** Apply: the modifiers down to number `i` made part of the object's mesh. */
   const applyModifier = async (id: string, i: number) => {
@@ -1380,7 +1437,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
         if (e.altKey && k === 'a') { e.preventDefault(); setPicked([]); return; }
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'r') { e.preventDefault(); loopCutNow(true); return; }
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'b') { e.preventDefault(); bevelNow(); return; }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'x') { e.preventDefault(); dissolveNow(); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const own: Record<string, () => void> = { k: () => setCutting(true), o: softNow, l: linkedNow, p: partNow, f: fillNow, ']': () => moreOrLess(true), '[': () => moreOrLess(false) };
+        if (own[k] && !e.shiftKey) { e.preventDefault(); own[k](); return; }
         if (e.key === 'Escape') { setPicked([]); return; }
         if (k === 'a') { e.preventDefault(); allCorners(); return; }
         if (k === 'g' || k === 'r' || k === 's') { e.preventDefault(); startEditModal(({ g: 'move', r: 'turn', s: 'scale' } as const)[k]); return; }
@@ -1630,6 +1690,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     { label: 'Forest on a hill', detail: 'Pines, grass, flowers and a path, in evening light', icon: SCENE_ICONS.tree, run: addForest },
     { label: 'Model from a picture…', detail: 'A photo, a drawing or words made into a shape', icon: SCENE_ICONS.model, run: openModel },
   ];
+  const editMore: MenuEntry[] = [
+    { label: 'Knife', detail: 'Cut along a line you draw (Shift: right through)', keys: 'K', icon: SCENE_ICONS.knife, run: () => setCutting(true) },
+    { label: 'Cut in four', detail: 'The chosen faces, from their middle', icon: SCENE_ICONS.finer, run: quarterNow },
+    { label: 'Fill or join', detail: 'Close a hole, or join two faces by a tunnel', keys: 'F', icon: SCENE_ICONS.fill, run: fillNow },
+    { label: 'Dissolve', detail: 'The chosen edges or corners away, the surface stays', keys: 'Ctrl+X', icon: SCENE_ICONS.dissolve, run: dissolveNow },
+    { label: 'Make its own shape', detail: 'The chosen faces, taken out', keys: 'P', icon: SCENE_ICONS.group, run: partNow },
+  ];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Save a picture through the camera', keys: 'F12', run: () => void savePicture() },
@@ -1646,9 +1713,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       { label: 'Loop cut', keys: 'Ctrl+R', run: () => loopCutNow() },
       { label: 'Bevel edges', keys: 'Ctrl+B', run: bevelNow },
       { label: 'Merge at center', keys: 'M', run: mergeNow },
+      ...editMore,
       { label: 'Delete chosen', keys: 'X', danger: true, run: deleteNow },
     ] : []),
-    ...MODIFIER_TYPES.map((t, i) => ({ label: `Add ${MODIFIER_NAMES[t.type].toLowerCase()}`, keys: t.keys, separated: i === 0, disabled: !canModify, run: () => (t.type === 'subdivide' ? setSubdivide(1) : addModifier(t.type)) })),
+    ...MODIFIER_TYPES.map((t, i) => ({ label: `Add ${MODIFIER_NAMES[t.type].toLowerCase()}`, separated: i === 0 || t.first, disabled: !canModify, run: () => (t.type === 'subdivide' ? setSubdivide(1) : addModifier(t.type)) })),
     ...solidEntries.map((e, i) => ({ ...e, separated: i === 0 })),
     { label: 'Group', keys: 'Ctrl+G', separated: true, disabled: sel.length < 2 || !!group || !!editing, run: groupNow },
     { label: 'Ungroup', keys: 'Ctrl+Shift+G', disabled: !sel.some((o) => o.group) || !!editing, run: ungroupNow },
@@ -1686,7 +1754,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     { label: 'Finish this shot…', detail: 'Made real by a video model that follows your camera', run: openFinish },
     { label: 'Export glTF (.glb)', detail: 'For Blender, a game engine or the web', separated: true, run: () => void exportGlb() },
   ];
-  const own = new Set(['Save a picture through the camera', 'Save a film of the animation', 'Send a film to Video…', 'Bring in glTF…', 'Export glTF (.glb)', 'Edit corners, edges and faces', 'Back to objects', 'Sculpt with brushes', 'Stop sculpting', 'More detail', 'Extrude faces', 'Inset faces', 'Loop cut', 'Bevel edges', 'Merge at center']);
+  const own = new Set(['Save a picture through the camera', 'Save a film of the animation', 'Send a film to Video…', 'Bring in glTF…', 'Export glTF (.glb)', 'Edit corners, edges and faces', 'Back to objects', 'Sculpt with brushes', 'Stop sculpting', 'More detail', 'Extrude faces', 'Inset faces', 'Loop cut', 'Bevel edges', 'Merge at center', ...editMore.map((e) => e.label)]);
   const toPart = (next: ScenePart) => {
     setPart(next);
     // Corners and brushes belong to Build: going elsewhere is going back to objects.
@@ -1699,7 +1767,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       {one ? <SceneBar part={part} onPart={toPart} hand={sculpting ? null : hand} onHand={setHand} mode={editing ? 'edit' : sculpting ? 'sculpt' : null}
         act={{
           edit: { run: toggleEdit, off: !editing && !canEdit, on: !!editing }, sculpt: { run: toggleSculpt, off: !sculpting && !canEdit, on: !!sculpting }, finer: { run: finerNow, off: !sculptObj },
-          extrude: { run: extrudeNow }, inset: { run: insetNow }, loop: { run: () => loopCutNow() }, bevel: { run: bevelNow }, merge: { run: mergeNow },
+          extrude: { run: extrudeNow }, inset: { run: insetNow }, loop: { run: () => loopCutNow() }, bevel: { run: bevelNow }, merge: { run: mergeNow }, soft: { run: softNow, on: soft },
           lit: { run: () => setLook(look === 'lit' ? 'solid' : 'lit'), on: look === 'lit' }, rendered: { run: () => setLook(look === 'rendered' ? 'solid' : 'rendered'), on: look === 'rendered' }, picture: { run: () => texPicker.current?.click(), off: !material },
           smooth: { run: () => edit(chosen, (x) => { if (allSmooth) delete x.smooth; else if (x.material) x.smooth = true; }), off: !material, on: allSmooth },
           group: { run: grouped ? ungroupNow : groupNow, off: !grouped && sel.length < 2, on: grouped },
@@ -1708,11 +1776,12 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           key: { run: () => keyHere(chosen), off: !sel.length }, unkey: { run: () => unkey(chosen), off: !sel.some((o) => o.keys?.some((k) => k.frame === frameNo)) },
           through: { run: lookThrough, on: !!through }, photo: { run: () => void savePicture() }, film: { run: () => void makeFilm(), off: !!filming }, video: { run: () => setToVideo('film'), off: !!filming || !window.mobius.video }, finish: { run: openFinish },
         }}
-        modifiers={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, disabled: !canModify, run: () => addModifier(t.type) }))}
+        modifiers={modifierEntries(MODIFIER_NAMES, !canModify, addModifier)}
         solids={solidEntries}
         grow={[...(Object.keys(GROWN) as Grown[]).map((k) => ({ label: GROWN[k].label, detail: GROWN[k].about, disabled: built, run: () => grow(k) })),
           { label: 'What is chosen', detail: 'Many copies of it over the ground', separated: true, disabled: built || !sel.some(shaped) || !!place, run: growChosen }, { label: 'Forest on a hill', detail: 'A whole place to start from', separated: true, run: addForest }]}
-        choose={EDIT_MODES.map((m) => ({ label: m.label, keys: m.key, checked: m.id === editMode, run: () => setEditMode(m.id) }))}
+        choose={[...EDIT_MODES.map((m) => ({ label: m.label, keys: m.key, checked: m.id === editMode, run: () => setEditMode(m.id) })), { label: 'Whole loop', keys: 'Alt+click', separated: true, run: wholeLoop }, { label: 'One more all round', keys: ']', run: () => moreOrLess(true) }, { label: 'One less all round', keys: '[', run: () => moreOrLess(false) }, { label: 'All that hangs together', keys: 'L', run: linkedNow }, { label: 'Everything', keys: 'A', run: allCorners }]}
+        cuts={editMore}
         brushes={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, checked: b.id === brush, run: () => setBrush(b.id) }))}
         lights={ADD_LIGHTS.map((l) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, run: () => addObject('light', l.type) }))}
         add={[...addEntries, { label: 'Bring in glTF…', separated: true, run: () => picker.current?.click() }]} share={exports}
@@ -1729,8 +1798,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       <ToolbarControls label="Edit">
         <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!editing} disabled={!editing && !canEdit} title={editing ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)'} onClick={toggleEdit}>Edit</button>
         <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!sculpting} disabled={!sculpting && !canEdit} title={sculpting ? 'Stop sculpting (Tab)' : 'Shape the chosen shape with brushes, as clay'} onClick={toggleSculpt}>Sculpt</button>
-        <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, keys: t.keys, disabled: !canModify, run: () => addModifier(t.type) }))}
-          trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: mirror, array, subdivision, solidify, bevel">Modifier ▾</button>} />
+        <Menu label="Add modifier" entries={modifierEntries(MODIFIER_NAMES, !canModify, addModifier)}
+          trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: copies, rounding, bending, bumps and more">Modifier ▾</button>} />
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>
@@ -1746,6 +1815,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
         <button type="button" className="strip-btn bar-text-btn" title="Cut a loop round the ring of faces across the chosen edge (Ctrl+R)" onClick={() => loopCutNow()}>Loop cut</button>
         <button type="button" className="strip-btn bar-text-btn" title="Cut the chosen edges off with a strip, rounder with the wheel (Ctrl+B)" onClick={bevelNow}>Bevel</button>
         <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
+        <button type="button" className="strip-btn bar-text-btn" aria-pressed={soft} title="What is near follows what you move; the wheel changes how far (O)" onClick={softNow}>Soft area</button>
+        <Menu label="More on corners, edges and faces" entries={editMore} trigger={<button type="button" className="strip-btn bar-text-btn" title="Knife, cut in four, fill or join, dissolve">Cut ▾</button>} />
       </ToolbarControls>
       {/* Sculpt (contextual, while sculpting): the brush. */}
       <ToolbarControls label="Sculpt" tab="sculpt">
@@ -1795,6 +1866,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
             const a = toScreen(l.from, viewCam, w, h, viewFov), b = toScreen(l.to, viewCam, w, h, viewFov);
             return <line key={l.axis} data-axis={l.axis} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
           })}</svg>}
+          {modal?.soft && modal.kind !== 'inset' && <svg className="scene-lines" aria-hidden="true">{(() => { const c = toScreen(modal.pivot, viewCam, w, h, viewFov); return <circle className="scene-soft" cx={c[0]} cy={c[1]} r={(modal.soft.reach * h) / (2 * Math.hypot(...sub3(modal.pivot, eyeOf(viewCam))) * Math.tan(viewFov / 2))} />; })()}</svg>}
+          {cutting && editing && !modal && <KnifeLayer snap={knifeSnap} onCut={knifeNow} onLeave={() => { setCutting(false); keysToView(); }} />}
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
           {trying3d && !modal && <ModelTrial box={(() => { const b = boxOf(trying3d)!, at = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => toScreen([i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]], viewCam, w, h, viewFov)); const xs = at.map((p) => p[0]), ys = at.map((p) => p[1]), x = Math.min(...xs) - 12, y = Math.min(...ys) - 12; return at.every((p) => p.every(Number.isFinite)) ? { x, y, w: Math.max(...xs) + 12 - x, h: Math.max(...ys) + 12 - y } : null; })()}
@@ -1803,8 +1876,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           <div className="scene-status" aria-live="polite">
             {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
               : taking ? <span className="scene-modal" aria-label="Taking the picture">Rendering the picture: {Math.floor(taking.done * 100)}% · Esc stops</span>
-              : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : modal?.drag ? ' · X, Y or Z for one axis · Ctrl snaps' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
-              : editWords ? <span>{editWords}</span>
+              : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : modal?.drag ? ' · X, Y or Z for one axis · Ctrl snaps' : modal?.soft ? ' · the wheel changes how far it reaches · click or Enter keeps, Esc puts back' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
+              : cutting && editing ? <span className="scene-modal">Knife · draw a line across it, or click from point to point · Shift cuts right through · Enter ends</span>
+              : editWords ? <span>{editWords}{soft ? ' · soft area' : ''}</span>
               : sculptWords ? <span>{sculptWords}</span>
               : camObject ? <span>Through {camObject.name}</span> : null}
           </div>
@@ -2077,17 +2151,26 @@ function Timeline({ anim, frame, playing, keys, canKey, clips, onFrame, onPlay, 
 }
 
 /** The object's modifiers, top first, as Blender's modifier tab: each can be switched off, moved up, applied or taken away. */
-function Modifiers({ o, editOne, onApply, onTakeOut, problem }: { onTakeOut: (mod: number, part: number) => void; problem: string | null; o: SceneObject; editOne: (fn: (o: SceneObject) => void) => void; onApply: (i: number) => void }) {
+/** How long a shape is, its modifiers left out, in metres. */
+const sidesOf = (o: SceneObject): Vec3 => { const g = shapeOf({ ...o, modifiers: undefined }), s: Vec3 = [0, 0, 0]; if (g) for (let k = 0; k < 3; k++) { let lo = Infinity, hi = -Infinity; for (let i = k; i < g.positions.length; i += 3) { lo = Math.min(lo, g.positions[i]!); hi = Math.max(hi, g.positions[i]!); } s[k] = hi > lo ? (hi - lo) * Math.abs(o.scale[k]!) : 0; } return s; };
+const reachOf = (o: SceneObject) => Math.max(...sidesOf(o)) || 1;
+/** One more modifier on it. What is bent is shaded smooth, but for its sharp edges. */
+function withModifier(o: SceneObject, type: Exclude<ModifierType, 'combine'>) {
+  o.modifiers = [...(o.modifiers ?? []), newModifier(type, sidesOf(o))];
+  if (IN_METRES.has(type)) o.smooth = true;
+}
+function Modifiers({ o, editOne, onApply, onTakeOut, problem }: { onTakeOut: (mod: number, part: number) => void; problem: string | null; o: SceneObject; editOne: (fn: (o: SceneObject) => void, drag?: string) => void; onApply: (i: number) => void }) {
   const mods = o.modifiers ?? [];
-  const change = (i: number, fn: (m: Modifier) => void) => editOne((x) => { const m = x.modifiers?.[i]; if (m) fn(m); });
+  const change = (i: number, fn: (m: Modifier) => void, drag?: string) => editOne((x) => { const m = x.modifiers?.[i]; if (m) fn(m); }, drag && `${drag} ${i}`);
+  const reach = reachOf(o);
   const drop = (i: number) => editOne((x) => { x.modifiers = (x.modifiers ?? []).filter((_, k) => k !== i); if (!x.modifiers.length) delete x.modifiers; });
   const up = (i: number) => editOne((x) => { const l = x.modifiers ?? []; if (i > 0) [l[i - 1], l[i]] = [l[i]!, l[i - 1]!]; });
-  const add = (type: Exclude<ModifierType, 'combine'>) => editOne((x) => { x.modifiers = [...(x.modifiers ?? []), newModifier(type)]; });
+  const add = (type: Exclude<ModifierType, 'combine'>) => editOne((x) => withModifier(x, type));
   return (
     <div className="scene-group" role="group" aria-label="Modifiers">
       <div className="scene-group-head">
         <strong>Modifiers</strong>
-        {mods.length < MAX_MODIFIERS && <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, run: () => add(t.type) }))}
+        {mods.length < MAX_MODIFIERS && <Menu label="Add modifier" entries={modifierEntries(MODIFIER_NAMES, false, add)}
           trigger={<Button kind="quiet" title="Add a modifier">Add ▾</Button>} />}
       </div>
       {mods.map((m, i) => (
@@ -2123,6 +2206,7 @@ function Modifiers({ o, editOne, onApply, onTakeOut, problem }: { onTakeOut: (mo
             <NumberField label="Segments" value={m.segments} min={1} max={MAX_SEGMENTS} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'bevel') x.segments = Math.round(v); })} />
             <NumberField label="Edges sharper than (°)" value={m.angle} min={0} max={180} step={5} onChange={(v) => change(i, (x) => { if (x.type === 'bevel') x.angle = v; })} />
           </>}
+          <ReshapeLines m={m} reach={reach} set={(fn, drag) => change(i, fn, drag)} />
           {m.type === 'combine' && <>
             <Segmented<SolidOp> label="What it does" wide value={m.op} onChange={(op) => change(i, (x) => { if (x.type === 'combine') x.op = op; })}
               choices={[{ value: 'join', label: 'Join' }, { value: 'cut', label: 'Cut out' }, { value: 'overlap', label: 'Overlap' }]} />

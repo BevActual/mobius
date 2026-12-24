@@ -17,6 +17,8 @@ export type Vec3 = [number, number, number];
 export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'text' | 'mesh' | 'person' | 'light' | 'camera';
 export type LightKind = 'sun' | 'point' | 'spot' | 'area';
 /** What is all round the scene: one plain color, a photographer's studio (soft boxes for shiny things to show), or a day's sky under the scene's sun. */
+/** One of an object's own three ways. */
+export type Way = 'x' | 'y' | 'z';
 export type SkyKind = 'plain' | 'studio' | 'day';
 
 export interface Material {
@@ -49,7 +51,11 @@ export interface Material {
  * `offset` of its own size further on; subdivision smooths it, each level cutting every face into four; solidify gives
  * a thin surface thickness, inwards; bevel rounds every edge sharper than `angle` degrees, `width` metres across in
  * `segments` faces; combine joins other shapes to it, cuts them out of it or keeps only where they overlap (the parts
- * stay in the modifier, so a hole can be moved or taken out again). `on: false` leaves it in the list but not used.
+ * stay in the modifier, so a hole can be moved or taken out again). The rest bend the shape out of the one it has, in
+ * metres (scene-reshape.ts): bend and twist turn it through `angle` degrees along its length, `toward` (degrees round
+ * that length) the way it bends; taper makes its far end `end` times as wide, its middle fuller by `bulge`; bumps are
+ * hills `height` high and `size` apart; smooth evens it out; ball draws it towards a ball by `amount`; fewer leaves
+ * `keep` of its triangles; even gives it a new skin of pieces `size` across; wire leaves its edges, as rods. `on: false` leaves it in the list but not used.
  */
 export type Modifier =
   | { type: 'mirror'; axes: [boolean, boolean, boolean]; merge: boolean; on?: false }
@@ -57,6 +63,15 @@ export type Modifier =
   | { type: 'subdivide'; levels: number; on?: false }
   | { type: 'solidify'; thickness: number; on?: false }
   | { type: 'bevel'; width: number; segments: number; angle: number; on?: false }
+  | { type: 'bend'; along: Way; angle: number; toward: number; on?: false }
+  | { type: 'twist'; along: Way; angle: number; on?: false }
+  | { type: 'taper'; along: Way; end: number; bulge: number; on?: false }
+  | { type: 'bumps'; height: number; size: number; seed: number; on?: false }
+  | { type: 'smooth'; amount: number; times: number; on?: false }
+  | { type: 'ball'; amount: number; on?: false }
+  | { type: 'fewer'; keep: number; on?: false }
+  | { type: 'even'; size: number; on?: false }
+  | { type: 'wire'; thick: number; on?: false }
   | { type: 'combine'; op: SolidOp; with: SolidPart[]; from: Vec3; on?: false };
 /** What combine does with its parts: one shape of them all, holes where they are, or only what they share with it. */
 export type SolidOp = 'join' | 'cut' | 'overlap';
@@ -66,7 +81,9 @@ export type SolidOp = 'join' | 'cut' | 'overlap';
  */
 export type SolidPart = Omit<SceneObject, 'id'>;
 export type ModifierType = Modifier['type'];
-export const MODIFIER_NAMES: Record<ModifierType, string> = { mirror: 'Mirror', array: 'Array', subdivide: 'Subdivision surface', solidify: 'Solidify', bevel: 'Bevel', combine: 'Joined and cut' };
+export const MODIFIER_NAMES: Record<ModifierType, string> = { mirror: 'Mirror', array: 'Array', subdivide: 'Subdivision surface', solidify: 'Solidify', bevel: 'Bevel', bend: 'Bend', twist: 'Twist', taper: 'Taper', bumps: 'Bumps', smooth: 'Smooth', ball: 'Towards a ball', fewer: 'Fewer faces', even: 'Even skin', wire: 'Wire', combine: 'Joined and cut' };
+/** These work in metres, so what they make depends on how the object is stretched. */
+export const IN_METRES: ReadonlySet<ModifierType> = new Set(['bend', 'twist', 'taper', 'bumps', 'smooth', 'ball', 'fewer', 'even', 'wire']);
 export const SOLID_NAMES: Record<SolidOp, string> = { join: 'Joined', cut: 'Cut out', overlap: 'Overlap with' };
 /** Most shapes one combine modifier takes, and how deep one may sit in another. */
 export const MAX_PARTS = 64;
@@ -140,6 +157,7 @@ export const MAX_MESH_CORNERS = 300_000;
 
 const num = (v: unknown, d: number, lo = -1e6, hi = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const vec = (v: unknown, d: Vec3): Vec3 => (Array.isArray(v) && v.length === 3 ? [num(v[0], d[0]), num(v[1], d[1]), num(v[2], d[2])] : [...d]);
+const way = (v: unknown): Way => (v === 'x' || v === 'y' ? v : 'z');
 const colour = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
 
 /** A modifier as the file has it, or null when it is not one Scene knows. */
@@ -156,6 +174,15 @@ export function readModifier(v: unknown, scale: Vec3 = [1, 1, 1], deep = 0): Mod
     case 'subdivide': return { type: 'subdivide', levels: Math.round(num(r.levels, 1, 0, MAX_SUBDIVIDE)), ...off };
     case 'solidify': return { type: 'solidify', thickness: num(r.thickness, 0.01, -10, 10), ...off };
     case 'bevel': return { type: 'bevel', width: num(r.width, 0.1, 0, 10), segments: Math.round(num(r.segments, 1, 1, 12)), angle: num(r.angle, 30, 0, 180), ...off };
+    case 'bend': return { type: 'bend', along: way(r.along), angle: num(r.angle, 45, -720, 720), toward: num(r.toward, 0, -360, 360), ...off };
+    case 'twist': return { type: 'twist', along: way(r.along), angle: num(r.angle, 90, -3600, 3600), ...off };
+    case 'taper': return { type: 'taper', along: way(r.along), end: num(r.end, 0.5, 0, 10), bulge: num(r.bulge, 0, -1, 5), ...off };
+    case 'bumps': return { type: 'bumps', height: num(r.height, 0.1, -100, 100), size: num(r.size, 0.5, 0.001, 1000), seed: Math.round(num(r.seed, 0, 0, 9999)), ...off };
+    case 'smooth': return { type: 'smooth', amount: num(r.amount, 0.5, 0, 1), times: Math.round(num(r.times, 5, 0, 100)), ...off };
+    case 'ball': return { type: 'ball', amount: num(r.amount, 0.5, -1, 1), ...off };
+    case 'fewer': return { type: 'fewer', keep: num(r.keep, 0.5, 0.001, 1), ...off };
+    case 'even': return { type: 'even', size: num(r.size, 0.05, 0.0005, 1000), ...off };
+    case 'wire': return { type: 'wire', thick: num(r.thick, 0.02, 0.0001, 100), ...off };
     case 'combine': {
       if (deep >= MAX_DEEP || !Array.isArray(r.with)) return null;
       const parts = r.with.slice(0, MAX_PARTS).map((p) => readObject(p, new Set(), deep + 1)).filter((p): p is SceneObject => p !== null && p.kind !== 'light' && p.kind !== 'camera')
@@ -167,14 +194,25 @@ export function readModifier(v: unknown, scale: Vec3 = [1, 1, 1], deep = 0): Mod
   }
 }
 
-/** A new modifier with Blender's starting numbers. */
-export function newModifier(type: Exclude<ModifierType, 'combine'>): Modifier {
+/** A new modifier with Blender's starting numbers, those in metres made to suit a shape of this `size`. */
+export function newModifier(type: Exclude<ModifierType, 'combine'>, size: Vec3 = [2, 2, 2]): Modifier {
+  const long = Math.max(...size.map(Math.abs)) || 1, along = (['z', 'x', 'y'] as const).find((w) => size['xyz'.indexOf(w)]! >= long * 0.999) ?? 'z';
+  const near = (v: number) => Number(v.toPrecision(1));
   switch (type) {
     case 'mirror': return { type, axes: [true, false, false], merge: true };
     case 'array': return { type, count: 2, offset: [1, 0, 0] };
     case 'subdivide': return { type, levels: 1 };
     case 'solidify': return { type, thickness: 0.01 };
     case 'bevel': return { type, width: 0.1, segments: 1, angle: 30 };
+    case 'bend': return { type, along, angle: 45, toward: 0 };
+    case 'twist': return { type, along, angle: 90 };
+    case 'taper': return { type, along, end: 0.5, bulge: 0 };
+    case 'bumps': return { type, height: near(long / 12), size: near(long / 4), seed: 0 };
+    case 'smooth': return { type, amount: 0.5, times: 5 };
+    case 'ball': return { type, amount: 0.5 };
+    case 'fewer': return { type, keep: 0.5 };
+    case 'even': return { type, size: near(long / 40) };
+    case 'wire': return { type, thick: near(long / 60) };
   }
 }
 

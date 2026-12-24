@@ -1292,7 +1292,13 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   to extrude into a step or a panel;
   **M** merges the chosen corners at their middle; **X** deletes (whole faces in Faces, anything touching a chosen
   corner in Corners). Faces are the flat pieces a person sees, so a cube has six (an inset's ring and the face inside it stay faces of
-  their own though they lie flat together). The Inspector shows the counts and
+  their own though they lie flat together). **K** takes the knife: draw a line across the shape, or click from point to
+  point, and the faces you see are cut along it (Shift cuts right through; it holds on to corners and the middles of edges;
+  Enter ends). **O** turns the **Soft area** on: what is near follows what you move, turn or size, less the further off,
+  and the wheel changes how far. **F** closes a hole whose rim is chosen, or joins two chosen faces or rims by a tunnel;
+  **Cut in four** cuts the chosen faces from their middle; **Ctrl+X** dissolves edges or corners and leaves the surface;
+  **P** makes the chosen faces a shape of their own. Alt+click an edge for its **whole loop**, **]** and **[** choose one more
+  or one less all round, and **L** all that hangs together. The Inspector shows the counts and
   the middle of what is chosen, to type a place. Tab goes back to objects.
 - **Sculpt mode** (**Sculpt** in **Build**) shapes the chosen shape with brushes, like clay, as
   Blender's does. A shape with few corners is first cut finer (about 6,000 corners, its shape kept exactly);
@@ -1305,7 +1311,11 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   changing its corners, top first, as Blender's modifier stack: **Mirror** copies it across its own x, y or z and
   joins the halves at the middle (model one half, see both); **Array** repeats it in a row, each copy an offset of its
   own size on; **Subdivision surface** rounds it, each level cutting every face into four (0 to 4; Ctrl and a number
-  stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
+  stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. **Bend**,
+  **Twist** and **Taper** work along its length (pick X, Y or Z), and **Towards a ball** swells it; **Bumps** raises hills and
+  hollows for rocks, ground and dents (**Others like these** gives new ones); **Smooth** evens it out; **Even skin** covers it
+  anew in pieces of one size, parts that overlap made one; **Fewer faces** keeps the shape in fewer triangles; **Wire**
+  leaves only its edges, as rods. What needs more corners to bend by gets them. Each one
   can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
   Edit mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
 - **Join and cut** (in **Build**, once two or more shapes are chosen): **Join shapes** makes them one, **Cut out** cuts
