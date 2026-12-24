@@ -1,5 +1,5 @@
 //! Whether an answer that lists amounts adds them up right. A small model lists the four unpaid invoices correctly and
-//! then says a total that is not theirs, or counts one that it says itself is paid; the engine asks it once to look
+//! then says a total that is not theirs, counts one that it says itself is paid, or stops at the "="; the engine asks it once to look
 //! again.
 //!
 //! It is careful to stay quiet: one total, a list of plain amounts, and nothing that says the list is only a part of
@@ -20,6 +20,8 @@ pub enum Slip {
     Total { listed: String, said: String },
     /// A line that says it is paid was counted in what is still owed.
     Paid(String),
+    /// A sum is written out and nothing follows its "=".
+    Unfinished { comes_to: String },
 }
 
 struct Line {
@@ -65,6 +67,31 @@ fn amounts_in(line: &str) -> Option<Vec<i64>> {
     Some(out)
 }
 
+/// "385.50 + 212.75 = 598.25": what the amounts come to, and what follows the "=".
+fn written_sum(line: &str) -> Option<(i64, &str)> {
+    let mut parts = line.split('=');
+    let sum = parts.find(|p| p.contains('+'))?;
+    let after = parts.next()?;
+    let amounts = amounts_in(sum)?;
+    // Every part must be read, or it is not known what they come to.
+    (amounts.len() > 1 && sum.matches('+').count() + 1 == amounts.len() && !sum.contains(['×', '/', '%'])).then(|| (amounts.iter().sum(), after.trim()))
+}
+
+/// Whether some of the list comes to `said`: which ones count may be said in words.
+fn some_come_to(list: &[Line], said: i64) -> bool {
+    let mut sums = std::collections::HashSet::from([0i64]);
+    for line in list.iter().take(16) {
+        let more: Vec<i64> = sums.iter().map(|s| s + line.cents).filter(|s| *s <= said).collect();
+        sums.extend(more);
+    }
+    sums.contains(&said) || list.len() > 16
+}
+
+fn is_paid(line: &Line) -> bool {
+    let words = words_of(&line.text);
+    words.iter().any(|w| w == "paid") && !words.iter().any(|w| matches!(w.as_str(), "not" | "be" | "isn" | "partly" | "part" | "never" | "yet" | "half"))
+}
+
 fn item(line: &str) -> Option<&str> {
     let line = line.trim_start();
     line.strip_prefix(['-', '*', '•']).filter(|r| r.starts_with(' ')).or_else(|| line.trim_start_matches(|c: char| c.is_ascii_digit()).strip_prefix(['.', ')']).filter(|r| r.starts_with(' ') && line.starts_with(|c: char| c.is_ascii_digit()))).map(str::trim)
@@ -94,6 +121,17 @@ pub fn slip(answer: &str, asked: &str, read: &[&str]) -> Option<Slip> {
     for line in answer.lines().filter(|l| !l.trim().is_empty()) {
         let plain = line.replace(['*', '_', '`'], if item(line).is_some() { "" } else { " " });
         let text = item(line).map(|t| t.replace(['*', '_', '`'], ""));
+        if let Some((comes_to, after)) = written_sum(&plain) {
+            match amounts_in(after)?.first() {
+                // Rounded to whole pounds or dollars is no slip.
+                Some(after) if *after == comes_to || (after % 100 == 0 && (after - comes_to).abs() < 100) => totals.push(*after),
+                Some(after) => return Some(Slip::Total { listed: shown(comes_to), said: shown(*after) }),
+                None if after.is_empty() || after.starts_with('[') => return Some(Slip::Unfinished { comes_to: shown(comes_to) }),
+                None => return None,
+            }
+            open = false;
+            continue;
+        }
         let amounts = amounts_in(text.as_deref().unwrap_or(&plain))?;
         if words_of(&plain).iter().any(|w| TOTAL.contains(&w.as_str())) {
             totals.extend(amounts);
@@ -120,20 +158,17 @@ pub fn slip(answer: &str, asked: &str, read: &[&str]) -> Option<Slip> {
     let [said] = totals[..] else { return None };
     let sum = |list: &[Line]| list.iter().map(|l| l.cents).sum::<i64>();
     lists.retain(|l| l.len() > 1);
+    let owing = words_of(asked).iter().any(|w| OWING.contains(&w.as_str()));
     if let Some(right) = lists.iter().find(|l| sum(l) == said) {
-        let paid = |l: &&Line| {
-            let words = words_of(&l.text);
-            words.iter().any(|w| w == "paid") && !words.iter().any(|w| matches!(w.as_str(), "not" | "be" | "isn" | "partly" | "part" | "never" | "yet" | "half"))
-        };
-        return words_of(asked).iter().any(|w| OWING.contains(&w.as_str())).then(|| right.iter().find(paid)).flatten().map(|l| Slip::Paid(l.text.clone()));
+        return owing.then(|| right.iter().find(|l| is_paid(l))).flatten().map(|l| Slip::Paid(l.text.clone()));
     }
     let [list] = &lists[..] else { return None };
-    let plain = |text: &str| text.replace(',', "");
-    let digits = [plain(&shown(said)), plain(&shown(said)).trim_end_matches("00").trim_end_matches('.').to_owned()];
-    if read.iter().any(|r| plain(r).split(|c: char| !(c.is_ascii_digit() || c == '.')).any(|n| digits.iter().any(|d| n.trim_matches('.') == d))) {
+    let number = |n: &str| n.trim_matches('.').parse::<f64>().is_ok_and(|n| (n * 100.0 - said as f64).abs() < 0.5);
+    if some_come_to(list, said) || read.iter().any(|r| r.replace(',', "").split(|c: char| !(c.is_ascii_digit() || c == '.')).any(number)) {
         return None;
     }
-    Some(Slip::Total { listed: shown(sum(list)), said: shown(said) })
+    let counted = list.iter().filter(|l| !(owing && is_paid(l))).map(|l| l.cents).sum();
+    Some(Slip::Total { listed: shown(counted), said: shown(said) })
 }
 
 #[cfg(test)]
@@ -152,6 +187,17 @@ mod tests {
     }
 
     #[test]
+    fn a_sum_written_out_is_worked_out() {
+        let sum = "- Acme March: £1,240.00 - Paid 4 April (paid)\n- Birch and Co: £385.50 - Due 2 January\n\nTotal unpaid = 385.50 + 212.75 + 1,100.00 + 148.25";
+        assert_eq!(slip("**Total: 385.50 + 212.75 = £598.25**", OWE, &[]), None);
+        assert_eq!(slip("385.50 + 212.75 = 698.25", OWE, &[]), Some(Slip::Total { listed: "598.25".into(), said: "698.25".into() }));
+        for end in [" =", " = [calculation](facts-calc(formulas=[\"=385.50+212.75\"]))"] {
+            assert_eq!(slip(&format!("{}{end}", sum.replace("Total unpaid = ", "Total unpaid: ")), OWE, &[]), Some(Slip::Unfinished { comes_to: "1,846.50".into() }), "{end}");
+            assert!(slip(&format!("{sum}{end}"), OWE, &[]).is_some(), "{end}");
+        }
+    }
+
+    #[test]
     fn a_paid_one_counted_as_owed_is_found() {
         let with_paid = format!("You still owe 3,086.50 in total:\n- Acme March: 1,240.00 (Paid 4 April)\n{FOUR}");
         assert_eq!(slip(&with_paid, OWE, &[]), Some(Slip::Paid("Acme March: 1,240.00 (Paid 4 April)".into())));
@@ -165,6 +211,8 @@ mod tests {
             (format!("You still owe 1,846.50 in total:\n{FOUR}"), ""),
             (format!("You still owe **1,846.50** in total:\n{FOUR}\n\nAlready paid:\n- Acme March: 1,240.00\n- Delta Freight: 960.00"), ""),
             (format!("You owe 2,706.50 in total:\n{FOUR}"), "Statement: 2,706.50 due"),
+            (format!("You owe 2,706.50 in total:\n{FOUR}"), "{\"number\":2706.5}"),
+            (format!("Total unpaid: 1,846.50\n- Acme March: 1,240.00 (paid)\n{FOUR}"), ""),
             (format!("You owe 2,031.15 in total with VAT:\n{FOUR}"), ""),
             ("You spent $12,000 in total. The biggest were:\n- Rent: $5,000\n- Food: $2,000".into(), ""),
             ("The total is 1,846.50.".into(), ""),

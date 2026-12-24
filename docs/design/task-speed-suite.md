@@ -192,7 +192,9 @@ Nine recorded wrong runs of Qwen3.5 9B on the PC, before 0.1.46, and one of `lis
 - `invoices-owed`: one listed the four right invoices with a total that was not theirs, one counted an invoice that says
   it is paid. An answer that lists amounts is now added up (`crates/mobius-agent/src/sums.rs`): a total that is not the
   sum of its list, or a line marked paid in what is still owed, goes back to the model once. English only, and quiet when
-  in doubt: more than one total, a word such as tax, discount or biggest, or a total that a tool gave.
+  in doubt: more than one total, a word such as tax, discount or biggest, a total that some of the list comes to, or
+  one that a tool gave. A run in the cloud showed one more: the answer ended in "= [calculation](facts-calc(…))", a call
+  written as text. That goes back once too.
 - `note-find`: two went to the web first. A web search now also brings the person's own note that holds nearly all of the
   words searched for, when the turn may read their notes without asking and has not searched them.
 - `list-new`: all four steps got the first one's day. See [tasks.md](tasks.md): the day goes to the first only, and a

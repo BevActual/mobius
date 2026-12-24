@@ -218,6 +218,14 @@ fn a_total_that_is_not_the_sum_of_its_list_is_sent_back_once() {
     let (mut turn, step) = w.engine.start(&w.core, vec![], asked, 2);
     assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
     assert_eq!(provider.requests().len(), 1, "a right one is left alone");
+
+    // A call written into the answer ran nothing.
+    let provider = ScriptedProvider::new(vec![text("In total: [sum](demo-echo(text=\"x\"))"), text("598.25 in total.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], asked, 3);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let requests = provider.requests();
+    let at = checks(&requests[1])[0];
+    assert!(matches!(&requests[1].messages[at], Message::User { text, .. } if text.contains("a call of demo-echo written in it")));
 }
 
 #[test]

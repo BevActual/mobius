@@ -940,7 +940,7 @@ impl Engine {
 
     /// What to say to the model about its last answer: it says it made something when no tool of this turn did, and
     /// either does it or says it did not; or it ends on a step in another program that may not have worked, and looks;
-    /// or the total it says is not that of the amounts it lists.
+    /// or a call is written in it as text; or the total it says is not that of the amounts it lists.
     fn check_on_answer(&self, core: &Core, turn: &Turn) -> Option<String> {
         if self.claims_what_it_did_not_do(core, turn) {
             return Some(NOTHING_CHANGED.to_owned());
@@ -951,9 +951,15 @@ impl Engine {
         }
         let Some(Message::Assistant { text, .. }) = since.last() else { return None };
         let asked = since.iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.as_str()) } else { None }).unwrap_or_default();
+        // A small model now and then writes a call into its answer ("facts-calc(formulas=…)"), where it runs nothing. The
+        // name as it is sent, with its dash, is no code anyone would write.
+        if let Some(tool) = core.tools().into_iter().map(|t| crate::openai::to_wire_name(&t.name)).find(|t| t.contains('-') && text.contains(&format!("{t}(")) && !asked.contains(t.as_str())) {
+            return Some(format!("(A check by Mobius, not written by the person.) Your last answer has a call of {tool} written in it as text, so it did not run. Call the tool now if you still need it, then give the whole answer again without the call in it. Do not mention this check."));
+        }
         let read: Vec<&str> = since.iter().filter_map(|m| if let Message::Tool { content, .. } = m { Some(content.as_str()) } else { None }).chain([asked]).collect();
         let wrong = match sums::slip(text, asked, &read)? {
             sums::Slip::Total { listed, said } => format!("The amounts you listed come to {listed}, but you said {said}."),
+            sums::Slip::Unfinished { comes_to } => format!("Your answer stops at a sum without saying what it comes to: {comes_to}."),
             sums::Slip::Paid(line) => format!("You counted \"{}\" in what is still owed, and it says that it is paid.", line.chars().take(120).collect::<String>()),
         };
         Some(format!("(A check by Mobius, not written by the person.) {wrong} Look again at which amounts belong to what the person asked, add those up with facts.calc if you have it, and give the whole answer again with the right total. If the total was right because the list was only a part of it, say that. Do not mention this check."))
