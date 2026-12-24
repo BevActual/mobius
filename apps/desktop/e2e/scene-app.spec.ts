@@ -1154,6 +1154,55 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   await expect.poll(() => falls('Post 4.1')).toEqual(made);
 });
 
+test('places: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
+  await start();
+  type Doc = { places?: { name: string; many: number; off?: object; paint?: number[][] }[]; world: { mist?: number; sky?: string } };
+  const doc = () => saved() as unknown as Doc, pines = () => doc().places?.find((p) => p.name === 'Pines');
+  await tool('Grow').click();
+  await shell().getByRole('menuitem', { name: /^Forest on a hill/ }).click();
+  await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Pines', 'Rocks', 'Flowers', 'Grass']);
+  await expect(inspector()).toContainText('4 kinds, scattered over “Hill”');
+  await expect(inspector().getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true');
+  await shot('50-forest.png');
+
+  // It stands where it grows: moving it does nothing, and says why.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('g');
+  await expect(view()).toContainText('It stands where it grows');
+
+  // A slider from 1 to 20,000 by its place along the track: about three tenths of the way is 20.
+  await inspector().getByRole('slider', { name: 'How many' }).fill('302');
+  await expect.poll(() => pines()?.many).toBe(20);
+  await inspector().getByRole('button', { name: 'Paint more' }).click();
+  const brush = view().getByLabel('Paint where Pines grows'), box = (await brush.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
+  await shell().mouse.move(x, y);
+  await expect(brush.locator('polygon')).toBeVisible();
+  await shot('51-brush.png');
+  await shell().mouse.down();
+  await shell().mouse.move(x + 40, y, { steps: 3 });
+  await shell().mouse.move(x + 160, y + 10, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => pines()?.paint?.length ?? 0).toBeGreaterThan(1);
+  expect(pines()!.paint!.every((d) => d[3] === 1)).toBe(true);
+  await shot('52-painted.png');
+  // A stroke is one step back.
+  await shell().keyboard.press('Escape');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => pines()?.paint).toBeUndefined();
+  await inspector().getByRole('button', { name: 'Rub out' }).click();
+  await shell().mouse.click(x, y);
+  await expect.poll(() => pines()?.paint?.map((d) => d[3])).toEqual([-1]);
+
+  await inspector().getByRole('radio', { name: 'Morning' }).click();
+  await inspector().getByRole('slider', { name: 'Mist' }).fill('0.5');
+  await expect.poll(() => doc().world).toMatchObject({ mist: 0.5, sky: 'day' });
+  await inspector().getByRole('button', { name: 'Snow' }).click();
+  await expect.poll(() => (object('Hill') as unknown as { material: { colour: string } }).material.colour).toBe('#eef3f8');
+  await shot('53-morning.png');
+  await inspector().getByRole('button', { name: 'Stop growing' }).click();
+  await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Rocks', 'Flowers', 'Grass']);
+});
+
 test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
   await start();
   await runTool(shell(), 'All scenes');

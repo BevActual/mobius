@@ -1310,6 +1310,15 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - A fall is worked out again after each change and is the same every time, on every computer. The grid is the ground when
   nothing else is under it. **Keep as keys** turns everything that fell into keys, to slow down, trim or change by hand.
   Pictures, films, Video and glTF export have the fall in them either way.
+- **Grow** (in **Build**) puts many of one thing over the ground: pines, grass, flowers, rocks, or **What is chosen**. It
+  grows on the shape you chose, or the widest one there is. At the right: what it grows on, what it **keeps off** and by how
+  much (a path), how many, how far **apart**, how much their size varies, how far they lean, and fewer on steep ground.
+  **Paint more** and **Rub out** are brushes on the ground in the view (Esc puts them away). **Scatter again** stands them
+  elsewhere; **Stop growing** leaves the one group they came from. Open that group and change a shape in it, and every copy
+  changes. **Forest on a hill** (also in **Add**) is a whole place to start from.
+- **The ground** (meadow, rock, sand, snow), **the light** (morning, noon, evening, night: the sun and the sky together) and
+  **mist** are there too, and with nothing chosen. They show in Lit and Rendered. A character walks up and down the ground
+  things grow on. Things that fall land on that ground, but go through what grows on it.
 - **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
   scene's files; **Send to Video** adds it to the end of a Video project's cut.

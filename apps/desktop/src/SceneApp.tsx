@@ -8,7 +8,7 @@ import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
-import { SceneBar, type SceneHand, type ScenePart } from './SceneBar';
+import { SCENE_ICONS, SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
 import { SceneRendered } from './SceneRendered';
 import { PictureMaker, renderShape } from './scene-render';
@@ -34,9 +34,11 @@ import { turnAbout } from './scene-turn';
 import { BRUSHES, MAX_SCULPT_CORNERS, SCULPT_DETAIL, dab, densify, grab, neighboursOf, within, type Brush } from './scene-sculpt';
 import { GLTF_PICTURE, fromGltf, toGlb, type PictureBytes } from './scene-gltf';
 import { BonesLayer, CharacterInspector, MoveClips, movePrompt } from './SceneCharacter';
-import { characterAt, cornersOf, freshCharacter, guessFor, joinedTo, poseOf, putOn, wayOf, withMove, withPose, type Character, type MoveName, type Pose as BodyPose } from './scene-character';
+import { characterAt, cornersOf, freshCharacter, guessFor, joinedTo, poseOf, putOn, wayIn, withMove, withPose, type Character, type MoveName, type Pose as BodyPose } from './scene-character';
 import { newFigure } from './scene-figure';
 import { FallInspector, FallPaths } from './SceneFalls';
+import { GROWN, GROUNDS, grownScene, groundFor, newForest, newGrown, patterns, placePrompt, setTime, timeOf, type Dab, type GroundLook, type Grown, type Place, type Time } from './scene-places';
+import { LightAndMist, PlaceInspector, PlantBrush, type Light } from './ScenePlaces';
 import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, onFalls, withFalls } from './scene-falls';
 import './scene-app.css';
 
@@ -312,12 +314,17 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   /** The bones shown over a chosen character while animating, and the move chosen on the timeline. */
   const [bones, setBones] = useState(true);
   const [clip, setClip] = useState<number | null>(null);
+  /** The brush for where something grows (Paint more) or does not (Rub out), and how wide it is: metres across the ground, from its middle. */
+  const [planting, setPlanting] = useState<1 | -1 | null>(null);
+  const [plantSize, setPlantSize] = useState(1.5);
+  const plantingWhat = chosen.join();
+  useEffect(() => setPlanting(null), [plantingWhat, part, path]);
   // While its corners are changed a character stands as it was built: that is what the file keeps.
   const built = !!editing || !!sculpting;
   const live = useMemo(() => (falling && trying && (trying.path || trying.moves) ? { ...falling, characters: falling.characters?.map((c) => (c.name === trying.name ? { ...c, ...(trying.path ? { path: trying.path } : {}), ...(trying.moves ? { moves: trying.moves } : {}) } : c)) } : falling), [falling, trying]);
   const doc = useMemo(() => (live ? posedScene(live, frameNo, built, trying?.pose ? { name: trying.name, pose: trying.pose } : null) : null), [live, frameNo, built, trying]);
   /** Something as the file keeps it: a character's shapes where they were built, not where its bones have them now, and what falls where it starts. */
-  const asBuilt = useCallback((o: SceneObject): SceneObject => (saved && (o.falls || (o.group && saved.characters?.some((c) => c.name === o.group))) ? saved.objects.find((x) => x.id === o.id) ?? o : o), [saved]);
+  const asBuilt = useCallback((o: SceneObject): SceneObject => (saved && (o.falls || (o.group && (saved.characters?.some((c) => c.name === o.group) || saved.places?.some((p) => p.name === o.group)))) ? saved.objects.find((x) => x.id === o.id) ?? o : o), [saved]);
   const ring = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -528,6 +535,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   const startModal = (kind: Modal['kind'], ids = chosen, base: SceneDoc | null = doc) => {
     if (editing) { startEditModal(kind); return; }
     if (!base) return;
+    const grows = patterns(base);
+    if (ids.length && base.objects.every((o) => !ids.includes(o.id) || (o.group && grows.has(o.group)))) { setNote('It stands where it grows. Paint more, rub out, or change how many there are.'); return; }
     // What falls is put where it starts from: the view goes back to the start for it.
     if (falling && frameNo !== anim.start && base.objects.some((o) => o.falls && ids.includes(o.id))) { setPlaying(false); setFrameNo(anim.start); base = posedScene(base === doc ? falling : base, anim.start, true); }
     const start = base.objects.filter((o) => ids.includes(o.id));
@@ -1073,6 +1082,41 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     setBones(true);
     keysToView();
   };
+  // ---- Places: what grows over the ground. ----
+  /** The sun, the sky and mist only show in the Lit and Rendered looks. */
+  const showLight = () => { if (look === 'solid') setLook('lit'); };
+  const changePlace = (name: string, fn: (p: Place, d: SceneDoc) => void, drag?: string) => change((d) => { const p = d.places?.find((x) => x.name === name); if (p) fn(p, d); }, drag && `${drag} ${name}`);
+  const growOn = (made: { objects: SceneObject[]; places: Place[] }, ids: string[], also?: (d: SceneDoc) => void) => { change((d) => { d.objects.push(...made.objects); d.places = [...(d.places ?? []), ...made.places]; also?.(d); }); setChosen(ids); showLight(); keysToView(); };
+  /** Pines, grass, flowers or stones over the ground: what is chosen, or the widest thing there is. */
+  const grow = (what: Grown) => {
+    if (!saved || !doc) return;
+    const ground = groundFor(doc, chosen);
+    if (!ground) { setNote('There is no ground to grow on yet. Add a plane, or a forest on a hill.'); return; }
+    // A path kept clear before is kept clear again.
+    const off = saved.places?.findLast((p) => p.on === ground.id && p.off)?.off, made = newGrown(saved, what, asBuilt(ground), off ? saved.objects.find((o) => o.id === off.id) ?? null : null);
+    growOn({ objects: made.objects, places: [made.place] }, made.objects.map((o) => o.id));
+  };
+  /** What is chosen, over the ground in many copies: things on their own are each a kind, a group is one whole. */
+  const growChosen = () => {
+    if (!saved || !doc) return;
+    const grows = patterns(saved), people = new Set((saved.characters ?? []).map((c) => c.name)), ones = saved.objects.filter((o) => chosen.includes(o.id) && shaped(o) && !(o.group && (grows.has(o.group) || people.has(o.group))));
+    const ground = groundFor({ ...doc, objects: doc.objects.filter((o) => !ones.some((x) => x.id === o.id)) });
+    if (!ones.length || !ground) { setNote(ones.length ? 'There is no ground to grow on yet. Add a plane under it.' : 'Choose a shape or a group first.'); return; }
+    const group = groupChosen(saved.objects, ones.map((o) => o.id)), name = group ?? freshGroup(saved.objects, ones[0]!.name), box = boxOf(ones)!, wide = Math.max(0.05, box.max[0] - box.min[0], box.max[1] - box.min[1]) / (group ? 1 : ones.length);
+    change((d) => {
+      for (const o of d.objects) if (ones.some((x) => x.id === o.id)) { o.group = name; delete o.falls; delete o.keys; }
+      d.places = [...(d.places ?? []), { name, on: ground.id, many: 40, apart: round(wide * 1.1, 0.01), vary: 0.2, lean: 0, ...(group || ones.length < 2 ? {} : { kinds: ones.map((o) => [o.id]) }) }];
+    });
+    setChosen(ones.map((o) => o.id));
+    keysToView();
+  };
+  const addForest = () => {
+    if (!saved || !doc) return;
+    // Beside what is there already, when that is large.
+    const box = boxOf(doc.objects.filter((o) => shaped(o) && !o.hidden)), made = newForest(saved, [box && box.max[0] - box.min[0] > 6 ? round(box.max[0] + 16, 0.1) : 0, 0]);
+    growOn(made, made.objects.filter((o) => o.group === made.places[0]!.name).map((o) => o.id), (d) => setTime(d, 'evening'));
+    window.setTimeout(() => frameNow.current('3d', true), 0);
+  };
   /** Bones for what is chosen: worked out from where its shapes are, standing upright and facing the front. */
   const makePerson = () => {
     if (!doc) return;
@@ -1377,7 +1421,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
       if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
     }
     // Characters go out as they were built, with their bones, their weights and every frame of what they do.
-    const bytes = toGlb(posedScene(keptAsKeys(await fallen(saved!)), frameNo, true), geometry, scene.page.title, (ref) => kept.get(ref) ?? null);
+    const bytes = toGlb(grownScene(posedScene(keptAsKeys(await fallen(saved!)), frameNo, true)), geometry, scene.page.title, (ref) => kept.get(ref) ?? null);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const got = await api.keep(path, `${scene.page.title}.glb`, btoa(bin));
@@ -1427,8 +1471,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   const aim = active?.kind === 'camera' ? sel.find((o) => shaped(o)) : undefined;
   const group = groupChosen(doc.objects, chosen), grouped = sel.some((o) => o.group) && sel.every((o) => o.group);
   const person = part === 'animate' && !built ? personNamed(active?.group) : null;
-  const personNow = person && doc ? { pose: trying?.name === person.name && trying.pose ? trying.pose : poseOf(person, frameNo, anim.fps), way: wayOf(person, frameNo, anim.fps), joints: characterAt(doc, person, frameNo, anim, trying?.name === person.name ? trying.pose : undefined).joints } : null;
+  const personNow = person && doc ? { pose: trying?.name === person.name && trying.pose ? trying.pose : poseOf(person, frameNo, anim.fps), way: wayIn(doc, person, frameNo, anim), joints: characterAt(doc, person, frameNo, anim, trying?.name === person.name ? trying.pose : undefined).joints } : null;
   const keepPose = (pose: BodyPose, drag?: string) => { if (person) { setPlaying(false); changePerson(person.name, (c) => { c.poses = withPose(c, frameNo, pose).poses; }, drag); } };
+  const place = !person && !built && active?.group && sel.every((o) => o.group === active.group) ? saved?.places?.find((p) => p.name === active.group) ?? null : null;
+  const light: Light = { time: timeOf(doc), mist: doc.world.mist ?? 0, onTime: (t: Time) => { change((d) => setTime(d, t)); showLight(); }, onMist: (v: number) => { change((d) => { if (v > 0) d.world.mist = v; else delete d.world.mist; }, 'mist'); showLight(); } };
   const fallingNow = sel.some((o) => o.falls);
   const focusTarget = active && aim ? { name: aim.name, far: round(Math.max(0.01, lookOf(active).reduce((n, v, k) => n + v * (aim.at[k]! - active.at[k]!), 0)), 0.01) } : null;
   const canEdit = !!active && active.kind !== 'light' && active.kind !== 'camera';
@@ -1446,6 +1492,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     ...ADD_LIGHTS.map((l, i) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, separated: i === 0, run: () => addObject('light', l.type) })),
     { label: 'Camera', icon: <Icon>{KIND_ICON.camera}</Icon>, run: () => addObject('camera') },
     { label: 'Character', detail: 'An explorer with bones, ready to move', icon: PERSON_ICON, separated: true, run: addFigure },
+    { label: 'Forest on a hill', detail: 'Pines, grass, flowers and a path, in evening light', icon: SCENE_ICONS.tree, run: addForest },
   ];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
@@ -1526,6 +1573,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
         }}
         modifiers={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, disabled: !canModify, run: () => addModifier(t.type) }))}
         solids={solidEntries}
+        grow={[...(Object.keys(GROWN) as Grown[]).map((k) => ({ label: GROWN[k].label, detail: GROWN[k].about, disabled: built, run: () => grow(k) })),
+          { label: 'What is chosen', detail: 'Many copies of it over the ground', separated: true, disabled: built || !sel.some(shaped) || !!place, run: growChosen }, { label: 'Forest on a hill', detail: 'A whole place to start from', separated: true, run: addForest }]}
         choose={EDIT_MODES.map((m) => ({ label: m.label, keys: m.key, checked: m.id === editMode, run: () => setEditMode(m.id) }))}
         brushes={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, checked: b.id === brush, run: () => setBrush(b.id) }))}
         lights={ADD_LIGHTS.map((l) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, run: () => addObject('light', l.type) }))}
@@ -1602,6 +1651,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
           {part === 'animate' && !built && !modal && !filming && !taking && !!(doc.run || pushing) && <FallPaths objects={saved!.objects} run={doc.run} chosen={chosen} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
             drawing={saved!.objects.find((o) => o.id === pushing) ?? null} onPush={(push) => { const id = pushing; setPushing(null); playFall.current = true; if (id) edit(chosen.includes(id) ? chosen : [id], (o) => { if (o.falls) { if (push.some((v) => v)) o.falls.push = push; else delete o.falls.push; } }); }}
             facing={onFacing} />}
+          {place && planting && !modal && !filming && !taking && <PlantBrush key={place.name + planting} name={place.name} way={planting} size={plantSize} onSize={setPlantSize} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
+            ground={(x, y) => { const g = saved?.objects.find((o) => o.id === place.on), ray = rayFor(x, y), t = g && hitObject(g, geometry(g), ray); return t ? add3(ray.o, scale3(ray.d, t)) : null; }}
+            onDabs={(dabs: Dab[], drag) => changePlace(place.name, (p) => { p.paint = [...(p.paint ?? []), ...dabs].slice(-2000); }, drag)} onLeave={() => { setPlanting(null); keysToView(); }} />}
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
           <div className="scene-status" aria-live="polite">
@@ -1638,13 +1690,17 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
           : person && personNow ? <CharacterInspector key={person.name} character={person} frame={frameNo} anim={anim} clip={clip} onClip={setClip} change={(fn, drag) => changePerson(person.name, fn, drag)} onMove={(m) => giveMove(person, m)} pose={personNow.pose} onPose={keepPose} onUnpose={() => unkey(chosen)}
               {...(onAsk ? { onAsk: (words: string) => onAsk(movePrompt(words, person)) } : {})} onTake={() => { change((d) => { d.characters = d.characters?.filter((c) => c.name !== person.name); }); setNote(`${person.name} is a group of shapes again.`); }} />
+          : place ? <PlaceInspector key={place.name} place={place} doc={saved!} title={<GroupName group={{ name: place.name, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === place.name) o.group = name; for (const p of d.places ?? []) if (p.name === place.name) p.name = name; }, `group ${place.name}`) }} />}
+              change={(fn, drag) => changePlace(place.name, fn, drag)} planting={planting} onPlant={(way) => { setPlanting(way); if (way) keysToView(); }} brush={plantSize} onBrush={setPlantSize} light={light}
+              onGround={(to: GroundLook) => { change((d) => { for (const o of d.objects) if (o.id === place.on) o.material = { ...GROUNDS[to] }; }); }}
+              {...(onAsk ? { onAsk: (words: string) => onAsk(placePrompt(words, saved!)) } : {})} onStop={() => { change((d) => { d.places = d.places?.filter((p) => p.name !== place.name); }); setNote(`${place.name} is a group of shapes again.`); }} />
           : active ? <ObjectInspector key={active.id} o={asBuilt(active)} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
-              group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of d.characters ?? []) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
+              group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
               falls={shaped(active) && (!one || part === 'animate') ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
                 drawing={!!pushing} onDraw={() => { setPlaying(false); setFrameNo(anim.start); setPushing((p) => (p ? null : active.id)); }} onPlay={playAgain} onKeep={() => void keepFalls()} sideways={[round(-Math.sin(viewCam.yaw), 0.001), round(Math.cos(viewCam.yaw), 0.001), 0]} /> : null}
               frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} focus={focusTarget} />
-          : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
+          : <WorldInspector doc={doc} light={light} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
     </section>
@@ -1961,7 +2017,7 @@ function SculptInspector({ o, brush, size, strength, onBrush, onSize, onStrength
   );
 }
 
-function WorldInspector({ doc, onWorld }: { doc: SceneDoc; onWorld: (w: SceneDoc['world']) => void }) {
+function WorldInspector({ doc, light, onWorld }: { doc: SceneDoc; light: Light; onWorld: (w: SceneDoc['world']) => void }) {
   return (
     <div className="scene-inspector" aria-label="This scene">
       <strong className="scene-name">This scene</strong>
@@ -1975,6 +2031,7 @@ function WorldInspector({ doc, onWorld }: { doc: SceneDoc; onWorld: (w: SceneDoc
           choices={[{ value: 'plain', label: 'Plain' }, { value: 'studio', label: 'Studio' }, { value: 'day', label: 'Sky' }]} />
         <p className="muted scene-empty-line">{{ plain: 'The same color from every side.', studio: 'Soft boxes all round, shown in what shines, before the color. In the Rendered look.', day: 'A blue day, or a red evening when the scene’s sun is low. In the Rendered look.' }[doc.world.sky ?? 'plain']}</p>
       </div>
+      <LightAndMist {...light} />
     </div>
   );
 }
