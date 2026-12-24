@@ -60,7 +60,7 @@ interface Props {
    * The space the window is in (docs/design/spaces.md): what it holds, its threads and its links, above everything
    * else on Home, with the way back to Everything. Left out, Home is Everything.
    */
-  space?: { info: SpaceOnHome; /** What it holds, as cards (SpaceCards.tsx). */ cards: ReactNode; /** What is ahead in it. */ coming: readonly ComingUp[]; onLeave: () => void; /** Under all that: its links, threads and memory. */ more?: ReactNode; /** At the end of its heading: how far its Tasks list is, and its menu. */ tools?: ReactNode };
+  space?: { info: SpaceOnHome; /** The ways of it (SpaceWays.tsx). While two are open they stand in place of the rest. */ ways?: { open: boolean; view: ReactNode }; /** What it holds, as cards (SpaceCards.tsx). */ cards: ReactNode; /** What is ahead in it. */ coming: readonly ComingUp[]; onLeave: () => void; /** Under all that: its links, threads and memory. */ more?: ReactNode; /** At the end of its heading: how far its Tasks list is, and its menu. */ tools?: ReactNode };
   /** A view pinned to Home (from Database's Views): its tiles, above the Inbox. */
   pinned?: ReactNode;
   /**
@@ -420,7 +420,8 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
             </div>
             {starters}
           </header>
-          {space.cards}
+          {space.ways?.view}
+          {!space.ways?.open && space.cards}
         </div>
       ) : (
       <header className="desk-hello">
@@ -431,7 +432,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
       )}
       {!space && foresight && <Foresight {...foresight} />}
       {!space && pinned}
-      {space ? (
+      {space?.ways?.open ? null : space ? (
         <div className="space-pair" data-one={(needs.length + day.length === 0) !== (space.coming.length === 0) || undefined}>
           {needs.length + day.length > 0 && <Group label="Needs you" rows={[...needs, ...day]} onKeyDown={(e) => inboxKeys(e, act)} />}
           {space.coming.length > 0 && <Group label="Coming up" rows={space.coming.map((c) => (
@@ -490,7 +491,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
           </ul>
         </div>
       )}
-      {space?.more}
+      {!space?.ways?.open && space?.more}
       {!space && start}
       {!space && connect && (connect.mail || connect.calendar) && (
         <div className="desk-group" role="group" aria-label="Get started">

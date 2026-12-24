@@ -1,6 +1,7 @@
 import { freeName, type SheetStart } from './starts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
+import { saveTypedOnHandBack } from './saveBeforeQuit';
 import { changedCells } from './sheets-view';
 import { formsFollow } from './forms-follow';
 import { withCells, withReached } from './sheets-change';
@@ -77,6 +78,8 @@ export function useSheets(active = true) {
     chain.current = next.catch(() => undefined);
     return next;
   }, []);
+  // What is being written lands before Mobius takes over, or another way is shown.
+  useEffect(() => saveTypedOnHandBack(() => chain.current), []);
   // The changes this window made that it has not yet been told of.
   const ours = useRef<string[]>([]);
   /** Reads the open sheet again after a change to its workbook, unless this window made it and so has it. */
@@ -130,6 +133,20 @@ export function useSheets(active = true) {
       void readAgain(change);
     });
   }, [active, api, refresh, open, readAgain, tell]);
+
+  // Another way of the space shown, or the real one again (useWays.ts): the open sheet is read from it, or closed when
+  // only the other way has it.
+  useEffect(() => {
+    if (!active) return undefined;
+    return window.mobius.ways?.onChanged(() => { void inTurn(async () => {
+      const list = await refresh();
+      const d = live.current;
+      if (!d) return;
+      const book = list.find((w) => w.name === d.workbook);
+      if (!book) { live.current = null; setData(null); return; }
+      await open(book.name, book.sheets.includes(d.sheet) ? d.sheet : book.sheets[0] ?? 'Sheet 1');
+    }); });
+  }, [active, inTurn, refresh, open]);
 
   const put = useCallback((got: SheetData) => { live.current = got; setData(got); for (const f of written) f(got); }, []);
 

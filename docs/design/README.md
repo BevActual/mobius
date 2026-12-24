@@ -36,6 +36,7 @@ request, or move it to the archive with a line saying what replaced it.
 | --- | --- | --- |
 | [Spaces](spaces.md) | Grouping work across apps; replaced the Projects app | In |
 | [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
+| [Try it both ways](both-ways.md) | A space's work tried another way beside the real one, and one kept | Partly |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
 | [Home](home.md) | One Inbox for what needs you | In |
 | [Ease](ease.md) | Setting Mobius up and changing it, made simpler | Partly |

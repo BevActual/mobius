@@ -56,6 +56,8 @@ export interface WorkTabsSpec {
   /** The space (one of `groups`) the list at the left is showing; '' is Everything. */
   space?: string;
   setSpace?: (id: string) => void;
+  /** The two ways of the space being tried (useWays.ts): a switch under its name, `''` being the real one. */
+  ways?: { choices: readonly { value: string; label: string }[]; value: string; choose: (id: string) => void };
   /** The things the space showing holds that have no tab open: listed under its tabs, to open again or take out of the space. */
   kept?: readonly { id: string; label: string; app?: string; icon?: ReactNode }[];
   openKept?: (id: string) => void;

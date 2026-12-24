@@ -44,6 +44,7 @@ pub mod skills;
 pub mod tasks;
 pub mod tasks_ical;
 pub mod video;
+pub mod ways;
 pub mod webm;
 pub mod xlsx;
 mod xlsx_in;

@@ -64,6 +64,8 @@ const LABELS: Record<string, string> = {
   'tasks.add': 'Adding a task',
   'tasks.update': 'Updating a task',
   'projects.list': 'Reading your projects',
+  'ways.start': 'Trying it another way',
+  'ways.compare': 'Comparing the two ways',
   'projects.update': 'Updating a project',
   'cad.check': 'Checking a part',
   'cad.export': 'Exporting a part',
