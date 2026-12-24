@@ -27,7 +27,8 @@ Quick pages, saved as you type.
 - **Make a task**, in the bar over chosen words, makes a task of each line you chose, with the day and time it says ("Call
   Ruth by January 7" is due that day). Lines already ticked are left out. The notice has **Open**, to see them in Tasks,
   and **Undo**, which takes them all out again. Each task keeps the note it came from: its details open the note, and
-  ticking the task or its line in the note ticks the other. Reword one of them and they stand on their own.
+  ticking the task or its line in the note ticks the other. Reword one of them and they stand on their own. The
+  line of a task that repeats stays open for the next time.
 - **Times and phone numbers** are underlined. A time ("January 7 at 3pm") shows that day in your calendar, with the event
   ready to add; a number offers to call it or copy it. "Tomorrow" and "Friday" count only in a line you wrote since you
   opened Mobius, as a note doesn't say when each of its lines was written.

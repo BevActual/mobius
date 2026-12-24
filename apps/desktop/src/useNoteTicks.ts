@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { isLockedNote } from './note-lock';
-import { boxesTicked, tasksTicked, withBox, type Ticked } from './note-ticks';
+import { boxesTicked, noteTaskKey, noteTasks, tasksTicked, withBox, type Ticked } from './note-ticks';
 import type { NotesState } from './useNotes';
 import type { TasksState } from './useTasks';
 
@@ -34,11 +34,11 @@ export function useNoteTicks(notes: NotesState, tasks: TasksState, files: boolea
     text.current = { path, text: notes.text };
     if (!path || was.path !== path || was.text === notes.text) return;
     const { tasks: t } = now.current;
-    const made = Object.entries(t.all).flatMap(([list, all]) => all.filter((x) => x.from?.kind === 'note' && x.from.id === path).map((task) => ({ list, task })));
-    if (made.length === 0) return;
+    const made = noteTasks(t.all);
+    if (![...made.values()].some((m) => m.note === path)) return;
     for (const { words, done } of boxesTicked(was.text, notes.text, new Date())) {
-      const found = made.find((m) => m.task.text === words && m.task.done !== done);
-      if (found) void t.change(found.list, found.task, { done });
+      const found = made.get(noteTaskKey(path, words));
+      if (found && found.task.done !== done) void t.change(found.list, found.task, { done });
     }
   }, [path, notes.text]);
 

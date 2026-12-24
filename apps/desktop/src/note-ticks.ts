@@ -32,10 +32,11 @@ export function boxesIn(text: string, now: Date): NoteBox[] {
   return out;
 }
 
-/** The note with the first box of these words ticked or cleared; null when none needs it. */
+/** The note with the box of these words ticked or cleared; null when it is so already. Two lines that say the same are
+ *  both left: ticking the wrong one is worse than ticking none. */
 export function withBox(text: string, words: string, done: boolean, now: Date): string | null {
-  const box = boxesIn(text, now).find((b) => b.words === words && b.done !== done);
-  if (!box) return null;
+  const [box, second] = boxesIn(text, now).filter((b) => b.words === words);
+  if (!box || second || box.done === done) return null;
   const lines = text.split('\n');
   lines[box.line] = lines[box.line]!.replace(BOX, (_, before: string, _mark: string, after: string, rest: string) => `${before}${done ? 'x' : ' '}${after}${rest}`);
   return lines.join('\n');
@@ -43,35 +44,33 @@ export function withBox(text: string, words: string, done: boolean, now: Date): 
 
 export interface Ticked { words: string; done: boolean }
 
-/** The boxes ticked or cleared between two texts of one note. One that was not there before was not ticked. */
-export function boxesTicked(before: string, after: string, now: Date): Ticked[] {
-  const count = (boxes: NoteBox[]) => {
-    const all = new Map<string, { of: number; done: number }>();
-    for (const b of boxes) { const c = all.get(b.words) ?? { of: 0, done: 0 }; all.set(b.words, { of: c.of + 1, done: c.done + (b.done ? 1 : 0) }); }
-    return all;
-  };
-  const was = count(boxesIn(before, now));
-  return [...count(boxesIn(after, now))].flatMap(([words, is]) => {
-    const had = was.get(words);
-    return had && had.of === is.of && had.done !== is.done ? [{ words, done: is.done > had.done }] : [];
-  });
+/** The only one of each words there is; those there are two of are left out. */
+function lone<T>(all: readonly T[], words: (one: T) => string): Map<string, T> {
+  const out = new Map<string, T | null>();
+  for (const one of all) out.set(words(one), out.has(words(one)) ? null : one);
+  return new Map([...out].flatMap(([key, one]) => (one === null ? [] : [[key, one] as const])));
 }
 
-/** The tasks made from notes that were ticked off or opened again between two readings of the lists. */
+/** The boxes ticked or cleared between two texts of one note. One that was not there before was not ticked. */
+export function boxesTicked(before: string, after: string, now: Date): Ticked[] {
+  const was = lone(boxesIn(before, now), (b) => b.words);
+  return [...lone(boxesIn(after, now), (b) => b.words)].flatMap(([words, { done }]) => ((was.get(words)?.done ?? done) === done ? [] : [{ words, done }]));
+}
+
+export interface NoteTask { list: string; task: TaskItem; note: string }
+/** The tasks made from notes, each the only one its note has of those words, whatever list it is in. */
+export function noteTasks(all: Record<string, TaskItem[]>): Map<string, NoteTask> {
+  const made = Object.entries(all).flatMap(([list, tasks]) => tasks.flatMap((task) => (task.from?.kind === 'note' ? [{ list, task, note: task.from.id }] : [])));
+  return lone(made, (m) => noteTaskKey(m.note, m.task.text));
+}
+export const noteTaskKey = (note: string, words: string): string => `${note}\n${words}`;
+
+/** The tasks made from notes that were ticked off or opened again between two readings of the lists. One that repeats
+ *  is never done: ticked, it moves to its next day, and its line is open for the next time. */
 export function tasksTicked(before: Record<string, TaskItem[]>, after: Record<string, TaskItem[]>): (Ticked & { note: string })[] {
-  const out: (Ticked & { note: string })[] = [];
-  for (const [list, tasks] of Object.entries(after)) {
-    const had = before[list];
-    if (!had || had === tasks) continue;
-    for (const t of tasks) {
-      if (t.from?.kind !== 'note') continue;
-      const same = (x: TaskItem) => x.text === t.text && x.from?.kind === 'note' && x.from.id === t.from!.id;
-      // Two that say the same can't be told apart once their lines move: only a change of how many are done counts.
-      if (tasks.find(same) !== t) continue;
-      const [was, is] = [had.filter(same), tasks.filter(same)];
-      const by = is.filter((x) => x.done).length - was.filter((x) => x.done).length;
-      if (was.length === is.length && by !== 0) out.push({ note: t.from.id, words: t.text, done: by > 0 });
-    }
-  }
-  return out;
+  const was = noteTasks(before);
+  return [...noteTasks(after)].flatMap(([key, { task, note }]) => {
+    const had = was.get(key)?.task;
+    return !had || had.done === task.done || (task.repeat && task.done) ? [] : [{ note, words: task.text, done: task.done }];
+  });
 }

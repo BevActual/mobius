@@ -22,6 +22,11 @@ describe('a note’s boxes', () => {
   it('keep a line’s own ending, and words with a dollar sign', () => {
     expect(withBox('- [ ] Pay $& now\r\n', 'Pay $& now', true, now)).toBe('- [x] Pay $& now\r\n');
   });
+  it('are left alone when two say the same', () => {
+    const twice = '- [ ] Milk\n- [ ] Milk\n';
+    expect(withBox(twice, 'Milk', true, now)).toBeNull();
+    expect(boxesTicked(twice, twice.replace('[ ]', '[x]'), now)).toEqual([]);
+  });
   it('say which were ticked; a line that is new, gone or reworded was not', () => {
     expect(boxesTicked(NOTE, NOTE.replace('- [ ] Call', '- [x] Call'), now)).toEqual([{ words: 'Call Ruth', done: true }]);
     expect(boxesTicked(NOTE, `${NOTE}- [x] New\n`, now)).toEqual([]);
@@ -37,5 +42,14 @@ describe('tasks made from notes', () => {
     expect(tasksTicked(was, is)).toEqual([{ note: 'Home/Porch.md', words: 'Call Ruth', done: true }]);
     expect(tasksTicked(is, was)).toEqual([{ note: 'Home/Porch.md', words: 'Call Ruth', done: false }]);
     expect(tasksTicked({}, is)).toEqual([]);
+  });
+  it('are left alone when two of one note say the same, in any list', () => {
+    const milk = (done: boolean) => t(2, 'Milk', done, 'Home/Porch.md');
+    expect(tasksTicked({ Inbox: [milk(false)], Shop: [milk(false)] }, { Inbox: [milk(true)], Shop: [milk(false)] })).toEqual([]);
+  });
+  it('are not done when they repeat: a line ticked for one is opened again', () => {
+    const water = (done: boolean): Record<string, TaskItem[]> => ({ Inbox: [{ ...t(2, 'Water plants', done, 'Home/Porch.md'), repeat: 'week' }] });
+    expect(tasksTicked(water(false), water(true))).toEqual([]);
+    expect(tasksTicked(water(true), water(false))).toEqual([{ note: 'Home/Porch.md', words: 'Water plants', done: false }]);
   });
 });

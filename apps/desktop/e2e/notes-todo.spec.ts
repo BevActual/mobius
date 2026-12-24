@@ -138,6 +138,16 @@ test('a task made from a note’s line and its checkbox are ticked together, and
   await shell().getByRole('checkbox', { name: 'Ask Mia to bring lights' }).click();
   await expect.poll(note).toBe(LIST.replace('[ ] Ask', '[x] Ask'));
 
+  // Undo there clears both, and they stay so.
+  await shell().locator('.ui-undo').filter({ hasText: 'Ask Mia' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(note).toBe(LIST);
+  await expect.poll(inbox).toMatch(/- \[ \] Ask Mia to bring lights/);
+  await shell().waitForTimeout(1500);
+  expect(note()).toBe(LIST);
+  expect(inbox()).toMatch(/- \[ \] Ask Mia to bring lights/);
+  await shell().getByRole('checkbox', { name: 'Ask Mia to bring lights' }).click();
+  await expect.poll(note).toBe(LIST.replace('[ ] Ask', '[x] Ask'));
+
   // The task's details lead back to the note. A note that is not open is ticked too.
   await shell().getByRole('button', { name: 'Details for Print the invitation' }).click();
   await shell().getByRole('region', { name: 'From' }).getByRole('button', { name: /^Porch/ }).click();
@@ -149,6 +159,26 @@ test('a task made from a note’s line and its checkbox are ticked together, and
   await openTasks();
   await shell().getByRole('checkbox', { name: 'Print the invitation' }).click();
   await expect.poll(note).toBe(LIST.replace('[ ] Ask', '[x] Ask').replace('[ ] Print', '[x] Print'));
+});
+
+test('a repeating task made from a note’s line moves to its next day, and the line stays open', async () => {
+  await start('# Porch\n\n- [ ] Water plants every week\n');
+  await openNote();
+  await text().getByText('Water plants every week', { exact: true }).click({ clickCount: 3 });
+  await makeTask();
+  await expect.poll(inbox).toMatch(/- \[ \] Water plants .*every week/);
+  const first = inbox();
+  const box = text().getByRole('checkbox');
+  await box.click();
+  await expect.poll(inbox).not.toBe(first);
+  expect(inbox()).toMatch(/- \[ \] Water plants .*every week/);
+  await expect(box).not.toBeChecked();
+  const second = inbox();
+  await notice().getByRole('button', { name: 'Open' }).click();
+  await shell().getByRole('checkbox', { name: 'Water plants' }).click();
+  await expect.poll(inbox).not.toBe(second);
+  await shell().waitForTimeout(1500);
+  expect(fs.readFileSync(file('notes', 'Home', 'Porch.md'), 'utf8')).toBe('# Porch\n\n- [ ] Water plants every week\n');
 });
 
 test('the notice stays one line in a narrow window, however long it is', async () => {
