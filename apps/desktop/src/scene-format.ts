@@ -35,16 +35,29 @@ export interface Material {
  * the mirror copies it across its own x, y or z (through its middle); the array repeats it `count` times, each copy
  * `offset` of its own size further on; subdivision smooths it, each level cutting every face into four; solidify gives
  * a thin surface thickness, inwards; bevel rounds every edge sharper than `angle` degrees, `width` metres across in
- * `segments` faces. `on: false` leaves it in the list but not used.
+ * `segments` faces; combine joins other shapes to it, cuts them out of it or keeps only where they overlap (the parts
+ * stay in the modifier, so a hole can be moved or taken out again). `on: false` leaves it in the list but not used.
  */
 export type Modifier =
   | { type: 'mirror'; axes: [boolean, boolean, boolean]; merge: boolean; on?: false }
   | { type: 'array'; count: number; offset: Vec3; on?: false }
   | { type: 'subdivide'; levels: number; on?: false }
   | { type: 'solidify'; thickness: number; on?: false }
-  | { type: 'bevel'; width: number; segments: number; angle: number; on?: false };
+  | { type: 'bevel'; width: number; segments: number; angle: number; on?: false }
+  | { type: 'combine'; op: SolidOp; with: SolidPart[]; from: Vec3; on?: false };
+/** What combine does with its parts: one shape of them all, holes where they are, or only what they share with it. */
+export type SolidOp = 'join' | 'cut' | 'overlap';
+/**
+ * A shape inside a combine modifier. Its place and turn are from the object's own middle and turn, in metres while the
+ * object's scale is the modifier's `from`: an object scaled since takes its holes with it.
+ */
+export type SolidPart = Omit<SceneObject, 'id'>;
 export type ModifierType = Modifier['type'];
-export const MODIFIER_NAMES: Record<ModifierType, string> = { mirror: 'Mirror', array: 'Array', subdivide: 'Subdivision surface', solidify: 'Solidify', bevel: 'Bevel' };
+export const MODIFIER_NAMES: Record<ModifierType, string> = { mirror: 'Mirror', array: 'Array', subdivide: 'Subdivision surface', solidify: 'Solidify', bevel: 'Bevel', combine: 'Joined and cut' };
+export const SOLID_NAMES: Record<SolidOp, string> = { join: 'Joined', cut: 'Cut out', overlap: 'Overlap with' };
+/** Most shapes one combine modifier takes, and how deep one may sit in another. */
+export const MAX_PARTS = 64;
+const MAX_DEEP = 6;
 export const MAX_MODIFIERS = 8;
 export const MAX_SUBDIVIDE = 4;
 
@@ -59,6 +72,8 @@ export interface SceneObject {
   /** Shaded smooth (normals shared at corners) rather than flat. */
   smooth?: boolean;
   hidden?: boolean;
+  /** The group it belongs to, by name: objects with the same one are chosen, moved and copied together. */
+  group?: string;
   /** `size` is how large the light is in metres (across, for an area light; for a sun, in degrees): the larger, the softer its shadows. */
   light?: { type: LightKind; power: number; colour: string; size?: number };
   /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops. */
@@ -96,7 +111,7 @@ const vec = (v: unknown, d: Vec3): Vec3 => (Array.isArray(v) && v.length === 3 ?
 const colour = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
 
 /** A modifier as the file has it, or null when it is not one Scene knows. */
-export function readModifier(v: unknown): Modifier | null {
+export function readModifier(v: unknown, scale: Vec3 = [1, 1, 1], deep = 0): Modifier | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
   const off = r.on === false ? { on: false as const } : {};
@@ -109,12 +124,19 @@ export function readModifier(v: unknown): Modifier | null {
     case 'subdivide': return { type: 'subdivide', levels: Math.round(num(r.levels, 1, 0, MAX_SUBDIVIDE)), ...off };
     case 'solidify': return { type: 'solidify', thickness: num(r.thickness, 0.01, -10, 10), ...off };
     case 'bevel': return { type: 'bevel', width: num(r.width, 0.1, 0, 10), segments: Math.round(num(r.segments, 1, 1, 12)), angle: num(r.angle, 30, 0, 180), ...off };
+    case 'combine': {
+      if (deep >= MAX_DEEP || !Array.isArray(r.with)) return null;
+      const parts = r.with.slice(0, MAX_PARTS).map((p) => readObject(p, new Set(), deep + 1)).filter((p): p is SceneObject => p !== null && p.kind !== 'light' && p.kind !== 'camera')
+        .map(({ id: _id, group: _group, keys: _keys, hidden: _hidden, ...part }): SolidPart => part);
+      const from = vec(r.from, scale).map((v) => Math.max(1e-6, Math.abs(v))) as Vec3;
+      return parts.length ? { type: 'combine', op: r.op === 'join' || r.op === 'overlap' ? r.op : 'cut', with: parts, from, ...off } : null;
+    }
     default: return null;
   }
 }
 
 /** A new modifier with Blender's starting numbers. */
-export function newModifier(type: ModifierType): Modifier {
+export function newModifier(type: Exclude<ModifierType, 'combine'>): Modifier {
   switch (type) {
     case 'mirror': return { type, axes: [true, false, false], merge: true };
     case 'array': return { type, count: 2, offset: [1, 0, 0] };
@@ -144,7 +166,7 @@ export function freshName(objects: readonly { name: string }[], base: string): s
   for (let n = 1; ; n++) { const name = `${stem}.${String(n).padStart(3, '0')}`; if (!taken.has(name)) return name; }
 }
 
-function readObject(o: unknown, seen: Set<string>): SceneObject | null {
+function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null {
   if (!o || typeof o !== 'object') return null;
   const r = o as Record<string, unknown>;
   const kind = KINDS.includes(r.kind as ObjectKind) ? (r.kind as ObjectKind) : null;
@@ -183,12 +205,13 @@ function readObject(o: unknown, seen: Set<string>): SceneObject | null {
     if (Array.isArray(m.faces) && m.faces.length * 3 === out.mesh.indices.length) out.mesh.faces = m.faces.map((v) => Math.floor(num(v, 0, 0, 1e7)));
   }
   if (kind !== 'light' && kind !== 'camera' && Array.isArray(r.modifiers)) {
-    const mods = r.modifiers.map(readModifier).filter((m): m is Modifier => m !== null).slice(0, MAX_MODIFIERS);
+    const mods = r.modifiers.map((m) => readModifier(m, out.scale, deep)).filter((m): m is Modifier => m !== null).slice(0, MAX_MODIFIERS);
     if (mods.length) out.modifiers = mods;
   }
   const keys = readKeys(r.keys, out);
   if (keys) out.keys = keys;
   if (r.hidden === true) out.hidden = true;
+  if (typeof r.group === 'string' && r.group.trim()) out.group = r.group.trim().slice(0, 80);
   return out;
 }
 
@@ -216,6 +239,9 @@ function corners(positions: readonly number[]): number[] {
 }
 /** The file's text: one object a line. */
 export function writeScene(doc: SceneDoc): string {
+  const mesh = (m: NonNullable<SceneObject['mesh']>) => ({ positions: corners(m.positions), indices: m.indices, ...(m.uvs ? { uvs: m.uvs.map(round) } : {}), ...(m.faces ? { faces: m.faces } : {}) });
+  const modifier = (m: Modifier): Modifier => (m.type !== 'combine' ? m
+    : { ...m, with: m.with.map((p) => ({ ...p, at: p.at.map(round) as Vec3, turn: p.turn.map(round) as Vec3, scale: p.scale.map(round) as Vec3, ...(p.modifiers ? { modifiers: p.modifiers.map(modifier) } : {}), ...(p.mesh ? { mesh: mesh(p.mesh) } : {}) })) });
   const obj = (o: SceneObject) => {
     const out: Record<string, unknown> = { id: o.id, name: o.name, kind: o.kind, at: o.at.map(round), turn: o.turn.map(round), scale: o.scale.map(round) };
     if (o.material) out.material = o.material;
@@ -223,9 +249,10 @@ export function writeScene(doc: SceneDoc): string {
     if (o.light) out.light = o.light;
     if (o.camera) out.camera = o.camera;
     if (o.hidden) out.hidden = true;
-    if (o.modifiers?.length) out.modifiers = o.modifiers;
+    if (o.group) out.group = o.group;
+    if (o.modifiers?.length) out.modifiers = o.modifiers.map(modifier);
     if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
-    if (o.mesh) out.mesh = { positions: corners(o.mesh.positions), indices: o.mesh.indices, ...(o.mesh.uvs ? { uvs: o.mesh.uvs.map(round) } : {}), ...(o.mesh.faces ? { faces: o.mesh.faces } : {}) };
+    if (o.mesh) out.mesh = mesh(o.mesh);
     return JSON.stringify(out);
   };
   const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}\n  "objects": [`;
@@ -495,6 +522,26 @@ export function restingHeight(kind: ObjectKind): number {
   return kind === 'plane' ? 0 : kind === 'torus' ? 0.25 : kind === 'light' ? 3 : kind === 'camera' ? 1.6 : 1;
 }
 
+// ---- Groups: objects with the same `group` are chosen and moved together. ----
+
+/** The scene's groups by name, in the order they are met. */
+export const groupsOf = (objects: readonly SceneObject[]): string[] => [...new Set(objects.flatMap((o) => (o.group ? [o.group] : [])))];
+/** These objects and everything grouped with them, in the scene's order but the last of `ids` still last. */
+export function withGroups(objects: readonly SceneObject[], ids: readonly string[]): string[] {
+  const groups = new Set(objects.flatMap((o) => (o.group && ids.includes(o.id) ? [o.group] : [])));
+  const last = ids.at(-1), all = [...ids, ...objects.filter((o) => o.group && groups.has(o.group) && !ids.includes(o.id)).map((o) => o.id)];
+  return last === undefined ? [] : [...all.filter((id) => id !== last), last];
+}
+/** The group these objects are, when they are all of one and nothing else. */
+export function groupChosen(objects: readonly SceneObject[], ids: readonly string[]): string | null {
+  const group = objects.find((o) => o.id === ids[0])?.group;
+  if (!group) return null;
+  const members = objects.filter((o) => o.group === group);
+  return members.length === ids.length && members.every((o) => ids.includes(o.id)) ? group : null;
+}
+/** A group's name no other group has. */
+export const freshGroup = (objects: readonly SceneObject[], base = 'Group'): string => freshName(groupsOf(objects).map((name) => ({ name })), base);
+
 /** What Mobius is asked when the person says what to make or change in the scene. */
 export function scenePrompt(words: string, doc: SceneDoc, chosen: readonly SceneObject[]): string {
   const names = doc.objects.map((o) => `${o.name} (${KIND_NAMES[o.kind].toLowerCase()}, id ${o.id})`).join(', ') || 'none yet';
@@ -502,7 +549,8 @@ export function scenePrompt(words: string, doc: SceneDoc, chosen: readonly Scene
     `Change this scene: "${words.trim()}".`,
     `Its objects: ${names}.`,
     chosen.length ? `Chosen: ${chosen.map((o) => `${o.name} (id ${o.id})`).join(', ')}.` : '',
-    'Read skills.read app:scene for the file format, then change the objects in the file. Meters, z up, the floor at z = 0; a cube is 2 m across at scale 1. Keep the ids of objects you leave alone, and everything not asked about as it is.',
+    groupsOf(doc.objects).length ? `Groups: ${groupsOf(doc.objects).join(', ')}.` : '',
+    'Read skills.read app:scene for the file format, then change the objects in the file. Meters, z up, the floor at z = 0; a cube is 2 m across at scale 1. Keep the ids of objects you leave alone, and everything not asked about as it is. Then look at it with scene.look, and fix what does not look right.',
   ].filter(Boolean).join(' ');
 }
 
@@ -512,4 +560,5 @@ export const SCENE_IDEAS = [
   'Light it like a product shot: a key light, a fill and a rim',
   'Make the cube brushed gold and the floor dark matte',
   'A row of five columns getting taller to the right',
+  'A brick wall with a round window cut through it',
 ];

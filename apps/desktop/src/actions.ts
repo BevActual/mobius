@@ -148,6 +148,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'cad.check': return s('path') ? `check the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a part';
     case 'pdf.fill': return s('path') ? `fill in the form ${quote(s('path').split('/').pop()!.replace(/\.pdf$/i, ''))}` : 'fill in a form';
     case 'cad.export': return s('path') ? `export the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}${s('kind') ? ` as ${s('kind').toUpperCase()}` : ''}` : 'export a part';
+    case 'scene.look': return s('path') ? `look at the scene ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'look at a scene';
     case 'scene.check': return s('path') ? `check the scene ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a scene';
     case 'publish.check': return s('path') ? `check the publication ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a publication';
     case 'motion.check': return s('path') ? `check the animation ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check an animation';

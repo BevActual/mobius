@@ -858,6 +858,131 @@ test('Mobius checks a scene it wrote: what the camera takes in, and what sits un
   expect(check.notes.join(' ')).toContain('Ring is wholly under the floor');
 });
 
+type Combine = { type: string; op: string; with: { name: string; kind: string }[] };
+const mods = (name: string) => (object(name) as unknown as { modifiers?: Combine[] } | undefined)?.modifiers;
+
+test('a shape just added takes the keys at once, is cut out of another, and can be taken out again', async () => {
+  await start();
+  const box = (await canvas().boundingBox())!;
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await shell().mouse.click(box.x + 20, box.y + box.height - 120);
+  await shell().keyboard.press('Shift+A');
+  await shell().getByRole('menuitem', { name: 'Cylinder' }).click();
+  await expect.poll(() => object('Cylinder')?.kind).toBe('cylinder');
+  // Straight after the menu, with nothing clicked: S 0.5 Enter, then S Z 4 Enter.
+  await shell().keyboard.press('s');
+  await expect(view().getByLabel('Changing')).toContainText('Scale');
+  await shell().keyboard.type('0.5');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.press('s');
+  await shell().keyboard.press('z');
+  await shell().keyboard.type('4');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => object('Cylinder')?.scale).toEqual([0.5, 0.5, 2]);
+
+  // The hole first, then the cube it goes through.
+  await expect(tool('Join and cut')).toBeDisabled();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click({ modifiers: ['Shift'] });
+  await tool('Join and cut').click();
+  await expect(shell().getByRole('menuitem', { name: /^Cut out/ })).toContainText('Cylinder cut out of Cube');
+  await shell().getByRole('menuitem', { name: /^Cut out/ }).click();
+  await expect.poll(() => mods('Cube')?.map((m) => [m.op, m.with.map((p) => p.name)])).toEqual([['cut', ['Cylinder']]]);
+  expect(object('Cylinder')).toBeUndefined();
+  await shot('solids-cut.png');
+  // Made part of the mesh, the hole has walls: more corners than the cube's eight, and none in the middle of its top.
+  const before = saved();
+  await inspector().getByRole('button', { name: 'Apply' }).click();
+  const mesh = () => (object('Cube') as unknown as { mesh?: { positions: number[] } }).mesh;
+  await expect.poll(() => (mesh()?.positions.length ?? 0) / 3).toBeGreaterThan(60);
+  const p = mesh()!.positions;
+  for (let i = 0; i < p.length; i += 3) expect(Math.hypot(p[i]!, p[i + 1]!)).toBeGreaterThan(0.49);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => object('Cube')).toEqual(before.objects.find((o) => o.name === 'Cube'));
+
+  // Taken out, it stands where it was.
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Take out' }).click();
+  await expect.poll(() => object('Cylinder')?.scale).toEqual([0.5, 0.5, 2]);
+  expect(mods('Cube')).toBeUndefined();
+
+  // A flat shape has no inside: it says so, and nothing changes.
+  await shell().keyboard.press('Shift+A');
+  await shell().getByRole('menuitem', { name: 'Plane' }).click();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click({ modifiers: ['Shift'] });
+  await tool('Join and cut').click();
+  await shell().getByRole('menuitem', { name: /^Join shapes/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'open or flat' })).toBeVisible();
+  expect(object('Plane')?.kind).toBe('plane');
+});
+
+test('things grouped are chosen, moved and copied as one, and let go again', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Light, light' }).click();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click({ modifiers: ['Shift'] });
+  await tool('Group').click();
+  const groups = () => saved().objects.map((o) => (o as Obj & { group?: string }).group ?? null);
+  await expect.poll(groups).toEqual(['Group', 'Group', null]);
+  await inspector().getByLabel('Name of the group').fill('Lamp');
+  await inspector().getByLabel('Name of the group').press('Enter');
+  await expect.poll(groups).toEqual(['Lamp', 'Lamp', null]);
+  await shot('group.png');
+
+  // A click on the cube in the view takes the light with it.
+  const box = (await canvas().boundingBox())!, middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.click(box.x + 20, box.y + box.height - 120);
+  await expect(outliner().getByRole('button', { name: 'Light, light' })).toHaveAttribute('aria-pressed', 'false');
+  await shell().mouse.click(middle.x, middle.y);
+  await expect(outliner().getByRole('button', { name: 'Light, light' })).toHaveAttribute('aria-pressed', 'true');
+  await shell().keyboard.type('gx2');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => [object('Cube')?.at[0], object('Light')?.at[0]]).toEqual([2, 6.1]);
+  // A copy is a group of its own.
+  await shell().keyboard.press('Shift+D');
+  await shell().keyboard.press('Enter');
+  await expect.poll(groups).toEqual(['Lamp', 'Lamp', null, 'Lamp.001', 'Lamp.001']);
+  await shell().keyboard.press('x');
+  await expect.poll(groups).toEqual(['Lamp', 'Lamp', null]);
+
+  // One of its things alone, from its row; then the group let go.
+  await outliner().getByRole('button', { name: 'Put away what is in Lamp' }).first().click();
+  await expect(outliner().getByRole('button', { name: 'Cube, cube' })).toHaveCount(0);
+  await outliner().getByRole('button', { name: 'Show what is in Lamp' }).first().click();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await expect(outliner().getByRole('button', { name: 'Light, light' })).toHaveAttribute('aria-pressed', 'false');
+  await outliner().getByRole('button', { name: 'Lamp, group' }).first().click();
+  await shell().keyboard.press('Control+Shift+G');
+  await expect.poll(groups).toEqual([null, null, null]);
+});
+
+test('Mobius sees the scene it built as a picture, holes and all', async () => {
+  await start([callsTool('scene-look', { path: 'scene/Studio/Still life.json', from: 'around' }), says(['The window goes right through the wall.'])]);
+  const doc = JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: Record<string, unknown>[] };
+  doc.objects[0] = { ...doc.objects[0], scale: [2, 0.15, 1.25], at: [0, 0, 1.25], modifiers: [{ type: 'combine', op: 'cut', with: [{ kind: 'cylinder', at: [0.8, 0, 0.2], turn: [90, 0, 0], scale: [0.6, 0.6, 1] }] }] };
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('How does it look?');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('group', { name: 'Approval needed: scene.look' })).toContainText('look at the scene “Still life”');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('right through the wall', { timeout: 30_000 });
+  const sent = /data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/.exec(JSON.stringify(model!.requests[1]!.messages));
+  expect(sent).not.toBeNull();
+  const picture = Buffer.from(sent![1]!, 'base64');
+  if (process.env.MOBIUS_SCREENS) fs.writeFileSync(path.join(process.env.MOBIUS_SCREENS, 'scene-look.jpg'), picture);
+  // The top right view is from the front: the background shows through the wall where the hole is.
+  const seen = await shell().evaluate(async (url) => {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => { const d = g.getImageData(x, y, 1, 1).data; return d[0]! + d[1]! + d[2]!; };
+    const row = Array.from({ length: 640 }, (_, x) => at(644 + x, 188));
+    const background = row[2]!;
+    // Runs of wall and background along a line through the hole.
+    return { size: [img.width, img.height], runs: row.map((v) => Math.abs(v - background) > 30).filter((v, i, l) => i === 0 || v !== l[i - 1]).length };
+  }, `data:image/jpeg;base64,${sent![1]}`);
+  expect(seen.size).toEqual([1284, 804]);
+  expect(seen.runs).toBe(5);
+});
+
 test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
   await start();
   await runTool(shell(), 'All scenes');

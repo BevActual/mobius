@@ -2,16 +2,16 @@ import { isNotesFailure } from '@mobius/shared';
 import type { CoverKind } from './work-cover';
 import { parseBoard } from './board-format';
 import { boardSvg } from './canvas-export';
-import { parsePart, readMesh, type Vec3 } from './cad-format';
+import { parsePart, readMesh } from './cad-format';
 import { lookOfComponent } from './cad-assembly';
-import { FOV, PartView, VIEWS, framing, hex } from './cad-view';
+import { PartView, VIEWS, framing, hex } from './cad-view';
 import { parseCircuit } from './circuit-format';
 import { circuitSvg } from './circuit-picture';
 import { drawFrame, loadPictures } from './design-export';
 import { parseDesign } from './design-format';
-import { parseScene, worldBox } from './scene-format';
-import { shapeOf } from './scene-modifiers';
-import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
+import { parseScene } from './scene-format';
+import { drawScene, sceneCamera } from './scene-look';
+import { PICTURE } from './scene-view';
 
 /** A cover's longest sides, twice what a tile shows it at. */
 type Size = readonly [number, number];
@@ -161,25 +161,7 @@ async function part(path: string, text: string, size: Size): Promise<string | nu
 /** A scene through its own camera, lit; from its corner when it has none. */
 async function scene(path: string, text: string, most: Size, within: string): Promise<string | null> {
   const doc = parseScene(text);
-  const thingsOf = (d: typeof doc) => d.objects.filter((o) => !o.hidden && o.kind !== 'camera' && o.kind !== 'light');
-  const things = thingsOf(doc);
-  if (!things.length) return null;
-  const textures = await used('scene', path, things.flatMap((o) => (o.material?.texture ? [o.material.texture] : [])));
-  const loaded = new Map<string, HTMLImageElement>();
-  for (const [name, url] of Object.entries(textures)) { const img = await image(url); if (img) loaded.set(name, img); }
-  const geometry = geometryCache(shapeOf);
-  const own = doc.objects.find((o) => o.id === doc.camera) ?? doc.objects.find((o) => o.kind === 'camera');
   const size: [number, number] = [most[0], Math.round((most[0] * PICTURE[1]) / PICTURE[0])];
-  const boxes = (within === text ? things : thingsOf(parseScene(within))).map((o) => worldBox(o, geometry(o)));
-  const edge = (pick: (...of: number[]) => number, side: 'min' | 'max') => [0, 1, 2].map((k) => pick(...boxes.map((b) => b[side][k]!))) as Vec3;
-  const cam = own ? throughCamera(own) : framing(edge(Math.min, 'min'), edge(Math.max, 'max'), VIEWS['3d'], size[0] / size[1], 0.5);
-  const canvas = document.createElement('canvas');
-  const view = new SceneRenderer(canvas);
-  try {
-    view.look = 'lit';
-    view.clean = true;
-    view.pictures = (ref) => loaded.get(ref) ?? null;
-    view.draw(doc, geometry, cam, own ? cameraFrame(own.camera?.lens ?? 50, ...size).fov : FOV, size);
-    return picture(canvas);
-  } finally { view.dispose(); giveBack(canvas); }
+  const canvas = await drawScene(path, doc, size, [sceneCamera(doc) ? 'camera' : '3d'], 'lit', within === text ? doc : parseScene(within));
+  return canvas && picture(canvas);
 }

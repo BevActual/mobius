@@ -20,6 +20,8 @@ const ICONS = {
   edit: barIcon('M10 5 15.500 14.500h-11z', <><circle cx="10" cy="4.500" r="1.500" /><circle cx="4.500" cy="15" r="1.500" /><circle cx="15.500" cy="15" r="1.500" /></>),
   sculpt: barIcon('M4 16c1-4 4-8 8.500-10.500l2 2C12 12 8 15 4 16zM13.500 4.500l1-1 2 2-1 1'),
   modifier: barIcon('M10 3.500v13', <><path d="M7.500 6 3.500 14.500h4z" /><path d="M12.500 6l4 8.500h-4z" strokeDasharray="1.800 1.600" /></>),
+  solids: barIcon('', <><rect x="3.500" y="3.500" width="9" height="9" rx="1" /><circle cx="12.500" cy="12.500" r="4" /></>),
+  group: barIcon('', <><rect x="3" y="3" width="14" height="14" rx="1.500" strokeDasharray="2 1.700" /><rect x="6" y="6" width="4.500" height="4.500" rx=".6" /><circle cx="12.200" cy="12.200" r="2.200" /></>),
   choose: barIcon('M4.500 6.500 10 4l5.500 2.500V13L10 16l-5.500-3zM10 9.500V16M4.500 6.500 10 9.500l5.500-3'),
   extrude: barIcon('M4 13l6 3 6-3M4 13l6-3 6 3M10 8V3.500M7.500 6 10 3.500 12.500 6'),
   inset: barIcon('', <><rect x="3.500" y="3.500" width="13" height="13" rx="1" /><rect x="7" y="7" width="6" height="6" rx=".6" /></>),
@@ -42,8 +44,8 @@ const ICONS = {
 export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
-export type SceneAct = 'edit' | 'sculpt' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
-export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, choose, brushes, lights, add, name, share, more }: {
+export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
+export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, choose, brushes, lights, add, name, share, more }: {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
   /** Null while sculpting: the brush is in the hand. */
@@ -53,6 +55,8 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, cho
   mode: 'edit' | 'sculpt' | null;
   act: Record<SceneAct, SceneDo>;
   modifiers: readonly MenuEntry[];
+  /** The chosen shapes joined, or cut out of each other. */
+  solids: readonly MenuEntry[];
   /** Corners, edges or faces, and the brushes: each a menu with the one in use ticked. */
   choose: readonly MenuEntry[];
   brushes: readonly MenuEntry[];
@@ -82,7 +86,8 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, cho
   ];
   const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', ICONS.finer)];
   const groups: Record<ScenePart, BarTool[][]> = {
-    build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier]],
+    build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier, { label: 'Join and cut', title: 'Join and cut: the chosen shapes made one, or cut out of each other', icon: ICONS.solids, menu: solids, disabled: solids.every((m) => m.disabled) }],
+      [does('group', act.group.on ? 'Ungroup' : 'Group', act.group.on ? 'Ungroup: each shape on its own again (Ctrl+Shift+G)' : 'Group: the chosen things move as one (Ctrl+G)', ICONS.group)]],
     look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', ICONS.lit), does('rendered', 'Rendered', 'Rendered: soft shadows, reflections and glass, as a photograph (Shift+Z)', ICONS.rendered)], [{ label: 'Add a light', title: 'Add a light: point, sun, spot or soft box', icon: ICONS.light, menu: lights },
       does('picture', 'Picture on it', 'A picture over the chosen shape’s surface', I.picture), does('smooth', 'Shade smooth', 'Shade smooth: the chosen shape without its edges showing', ICONS.smooth)]],
     animate: [[does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]], // playing it is on the timeline

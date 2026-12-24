@@ -4,11 +4,12 @@
  * (KHR_lights_punctual, in Blender's units: 683 lumens a watt) and cameras. In: a `.glb` or a `.gltf` with its data
  * inside; each mesh becomes a Scene mesh object, its node's place baked into its corners, with lights and cameras.
  * Animated nodes come in with keys instead (their place, turn and scale at each frame, straight between keys).
+ * Things under one node come in as a group, and a group goes out as one.
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
-import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshGroup, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { turnMatrix, turnOf } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
 
@@ -157,6 +158,8 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   const meshes: unknown[] = [], materials: unknown[] = [], nodes: unknown[] = [], cameras: unknown[] = [], lights: unknown[] = [];
   const meshOf = new Map<Geometry, number>(), materialOf = new Map<string, number>();
   const animated: { o: SceneObject; node: number }[] = [];
+  /** Each group as a node of its own round its objects' nodes, as every 3D app has it. */
+  const groups = new Map<string, number[]>(), top: number[] = [];
   for (const o of doc.objects) {
     if (o.hidden) continue;
     if (o.keys?.length) animated.push({ o, node: nodes.length });
@@ -209,14 +212,17 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       node.scale = [sx, sz, sy];
     }
     nodes.push(node);
+    const beside = o.group ? groups.get(o.group) : top;
+    if (beside) beside.push(nodes.length - 1); else groups.set(o.group!, [nodes.length - 1]);
   }
+  for (const [group, children] of groups) { nodes.push({ name: group, children }); top.push(nodes.length - 1); }
   const animations = animated.length ? [animationOf(w, doc.animation ?? DEFAULT_ANIMATION, animated)] : [];
   const used = lights.length ? ['KHR_lights_punctual'] : [];
   used.push(...new Set(materials.flatMap((m) => Object.keys((m as { extensions?: object }).extensions ?? {}))));
   const json = {
     asset: { version: '2.0', generator: 'Mobius 3D' },
     ...(used.length ? { extensionsUsed: used } : {}),
-    scene: 0, scenes: [{ name, nodes: nodes.map((_, i) => i) }], nodes,
+    scene: 0, scenes: [{ name, nodes: top }], nodes,
     ...(meshes.length ? { meshes, materials } : {}),
     ...(images.length ? { images, textures, samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }] } : {}),
     ...(animations.length ? { animations } : {}),
@@ -559,7 +565,13 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
   };
   const roots = json.scenes?.[json.scene ?? 0]?.nodes ?? (json.nodes ?? []).map((_, i) => i);
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  for (const r of roots) visit(r, identity, 0);
+  for (const r of roots) {
+    const before = made.length;
+    visit(r, identity, 0);
+    // What stood together in the file (a car and its wheels) comes in as a group, moved as one.
+    const whole = made.slice(before);
+    if (whole.length > 1) { const group = freshGroup(all, (json.nodes?.[r]?.name || 'Group').slice(0, 80)); for (const o of whole) o.group = group; }
+  }
   const moving = made.some((o) => o.keys?.length);
   return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null };
 }

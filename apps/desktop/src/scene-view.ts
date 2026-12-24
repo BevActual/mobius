@@ -4,6 +4,7 @@
  * (metal and roughness, in the GGX model glTF uses), with the world's light all round. Chosen objects get an orange
  * edge drawn round them; lights and cameras are drawn as lines. The floor grid is in metres.
  */
+import { solidsVersion } from './scene-solids';
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
 import { DEFAULT_MATERIAL, apply, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
@@ -207,7 +208,9 @@ interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; edge: WebGLBuffer; count:
  * its numbers: the scene is read again from its text after every change, so the arrays themselves are new each time.
  */
 export function geometryKey(o: SceneObject): string {
-  const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}` : '';
+  // A join or a cut is worked out in its own time: until its answer is in, what was drawn is asked for again.
+  const solid = o.modifiers?.some((m) => m.type === 'combine' && m.on !== false) ? `|${o.id}|${solidsVersion()}` : '';
+  const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}${solid}` : '';
   return plainKey(o) + mods;
 }
 function plainKey(o: SceneObject): string {

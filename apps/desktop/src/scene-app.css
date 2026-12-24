@@ -19,6 +19,9 @@
 .scene-row-name svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .scene-objects svg, .scene-corner svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .scene-row[data-chosen] .scene-row-name svg { color: #e06a10; }
+.scene-group-row .scene-eye { opacity: 1; }
+.scene-group-row .scene-row-name { padding-left: 2px; }
+.scene-row[data-grouped] .scene-row-name { padding-left: 30px; }
 .scene-badge { margin-left: auto; font-size: var(--fs-floor); }
 .scene-eye { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); opacity: 0; }
 .scene-row:hover .scene-eye, .scene-eye[aria-pressed="true"], .scene-eye:focus-visible { opacity: 1; }
@@ -70,6 +73,10 @@
 .scene-mod-actions { display: flex; gap: 2px; }
 .scene-mod .scene-eye { opacity: 1; }
 .scene-mod > .ui-button { justify-self: start; }
+.scene-parts { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.scene-parts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scene-parts span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-problem-line { margin: 0; color: var(--danger, #d93025); line-height: 1.45; }
 .scene-axes { display: flex; gap: 4px; }
 .scene-axis { flex: 1; height: 26px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--muted); font: inherit; font-weight: 600; }
 .scene-axis[aria-pressed="true"] { border-color: transparent; background: color-mix(in srgb, #f07a20 22%, var(--bg)); color: var(--ink); }

@@ -100,6 +100,7 @@ circuit.check
 circuit.run
 circuit.board
 scene.check
+scene.look
 pdf.fill
 audio.analyze
 audio.picture
