@@ -2483,7 +2483,7 @@ impl Bridge {
             .ok()
             .and_then(|p| Some(json!({ "version": p.get("version")?.as_str()?, "protocol": p.get("protocol")?.as_u64()? })));
         json!({
-            "app": env!("CARGO_PKG_VERSION"),
+            "app": mobius_core::VERSION,
             "engine": self.engine.get().map_or("unknown", String::as_str),
             "platform": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
