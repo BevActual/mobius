@@ -71,6 +71,8 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   // How many times the open page was read again because Mobius (or an undo) changed it, so a review can be worked out
   // again from what is on screen now.
   const [reloads, setReloads] = useState(0);
+  /** The last reading again found the words already on the page: nothing changed, so a review stays as it is. */
+  const sameAgain = useRef(false);
   // A note locked with a password (note-lock.ts): 'locked' until its password is given, then 'open' with the key it is
   // sealed with again on every save. Only Notes locks notes.
   const [lock, setLock] = useState<{ path: string; state: 'locked'; sealed: string } | { path: string; state: 'open'; key: NoteKey } | null>(null);
@@ -197,6 +199,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     } else {
       setLock(null);
     }
+    sameAgain.current = reread && live.current.page?.path === path && live.current.text === words;
     setPage({ path, title, base: got.modified });
     setText(words);
     // Read from the file, whoever wrote it: what the person changes is counted from here (Change it once).
@@ -622,7 +625,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, refresh, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, refresh, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, sameAgain, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,

@@ -213,6 +213,62 @@ test('what Mobius changed is kept or discarded in the Ask box, which then goes',
   expect(fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain(to);
 });
 
+test('Discard pressed before the page knows what Mobius changed waits for it, and words typed and saved since stay', async () => {
+  const from = 'Plan on the 13th', to = 'Plan on the 14th';
+  await start([callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: from, new: to }), says(['Moved it.'])], true);
+  // A slow computer: what the page was before the turn takes a while to come.
+  await shell().evaluate(() => {
+    const changes = window.mobius.changes, before = changes.before;
+    window.mobius.changes = { ...changes, before: async (...of: Parameters<typeof before>) => { await new Promise((r) => setTimeout(r, 1500)); return before(...of); } };
+  });
+  const box = shell().getByRole('dialog', { name: 'Ask Mobius' });
+  const brief = () => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8');
+  await shell().locator('.one-ask').click();
+  await box.getByRole('textbox', { name: 'Ask Mobius' }).fill('Move the plan to the 14th');
+  await shell().keyboard.press('Enter');
+  await expect(box).toContainText('Moved it.');
+  await shell().keyboard.press('Escape');
+  await page().getByText('We have been talking').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Bring boots.');
+  await expect.poll(brief).toContain('Bring boots.');
+  await shell().locator('.one-ask').click();
+  await box.getByRole('group', { name: 'Mobius’s changes' }).getByRole('button', { name: /^Discard/ }).click();
+  await expect(box).toHaveCount(0);
+  await expect.poll(brief).toContain(from);
+  expect(brief()).toContain('Bring boots.');
+});
+
+test('the page read again with nothing changed keeps your words yours: Discard leaves them', async () => {
+  const from = 'Plan on the 13th', to = 'Plan on the 14th';
+  await start([callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: from, new: to }), says(['Moved it.'])], true);
+  await shell().evaluate(() => {
+    const changes = window.mobius.changes, before = changes.before;
+    window.mobius.changes = { ...changes, before: (conversation, path) => { (window as unknown as { asked: string }).asked = conversation; return before(conversation, path); } };
+  });
+  const box = shell().getByRole('dialog', { name: 'Ask Mobius' });
+  const brief = () => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8');
+  await shell().locator('.one-ask').click();
+  await box.getByRole('textbox', { name: 'Ask Mobius' }).fill('Move the plan to the 14th');
+  await shell().keyboard.press('Enter');
+  await expect(box).toContainText('Moved it.');
+  await shell().keyboard.press('Escape');
+  await expect(page().locator('.doc-change').first()).toBeVisible();
+  await page().getByText('We have been talking').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Bring boots.');
+  await expect.poll(brief).toContain('Bring boots.');
+  // An Undo from elsewhere is refused, since the page changed after the turn. The page is read again after it.
+  const undone = await shell().evaluate(() => window.mobius.changes.undoFiles!((window as unknown as { asked: string }).asked, ['docs/Documents/Offsite brief.md']));
+  expect(undone).toMatchObject({ kept: ['docs/Documents/Offsite brief.md'] });
+  await shell().waitForTimeout(2000);
+  await shell().locator('.one-ask').click();
+  await box.getByRole('group', { name: 'Mobius’s changes' }).getByRole('button', { name: /^Discard/ }).click();
+  await expect(box).toHaveCount(0);
+  await expect.poll(brief).toContain(from);
+  expect(brief()).toContain('Bring boots.');
+});
+
 test('a document Mobius made opens without taking the keyboard from the message being written', async () => {
   await start([callsTool('files-write', { path: 'docs/Documents/Packing list.md', content: '# Packing list\n\nWarm socks.\n' }), says(['Made it.'])], true);
   await shell().keyboard.press('Control+Shift+M');

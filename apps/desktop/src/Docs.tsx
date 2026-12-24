@@ -1380,6 +1380,9 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   // Worked out again each time Mobius's change reads the page again, so its changes show as each call lands (and a
   // last one read just after the turn ends is not missed). Kept or put back one by one, they are left as they are.
   const reckoned = useRef(-1);
+  /** What the page was before the turn is still to be read: a Discard pressed now waits for it. */
+  const [reading, setReading] = useState(true);
+  useEffect(() => { setReading(true); }, [path, review?.conversation]);
   const landed = useLanded(docs);
   // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
   // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
@@ -1394,11 +1397,16 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   useEffect(() => {
     if (!review || kept || !path || (diff && reckoned.current === docs.reloads)) return;
     reckoned.current = docs.reloads;
+    // Read again with nothing changed: compared from the file now, words the person typed and saved since the turn
+    // would count as Mobius's, and Discard would take them away.
+    if (diff && docs.sameAgain.current) return;
+    setReading(true);
     return readBefore(review.conversation, `docs/${path}`, (text) => {
+      setReading(false);
       const { was, lines: d } = text === null ? { was: null, lines: compare(null, docs.text) } : landed(text);
       setBefore(was);
       if (d.some((l) => l.kind !== 'same')) setDiff(d);
-    });
+    }, () => { setReading(false); });
   }, [review?.conversation, kept, path, docs.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepAll = async () => {
@@ -1425,7 +1433,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     if (lastChange(diff) || !rest.some((line) => line.kind !== 'same')) void keepAll(); else setDiff(rest);
   };
   // Every change discarded from the Ask box: put back in the page, as Discard on each one does.
-  useDiscardTurn(review?.conversation, path ? `docs/${path}` : null, diff && before !== null && !kept ? async () => { docs.edit(before); await keepAll(); } : null);
+  useDiscardTurn(review?.conversation, path ? `docs/${path}` : null, diff && before !== null && !kept ? async () => { docs.edit(before); await keepAll(); } : null, !kept && reading);
   const lastChange = (lines: DiffLine[]) => new Set(changeGroups(lines).filter((g) => g !== null)).size <= 1;
   // Keeping one change takes it into "before", so it stops showing; the last one kept keeps the whole turn.
   const keepOne = (group: number) => {
