@@ -150,19 +150,19 @@ test('a field of work in Store shows its apps and adds the missing ones together
   await side.getByRole('region', { name: 'Fields of work' }).getByRole('button', { name: /^Engineers/ }).click();
   await expect(side.getByRole('button', { name: /^Apps/ })).not.toHaveAttribute('aria-current', 'page');
   await expect(apps.getByRole('region', { name: 'Made for it' })).toContainText('workshop drawings');
-  await expect(apps.getByRole('listitem')).toHaveCount(7);
+  await expect(apps.getByRole('listitem')).toHaveCount(8);
   await expect(apps.getByRole('button', { name: 'Open Sheets' })).toBeVisible();
   if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, 'store-engineers.png') });
-  // CAD, Database, Code and 3D are not here yet: added in one go, and taken off again with Undo.
-  await apps.getByRole('button', { name: 'Add the other 4' }).click();
-  await expect.poll(added).toEqual(expect.arrayContaining(['cad', 'database', 'code', 'scene', 'mail']));
+  // CAD, Circuits, Database, Code and 3D are not here yet: added in one go, and taken off again with Undo.
+  await apps.getByRole('button', { name: 'Add the other 5' }).click();
+  await expect.poll(added).toEqual(expect.arrayContaining(['cad', 'circuits', 'database', 'code', 'scene', 'mail']));
   await expect(apps.getByRole('button', { name: /^Add/ })).toHaveCount(0);
   await shell().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(added).not.toContain('cad');
   // An app's page goes back to the field it was opened from; Apps shows them all again.
   await apps.getByRole('button', { name: 'About CAD' }).click();
   await shell().getByRole('article', { name: 'CAD' }).getByRole('button', { name: 'Engineers' }).click();
-  await expect(apps.getByRole('listitem')).toHaveCount(7);
+  await expect(apps.getByRole('listitem')).toHaveCount(8);
   await side.getByRole('button', { name: /^Apps/ }).click();
   await expect(apps.getByRole('region', { name: 'Communication' })).toBeVisible();
 });
