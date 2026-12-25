@@ -39,7 +39,7 @@
   --sheet-band: color-mix(in srgb, var(--app-sheets) 9%, var(--bg));
   --sheet-grid: color-mix(in srgb, var(--line-soft) 72%, transparent);
 }
-.sheet-page .sheet-scroll { flex: 1; min-height: 0; overflow: auto; outline: none; background: var(--bg); scroll-padding: var(--sheet-head-h) 0 0 44px; }
+.sheet-page .sheet-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; outline: none; background: var(--bg); scroll-padding: var(--sheet-head-h) 0 0 44px; }
 .sheet-page .sheet-scroll[data-header] { scroll-padding-top: calc(var(--sheet-head-h) + var(--row-list)); }
 .sheet-page .sheet-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .sheet-page .sheet-table th { position: sticky; z-index: 2; background: var(--bg); color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; border-right: var(--hairline-w) solid var(--sheet-grid); border-bottom: var(--hairline-w) solid var(--sheet-grid); user-select: none; cursor: default; }

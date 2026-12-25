@@ -37,7 +37,7 @@ export function accountsCalls(): AccountsBridge {
       removeMember: (id, member) => call('serverSync', 'removeMember', [id, member], () => ({ ok: false as const, message: 'Sync is not available.' })),
       changeKey: (id) => call('serverSync', 'changeKey', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       leave: (id) => call('serverSync', 'leave', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
-      present: (path, from, to, name) => call('serverSync', 'present', [path, from, to, name], () => ({ shared: false })),
+      present: (path, from, to, name, place) => call('serverSync', 'present', [path, from, to, name, ...(place ? [place] : [])], () => ({ shared: false })),
       onPresence: (listener) => on<SharedPresence>('mobius:presence', listener),
       versions: (path) => call('serverSync', 'versions', [path], () => ({ ok: false as const, message: 'Sync is not available.' })),
       version: (path, n) => call('serverSync', 'version', [path, n], () => ({ ok: false as const, message: 'Sync is not available.' })),

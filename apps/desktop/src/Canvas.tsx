@@ -11,6 +11,7 @@ import {
 } from './board-format';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
+import { HereNow, PeopleOnCanvas, useRoom, type Person } from './shared-people';
 import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { BoardBar, BoardChosen, BoardPaint, BoardZoom, type Chosen } from './BoardBar';
 import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-templates';
@@ -154,6 +155,9 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   }, [before]);
   const changed = useMemo(() => (board && beforeBoard !== undefined ? changedItems(beforeBoard, board) : new Set<string>()), [board, beforeBoard]);
   const removed = useMemo(() => (board && beforeBoard !== undefined ? removedItems(beforeBoard, board) : []), [board, beforeBoard]);
+
+  // Other people at this board (shared-people.tsx).
+  const room = useRoom(file, { ids: selected });
 
   const history = useUndo('board', boards.page?.path ?? null, boards.text, boards.edit);
   const change = useCallback((fn: (b: Board) => void) => {
@@ -543,6 +547,13 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     setSelected(ids);
     if (empty) window.setTimeout(() => fitLatest.current(), 0);
   }, [board, change, centre]);
+  /** Brings what someone else is at into the middle, at the zoom it is: their pointer, or what they have chosen. */
+  const goToPerson = (p: Person) => {
+    const r = view.current?.getBoundingClientRect();
+    const b = p.ids?.map((id) => board?.items.find((x) => x.id === id)).flatMap((x) => (x ? boundsOf(x) ?? [] : []))[0];
+    const at = p.at ?? (b ? [b.x + b.w / 2, b.y + b.h / 2] as const : null);
+    if (r && at) setPan({ x: r.width / 2 - at[0] * zoom, y: r.height / 2 - at[1] * zoom });
+  };
   const fitLatest = useRef(fit);
   fitLatest.current = fit;
 
@@ -634,6 +645,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   return (
     <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
+      {onBar && <HereNow room={room} onGo={goToPerson} />}
       {onBar ? <BoardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
         name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
       <div className="canvas-bar" role="toolbar" aria-label="Whiteboard tools">
@@ -704,6 +716,8 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
         aria-roledescription="whiteboard"
         tabIndex={0}
         onPointerDown={pressEmpty}
+        onPointerMove={(e) => { const p = toBoard(e.clientX, e.clientY); room?.move(p.x, p.y); }}
+        onPointerLeave={() => room?.move()}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
         onDrop={(e) => { const files = Array.from(e.dataTransfer.files); if (files.length) { e.preventDefault(); void addPictures(files, toBoard(e.clientX, e.clientY)); } }}
         onDoubleClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('canvas-world')) add('sticky', toBoard(e.clientX, e.clientY)); }}
@@ -799,6 +813,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
               </div>
             );
           })}
+          <PeopleOnCanvas room={room} zoom={zoom} boxOf={(id) => { const it = board.items.find((x) => x.id === id); return it ? boundsOf(it) : null; }} />
           {marquee && <div className="canvas-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
         </div>
         {count === 0 && tool === 'select' && (

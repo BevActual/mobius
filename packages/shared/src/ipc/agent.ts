@@ -22,7 +22,7 @@ export interface SharedFolder {
   error?: string | null;
 }
 /** Another person's place in a file of a shared folder (`path` in this workspace, '' or another file when they left). */
-export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
+export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; /** Where in a file that is no text, as the app wrote it (apps/desktop/src/shared-people.tsx). */ place?: string | null; at: number }
 /** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
 /** A person in a team on a Mobius server. */
 /** A job on the person's job list (docs/design/mobius-job-runner.md). Times in ms. */

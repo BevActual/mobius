@@ -597,7 +597,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       peopleNow.current = now;
       redrawMarks(editor, presenceKey);
     };
-    const off = api.onPresence((p) => { heard = [...heard.filter((h) => Date.now() - h.at < 60_000), p]; redraw(); });
+    const off = api.onPresence((p) => { heard = [...heard.filter((h) => Date.now() - h.at < 60_000), { ...p, at: Date.now() }]; redraw(); });
     sayWhere.current();
     const tick = window.setInterval(() => { redraw(); sayWhere.current(); }, SAY_EVERY);
     return () => {

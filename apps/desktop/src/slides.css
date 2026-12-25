@@ -312,3 +312,7 @@
 .app[data-one] .slides-page .slides-canvas .slide-face { border-radius: var(--radius-control); }
 
 .wall-cover .slide-face { font-size: 1.5cqw; border-radius: 0; }
+
+/* Who is on a slide, at its corner in the list (shared-people.tsx). */
+.slides-thumb .slides-who { position: absolute; z-index: 1; top: 9px; right: 9px; display: flex; gap: 3px; }
+.slides-who .who-initial { width: 20px; height: 20px; box-shadow: 0 0 0 2px #fff; }

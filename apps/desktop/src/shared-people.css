@@ -1,0 +1,30 @@
+/* Seeing each other work (shared-people.tsx): other people's initials, pointers and outlines, each in their colour.
+   Their colour is the one thing here that is not ink, as in Docs: it says who. */
+.who-initial { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--who); color: #1b1b1a; font: var(--fw-semibold) 10px/1 var(--font); cursor: default; user-select: none; }
+
+/* In the bar: first at its right end, a hairline before the tools. */
+.one-own > .who-here.who-here { order: 1; display: inline-flex; align-items: center; gap: var(--sp-1); margin-right: 2px; padding: 0 6px 0 7px; border-right: 1px solid color-mix(in srgb, var(--ink) 13%, transparent); }
+.who-here .who-initial { width: 24px; height: 24px; font-size: 11px; }
+.who-here .who-initial:is(:hover, :focus-visible) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--who) 40%, transparent); outline: none; }
+.who-here .who-initial:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+.who-more { padding: 0 2px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+
+.who-name { position: absolute; bottom: 100%; left: -2px; padding: 0 6px; border-radius: 4px 4px 4px 0; background: var(--who); color: #1b1b1a; font: var(--fw-medium) 11px/16px var(--font); white-space: nowrap; }
+.who-name[data-end] { left: auto; right: -2px; border-radius: 4px 4px 0 4px; }
+.who-name[data-below] { top: 100%; bottom: auto; border-radius: 0 4px 4px 4px; }
+.who-box { position: absolute; z-index: 1; box-sizing: border-box; border-radius: 3px; outline: 2px solid var(--who); outline-offset: 1px; pointer-events: none; user-select: none; }
+.who-box[data-bare] { outline: 0; }
+.who-box:not([data-bare]) > .who-name { bottom: calc(100% + 1px); }
+
+/* On a canvas: drawn in its measure, and as thick and as large as on the screen whatever the zoom. */
+.who-layer { position: absolute; z-index: 5; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+.who-layer .who-box { outline-width: calc(2px / var(--zoom)); outline-offset: calc(1px / var(--zoom)); border-radius: calc(3px / var(--zoom)); }
+.who-layer .who-name { left: calc(-3px / var(--zoom)); bottom: calc(100% + 1px / var(--zoom)); transform: scale(calc(1 / var(--zoom))); transform-origin: 0 100%; }
+.who-pointer { position: absolute; top: 0; left: 0; }
+.who-pointer > div { position: relative; transform: scale(calc(1 / var(--zoom))); transform-origin: 0 0; }
+.who-pointer svg { position: absolute; left: -2px; top: -1px; width: 18px; height: 20px; filter: drop-shadow(0 1px 1.5px #0004); }
+.who-pointer path { fill: var(--who); stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; }
+.who-pointer span { position: absolute; left: 12px; top: 16px; padding: 0 6px; border-radius: 2px 8px 8px 8px; background: var(--who); color: #1b1b1a; font: var(--fw-medium) 11px/16px var(--font); white-space: nowrap; user-select: none; }
+/* It glides from word to word instead of jumping. */
+@media (prefers-reduced-motion: no-preference) { .who-pointer { transition: transform var(--dur-fast) linear; } }
+@media print { .who-layer, .who-box, .who-here { display: none; } }

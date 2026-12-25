@@ -4,6 +4,7 @@
 //!
 //! Kept in `server-sync.json` in the data folder; the round's own state in `server-sync/`.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -15,7 +16,7 @@ use mobius_sync::key::VaultKey;
 use mobius_sync::pair::{CODE_MINUTES, PairCode};
 use mobius_sync::remote::{HttpRemote, address_ok, take_pair};
 use mobius_sync::round::{Device, FOLDERS, RoundOptions, Scope};
-use mobius_sync::presence::{Presence, color_for};
+use mobius_sync::presence::{PLACE_MOST, Presence, color_for};
 use mobius_sync::remote::Heard;
 use mobius_sync::share::{self, Role, Space};
 use serde::{Deserialize, Serialize};
@@ -285,6 +286,40 @@ pub struct ServerSync {
     link: Mutex<Option<home::Link>>,
     /// This run of Mobius, in the presences it sends, so it knows its own when they come back.
     session: String,
+    saying: Arc<Mutex<Saying>>,
+}
+
+/// Where this person is, on its way to each shared folder's server: the newest word for each, and one thread sending.
+#[derive(Default)]
+struct Saying {
+    waiting: HashMap<String, (Space, Vec<u8>)>,
+    busy: bool,
+}
+
+/// Sends what waits until nothing does. The line to a server is kept while words keep coming.
+fn say(saying: &Mutex<Saying>) {
+    let mut lines: HashMap<String, (String, HttpRemote)> = HashMap::new();
+    loop {
+        let next = {
+            let mut s = saying.lock().unwrap_or_else(PoisonError::into_inner);
+            if s.waiting.is_empty() {
+                s.busy = false;
+                return;
+            }
+            std::mem::take(&mut s.waiting)
+        };
+        for (id, (space, blob)) in next {
+            if lines.get(&id).is_none_or(|(token, _)| *token != space.token) {
+                let Ok(remote) = space.remote() else { continue };
+                lines.insert(id.clone(), (space.token.clone(), remote));
+            }
+            if let Some((_, remote)) = lines.get(&id) {
+                let _ = remote.send_presence(&blob);
+            }
+        }
+        // A pointer on the move says where it is about eight times a second: wait for the next on the same line.
+        std::thread::sleep(Duration::from_millis(60));
+    }
 }
 
 impl ServerSync {
@@ -292,7 +327,7 @@ impl ServerSync {
         let file = data_dir.join("server-sync.json");
         let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Config>(&t).ok());
         let inner = Inner { state: if config.as_ref().is_some_and(|c| c.paused) { "paused".into() } else { "upToDate".into() }, config, ..Inner::default() };
-        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), link: Mutex::new(None), session: mobius_sync::key::new_doc_id().unwrap_or_default() });
+        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), link: Mutex::new(None), session: mobius_sync::key::new_doc_id().unwrap_or_default(), saying: Arc::default() });
         if s.lock().config.is_some() {
             s.start();
             s.open_home();
@@ -1261,26 +1296,32 @@ impl ServerSync {
             return;
         }
         let path = if p.path.is_empty() { String::new() } else { format!("{}/{}", space.folder, p.path) };
-        self.host.present(&json!({ "path": path, "folder": space.folder, "session": p.session, "name": p.name, "color": p.color, "from": p.from, "to": p.to, "at": p.at }));
+        self.host.present(&json!({ "path": path, "folder": space.folder, "session": p.session, "name": p.name, "color": p.color, "from": p.from, "to": p.to, "place": p.place, "at": p.at }));
     }
 
     /// Tells the others in a shared folder where this person is: `path` is a workspace path (or "" when they left
-    /// the folder's files: pass the folder as `folder`), `from`/`to` the selection in the file's text in characters.
-    /// Sent off the caller's thread; a path in no shared folder sends nothing.
-    pub fn present(&self, path: &str, from: u32, to: u32, name: &str) -> Res<Value> {
+    /// the folder's files: pass the folder as `folder`), `from`/`to` the selection in the file's text in characters,
+    /// `place` where they are in a file that is no text. Sent off the caller's thread, the newest only when several
+    /// wait (a pointer moves faster than a slow line); a path in no shared folder sends nothing.
+    pub fn present(&self, path: &str, from: u32, to: u32, name: &str, place: Option<&str>) -> Res<Value> {
         let spaces = self.lock().spaces.clone();
-        let Some(space) = spaces.into_values().find(|s| path == s.folder || path.starts_with(&format!("{}/", s.folder))) else {
+        let Some((id, space)) = spaces.into_iter().find(|(_, s)| path == s.folder || path.starts_with(&format!("{}/", s.folder))) else {
             return Ok(json!({ "shared": false }));
         };
         let rel = path.strip_prefix(&format!("{}/", space.folder)).unwrap_or("").to_string();
         let name: String = name.trim().chars().take(80).collect();
         let name = if name.is_empty() { "Someone".to_string() } else { name };
-        let p = Presence { session: self.session.clone(), color: color_for(&name).to_string(), name, path: rel, from: from.min(to), to: to.max(from), at: now_ms() };
+        let p = Presence { session: self.session.clone(), color: color_for(&name).to_string(), name, path: rel, from: from.min(to), to: to.max(from), place: place.filter(|w| w.len() <= PLACE_MOST).map(str::to_string), at: now_ms() };
         let blob = p.seal(&space.space_key()?)?;
-        let remote = space.remote()?;
-        let _ = std::thread::Builder::new().name("mobius-presence".into()).spawn(move || {
-            let _ = remote.send_presence(&blob);
-        });
+        let mut out = self.saying.lock().unwrap_or_else(PoisonError::into_inner);
+        out.waiting.insert(id, (space, blob));
+        if !out.busy {
+            out.busy = true;
+            let saying = self.saying.clone();
+            if std::thread::Builder::new().name("mobius-presence".into()).spawn(move || say(&saying)).is_err() {
+                out.busy = false;
+            }
+        }
         Ok(json!({ "shared": true }))
     }
 
@@ -1939,12 +1980,12 @@ mod tests {
         wait_for("the old version to reach Ben", || std::fs::read_to_string(wb.path().join("docs/Trip (2)/Plan.md")).is_ok_and(|t| t == "# Trip\n"));
 
         // Ben's cursor reaches Ann, at her path for the file; her own doesn't come back to her.
-        assert_eq!(ben.present("docs/Other.md", 0, 0, "Ben").unwrap()["shared"], false);
-        ann.present("docs/Trip/Plan.md", 1, 1, "Ann").unwrap();
+        assert_eq!(ben.present("docs/Other.md", 0, 0, "Ben", None).unwrap()["shared"], false);
+        ann.present("docs/Trip/Plan.md", 1, 1, "Ann", None).unwrap();
         wait_for("Ben's cursor to reach Ann", || {
-            let _ = ben.present("docs/Trip (2)/Plan.md", 9, 3, "Ben");
+            let _ = ben.present("docs/Trip (2)/Plan.md", 9, 3, "Ben", Some(r#"{"on":"s1"}"#));
             std::thread::sleep(Duration::from_millis(100));
-            ann_host.1.lock().unwrap().iter().any(|p| p["path"] == "docs/Trip/Plan.md" && p["name"] == "Ben" && p["from"] == 3 && p["to"] == 9)
+            ann_host.1.lock().unwrap().iter().any(|p| p["path"] == "docs/Trip/Plan.md" && p["name"] == "Ben" && p["from"] == 3 && p["to"] == 9 && p["place"] == r#"{"on":"s1"}"#)
         });
         assert!(ann_host.1.lock().unwrap().iter().all(|p| p["name"] == "Ben"));
 

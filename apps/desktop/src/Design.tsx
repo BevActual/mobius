@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { isNotesFailure } from '@mobius/shared';
 import { newItemIn, NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { newestPage } from './useNotes';
+import { HereNow, PeopleOnCanvas, useRoom, type Person } from './shared-people';
 import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, ToolbarUndoFrom, type PanelSpec } from './ui';
 import { DesignBar, type DesignPart } from './DesignBar';
 import { EmptyState } from './EmptyState';
@@ -517,6 +518,8 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   const [pageId, setPageId] = useState<string | null>(null);
   const pages = doc ? pagesOf(doc) : [];
   const page = pages.find((p) => p.id === pageId)?.id ?? pages[0]?.id ?? 'p1';
+  // Other people in this design (shared-people.tsx).
+  const room = useRoom(file, { on: page, ids: selected });
   const onPage = useCallback((f: DesignFrame) => !!doc && pageOf(doc, f) === page, [doc, page]);
   const shownFrames = useMemo(() => (doc ? doc.frames.filter(onPage) : []), [doc, onPage]);
   // Points are shown for the one path picked; picking anything else puts them away.
@@ -655,6 +658,16 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   const toWorld = (clientX: number, clientY: number) => {
     const r = view.current?.getBoundingClientRect();
     return { x: (clientX - (r?.left ?? 0) - pan.x) / zoom, y: (clientY - (r?.top ?? 0) - pan.y) / zoom };
+  };
+  /** Where a frame or layer is on the canvas. */
+  const boxOf = (id: string) => { const a = doc ? findNode(doc, id) : null; return a ? (a.node ? { x: a.frame.x + a.node.x, y: a.frame.y + a.node.y, w: a.node.w, h: a.node.h } : a.frame) : null; };
+  /** Shows what someone else is at: their page, and on this one their pointer or what they have chosen. */
+  const goToPerson = (p: Person) => {
+    if (p.on && p.on !== page) { if (pages.some((x) => x.id === p.on)) setPageId(p.on); return; }
+    const r = view.current?.getBoundingClientRect();
+    const b = p.ids?.map(boxOf).find((x) => x);
+    const at = p.at ?? (b ? [b.x + b.w / 2, b.y + b.h / 2] as const : null);
+    if (r && at) setPan({ x: r.width / 2 - at[0] * zoom, y: r.height / 2 - at[1] * zoom });
   };
   /** Alt held over the canvas with one layer picked: the distances from it to the layer (or frame edge) under the pointer. */
   const measureAt = (e: { altKey: boolean; clientX: number; clientY: number }) => {
@@ -1989,6 +2002,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   return (
     <section className="design-page" aria-label="Design">
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
+      {newLook && <HereNow room={room} onGo={goToPerson} />}
       {newLook ? <DesignBar part={part} onPart={setPart} grouped={!!pickedGroup(doc)} view={[{ label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', run: () => setRulers((r) => !r) }, { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) }, { label: 'Zoom to fit', keys: 'Shift+1', run: fit }, { label: 'Actual size', keys: 'Shift+0', run: () => zoomTo(1) }]}
         draw={[
           { label: 'Move', title: 'Move (V)', icon: <Icon d={ICON.move} />, pressed: tool === 'move', run: () => setTool('move') },
@@ -2081,7 +2095,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
           tabIndex={0}
           data-tool={tool}
           data-panning={space || drag?.kind === 'pan' || undefined}
-          onPointerDown={onCanvasDown} onPointerMove={(e) => { if (pen && !drag) setPen({ ...pen, hover: toWorld(e.clientX, e.clientY) }); measureAt(e); }} onPointerLeave={() => setMeasureTo(null)}
+          onPointerDown={onCanvasDown} onPointerMove={(e) => { if (pen && !drag) setPen({ ...pen, hover: toWorld(e.clientX, e.clientY) }); measureAt(e); const p = toWorld(e.clientX, e.clientY); room?.move(p.x, p.y); }} onPointerLeave={() => { setMeasureTo(null); room?.move(); }}
           onContextMenu={(e) => { const p = toWorld(e.clientX, e.clientY); openMenu(e, frameAt(doc, p.x, p.y)?.id ?? null); }}
           onDragOver={(e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={(e) => { const files = [...e.dataTransfer.files]; if (files.length === 0) return; e.preventDefault(); void placePictures(files, toWorld(e.clientX, e.clientY)); }}
@@ -2218,6 +2232,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
               );
             })()}
             {drag?.kind === 'draw' && drag.tool === 'line' && (() => { const l = lineFrom(drag.x0, drag.y0, drag.x1, drag.y1, drag.snap); const e = lineEnds(l); return <svg className="design-line design-line-draft" aria-hidden="true" style={{ left: l.x, top: l.y }} width={Math.max(1, l.w)} height={Math.max(1, l.h)}><line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} strokeWidth={2} /></svg>; })()}
+            <PeopleOnCanvas room={room} zoom={zoom} on={page} boxOf={boxOf} />
           </div>
           <CommentPins doc={doc} pan={pan} zoom={zoom} resolved={showResolved} open={commentOpen} draft={commentDraft} onOpen={setCommentOpen}
             onPost={(text) => { const d0 = commentDraft; if (!d0) return; change((d) => { const id = freshCommentId(d); (d.comments ??= []).push({ id, ...d0, text, at: new Date().toISOString() }); }); setCommentDraft(null); setTool('move'); }}

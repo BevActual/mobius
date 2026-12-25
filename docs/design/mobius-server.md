@@ -205,7 +205,11 @@ A **shared folder** is a small vault of its own (a **space**), kept on the serve
   so another person's edit arrives in seconds. **Cursors** (3c) go over the same line: a *presence* (name, colour,
   file, selection as offsets in the page's text) sealed with the folder's key, sent to `POST …/presence`, passed on to
   everyone listening as `event: presence`, and never kept. Notes and Docs draw the others' carets and selections in
-  their colour with their name; a person quiet for 45 s is no longer shown.
+  their colour with their name; a person quiet for 45 s is no longer shown. Whiteboard, Design, Sheets and Slides
+  send a *place* with it (what is chosen, the pointer, the page, sheet or slide) and draw the others' pointers,
+  outlines and cells, with an initial on the sheet or slide each is on. Who else is in the file stands first at the
+  bar's right end, and a press goes to them; alone, nothing is drawn and no pointer is sent. The shared part is
+  `apps/desktop/src/shared-people.tsx`; each app only says its place and where its things are.
 - **Versions** (3d): a computer that edits a file in a shared folder sends a sealed copy of it now and then (first
   edit, then at most every 10 minutes while it changes, and where it settles). The server can't read them; it stamps
   when and which token sent them and keeps the newest 100 per file. Any member lists a file's versions or the folder's

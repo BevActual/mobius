@@ -34,6 +34,7 @@ import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
 import { onFindKey } from './ui/find-box';
+import { HereNow, Initial, PeopleOver, usePeople, useRoom, type Person } from './shared-people';
 import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
 import { SheetsBar, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
@@ -509,6 +510,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   };
   // A selection takes in whole every merged block it touches.
   const sel = grow(rangeOf(anchor, focus), merges);
+  // Other people in this workbook (shared-people.tsx): one room for all its sheets.
+  const room = useRoom(data ? `sheets/${data.workbook}/workbook` : null, { ...(data ? { on: data.sheet } : {}), cells: [sel.r0, sel.c0, sel.r1, sel.c1] });
+  const people = usePeople(room);
+  const onSheet = people.filter((p) => p.on === data?.sheet && p.cells);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
   useEffect(() => {
     const show = (e: Event) => { const at = parseRange((e as CustomEvent<string>).detail); if (at) select({ r: at.r0, c: at.c0 }); };
@@ -1107,6 +1112,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     r === g.r0 ? `inset 0 ${w}px 0 0 ${color}` : '', r2 === g.r1 ? `inset 0 -${w}px 0 0 ${color}` : '',
     c === g.c0 ? `inset ${w}px 0 0 0 ${color}` : '', c2 === g.c1 ? `inset -${w}px 0 0 0 ${color}` : '',
   ].filter(Boolean));
+  /** The first rows under the headings, which stay in place over whatever stands above a cell: a name goes below. */
+  const underHead = (r: number) => r === 0 || (headerOn && r === 1);
   const popupAt = (edit?.where === 'bar' ? barInput.current : cellInput.current)?.getBoundingClientRect();
   const multi = rangeSize(sel) > 1;
   const rowsWord = sel.r1 > sel.r0 ? `${sel.r1 - sel.r0 + 1} rows` : 'row';
@@ -1285,6 +1292,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
         </div>, document.body)}
       {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the sheet's own. */}
       <ToolbarUndoFrom undo={() => void undo()} redo={() => void redo()} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
+      {one && <HereNow room={room} onGo={(p) => { if (p.on && p.on !== data.sheet) void sheets.open(data.workbook, p.on); else if (p.cells) grid.current?.querySelector(`[data-cell="${p.cells[0]}:${p.cells[1]}"]`)?.scrollIntoView({ block: 'center', inline: 'nearest' }); }} />}
       {one && <SheetsBar add={adds} style={cellStyles} number={formatEntries(sel.c0, sel.c1)} sums={sumEntries} arrange={arrangeEntries} errors={{ count: errorCount, next: goError }}
         chart={chart ? {
           kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, run: () => changeChart({ kind: k.id }) })),
@@ -1595,6 +1603,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                   else if (edit.at.r === r && edit.at.c === c) shadows.push(...edges({ r0: r, c0: c, r1: r2, c1: c2 }, r, c, 'var(--sheet-mark)', 2, r2, c2));
                   refs.forEach((g, i) => { if (inRange(g, r, c)) shadows.push(...edges(g, r, c, REF_COLORS[i % REF_COLORS.length]!, 2, r2, c2)); });
                   if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--sheet-mark) 55%, transparent)', 1.5, r2, c2));
+                  // What others have chosen, in their colour, under what is chosen here.
+                  for (const p of onSheet) { const [r0, c0, r1, c1] = p.cells!; const g = { r0, c0, r1, c1 }; if (inRange(g, r, c)) shadows.push(...edges(g, r, c, p.color, 2, r2, c2), `inset 0 0 0 999px color-mix(in srgb, ${p.color} 14%, transparent)`); }
                   const refAt = refs.findIndex((g) => inRange(g, r, c));
                   const paint = paints.get(key);
                   const ownStyle = data.styles?.[cellName(r, c)];
@@ -1675,6 +1685,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
             )))}
           </tbody>
         </table>
+        <PeopleOver bare people={onSheet} within={grid} below={(p) => underHead(p.cells![0])}
+          find={(p, root) => { const [r0, c0, r1] = p.cells!; const td = root.querySelector(`[data-cell="${underHead(r0) ? r1 : r0}:${c0}"]`); return td ? [td] : []; }} />
       </div>
       {pickOpen && (
         <SheetPickDialog range={rangeName(sel)} has={Boolean(data.styles?.[cellName(sel.r0, sel.c0)]?.pick)}
@@ -1739,7 +1751,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       )}
       {menu && <PointMenu x={menu.x} y={menu.y} label="Cells" entries={cellEntries} onClose={() => setMenu(null)} />}
       {colMenu && <PointMenu x={colMenu.x} y={colMenu.y} label={`Column ${columnName(colMenu.c)}`} entries={columnEntries(colMenu.c)} onClose={() => setColMenu(null)} />}
-      <SheetTabs sheets={sheets} status={stats && <SelectionStat stats={stats} />} />
+      <SheetTabs sheets={sheets} people={people} status={stats && <SelectionStat stats={stats} />} />
       {/* Format (the inspector's right panel, hidden until asked for): how the picked columns show their numbers, and
           whether the first row is a header. The same choices are in a column's menu. */}
       <PanelTab id="format" name="Format" shown={false}>
@@ -1792,7 +1804,7 @@ function SelectionStat({ stats }: { stats: ReturnType<typeof selectionStats> }) 
   );
 }
 
-function SheetTabs({ sheets, status }: { sheets: SheetsState; status: ReactNode }) {
+function SheetTabs({ sheets, people, status }: { sheets: SheetsState; people: readonly Person[]; status: ReactNode }) {
   const data = sheets.data!;
   const [renaming, setRenaming] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -1810,6 +1822,7 @@ function SheetTabs({ sheets, status }: { sheets: SheetsState; status: ReactNode 
           <span key={s} className="sheet-tab-wrap" data-current={s === data.sheet || undefined}>
             <button type="button" role="tab" aria-selected={s === data.sheet} className="sheet-tab" onClick={() => void sheets.open(data.workbook, s)} onDoubleClick={() => rename(s)}
               onContextMenu={(e) => { e.preventDefault(); setMenu({ sheet: s, x: e.clientX, y: e.clientY }); }}>{s}{s === data.sheet && data.view?.protect && <svg className="sheet-tab-lock" viewBox="0 0 16 16" role="img" aria-label="Protected"><title>Protected: its cells can’t be changed</title><path d="M4.5 7.5h7v5.5h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2" /></svg>}</button>
+            {s !== data.sheet && people.filter((p) => p.on === s).map((p) => <Initial key={p.session} person={p} says={`${p.name} is on ${s}`} />)}
             <button type="button" className="sheet-tab-more" aria-label={`More for ${s}`} title="More"
               onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ sheet: s, x: r.left, y: r.top - 4 }); }}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12" cy="8" r="1" /></svg>

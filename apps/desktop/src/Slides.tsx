@@ -22,6 +22,7 @@ import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, c
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
+import { HereNow, Initial, PeopleOver, usePeople, useRoom, type Person } from './shared-people';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
 import { FindReplaceDialog } from './FindReplace';
@@ -202,6 +203,14 @@ function boxStyle(box: Box): CSSProperties {
 function BoxFace({ box }: { box: Box }) {
   return <div className="slide-box" data-kind={box.kind} style={boxStyle(box)}>{boxInside(box)}</div>;
 }
+
+/** The words of a slide someone can be in, by the name they go to other people as. */
+const FIELDS: Record<string, string> = { kicker: '.slide-kicker', title: '.slide-title', bullets: '.slide-bullets-field', text: '.slide-text-edit' };
+const fieldOf = (el: Element) => Object.keys(FIELDS).find((id) => el.closest(FIELDS[id]!)) ?? null;
+const chosenOn = (p: Person, root: HTMLElement): Element[] => (p.ids ?? []).flatMap((id) => {
+  const el = id.startsWith('box:') ? root.querySelectorAll('.slide-box')[Number(id.slice(4))] : FIELDS[id] && root.querySelector(FIELDS[id]!);
+  return el ? [el] : [];
+});
 
 type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box; guides: { x: number[]; y: number[] }; /** The other picked boxes, moving along with it. */ with: number[] };
 /**
@@ -969,6 +978,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (i === b.i) return also.length ? { slide: at, i: also[also.length - 1]!, editing: null, also: also.slice(0, -1) } : { slide: at, i: null, editing: null };
     return { slide: at, i: b.i, editing: null, also: also.includes(i) ? also.filter((j) => j !== i) : [...also, i] };
   });
+  // Other people in this deck (shared-people.tsx): the slide each is on, and the words or boxes they have chosen.
+  const [field, setField] = useState<string | null>(null);
+  const room = useRoom(path ? `slides/${path}` : null, { on: String(at), ids: boxGroup.length ? boxGroup.map((i) => `box:${i}`) : field ? [field] : [] });
+  const people = usePeople(room);
   const lineUp = (how: AlignHow) => setBoxes(alignBoxes(current.boxes, boxGroup, how));
   const spaceOut = (across: boolean) => setBoxes(distributeBoxes(current.boxes, boxGroup, across));
   const editingBox = boxAt.slide === at && boxAt.editing !== null && boxAt.editing < current.boxes.length ? boxAt.editing : null;
@@ -1360,6 +1373,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           onClick={() => setAt(i)}>
           <span className="slides-num">{i + 1}</span>
           <SlideFace slide={s} />
+          {people.some((p) => p.on === String(i)) && <span className="slides-who">{people.filter((p) => p.on === String(i)).map((p) => <Initial key={p.session} person={p} says={`${p.name} is on slide ${i + 1}`} />)}</span>}
           {s.skip && <span className="slides-skipped" title="Skipped in Play" aria-hidden="true"><Icon d={ICON.skipped} /></span>}
         </button>
       ))}
@@ -1386,6 +1400,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           onClose={() => setFinding(false)} />
       )}
       <ToolbarUndoFrom canUndo={can.undo} canRedo={can.redo} />
+      {one && <HereNow room={room} onGo={(p) => { const i = Number(p.on); if (i >= 0 && i < slides.length) setAt(i); }} />}
       {one && <SlidesBar layouts={[{ label: 'New slide', run: () => insert({ ...blankSlide(), style: current.style }) }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))]}
         boxes={(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => ({ kind: k, label: BOX_NAMES[k], run: () => addBox(k) }))}
         picture={canPicture ? [{ label: adding ? 'Adding…' : current.picture ? 'Replace the picture…' : 'Picture…', disabled: adding, run: () => { if (current.picture) replacing.current = true; picker.current?.click(); } }, ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
@@ -1578,12 +1593,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           {one && notices}
           <div className="slides-stage">
             <div ref={canvasRef} className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
+              onFocus={(e) => setField(fieldOf(e.target))}
               onPointerDown={(e) => { if (pickedBox !== null && !(e.target as Element).closest('.slide-box')) pickBox(null); }}
               data-dropping={dropPicture || undefined}
               onDragOver={(e) => { if (canPicture && dragFrom === null && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropPicture(true); } }}
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropPicture(false); }}
               onDrop={(e) => { const f = pictureIn(e.dataTransfer.files); setDropPicture(false); if (f) { e.preventDefault(); void addPicture(f); } }}
-              onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
+              onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setDraft(null); setField(null); } }}>
               <SlideGlow slide={current} />
               <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
                 <input className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
@@ -1597,6 +1613,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 <textarea className="slide-text-edit" aria-label="Body text" placeholder="Body text" rows={Math.max(1, current.text.split('\n').length)} value={current.text} onChange={(e) => change({ text: e.target.value }, 'text')}
                   onKeyDown={(e) => markKeys(e, (v) => change({ text: v }, 'text'))} />
               </SlideFace>
+              <PeopleOver people={people.filter((p) => p.on === String(at))} within={canvasRef} find={chosenOn} />
             </div>
           </div>
         </main>

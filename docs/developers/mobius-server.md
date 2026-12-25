@@ -126,7 +126,7 @@ member only by their token's hash and a role (`owner`, `edit`, `read`) and refus
 | `changeKey(id)` | `POST /v1/vaults/{own vault}/spaces`, `POST /v1/vaults/{new}/carry`, `PUT /v1/vaults/{old}/moved` | the owner, after removing someone (below) |
 | `leave(id)` | `DELETE …/members/me` (a member) or `DELETE /v1/vaults/{space}` (the owner: stops sharing) | |
 | `shares()` | | lists them, with each one's last error |
-| `present(path, from, to, name)` | `POST /v1/vaults/{space}/presence` | any member; others hear `mobius:presence` (`shared-presence.ts` draws it) |
+| `present(path, from, to, name, place?)` | `POST /v1/vaults/{space}/presence` | any member; others hear `mobius:presence` (`shared-presence.ts` draws it in text; `shared-people.tsx` in Whiteboard, Design, Sheets and Slides, from `place`) |
 | `versions(path)` | `GET /v1/vaults/{space}/docs/{doc}/versions` | any member; newest first, each with `at`, `by` and the name this person knows them by |
 | `version(path, n)` | `GET …/docs/{doc}/versions/{n}` | any member; the file's text then |
 | `restoreVersion(path, n)` | (writes the file; the next round sends it) | owner and editors |

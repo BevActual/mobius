@@ -41,7 +41,7 @@ async function startServer(): Promise<string> {
 }
 
 /** A copy of Mobius whose workspace holds `files` before it starts. */
-async function copy(name: string, files: Record<string, string> = {}): Promise<{ page: Page; read: (p: string) => string }> {
+async function copy(name: string, files: Record<string, string> = {}): Promise<{ page: Page; read: (p: string) => string; write: (p: string, text: string) => void }> {
   const userData = folder(name);
   for (const [p, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
@@ -49,7 +49,8 @@ async function copy(name: string, files: Record<string, string> = {}): Promise<{
   }
   const mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', openMobius: false });
   copies.push(mobius);
-  return { page: mobius.shell, read: (p) => { try { return fs.readFileSync(path.join(userData, 'workspace', p), 'utf8'); } catch { return ''; } } };
+  const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true }); fs.writeFileSync(path.join(userData, 'workspace', p), text); };
+  return { page: mobius.shell, write, read: (p) => { try { return fs.readFileSync(path.join(userData, 'workspace', p), 'utf8'); } catch { return ''; } } };
 }
 
 /** Ann's copy with these files and Ben's, which has nothing yet, joined through one server. */
@@ -150,6 +151,116 @@ test('two people filling in one sheet: every cell either typed is there at both'
     await expect.poll(() => read(at)).toContain('Hotel,400');
   }
   await expect.poll(() => ann.read(at) === ben.read(at)).toBe(true);
+});
+
+/** Ann's folder shared with Ben, each with a vault of their own on one server: two people, not one person's computers. */
+async function twoPeople(folder: string, files: Record<string, string>) {
+  const address = await startServer();
+  const [ann, ben] = [await copy('ann', files), await copy('ben')];
+  for (const [who, name] of [[ann, 'Ann'], [ben, 'Ben']] as const) {
+    await who.page.evaluate(async ([at, n]) => { window.localStorage.setItem('mobius.share.from', n!); await window.mobius.serverSync!.setUp(at!, null, null); }, [address, name]);
+  }
+  const link = await ann.page.evaluate(async (f) => {
+    const s = window.mobius.serverSync!;
+    const shared = await s.shareFolder(f) as { id?: string; shares?: { id: string }[] };
+    const id = shared.id ?? shared.shares?.[0]?.id ?? '';
+    return await s.invite(id, 'edit', 'Ann', 'Ben') as { link?: string };
+  }, folder);
+  expect(link.link, JSON.stringify(link)).toBeTruthy();
+  expect(await ben.page.evaluate(async ([l, f]) => window.mobius.serverSync!.accept(l!, f!), [link.link!, folder.split('/')[0]])).toMatchObject({ ok: true });
+  for (const p of Object.keys(files)) await expect.poll(() => ben.read(p)).not.toBe('');
+  return { ann, ben };
+}
+const here = (page: Page): Locator => page.getByRole('group', { name: 'Here now' });
+const shot = async (page: Page, name: string) => { if (process.env.MOBIUS_SCREENS) await page.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `${name}.png`) }); };
+
+test('two people on one Whiteboard see each other’s pointer and what is chosen, and nothing once alone', async () => {
+  const { ann, ben } = await twoPeople('boards/Team', { 'boards/Team/Ideas.json': JSON.stringify({ version: 1, items: [{ id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text: 'Book the hall' }, { id: 's2', type: 'sticky', x: 260, y: 0, w: 180, h: 180, color: 'blue', text: 'Ask Lena' }] }) });
+  const board = (page: Page): Locator => page.getByRole('application', { name: 'Whiteboard' });
+  const open = async (page: Page) => { await openApp(page, 'Whiteboard'); await page.getByRole('button', { name: 'Ideas', exact: true }).click(); await expect(board(page).getByLabel('Sticky: Ask Lena')).toBeVisible(); };
+  await open(ann.page);
+  await expect(here(ann.page)).toHaveCount(0);
+  await open(ben.page);
+  await expect(here(ann.page).getByRole('button', { name: 'Go to Ben' })).toBeVisible();
+  await expect(here(ben.page).getByRole('button', { name: 'Go to Ann' })).toBeVisible();
+  await board(ben.page).getByLabel('Sticky: Ask Lena').click();
+  const theirs = ann.page.locator('[data-who="Ben"]');
+  await expect(theirs.locator('.who-pointer span')).toHaveText('Ben');
+  await expect(theirs.locator('.who-pointer span')).toBeVisible();
+  // The outline is on the same note, wherever each has their board.
+  await expect.poll(async () => { const [a, b] = [await theirs.locator('.who-box').boundingBox(), await board(ann.page).getByLabel('Sticky: Ask Lena').boundingBox()]; return a && b ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.width - b.width) : -1; }).toBeLessThan(3);
+  await expect.poll(async () => { const [a, b] = [(await theirs.locator('.who-pointer').boundingBox())!, (await board(ann.page).getByLabel('Sticky: Ask Lena').boundingBox())!]; return Math.hypot(a.x - b.x - b.width / 2, a.y - b.y - b.height / 2); }).toBeLessThan(4);
+  await shot(ann.page, 'whiteboard');
+  // Ann looks elsewhere and goes to Ben with a press.
+  await board(ann.page).hover();
+  await ann.page.mouse.wheel(3000, 0);
+  await expect(theirs.locator('.who-pointer span')).not.toBeInViewport();
+  await here(ann.page).getByRole('button', { name: 'Go to Ben' }).click();
+  await expect(theirs.locator('.who-pointer span')).toBeInViewport();
+  // Ben goes to another app: Ann is alone at once.
+  await openApp(ben.page, 'Sheets');
+  await expect(here(ann.page)).toHaveCount(0);
+  await expect(theirs).toHaveCount(0);
+});
+
+test('two people in one design, workbook and deck see where the other is', async () => {
+  test.setTimeout(90_000);
+  const design = { version: 1, styles: [], frames: [{ id: 'f1', name: 'Home', x: 0, y: 0, w: 393, h: 600, fill: '#ffffff', radius: 0, children: [{ id: 'n2', type: 'rect', name: 'Card', x: 24, y: 160, w: 345, h: 180, fill: '#f2f2f7', radius: 20 }] }] };
+  const { ann, ben } = await twoPeople('designs/Team', { 'designs/Team/App.json': JSON.stringify(design) });
+  const share = async (folder: string, files: Record<string, string>) => {
+    for (const [p, text] of Object.entries(files)) ann.write(p, text);
+    const link = await ann.page.evaluate(async (f) => { const s = window.mobius.serverSync!; const r = await s.shareFolder(f) as { id?: string }; return await s.invite(r.id!, 'edit', 'Ann', 'Ben') as { link?: string }; }, folder);
+    await ben.page.evaluate(async ([l, f]) => window.mobius.serverSync!.accept(l!, f!), [link.link!, folder.split('/')[0]]);
+    for (const p of Object.keys(files)) await expect.poll(() => ben.read(p)).not.toBe('');
+  };
+  const theirs = ann.page.locator('[data-who="Ben"]');
+
+  for (const { page } of [ann, ben]) {
+    await openApp(page, 'Design');
+    // The one design there is opens by itself.
+    await expect(page.getByLabel('Frame Home')).toBeVisible();
+  }
+  await ben.page.locator('.design-node[data-type="rect"]').click();
+  await expect(theirs.locator('.who-box')).toBeVisible();
+  await expect.poll(async () => { const [a, b] = [(await theirs.locator('.who-box').boundingBox())!, (await ann.page.locator('.design-node[data-type="rect"]').boundingBox())!]; return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.width - b.width); }).toBeLessThan(3);
+  await shot(ann.page, 'design');
+
+  await share('sheets/Budget', { 'sheets/Budget/Costs.csv': 'Item,Cost\nHotel,320\nLunch,40\n', 'sheets/Budget/Later.csv': 'Item\nBus\n' });
+  const cell = (page: Page, name: string): Locator => page.getByRole('grid').getByRole('gridcell', { name, exact: true });
+  for (const { page } of [ann, ben]) {
+    await openApp(page, 'Sheets');
+    await page.getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Budget/ }).click();
+    await page.getByRole('tab', { name: 'Costs' }).click();
+    await expect(cell(page, 'B3')).toHaveText('40');
+  }
+  await cell(ben.page, 'A2').click();
+  await cell(ben.page, 'B3').click({ modifiers: ['Shift'] });
+  await expect(theirs).toHaveText('Ben');
+  await expect(cell(ann.page, 'B3')).toHaveCSS('box-shadow', /inset/);
+  await expect(cell(ann.page, 'C3')).not.toHaveCSS('box-shadow', /999px/);
+  // Under the headings there is no room above: the name is just below the cells.
+  await expect.poll(async () => { const [n, a] = [(await theirs.locator('.who-name').boundingBox())!, (await cell(ann.page, 'A3').boundingBox())!]; return Math.abs(n.y - a.y - a.height); }).toBeLessThan(3);
+  await shot(ann.page, 'sheets');
+  await ben.page.getByRole('tab', { name: 'Later' }).click();
+  await expect(ann.page.getByRole('img', { name: 'Ben is on Later' })).toBeVisible();
+  await expect(theirs).toHaveCount(0);
+  await here(ann.page).getByRole('button', { name: 'Go to Ben' }).click();
+  await expect(ann.page.getByRole('tab', { name: 'Later' })).toHaveAttribute('aria-selected', 'true');
+
+  await share('slides/Talks', { 'slides/Talks/Kickoff.md': '## Kickoff\n\nWhy we are here\n\n---\n\n## Plan\n\n- Research\n- Build\n' });
+  for (const { page } of [ann, ben]) {
+    await openApp(page, 'Slides');
+    // The one deck there is opens by itself.
+    await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Kickoff');
+  }
+  await ben.page.getByRole('textbox', { name: 'Title' }).click();
+  await expect(theirs).toHaveText('Ben');
+  await expect.poll(async () => { const [a, b] = [(await theirs.boundingBox())!, (await ann.page.locator('.slides-canvas .slide-title').boundingBox())!]; return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.width - b.width); }).toBeLessThan(3);
+  await shot(ann.page, 'slides');
+  await ben.page.getByRole('button', { name: 'Slide 2: Plan' }).click();
+  await expect(ann.page.getByRole('img', { name: 'Ben is on slide 2' })).toBeVisible();
+  await here(ann.page).getByRole('button', { name: 'Go to Ben' }).click();
+  await expect(ann.page.getByRole('textbox', { name: 'Title' })).toHaveValue('Plan');
 });
 
 test('one switch and a code keep two computers in step, with no server and no address', async () => {

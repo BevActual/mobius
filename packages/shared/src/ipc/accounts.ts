@@ -199,7 +199,7 @@ export interface AccountsBridge {
     /** Leaves a folder shared with this person, or stops sharing one of theirs. The files stay. */
     leave(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     /** Tells the others in a shared folder where this person is in a file: `path` in the workspace, `from`/`to` offsets in its text. */
-    present?(path: string, from: number, to: number, name: string): Promise<{ shared: boolean } | ServerSyncFailure>;
+    present?(path: string, from: number, to: number, name: string, place?: string): Promise<{ shared: boolean } | ServerSyncFailure>;
     /** Someone else moved their cursor in a shared folder. */
     onPresence?(listener: (someone: SharedPresence) => void): () => void;
     /** A file's earlier versions in a shared folder, newest first. Kept on the folder's server, sealed. */

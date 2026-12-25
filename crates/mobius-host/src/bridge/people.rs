@@ -222,6 +222,7 @@ impl Bridge {
                 args.get(1).and_then(Value::as_u64).unwrap_or(0).min(u64::from(u32::MAX)) as u32,
                 args.get(2).and_then(Value::as_u64).unwrap_or(0).min(u64::from(u32::MAX)) as u32,
                 text(3).unwrap_or(""),
+                text(4),
             ),
             _ => Err(format!("serverSync has no {method}")),
         };
