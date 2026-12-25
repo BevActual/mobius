@@ -5,7 +5,7 @@ import type { NotesFailure } from './notes';
  * One task in a list of the Tasks app: a checkbox line in `tasks/<list>.md`. `line` is where it is in the file.
  * `notes` are the lines indented under it; `parent` is the line of the task it sits under, when it is a subtask.
  */
-export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; /** The line of the heading it is under, when it is under one. */ heading?: number; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null }
+export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; /** The line of the heading it is under, when it is under one. */ heading?: number; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null; /** The tasks of its list it comes after, by their words; absent when there are none. */ after?: string[]; /** Those of `after` still open: while there is one, the task waits. Worked out by the host. */ waiting?: string[] }
 /** How a task comes back once ticked off: its due date moves to the next one and it stays open. 'day', 'weekday',
  *  'week', 'month' or 'year'; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; any but
  *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/task-repeat.ts. */
@@ -14,7 +14,7 @@ export type TaskRepeat = string;
 export interface TaskHeading { line: number; text: string }
 export interface TaskList { list: string; tasks: TaskItem[]; /** In file order; absent from an older host. */ headings?: TaskHeading[]; version: string }
 export interface TaskListInfo { name: string; open: number; done: number; /** The CalDAV account a list is kept on (its changes go there first); absent for the person's own lists. */ account?: string }
-export interface TaskChange { text?: string; done?: boolean; due?: string | null; time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; /** A day, 'someday', or null to clear it. */ when?: string | null }
+export interface TaskChange { text?: string; done?: boolean; due?: string | null; time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; /** A day, 'someday', or null to clear it. */ when?: string | null; /** Every task it comes after, in place of the ones before. */ after?: string[] }
 /** Where a task points: its line and its words, which must still match. */
 export interface TaskAt { line: number; expect: string }
 /** `by` says who changed it, so the window can show the agent's work without stealing focus. */

@@ -13,7 +13,7 @@ export const DEFAULT_LIST_NAME = 'Inbox';
 export function tasksIn(markdown: string): ReadonlySet<string> {
   const found = new Set<string>();
   for (const line of markdown.split(/\r?\n/)) {
-    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged)\))*\s*$/.exec(line);
+    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged|after ".*?")\))*\s*$/.exec(line);
     if (m && m[1]) found.add(m[1]);
   }
   return found;
@@ -36,6 +36,22 @@ export const SMART_VIEWS: readonly { id: SmartView; name: string }[] = [
 export const SOMEDAY = 'someday';
 /** The day a task is planned for, when it is a day (not Someday). */
 export const planDay = (t: TaskItem): string | null => (t.when && t.when !== SOMEDAY ? t.when : null);
+/** Does it wait for another task of its list that is still open? */
+export const isWaiting = (t: TaskItem): boolean => !t.done && (t.waiting?.length ?? 0) > 0;
+/** What a waiting task waits for, as its row says it: the one task, or how many. */
+export const waitsWords = (waiting: readonly string[]): string => (waiting.length === 1 ? `Waits for ${waiting[0]!}` : `Waits for ${waiting.length} tasks`);
+/** The open tasks `task` could be made to wait for: not itself, one it waits for already, its subtasks or the task it is
+ *  under, nor one that waits for it (straight or through others), as then neither could start. */
+export function canWaitFor(task: TaskItem, list: readonly TaskItem[]): TaskItem[] {
+  const holds = new Set([task.text]);
+  for (let more = true; more;) {
+    more = false;
+    for (const t of list) if (!holds.has(t.text) && t.after?.some((a) => holds.has(a))) { holds.add(t.text); more = true; }
+  }
+  return list.filter((t) => !t.done && !holds.has(t.text) && !task.after?.includes(t.text) && t.parent !== task.line && t.line !== task.parent);
+}
+/** The tasks that wait for `task` alone, so ticking it off lets them start. */
+export const freedBy = (task: TaskItem, list: readonly TaskItem[]): string[] => list.filter((t) => !t.done && t.waiting?.length === 1 && t.waiting[0] === task.text && !list.some((o) => o !== task && o.line !== task.line && !o.done && o.text === task.text)).map((t) => t.text);
 /** Is it in Today: planned for today or before, or with a deadline today or past. */
 export const isToday = (t: TaskItem, today: string): boolean => {
   const plan = planDay(t);
@@ -77,7 +93,7 @@ export function splitDone(tasks: TaskItem[]): { open: TaskItem[]; done: TaskItem
 /**
  * Tasks from every list for a view, as Things shows them: planned for today or before, or with a deadline today or
  * past (Today), earliest first; planned or due after today, day by day (Upcoming); every open one not planned for
- * later or Someday, list by list (Anytime); the ones put off to Someday; flagged (Flagged); or every done one, the most
+ * later, Someday or waiting for another, list by list (Anytime); the ones put off to Someday; flagged (Flagged); or every done one, the most
  * recently done first (Logbook). Only the Logbook shows done tasks.
  */
 export function smartView(view: SmartView, lists: Record<string, TaskItem[]>, now: Date): Located[] {
@@ -88,7 +104,7 @@ export function smartView(view: SmartView, lists: Record<string, TaskItem[]>, no
       .sort((a, b) => (b.x.task.doneOn ?? '').localeCompare(a.x.task.doneOn ?? '') || a.i - b.i).map(({ x }) => x);
   }
   const open = every.filter((x) => !x.task.done);
-  if (view === 'all') return open.filter((x) => x.task.when !== SOMEDAY && !((planDay(x.task) ?? '') > today));
+  if (view === 'all') return open.filter((x) => x.task.when !== SOMEDAY && !((planDay(x.task) ?? '') > today) && !isWaiting(x.task));
   if (view === 'someday') return open.filter((x) => x.task.when === SOMEDAY);
   if (view === 'flagged') return open.filter((x) => x.task.flagged);
   // Earliest first; on one day, tasks with a time in time order, then the rest.

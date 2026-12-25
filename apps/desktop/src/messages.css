@@ -169,7 +169,10 @@
 .messages-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .messages-file-size { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .messages-file-save { flex: none; height: 24px; padding: 0 8px; font-size: var(--fs-sm); }
-.messages-saved { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+/* What was just done with a message (saved, with Open): between the conversation and the box to write in, so it
+   covers no message. */
+.messages-notice { flex: none; display: flex; justify-content: center; padding: var(--sp-1) var(--sp-5) 0; }
+.messages-notice > .ui-undo { position: static; transform: none; animation: none; }
 
 /* Team chat: the "+" on a team's section, and the New channel / Message someone sheets (messages-team.tsx). */
 .messages-side .side-actions { display: flex; align-items: center; gap: 2px; }
@@ -216,6 +219,7 @@
 /* ---- The new look (new-look.css): the conversation is a column in the middle of its page, the box under it. */
 .app[data-one] .messages-page > .messages-log > * { width: 100%; max-width: 720px; margin-inline: auto; }
 .app[data-one] .messages-page > .messages-compose > * { width: 100%; max-width: 720px; margin-inline: auto; box-sizing: border-box; }
+.app[data-one] .messages-page > .tasks-message { width: 100%; max-width: 720px; margin-inline: auto; box-sizing: border-box; }
 .app[data-one] .messages-page { background: none; }
 .app[data-one] .messages-page > .messages-log { padding-top: calc(var(--bar-h) + 16px); }
 /* What stands over the conversation (a call going on elsewhere, find) starts under the bar, and the conversation under it. */

@@ -26,7 +26,7 @@ import { endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsS
 import { relativeTime } from './relative-time';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
-import { activityOf, sayWhileWaiting } from './activity';
+import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from './LiveBar';
 import { askOf } from './live-ask';
 import { useShownOnce } from './shown-once';
@@ -839,7 +839,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     const lastUserAt = state.items.findLastIndex((i) => i.kind === 'user');
     const turn = lastUserAt >= 0 ? state.items[lastUserAt]!.id : '';
     if (!turn) return;
-    const text = state.items.slice(lastUserAt + 1).flatMap((i) => (i.kind === 'assistant' && i.text.trim() ? [withoutMarks(i.text)] : [])).join('\n\n');
+    const text = sayOfTurn(state.items.slice(lastUserAt + 1));
     if (live.current?.turn !== turn) {
       // Only a turn that is running when Talk is on is read: turning Talk on doesn't read out the last reply.
       if (!state.busy) return;

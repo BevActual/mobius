@@ -872,3 +872,29 @@ test('with a menu open, a press on another menu’s button opens that one, and a
   await shell().mouse.click(900, 700);
   await expect(menus).toHaveCount(0);
 });
+
+test('a task waits for another: chosen in Details, said on its row, kept in the file, and free once the other is done', async () => {
+  await start();
+  await lists().getByRole('button', { name: /^Inbox/ }).click();
+  const field = page().getByRole('textbox', { name: 'New task', exact: true });
+  for (const words of ['Book the hall', 'Send invites']) { await field.fill(words); await field.press('Enter'); }
+  const invites = page().locator('.task-line[aria-label="Send invites"]');
+  await expect(invites).toBeVisible();
+  await invites.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Wait for another task…' }).click();
+  await choose(details(), 'Waits for', 'Book the hall');
+  await expect(invites.locator('.task-waits')).toHaveText('Waits for Book the hall');
+  await expect.poll(() => fs.readFileSync(file('Inbox'), 'utf8')).toContain('- [ ] Send invites (after "Book the hall")\n');
+  // New words for the other are followed.
+  await page().getByRole('button', { name: 'Book the hall', exact: true }).click();
+  await page().getByRole('textbox', { name: 'Edit Book the hall' }).fill('Book the barn');
+  await page().getByRole('textbox', { name: 'Edit Book the hall' }).press('Enter');
+  await expect(invites.locator('.task-waits')).toHaveText('Waits for Book the barn');
+  // Anytime holds what can be done now.
+  await lists().getByRole('button', { name: /^Anytime/ }).click();
+  await expect(page().locator('.task-line')).toHaveCount(1);
+  await page().getByRole('checkbox', { name: 'Book the barn' }).click();
+  await expect(shell().getByText('Completed “Book the barn”. “Send invites” can start')).toBeVisible();
+  await expect(invites).toBeVisible();
+  await expect(invites.locator('.task-waits')).toHaveCount(0);
+});

@@ -54,8 +54,10 @@ The same evening also settled what is *not* a new app:
 the plan shows them from above and 3D, glTF and Scene build them; a piece near a wall stands back against it; sized,
 turned and coloured in the Inspector.
 
+**Third round (built):** stairs between levels (straight, L, U, spiral), a roof laid over the outer walls (gable, hip, shed,
+flat), and the doors and windows as a list in Sheets.
+
 **Later rounds:**
-- roofs and stairs
 - more furniture, and CC0 models for it
 - materials from 3D's library
 - IFC export

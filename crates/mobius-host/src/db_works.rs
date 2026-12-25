@@ -2,6 +2,8 @@
 //! kinds: `work` is a formula over the row's own columns, `look` a column of the row a link points at, and `add` adds up
 //! (or counts, averages…) the rows of another table that link here. What one says is turned into one SQL expression
 //! here, so the window, an export and the agent all read the same number, and nothing typed in one is ever run as SQL.
+//! Other tables are read as `main.<table>`: the SQL also stands in statements that give a table's name a new meaning
+//! (`with_worked` in database.rs).
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
@@ -115,6 +117,13 @@ impl<'a> Works<'a> {
         Ok((e.sql, e.kind))
     }
 
+    /// Any column of `table` as SQL to select FROM that table, as a person sees it: a link by the name of its row.
+    pub fn read(&mut self, table: &str, column: &str) -> Result<String, String> {
+        self.trail.clear();
+        self.aliases = 0;
+        Ok(self.column(table, &quote(table), column)?.sql)
+    }
+
     fn write_out(&mut self, table: &str, alias: &str, def: &Value) -> Result<Expr, String> {
         let get = |k: &str| def.get(k).and_then(Value::as_str).unwrap_or_default();
         let me = (table.to_owned(), get("name").to_owned());
@@ -144,7 +153,7 @@ impl<'a> Works<'a> {
             if let Some(to) = t.links.get(name) {
                 let label = name_column(self.table(to)?).ok_or_else(|| format!("{to} has no columns."))?;
                 let a = self.alias();
-                return Ok(made(format!("(SELECT {a}.{} FROM {} AS {a} WHERE {a}.rowid = {sql})", quote(label), quote(to)), Kind::Any));
+                return Ok(made(format!("(SELECT {a}.{} FROM main.{} AS {a} WHERE {a}.rowid = {sql})", quote(label), quote(to)), Kind::Any));
             }
             return Ok(Expr { sql, kind: Kind::of_type(kind), plain: true });
         }
@@ -159,7 +168,7 @@ impl<'a> Works<'a> {
         let to = t.links.get(link).ok_or_else(|| format!("{link} is not a link to another table."))?;
         let a = self.alias();
         let e = self.column(to, &a, column)?;
-        Ok(made(format!("(SELECT {} FROM {} AS {a} WHERE {a}.rowid = {alias}.{})", e.sql, quote(to), quote(link)), e.kind))
+        Ok(made(format!("(SELECT {} FROM main.{} AS {a} WHERE {a}.rowid = {alias}.{})", e.sql, quote(to), quote(link)), e.kind))
     }
 
     fn add_up(&mut self, table: &str, alias: &str, def: &Value) -> Result<Expr, String> {
@@ -181,7 +190,7 @@ impl<'a> Works<'a> {
                 _ => return Err("Choose what to do with the rows: add up, count, average, smallest or largest.".into()),
             }
         };
-        let mut sql = format!("(SELECT {what} FROM {} AS {a} WHERE {a}.{} = {alias}.rowid", quote(from), quote(link));
+        let mut sql = format!("(SELECT {what} FROM main.{} AS {a} WHERE {a}.{} = {alias}.rowid", quote(from), quote(link));
         if let Some(c) = def.get("where").filter(|c| c.is_object()) {
             let get = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or_default();
             let e = self.column(from, &a, get("column"))?;
