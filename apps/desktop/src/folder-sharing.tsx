@@ -203,7 +203,8 @@ export function useFolderSharing() {
     const status = await api.status().catch(() => null);
     if (!status?.on) { setSharing(null); return; }
     const got = await api.shares().catch(() => null);
-    setSharing({ folders: status.folders, shares: got && 'shares' in got ? got.shares : [] });
+    // Computers kept in step by the switch have no server other people could reach.
+    setSharing({ folders: status.home ? [] : status.folders, shares: got && 'shares' in got ? got.shares : [] });
   }, [api]);
   useEffect(() => { void load(); }, [load]);
   // Sync turned on, or a folder shared or joined since: read again (at most every few seconds; a round reports often).

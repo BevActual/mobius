@@ -104,6 +104,7 @@ request, or move it to the archive with a line saying what replaced it.
 | Page | What it is | State |
 | --- | --- | --- |
 | [Mobius Server](mobius-server.md) | Sync, sharing and how they are sealed | Partly |
+| [One switch](one-switch.md) | Keeping one person's computers in step with no server to set up | Built |
 | [Accounts](mobius-accounts.md) | Teams, people and sharing on a server you run | Partly |
 | [Team calendars](mobius-team-calendars.md) | Calendars a team shares | In |
 | [Team chat and meetings](mobius-team-chat.md) | How chat and calls sit on the server | In |

@@ -199,6 +199,8 @@ pub struct ErrorAnswer {
 /// What a listening device hears.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {
+    /// The line to the server is open: from here on, news arrives.
+    Open,
     /// A change exists at this seq (0: some were missed).
     Seq(u64),
     /// Another member's sealed presence.
@@ -304,12 +306,23 @@ pub fn address_ok(base: &str) -> Res<()> {
 }
 
 fn agent(global: Duration) -> ureq::Agent {
+    agent_with(global, ureq::Proxy::try_from_env())
+}
+
+/// The same for the server at `base`: one on this computer is never reached through a proxy.
+fn agent_for(base: &str, global: Duration) -> ureq::Agent {
+    let here = ["http://127.0.0.1:", "http://localhost:"].iter().any(|h| base.starts_with(h));
+    agent_with(global, if here { None } else { ureq::Proxy::try_from_env() })
+}
+
+fn agent_with(global: Duration, proxy: Option<ureq::Proxy>) -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(0)
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_global(Some(global))
         .user_agent("Mobius")
+        .proxy(proxy)
         .build()
         .into()
 }
@@ -411,7 +424,7 @@ impl HttpRemote {
 
     pub fn new(base: &str, vault: &str, token: &str) -> Res<HttpRemote> {
         address_ok(base)?;
-        Ok(HttpRemote { base: base.trim_end_matches('/').to_string(), vault: vault.to_string(), token: token.to_string(), http: agent(Duration::from_secs(120)) })
+        Ok(HttpRemote { base: base.trim_end_matches('/').to_string(), vault: vault.to_string(), token: token.to_string(), http: agent_for(base, Duration::from_secs(120)) })
     }
 
     /// Leaves a pairing code's sealed vault key with the server for a few minutes.
@@ -426,7 +439,7 @@ impl HttpRemote {
     pub fn listen(&self, mut news: impl FnMut(u64) -> bool) -> Res<()> {
         self.listen_all(|heard| match heard {
             Heard::Seq(n) => news(n),
-            Heard::Presence(_) => true,
+            Heard::Open | Heard::Presence(_) => true,
         })
     }
 
@@ -434,7 +447,7 @@ impl HttpRemote {
     pub fn listen_all(&self, mut news: impl FnMut(Heard) -> bool) -> Res<()> {
         use std::io::BufRead;
         // The server ends a stream after five minutes and says something every 15 s; this only catches a dead line.
-        let http = agent(Duration::from_secs(6 * 60));
+        let http = agent_for(&self.base, Duration::from_secs(6 * 60));
         let mut r = http
             .get(self.url("/events"))
             .header("Authorization", self.bearer())
@@ -444,6 +457,9 @@ impl HttpRemote {
         let status = r.status().as_u16();
         if status != 200 {
             return Err(format!("The Mobius server didn't take this device's listening (it answered {status})."));
+        }
+        if !news(Heard::Open) {
+            return Ok(());
         }
         let reader = std::io::BufReader::new(r.body_mut().with_config().limit(u64::MAX).reader());
         let mut event = String::new();

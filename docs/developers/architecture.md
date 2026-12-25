@@ -72,6 +72,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
 | `crates/mobius-sync` | Device sync: the vault key, sealing, merging, and the sync round |
 | `crates/mobius-server` | The server people run themselves for sync and teams ([Mobius server](mobius-server.md)) |
+| `crates/mobius-computers` | The line between one person's own computers, found on the network and joined with a code ([One switch](../design/one-switch.md)) |
 | `crates/mobius-phone` | The computer's side of Mobius on a phone: letting one in, and answering it ([plan](../design/phone.md)) |
 | `apps/phone` | The page a phone opens, and its end of the link (`link/`, a separate workspace built for browsers) |
 | `crates/mobius-runtime` | Local models: finding and ranking them, downloads, supervising `llama-server` |

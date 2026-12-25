@@ -1660,3 +1660,33 @@ test('Export saves in a folder on this computer once one is chosen, and remember
   await exportBox().getByRole('button', { name: 'Export', exact: true }).click();
   await expect.poll(() => fs.readdirSync(album())).toContain('coastline edited.jpg');
 });
+
+test('a photo is seen on the paper, whichever apps were opened before', async () => {
+  await start();
+  // Docs and Sheets hide the whole window on paper but for their own page; their styles stay once they were opened.
+  for (const app of ['Docs', 'Sheets', 'Photo']) {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().keyboard.press('Enter');
+    await expect(shell().getByRole('banner').getByRole('button', { name: new RegExp(`${app}\\. Go to another app`) })).toBeVisible();
+  }
+  await shell().evaluate((keep) => {
+    window.print = () => {
+      const seen = (e: Element | null) => (e ? getComputedStyle(e).visibility : 'missing');
+      (window as unknown as { onPaper: unknown }).onPaper = {
+        photo: seen(document.querySelector('.photo-print img')), window: getComputedStyle(document.querySelector('#root')!).display,
+      };
+      if (keep) document.body.append(document.querySelector('.photo-print')!.cloneNode(true));
+    };
+  }, !!process.env.MOBIUS_SCREENS);
+  await expect(shell().getByRole('img', { name: 'The photo with edits' })).toBeVisible();
+  await shell().keyboard.press('Control+p');
+  const go = shell().getByRole('dialog', { name: 'Print' }).getByRole('button', { name: 'Print…' });
+  await expect(go).toBeEnabled();
+  // As the paper has it from here on: the button is on the screen only, so it is pressed from the page.
+  const button = await go.elementHandle();
+  await shell().emulateMedia({ media: 'print' });
+  await button!.evaluate((b) => (b as HTMLButtonElement).click());
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { onPaper?: unknown }).onPaper)).toEqual({ photo: 'visible', window: 'none' });
+  if (process.env.MOBIUS_SCREENS) await shell().pdf({ path: path.join(process.env.MOBIUS_SCREENS, 'photo-print.pdf'), preferCSSPageSize: true, printBackground: true });
+});

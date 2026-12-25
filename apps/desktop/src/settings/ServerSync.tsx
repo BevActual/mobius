@@ -4,7 +4,6 @@ import type { ServerSyncStatus, ServerTeam, ServerTeamGroup, ServerTeamPerson, S
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { Choice } from './sections';
-import { Phones } from './Phones';
 
 type Failure = { ok: false; message: string };
 const failed = (r: unknown): r is Failure => typeof r === 'object' && r !== null && (r as { ok?: unknown }).ok === false;
@@ -69,7 +68,7 @@ function PairingCode({ code, until, onDone }: { code: string; until: number; onD
       <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(); }}>
         <div className="cal-editor" role="dialog" aria-modal="true" aria-label="Pairing code" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone(); } }}>
           <h2 className="cal-editor-heading">Add a computer</h2>
-          <p className="cal-editor-note">On the other computer, open Settings › Sync, choose Set up… and Add this computer, then type this code and the same server address. The code passes this computer's key across sealed, so the server never sees it.</p>
+          <p className="cal-editor-note">On the other computer, open Settings › Sync and backup, choose Set up… and Add this computer, then type this code and the same server address. The code passes this computer's key across sealed, so the server never sees it.</p>
           <p className="sync-recovery-key" aria-label="Pairing code">{keyGroups(code).map((g, i) => <code key={i}>{g}</code>)}</p>
           <p className="cal-editor-note" role="status">{codeLeft(until, now)}</p>
           <div className="cal-editor-actions">
@@ -640,8 +639,11 @@ export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose:
   );
 }
 
+/** A computer syncs one way at a time: a server takes over what the switch does. */
+const SWITCH_FIRST = 'Turn off “Keep my computers in step” first. The server then keeps them in step instead.';
+
 /** Settings › Sync › Team: who this computer is signed in as, and the team's people. */
-function TeamRow({ highlight, onSignedIn }: { highlight: string | null; onSignedIn: () => void }) {
+function TeamRow({ highlight, inStep, onSignedIn }: { highlight: string | null; inStep: boolean; onSignedIn: () => void }) {
   const api = window.mobius.serverSync;
   const [team, setTeam] = useState<ServerTeam | null | undefined>(undefined);
   const [dialog, setDialog] = useState<null | TeamWay | 'people'>(null);
@@ -655,13 +657,14 @@ function TeamRow({ highlight, onSignedIn }: { highlight: string | null; onSigned
   }, [api]);
   useEffect(() => { void load(); return api?.onChanged(() => void load()); }, [api, load]);
   if (!api?.team || team === undefined) return null;
+  const ask = (way: TeamWay) => { if (inStep) setProblem(SWITCH_FIRST); else setDialog(way); };
   const signOut = async () => {
     setSigningOut(false);
     const r = await api.teamSignOut?.();
     if (r && failed(r)) setProblem(r.message); else void load();
   };
   return (
-    <Row path={settingPath('sync', 'server', 'team')} title="Team" description="Sign in with email and password to your team's Mobius server. Your files come with you to any computer you sign in on; your password opens your key here, so the server never sees either." highlight={highlight === 'team'}>
+    <Row path={settingPath('sync', 'server', 'team')} title="Team" description="Work with other people on a team's Mobius server." highlight={highlight === 'team'}>
       {team ? (
         <>
           <div className="inline-form">
@@ -683,9 +686,9 @@ function TeamRow({ highlight, onSignedIn }: { highlight: string | null; onSigned
         </>
       ) : (
         <div className="inline-form">
-          <button type="button" className="btn" onClick={() => setDialog('sign-in')}>Sign in…</button>
-          <button type="button" className="btn" onClick={() => setDialog('join')}>Join a team…</button>
-          <button type="button" className="btn" onClick={() => setDialog('make')}>Make a team…</button>
+          <button type="button" className="btn" onClick={() => ask('sign-in')}>Sign in…</button>
+          <button type="button" className="btn" onClick={() => ask('join')}>Join a team…</button>
+          <button type="button" className="btn" onClick={() => ask('make')}>Make a team…</button>
         </div>
       )}
       {problem && <p className="field-error" role="alert">{problem}</p>}
@@ -721,14 +724,15 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
     if (!r) return;
     if (failed(r)) setProblem(r.message); else { setProblem(null); setPairing(r); }
   };
-  const on = status?.on === true;
+  const inStep = !!status?.home;
+  const on = status?.on === true && !inStep;
   return (
     <>
-      <Row path={settingPath('sync', 'server', 'server-sync')} title="Mobius server" description="Keeps every app's files the same on every computer, through a Mobius server you or someone you trust runs. Edits made on two computers at once are merged, not copied twice; a picture changed on both is kept twice. Code stays on each computer. Everything is sealed before it leaves this computer." highlight={highlight === 'server-sync'}>
+      {api && <TeamRow highlight={highlight} inStep={inStep} onSignedIn={() => void load()} />}
+      {!(status?.home && !status.home.first) && <Row path={settingPath('sync', 'server', 'server-sync')} title="A server somewhere else" description="For a Mobius server you or someone you trust runs." highlight={highlight === 'server-sync'}>
         {!api ? <Empty>Sync is not available here.</Empty> : !status ? null : !on ? (
           <div className="inline-form">
-            <span className="srow-text" role="status" data-sync-state="off">Off</span>
-            <button type="button" className="btn primary" onClick={() => setSetting(true)}>Set up…</button>
+            <button type="button" className="btn" onClick={() => { if (inStep) setProblem(SWITCH_FIRST); else setSetting(true); }}>Set up…</button>
           </div>
         ) : (
           <>
@@ -743,19 +747,13 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
           </>
         )}
         {problem && <p className="field-error" role="alert">{problem}</p>}
-      </Row>
-      {api && <TeamRow highlight={highlight} onSignedIn={() => void load()} />}
+      </Row>}
       {api && on && (
         <>
           <SharedFolders folders={status.folders} highlight={highlight} />
-          <Row path={settingPath('sync', 'server', 'add-computer')} title="Add a computer" description="Shows a short code to type on another computer, so it syncs too without the recovery key." highlight={highlight === 'add-computer'}>
+          <Row path={settingPath('sync', 'server', 'pair-computer')} title="Add a computer" description="Shows a short code to type on another computer, so it syncs too without the recovery key." highlight={highlight === 'pair-computer'}>
             <button type="button" className="btn" onClick={() => void showCode()}>Show pairing code…</button>
           </Row>
-        </>
-      )}
-      <Phones highlight={highlight === 'phones'} />
-      {api && on && (
-        <>
           <Row path={settingPath('sync', 'server', 'recovery-key')} title="Recovery key" description="Type it on another computer to sync it too. Keep it somewhere safe: without it, nobody (not even the server) can open your synced files." highlight={highlight === 'recovery-key'}>
             <button type="button" className="btn" onClick={() => void showKey()}>Show recovery key…</button>
           </Row>

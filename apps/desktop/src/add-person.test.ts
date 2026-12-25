@@ -18,7 +18,7 @@ beforeEach(() => {
       n += 1;
       const was = book.find((c) => c.id === id);
       if (was && version !== was.version) return { ok: false, message: 'changed elsewhere' };
-      const now: Contact = { ...(was ?? card(`new${n}`, '')), ...(d.name ? { name: d.name } : {}), ...(d.emails ? { emails: values(d.emails) } : {}), ...(d.phones ? { phones: values(d.phones) } : {}), version: `v${n}` };
+      const now: Contact = { ...(was ?? card(`new${n}`, '')), ...(d.name ? { name: d.name } : {}), ...(d.emails ? { emails: values(d.emails) } : {}), ...(d.phones ? { phones: values(d.phones) } : {}), ...(d.org !== undefined ? { org: d.org } : {}), ...(d.addresses ? { addresses: values(d.addresses) } : {}), version: `v${n}` };
       book = [...book.filter((c) => c.id !== now.id), now];
       return now;
     },
@@ -53,6 +53,19 @@ test('a card there gains only what is new, and Undo puts back what it had', asyn
   expect(book[0]!.emails.map((e) => e.value)).toEqual(['ruth@x.com', 'ruth@y.com']);
   expect(await done.undo()).toBeNull();
   expect(book[0]!.emails.map((e) => e.value)).toEqual(['ruth@x.com']);
+});
+
+test('a customer keeps their company and postal address; a card there keeps its own company and gains only a new address', async () => {
+  const made = await addPerson({ name: 'Mara Castell', email: 'mara@x.com', org: 'Harbour Books', address: '4 Quay Street\nBristol BS1 4DJ' });
+  if (typeof made === 'string') throw new Error(made);
+  expect(made.contact).toMatchObject({ org: 'Harbour Books', addresses: [{ value: '4 Quay Street\nBristol BS1 4DJ' }] });
+  expect(gained(made.contact, { name: 'Mara Castell', org: 'Another', address: '4 Quay Street, Bristol, BS1 4DJ' })).toEqual({});
+  const more = await addPerson({ name: 'Mara Castell', org: 'Another', address: '18 Mill Lane' }, made.contact);
+  if (typeof more === 'string') throw new Error(more);
+  expect(more.contact).toMatchObject({ org: 'Harbour Books' });
+  expect(more.contact.addresses).toHaveLength(2);
+  expect(await more.undo()).toBeNull();
+  expect(book[0]!.addresses).toHaveLength(1);
 });
 
 test('an address someone has already never makes a second card', async () => {
