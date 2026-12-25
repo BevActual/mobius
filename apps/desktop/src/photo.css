@@ -442,6 +442,8 @@
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
   body:has(> .photo-print) > *:not(.photo-print) { display: none !important; }
   .photo-print { position: static; }
+  /* Docs, Sheets and others hide everything but their own page on paper, and their styles stay once they were opened. */
+  .photo-print, .photo-print * { visibility: visible !important; }
   .photo-print .photo-print-page { break-after: page; }
   .photo-print .photo-print-page:last-child { break-after: auto; }
 }
