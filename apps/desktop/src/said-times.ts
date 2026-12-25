@@ -108,6 +108,13 @@ function moment(day: Date, mins: number, zone: string | null): Date {
   return new Date(wall - ahead(zone, wall - ahead(zone, wall) * 60_000) * 60_000);
 }
 
+/** Whether a place in an email is in what it quotes, or the line before that ("On Mon, Dec 21, at 9:40 PM Sam wrote:"):
+ *  those say nothing new. */
+export function quotedIn(text: string): (at: number) => boolean {
+  const quoted = [...text.matchAll(/^(?:>.*|.*\bwrote:\s*|(?:Sent|Date):.*)$/gm)].map((q) => [q.index, q.index + q[0].length] as const);
+  return (at) => quoted.some(([a, b]) => at >= a && at < b);
+}
+
 /**
  * The times said in `text`, written at `said`, that are still to come at `now`. The day and the time stand side by side
  * ("tomorrow, 3pm", "10:00 on Friday"), or the day came shortly before ("Wednesday works. Does 10:00 suit?").
@@ -115,9 +122,7 @@ function moment(day: Date, mins: number, zone: string | null): Date {
 export function saidTimes(text: string, said: Date, now: Date = new Date()): SaidTime[] {
   const days = daysIn(text, said);
   if (days.length === 0) return [];
-  // The line before a quoted email ("On Mon, Dec 21, at 9:40 PM Sam wrote:") and what is quoted say nothing new.
-  const quoted = [...text.matchAll(/^(?:>.*|.*\bwrote:\s*|(?:Sent|Date):.*)$/gm)].map((q) => [q.index, q.index + q[0].length] as const);
-  const inQuote = (at: number) => quoted.some(([a, b]) => at >= a && at < b);
+  const inQuote = quotedIn(text);
   const out: SaidTime[] = [];
   const clocks = clocksIn(text, days);
   const ends = new Set<Clock>();

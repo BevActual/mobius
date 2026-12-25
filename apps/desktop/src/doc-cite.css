@@ -1,0 +1,67 @@
+/* A citation in the text: its words on a faint ground, so it reads as part of the sentence and still says it can be pressed. */
+.doc-editor .doc-page .doc-cite { padding: 1px 2px; border-radius: 4px; background: var(--soft); cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.doc-editor .doc-page .doc-cite:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.doc-editor .doc-page .doc-cite.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 1px; }
+.doc-editor .doc-page .doc-cite[data-waiting] { color: var(--muted); }
+.doc-editor .doc-page .doc-cite[data-missing] { text-decoration: underline dotted var(--red); text-underline-offset: 3px; }
+
+/* The reference list: the page's own words, each entry's later lines standing in; its style at the heading's right. */
+.doc-editor .doc-page .doc-refs { position: relative; }
+.doc-editor .doc-page .doc-ref { margin: 0 0 var(--sp-3); overflow-wrap: anywhere; }
+.doc-editor .doc-page .doc-refs-list[data-hanging] .doc-ref { padding-left: 2em; text-indent: -2em; }
+/* A long list of blue links would be the loudest thing on the page. */
+.doc-editor .doc-page .doc-ref a { color: inherit; text-decoration-color: var(--line-strong); cursor: pointer; }
+.doc-editor .doc-page .doc-ref a:hover { text-decoration-color: currentColor; }
+.doc-editor .doc-page .doc-refs-none { margin: 0; color: var(--muted); }
+.doc-refs-retry { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
+.doc-refs-retry:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 2px; }
+.doc-editor .doc-page .doc-refs.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 4px; }
+.doc-refs-style { display: flex; align-items: center; gap: 4px; width: max-content; height: 28px; margin: 0 0 var(--sp-2) auto; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.doc-refs-style:hover { background: var(--soft); color: var(--ink); }
+.doc-refs-style:focus-visible { outline: var(--focus-w) solid var(--ink); }
+.doc-refs-style svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.doc-editor .doc-page :is(h1, h2, h3, h4) + .doc-refs > .doc-refs-style { position: absolute; right: 0; bottom: 100%; margin: 0 0 6px; }
+[contenteditable="false"].doc-page .doc-refs-style { display: none; }
+@media print {
+  .doc-editor .doc-page .doc-cite { padding: 0; background: none; text-decoration: none; }
+  .doc-paper .doc-refs-style { display: none !important; }
+  .doc-paper .doc-refs a { color: #000; text-decoration: none; }
+}
+
+/* The card that finds a paper. */
+.ui-popover.doc-find-paper { width: 440px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: var(--sp-2); }
+.doc-find-field { box-sizing: border-box; width: 100%; height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-control); background: var(--soft); color: var(--ink); font: inherit; }
+.doc-find-field:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.doc-find-rows { max-height: min(420px, 50vh); overflow-y: auto; }
+.doc-find-paper .ui-popover-title { padding: var(--sp-3) var(--sp-2) var(--sp-1); }
+.doc-find-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); padding: var(--sp-2); border-radius: var(--radius-control); cursor: default; }
+.doc-find-row[aria-selected="true"] { background: var(--sel); }
+.doc-find-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: var(--fw-medium); }
+.doc-find-row[data-plain] .doc-find-title { font-weight: inherit; }
+.doc-find-from, .doc-find-line { color: var(--muted); font-size: var(--fs-sm); }
+.doc-find-line { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-find-last { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 0.5px solid var(--hairline); }
+.doc-find-last:first-child { border-top: 0; }
+.doc-find-note { margin: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+
+/* The card on a citation. */
+.ui-popover.doc-cite-card { width: 400px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 0; }
+.ui-popover.doc-cite-card:focus-visible { outline: none; }
+.doc-cited { padding: var(--sp-4) var(--sp-4) var(--sp-2); }
+.doc-cited + .doc-cited { border-top: 0.5px solid var(--hairline); }
+.doc-cited h3 { margin: 0; font-size: inherit; font-weight: var(--fw-semibold); }
+.doc-cited p { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.doc-cited-place { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-top: var(--sp-3); }
+.doc-cited-place label { display: flex; align-items: center; gap: var(--sp-2); }
+.doc-cited-place input:not([type]) { width: 110px; height: 30px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-control); background: var(--soft); color: var(--ink); font: inherit; }
+.doc-cited-acts { display: flex; gap: var(--sp-1); margin: var(--sp-3) calc(var(--sp-2) * -1) 0; }
+.doc-cited-acts button { height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; }
+.doc-cited-acts button:hover { background: var(--soft); }
+.doc-cited-acts .doc-cited-remove { margin-left: auto; }
+
+/* A paper's details. */
+.doc-paper-form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.doc-paper-whole, .doc-paper-people { grid-column: 1 / -1; }
+.doc-paper-people textarea { box-sizing: border-box; width: 100%; padding: var(--sp-2) var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; resize: vertical; }
+.doc-paper-gone { margin-right: auto; }
+.doc-paper-problem { margin: var(--sp-3) 0 0; color: var(--danger); font-size: var(--fs-sm); }

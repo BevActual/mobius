@@ -81,6 +81,7 @@ Docs' files are Markdown, so a Word file is read into Markdown on the way in and
 | Tracked changes | Built: added and removed words (and moved ones) become suggestions, `{++ ++}` and `{-- --}` | Built: suggestions are tracked changes, to accept or reject in Word |
 | Comments | Built: each becomes the page's comment about the words it marked, under its author's name and time | Built: comments go around the words they are about (the first place they come); one whose words are gone keeps its mark at the end |
 | Replies to comments as threads, resolved state | Built: a reply comes in under the comment it answers, and a thread marked done in Word comes in resolved | Built: replies go under their comment and resolved threads go as done (Word 2013 and later show both) |
+| Citations and the reference list | Come in as their words; Word's own sources (`w:sdt` citations) are not read as papers yet | Built: written out in the document's style, the list in Word's Bibliography style |
 | Paragraph alignment (centre, right, justify) | Built: a paragraph or heading aligned in Word (`w:jc` on the paragraph itself) comes in aligned | Built |
 | Text colour, font and size | Built: a word's own colour, font (one of ten common ones) and size come in; the file's default font, colour and size come in plain | Built: words given a font, size or colour in Docs (Home toolbar) keep them in Word |
 | The file's own look kept when it goes back | Built: its styles, theme and fonts, its page (paper, margins, columns, a first page of its own) and its headers and footers with their pictures are kept beside the page (`<page> files/Word look.zip`) | Built: a page that came from Word goes back in that look, its headings in the file's own heading styles (a German `Überschrift 1` too); a header or footer that holds more than words, pictures and links is left out. Docs' own page setup applies only to pages that did not come from Word |
@@ -108,6 +109,20 @@ shows is on a comment line above it (`doc-picture.ts`, `picture-crop.ts`, and `d
 `width` is in percent of the text's width, and `crop` is what is cut from the left, the top, the right and the bottom,
 in percent. The place is `center`, `right`, `beside left` or `beside right`; left when it says none. Inside a table's
 cell the comment stands right before the picture. A web page saved from Docs shows the picture the same way.
+
+### Citations
+
+A paper is cited as Pandoc writes it, `[@whittingham2004]`, with a page (`, p. 4275`), several together (`; @b`), or the
+year alone (`[-@key]`); a bracket is a citation only when a key comes first in it, or after "see", "e.g." or "cf.". The
+reference list is one line that names its style, `<!-- references: apa -->`. The file never holds the list itself: what
+both show is worked out from the library (`papers/library.json`, CSL JSON) by `crates/mobius-workspace/src/papers.rs` with
+the hayagriva engine, and drawn by `doc-cite.ts`; the cards are `DocCite.tsx`. Styles that cite in footnotes are not
+offered yet. Word, Markdown, web, PDF and email copies have the words written out; in Word the list is in its
+Bibliography style, and it comes back as plain paragraphs. A paper is looked up at doi.org and Crossref only when asked.
+The styles are CC BY-SA, so Mobius does not carry them: the first time one is used its file comes from the Citation Style
+Language project (`papers_web::style_file`) into `citation-styles` beside the workspace, and works offline after that.
+Where it can't be had, the list says so with **Try again**, and a copy is refused rather than sent with `[@key]` in it.
+Drawings: design/looks/105-papers in the project's files.
 
 ### Alignment
 

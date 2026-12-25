@@ -1,3 +1,4 @@
+import { serialDate } from './sheets-view';
 import type { ChartChange, SheetStyles, SheetView, TaskListInfo } from '@mobius/shared';
 
 /**
@@ -203,6 +204,11 @@ export const NOTE_STARTS: readonly PageStart[] = [
 export interface SheetStart { id: string; name: string; cells: readonly (readonly string[])[]; styles: SheetStyles; view: SheetView; charts?: readonly ChartChange[] }
 const bold = (...cells: string[]): SheetStyles => Object.fromEntries(cells.map((c) => [c, { b: true }]));
 
+/** Today, `days` on, as the day number formulas count with. */
+const dayNumber = (days = 0) => { const now = new Date(); return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000 + 25_569 + days; };
+/** A start's cell as it is written: `{{today}}` becomes the day it is made, which then stays that day. */
+export const startCell = (text: string) => { const now = new Date(); return text === '{{today}}' ? `=DATE(${now.getFullYear()},${now.getMonth() + 1},${now.getDate()})` : text; };
+
 export const SHEET_STARTS: readonly SheetStart[] = [
   {
     id: 'budget', name: 'Monthly budget',
@@ -230,12 +236,22 @@ export const SHEET_STARTS: readonly SheetStart[] = [
   {
     id: 'invoice', name: 'Invoice',
     cells: [
+      ['Invoice', '', 'Number', 'INV-001'],
+      ['From: your name and address', '', 'Date', '{{today}}'],
+      ['To: your customer’s name and address', '', 'Due', '=D2+30'],
+      ['', '', '', ''],
       ['Item', 'Quantity', 'Price', 'Amount'],
-      ['What you did or sold', '1', '100', '=B2*C2'], ['Another line', '2', '50', '=B3*C3'], ['', '', '', '=B4*C4'],
-      ['', '', 'Subtotal', '=SUM(D2:D4)'], ['', '', 'Tax rate', '10%'], ['', '', 'Tax', '=D5*D6'], ['', '', 'To pay', '=D5+D7'],
+      ['What you did or sold', '1', '100', '=B6*C6'], ['Another line', '2', '50', '=B7*C7'], ['', '', '', '=B8*C8'],
+      ['', '', 'Subtotal', '=SUM(D6:D8)'], ['', '', 'Tax rate', '10%'], ['', '', 'Tax', '=D9*D10'], ['', '', 'To pay', '=D9+D11'],
+      ['', '', '', ''],
+      ['How to pay: your bank details', '', '', ''],
     ],
-    styles: { ...bold('C8', 'D8') },
-    view: { header: true, widths: { 0: 240 } },
+    styles: {
+      ...bold('A1', 'C12', 'D12'), A5: { b: true, fill: 'stone', border: 'b' },
+      ...Object.fromEntries(['B5', 'C5', 'D5'].map((c) => [c, { b: true, fill: 'stone', border: 'b', align: 'right' }])),
+      ...Object.fromEntries(['D1', 'D2', 'D3'].map((c) => [c, { align: 'right' }])),
+    },
+    view: { header: false, widths: { 0: 280 } },
   },
 ];
 
@@ -259,6 +275,8 @@ export function workedOut(cells: readonly (readonly string[])[]): string[][] {
     return two[2] === '-' ? a - b : two[2] === '+' ? a + b : a * b;
   };
   return cells.map((row) => row.map((t) => {
+    const later = /^=([A-Z]\d+)\+(\d+)$/.exec(t);
+    if (t === '{{today}}' || (later && typed(later[1]!) === '{{today}}')) return serialDate(dayNumber(Number(later?.[2] ?? 0)));
     const n = t.startsWith('=') ? value(t.slice(1)) : t !== '' && !Number.isNaN(Number(t)) ? Number(t) : null;
     return n === null ? t : n.toLocaleString('en-US');
   }));

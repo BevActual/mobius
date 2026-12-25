@@ -157,9 +157,12 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
     case 'circuit.check': return s('path') ? `check the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a circuit';
     case 'circuit.run': return s('path') ? `try out the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'try out a circuit';
+    case 'circuit.case': return s('path') ? `make a case for ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'make a case for a board';
     case 'circuit.board': return s('path') ? `lay out the board of ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'lay out a board';
     case 'cad.check': return s('path') ? `check the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a part';
     case 'pdf.fill': return s('path') ? `fill in the form ${quote(s('path').split('/').pop()!.replace(/\.pdf$/i, ''))}` : 'fill in a form';
+    case 'papers.find': return s('query') ? `look for papers on ${quote(s('query'), 60)}` : 'look for a paper';
+    case 'papers.add': return 'add a paper to your papers';
     case 'cad.export': return s('path') ? `export the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}${s('kind') ? ` as ${s('kind').toUpperCase()}` : ''}` : 'export a part';
     case 'scene.look': return s('path') ? `look at the scene ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'look at a scene';
     case 'scene.check': return s('path') ? `check the scene ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a scene';

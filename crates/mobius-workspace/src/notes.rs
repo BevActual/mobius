@@ -149,7 +149,7 @@ fn deck_unnamed(stem: &str) -> bool {
 
 /// A deck's title: its file's name, or what its first slide says while nobody has named it (`deckTitle` in
 /// `apps/desktop/src/notes-state.ts` says the same of the open one).
-fn deck_title(content: &str, stem: &str) -> String {
+pub(crate) fn deck_title(content: &str, stem: &str) -> String {
     let heading = |l: &str| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     let found = deck_unnamed(stem).then(|| content.lines().map(str::trim_end).skip_while(|l| l.is_empty() || *l == "---").take_while(|l| *l != "---").find_map(heading)).flatten();
     found.unwrap_or_else(|| stem.to_owned()).chars().take(200).collect()
@@ -631,6 +631,17 @@ impl Notes {
     pub fn in_folder(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
         let workspace = workspace.into();
         Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false, typed_versions: false, exports_in: None }
+    }
+
+    /// An app's own store by its folder, for the apps whose files can also be tried another way (ways.rs).
+    pub fn of_app(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
+        let notes = Notes::in_folder(workspace, checkpoint_store, folder);
+        match folder {
+            "slides" => notes.decks().with_files(),
+            "designs" => notes.of_files("json", design_starter).with_files().with_versions(),
+            "boards" => notes.of_files("json", board_starter).with_files(),
+            _ => notes,
+        }
     }
 
     /// Saves keep no versions of their own: the store's history comes from the workspace checkpoints alone.
@@ -1447,9 +1458,15 @@ impl Notes {
         Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, None, &[])?))
     }
 
+    /// A document's text for a copy that leaves Mobius, its citations and reference list in words (papers.rs).
+    fn cited(&self, content: &str, mark: &str) -> Res<String> {
+        if self.root.file_name().is_some_and(|f| f == "docs") { crate::papers::Papers::new(&self.workspace).written_out(content, mark) } else { Ok(content.to_owned()) }
+    }
+
     fn word_bytes(&self, path: &str, content: &str, title: &str, look: Option<&Value>, comments: &[crate::docx::WordComment]) -> Res<Vec<u8>> {
         // A Word copy holds its pictures inside, read from the page's own files folder.
         let picture = |link: &str| self.asset_bytes(path, link);
+        let content = &self.cited(content, crate::docx::REFERENCE_LINE)?;
         let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
         // A page that came in from Word goes back in that file's own look (its styles, page, headers and footers).
         let kept = self.files_folder(path).and_then(|f| fs::read(f.join(WORD_LOOK)).ok()).and_then(|b| crate::docx::read_look(&b));
@@ -1482,7 +1499,7 @@ impl Notes {
         }
         let (body, ext) = match kind {
             "html" => (html.filter(|h| h.len() <= MAX_PAGE * 30).ok_or("there is nothing to export")?.to_owned(), "html"),
-            "md" => (content, "md"),
+            "md" => (self.cited(&content, "")?, "md"),
             _ => return Err("that kind of export is not known".into()),
         };
         let name = write_fresh(&folder, &title, ext, body.as_bytes())?;
@@ -1596,6 +1613,19 @@ impl Notes {
     /// A deck as a PowerPoint file in Exports. `deck` is the deck as the window draws it (pptx.rs says what it holds);
     /// its pictures are read from the deck's own files folder.
     pub fn export_pptx(&self, path: &str, deck: &str) -> Res<Value> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        let folder = self.exports()?;
+        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
+        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+    }
+
+    /// The same as a file to hand on, its name and its bytes: nothing is left in Exports.
+    pub fn powerpoint_copy(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        Ok((format!("{}.pptx", file_name_for(&stem)), bytes))
+    }
+
+    fn pptx_bytes(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
         let page = self.page(path)?;
         if !page.is_file() {
             return Err("that deck is not there".into());
@@ -1607,10 +1637,7 @@ impl Notes {
         let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Deck").to_owned();
         // A picture PowerPoint can't show (a drawing, WebP) comes drawn by the window, by its link.
         let picture = |link: &str| deck["pictures"][link]["png"].as_str().and_then(from_base64).or_else(|| self.asset_bytes(path, link));
-        let bytes = crate::pptx::deck_to_pptx(&deck, &picture)?;
-        let folder = self.exports()?;
-        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
-        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+        Ok((stem, crate::pptx::deck_to_pptx(&deck, &picture)?))
     }
 
     /// A PowerPoint file (base64) made into a new deck of `notebook`, named after the file, its pictures put in the
@@ -1903,6 +1930,32 @@ pub fn from_base64(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_documents_copies_say_its_citations_in_words_and_word_gets_a_bibliography() {
+        let dir = std::env::temp_dir().join(format!("mobius-cited-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let papers = crate::papers::Papers::new(&dir.join("workspace"));
+        crate::papers::tests::our_styles();
+        let paper = papers.add(&json!({ "type": "article-journal", "title": "Building better batteries", "author": [{ "family": "Armand", "given": "M." }, { "family": "Tarascon", "given": "J.-M." }], "issued": { "date-parts": [[2008]] }, "container-title": "Nature", "volume": "451" })).unwrap();
+        let key = paper["id"].as_str().unwrap();
+        let text = format!("# Cells\n\nThey age [@{key}].\n\n## References\n\n<!-- references: apa -->\n");
+        let docs = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "docs");
+        docs.create_notebook("Work").unwrap();
+        let path = docs.create_page("Work", "Cells").unwrap()["path"].as_str().unwrap().to_owned();
+        docs.save(&path, &text, None).unwrap();
+        let word = docs.word_bytes(&path, &text, "Cells", None, &[]).unwrap();
+        let back = crate::docx::docx_to_markdown(&word, "files").unwrap().markdown;
+        assert!(back.contains("They age (Armand & Tarascon, 2008).") && back.contains("*Nature*") && !back.contains("[@"), "{back}");
+        let mut doc = String::new();
+        std::io::Read::read_to_string(&mut zip::ZipArchive::new(std::io::Cursor::new(word)).unwrap().by_name("word/document.xml").unwrap(), &mut doc).unwrap();
+        assert_eq!(doc.matches("w:val=\"Bibliography\"").count(), 1, "{doc}");
+        // The document itself keeps the citation; so do pages that are not Docs'.
+        assert!(docs.read(&path).unwrap()["content"].as_str().unwrap().contains(&format!("[@{key}]")));
+        let notes = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "notes");
+        assert_eq!(notes.cited(&text, "").unwrap(), text);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn pdfs_are_kept_as_bytes_listed_by_name_and_saved_only_over_what_was_read() {

@@ -43,8 +43,44 @@ something, an amplifier. It is not for chips, radio or mains wiring.
   be saved for a board maker: one zip with the copper, the mask, the print, the drilling and the outline (Gerber and
   Excellon), a parts list and where each part goes. The limits are ones that every maker's cheapest service takes:
   0.2 mm between copper, wires of 0.3 mm (0.6 mm for the supply), holes of 0.3 mm.
+- **Each part's name is printed clear of everything else**: other parts, their pads, the screws and other names. It goes
+  smaller or on its side before it goes under something, and inside its own outline when there is no room round it. When
+  not even that fits, it is left off, and the checks say which.
 - **What was laid is written into the file** with the person's next change to the board, or when it is saved for a
   maker. Looking at it changes nothing.
+
+## A case for it
+
+**Make a case in CAD** makes a base and a lid from the board as it stands: its outline, its screw holes, how high each
+part is, and what has to be reached from outside. It is an ordinary part in CAD, in the folder Cases, to change and print
+there; making it again makes a new one, so nothing changed in CAD is lost. Circuits gives CAD a description of the board
+(`Done::solid`, `crates/mobius-circuit/src/board/solid.rs`), and CAD does the rest (`crates/mobius-workspace/src/cad_case.rs`).
+
+- **Wires come in at an edge** where the terminal is near one and nothing tall stands between; else from above. A
+  terminal's wire side is put toward the nearest edge for that reason.
+- **Lights show, buttons can be pressed, knobs turned**, and what senses light, warmth or makes a sound has an opening.
+- **What it is made of:** a base that holds the board, a lid that clips on, a cap for each button too deep for a finger, and
+  the board itself, there only to see the fit. Every shape follows named sizes (`wall`, `room`, `clear`, `inside`…), so
+  a thicker wall is one number. Every piece is shaped to print without supports.
+- Sizes handed over (`CaseBoard`) are those of the thing itself, in millimeters; CAD adds the clearance.
+- How high parts are is what is usual for each package, not a certain maker's. No case has been printed yet either: the
+  clearances are the usual ones, not measured ones. Check a tall part before printing.
+
+## KiCad files
+
+**Save for KiCad** (Share) makes one zip: a project with the schematic, the board as it was laid out here, and the
+symbols and footprints both use. The names of the nets are the same in both, so KiCad's own checks agree. Ground is an
+outline there, and KiCad fills it with copper when asked (press B). KiCad counts the two legs of a button that are one inside
+as not yet joined; that is its way, not a fault.
+
+**Open a KiCad schematic…** brings in one sheet (`.kicad_sch`, KiCad 6 and later) as a new circuit, in the window
+(`circuit-kicad-in.ts`). What is joined is read as KiCad joins it. Each symbol becomes the part here that does the same;
+any other is a chip with its own pins. Parts stand where they stood, and wires find their own way between them. What did
+not come over as it was is said once: plain chips, values that could not be read, buses, sheets inside the sheet. A
+circuit saved from here comes back as it was, since each symbol takes its settings along in a hidden field.
+
+Checked against KiCad 7: our files with its net list and its rules for boards, and its own sample projects by comparing
+what is joined to what.
 
 ## How it is worked out
 
@@ -68,6 +104,6 @@ rather than a drawing). KiCad's symbols are CC BY-SA, so ours are drawn here.
 
 ## Next
 
-1. KiCad files in and out; a parts list with where to buy.
-2. Copper drawn by hand, for the wire that has to go one way. A case for the board, in CAD.
+1. A KiCad board brought in with its schematic; schematics of many sheets. A parts list with where to buy.
+2. Copper drawn by hand, for the wire that has to go one way.
 3. More parts: relays, motors, more chips by name, a small microcontroller that runs a sketch.

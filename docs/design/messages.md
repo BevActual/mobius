@@ -60,15 +60,21 @@ one only, while teams wait on Andrew), and Details. Icons have tooltips that nam
 - **A mention of you** is the name as an ink chip on the soft tone, and a faint grey fill behind that run.
 - **On hover** a small floating panel at the run's top right offers React, Reply in thread, Copy, and More. The same
   tools are on the keyboard (R react, T thread, C copy, Shift F10 more).
-- **More, and right-click on a message**, hold what else can be done with it: Save to Notes (quoted on the clippings
+- **More, and right-click on a message**, hold what else can be done with it: Make a task (added to
+  Inbox, with the deadline its words give and Undo), Save to Notes (quoted on the clippings
   page, with who wrote it, where and when), Forward (its words, quoted, go in the box of the conversation picked, and
   are sent only by the person), Copy link, and Edit and Delete for the person's own. Right-click has Reply in thread and
   Copy over them. A line between the conversation and the box says what was done, with Open.
+- **A deadline in someone's words** ("by Tuesday") is underlined, as a time they ask for is, while it is still to come.
+  Pressing it offers the task there, its name and deadline to change first. The task leads back to the message.
 - **Reactions** are grey pills under the message; yours has an ink outline. **Threads** show as one line: up to three
   avatars, "4 replies", "last today at 9:12".
 - **Links and files** become cards inside the run: the title, the site in the faint tone and a small picture if it
   has one. A file card shows its kind, name and size. Save puts it where the Browser's downloads go, and the line that says
   so has Open (Show in folder for a program).
+- **Sending a file:** the paperclip opens a small menu, From this computer… and From Mobius… (Files' picker, whose
+  button says Send here). Files can also be dropped on the box or pasted, a file copied in Files too. They go to the
+  conversation that was open when they were chosen, even if another is opened before they are all sent.
 - **Encrypted rooms this device can't read** show one centred line ("Encrypted: verify this device in Settings ›
   Messages to read") with a Verify button, not a placeholder per message.
 

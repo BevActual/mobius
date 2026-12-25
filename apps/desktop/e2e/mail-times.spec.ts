@@ -23,6 +23,8 @@ test.beforeEach(async () => {
     { uid: 7, flags: '', raw: mail('t1', 'Sam Okafor <sam@example.com>', 'Re: Motor call', 'text/plain', `Hi,\r\n\r\nAxion can do ${weekday(DAY)} at 10:00-10:30. We need 10 packs by then.\r\n\r\nSam`) },
     { uid: 8, flags: '', raw: mail('t2', 'Priya Nair <priya@example.com>', 'Design review', 'text/html', `<p>Could we meet <b>${weekday(DAY)}</b> at 2:30pm?</p><blockquote>${weekday(DAY)} at 9:00</blockquote>`) },
     { uid: 9, flags: '', raw: mail('t3', 'Jonas Weber <jonas@example.com>', 'Brackets and boards for the new cafe', 'text/plain', `Hi Ana,\r\n\r\nCan we also meet at the cafe on ${weekday(DAY)} at 10:00 AM to measure? The address\r\nis 418 Alder Street, Seattle.\r\n\r\nThanks,\r\nJonas`) },
+    { uid: 10, flags: '', raw: mail('t4', 'Rui Almeida <rui@example.com>', 'Re: Terrace lunch', 'text/plain', `Hi Ana,\r\n\r\nThe terrace is held. Could you send me the\r\nheadcount by ${weekday(DAY)}?\r\n\r\nRui`) },
+    { uid: 11, flags: '', raw: mail('t5', 'Tess Lind <tess@example.com>', 'Forms', 'text/html', `<p>Hello. Please sign the form <b>by</b> ${weekday(DAY)}.</p>`) },
   ]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-times-'));
   mobius = await launch(fixture.origin + '/', { userData });
@@ -116,4 +118,41 @@ test('the place and the guest can be left out', async () => {
   const [plain] = await events() as { location?: string; attendees?: unknown[] }[];
   expect(plain!.location ?? '').toBe('');
   expect(plain!.attendees ?? []).toEqual([]);
+});
+
+const tasks = async () => {
+  const dir = path.join(userData, 'workspace', 'tasks');
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n') : '';
+};
+
+test('a deadline in an email is offered as a task, added, taken back and shown in Tasks', async () => {
+  await page().getByRole('option', { name: /Terrace lunch/ }).click();
+  await page().getByRole('article').getByRole('button', { name: `by ${weekday(DAY)}` }).click();
+  const offer = shell().getByRole('dialog', { name: 'Make a task' });
+  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Could you send me the headcount?');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'task-light.png') }); await shell().emulateMedia({ colorScheme: 'dark' }); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'task-dark.png') }); }
+  await offer.getByRole('button', { name: 'Add to Tasks' }).click();
+  await expect(offer.getByRole('status')).toContainText('Added');
+  expect(await tasks()).toMatch(new RegExp(`Could you send me the headcount\\?.*${iso(DAY)}`));
+  await offer.getByRole('button', { name: 'Undo' }).click();
+  await expect(offer.getByRole('button', { name: 'Add to Tasks' })).toBeVisible();
+  expect(await tasks()).not.toContain('headcount');
+  await offer.getByRole('button', { name: 'Add to Tasks' }).click();
+  await offer.getByRole('button', { name: 'Show in Tasks' }).click();
+  await expectOnApp(shell(), 'Tasks');
+});
+
+test('a deadline in an email’s own page is found, and any email can be made a task from its menu', async () => {
+  await page().getByRole('option', { name: /Forms/ }).click();
+  const frame = page().locator('iframe.mail-html').contentFrame();
+  await expect(frame.locator('.mobius-time')).toHaveText(['by', ` ${weekday(DAY)}`]);
+  await frame.getByRole('button').click();
+  const offer = shell().getByRole('dialog', { name: 'Make a task' });
+  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Please sign the form');
+  await shell().keyboard.press('Escape');
+  await expect(offer).toHaveCount(0);
+  await page().getByRole('option', { name: /Motor call/ }).click();
+  await page().getByRole('button', { name: 'More for this email' }).click();
+  await shell().getByRole('menuitem', { name: 'Make a task…' }).click();
+  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Motor call');
 });
