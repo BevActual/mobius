@@ -1267,8 +1267,9 @@ impl ServerSync {
                         if i.config.is_none() || i.generation != generation {
                             return false;
                         }
-                        // The server is back after a while away: what waited goes now, not at the next timed try.
-                        if heard == Heard::Open && !away {
+                        // The server is back after a while away: what waited goes now, not at the next timed try. It may
+                        // have been gone so shortly that only a round noticed.
+                        if heard == Heard::Open && !away && i.failures == 0 {
                             return true;
                         }
                         i.now = true;
@@ -1702,8 +1703,12 @@ mod tests {
         assert_eq!(hosts[1].2.lock().unwrap().clone(), vec![b.user]);
     }
 
-    fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
-        let end = std::time::Instant::now() + Duration::from_secs(20);
+    fn wait_for(what: &str, ok: impl FnMut() -> bool) {
+        wait_within(20, what, ok);
+    }
+
+    fn wait_within(seconds: u64, what: &str, mut ok: impl FnMut() -> bool) {
+        let end = std::time::Instant::now() + Duration::from_secs(seconds);
         while !ok() {
             assert!(std::time::Instant::now() < end, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(50));
@@ -1790,11 +1795,20 @@ mod tests {
 
         // The first computer goes: an edit waits, and is counted. It comes back: the edit goes by itself.
         drop(a);
-        wait_for("the laptop to notice", || b.sync_now().is_ok() && b.status()["state"] == "offline");
+        // Asked again only after a round that still got through: asked during one, the next starts at once, and "offline"
+        // is gone before it is seen. A round takes about eight seconds to find that nobody answers.
+        wait_for("the laptop to notice", || {
+            let state = b.status()["state"].clone();
+            if state == "upToDate" {
+                b.sync_now().unwrap();
+            }
+            state == "offline"
+        });
         std::fs::write(wb.path().join("notes/Shopping.md"), "milk\neggs\n").unwrap();
         wait_for("the edit to be counted", || b.status()["home"]["waiting"] == 1);
         let a = open_a();
-        wait_for("the edit to go", || read(&wa, "notes/Shopping.md") == "milk\neggs\n");
+        // While the first one is away it is looked for every 20 seconds at the slowest, and a look takes up to eight.
+        wait_within(60, "the edit to go", || read(&wa, "notes/Shopping.md") == "milk\neggs\n");
 
         let id = a.status()["home"]["computers"][0]["id"].as_str().unwrap().to_string();
         assert_eq!(a.remove_computer(&id).unwrap()["home"]["computers"], json!([]));

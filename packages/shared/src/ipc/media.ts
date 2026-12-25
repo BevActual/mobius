@@ -12,7 +12,7 @@ export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: 
 export interface CircuitBoardLook {
   board: Record<string, unknown>; changed: boolean; size: [number, number]; corner: number; screws: [number, number][]; screw: number;
   /** Pads and body lie round the part's own middle, before it is turned; what is printed lies on the board. */
-  parts: { id: string; at: [number, number]; turn: 0 | 90 | 180 | 270; package: string; words: string; flat: boolean; round: boolean; body: [[number, number], [number, number]]; packages: { id: string; words: string }[]; pads: { at: [number, number]; size: [number, number]; round: boolean; drill: number; net: string | null; name: string }[]; print: [number, number][][] }[];
+  parts: { id: string; at: [number, number]; turn: 0 | 90 | 180 | 270; package: string; words: string; flat: boolean; round: boolean; body: [[number, number], [number, number]]; packages: { id: string; words: string }[]; pads: { /** As the package counts it. */ number: string; at: [number, number]; size: [number, number]; round: boolean; drill: number; net: string | null; name: string }[]; print: [number, number][][]; /** How many of `print` are its outline and marks; its name's strokes follow. */ marks: number; /** Where its name is, when there was room for it. */ title: { at: [number, number]; high: number; up: boolean } | null }[];
   tracks: { net: string; back: boolean; width: number; points: [number, number][] }[]; vias: { net: string; at: [number, number] }[]; via: [number, number]; words: [number, number][][];
   /** The ground over the back: lines from x to x at a height, and what joins its legs to it. */
   pour: { width: number; net: string | null; runs: [number, number, number][]; spokes: [[number, number], [number, number]][] };
@@ -119,6 +119,8 @@ export interface VideoProject { name: string; clips: { name: string; bytes: numb
 export interface ShotAsk { words: string; seconds: number; shape: string; sound: boolean; first?: string; last?: string }
 /** A shot asked for: being made, made (its `clip` is with the footage) or failed. Costs are in US dollars; `cost` only when the service said. */
 export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; service: string; model: string; seconds: number; shape: string; sound: boolean; about: number; at: number; clip?: string; cost?: number | null; message?: string; /** Kept in the film, so no longer one to choose from. */ kept?: boolean; /** The 3D scene it was made from, and the camera's id there. */ from?: { scene: string; camera: string } }
+/** A 3D model asked for from pictures: being made on this computer, made (its `clip`, a `.glb`, is with the scene's files) or failed. `words` is its name. */
+export interface ModelTake { kind: 'model'; id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; detail: string; few: boolean; bones: boolean; at: number; clip?: string; message?: string }
 /**
  * A whole film from one ask: what each part would be, for the person to look over before anything is made or spent
  * (crates/mobius-host/src/film_plan.rs). Shots come in the film's order, then the song, what is read and the sounds.
@@ -307,6 +309,14 @@ export interface MediaBridge {
     saveSmartAlbums?(text: string): Promise<{ saved: true } | NotesFailure>;
     /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
     export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
+    /** The folder on this computer exported photos can go to, once the person has chosen one. */
+    exportFolder?(): Promise<{ folder: string | null } | NotesFailure>;
+    /** Asks the person for that folder and keeps it; null when they cancel. */
+    chooseExportFolder?(): Promise<{ folder: string | null } | NotesFailure>;
+    /** Saves a picture made from photo `path` in that folder, as `export` names it; `file` is its name there. */
+    exportToFolder?(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ file: string } | NotesFailure>;
+    /** Keeps a picture made from photo `path` for a new email; `file` is what `emailFile` takes. */
+    exportToSend?(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ file: string } | NotesFailure>;
     /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */
     rename(path: string, name: string): Promise<{ path: string } | NotesFailure>;
     /** Moves a photo and its edits into another album. */
@@ -503,6 +513,8 @@ export interface MediaBridge {
      * `singer` (a voice as `speakVoice` names it, with its voice box) or the example singer. `octaves` is how far the part was moved to where that singer sings easily, or is to be moved when given.
      * `again` sings only the notes between `from` and `to` (seconds) of the take `file` again, to `line` (the pitch drawn for them, as the take sounds) when given; the rest stays as it was. */
     sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number; singer?: { voice: string; tune?: SpeakTune }; octaves?: number; again?: { file: string; from: number; to: number; line?: { at: number; pitch: number }[] } }): Promise<{ ok: true; file: string; octaves?: number } | { ok: false; message: string }>;
+    /** Listening on this computer began or ended; `slow` while it runs on the processor, the graphics card being short of room. */
+    onListeningNow?(listener: (now: { slow: boolean }) => void): () => void;
     onSingProgress?(listener: (progress: { done: number }) => void): () => void;
     /** Listens to the song and says what to turn each track's fader by so it is as loud as `parts` asks (LU against each other). */
     balance?(path: string, song: unknown, parts: Record<string, number>): Promise<{ ok: true; tracks: { id: string; by: number; before: number; after: number }[] } | { ok: false; message: string }>;
@@ -549,6 +561,8 @@ export interface MediaBridge {
     letters?(ask: { text: string; style: string; height: number; depth: number; round?: number }): Promise<{ positions: number[]; indices: number[] } | NotesFailure>;
     /** Where what falls is at every frame: seven numbers a frame (a place, and a turn as a quaternion) for each thing that falls, in their order. */
     fall?(ask: { fps: number; frames: number; floor: number; things: unknown[] }): Promise<{ paths: number[][] } | NotesFailure>;
+    /** A place made by rule, worked out: its ground's heights and picture, and where everything on it stands (scene-worlds.ts). */
+    place?(rules: unknown): Promise<Record<string, unknown> | NotesFailure>;
     /** Mobius wants to see a scene (its `scene.look`): the window draws it and answers with `looked`. */
     onLook?(listener: (ask: { id: string; path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }) => void): () => void;
     looked?(id: string, seen: { picture: string; notes: string[] } | { message: string }): Promise<unknown>;
@@ -556,8 +570,12 @@ export interface MediaBridge {
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
     /** Sends a film of the scene to a model (`gateway|model`) that keeps its camera, shapes and timing and makes the look. Costs money. Answers as soon as it is being made. */
     finish?(path: string, model: string, ask: { words: string; /** `data:video/mp4;base64,…` */ film: string; seconds: number; camera: string; pictures: string[] }): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
-    /** The scene's finished shots, the newest first. They are kept with its files. */
-    takes?(path: string): Promise<{ ok: true; takes: ShotTake[] } | NotesFailure>;
+    /** The scene's finished shots and the models made for it, the newest first. They are kept with its files. */
+    takes?(path: string): Promise<{ ok: true; takes: (ShotTake | ModelTake)[] } | NotesFailure>;
+    /** Makes a 3D model on this computer from a picture (`data:`), or up to four sides of one thing. Answers as soon as it is being made; `takes` and `onShots` say how it goes. */
+    makeModel?(path: string, ask: { pictures: { dataUrl: string; side: string }[]; name: string; detail: string; few: boolean; bones: boolean }): Promise<{ ok: true; take: ModelTake } | NotesFailure>;
+    /** A made model's file, a `.glb`. */
+    modelFile?(path: string, clip: string): Promise<{ ok: true; base64: string } | NotesFailure>;
     forgetTake?(path: string, id: string): Promise<{ ok: true } | NotesFailure>;
     /** Copies one into a Video project's footage; the take as it is there. */
     takeTo?(path: string, id: string, project: string): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
@@ -606,6 +624,10 @@ export interface MediaBridge {
     board?(text: string, again?: 'copper' | 'all' | 'fit'): Promise<({ ok: true } & CircuitBoardLook) | NotesFailure>;
     /** What a board maker takes, as one zip in base64. `values` are the parts' values in words. */
     make?(text: string, name: string, values: Record<string, string>): Promise<{ ok: true; files: string[]; zip: string } | NotesFailure>;
+    /** A case for its board: a new part in CAD, whose path in CAD's folder is given back. */
+    case?(text: string, name: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Files of text as one zip in base64. */
+    pack?(files: { name: string; text: string }[]): Promise<{ ok: true; zip: string } | NotesFailure>;
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
   };
   /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */
@@ -613,8 +635,10 @@ export interface MediaBridge {
     /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
     /** `path` is the part, whose files folder holds the meshes it brought in. */
     mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
-    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. */
-    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. For a printer an assembly comes apart: an STL for each component (all of them in `saved`), or one 3MF with them side by side. */
+    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<(NoteAttachment & { saved?: { name: string; ref: string }[] }) | NotesFailure>;
+    /** What there is to print, each lying as the export has it: the part, or an assembly's components (`ids`: the ones it stands for). */
+    prints?(text: string, path?: string): Promise<{ ok: true; prints: { ids: string[]; name: string; mesh: CadMeshData }[] } | NotesFailure>;
     /** The solids in a STEP file that is in the part's files (`file` is its `ref`), before they are brought in. */
     stepSolids?(path: string, file: string): Promise<{ ok: true; solids: CadStepSolid[] } | NotesFailure>;
     /** The stress check the part's text sets up in `stress`, worked out by finite elements: seconds, not at once. */

@@ -8,12 +8,15 @@
  */
 import type { CadDrawingData, CadDrawingView } from '@mobius/shared';
 import type { DrawingSetup } from './cad-format';
+import { paperFor } from './doc-page-setup';
 import { notesOf, toleranceWords } from './cad-tolerance';
 
-export type SheetSize = 'A4' | 'A3';
+export type SheetSize = 'A4' | 'A3' | 'Letter' | 'Tabloid';
 /** Third angle (America): the top view above the front, the right view to its right. First angle (Europe): the other way. */
 export type Projection = 'third' | 'first';
-export const SHEETS: Record<SheetSize, { w: number; h: number }> = { A4: { w: 297, h: 210 }, A3: { w: 420, h: 297 } };
+export const SHEETS: Record<SheetSize, { w: number; h: number }> = { A4: { w: 297, h: 210 }, A3: { w: 420, h: 297 }, Letter: { w: 279.4, h: 215.9 }, Tabloid: { w: 431.8, h: 279.4 } };
+/** The sheets to choose from, first the ones used where the person is. */
+export const sheetsFor = (locale: string): SheetSize[] => (paperFor(locale) === 'letter' ? ['Letter', 'Tabloid', 'A4', 'A3'] : ['A4', 'A3', 'Letter', 'Tabloid']);
 /** The scales a drawing is made at, biggest first: 5:1 down to 1:100. */
 export const SCALES = [5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100] as const;
 

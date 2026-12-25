@@ -12,7 +12,7 @@ pub const LOOK_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
 
 /// The picture F12 takes, as the 3D app's (scene-view.ts PICTURE).
 const PICTURE: [f64; 2] = [1920.0, 1080.0];
-const KINDS: [&str; 10] = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "text", "mesh", "light", "camera"];
+const KINDS: [&str; 11] = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "text", "line", "mesh", "light", "camera"];
 
 pub fn is_scene_tool(name: &str) -> bool {
     name == CHECK || name == LOOK
@@ -108,6 +108,26 @@ fn own_box(o: &Value, kind: &str) -> Result<Option<(V3, V3)>, String> {
         "text" => {
             let made = mobius_workspace::letters::make(o.get("letters").ok_or("text with no letters")?)?;
             return own_box(&json!({ "mesh": made }), "mesh");
+        }
+        // Through its points and half its thickness round them: near enough for where it stands.
+        "line" => {
+            let line = o.get("line").ok_or("a line with no points")?;
+            let points: Vec<V3> = line.get("points").and_then(Value::as_array).into_iter().flatten().map(|p| vec3(Some(p.get("at").unwrap_or(p)), [0.0; 3])).collect();
+            if points.len() < 2 {
+                return Err("a line needs two points or more".into());
+            }
+            let (lo, hi) = points.iter().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
+            let thick = line.get("thick").and_then(Value::as_f64).unwrap_or(0.1);
+            match line.get("form").and_then(Value::as_str) {
+                Some("turned") => {
+                    let r = points.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
+                    ([-r, -r, lo[2]], [r, r, hi[2]])
+                }
+                Some("flat") => ([lo[0], lo[1], 0.0], [hi[0], hi[1], thick]),
+                Some("ribbon") => (lo.map(|v| v - thick / 2.0), hi.map(|v| v + thick / 2.0)),
+                // A pipe's ends are flat: only across it does it reach further than its points.
+                _ => ([0, 1, 2].map(|i| lo[i] - thick / 2.0), [0, 1, 2].map(|i| hi[i] + thick / 2.0)),
+            }
         }
         "mesh" => {
             let mesh = o.get("mesh").ok_or("a mesh with no corners")?;

@@ -181,8 +181,8 @@ fn wait_for_marks_at_most(marking: &(Mutex<u32>, std::sync::Condvar), most: std:
 /// Whether a call from the window changes a file the person keeps, as a save or a rename in an app does. Looking,
 /// exporting and what is kept outside the workspace do not.
 fn edits_files(namespace: &str, method: &str) -> bool {
-    const APPS: [&str; 34] = [
-        "boards", "cad", "calendar", "cards", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "pdf", "photos", "projects",
+    const APPS: [&str; 35] = [
+        "boards", "cad", "calendar", "cards", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "papers", "pdf", "photos", "projects",
         "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "slides", "songs", "tasks", "type", "video", "views", "wiki",
     ];
     const EDITS: [&str; 25] = [
@@ -192,8 +192,8 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     // A verb is the whole name or its first word: "set" and "setViews", not "settle".
     let starts = |verb: &&str| method.strip_prefix(*verb).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_uppercase()));
     match (namespace, method) {
-        // The Trash's list only looks; a query may change rows, and says so only in its words.
-        ("files", "trashList") => false,
+        // The Trash's list only looks and a file handed on stays as it is; a query may change rows, and says so only in its words.
+        ("files", "trashList" | "copyOut") => false,
         ("databases", "query" | "linkNames" | "unlinkNames" | "linkBack") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
@@ -727,6 +727,7 @@ pub struct Bridge {
     mcp: Arc<crate::mcp::McpState>,
     notes: mobius_workspace::notes::Notes,
     docs: mobius_workspace::notes::Notes,
+    papers: mobius_workspace::papers::Papers,
     slides: mobius_workspace::notes::Notes,
     designs: mobius_workspace::notes::Notes,
     boards: mobius_workspace::notes::Notes,
@@ -804,6 +805,7 @@ pub struct Bridge {
     /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
     device_pictures: Arc<crate::sound_local::DeviceSound>,
     device_clips: Arc<crate::sound_local::DeviceSound>,
+    device_models: Arc<crate::sound_local::DeviceSound>,
     /// While the Studio voice loads in the background.
     studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
@@ -1166,8 +1168,12 @@ impl Bridge {
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
+            papers: {
+                mobius_workspace::papers::fetch_styles_with(crate::papers_web::style_file);
+                mobius_workspace::papers::Papers::new(&data_dir.join("workspace"))
+            },
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
-            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").decks().with_files(),
+            slides: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides"),
             photos: mobius_workspace::photos::Photos::new(data_dir.join("workspace")),
             paint: mobius_workspace::paint::Paint::new(data_dir.join("workspace")),
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1186,11 +1192,12 @@ impl Bridge {
             device_listener: Arc::new(crate::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
             device_pictures: Arc::new(crate::sound_local::DeviceSound::pictures(data_dir.join("pictures"), emit.clone())),
             device_clips: Arc::new(crate::sound_local::DeviceSound::clips(data_dir.join("pictures"), emit.clone())),
+            device_models: Arc::new(crate::sound_local::DeviceSound::models(data_dir.join("models-made"), emit.clone())),
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
-            designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files().with_versions(),
-            boards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards").of_files("json", mobius_workspace::notes::board_starter).with_files(),
+            designs: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs"),
+            boards: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards"),
             publish: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "publish").of_files("json", mobius_workspace::notes::publication_starter).with_files(),
             motion: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "motion").of_files("json", mobius_workspace::notes::composition_starter).with_files(),
             cad: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cad").of_files("json", mobius_workspace::cad::part_starter).with_files(),
@@ -1262,7 +1269,7 @@ impl Bridge {
             data_dir,
             emit,
         };
-        for part in [&bridge.device_sound, &bridge.device_loop, &bridge.device_singer, &bridge.device_sing, &bridge.device_studio, &bridge.device_listener, &bridge.device_pictures, &bridge.device_clips] {
+        for part in [&bridge.device_sound, &bridge.device_loop, &bridge.device_singer, &bridge.device_sing, &bridge.device_studio, &bridge.device_listener, &bridge.device_pictures, &bridge.device_clips, &bridge.device_models] {
             part.set_memory(&bridge.model_memory);
             bridge.model_memory.look_after(part.clone());
         }
@@ -1609,7 +1616,7 @@ impl Bridge {
             ("notes", _) => Ok(self.pages_call("notes", method, args)),
             ("docs", _) => Ok(self.pages_call("docs", method, args)),
             ("ways", _) => Ok(self.ways_call(method, args)),
-            ("slides", _) => Ok(self.notes_call(&self.slides, "mobius:slides-changed", method, args)),
+            ("slides", _) => Ok(self.pages_call("slides", method, args)),
             // Music saves a song rendered in the window as WAV in the workspace's Exports folder, and shows that folder.
             ("songs", "saveExport") => Ok(match (arg(0).as_str(), arg(1).as_str(), arg(2).as_str()) {
                 (Some(path), Some(name), Some(data)) => self.songs.save_sound_export(path, name, data),
@@ -1727,14 +1734,15 @@ impl Bridge {
             ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
             // A design saved as a website, in the person's own web pages, where the Browser opens it.
             ("designs", "saveSite") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), _) if let Some(not) = self.site_not_here(path) => not,
                 (Some(path), Some(name)) => crate::design_site::read_files(args.get(2).unwrap_or(&Value::Null))
                     .and_then(|files| crate::design_site::save(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path, name, &files))
                     .unwrap_or_else(|message| json!({ "ok": false, "message": message })),
                 _ => json!({ "ok": false, "message": "a design, a name and its pages are needed" }),
             }),
             ("designs", "site") => Ok(args.first().and_then(Value::as_str).map_or(Value::Null, |path| crate::design_site::site_of(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path))),
-            ("designs", _) => Ok(self.notes_call(&self.designs, "mobius:designs-changed", method, args)),
-            ("boards", _) => Ok(self.notes_call(&self.boards, "mobius:boards-changed", method, args)),
+            ("designs", _) => Ok(self.pages_call("designs", method, args)),
+            ("boards", _) => Ok(self.pages_call("boards", method, args)),
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
             // Scene and Rooms: a picture, a plan or a glTF file saved with the item's files, taking the place of the one saved before.
@@ -1759,6 +1767,11 @@ impl Bridge {
                 Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
                 None => cad_failed("what falls is needed"),
             }),
+            // A place made by rule: its ground, its water and where everything stands, for the scene the window shows.
+            ("scene", "place") => Ok(match args.first() {
+                Some(ask) => mobius_workspace::grounds::place(ask).unwrap_or_else(cad_failed),
+                None => cad_failed("the place's rules are needed"),
+            }),
             // Words as a solid shape, for the scene the window shows.
             ("scene", "letters") => Ok(match args.first() {
                 Some(ask) => mobius_workspace::letters::make(ask).unwrap_or_else(cad_failed),
@@ -1773,7 +1786,7 @@ impl Bridge {
                 }
                 Ok(Value::Null)
             }
-            ("scene", "finish" | "takes" | "forgetTake" | "takeTo") => Ok(self.scene_shots(method, args)),
+            ("scene", "finish" | "takes" | "forgetTake" | "takeTo" | "makeModel" | "modelFile") => Ok(self.scene_shots(method, args)),
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
             // A circuit from the window's text (it may not be saved yet): what is joined to what and what is wrong, how
             // fast it goes round, and what it does over the next stretch of time.
@@ -1784,6 +1797,20 @@ impl Bridge {
             // and what a board maker takes, in one zip.
             ("circuits", "board") => Ok(circuit_said(mobius_circuit::board::look(args.first().and_then(Value::as_str).unwrap_or_default(), crate::circuit_tools::again(arg(1).as_str())))),
             ("circuits", "make") => Ok(circuit_said(crate::circuit_tools::make(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1).as_str().unwrap_or("Board"), arg(2)))),
+            ("circuits", "pack") => Ok(circuit_said(crate::circuit_tools::pack(arg(0)))),
+            // A case for it: a new part in CAD, in a folder of cases, never in the place of one the person has changed.
+            ("circuits", "case") => {
+                let title = arg(1).as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Board").to_owned();
+                let made = crate::circuit_tools::case(args.first().and_then(Value::as_str).unwrap_or_default(), &title)
+                    .and_then(|part| self.cad.create_page_text(&self.cad.ensure_notebook(crate::circuit_tools::CASES)?, &format!("{title} case"), &part));
+                Ok(match made {
+                    Ok(page) => {
+                        (self.emit)("mobius:cad-changed", json!({ "path": page["path"], "by": "person" }));
+                        json!({ "ok": true, "path": page["path"] })
+                    }
+                    Err(message) => json!({ "ok": false, "message": message }),
+                })
+            }
             ("circuits", _) => Ok(self.notes_call(&self.circuits, "mobius:circuits-changed", method, args)),
             ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
             // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.
@@ -1965,6 +1992,8 @@ impl Bridge {
                 None => Value::Null,
             }),
             ("pdf", _) => Ok(self.notes_call(&self.pdfs, "mobius:pdf-changed", method, args)),
+            // Papers to cite in Docs (documents.rs): the library, what citations say, and finding out what a paper is.
+            ("papers", _) => Ok(self.papers_call(method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
             ("passwords", _) => Ok(self.passwords_call(method, args)),
             // The tabs open on the person's other computers, from the last sync round (browser_sync.rs).
@@ -1982,6 +2011,13 @@ impl Bridge {
                     let load = self.cad_files(args.get(1).and_then(Value::as_str));
                     mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
                 }
+                None => cad_failed("a part is needed"),
+            }),
+            // What there is to print: an assembly's components each by itself, lying as the export for a printer has them.
+            ("cad", "prints") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::prints(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |all| {
+                    json!({ "ok": true, "prints": all.iter().map(|p| json!({ "ids": p.ids, "name": p.name, "mesh": mobius_workspace::cad::mesh_json(&p.built) })).collect::<Vec<_>>() })
+                }),
                 None => cad_failed("a part is needed"),
             }),
             // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
@@ -2088,7 +2124,7 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("mail", _) => Ok(self.mail_call(method, args)),
-            ("tasks", _) => Ok(self.tasks_call(method, args)),
+            ("tasks", _) => Ok(self.task_lists_call(method, args)),
             ("follow", _) => Ok(self.follow_call(method, args)),
             // A call to someone, started in the computer's own app for calls.
             ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
@@ -2101,9 +2137,13 @@ impl Bridge {
             ("drives", _) => Ok(self.drives_call(method, args)),
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
             ("accounts", _) => Ok(self.accounts_call(method, args)),
-            // Pictures and shots on this computer: `pictures` or `clips` first.
+            // Pictures, shots and 3D models on this computer: `pictures`, `clips` or `models` first.
             ("providers", "deviceStatus" | "deviceSetup" | "deviceCancel" | "deviceRemove") => {
-                let device = if arg(0) == "clips" { &self.device_clips } else { &self.device_pictures };
+                let device = match arg(0).as_str() {
+                    Some("clips") => &self.device_clips,
+                    Some("models") => &self.device_models,
+                    _ => &self.device_pictures,
+                };
                 Ok(match method {
                     "deviceStatus" => device.status(),
                     "deviceSetup" => device.setup(),
@@ -2356,6 +2396,28 @@ impl Bridge {
             // Recents and Search everywhere: across the whole workspace, newest first or by name.
             ("files", "recent") => Ok(self.workspace.recent(arg(0).as_u64().map_or(100, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
             ("files", "find") => Ok(self.workspace.find_named(arg(0).as_str().unwrap_or(""), arg(1).as_u64().map_or(200, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
+            // A file as other people and programs take it, for the person to attach, send or paste: a document or a note
+            // as Word, a workbook as Excel, a deck as PowerPoint (drawn by the window, in `deck`), anything else as it is.
+            ("files", "copyOut") => {
+                let path = arg(0).as_str().unwrap_or("").to_owned();
+                let most = arg(1).as_u64().unwrap_or(200 * 1024 * 1024).min(200 * 1024 * 1024);
+                let (top, inner) = path.split_once('/').unwrap_or(("", &path));
+                let made = match top {
+                    "docs" if inner.ends_with(".md") => self.docs.word_copy(inner),
+                    "notes" if inner.ends_with(".md") => self.notes.word_copy(inner),
+                    "sheets" if inner.ends_with(".csv") && inner.matches('/').count() == 1 => self.sheets.excel_copy(inner.split('/').next().unwrap_or("")),
+                    "slides" if inner.ends_with(".md") => match arg(2).as_str() {
+                        Some(deck) => self.slides.powerpoint_copy(inner, deck),
+                        None => Err("a deck has to be drawn first".to_owned()),
+                    },
+                    _ => self.workspace.file_copy(&path, most),
+                };
+                Ok(match made {
+                    Ok((name, bytes)) if bytes.len() as u64 <= most => json!({ "ok": true, "name": name, "base64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes) }),
+                    Ok(_) => json!({ "ok": false, "error": format!("it is bigger than {} MB", most / (1024 * 1024)) }),
+                    Err(error) => json!({ "ok": false, "error": error }),
+                })
+            }
             // The person's own: files from this computer added to a folder, and .zip archives made and unpacked.
             ("files", "addFile" | "compress" | "extract") => {
                 let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
@@ -2512,6 +2574,7 @@ impl Bridge {
         self.device_studio.stop();
         self.device_pictures.stop();
         self.device_clips.stop();
+        self.device_models.stop();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();
@@ -2746,7 +2809,7 @@ fn circuit_said(said: Result<Value, String>) -> Value {
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::papers_web::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]
@@ -2789,7 +2852,7 @@ mod edits_files_tests {
         for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "linkNames"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
             assert!(super::edits_files(app, method), "{app}.{method}");
         }
-        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
+        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("files", "copyOut"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
             assert!(!super::edits_files(app, method), "{app}.{method}");
         }
     }

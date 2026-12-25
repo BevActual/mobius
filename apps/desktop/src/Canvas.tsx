@@ -9,7 +9,7 @@ import {
   BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, type ArrowRoute, ARROW_ROUTES, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
   pasteItems, tidyItems, insideSection, vote, clearVotes, voteResults, votable, sectionOrder, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
-import type { NotesState } from './useNotes';
+import { pageKey, type NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { HereNow, PeopleOnCanvas, useRoom, type Person } from './shared-people';
 import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
@@ -21,12 +21,17 @@ import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
 import { MOST_NOTES, addNotes, notesIn } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from './paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
+import { onLanding, takeLanding } from './board-landing';
+import { wordsToDo } from './board-tasks';
+import { tasksSaid } from './said-tasks';
+import { makeTasks, offerUndo } from './make-tasks';
 
 export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
 export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
-  return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} />} inside={<BoardSections boards={boards} />} {...rest} />;
+  return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} way={p.way} />} inside={<BoardSections boards={boards} />} {...rest} />;
 }
 
 const SHOW_SECTION = 'mobius:board-section';
@@ -112,12 +117,14 @@ export function reviewText(changed: number, removed: number): string {
   return `Mobius changed ${n(changed)} here, dashed, and took away ${removed === 1 ? 'one' : removed}.`;
 }
 
-type BoardProps = { boards: NotesState; review?: { conversation: string } | null; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void };
+type BoardProps = { boards: NotesState; review?: { conversation: string } | null; /** Mail has an account to send from. */ canEmail?: boolean; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void };
 
 /** One board: stickies, shapes, text, arrows between them and pen lines, on a canvas to pan and zoom. Mobius's changes dashed. */
 export function CanvasBoard(props: BoardProps) {
   const { boards } = props;
   const wall = useWall(boards.page?.path);
+  const { hide } = wall;
+  useEffect(() => onLanding(hide), [hide]);
   if (boards.page && !wall.open) return <OpenBoard {...props} onAll={wall.show} />;
   return (
     <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Whiteboard">
@@ -128,7 +135,7 @@ export function CanvasBoard(props: BoardProps) {
   );
 }
 
-function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every board there is, on the wall. */ onAll: () => void }) {
+function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProps & { /** Every board there is, on the wall. */ onAll: () => void }) {
   const onBar = useOneBar();
   const parsed = useMemo(() => (boards.page ? parseBoard(boards.text) : null), [boards.page, boards.text]);
   const board = parsed && 'board' in parsed ? parsed.board : null;
@@ -156,10 +163,10 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   const changed = useMemo(() => (board && beforeBoard !== undefined ? changedItems(beforeBoard, board) : new Set<string>()), [board, beforeBoard]);
   const removed = useMemo(() => (board && beforeBoard !== undefined ? removedItems(beforeBoard, board) : []), [board, beforeBoard]);
 
-  // Other people at this board (shared-people.tsx).
-  const room = useRoom(file, { ids: selected });
+  // Other people at this board (shared-people.tsx); not in another way being tried, which never leaves this computer.
+  const room = useRoom(boards.page?.way ? null : file, { ids: selected });
 
-  const history = useUndo('board', boards.page?.path ?? null, boards.text, boards.edit);
+  const history = useUndo('board', pageKey(boards.page), boards.text, boards.edit);
   const change = useCallback((fn: (b: Board) => void) => {
     if (!board) return;
     const next = structuredClone(board);
@@ -451,10 +458,22 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   // A section taken away while presenting ends the presentation at the last one there is.
   useEffect(() => { if (presenting !== null && presenting >= sections.length) setPresenting(sections.length ? sections.length - 1 : null); }, [presenting, sections.length]);
 
-  // The list's On this board goes to a section and picks it.
+  // The list's On this board goes to a section and picks it; a task made from a note, to that note.
   const goTo = useRef((_: string) => undefined as void);
-  goTo.current = (id) => { const s = sections.find((x) => x.id === id); if (s) { setPresenting(null); setSelected([id]); setEditing(null); setTool('select'); fitTo(s, 200, 1.5); focusView(); } };
+  goTo.current = (id) => {
+    const it = board?.items.find((x) => x.id === id);
+    const at = it && boundsOf(it);
+    if (!at) return;
+    setPresenting(null); setVoting(false); setSelected([id]); setEditing(null); setTool('select'); fitTo(at, 200, it.type === 'section' ? 1.5 : 1); focusView();
+  };
   useEffect(() => { const on = (e: Event) => goTo.current((e as CustomEvent<string>).detail); window.addEventListener(SHOW_SECTION, on); return () => window.removeEventListener(SHOW_SECTION, on); }, []);
+  const openPath = board ? boards.page?.path ?? null : null;
+  useEffect(() => {
+    if (!openPath) return undefined;
+    const land = () => { const id = takeLanding(openPath); if (id) goTo.current(id); };
+    land();
+    return onLanding(land);
+  }, [openPath]);
 
   // Arrange, align, lock: from the bar's Arrange menu and an item's right-click menu.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -514,8 +533,8 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     for (const k of kinds) window.addEventListener(k, on);
     return () => { for (const k of kinds) window.removeEventListener(k, on); };
   }, []);
-  /** The board saved as a picture (PNG) or drawing (SVG) into Exports, where Files shows it. */
-  const exportAs = useCallback(async (kind: 'png' | 'svg') => {
+  /** The board saved as a picture (PNG) or drawing (SVG) into Exports, where Files shows it. With `email` it goes on a new message instead. */
+  const exportAs = useCallback(async (kind: 'png' | 'svg', email = false) => {
     if (!board || !boards.page) return;
     const path = boards.page.path;
     const pictures = new Map<string, string>();
@@ -525,7 +544,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
       if (got) pictures.set(it.src, got);
     }
     const svg = boardSvg(board, pictures);
-    if (!svg) { setNote('There is nothing on the board to export.'); return; }
+    if (!svg) { setNote(`There is nothing on the board to ${email ? 'email' : 'export'}.`); return; }
     let data: string;
     if (kind === 'svg') data = btoa(unescape(encodeURIComponent(svg)));
     else {
@@ -538,6 +557,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     await files.newFolder?.('', 'Exports').catch(() => null);
     const name = `${path.split('/').pop()!.replace(/\.json$/i, '')}.${kind}`;
     const done = await files.addFile('Exports', name, data).catch(() => null);
+    if (email && done?.ok) { emailFile({ file: done.path, title: boards.page.title }); return; }
     setNote(done && done.ok ? `Saved to Files, ${done.path.replace('/', ' › ')}` : `It could not be saved${done && !done.ok ? `: ${done.error}` : ''}.`);
   }, [board, boards.page]);
   const insertTemplate = useCallback((id: CanvasTemplate) => {
@@ -596,6 +616,11 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     ];
   };
 
+  /** Right-click: what can become of the notes, then how they lie. */
+  const pointEntries = (): MenuEntry[] => {
+    const tasks = taskEntries(), [first, ...rest] = arrangeEntries();
+    return tasks.length ? [...tasks, { ...first!, separated: true }, ...rest] : [first!, ...rest];
+  };
   const patch = (id: string, fn: (it: BoardItem) => void) => change((b) => { const it = b.items.find((x) => x.id === id); if (it) fn(it); });
   const setArrow = (id: string, key: 'line' | 'route' | 'heads', v: string) => patch(id, (it) => {
     if (it.type !== 'arrow') return;
@@ -623,6 +648,14 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
       arrow: one?.type === 'arrow' ? one : null, shape: one?.type === 'shape' ? one.shape : null, size: one?.type === 'text' ? one.size : null,
     };
   };
+  /** The chosen notes as tasks, each leading back to its own note. */
+  const taskEntries = (): MenuEntry[] => {
+    const { path, title } = boards.page!;
+    const now = new Date();
+    const said = wordsToDo(board, new Set(selected)).flatMap(({ item, words }) => tasksSaid(words, now).map((t) => ({ ...t, from: { kind: 'board' as const, id: `${path}#${item}`, title } })));
+    if (!said.length || !window.mobius.tasks) return [];
+    return [{ label: said.length === 1 ? 'Make a task' : `Make ${said.length} tasks`, run: () => { setMenuAt(null); void makeTasks(said).then(offerUndo); } }];
+  };
   const askEntries = (): MenuEntry[] => {
     const said = picked.filter((x) => 'text' in x && x.text.trim());
     if (!onAsk || !said.length) return [];
@@ -635,10 +668,14 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
         { label: 'More ideas like this', run: () => onAsk(`On this board, add three sticky notes beside ${which} with new ideas in the same direction.`, true) },
         { label: 'Say it shorter', run: () => onAsk(`On this board, make the words of ${which} shorter, keeping what they mean.`, true) },
       ]),
+      ...taskEntries().map((t) => ({ ...t, separated: true })),
       { label: 'Ask something else…', separated: true, run: () => onAsk(`About ${which} on this board: `, false) },
     ];
   };
-  const exports: MenuEntry[] = [{ label: 'PNG picture', run: () => void exportAs('png') }, { label: 'SVG drawing', run: () => void exportAs('svg') }];
+  const exports: MenuEntry[] = [
+    canEmail ? { label: 'Email as picture', run: () => void exportAs('png', true) } : EMAIL_NEEDS_ACCOUNT,
+    { label: 'PNG picture', separated: true, run: () => void exportAs('png') }, { label: 'SVG drawing', run: () => void exportAs('svg') },
+  ];
   const templates: MenuEntry[] = CANVAS_TEMPLATES.map((t) => ({ label: t.name, detail: t.line, run: () => insertTemplate(t.id) }));
   const beside = chosen();
 
@@ -857,12 +894,9 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
         <div className="canvas-hint" aria-hidden="true">{voting || presenting !== null || (onBar && tool !== 'select') ? '' : hint}</div>
       </div>
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addPictures(files, centre()); }} />
-      {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={arrangeEntries()} />}
+      {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={pointEntries()} />}
       {templatesAt && <PointMenu x={templatesAt.x} y={templatesAt.y} label="Templates" onClose={() => setTemplatesAt(null)} entries={templates} />}
-      {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={[
-        { label: 'PNG picture', run: () => { setExportAt(null); void exportAs('png'); } },
-        { label: 'SVG drawing', run: () => { setExportAt(null); void exportAs('svg'); } },
-      ]} />}
+      {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={exports} />}
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown={false}>
         <CanvasInspector board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />

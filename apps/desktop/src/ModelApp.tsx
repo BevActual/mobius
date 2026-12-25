@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { canvasPicture, copyPicture } from './copy-picture';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
@@ -9,7 +10,7 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import {
-  MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
+  MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, parsePart, partColour, pickShape, readMesh, writePart,
   type Component, type EdgePick, type MillSetup, type StressSetup, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
@@ -18,6 +19,7 @@ import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
 import { stepPieces } from './cad-step';
 import { PartsDialog } from './CadParts';
+import { PrintDialog } from './CadPrint';
 import { MillPanel, MillStrip } from './CadMill';
 import { StressPanel, type StressPick } from './CadStress';
 import { Block, doneAt, newMill, pathLines, readMill, toolAt, type MillJob } from './cad-mill';
@@ -779,16 +781,24 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     const solids = shapes.length - holes;
     setNote(`Brought in ${solids} ${solids === 1 ? 'outline' : 'outlines'}${holes ? ` and ${holes} ${holes === 1 ? 'hole' : 'holes'}` : ''} from ${file.name} (${drawing.unit}), 10 mm thick.${left ? ` Left out: ${left}.` : ''}`);
   };
+  /** Takes the part alone, without the floor, `wide` pixels along the view's longer side. */
+  const pictured = <T,>(wide: number, el: HTMLCanvasElement, take: () => T): T => {
+    const grow = wide / Math.max(el.clientWidth, el.clientHeight, 1);
+    view.current?.draw(cam, [Math.round(el.clientWidth * grow), Math.round(el.clientHeight * grow)]);
+    const got = take();
+    view.current?.draw(cam);
+    return got;
+  };
+  const copyView = () => {
+    const el = canvas.current;
+    if (el) void copyPicture(pictured(1920, el, () => canvasPicture(el))).then((ok) => setNote(ok ? 'Picture copied, ready to paste on a slide or in a doc.' : 'The picture could not be copied. Save a picture instead.'));
+  };
   /** The view as it is now, saved as a PNG with the part's files: for Docs, Slides or a message. */
   const savePicture = async () => {
     const api = window.mobius.cad;
     const el = canvas.current;
     if (!api?.attach || !path || !el || !cad.page) return;
-    // The part alone, large enough for a page or a slide.
-    const grow = 3840 / Math.max(el.clientWidth, el.clientHeight, 1);
-    view.current?.draw(cam, [Math.round(el.clientWidth * grow), Math.round(el.clientHeight * grow)]);
-    const url = el.toDataURL('image/png');
-    view.current?.draw(cam);
+    const url = pictured(3840, el, () => el.toDataURL('image/png'));
     const got = await api.attach(path, `${cad.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
   };
@@ -797,7 +807,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     if (!api?.export || !path || !part) return;
     if (!part.shapes.some((s) => !s.hidden)) { setNote('Add a shape first: there is nothing to export yet.'); return; }
     const got = await api.export(path, kind, writePart(part));
-    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
+    setNote(isNotesFailure(got) ? got.message : got.saved ? `Saved ${got.saved.length} files with this part’s files, one for each component.` : `Saved ${got.name} with this part’s files.`);
   };
 
   // Keys inside the view and the Inspector: Delete, Escape, arrows nudge (Shift: 10 mm), Page Up/Down raise and lower,
@@ -875,7 +885,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const draw = () => { setOnFace((x) => !x); setMeasuring(false); };
   const bring = () => picker.current?.click();
   const exports: MenuEntry[] = [
-    { label: 'STL', detail: 'For a 3D printer', run: () => void exportAs('stl') }, { label: '3MF', detail: 'For a 3D printer, with its units', run: () => void exportAs('3mf') },
+    { label: 'Copy as a picture', detail: 'For a slide, a doc or a message', run: copyView },
+    { label: 'STL', detail: 'For a 3D printer', separated: true, run: () => void exportAs('stl') }, { label: '3MF', detail: 'For a 3D printer, with its units', run: () => void exportAs('3mf') },
     { label: 'STEP', detail: 'For other CAD apps', run: () => void exportAs('step') }, { label: 'OBJ', detail: 'For other 3D apps', run: () => void exportAs('obj') },
   ];
   const addEntries: MenuEntry[] = [
@@ -1046,10 +1057,10 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
         </SumsOf.Provider>
       </PanelTab>
-      <PrintDialog open={checking} onOpenChange={setChecking} mesh={mesh} />
+      {checking && <PrintDialog onOpenChange={setChecking} part={part} path={path} mesh={mesh} />}
       {listing && <PartsDialog onOpenChange={setListing} part={part} path={path} title={cad.page.title} onSheet={onSheet} onChoose={(id) => { setListing(false); setSelected(null); setComp(id); }} onCopied={() => setNote('Copied the parts list.')} />}
       {drawing && <DrawingDialog open onOpenChange={setDrawing} text={writePart({ ...part, stress: undefined, drawing: undefined, mill: undefined })} tolerances={part.drawing}
-        onTolerances={({ sizes, general, surface }) => change((p) => { p.drawing = { ...(sizes && Object.keys(sizes).length ? { sizes } : {}), ...(general ? { general } : {}), ...(surface ? { surface } : {}) }; if (!Object.keys(p.drawing).length) delete p.drawing; })} path={path} title={cad.page?.title ?? ''} onSaved={setNote} />}
+        onTolerances={({ sizes, general, surface }) => change((p) => { p.drawing = { ...(sizes && Object.keys(sizes).length ? { sizes } : {}), ...(general ? { general } : {}), ...(surface ? { surface } : {}) }; if (!Object.keys(p.drawing).length) delete p.drawing; })} path={path} title={cad.page?.title ?? ''} />}
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, mesh)); }} />}
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
@@ -1208,7 +1219,9 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
         )}
         {s.kind === 'prism' && <NumberField label={s.down ? 'Depth' : 'Height'} value={s.h ?? 10} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />}
         {s.kind === 'prism' && <Switch label="Pull down (into the face it was drawn on)" checked={!!s.down} onChange={(on) => edit((x) => { if (on) x.down = true; else delete x.down; })} />}
-        {(s.kind === 'box' || s.kind === 'cylinder') && <NumberField label="Round the edges" value={s.round ?? 0} min={0} max={500} step={0.5} sum="round" onChange={(v) => edit((x) => { if (v > 0) x.round = v; else delete x.round; })} />}
+        {(s.kind === 'box' || s.kind === 'cylinder') && <NumberField label="Round the edges" value={s.round ?? 0} min={0} max={500} step={0.5} sum="round" onChange={(v) => edit((x) => { if (v > 0) x.round = v; else { delete x.round; delete x.edges; } })} />}
+        {s.kind === 'box' && !!s.round && <Segmented<'all' | 'upright'> label="Which edges" wide value={s.edges === 'upright' ? 'upright' : 'all'} onChange={(w) => edit((x) => { if (w === 'all') delete x.edges; else x.edges = w; })}
+          choices={[{ value: 'all', label: 'All' }, { value: 'upright', label: 'Upright' }]} />}
       </div>
       <Triple lines legend="Place" unit="mm" names={['Left, right', 'Front, back', 'Up']} value={s.at} sums="at" onChange={(v) => edit((x) => { x.at = v; })} />
       <details className="cad-copies" open={!!s.turn || undefined}>
@@ -1304,37 +1317,6 @@ function AskDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpe
       <div className="cad-ideas" role="group" aria-label="Ideas">
         {MODEL_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
       </div>
-    </Dialog>
-  );
-}
-
-const PRINTER_KEY = 'mobius.cad.printer';
-/** Check for printing: the part against the printer's space, the floor, its pieces, overhangs, thin walls and footprint. */
-function PrintDialog({ open, onOpenChange, mesh }: { open: boolean; onOpenChange: (o: boolean) => void; mesh: PartMesh | null }) {
-  const [printer, setPrinter] = useState(() => { try { return localStorage.getItem(PRINTER_KEY) ?? 'bambu'; } catch { return 'bambu'; } });
-  const chosen = PRINTERS.find((p) => p.id === printer) ?? PRINTERS[0]!;
-  // Worked out while open only: the thin-wall check casts a ray from every face.
-  const checks = useMemo(() => (open && mesh && mesh.triangles.length ? printChecks(mesh, chosen.bed) : null), [open, mesh, chosen.bed]);
-  const bad = checks?.filter((c) => !c.ok).length ?? 0;
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} wide title="Check for printing" description={checks ? (bad ? `${bad} thing${bad === 1 ? '' : 's'} to look at before printing.` : 'Ready to print: export it as STL or 3MF for your slicer.') : 'There is nothing to check yet: add a shape first.'}
-      actions={<Button kind="primary" onClick={() => onOpenChange(false)}>Done</Button>}>
-      <label className="cad-field cad-printer">
-        <span>Printer</span>
-        <select aria-label="Printer" value={chosen.id} onChange={(e) => { setPrinter(e.target.value); try { localStorage.setItem(PRINTER_KEY, e.target.value); } catch { /* kept for this time only */ } }}>
-          {PRINTERS.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.bed.join(' × ')} mm)</option>)}
-        </select>
-      </label>
-      {checks && (
-        <ul className="cad-checks" aria-label="Checks">
-          {checks.map((c) => (
-            <li key={c.id} data-ok={c.ok || undefined}>
-              <span className="cad-check-mark" aria-hidden="true">{c.ok ? '✓' : '!'}</span>
-              <span><strong>{c.title}</strong><span className="muted">{c.detail}</span></span>
-            </li>
-          ))}
-        </ul>
-      )}
     </Dialog>
   );
 }

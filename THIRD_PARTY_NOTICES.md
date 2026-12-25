@@ -87,6 +87,20 @@ Source: https://github.com/sgossner/VSCO-2-CE
 
 Dedicated to the public domain under CC0 1.0 Universal; the text is in `crates/mobius-audio/instruments/LICENSE`.
 
+## MakeHuman (3D's people)
+
+The people of 3D (`apps/desktop/src/assets/people/`: the body, its shapes and bones, the skins, eyes, hair and clothes) are
+made by `scripts/people/body.py` from the files of MPFB, the MakeHuman plugin for Blender
+(https://github.com/makehumancommunity/mpfb2), and of MakeHuman's asset packs
+(https://static.makehumancommunity.org/assets/assetpacks.html), by the MakeHuman community and the authors named in them.
+Those files are dedicated to the public domain under CC0 1.0 Universal. None of MakeHuman's or MPFB's program code is used.
+
+## Quaternius Universal Animation Library (3D's ready moves)
+
+Most of the ready moves of 3D's characters (`apps/desktop/src/assets/people/moves.bin`, made by `scripts/people/moves.py`)
+come from the Universal Animation Library by Quaternius (https://quaternius.com), dedicated to the public domain under
+CC0 1.0 Universal.
+
 ## A photograph (Photo's example)
 
 The photograph Photo offers to open where there is none yet (`apps/desktop/src/examples/above-the-clouds.jpg`, and its
@@ -133,6 +147,18 @@ Mobius reads MP3, M4A/AAC, FLAC, OGG Vorbis, Opus, WebM, MP4, MOV, AIFF, ALAC an
 (`crates/mobius-audio/src/hear/decode.rs`). Both are licensed under the Mozilla Public License 2.0
 (https://mozilla.org/MPL/2.0/); their source, unchanged, is at those addresses and on crates.io. Copyright the Symphonia
 and symphonia-opus authors.
+
+## hayagriva and citationberg (Docs' citations)
+
+Docs writes citations and reference lists with hayagriva (https://github.com/typst/hayagriva, version 0.10.1),
+citationberg and biblatex, Copyright the Typst project authors, each licensed under the MIT License or the Apache License
+2.0, used unchanged as libraries (`crates/mobius-workspace/src/papers.rs`).
+
+Mobius does not contain any citation styles: hayagriva is built without its own (its `archive` feature). The first time a
+style is used, Mobius downloads it and its words from the Citation Style Language project
+(https://github.com/citation-style-language/styles and /locales), and keeps the files unchanged on that computer. Their
+authors are named in each style, and they are licensed under the Creative Commons Attribution-ShareAlike 3.0 Unported
+license (https://creativecommons.org/licenses/by-sa/3.0/).
 
 ## Test recordings
 

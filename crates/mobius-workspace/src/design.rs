@@ -136,7 +136,7 @@ fn line(v: &Value) -> String {
 
 /// Written as the Design app writes it: the styles, then each frame's head on a line and each layer on a line of its own.
 /// Whatever else the design holds (its modes, text styles, pages, comments) is written back as it was read.
-fn write(doc: &Value) -> String {
+pub(crate) fn write(doc: &Value) -> String {
     let styles: Vec<String> = doc["styles"].as_array().into_iter().flatten().map(|s| format!("    {}", line(s))).collect();
     let mut lines = vec!["{".to_owned(), "  \"version\": 1,".to_owned()];
     lines.push(format!("  \"styles\": [{}],", if styles.is_empty() { String::new() } else { format!("\n{}\n  ", styles.join(",\n")) }));

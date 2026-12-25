@@ -77,7 +77,9 @@ export function BonesLayer({ character, joints, way, pose, toScreen, onFloor, fa
 }
 
 /** A frame of each move that says what it is, for its little picture. */
-const SHOWN: Record<MoveName, number> = { stand: 1, walk: 0.02, run: 0.02, wave: 0.2, sit: 1, jump: 0.6, dance: 0.75, point: 1, look: 0.7 };
+const SHOWN: Record<MoveName, number> = {
+  stand: 1, walk: 0.02, run: 0.02, sprint: 0.1, sneak: 0.4, jump: 0.6, wave: 0.2, point: 1, look: 0.7, talk: 1.2, sit: 2, crouch: 1, dance: 0.75, pick: 0.4, reach: 0.8, push: 0.5, kneel: 2.5, punch: 0.3, sword: 0.6, roll: 0.5, swim: 0.4, fall: 1.2,
+};
 /** A person of ordinary build for the pictures: the ready character's head is too large to see its arms by. */
 const PLAIN: Joints = { ...FIGURE, neck: [0, 0, 1.08], head: [0, 0, 1.24] };
 function MoveFigure({ move }: { move: MoveName }) {

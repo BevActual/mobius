@@ -89,7 +89,7 @@
 .mail-earlier-head b { font-weight: var(--fw-medium); color: var(--ink); white-space: nowrap; }
 .mail-earlier-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .mail-earlier-text { margin: 0 0 var(--sp-3); }
-/* Attachments as chips: the kind, the name and the size; a click saves to Downloads. */
+/* Attachments as chips: the kind, the name and the size; a click shows, opens or saves it. */
 .mail-files { display: flex; flex-direction: column; gap: var(--sp-1); }
 .mail-file-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .mail-file { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 280px; height: 36px; padding: 0 var(--sp-3) 0 var(--sp-1); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
@@ -97,8 +97,18 @@
 .mail-file-kind { display: inline-grid; place-items: center; min-width: 32px; height: 26px; padding: 0 4px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--body); font-size: 10px; font-weight: var(--fw-semibold); letter-spacing: 0.02em; }
 .mail-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-file-size { color: var(--body); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mail-file-said { margin: 0; min-height: 1.2em; font-size: var(--fs-sm); color: var(--body); }
+.mail-file-said { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: 0; min-height: 1.2em; font-size: var(--fs-sm); color: var(--body); }
 .mail-file-said:empty { display: none; }
+/* One attachment over the message. */
+.ui-dialog.mail-file-look { width: min(820px, calc(100vw - 2 * var(--sp-6))); overflow: hidden; }
+.mail-file-look .ui-dialog-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-file-look .ui-dialog-body { min-height: 0; }
+.mail-file-look-body { box-sizing: border-box; min-height: 240px; max-height: 64vh; overflow: auto; border-radius: var(--radius-small); }
+.mail-file-look-body img { display: block; max-width: 100%; max-height: 62vh; margin: 0 auto; object-fit: contain; }
+.mail-file-look-move { display: inline-flex; align-items: center; gap: var(--sp-1); margin-right: auto; color: var(--body); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.mail-file-look-table { border-collapse: collapse; background: var(--paper); color: var(--ink); font-size: var(--fs-sm); }
+.mail-file-look-table td { max-width: 320px; height: 26px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-file-look-table td[data-number] { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* The toolbar's message actions: two groups of 18px line icons. */
 .mail-tools { display: flex; align-items: center; gap: var(--sp-2); }
@@ -175,11 +185,10 @@
 .mail-source { display: flex; gap: var(--sp-2); width: 100%; padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .mail-source span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Mail's Contact panel (ContactPanel): the sender as the address book has them, and their recent mail. */
+/* The person card (ContactPanel): someone as Contacts has them, or Add to contacts. */
 .contact-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
 .contact-empty { margin: 0; padding: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
 .contact-head { display: flex; align-items: center; gap: var(--sp-3); }
-.contact-initial { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--soft); color: var(--ink); font-weight: var(--fw-semibold); }
 .contact-who { display: flex; flex-direction: column; min-width: 0; }
 .contact-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-org { color: var(--muted); font-size: var(--fs-sm); }
@@ -189,6 +198,9 @@
 .contact-fields dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
 .contact-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); white-space: pre-wrap; }
 .contact-add { align-self: flex-start; }
+.contact-adding { display: flex; flex-direction: column; gap: var(--sp-3); }
+.contact-adding-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.mail-from-card { width: 340px; }
 .contact-problem { margin: 0; color: var(--danger, var(--ink)); font-size: var(--fs-sm); }
 .contact-recent { display: flex; flex-direction: column; gap: var(--sp-1); }
 .contact-recent-title { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }

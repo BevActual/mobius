@@ -6,7 +6,7 @@ import { barTools, launch, removeTestData, startFixture, type Fixture, type Laun
 import { startModel, type ModelFixture } from './model-fixture';
 
 /** The Rendered look: a red ball beside a white wall, a glass one, and a soft box over them. */
-type Obj = { id: string; material?: { colour: string; metal: number; rough: number; glass?: number; coat?: number }; light?: { type: string; size?: number }; camera?: { lens: number; fstop?: number; focus?: number; exposure?: number } };
+type Obj = { id: string; material?: { colour: string; metal: number; rough: number; glass?: number; coat?: number }; light?: { type: string; size?: number }; camera?: { lens: number; fstop?: number; shutter?: number; focus?: number; exposure?: number } };
 type Scene = { world: { sky?: string }; objects: Obj[] };
 let fixture: Fixture, mobius: Launched | undefined, model: ModelFixture | undefined, userData: string;
 const folder = () => path.join(userData, 'workspace', 'scene', 'Studio'), file = () => path.join(folder(), 'Still life.json');
@@ -84,12 +84,15 @@ test('glass, coats, soft boxes, a sky, blur and exposure are set in the Inspecto
   await expect(inspector().getByRole('radio', { name: 'Soft box' })).toBeChecked();
   await expect(inspector().getByRole('slider', { name: 'Width' })).toBeVisible();
   await row('camera').click();
-  await inspector().getByRole('slider', { name: 'Blur' }).focus();
+  await inspector().getByRole('slider', { name: 'Blur', exact: true }).focus();
   for (let i = 0; i < 4; i++) await shell().keyboard.press('PageUp');
   await inspector().getByRole('slider', { name: 'Exposure' }).focus();
   await shell().keyboard.press('ArrowRight');
   await expect.poll(() => saved().objects.find((o) => o.id === 'camera')?.camera?.exposure).toBe(0.1);
   expect(saved().objects.find((o) => o.id === 'camera')?.camera?.fstop).toBeGreaterThan(0);
+  await inspector().getByRole('slider', { name: 'Movement blur' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => saved().objects.find((o) => o.id === 'camera')?.camera?.shutter).toBe(0.05);
   // With something chosen beside it, it can be focused on that.
   await row('Pearl').click();
   await row('camera').click({ modifiers: ['Shift'] });
@@ -112,4 +115,27 @@ test('F12 in the Rendered look takes that picture: it says how far it is, Escape
   await expect(view().getByText('Saved Still life.png')).toBeVisible({ timeout: 200_000 });
   const png = fs.readFileSync(path.join(folder(), 'Still life files', 'Still life.png'));
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1920, 1080]);
+});
+
+test('Rendered layers: the ball alone on a see-through ground, and how far off it is, kept with the scene', async () => {
+  test.setTimeout(300_000);
+  await open();
+  await shell().evaluate(() => localStorage.setItem('mobius.scene.samples', '1'));
+  await shell().getByRole('navigation', { name: 'In this scene' }).getByRole('button', { name: /^Ball, / }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Rendered layers/ }).click();
+  await expect(view().getByText('Saved Still life cut out.png and Still life depth.png')).toBeVisible({ timeout: 200_000 });
+  const look = async (name: string) => shell().evaluate(async (url) => {
+    const i = new Image(); i.src = url; await i.decode();
+    const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d')!; g.drawImage(i, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data; let there = 0, white = 0;
+    for (let k = 0; k < d.length; k += 4) { if (d[k + 3]! > 250) there++; if (d[k]! > 250) white++; }
+    return { size: [c.width, c.height], there: there / (d.length / 4), white };
+  }, `data:image/png;base64,${fs.readFileSync(path.join(folder(), 'Still life files', name)).toString('base64')}`);
+  const cut = await look('Still life cut out.png'), depth = await look('Still life depth.png');
+  expect(cut.size).toEqual([1920, 1080]);
+  expect(cut.there).toBeGreaterThan(0.005);
+  expect(cut.there).toBeLessThan(0.5);
+  expect(depth.there).toBe(1);
+  expect(depth.white).toBeGreaterThan(0);
 });

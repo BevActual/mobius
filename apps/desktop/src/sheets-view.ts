@@ -1,5 +1,6 @@
 import { hoursText, whenIn, type When } from './sheets-when';
 import { systemLocale } from './dates';
+import type { CellStyle } from '@mobius/shared';
 /** Column letters as spreadsheets name them: A..Z, AA..AZ, and on. */
 export function columnName(col: number): string {
   let n = col;
@@ -13,7 +14,7 @@ export function columnName(col: number): string {
 export const cellName = (row: number, col: number) => `${columnName(col)}${row + 1}`;
 
 /** The same CSV the files are kept in (RFC 4180), for comparing a sheet with how it was before a turn. */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, separator = ','): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -26,7 +27,7 @@ export function parseCsv(text: string): string[][] {
       continue;
     }
     if (c === '"' && cell === '') quoted = true;
-    else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else if (c !== '\r') cell += c;
+    else if (c === separator) { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else if (c !== '\r') cell += c;
   }
   if (cell !== '' || row.length > 0) { row.push(cell); rows.push(row); }
   return rows;
@@ -238,8 +239,8 @@ export function grouped(shown: string, locale: string | undefined = systemLocale
 }
 
 /** Column formats after a column is put in (`insert`) or taken out at `at`: the ones after it move along. */
-export function shiftFormats(formats: Readonly<Record<number, NumberFormat>>, at: number, insert: boolean): Record<number, NumberFormat> {
-  const out: Record<number, NumberFormat> = {};
+export function shiftFormats<T = NumberFormat>(formats: Readonly<Record<number, T>>, at: number, insert: boolean): Record<number, T> {
+  const out: Record<number, T> = {};
   for (const [k, f] of Object.entries(formats)) {
     const c = Number(k);
     if (c < at) out[c] = f;
@@ -296,6 +297,21 @@ export function fillSeries(seed: readonly string[], count: number, along: 'down'
 
 /** Cells as text for the clipboard: tabs between cells, a line for each row, as other spreadsheets paste. */
 export const toTsv = (rows: readonly (readonly string[])[]) => rows.map((r) => r.join('\t')).join('\n');
+
+/** Cells as a table for the clipboard, for a page or an email to keep how they look: headings, bold and which side they sit on. */
+export function toTableHtml(rows: readonly (readonly { text: string; head?: boolean; look?: CellStyle; right?: boolean }[])[]): string {
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const cell = ({ text, head, look, right }: (typeof rows)[number][number]) => {
+    const tag = head ? 'th' : 'td';
+    const side = look?.align ?? (right ? 'right' : undefined);
+    let inside = esc(text);
+    if (text && look?.u) inside = `<u>${inside}</u>`;
+    if (text && look?.i) inside = `<em>${inside}</em>`;
+    if (text && look?.b && !head) inside = `<strong>${inside}</strong>`;
+    return `<${tag}${side ? ` style="text-align: ${side}"` : ''}>${inside}</${tag}>`;
+  };
+  return `<table>${rows.map((row) => `<tr>${row.map(cell).join('')}</tr>`).join('')}</table>`;
+}
 
 /** The rows `r0`..`r1` sorted by column `by`: numbers before text, empty cells last; formulas move with their row. */
 export function sortedRows(cells: readonly (readonly string[])[], values: readonly (readonly string[])[], r0: number, r1: number, by: number, ascending: boolean): { row: number; col: number; text: string }[] {
@@ -403,6 +419,23 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'STDEVP', args: 'numbers…', about: 'Standard deviation of the whole population.' },
   { name: 'VAR', args: 'numbers…', about: 'Variance of a sample.' },
   { name: 'VARP', args: 'numbers…', about: 'Variance of the whole population.' },
+  { name: 'DEVSQ', args: 'numbers…', about: 'How far the numbers are from their average, squared and added up.' },
+  { name: 'PERCENTILE', args: 'range, part', about: 'The number that part of the range is below: 0.9 for nine in ten.' },
+  { name: 'QUARTILE', args: 'range, quarter', about: 'The number that so many quarters of the range are below.' },
+  { name: 'T.TEST', args: 'group, group, sides, kind', about: 'How likely two groups’ averages differ this much by chance. Sides: 2 for either way. Kind: 1 measured twice, 2 same spread, 3 any spread.' },
+  { name: 'F.TEST', args: 'group, group', about: 'How likely two groups’ spreads differ this much by chance.' },
+  { name: 'CHISQ.TEST', args: 'counted, expected', about: 'How likely counts are this far from the expected ones by chance.' },
+  { name: 'CONFIDENCE.T', args: 'chance, standard deviation, count', about: 'How far a true average may be from a sample’s. Chance: 0.05 for 95% sure.' },
+  { name: 'CORREL', args: 'range, range', about: 'How closely two ranges move together, from -1 to 1.' },
+  { name: 'RSQ', args: 'range, range', about: 'How much of one range a straight line through the other explains, from 0 to 1.' },
+  { name: 'SLOPE', args: 'range, by range', about: 'How much the first range goes up for each 1 in the second.' },
+  { name: 'INTERCEPT', args: 'range, by range', about: 'Where a straight line through the ranges starts, at 0.' },
+  { name: 'T.DIST.2T', args: 't, degrees of freedom', about: 'The chance of a t this far from 0, either way.' },
+  { name: 'T.DIST.RT', args: 't, degrees of freedom', about: 'The chance of a t above this one.' },
+  { name: 'T.INV.2T', args: 'chance, degrees of freedom', about: 'The t with this chance of being further from 0, either way.' },
+  { name: 'F.DIST.RT', args: 'F, degrees above, degrees below', about: 'The chance of an F above this one.' },
+  { name: 'CHISQ.DIST.RT', args: 'chi-squared, degrees of freedom', about: 'The chance of a chi-squared above this one.' },
+  { name: 'BETA.INV', args: 'chance, alpha, beta', about: 'The value a beta distribution is below with this chance.' },
   { name: 'PRODUCT', args: 'numbers…', about: 'Multiplies the numbers.' },
   { name: 'LARGE', args: 'range, k', about: 'The k-th largest number.' },
   { name: 'SMALL', args: 'range, k', about: 'The k-th smallest number.' },
@@ -474,13 +507,13 @@ export const FUNCTION_GROUPS: readonly { label: string; names: readonly string[]
   { label: 'Lookup', names: ['XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS'] },
   { label: 'Maths', names: ['SUM', 'SUMIF', 'SUMIFS', 'SUBTOTAL', 'SUMPRODUCT', 'PRODUCT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'CEILING', 'FLOOR', 'MOD', 'ABS', 'SIGN', 'SQRT', 'POWER', 'PI'] },
   { label: 'Finance', names: ['PMT', 'PV', 'FV', 'NPER', 'RATE', 'NPV', 'IRR'] },
-  { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP', 'SPARKLINE'] },
+  { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP', 'DEVSQ', 'PERCENTILE', 'QUARTILE', 'T.TEST', 'F.TEST', 'CHISQ.TEST', 'CONFIDENCE.T', 'CORREL', 'RSQ', 'SLOPE', 'INTERCEPT', 'T.DIST.2T', 'T.DIST.RT', 'T.INV.2T', 'F.DIST.RT', 'CHISQ.DIST.RT', 'BETA.INV', 'SPARKLINE'] },
 ];
 
 /** The function name being typed just before the caret in a formula, if any ("=SU" gives "SU"). */
 export function typingFunction(text: string, caret: number): { start: number; word: string } | null {
   if (!text.startsWith('=')) return null;
-  const m = /[A-Za-z]+$/.exec(text.slice(0, caret));
+  const m = /[A-Za-z]+(?:\.[A-Za-z0-9]*)*$/.exec(text.slice(0, caret));
   if (!m) return null;
   const before = text[m.index - 1];
   if (before !== undefined && !/[=(,+\-*/^&<>: ]/.test(before)) return null;

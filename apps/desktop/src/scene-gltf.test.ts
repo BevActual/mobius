@@ -48,6 +48,20 @@ describe('glTF', () => {
     expect(objects[4]!.light!.power).toBeCloseTo(3, 4);
   });
 
+  it('writes what stands in many places once, with a node for each', () => {
+    const doc = starterScene(), cube = doc.objects[0]!;
+    // Turned a quarter round, on its side, and twice as large.
+    const q = Math.SQRT1_2, copies = { count: 3, key: 'k', data: new Float32Array([0, 0, q, q, 5, 0, 0, 1, q, 0, 0, q, 0, 4, 1, 1, 0, 0, 0, 1, -3, -3, 0, 2]) };
+    doc.objects = [{ ...cube, scale: [1, 0.5, 0.2], turn: [0, 0, 0], at: [0, 0, 0] }];
+    const grown = { ...doc.objects[0]!, scale: [1, 1, 1] as [number, number, number], at: [1, 0, 0] as [number, number, number], copies };
+    const { json } = readGltfFile(toGlb({ ...doc, objects: [grown] })), { objects } = fromGltf(toGlb({ ...doc, objects: [grown] }));
+    expect(json.meshes).toHaveLength(1);
+    expect(objects).toHaveLength(3);
+    const boxes = objects.map((o) => worldBox(o, geometryOf(o))), all = worldBox(grown, geometryOf(grown));
+    close([0, 1, 2].map((k) => Math.min(...boxes.map((b) => b.min[k]!))), all.min);
+    close([0, 1, 2].map((k) => Math.max(...boxes.map((b) => b.max[k]!))), all.max);
+  });
+
   it('gives fresh ids and Blender-numbered names beside what is there', () => {
     const doc = starterScene();
     const { objects } = fromGltf(toGlb(doc), doc.objects);

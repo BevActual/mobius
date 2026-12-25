@@ -290,6 +290,65 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   expect(saved().items[0]!.type).toBe('section');
 });
 
+test('chosen notes become tasks with their days, one Undo takes them out, and a task leads back to its note', async () => {
+  const items = [
+    { id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text: 'Order\ncups by 2030-01-07' },
+    { id: 's2', type: 'sticky', x: 220, y: 6, w: 180, h: 180, color: 'pink', text: '- Menu\n- Sign' },
+    { id: 's3', type: 'sticky', x: 5000, y: 3000, w: 180, h: 180, color: 'blue', text: 'Far away' },
+  ];
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, items }));
+  const inbox = path.join(userData, 'workspace', 'tasks', 'Inbox.md');
+  await start([], true);
+  const item = (name: RegExp) => board().getByRole('button', { name });
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) }); } };
+  const tasks = () => (fs.existsSync(inbox) ? fs.readFileSync(inbox, 'utf8') : '');
+
+  await item(/^Sticky: Order/).click();
+  await item(/^Sticky: - Menu/).click({ modifiers: ['Shift'] });
+  await item(/^Sticky: Order/).click({ button: 'right' });
+  await shot('board-make-tasks.png');
+  await shell().getByRole('menuitem', { name: 'Make 3 tasks' }).click();
+  const said = shell().locator('.ui-undo', { hasText: '3 tasks added to Inbox' });
+  await expect(said).toBeVisible();
+  await shot('board-tasks-made.png');
+  expect(tasks()).toContain('Order cups (due 2030-01-07)');
+  expect(tasks()).toContain('Menu');
+  expect(tasks()).toContain('Sign');
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(tasks).not.toContain('- [ ]');
+
+  // One note, from the capsule beside it.
+  await shell().keyboard.press('Escape');
+  await item(/^Sticky: Far away/).click();
+  await chosen().getByRole('button', { name: 'Mobius…' }).click();
+  await shell().getByRole('menuitem', { name: 'Make a task' }).click();
+  await expect.poll(tasks).toContain('Far away');
+
+  // From the task, the board comes back at that note: picked, and near enough to read.
+  const open = async () => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+    await shell().keyboard.press('Enter');
+    const page = shell().locator('.tasks-page');
+    await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^Inbox/ }).click();
+    await page.getByRole('button', { name: 'Far away', exact: true }).hover();
+    await page.getByRole('button', { name: 'Details for Far away' }).click();
+    await shell().getByRole('complementary', { name: 'Details' }).getByRole('region', { name: 'From' }).getByRole('button', { name: /Ideas/ }).click();
+  };
+  await open();
+  await expect(chosen()).toBeVisible();
+  await expect(board().getByLabel('Zoom', { exact: true })).toHaveText('100%');
+  await expect(item(/^Sticky: Far away/)).toBeInViewport();
+  await shot('board-from-task.png');
+
+  // A note taken away since: the board opens all the same.
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => saved().items.map((x) => x.id)).toEqual(['s1', 's2']);
+  await open();
+  await expect(item(/^Sticky: Order/)).toBeVisible();
+  await expect(chosen()).toHaveCount(0);
+});
+
 test('an empty board starts from a template', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, items: [] }));
   await start([], true);

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { newItemIn, NotesSidebar, type SidebarWords } from './NotesSidebar';
-import { newestPage } from './useNotes';
+import { newestPage, pageKey, type NotesState } from './useNotes';
 import { HereNow, PeopleOnCanvas, useRoom, type Person } from './shared-people';
 import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, ToolbarUndoFrom, type PanelSpec } from './ui';
 import { DesignBar, type DesignPart } from './DesignBar';
@@ -18,7 +18,6 @@ import { fading } from './design-gradient';
 import { addressOf, addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
 import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCircle, gradientCss, gradientLine, gradientStops, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
 import type { Guest } from './guest-pages';
-import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
 import { useUndo } from './useUndo';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -52,7 +51,7 @@ export const DESIGN_WORDS: SidebarWords = { app: 'Design', group: 'folder', grou
 
 export function DesignSidebar(props: { designs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void; /** Typefaces, in the same folders. */ guests?: readonly Guest[]; icon?: ReactNode; onHost?: () => void }) {
   const { designs, ...rest } = props;
-  return <NotesSidebar notes={designs} words={DESIGN_WORDS} picture={(p) => <RowCover kind="designs" app="design" path={p.path} modified={p.modified} />} {...rest} />;
+  return <NotesSidebar notes={designs} words={DESIGN_WORDS} picture={(p) => <RowCover kind="designs" app="design" path={p.path} modified={p.modified} way={p.way} />} {...rest} />;
 }
 
 /** A new line: solid, 2 wide, in ink, with no arrowheads until they are asked for. */
@@ -518,8 +517,8 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   const [pageId, setPageId] = useState<string | null>(null);
   const pages = doc ? pagesOf(doc) : [];
   const page = pages.find((p) => p.id === pageId)?.id ?? pages[0]?.id ?? 'p1';
-  // Other people in this design (shared-people.tsx).
-  const room = useRoom(file, { on: page, ids: selected });
+  // Other people in this design (shared-people.tsx); not in another way being tried, which never leaves this computer.
+  const room = useRoom(designs.page?.way ? null : file, { on: page, ids: selected });
   const onPage = useCallback((f: DesignFrame) => !!doc && pageOf(doc, f) === page, [doc, page]);
   const shownFrames = useMemo(() => (doc ? doc.frames.filter(onPage) : []), [doc, onPage]);
   // Points are shown for the one path picked; picking anything else puts them away.
@@ -527,7 +526,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   // Frames Mobius added in its change: when there are several (three takes), each can be kept alone or dropped.
   const takes = useMemo(() => (doc && before ? doc.frames.filter((f) => !before.frames.some((b) => b.id === f.id)).map((f) => f.id) : []), [doc, before]);
 
-  const history = useUndo('design', designs.page?.path ?? null, designs.text, designs.edit);
+  const history = useUndo('design', pageKey(designs.page), designs.text, designs.edit);
   // The other designs shared as libraries, read again when any design changes.
   const [libraries, setLibraries] = useState<Library[]>([]);
   const [libraryEdits, setLibraryEdits] = useState(0);
@@ -536,7 +535,8 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
     const again = () => setLibraryEdits((n) => n + 1);
     window.addEventListener('focus', again);
     const off = window.mobius.designs?.onChanged((c) => { if (c.path !== designs.page?.path) again(); });
-    return () => { window.removeEventListener('focus', again); off?.(); };
+    const offWays = window.mobius.ways?.onChanged(again);
+    return () => { window.removeEventListener('focus', again); off?.(); offWays?.(); };
   }, [designs.page?.path]);
   const allPages = designs.notebooks.flatMap((n) => n.pages);
   const pagesKey = allPages.map((p) => `${p.path}:${p.modified}`).join('|');
@@ -1804,7 +1804,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
               {at.node.type === 'instance' && <CopySection copy={at.node} main={componentOf(doc, at.node)} doc={doc} onVariant={(prop, value) => setNode((n) => { const from = componentOf(doc, n); if (!from) return; const to = pickVariant(variantsOf(doc, from), from, prop, value); if (to && to.id !== from.id) swapVariant(n, from, to); })} onOverride={(id, o) => setNode((n) => { const next = { ...(n.overrides ?? {}) }; if (o) next[id] = { ...next[id], ...o }; else delete next[id]; n.overrides = next; })} onProp={(name, value) => setNode((n) => { const next = { ...(n.props ?? {}) }; if (value === null) delete next[name]; else next[name] = value; if (Object.keys(next).length) n.props = next; else delete n.props; })} onReset={() => setNode((n) => { n.overrides = {}; delete n.props; })} onGo={() => goToComponent(at.node!.id)} onDetach={() => detachCopy(at.node!.id)} />}
               {at.node.type === 'text' && (
                 <Section title="Text">
-                  <RichTextFields node={at.node} doc={doc} onText={(text) => setNode((n) => { n.text = text; })} onRuns={(runs) => setNode((n) => { if (runs.length) n.runs = runs; else delete n.runs; })} />
+                  <RichTextFields key={`${pageKey(designs.page)}:${at.node.id}`} node={at.node} doc={doc} onText={(text) => setNode((n) => { n.text = text; })} onRuns={(runs) => setNode((n) => { if (runs.length) n.runs = runs; else delete n.runs; })} />
                   <div className="design-segment" role="radiogroup" aria-label="Text box">
                     {([['width', 'Auto width', 'The box is as wide as its longest line'], ['height', 'Auto height', 'The box keeps its width and grows down with its lines'], [undefined, 'Fixed', 'The box keeps the size you give it']] as const).map(([v, label, hint]) => (
                       <button key={label} type="button" role="radio" title={hint} aria-checked={at.node!.autoSize === v} onClick={() => setNode((n) => { if (v) n.autoSize = v; else delete n.autoSize; })}>{label}</button>

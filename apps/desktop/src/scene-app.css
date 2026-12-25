@@ -119,10 +119,11 @@ input.scene-name:hover { background: var(--soft); }
 .scene-swatch[data-metal] { background: linear-gradient(165deg, color-mix(in srgb, var(--ball) 40%, #fff) 12%, var(--ball) 40%, color-mix(in srgb, var(--ball) 55%, #000) 62%, color-mix(in srgb, var(--ball) 70%, #fff) 88%); }
 /* Glass: what is behind shows through, darker at its rim, with a light in it. */
 .scene-swatch[data-glass] { background: radial-gradient(circle at 34% 26%, #fff 0 7%, transparent 16%), radial-gradient(circle at 50% 50%, transparent 42%, color-mix(in srgb, var(--ink) 34%, transparent) 72%), linear-gradient(160deg, color-mix(in srgb, var(--ink) 16%, transparent), color-mix(in srgb, #fff 60%, transparent)); }
+.scene-swatch.scene-surface { background: center / cover no-repeat; }
 .scene-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .scene-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .scene-line > span:first-child { color: var(--ink); }
-.scene-line input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: none; }
+.scene-line input[type="color"], .scene-worn input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: none; }
 .scene-line .scene-picture { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
 .scene-line .scene-picture-name { flex: 0 1 auto; max-width: 150px; }
 .scene-numbers > summary { padding: 4px 0; color: var(--muted); cursor: default; }
@@ -171,6 +172,7 @@ input.scene-name:hover { background: var(--soft); }
 .scene-bone-hint { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; }
 
 /* The ready moves, each with a little figure doing it. */
+.scene-worn { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
 .scene-moves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .scene-moves button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px 7px; border: 1.5px solid transparent; border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .scene-moves button:hover { background: var(--pick); }
@@ -203,8 +205,26 @@ input.scene-name:hover { background: var(--soft); }
 .scene-made [data-made="wood"] i { background: radial-gradient(circle at 34% 28%, #e0ab78, #b0743f 50%, #7f4f27); }
 .scene-made [data-made="rubber"] i { background: radial-gradient(circle at 34% 28%, #ef7a6b, #cf3b32 50%, #96241d); }
 .scene-made [data-made="stone"] i { background: radial-gradient(circle at 34% 28%, #c9c6bd, #97948b 50%, #67645d); }
+.scene-made [data-made="hair-fur"] i { background: repeating-conic-gradient(from 8deg at 50% 40%, #b98352 0 5deg, #8f5d34 7deg 11deg, #a87243 14deg); }
+.scene-made [data-made="hair-long"] i { background: repeating-linear-gradient(96deg, #5b3823 0 2px, #7d5135 3px 4px, #432716 6px); }
+.scene-made [data-made="hair-curls"] i { background: radial-gradient(circle at 30% 30%, transparent 3px, #b78a4e 4px 5px, transparent 6px) 0 0 / 11px 11px, #dcb87f; }
+.scene-made [data-made="hair-bristles"] i { background: repeating-conic-gradient(from 0deg, #f1ede2 0 6deg, #b5af9f 9deg 12deg); }
+.scene-made[data-five] { grid-template-columns: repeat(5, 1fr); }
+.scene-made [data-made="cloth-silk"] i { background: linear-gradient(150deg, #fdf3f6 8%, #d99fb4 34%, #f6d9e2 52%, #b8748c 88%); }
+.scene-made [data-made="cloth-cotton"] i { background: radial-gradient(circle at 34% 28%, #ffffff, #e4e2dc 55%, #b4b0a6); }
+.scene-made [data-made="cloth-wool"] i { background: radial-gradient(circle at 34% 28%, #93a8c0, #5d7590 50%, #37495e); }
+.scene-made [data-made="cloth-leather"] i { background: radial-gradient(circle at 34% 28%, #a86f49, #6f4128 50%, #40220f); }
 .scene-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 2; }
 .scene-lines line { stroke: #ff4fa3; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.scene-knife { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.scene-knife rect { fill: transparent; }
+.scene-knife line { stroke: #ffa733; stroke-width: 2; stroke-dasharray: none; }
+.scene-knife circle { fill: #fff; stroke: #1b1b1f; stroke-width: 1; }
+.scene-knife circle[data-on] { fill: #ffa733; }
+.scene-line-points polyline, .scene-draw-line polyline { fill: none; stroke: #ffa733; stroke-width: 1.8; }
+.scene-line-points .scene-line-between { fill: #fff; opacity: 0.55; }
+.scene-line-points .scene-joint:hover .scene-line-between { opacity: 1; r: 4px; }
+.scene-lines circle.scene-soft { fill: none; stroke: rgb(255 255 255 / 0.8); stroke-width: 1.5; }
 .scene-fall-paths { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 2; }
 .scene-fall-paths polyline { fill: none; stroke: rgb(255 255 255 / 0.85); stroke-width: 1.8; stroke-dasharray: 1 6; stroke-linecap: round; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.6)); }
 .scene-fall-paths polyline[data-on] { stroke: #ffa733; stroke-width: 2.4; }
@@ -222,6 +242,28 @@ input.scene-name:hover { background: var(--soft); }
 .scene-plant polygon[data-way="-1"] { stroke-dasharray: 6 5; }
 .scene-plant circle { fill: #fff; pointer-events: none; }
 .scene-plant text { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.scene-inspector [aria-label="Features"] .ui-slider { grid-template-columns: 92px minmax(0, 1fr) 44px; }
 .scene-inspector .scene-grow .ui-slider, .scene-inspector .scene-light .ui-slider { grid-template-columns: 74px minmax(0, 1fr) minmax(44px, max-content); }
 .scene-light .ui-segment { min-width: 0; padding-inline: 4px; }
 .scene-grow .ui-button { flex: 1; }
+
+/* A place made by rule: each rule a line that opens, and one tree of it chosen in the view. */
+.scene-world { gap: 14px; }
+.scene-rules { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.scene-rule { border-bottom: 1px solid var(--line); }
+.scene-rule > button { display: grid; grid-template-columns: 82px minmax(0, 1fr) 16px; align-items: start; gap: 8px; width: 100%; padding: 10px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.scene-rule > button strong { font-weight: 550; }
+.scene-rule > button span { color: var(--muted); }
+.scene-rule > button svg { width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.scene-rule > button:hover svg { stroke: var(--ink); }
+.scene-rule-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 0 14px; }
+.scene-rule-body .ui-slider { grid-template-columns: 82px minmax(0, 1fr) minmax(52px, max-content); }
+.scene-many { margin: 0; font-size: var(--fs-sm); }
+.scene-by-hand { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.scene-by-hand li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scene-lost { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--soft); }
+.scene-lost p { margin: 0; }
+.scene-thing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 3; }
+.scene-thing polygon { fill: rgb(255 167 51 / 0.2); stroke: #ffa733; stroke-width: 2.5; }
+.scene-thing circle { fill: #ffa733; stroke: #fff; stroke-width: 2; pointer-events: auto; cursor: grab; }
+.scene-thing-bar { position: absolute; z-index: 4; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; border-radius: 999px; background: var(--bg); color: var(--ink); box-shadow: 0 2px 14px rgb(0 0 0 / 0.3); translate: -50% 0; white-space: nowrap; }

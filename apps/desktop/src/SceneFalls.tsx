@@ -1,20 +1,22 @@
 import { useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { Fall, Made, Run } from './scene-anim';
+import type { Fall, Hang, Held, Made, Run } from './scene-anim';
+import { CLOTHS, CLOTH_NAMES, MAX_PUFF, MAX_WIND, isRope, sheetOf } from './scene-cloth';
 import { MADES, MADE_OF, MAX_PUSH, WEIGHTS, plainKg, stuffOf } from './scene-falls';
 import type { SceneObject, Vec3 } from './scene-format';
-import { Button, Slider } from './ui';
+import { Button, Select, Slider } from './ui';
 
 const kg = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString('en', { maximumSignificantDigits: 3 })} t` : v >= 1 ? `${Number(v.toPrecision(3))} kg` : `${Number((v * 1000).toPrecision(2))} g`);
 const speed = (push: Vec3) => Math.round(Math.hypot(...push) * 10) / 10;
 
-/** What an object does when the scene plays: stays, falls, or follows its keys; and, when it falls, what it is made of. */
-export function FallInspector({ o, name, change, set, drawing, onDraw, onPlay, onKeep, sideways }: {
+/** What an object does when the scene plays: stays, falls, hangs like cloth or rope, or follows its keys; and what it is made of. */
+export function FallInspector({ o, name, change, set, hang, changeHang, onKeepShape, drawing, onDraw, onPlay, onKeep, sideways }: {
   o: SceneObject; /** What is chosen, in a sentence. */ name: string;
   /** The chosen things falling (`falls`), or not. */ set: (falls: boolean) => void;
+  hang: () => void; changeHang: (fn: (h: Hang) => void, drag?: string) => void; /** The cloth kept as it hangs now. */ onKeepShape: () => void;
   change: (fn: (f: Fall) => void, drag?: string) => void; drawing: boolean; onDraw: () => void; onPlay: () => void; onKeep: () => void;
   /** To the right as the view has it, along the floor: the way of a push that has none yet. */ sideways: Vec3;
 }) {
-  const keyed = !!o.keys?.length, now = o.falls ? 'falls' : keyed ? 'keys' : 'stays', s = stuffOf(o), v = speed(s.push);
+  const keyed = !!o.keys?.length, rope = isRope(o), now = o.hangs ? 'hangs' : o.falls ? 'falls' : keyed ? 'keys' : 'stays', s = stuffOf(o), v = speed(s.push);
   const choice = (id: typeof now, label: string, about: string, off: string | null, run: () => void) => (
     <button type="button" role="radio" aria-checked={now === id} disabled={!!off} title={off ?? undefined} onClick={run}><span>{label}</span><small className="muted">{off ?? about}</small></button>
   );
@@ -25,8 +27,10 @@ export function FallInspector({ o, name, change, set, drawing, onDraw, onPlay, o
       <div className="scene-choices" role="radiogroup" aria-label={`When it plays, ${name}`}>
         {choice('stays', 'Stays where it is', 'Others land on it and bounce off', keyed ? 'It has keys, so it follows them' : null, () => set(false))}
         {choice('falls', 'Falls, rolls and bounces', 'Gravity and what it hits decide', null, () => set(true))}
+        {choice('hangs', rope ? 'Swings like a rope' : 'Hangs like cloth', rope ? 'Held by an end, or by nothing' : 'It folds, and lies over things', null, hang)}
         {choice('keys', 'Follows its keys', 'And pushes what is in its way', keyed ? null : 'It has none yet: I adds one', () => set(false))}
       </div>
+      {o.hangs && <HangInspector o={o} rope={rope} change={changeHang} onPlay={onPlay} onKeep={onKeepShape} sideways={sideways} />}
       {o.falls && <>
         <strong>Made of</strong>
         <div className="scene-made" role="group" aria-label="Made of">
@@ -43,6 +47,25 @@ export function FallInspector({ o, name, change, set, drawing, onDraw, onPlay, o
       </>}
     </div>
   );
+}
+
+const HELD: { id: Held | 'none'; cloth: string; rope: string }[] = [{ id: 'none', cloth: 'Nothing', rope: 'Nothing' }, { id: 'edge', cloth: 'Its top edge', rope: 'One end' }, { id: 'corners', cloth: 'Its corners', rope: 'Both ends' }, { id: 'touching', cloth: 'What it touches', rope: 'What it touches' }];
+/** What a cloth or a rope is made of, what holds it, and the wind on it. */
+function HangInspector({ o, rope, change, onPlay, onKeep, sideways }: { o: SceneObject; rope: boolean; change: (fn: (h: Hang) => void, drag?: string) => void; onPlay: () => void; onKeep: () => void; sideways: Vec3 }) {
+  const h = o.hangs!, wind = speed(h.wind ?? [0, 0, 0]), blow = (x: number) => ((h.wind ? h.wind.map((v) => (v / Math.hypot(...h.wind!)) * x) : sideways.map((v) => v * x)).map((v) => Math.round(v * 1000) / 1000)) as Vec3;
+  return <>
+    {!rope && <>
+      <strong>Made of</strong>
+      <div className="scene-made" data-five role="group" aria-label="Made of">
+        {CLOTH_NAMES.map((m) => <button key={m} type="button" aria-pressed={h.made === m} title={`${CLOTHS[m].label}: how heavy it is, and how it folds. How it looks stays as it is.`} data-made={m === 'rubber' ? 'rubber' : `cloth-${m}`} onClick={() => change((x) => { x.made = m; })}><i aria-hidden="true" /><span>{CLOTHS[m].label}</span></button>)}
+      </div>
+    </>}
+    <Select label="Held by" value={h.held ?? 'none'} choices={HELD.map((x) => ({ value: x.id, label: rope ? x.rope : x.cloth }))} onChange={(v) => change((x) => { if (v === 'none') delete x.held; else x.held = v as Held; })} />
+    <Slider label="Wind" value={wind} min={0} max={MAX_WIND} step={0.5} reset={0} format={(x) => `${x} m/s`} onChange={(x) => change((y) => { if (x) y.wind = blow(x); else delete y.wind; }, 'wind')} />
+    {!rope && sheetOf(o).closed && <Slider label="Blown up" value={h.puff ?? 0} min={0} max={MAX_PUFF} step={0.05} reset={1} format={(x) => (x ? `${Math.round(x * 100)}%` : 'Empty')} onChange={(x) => change((y) => { if (x) y.puff = x; else delete y.puff; }, 'puff')} />}
+    <div className="scene-row"><Button kind="quiet" onClick={onPlay}>Play again</Button><Button onClick={onKeep}>Keep this shape</Button></div>
+    <p className="muted scene-empty-line">The same every time. Keep this shape stops it as it hangs at this frame.</p>
+  </>;
 }
 
 /** Pixels of the drag for each metre a second of the push. */

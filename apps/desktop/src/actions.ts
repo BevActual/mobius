@@ -3,6 +3,7 @@ import { dayLabel } from './dates';
 import type { DbWork } from '@mobius/shared';
 import { databaseOfFile } from './db-view';
 import { saysOf } from './db-works';
+import { hearsHere } from './hearing-here';
 
 /** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */
 const byPattern = (from: unknown): boolean => typeof from === 'string' && /[*?]/.test(from);
@@ -156,9 +157,12 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
     case 'circuit.check': return s('path') ? `check the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a circuit';
     case 'circuit.run': return s('path') ? `try out the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'try out a circuit';
+    case 'circuit.case': return s('path') ? `make a case for ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'make a case for a board';
     case 'circuit.board': return s('path') ? `lay out the board of ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'lay out a board';
     case 'cad.check': return s('path') ? `check the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a part';
     case 'pdf.fill': return s('path') ? `fill in the form ${quote(s('path').split('/').pop()!.replace(/\.pdf$/i, ''))}` : 'fill in a form';
+    case 'papers.find': return s('query') ? `look for papers on ${quote(s('query'), 60)}` : 'look for a paper';
+    case 'papers.add': return 'add a paper to your papers';
     case 'cad.export': return s('path') ? `export the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}${s('kind') ? ` as ${s('kind').toUpperCase()}` : ''}` : 'export a part';
     case 'scene.look': return s('path') ? `look at the scene ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'look at a scene';
     case 'scene.check': return s('path') ? `check the scene ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a scene';
@@ -223,8 +227,12 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'drives.delete': return `delete ${s('path') ? quote(s('path')) : 'something'} ${onDrive()}`;
     case 'audio.analyze': return s('path') ? `listen to ${quote(s('path').split('/').pop()!)}` : 'listen to a recording';
     case 'audio.picture': return s('path') ? `look at ${quote(s('path').split('/').pop()!)} as a picture of its sound` : 'look at a recording as a picture';
-    case 'audio.listen': return s('path') ? `send part of ${quote(s('path').split('/').pop()!)} to your hearing model to listen to` : 'send a recording to your hearing model';
-    case 'audio.compare': return s('a') && s('b') ? `send ${quote(s('a').split('/').pop()!)} and ${quote(s('b').split('/').pop()!)} to your hearing model to compare` : 'send two recordings to your hearing model';
+    case 'audio.listen':
+      if (hearsHere()) return s('path') ? `listen closely to ${quote(s('path').split('/').pop()!)} on this computer (the sound is not sent anywhere)` : 'listen closely to a recording on this computer';
+      return s('path') ? `send part of ${quote(s('path').split('/').pop()!)} to your hearing model to listen to` : 'send a recording to your hearing model';
+    case 'audio.compare':
+      if (hearsHere()) return s('a') && s('b') ? `listen to ${quote(s('a').split('/').pop()!)} and ${quote(s('b').split('/').pop()!)} on this computer and compare them (the sound is not sent anywhere)` : 'compare two recordings on this computer';
+      return s('a') && s('b') ? `send ${quote(s('a').split('/').pop()!)} and ${quote(s('b').split('/').pop()!)} to your hearing model to compare` : 'send two recordings to your hearing model';
     case 'video.clips': return s('project') ? `see the clips in the Video project ${quote(s('project'))}` : 'see your Video projects and clips';
     // The design by its name, not its path ("designs/Charging.design" reads "Charging").
     case 'design.edit': { const n = (s('design').split('/').pop() ?? '').replace(/\.[^.]+$/, ''); return n ? `change the design ${quote(n)}` : 'change a design'; }

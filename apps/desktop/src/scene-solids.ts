@@ -8,6 +8,7 @@ import { comesLater, matrixOf, type SceneDoc, type SceneObject, type SolidOp, ty
 import { weld, type MeshData } from './scene-edit';
 import { modifiedMesh } from './scene-modifiers';
 import { turnMatrix, turnOf } from './scene-turn';
+import { madeWorld } from './scene-worlds';
 
 type Combine = Extract<NonNullable<SceneObject['modifiers']>[number], { type: 'combine' }>;
 export type SolidMaker = (op: SolidOp, meshes: { positions: number[]; indices: number[] }[]) => Promise<{ positions: number[]; indices: number[] } | { problem: string }>;
@@ -108,10 +109,11 @@ export function solidProblem(o: SceneObject): string | null {
 
 /** Waits until every join and cut in the scene is worked out, for a picture, a film or a file of it. */
 export async function solidsReady(doc: SceneDoc): Promise<void> {
+  if (doc.characters?.length) await (await import('./scene-moves')).movesReady().catch(() => undefined);
   const solid = doc.objects.filter(comesLater);
   // One inside another is asked for once the inner one is there, so this goes round.
   for (let round = 0; round < 50; round++) {
-    if (!whileMaking(() => solid.forEach((o) => modifiedMesh(o))).waiting) return;
+    if (!whileMaking(() => { solid.forEach((o) => modifiedMesh(o)); for (const w of doc.worlds ?? []) madeWorld(w, doc.objects); }).waiting) return;
     await Promise.all([...made.values()].filter((v): v is Promise<void> => v instanceof Promise));
   }
 }

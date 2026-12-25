@@ -7,6 +7,7 @@ import { PREVIEW_PROJECTS } from './preview-projects';
 import { PREVIEW_CALENDAR } from './preview-calendar';
 import { PREVIEW_FORESIGHT } from './preview-foresight';
 import { PREVIEW_DOCS } from './preview-docs';
+import { PREVIEW_PAPERS } from './preview-papers';
 import { PREVIEW_READING } from './preview-reading';
 import { PREVIEW_NIGHT_BEFORE, PREVIEW_SONGS } from './preview-songs';
 import { PREVIEW_KNOWLEDGE } from './preview-knowledge';
@@ -24,7 +25,7 @@ import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
 import { PREVIEW_ACTIVITY } from './preview-activity';
 import { PREVIEW_STORES } from './preview-store';
-import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type AdBlocking, type BrowserSettings, type MailAway, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
+import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type AdBlocking, type BrowserSettings, type DeviceMaker, type MailAway, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
 
 /**
  * A stand-in bridge for looking at the interface alone (`npm run dev` in a plain browser, no Rust core).
@@ -109,11 +110,11 @@ const previewConnectors = () => ({ running: [...previewRunning], failed: [{ serv
 
 /** Answers for the calls that must return more than an empty list. Keyed by the call's path. */
 /** How far setting up pictures and shots on this computer is, 0 to 1: a quarter more each time it is asked after. */
-const HERE_MADE = { pictures: 0, clips: 0 };
-function hereStatus(which: 'pictures' | 'clips') {
-  const at = HERE_MADE[which], bytes = which === 'pictures' ? 7_170_000_000 : 10_510_000_000;
+const HERE_MADE = { pictures: 0, clips: 0, models: 0 };
+function hereStatus(which: DeviceMaker) {
+  const at = HERE_MADE[which], bytes = { pictures: 7_170_000_000, clips: 10_510_000_000, models: 6_550_000_000 }[which];
   if (at > 0 && at < 1) HERE_MADE[which] = Math.min(1, at + 0.25);
-  return { state: at === 0 ? 'absent' : at === 1 ? 'ready' : 'downloading', available: true, bytes, needs: which === 'pictures' ? 'a graphics card with 8 GB or more' : 'a graphics card with 12 GB or more, and 16 GB of memory', backend: 'vulkan', done: Math.round(bytes * at), total: bytes };
+  return { state: at === 0 ? 'absent' : at === 1 ? 'ready' : 'downloading', available: true, bytes, needs: { pictures: 'a graphics card with 8 GB or more', clips: 'a graphics card with 12 GB or more, and 16 GB of memory', models: 'a graphics card with 12 GB or more' }[which], backend: 'vulkan', done: Math.round(bytes * at), total: bytes };
 }
 const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'core.getStatus': () => 'ready',
@@ -176,6 +177,7 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ...PREVIEW_FILES,
   // Documents are kept in memory for as long as the preview is open.
   ...PREVIEW_DOCS,
+  ...PREVIEW_PAPERS,
   // Reader's articles are kept in memory for as long as the preview is open.
   ...PREVIEW_READING,
   ...PREVIEW_SONGS,
@@ -283,10 +285,10 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
     { gateway: 'xai', gatewayName: 'xAI', model: 'grok-imagine-video', label: 'Grok Imagine', longest: 8.7, second: 0.08, pictures: 0 },
   ] }),
   'providers.useVideo': (id, model) => { PICTURES.video = `${String(id)}|${String(model)}`; return { ok: true }; },
-  'providers.deviceStatus': (which) => hereStatus(which as 'pictures' | 'clips'),
-  'providers.deviceSetup': (which) => { HERE_MADE[which as 'pictures' | 'clips'] = 0.05; return hereStatus(which as 'pictures' | 'clips'); },
-  'providers.deviceCancel': (which) => { HERE_MADE[which as 'pictures' | 'clips'] = 0; return { ok: true }; },
-  'providers.deviceRemove': (which) => { HERE_MADE[which as 'pictures' | 'clips'] = 0; return { ok: true }; },
+  'providers.deviceStatus': (which) => hereStatus(which as DeviceMaker),
+  'providers.deviceSetup': (which) => { HERE_MADE[which as DeviceMaker] = 0.05; return hereStatus(which as DeviceMaker); },
+  'providers.deviceCancel': (which) => { HERE_MADE[which as DeviceMaker] = 0; return { ok: true }; },
+  'providers.deviceRemove': (which) => { HERE_MADE[which as DeviceMaker] = 0; return { ok: true }; },
   'providers.imageModels': () => ({ chosen: PICTURES.chosen, choices: [
     ...(HERE_MADE.pictures === 1 ? [{ gateway: 'device', gatewayName: 'On this computer', model: 'flux-2-klein-4b', label: 'FLUX.2 klein', about: 0, references: 4 }] : []),
     { gateway: 'openai', gatewayName: 'OpenAI', model: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare', about: 0.03, references: 16 },

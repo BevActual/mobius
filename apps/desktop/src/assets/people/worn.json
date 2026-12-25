@@ -1,0 +1,138 @@
+{
+ "tee": {
+  "kind": "top",
+  "name": "T-shirt",
+  "colour": "#ffffff"
+ },
+ "tee-fitted": {
+  "kind": "top",
+  "name": "Fitted T-shirt",
+  "colour": "#ffffff"
+ },
+ "polo": {
+  "kind": "top",
+  "name": "Polo shirt",
+  "colour": "#b5b5b5"
+ },
+ "sweater": {
+  "kind": "top",
+  "name": "Sweater",
+  "colour": "#c54444"
+ },
+ "trousers": {
+  "kind": "bottom",
+  "name": "Trousers",
+  "colour": "#656669"
+ },
+ "cargo": {
+  "kind": "bottom",
+  "name": "Cargo trousers",
+  "colour": "#36362c"
+ },
+ "skirt": {
+  "kind": "bottom",
+  "name": "Long skirt",
+  "colour": "#adb6b6"
+ },
+ "jacket": {
+  "kind": "outfit",
+  "name": "Jacket and jeans"
+ },
+ "shirt": {
+  "kind": "outfit",
+  "name": "Shirt and jeans"
+ },
+ "denim": {
+  "kind": "outfit",
+  "name": "Denim"
+ },
+ "overalls": {
+  "kind": "outfit",
+  "name": "Overalls"
+ },
+ "suit": {
+  "kind": "outfit",
+  "name": "Suit"
+ },
+ "blouse": {
+  "kind": "outfit",
+  "name": "Blouse and skirt"
+ },
+ "loafers": {
+  "kind": "shoes",
+  "name": "Loafers",
+  "colour": "#f7a586"
+ },
+ "dress-shoes": {
+  "kind": "shoes",
+  "name": "Dress shoes",
+  "colour": "#373338"
+ },
+ "trainers": {
+  "kind": "shoes",
+  "name": "Trainers"
+ },
+ "ankle-boots": {
+  "kind": "shoes",
+  "name": "Ankle boots",
+  "colour": "#e0a473"
+ },
+ "flats": {
+  "kind": "shoes",
+  "name": "Flats",
+  "colour": "#daa98c"
+ },
+ "fedora": {
+  "kind": "hat",
+  "name": "Fedora",
+  "colour": "#beb5b3"
+ },
+ "short": {
+  "kind": "hair",
+  "name": "Short"
+ },
+ "cropped": {
+  "kind": "hair",
+  "name": "Cropped"
+ },
+ "swept": {
+  "kind": "hair",
+  "name": "Swept"
+ },
+ "pixie": {
+  "kind": "hair",
+  "name": "Pixie"
+ },
+ "afro": {
+  "kind": "hair",
+  "name": "Afro"
+ },
+ "bob": {
+  "kind": "hair",
+  "name": "Bob"
+ },
+ "long": {
+  "kind": "hair",
+  "name": "Long"
+ },
+ "ponytail": {
+  "kind": "hair",
+  "name": "Ponytail"
+ },
+ "braid": {
+  "kind": "hair",
+  "name": "Braid"
+ },
+ "eyes": {
+  "kind": "eyes",
+  "name": "Eyes"
+ },
+ "brows": {
+  "kind": "brows",
+  "name": "Brows"
+ },
+ "lashes": {
+  "kind": "lashes",
+  "name": "Lashes"
+ }
+}

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { KIND_NAMES, type SceneDoc, type SceneObject } from './scene-format';
+import { GROWN, type Grown } from './scene-places';
 import { SidebarSearch } from './ui';
 
 /** What is in the scene, at the left: its objects, lights and cameras by name, with a search once it is there. */
@@ -25,18 +26,20 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
   /** Groups put away: their things are not listed. */
   const [turned, setTurned] = useState<readonly string[]>([]);
   // A character is one thing until it is opened: its many parts are listed only then.
-  const shut = (name: string) => turned.includes(name) !== !!doc.characters?.some((c) => c.name === name);
+  const shut = (name: string) => turned.includes(name) !== !!(doc.characters?.some((c) => c.name === name) || doc.worlds?.some((w) => w.name === name));
   const asked = query.trim().toLowerCase();
-  const found = doc.objects.filter((o) => !asked || o.name.toLowerCase().includes(asked) || KIND_NAMES[o.kind].toLowerCase().includes(asked));
+  // Of a place made by rule one row for each rule: what its trees are drawn from is not shown apart.
+  const first = new Set<string>(), parts = doc.objects.filter((o) => { if (!o.place) return true; const k = `${o.place.of} ${o.place.part}`; return o.place.part !== 'side' && !first.has(k) && !!first.add(k); }).map((o) => (o.place ? { ...o, name: o.place.part === 'houses' ? 'Village' : GROWN[o.place.part as Grown]?.label ?? o.name, hidden: false } : o));
+  const found = parts.filter((o) => !asked || o.name.toLowerCase().includes(asked) || KIND_NAMES[o.kind].toLowerCase().includes(asked));
   const line = (o: SceneObject, count: number) => (
     <li key={o.id} className="scene-row" data-grouped={!!o.group || undefined} data-chosen={chosen.includes(o.id) || undefined} data-active={o.id === active || undefined} data-hidden={o.hidden || undefined}>
       <button type="button" className="scene-row-name" aria-pressed={chosen.includes(o.id)} aria-label={`${o.name}, ${KIND_NAMES[o.kind].toLowerCase()}`}
         onClick={(e) => onChoose(o.id, e.shiftKey || e.ctrlKey || e.metaKey)} onDoubleClick={() => onFrame(o.id)}>
         {icon(o)}<span>{o.name}</span>{doc.camera === o.id && count > 1 && <span className="scene-badge muted" title="Pictures are taken through this camera">in use</span>}
       </button>
-      <button type="button" className="scene-eye" aria-label={`${o.hidden ? 'Show' : 'Hide'} ${o.name}`} aria-pressed={!!o.hidden} title={o.hidden ? 'Show it' : 'Hide it (H)'} onClick={() => onHide(o.id)}>
+      {!o.place && <button type="button" className="scene-eye" aria-label={`${o.hidden ? 'Show' : 'Hide'} ${o.name}`} aria-pressed={!!o.hidden} title={o.hidden ? 'Show it' : 'Hide it (H)'} onClick={() => onHide(o.id)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />{o.hidden ? <path d="M4 4l12 12" /> : <circle cx="10" cy="10" r="2" />}</svg>
-      </button>
+      </button>}
     </li>
   );
   return (
@@ -52,7 +55,7 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
                 <button type="button" className="scene-eye" aria-label={`${shut(r) ? 'Show' : 'Put away'} what is in ${r}`} aria-expanded={!shut(r)} onClick={() => setTurned((l) => (l.includes(r) ? l.filter((x) => x !== r) : [...l, r]))}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d={shut(r) ? 'M8 5.500l4.500 4.500L8 14.500' : 'M5.500 8l4.500 4.500L14.500 8'} /></svg>
                 </button>
-                <button type="button" className="scene-row-name" aria-label={`${r}, ${doc.characters?.some((c) => c.name === r) ? 'character' : 'group'}`} aria-pressed={rows.every((o) => o.group !== r || chosen.includes(o.id))} onClick={(e) => onGroup(r, e.shiftKey || e.ctrlKey || e.metaKey)}><span>{r}</span></button>
+                <button type="button" className="scene-row-name" aria-label={`${r}, ${doc.characters?.some((c) => c.name === r) ? 'character' : doc.worlds?.some((w) => w.name === r) ? 'place' : 'group'}`} aria-pressed={rows.every((o) => o.group !== r || chosen.includes(o.id))} onClick={(e) => onGroup(r, e.shiftKey || e.ctrlKey || e.metaKey)}><span>{r}</span></button>
               </li>
             ) : (!r.group || asked || !shut(r.group)) && line(r, rows.length)))}</ul>
           </section>

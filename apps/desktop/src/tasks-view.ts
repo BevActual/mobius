@@ -13,7 +13,7 @@ export const DEFAULT_LIST_NAME = 'Inbox';
 export function tasksIn(markdown: string): ReadonlySet<string> {
   const found = new Set<string>();
   for (const line of markdown.split(/\r?\n/)) {
-    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged|after ".*?")\))*\s*$/.exec(line);
+    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged|after ".*?"|from \[[^\]]*\]\([a-z]+:[^)\s]+\))\))*\s*$/.exec(line);
     if (m && m[1]) found.add(m[1]);
   }
   return found;
@@ -265,8 +265,8 @@ export const REPEATS: readonly { id: TaskRepeat; name: string }[] = [
 /** In words: one of REPEATS, or a custom one ("Every 2 weeks", "Every Mon, Thu"). */
 export const repeatName = (r: TaskRepeat): string => REPEATS.find((x) => x.id === r)?.name ?? repeatWords(r);
 
-/** A time said at the end ("at 3pm", "9:30", "15:00", "at 9", "7am"): the words before it and the time as HH:MM. */
-const TIME = /(?:^|\s)(?:at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?|(\d{1,2}):(\d{2})\s*(am|pm)?|(\d{1,2})\s*(am|pm))\s*$/i;
+/** A time said at the end ("at 3pm", "by 3pm", "9:30", "15:00", "at 9", "7am"): the words before it and the time as HH:MM. */
+const TIME = /(?:^|\s)(?:at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?|(?:by\s+)?(\d{1,2}):(\d{2})\s*(am|pm)?|(?:by\s+)?(\d{1,2})\s*(am|pm))\s*$/i;
 function saidTime(text: string): { rest: string; time: string; phrase: string } | null {
   const m = TIME.exec(text);
   if (!m) return null;

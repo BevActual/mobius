@@ -84,6 +84,7 @@
 /* Pictures: as wide as the text at most; one that is missing says so. */
 .note-page .note-figure { margin: var(--sp-3) 0; }
 .note-page .note-figure img { display: block; max-width: 100%; max-height: 520px; border-radius: var(--radius-panel); }
+.note-page .note-figure[data-tall] img { max-height: none; }
 .note-page .note-figure img[hidden] { display: none; }
 .note-page .note-figure video { display: block; max-width: 100%; max-height: 520px; border-radius: var(--radius-panel); }
 .note-page .note-figure[data-film="voice"] video { width: 360px; height: 54px; }
@@ -344,3 +345,9 @@
 .side-new[data-others] > .side-new-row { flex: 1; min-width: 0; }
 .side-new-others { flex: none; margin-right: 2px; }
 .side-new-others svg { width: 12px !important; height: 12px !important; }
+
+/* A time or a phone number in the note (note-when.ts): the same line as a time in an email, quiet until pointed at. */
+.note-page .note-said { padding-bottom: 1px; border-radius: 3px; cursor: pointer; background: linear-gradient(90deg, #5b8cff, #9b6bff) 0 100% / 100% 1.5px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.note-page .note-said:hover { background: linear-gradient(90deg, rgba(91, 140, 255, 0.2), rgba(155, 107, 255, 0.2)); }
+@media (forced-colors: active) { .note-page .note-said { text-decoration: underline; } }
+@media print { .note-page .note-said, .note-paper .note-said { background: none; } }

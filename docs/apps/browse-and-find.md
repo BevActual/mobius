@@ -65,7 +65,12 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **Split tabs:** the Inbox opens on Important, then your own splits, Waiting and Other (Tab and Shift+Tab move between them). **+** after the tabs makes a split of your own: a name and a search (`from:github.com`, `to:team@…`, `subject:invoice`). It gets a tab with its unread count, and what it finds leaves Important and Other; a message two splits find goes in the first. Right-click one to change or remove it. Up to eight, kept in your settings.
 - **Conversations:** opening one shows its latest message, with the earlier ones folded above it; click one to read it. Done and Later act on the whole conversation. A conversation of three or more messages starts with one line from Mobius on what it is about and where it stands; it is made once by the quick model and kept, and stays away when no model is set up.
 - **Invitations:** a calendar invitation shows at the top of its message with what, when, where and who sent it, and **Accept**, **Maybe** and **Decline**. Your answer goes to the organizer (an iCalendar reply, from the account it came to) and the event goes in your Calendar, or comes out of it on Decline. You can change your answer later. An invitation that was called off says so.
-- **Attachments** are chips under the message with their size. Click one to save it to Downloads. Programs are never saved.
+- **Attachments** are chips under the message with their size. Click a picture, PDF, list (CSV) or text to look at it there; the
+  arrow keys go to the next. A Word, Excel or PowerPoint file opens in Docs, Sheets or Slides, as your own copy. Anything
+  else is saved to Downloads. Right-click for all of these. Programs are never opened or saved. In a message you write,
+  paste a picture to attach it, or choose **Attach** and then **From Mobius…** for a document, workbook or deck of yours.
+- **Deadlines** such as "by Wednesday" are underlined. Click one to make a task of what is asked, due that day. For any
+  email, **Make a task…** is under its ⋯.
 - **Labels:** Mobius sorts the Inbox into Primary, Transactions and Updates; the Inbox shows them all. Move a message to another from its ⋯ or its right-click menu. Labels are folded at the end of the list until you open them.
 - **The bar** has what you do all day, as icons: Write, Reply, Done, Later and Delete. The rest is under the **⋯** on the email itself: Reply all, Forward, Flag, Mark as unread, Print, moving it, and making a rule. Checking for mail, rules and the away reply are under the mailbox's name at the top left. Done, Later and Delete can be undone from the note that appears at the bottom. Right-click a message in the list for the same actions without opening it.
 - **With nothing open**, the right side shows your day: what is on the calendar and what waits for a reply.
@@ -224,12 +229,16 @@ Your whole workspace as a drive.
   the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work: each
   as a picture of what is in it, under its own title.
 - **The grid** shows what is inside each file: a picture or painting, a deck's first slide, a PDF's first page, the start
-  of a page or a sheet, a design, a whiteboard, a CAD part, a 3D scene, or a moment of a film in a Video project that Mobius
+  of a page or a sheet, a calendar's next events, a person's card, a design, a whiteboard, a CAD part, a 3D scene, or a moment of a film in a Video project that Mobius
   can play. Anything else keeps its icon. Recents, tags and a search everywhere have the grid too. **Space** looks at one
   file over the list, a PDF by its first page.
 - **Search**, at the top of the Places panel, narrows the open folder by name; type a
   folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).
+- **Into other work.** Copy a file (Ctrl+C), here or in Recents, and paste it into a slide, a document or a message.
+  **Email…** in the right-click menu puts it on a new message in Mail, and nothing is sent until you press Send. A
+  document or a note goes as Word, a workbook as Excel, a deck as PowerPoint and anything else as it is; no copy is left
+  in Exports. A photo with edits has to be exported from Photo first, and a locked note stays where it is.
 - **New folder** (Ctrl+Shift+N) is named in place; **F2** renames; **Delete** moves to the Trash, with Undo in a toast
   at the foot of the page. **Ctrl+Z** takes back a delete, rename, move or copy too, one step at a time. The Trash is
   `workspace/.trash/`, hidden from Files' folders and from Mobius.

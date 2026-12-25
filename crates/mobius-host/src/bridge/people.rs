@@ -326,11 +326,10 @@ impl Bridge {
         }
     }
 
-    pub(super) fn tasks_call(&self, method: &str, args: &[Value]) -> Value {
+    pub(super) fn tasks_call(&self, tasks: &mobius_workspace::tasks::Tasks, method: &str, args: &[Value]) -> Value {
         use mobius_workspace::tasks::Change;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let line = |i: usize| args.get(i).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-        let tasks = &self.tasks;
         let result = match method {
             "lists" => tasks.lists(),
             "read" => text(0).ok_or_else(|| "a list is needed".to_owned()).and_then(|l| tasks.read(l)),
@@ -346,7 +345,12 @@ impl Bridge {
                     });
                     // A time on the due date and a repeat ride with the options too.
                     let opt = |k: &str| opts.and_then(|o| o.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
-                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when"), after: &[] };
+                    // What it was made from ({ kind, id, title }).
+                    let from = match opts.and_then(|o| o.get("from")).filter(|f| !f.is_null()).map(mobius_workspace::tasks::From::sent).transpose() {
+                        Ok(from) => from,
+                        Err(message) => return json!({ "ok": false, "message": message }),
+                    };
+                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when"), after: &[], from: from.as_ref() };
                     // Or the heading whose section it goes at the end of ({ line, expect }).
                     let heading = opts.and_then(|o| o.get("heading")).and_then(|h| {
                         let at = h.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?;
@@ -378,7 +382,16 @@ impl Bridge {
                     let (Ok(time), Ok(repeat), Ok(start)) = (cleared("time"), cleared("repeat"), cleared("when")) else {
                         return json!({ "ok": false, "message": "a time is written HH:MM and a repeat is a word" });
                     };
+                    let from = match change.get("from") {
+                        None => None,
+                        Some(Value::Null) => Some(None),
+                        Some(f) => match mobius_workspace::tasks::From::sent(f) {
+                            Ok(from) => Some(Some(from)),
+                            Err(message) => return json!({ "ok": false, "message": message }),
+                        },
+                    };
                     let change = Change {
+                        from,
                         text: change.get("text").and_then(Value::as_str).map(str::to_owned),
                         done: change.get("done").and_then(Value::as_bool),
                         due,
@@ -470,7 +483,8 @@ impl Bridge {
         let m = &self.mail;
         let result = match method {
             "accounts" => Ok(m.accounts()),
-            "correspondents" => Ok(m.correspondents(200)),
+            // Enough that someone written to once is still among them (an address field looks here as you type).
+            "correspondents" => Ok(m.correspondents(2000)),
             "connect" => {
                 let a = args.first().cloned().unwrap_or(Value::Null);
                 let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
@@ -496,14 +510,13 @@ impl Bridge {
             "counts" => Ok(m.counts()),
             "read" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.read(id, true)),
             // An attachment, saved in the person's Downloads folder (the tests' own folder under MOBIUS_TEST, as the shell does).
-            "saveAttachment" => match (text(0), args.get(1).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())) {
-                (Some(id), Some(index)) => std::env::var("MOBIUS_DOWNLOADS_DIR")
-                    .ok()
-                    .filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1"))
-                    .map(PathBuf::from)
-                    .or_else(dirs::download_dir)
-                    .ok_or_else(|| "There is no Downloads folder.".to_owned())
-                    .and_then(|dir| m.save_attachment(id, index, &dir)),
+            // An attachment saved where the Browser saves, and in its list of downloads; or handed to the window, to be
+            // looked at or opened in its app.
+            "saveAttachment" | "attachment" => match (text(0), args.get(1).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())) {
+                (Some(id), Some(index)) => m.attachment(id, index).and_then(|(name, bytes)| {
+                    use base64::Engine;
+                    if method == "saveAttachment" { self.save_download(&name, &bytes) } else { Ok(json!({ "ok": true, "name": name, "base64": base64::engine::general_purpose::STANDARD.encode(&bytes) })) }
+                }),
                 _ => Err("a message and an attachment are needed".to_owned()),
             },
             "flag" => match (text(0), text(1), args.get(2).and_then(Value::as_bool)) {
@@ -526,7 +539,7 @@ impl Bridge {
                 (Some(_), Some(_), Some(_)) => Err("That's more than 25 MB, more than most mail servers take. Share a link to it instead.".to_owned()),
                 _ => Err("a draft and a file are needed".to_owned()),
             },
-            // A document, workbook or deck Mobius made a file of to send (Share, Email): the file goes from where it was made to
+            // A document, workbook, deck or photo Mobius made a file of to send (Share, Email): the file goes from where it was made to
             // the draft. Only one made this minute, and only from the two folders they are made in.
             "attachMade" => match (text(0), text(1), text(2)) {
                 (Some(id), Some(file), Some(title)) => made_file(&self.data_dir.join("workspace"), file).and_then(|(path, ext)| {
@@ -642,7 +655,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "summary") {
+                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary") {
                     (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 value
@@ -1169,7 +1182,7 @@ fn made_file(workspace: &std::path::Path, file: &str) -> Result<(std::path::Path
     if name.contains(['/', '\\', ':']) || name.starts_with('.') {
         return Err(gone());
     }
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf")).ok_or_else(gone)?;
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf" | "jpg" | "png" | "webp")).ok_or_else(gone)?;
     let path = workspace.join(file);
     let new = std::fs::symlink_metadata(&path).ok().filter(std::fs::Metadata::is_file).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 120);
     if new { Ok((path, ext)) } else { Err(gone()) }
@@ -1185,12 +1198,13 @@ mod made_file_tests {
         for d in ["Exports", "pdf/Saved", "docs"] {
             std::fs::create_dir_all(dir.path().join(d)).unwrap();
         }
-        for f in ["Exports/Plan.docx", "Exports/notes.md", "pdf/Saved/Plan.pdf", "docs/Plan.docx", "Exports/old.docx"] {
+        for f in ["Exports/Plan.docx", "Exports/notes.md", "pdf/Saved/Plan.pdf", "docs/Plan.docx", "Exports/old.docx", "Exports/coast edited.jpg"] {
             std::fs::write(dir.path().join(f), "x").unwrap();
         }
         std::fs::File::options().write(true).open(dir.path().join("Exports/old.docx")).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600)).unwrap();
         let ok = |f: &str| made_file(dir.path(), f).map(|(_, e)| e).ok();
         assert_eq!(ok("Exports/Plan.docx").as_deref(), Some("docx"));
+        assert_eq!(ok("Exports/coast edited.jpg").as_deref(), Some("jpg"));
         assert_eq!(ok("pdf/Saved/Plan.pdf").as_deref(), Some("pdf"));
         for f in ["docs/Plan.docx", "Exports/../docs/Plan.docx", "Exports/notes.md", "Exports/old.docx", "Exports/none.docx", "/etc/passwd"] {
             assert_eq!(ok(f), None, "{f}");

@@ -103,10 +103,15 @@ Andrew said to build it in (2026-12-24). How it is made:
   and GGML (MIT), built from pinned commits by the Sound workflow for Vulkan, so one program serves every card.
 - `Kind::Listen` in `sound_local.rs` downloads it with the model (6.9 GB, pinned by SHA-256) into a folder of its own. It
   is no server: each question loads the model, answers, and gives the graphics card's memory back.
-- Settings, AI model, Hearing offers "MOSS-Music" under "On this computer", with its set-up, once the program is
-  published (`LISTEN_PROGRAM`, None until then). Publishing sound-0.4.0 waits for Andrew's word.
+- Settings, AI model, Hearing offers "MOSS-Music" under "On this computer", with its set-up, on Windows. The program is
+  `LISTEN_PROGRAM`, published with Andrew's yes in sound-0.4.0 (2026-12-24).
 - It hears one recording at a time, so `audio.compare` has each version heard alone and gives the agent both answers.
-- Still to try: a graphics card (only the processor has been tried), and how long an answer takes on one.
+- First tried on Windows with a graphics card on 2026-12-24 (12 GB, one 20 second song). It works, and set-up and Remove
+  do too. The answer took 99 seconds, because the chat model on this computer held most of the card and all but 1.6 GB of
+  the listening model ran on the processor. Since then others rest first (model-memory.md). Still to measure: an answer
+  with the card free.
+- When the card has too little room even so, it runs on the processor. The step then says so, and that it takes minutes.
+- Nothing is sent anywhere, and the question that asks for permission says that.
 
 ## 4. Who spoke when
 
@@ -129,6 +134,19 @@ Two versions of one song, each asked two ways (2026-12-24). "What sounds cheap o
 same lead, and invented singing. "What works and what does not? Give three of each" brought the same praise for both, no
 singing, and different complaints. Adding "say what works as well" after the first question did not help. So
 `audio.listen` tells the agent to ask questions that leave room for both sides. The steadier answers are also more general.
+
+### What the first try found in the measuring
+
+The song was Music's Live band template: C G Am F, with a walking bass. Its own notes are known, so the measuring could be
+held against them.
+
+- **Chords** came out as C, Em, Gm, F. The spectrum's bins were too wide to tell low notes apart, so the bass counted for
+  its neighbors. Chords are now read over a window four times as long, from the notes' own peaks, and a chord outside the
+  key has to be clearly better. Right for 75% of that song, up from 50%. On three other templates: 92% as before, 37% as
+  before, and 41% down from 47% (both low ones have diminished chords, which aren't among those it knows). Still a best
+  guess, and the report says so. The loop leaves out chords that last only a beat or so, and now reads C G Am F.
+- **Off-pitch notes** were the bass, read as if it were a singer. A line under C3, or one that sounds among others, is no
+  longer judged. A low solo voice isn't either: a wrong accusation costs more than a missing one.
 
 ### Other listening models
 

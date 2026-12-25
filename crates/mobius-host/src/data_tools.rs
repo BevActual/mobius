@@ -33,12 +33,12 @@ pub fn is_data_tool(name: &str) -> bool {
 }
 
 fn ops_schema() -> Value {
-    json!({ "type": "array", "maxItems": MAX_OPS, "description": "What to work out, each an object with op and its settings (column names as in the data):\n- describe {columns?}: count, blanks, mean, sd, min, q1, median, q3, max, sum of number columns; distinct and most common values of text columns.\n- group {by (columns), values?, stats? (sum, mean, count, median, min, max, sd; default sum, mean, count), sort? (desc, asc by the first stat)}.\n- correlation {columns?, method? (pearson, spearman)}: matrix, strongest pairs with p values.\n- trend {y, x? (number or date column; row order when left out)}: slope, intercept, r2, p value.\n- forecast {y, x?, periods? (6), season? (12 for months; chosen when left out), level? (0.95)}: exponential smoothing (Holt, Holt-Winters) with prediction intervals.\n- outliers {column, method? (iqr, z, mad), k?, label? (column naming the row)}.",
+    json!({ "type": "array", "maxItems": MAX_OPS, "description": "What to work out, each an object with op and its settings (column names as in the data):\n- describe {columns?}: count, blanks, mean, sd, min, q1, median, q3, max, sum of number columns; distinct and most common values of text columns.\n- group {by (columns), values?, stats? (sum, mean, count, median, min, max, sd; default sum, mean, count), sort? (desc, asc by the first stat)}.\n- compare {by (the column naming the groups), value; or columns (one a group), paired? (each row measured twice)}: whether the groups' averages really differ, with the difference, its 95% interval and p value.\n- correlation {columns?, method? (pearson, spearman)}: matrix, strongest pairs with p values.\n- trend {y, x? (number or date column; row order when left out)}: slope, intercept, r2, p value.\n- forecast {y, x?, periods? (6), season? (12 for months; chosen when left out), level? (0.95)}: exponential smoothing (Holt, Holt-Winters) with prediction intervals.\n- outliers {column, method? (iqr, z, mad), k?, label? (column naming the row)}.",
         "items": { "type": "object", "properties": {
-            "op": { "type": "string", "enum": ["describe", "group", "correlation", "trend", "forecast", "outliers"] },
+            "op": { "type": "string", "enum": ["describe", "group", "compare", "correlation", "trend", "forecast", "outliers"] },
             "columns": { "type": "array", "items": { "type": "string" } }, "by": { "type": "array", "items": { "type": "string" } }, "values": { "type": "array", "items": { "type": "string" } },
             "stats": { "type": "array", "items": { "type": "string" } }, "sort": { "type": "string" }, "method": { "type": "string" },
-            "x": { "type": "string" }, "y": { "type": "string" }, "column": { "type": "string" }, "label": { "type": "string" },
+            "x": { "type": "string" }, "y": { "type": "string" }, "value": { "type": "string" }, "paired": { "type": "boolean" }, "column": { "type": "string" }, "label": { "type": "string" },
             "periods": { "type": "integer" }, "season": { "type": "integer" }, "level": { "type": "number" }, "k": { "type": "number" } }, "required": ["op"] } })
 }
 
@@ -81,13 +81,13 @@ pub fn tool_descriptions() -> Vec<Value> {
     chart_props(&mut dc);
     vec![
         json!({ "name": SHEETS_ANALYZE, "capability": "sheets.read", "resource_arg": "workbook",
-            "description": format!("Work out exact statistics from a workbook in Sheets: describe columns, group and add up, correlation, a trend line, a forecast with intervals, outliers. {NUMBERS_NOTE}"),
+            "description": format!("Work out exact statistics from a workbook in Sheets: describe columns, group and add up, compare groups, correlation, a trend line, a forecast with intervals, outliers. {NUMBERS_NOTE}"),
             "input_schema": { "type": "object", "properties": sa, "required": ["workbook", "ops"] } }),
         json!({ "name": SHEETS_CHART, "capability": "sheets.read", "resource_arg": "workbook",
             "description": format!("Draw a chart of a workbook's data as a picture: line, area, column, bar, scatter or histogram, with a trend line or a forecast if asked. {CHART_NOTE} When the sheet's own charts can draw it, the result has the sheets.write call that places it in the workbook: make that call if the person wants the chart kept there."),
             "input_schema": { "type": "object", "properties": sc, "required": ["workbook", "kind", "y"] } }),
         json!({ "name": DB_ANALYZE, "capability": "db.read", "resource_arg": "database",
-            "description": format!("Work out exact statistics from a database query's rows: describe columns, group and add up, correlation, a trend line, a forecast with intervals, outliers. {NUMBERS_NOTE}"),
+            "description": format!("Work out exact statistics from a database query's rows: describe columns, group and add up, compare groups, correlation, a trend line, a forecast with intervals, outliers. {NUMBERS_NOTE}"),
             "input_schema": { "type": "object", "properties": da, "required": ["database", "sql", "ops"] } }),
         json!({ "name": DB_CHART, "capability": "db.read", "resource_arg": "database",
             "description": format!("Draw a chart of a database query's rows as a picture: line, area, column, bar, scatter or histogram, with a trend line or a forecast if asked. {CHART_NOTE}"),

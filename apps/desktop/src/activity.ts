@@ -2,6 +2,7 @@ import type { AppId } from './apps';
 import type { ConversationState, Item } from './conversation';
 import { programName } from './actions';
 import { withoutMarks } from './markdown';
+import { listeningSlow } from './hearing-here';
 
 /** What the agent is doing right now, in a few words, for the composer while it works and for the app rail. */
 export interface Activity {
@@ -73,11 +74,14 @@ const LABELS: Record<string, string> = {
   'circuit.check': 'Checking a circuit',
   'circuit.run': 'Trying a circuit out',
   'circuit.board': 'Laying out a board',
+  'circuit.case': 'Making a case',
   'scene.look': 'Looking at a scene',
   'scene.check': 'Checking a scene',
   'publish.check': 'Checking a publication',
   'motion.check': 'Checking an animation',
   'pdf.fill': 'Filling in a form',
+  'papers.find': 'Looking for a paper',
+  'papers.add': 'Adding a paper',
   'audio.analyze': 'Listening to a recording',
   'audio.picture': 'Looking at a recording',
   'audio.listen': 'Having a recording listened to',
@@ -175,6 +179,7 @@ export function toolLabel(name: string, args?: unknown): string {
   }
   const app = appOfTool(name, args);
   if (app === 'notes' && name.startsWith('files.')) return name === 'files.read' ? 'Reading a note' : name === 'files.list' || name === 'files.search' ? 'Looking through notes' : 'Writing in Notes';
+  if ((name === 'audio.listen' || name === 'audio.compare') && listeningSlow()) return 'Listening on the processor, which takes minutes: the graphics card has too little memory free';
   if (name === 'mail.draft' && isReply(args)) return 'Drafting a reply';
   if (LABELS[name]) return LABELS[name]!;
   // Another agent's step (Antigravity's) comes already in words: "Edit notes.md".
