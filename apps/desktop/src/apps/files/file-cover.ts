@@ -1,7 +1,7 @@
-import type { FileCover } from './work-cover';
-import { windowPlays } from './clip-play';
+import type { FileCover } from '../../work-cover';
+import { windowPlays } from '../../clip-play';
 import { isNotesFailure } from '@mobius/shared';
-import { mediaUrl, parseCut } from './cut-format';
+import { mediaUrl, parseCut } from '../video/cut-format';
 
 /** A cover's longest sides, twice what a tile shows it at. */
 const SIZE: [number, number] = [480, 360];

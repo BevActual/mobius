@@ -1,4 +1,4 @@
-import { BAR_ICONS as I, barIcon, OneBarTools, type BarTool, type MenuEntry, type ToolList } from './ui';
+import { BAR_ICONS as I, barIcon, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Contacts' tools in the one-row bar (docs/design/guide.md, The top bar): adding first, then what can be done with the

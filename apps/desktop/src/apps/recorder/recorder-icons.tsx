@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { RecordingKind } from '@mobius/shared';
-import { barIcon } from './ui';
+import { barIcon } from '../../ui';
 import type { MarkKind } from './markup';
 
 /** Recorder's icons on the bar's 20-unit grid. */

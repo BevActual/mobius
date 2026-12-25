@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellAs, copyOfCell, parseNotebook, serializeNotebook, tookWords, withLang, withoutOutputs, type Notebook } from './code-notebook';
+import { cellAs, copyOfCell, parseNotebook, serializeNotebook, tookWords, withLang, withoutOutputs, type Notebook } from '../code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';
 
 const lines = (t: string) => t.split(/(?<=\n)/);

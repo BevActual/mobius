@@ -3,7 +3,7 @@
  * the scene's `world`: how much of the sky is cloud, and what falls from it. Both looks draw the same sky, and rain and
  * snow by the same words in WebGL's two shader languages, over the picture and behind what is nearer than they are.
  */
-import { hex, linear } from './cad-view';
+import { hex, linear } from '../cad/cad-view';
 import { freshId, freshName, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 type World = SceneDoc['world'];

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { EqGraph, Knob, ParamGrid, Segmented, Select, Switch, type Moved } from './ui';
+import { EqGraph, Knob, ParamGrid, Segmented, Select, Switch, type Moved } from '../../ui';
 import {
   type ChorusMode, type EchoFlag, EFFECT_NAMES, EFFECT_PARAMS, EFFECT_WORDS, type Effect, type EffectKind, newEffect, type Sidechain, SIDECHAIN_GAIN, type SideEq, SIDE_EQ_RANGE, VIBRATO_START,
 } from './song-format';

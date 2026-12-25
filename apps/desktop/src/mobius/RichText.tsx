@@ -1,7 +1,7 @@
 import { Fragment, createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import { claimKey, parseMarkdown, plainText, type Block, type Inline } from './markdown';
+import { claimKey, parseMarkdown, plainText, type Block, type Inline } from '../markdown';
 import { parseReplyChart } from './reply-chart';
-import { Chart } from './ui/Chart';
+import { Chart } from '../ui/Chart';
 
 /** Links in a reply open as a browser tab in Mobius, not in another program. */
 function openLink(href: string) {

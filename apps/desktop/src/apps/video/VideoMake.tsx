@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isNotesFailure, type PhotoInfo, type ShotTake } from '@mobius/shared';
-import { isShot } from './scene-finish';
+import { isShot } from '../3d/scene-finish';
 import { shotStart, clipTimeAt, isCard, type Cut, type Shot } from './cut-format';
-import { FromLibrary } from './PhotoMake';
-import { SetUpHere } from './OnThisComputer';
-import { HERE, MADE_ALBUM, money, readPicture, shrunk } from './photo-make';
+import { FromLibrary } from '../photo/PhotoMake';
+import { SetUpHere } from '../../OnThisComputer';
+import { HERE, MADE_ALBUM, money, readPicture, shrunk } from '../photo/photo-make';
 import { draftOf, joined, MAX_AT_ONCE, nearestSeconds, pictureAt, SHAPE_WORDS, shotShape, shotsCost, type ShotFrom, type ShotsState } from './video-shots';
 import type { VideoState } from './useVideo';
-import { Button, Popover, PopoverTitle, Select, Switch } from './ui';
+import { Button, Popover, PopoverTitle, Select, Switch } from '../../ui';
 import './video-make.css';
 
 const FROMS: readonly { value: ShotFrom; label: string }[] = [{ value: 'words', label: 'Words' }, { value: 'picture', label: 'A picture' }, { value: 'join', label: 'Join two shots' }];

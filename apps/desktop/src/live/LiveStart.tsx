@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeviceVoiceStatus, PreferencesSettings } from '@mobius/shared';
-import type { AppId } from './apps';
-import { APP_ICONS } from './Rail';
+import type { AppId } from '../apps';
+import { APP_ICONS } from '../Rail';
 import { liveNeeds, meetLive } from './live-start';
-import { deviceText, megabytes } from './settings/voice-status';
-import { Button } from './ui/Button';
-import { Dialog } from './ui/Dialog';
-import { LivingTrefoil } from './ui/DotMatrix';
+import { deviceText, megabytes } from '../settings/voice-status';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { LivingTrefoil } from '../ui/DotMatrix';
 
 const TRY: { app: AppId; say: string }[] = [{ app: 'calendar', say: 'What’s on today?' }, { app: 'mail', say: 'Tell Priya I’ll be ten minutes late.' }, { app: 'docs', say: 'Sum up this page.' }];
 

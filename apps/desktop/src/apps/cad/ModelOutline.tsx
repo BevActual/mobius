@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '../../ui';
 import { OUTLINES, crossesItself } from './cad-format';
 import { evaluate, isPlainNumber } from './cad-params';
 import { CONSTRAINT_MARKS, afterInsert, afterRemove, arcOf, describe, edgeMiddle, edgesOf, expandOutline, outlinePath, roundCorner, solve, type Constraint } from './cad-sketch';

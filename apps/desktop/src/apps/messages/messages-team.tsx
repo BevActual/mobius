@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isNotesFailure, type ChatAccount, type ChatChannel, type MessagesTeamPerson } from '@mobius/shared';
-import { Button, Dialog, Menu, TextField } from './ui';
+import { Button, Dialog, Menu, TextField } from '../../ui';
 
 /**
  * Team chat in Messages (docs/design/mobius-team-chat.md): the team's own chat account shows as the team, its people by

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CodeWay } from './code-part';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, usePanelEntries, type BarTool, type MenuEntry } from './ui';
-import { useOneBarShell } from './ui/AppFrame';
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, usePanelEntries, type BarTool, type MenuEntry } from '../../ui';
+import { useOneBarShell } from '../../ui/AppFrame';
 
 /**
  * Code's tools in the one-row bar (docs/design/guide.md, The top bar): Run, Split and the terminal stay put, then Write,

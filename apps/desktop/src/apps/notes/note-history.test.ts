@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { dayOf } from './NoteHistory';
-import { setLocaleForTests } from './dates';
+import { setLocaleForTests } from '../../dates';
 
 describe('the day a version of a note sits under', () => {
   afterEach(() => setLocaleForTests(null));

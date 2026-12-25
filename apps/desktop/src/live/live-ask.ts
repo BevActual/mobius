@@ -1,6 +1,6 @@
 import type { AnswerFor, LiveAsk } from '@mobius/shared';
-import { finalNote, finalVerb, plainUse, previewArguments } from './actions';
-import type { Item } from './conversation';
+import { finalNote, finalVerb, plainUse, previewArguments } from '../actions';
+import type { Item } from '../mobius/conversation';
 import type { LiveAskHandle } from './LiveBar';
 
 /** A step as a question you answer: "send an email to Priya" is "Send an email to Priya?". */

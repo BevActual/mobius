@@ -1,5 +1,5 @@
-import { tagsIn } from '../note-tags';
-import { linksIn } from '../note-links';
+import { tagsIn } from '../apps/notes/note-tags';
+import { linksIn } from '../apps/notes/note-links';
 import { PREVIEW_TASKS } from './preview-tasks';
 import { PREVIEW_FILES } from './preview-files';
 import { PREVIEW_DATABASES } from './preview-databases';

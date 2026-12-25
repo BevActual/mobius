@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { RuleChange, RuleTone, RuleWhen, SheetRule } from '@mobius/shared';
-import { Button, Dialog, Select, TextField } from './ui';
+import { Button, Dialog, Select, TextField } from '../../ui';
 import { RULE_KINDS, RULE_TONES, ruleText, toneColour } from './sheets-rules';
 import { whenIn } from './sheets-when';
 

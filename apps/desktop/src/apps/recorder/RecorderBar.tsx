@@ -3,7 +3,7 @@ import type { RecorderBarView } from '@mobius/shared';
 import { lengthWords } from './recorder-film';
 import { longWords } from './recorder-long';
 import { PAUSE, RECORD, STOP, TICK } from './recorder-icons';
-import { BAR_ICONS } from './ui';
+import { BAR_ICONS } from '../../ui';
 import './recorder-app.css';
 
 /** True in Recorder's bar's own window. The shell gives it the label `recorder-bar`; `?view=recorder-bar` shows it in a plain browser. */

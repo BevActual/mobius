@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '../../ui';
 import './video-dialog.css';
 
 /** Pick a Video project for a recorded film to go to the end of (Motion's and 3D's Send to Video). */

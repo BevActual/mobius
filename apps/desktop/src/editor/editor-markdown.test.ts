@@ -5,15 +5,15 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { MarkdownManager } from '@tiptap/markdown';
 import type { Node } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';
-import { AlignedHeading, AlignedParagraph, DocAlignment } from './doc-align';
-import { DocCaption } from './doc-caption';
-import { DocListLook, DocOrderedList } from './doc-list';
-import { docMarks } from './doc-marks';
-import { docMath } from './doc-math';
-import { DocTableKit, DocTableLook } from './doc-table';
+import { AlignedHeading, AlignedParagraph, DocAlignment } from '../apps/docs/doc-align';
+import { DocCaption } from '../apps/docs/doc-caption';
+import { DocListLook, DocOrderedList } from '../apps/docs/doc-list';
+import { docMarks } from '../apps/docs/doc-marks';
+import { docMath } from '../apps/docs/doc-math';
+import { DocTableKit, DocTableLook } from '../apps/docs/doc-table';
 import { headingsOf, pageMarkdown } from './editor-markdown';
-import { ownMarked } from './note-files';
-import { Footnote, FootnoteRef } from './note-kept';
+import { ownMarked } from '../apps/notes/note-files';
+import { Footnote, FootnoteRef } from '../apps/notes/note-kept';
 
 // Docs' own blocks, as the editor there has them.
 const extensions = [StarterKit.configure({ paragraph: false, heading: false, orderedList: false }), DocOrderedList, DocListLook, AlignedParagraph, AlignedHeading, DocAlignment,

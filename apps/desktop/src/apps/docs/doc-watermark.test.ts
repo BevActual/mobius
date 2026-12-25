@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Editor, getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
-import { ownMarked } from './note-files';
+import { ownMarked } from '../notes/note-files';
 import { DocWatermark, cleanWatermark, parseWatermark, watermarkLine, watermarkOf } from './doc-watermark';
 
 const extensions = [StarterKit, DocWatermark];

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Button, Knob, Segmented, Select, Switch } from './ui';
+import { Button, Knob, Segmented, Select, Switch } from '../../ui';
 import type { SongNote } from './song-format';
 import {
   ARP_STYLES, RECOMBINE_PARTS, RECOMBINE_WAYS, TRANSFORM_TOOLS, readTransformSettings, runTransform,
   type ArpStyle, type RecombinePart, type RecombineWay, type TransformPlace, type TransformSettings,
-} from './note-transform';
+} from '../notes/note-transform';
 
 const STORE = 'mobius.music.transform';
 export type TransformTool = (typeof TRANSFORM_TOOLS)[number]['id'];

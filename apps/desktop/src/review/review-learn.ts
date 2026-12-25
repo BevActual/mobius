@@ -3,7 +3,7 @@
  * headings"). What they say is kept in memory as something Mobius learned, marked as learned until they keep it, and
  * shown in Settings > Memory where it can be changed or forgotten. Nothing is remembered unless they write it.
  */
-import { appName } from './apps';
+import { appName } from '../apps';
 
 /** The event a Discard sends; the note listens for it. */
 export const DISCARDED = 'mobius:discarded';

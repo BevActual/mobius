@@ -15,7 +15,7 @@ import { readSurface, type Surface } from './scene-surface';
 import { letterShapes, lineShapes } from './scene-letter-shapes';
 import { readHair, type Hair } from './scene-hair';
 import { readAnimation, readFall, readHang, readKeys, type Animation, type Fall, type Hang, type Key, type Run } from './scene-anim';
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 
 export type Vec3 = [number, number, number];
 export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'text' | 'line' | 'mesh' | 'person' | 'light' | 'camera';

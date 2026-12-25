@@ -1,5 +1,5 @@
 import { HAIRS, HAIR_KINDS, HAIR_LIMITS, newHair, type Hair } from './scene-hair';
-import { Button, Slider, Switch } from './ui';
+import { Button, Slider, Switch } from '../../ui';
 
 const long = (v: number) => (v < 0.01 ? `${Math.round(v * 10000) / 10} mm` : v < 1 ? `${Math.round(v * 1000) / 10} cm` : `${Math.round(v * 100) / 100} m`);
 const part = (v: number) => `${Math.round(v * 100)}%`;

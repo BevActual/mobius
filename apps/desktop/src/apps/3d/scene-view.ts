@@ -12,7 +12,7 @@ import { SKY, skyPicture, sunOf } from './scene-trace';
 import { solidsVersion } from './scene-solids';
 import { surfaceGlsl, surfaceNumber, surfacePlace } from './scene-surface';
 import { cellsOf, reachOf, seen, simpler } from './scene-copies';
-import { FOV, eyeOf, linear, program, rayAt, times, viewProj, type Camera } from './cad-view';
+import { FOV, eyeOf, linear, program, rayAt, times, viewProj, type Camera } from '../cad/cad-view';
 import { DEFAULT_MATERIAL, IN_METRES, apply, comesLater, lightSize, lookOf, matrixOf, withUvs, type Copies, type Geometry, type Mat4, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 /** Rendered (scene-trace.ts) follows the light itself: this view then draws only the lines and edges over it. */

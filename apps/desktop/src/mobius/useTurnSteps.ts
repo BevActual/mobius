@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { TurnStep } from '@mobius/shared';
 import type { Item } from './conversation';
-import { KEPT_EVENT } from './ReviewStrip';
+import { KEPT_EVENT } from '../review/ReviewStrip';
 
 /** The last turn's steps that changed files, by the conversation item that shows each, and putting one back. */
 export interface TurnSteps {

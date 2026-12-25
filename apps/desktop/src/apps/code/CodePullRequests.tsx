@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { isNotesFailure, type CodePull, type CodePullSummary } from '@mobius/shared';
 import { parsePatch, type PatchFile } from './code-pr';
-import { RichText } from './RichText';
+import { RichText } from '../../mobius/RichText';
 import type { CodeState } from './useCode';
 
 type LineComment = CodePull['lineComments'][number];

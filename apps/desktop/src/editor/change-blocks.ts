@@ -5,13 +5,13 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { changeGroups, type DiffLine } from './line-diff';
-import { placeChanges, tableCells } from './docs-view';
+import { placeChanges, tableCells } from '../apps/docs/docs-view';
 import './change-blocks.css';
-import { afterPaint } from './ui/frame';
-import { collapseSlot, settleEdge, settleGone } from './settle';
+import { afterPaint } from '../ui/frame';
+import { collapseSlot, settleEdge, settleGone } from '../settle';
 import { redrawMarks } from './editor-steady';
-import { noteDiscard } from './review-learn';
-import { MARK_PATHS } from './MobiusMark';
+import { noteDiscard } from '../review/review-learn';
+import { MARK_PATHS } from '../MobiusMark';
 
 /*
  * Mobius's change block, shared by every page that is written in the editor (Docs, Notes): each change of the agent's

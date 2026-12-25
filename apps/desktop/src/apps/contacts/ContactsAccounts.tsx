@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type ContactAccount } from '@mobius/shared';
-import { Row, Empty } from './settings/primitives';
+import { Row, Empty } from '../../settings/primitives';
 
 /**
  * Settings › Contacts: address books on a CardDAV server (iCloud, Fastmail, Nextcloud), each kept in step with its own

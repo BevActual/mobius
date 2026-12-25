@@ -7,7 +7,7 @@
 import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 import { EXPR_KEYS, goodName, type Param } from './cad-params';
 import { LEAST_WALL, thinWalls } from './cad-walls';
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 
 export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'gear' | 'mesh' | 'step' | FinishKind;
 /** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */

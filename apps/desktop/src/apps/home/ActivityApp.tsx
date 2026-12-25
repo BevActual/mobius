@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ActivityEntry, ConversationInfo } from '@mobius/shared';
-import { appName, type AppId } from './apps';
-import { APP_ICONS, OWN_ICONS } from './Rail';
-import { appOf } from './review-view';
-import { MobiusMark } from './MobiusMark';
+import { appName, type AppId } from '../../apps';
+import { APP_ICONS, OWN_ICONS } from '../../Rail';
+import { appOf } from '../../review/review-view';
+import { MobiusMark } from '../../MobiusMark';
 import { activityBoard } from './activity-board';
 import { appsIn, byDay, byWho, feedOf, inPlace, type ActivityPlace, type ActivityWho, type FeedItem } from './activity-feed';
 import { ChangesWaiting, ScheduledList } from './ConversationSidebar';
-import { Turns, turnOfLine } from './Rewind';
-import { EmptyState } from './EmptyState';
-import { relativeTime } from './relative-time';
-import { dateTimeLabel, longDateLabel, timeLabel } from './dates';
-import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, useOneBar, type ViewChoice } from './ui';
+import { Turns, turnOfLine } from '../../review/Rewind';
+import { EmptyState } from '../../EmptyState';
+import { relativeTime } from '../../relative-time';
+import { dateTimeLabel, longDateLabel, timeLabel } from '../../dates';
+import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, useOneBar, type ViewChoice } from '../../ui';
 import './activity.css';
 
 /** How many log entries the page reads: about a week of ordinary use. */

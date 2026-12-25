@@ -1,4 +1,4 @@
-import type { ContentColor } from './ui/Bits';
+import type { ContentColor } from '../../ui/Bits';
 
 /**
  * Files' colour tags, as Finder's: seven colours, any number on a file or folder, a place in the sidebar for each that

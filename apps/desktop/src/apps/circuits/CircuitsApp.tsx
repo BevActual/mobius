@@ -5,14 +5,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from './commands';
-import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
-import { EmptyState } from './EmptyState';
-import { WorkWall, hasWork, useWall } from './WorkWall';
-import { useUndo } from './useUndo';
-import type { NotesState } from './useNotes';
-import type { SheetStart } from './starts';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useListAside, useOneBar, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from './ui';
+import { onCommand } from '../../commands';
+import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../notes/NotesSidebar';
+import { EmptyState } from '../../EmptyState';
+import { WorkWall, hasWork, useWall } from '../../WorkWall';
+import { useUndo } from '../../useUndo';
+import type { NotesState } from '../notes/useNotes';
+import type { SheetStart } from '../../starts';
+import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useListAside, useOneBar, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { GROUPS, KINDS, boundsOf, endAt, freshId, inWords, kindOf, parseCircuit, pinAt, pinsOf, placed, bodyOf, same, settingOf, valueWords, writeCircuit, type Circuit, type Part, type Turn, type Vec2 } from './circuit-format';
 import { addWire, dots, fromLine, joinOnto, moveParts, remove, rename, routes, tidy, touch } from './circuit-route';
 import { KindIcon, Leads, PartDrawing, PartMarks, type Working } from './CircuitSymbol';
@@ -29,7 +29,7 @@ export const CIRCUITS_WORDS: SidebarWords = {
   about: 'Circuits are kept as JSON files in your workspace: the parts, their values and the wires between their pins, so Mobius can read and change them too.',
 };
 
-export function CircuitsSidebar(props: { circuits: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function CircuitsSidebar(props: { circuits: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { circuits, ...rest } = props;
   return <NotesSidebar notes={circuits} words={CIRCUITS_WORDS} {...rest} />;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ConversationInfo, MailDraft } from '@mobius/shared';
-import { KEPT_EVENT, ReviewStrip, WaitingRow } from './ReviewStrip';
-import type { HubTarget } from './search-hub';
+import { KEPT_EVENT, ReviewStrip, WaitingRow } from '../review/ReviewStrip';
+import type { HubTarget } from '../search-hub';
 
 /**
  * The resting Mobius panel: a quiet chat. Before anything is asked it shows a Waiting for you card of the things that

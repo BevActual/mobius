@@ -1,5 +1,5 @@
 //! The part of `song.json` the engine plays: the song file, version 2 (docs/reference/music-parity.md, "The song file,
-//! version 2"; apps/desktop/src/song-format.ts is the full format). Anything it does not know yet is left alone, so a
+//! version 2"; apps/desktop/src/apps/music/song-format.ts is the full format). Anything it does not know yet is left alone, so a
 //! newer file still loads. A version 1 track's one list of `notes` is played as one clip over the whole song.
 
 use serde::Deserialize;

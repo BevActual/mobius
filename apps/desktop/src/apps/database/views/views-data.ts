@@ -1,12 +1,12 @@
 import type { CalendarEvent, ConversationInfo, DbCell, DbResult, MailMessage, Notebook, ScheduleInfo, TaskItem } from '@mobius/shared';
-import type { AppId } from './apps';
-import { calendarColor, eventsOn, localDate } from './calendar-view';
-import { upcoming, whenLabel } from './desk-view';
-import { dateWords } from './db-look';
-import { columnDecimals, showCellIn } from './db-view';
-import { timeLabel, weekdayLabel } from './dates';
-import { relativeTime } from './relative-time';
-import { dueLabel, smartView } from './tasks-view';
+import type { AppId } from '../../../apps';
+import { calendarColor, eventsOn, localDate } from '../../calendar/calendar-view';
+import { upcoming, whenLabel } from '../../home/desk-view';
+import { dateWords } from '../db-look';
+import { columnDecimals, showCellIn } from '../db-view';
+import { timeLabel, weekdayLabel } from '../../../dates';
+import { relativeTime } from '../../../relative-time';
+import { dueLabel, smartView } from '../../tasks/tasks-view';
 import { tileKind, type Tile } from './views-format';
 
 /** What tiles read: the live state of the other apps, as the window already has it. Views never keeps a copy. */

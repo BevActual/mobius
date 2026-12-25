@@ -3,7 +3,7 @@
  * (`scene.look`, crates/mobius-host/src/scene_tools.rs).
  */
 import { isNotesFailure } from '@mobius/shared';
-import { FOV, VIEWS, framing, type ViewName } from './cad-view';
+import { FOV, VIEWS, framing, type ViewName } from '../cad/cad-view';
 import { posedScene } from './scene-anim';
 import { fallen, fallsReady } from './scene-falls';
 import { parseScene, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';

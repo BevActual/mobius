@@ -3,18 +3,18 @@
  * the rooms they close round named, measured and floored; the same home seen in 3D, saved as a plan, a picture or
  * glTF, or opened in 3D to stage and render. The file is rooms-format.ts; what is worked out from it, rooms-plan.ts.
  */
-import { APP_SETTING_EVENT } from './settings/app-settings';
+import { APP_SETTING_EVENT } from '../../settings/app-settings';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from './commands';
-import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
-import { EmptyState } from './EmptyState';
-import { exampleStart } from './examples';
-import { SvgPreview } from './StartChoices';
+import { onCommand } from '../../commands';
+import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../notes/NotesSidebar';
+import { EmptyState } from '../../EmptyState';
+import { exampleStart } from '../../examples';
+import { SvgPreview } from '../../StartChoices';
 import { HOME_STARTS } from './home-starts';
-import { useUndo } from './useUndo';
-import type { NotesState } from './useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, ValueRow, type MenuEntry } from './ui';
+import { useUndo } from '../../useUndo';
+import type { NotesState } from '../notes/useNotes';
+import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, ValueRow, type MenuEntry } from '../../ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, ROOF, ROOF_COLOURS, STAIR, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Roof, type RoofKind, type Stair, type StairShape, type Vec2, type Wall } from './rooms-format';
 import {
   FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, lengthMark, lengthWords, openingMarks, pathOf, planSvg, spanOf, summaryOf, totalsOf, wallOutline,
@@ -24,19 +24,19 @@ import { toScene, wallsInTheWay } from './rooms-scene';
 import { besideWalls, layStairs, levelAbove, onStairs, stairMarks, stairsOn } from './rooms-stairs';
 import { eavesOn } from './rooms-roofs';
 import { openingsWorkbook } from './rooms-lists';
-import type { SheetStart } from './starts';
-import { FOV, VIEWS, framing, type Camera } from './cad-view';
-import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
-import { geometryOf, writeScene, type SceneDoc, type Vec3 } from './scene-format';
-import { toGlb } from './scene-gltf';
+import type { SheetStart } from '../../starts';
+import { FOV, VIEWS, framing, type Camera } from '../cad/cad-view';
+import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from '../3d/scene-view';
+import { geometryOf, writeScene, type SceneDoc, type Vec3 } from '../3d/scene-format';
+import { toGlb } from '../3d/scene-gltf';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_KINDS, againstWall, onPiece, planParts, toneColour, turned, type FurnitureKind, type Piece } from './rooms-furniture';
-import { SceneRendered } from './SceneRendered';
-import { warmTracer } from './scene-trace-gl';
-import { useDraw } from './useDraw';
-import { PictureMaker, renderShape } from './scene-render';
+import { SceneRendered } from '../3d/SceneRendered';
+import { warmTracer } from '../3d/scene-trace-gl';
+import { useDraw } from '../../useDraw';
+import { PictureMaker, renderShape } from '../3d/scene-render';
 import { surfacePicture } from './rooms-surfaces';
 import { FIRST_LIGHT, LAST_LIGHT, atHour, daylight, hourWords } from './rooms-day';
-import { Slider } from './ui/Slider';
+import { Slider } from '../../ui/Slider';
 import './rooms-app.css';
 
 export const ROOMS_WORDS: SidebarWords = {
@@ -44,7 +44,7 @@ export const ROOMS_WORDS: SidebarWords = {
   about: 'Homes are kept as JSON files in your workspace: walls, doors, windows and room names in meters, so Mobius can read and change them too.',
 };
 
-export function RoomsSidebar(props: { rooms: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function RoomsSidebar(props: { rooms: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { rooms, ...rest } = props;
   return <NotesSidebar notes={rooms} words={ROOMS_WORDS} {...rest} />;
 }

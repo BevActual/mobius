@@ -1,8 +1,8 @@
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
 import { repeatWords } from './task-repeat';
-import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
-import { hasTag, tagCounts, tagsIn } from './note-tags';
-import { parseWhen } from './when-said';
+import { dayLabel, formatWith, timeLabel, weekdayLabel } from '../../dates';
+import { hasTag, tagCounts, tagsIn } from '../notes/note-tags';
+import { parseWhen } from '../../when-said';
 
 export { parseWhen };
 

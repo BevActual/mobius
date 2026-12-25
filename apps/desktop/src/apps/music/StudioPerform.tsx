@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { Button } from './ui';
+import { Button } from '../../ui';
 import { AT_REST, PADS, type Move, type MoveAt, type PadKind } from './studio-perform';
 import { barBeats, sceneName, type Song } from './song-format';
 import type { Jam, JamPart } from './studio-moves';

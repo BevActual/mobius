@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { isNotesFailure, type CircuitBoardLook } from '@mobius/shared';
-import { Button, Select, Switch, TextField } from './ui';
+import { Button, Select, Switch, TextField } from '../../ui';
 import { valueWords, kindOf, type Circuit, type Part, type Vec2 } from './circuit-format';
 import { lightOf } from './CircuitSymbol';
 import { wirePath } from './circuit-picture';

@@ -1,34 +1,34 @@
 // The main window, part 13: Ask from anywhere, assigning work, pinned favorites, setup and Learn.
-import { plainText } from '../terminal-ansi';
+import { plainText } from '../apps/code/terminal/terminal-ansi';
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { sendCommand } from '../commands';
 import { type SettingByMobius, conversationIdFor, MAIN_BOT_ID, botOfConversation, type ContextItem, withSteps, type Favourite, MAX_FAVOURITES } from '@mobius/shared';
 import type { AppId } from '../apps';
-import { hereOf, DEBUG_TEST, sheetItem, noteContext, suggestionsFor } from '../surface';
+import { hereOf, DEBUG_TEST, sheetItem, noteContext, suggestionsFor } from '../mobius/surface';
 import { saveTyped } from '../saveBeforeQuit';
-import { usePinnedView } from '../Views';
-import type { TileTarget } from '../views-data';
-import type { TerminalEntry } from '../useTerminal';
-import { terminalFixPrompt } from '../code-mobius';
-import { OPEN_BOOKMARKS_MANAGER } from '../BookmarksBar';
-import { setChatMode } from '../chat-mode';
-import { useMorningBrief, BRIEF_TOOLS, BRIEF_TITLE } from '../brief';
-import { useForesight } from '../useForesight';
-import { usePhone } from '../usePhone';
+import { usePinnedView } from '../apps/database/views/Views';
+import type { TileTarget } from '../apps/database/views/views-data';
+import type { TerminalEntry } from '../apps/code/terminal/useTerminal';
+import { terminalFixPrompt } from '../apps/code/code-mobius';
+import { OPEN_BOOKMARKS_MANAGER } from '../apps/browser/BookmarksBar';
+import { setChatMode } from '../mobius/chat-mode';
+import { useMorningBrief, BRIEF_TOOLS, BRIEF_TITLE } from '../apps/home/brief';
+import { useForesight } from '../apps/home/useForesight';
+import { usePhone } from '../mobius/usePhone';
 import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../assign';
-import { START_BRANCH_EVENT } from '../code-branch';
-import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../AskHere';
-import { freeChat, useItemChats, itemChatFor } from '../itemChats';
+import { START_BRANCH_EVENT } from '../apps/code/code-branch';
+import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../mobius/AskHere';
+import { freeChat, useItemChats, itemChatFor } from '../mobius/itemChats';
 import { pressIs } from '../ui/PanelLayout';
-import { stopReading } from '../useSpeech';
+import { stopReading } from '../mobius/useSpeech';
 import { OPEN_SPEAKING_SETTINGS } from '../ui';
-import { appOfTurn } from '../activity';
-import { usePauseOnTyping } from '../pauseOnTyping';
+import { appOfTurn } from '../mobius/activity';
+import { usePauseOnTyping } from '../mobius/pauseOnTyping';
 import type { SearchHit } from '../settings/manifest';
 import { setupOpens } from '../setup-steps';
 import { WORK_WINDOW } from './parts';
 import type { WithSidePanels } from './useSidePanels';
-import { NOT_DISCARDED } from '../discard-file';
+import { NOT_DISCARDED } from '../review/discard-file';
 
 export function useAsking(w: WithSidePanels) {
   const {

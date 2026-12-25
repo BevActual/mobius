@@ -4,8 +4,8 @@ import { parseDesign, pagesOf, pageOf, type DesignDoc } from './design-format';
 import { frameSvg } from './design-svg';
 import { measurer } from './design-export';
 import { changesSummary, versionChanges, versionLabel } from './design-versions';
-import { byDay, dayOf } from './NoteHistory';
-import { timeLabel } from './dates';
+import { byDay, dayOf } from '../notes/NoteHistory';
+import { timeLabel } from '../../dates';
 
 /**
  * A design's version history, over the canvas: the design named as it is now (kept for good), its earlier versions down

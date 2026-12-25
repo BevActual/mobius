@@ -1,5 +1,5 @@
 import { DocStylePanel } from './DocStylePanel';
-import { BAR_ICONS as I, OneBarTools, type BarTool, type MenuEntry, type ToolList } from './ui';
+import { BAR_ICONS as I, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Docs' tools in the one-row bar (docs/design/guide.md, The top bar): Add, Style and Review, and nothing that comes and

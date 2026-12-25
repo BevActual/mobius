@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Select, Switch } from './ui';
+import { Button, Select, Switch } from '../../ui';
 import { DrawingThumb } from './PaintTimeline';
 import { FACES, MOUTHS, type Pose } from './paint-mouths';
 import { saidOf } from './paint-sound';

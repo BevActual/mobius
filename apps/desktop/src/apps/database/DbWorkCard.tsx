@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MAIN_BOT_ID, conversationIdFor, isNotesFailure, type DbCell, type DbWork } from '@mobius/shared';
-import { Button, ViewSwitch } from './ui';
-import { MobiusMark } from './MobiusMark';
-import { withoutToolTags } from './markdown';
+import { Button, ViewSwitch } from '../../ui';
+import { MobiusMark } from '../../MobiusMark';
+import { withoutToolTags } from '../../markdown';
 import { COND_OPS, showCellIn } from './db-view';
 import { dateWords } from './db-look';
 import { formulaIn, formulaOf, HOWS, isOp, linksTo, nameFor, ownColumns, partsOf, prettySigns, typedOf, wordsPrompt, type How } from './db-works';

@@ -3,7 +3,7 @@ import type { Recording } from '@mobius/shared';
 import { besideEachOther, differences, placesWords, type Patch } from './compare-shots';
 import { sideOf } from './markup';
 import { recordingPicture, shotFile, type RecorderState } from './recorder-state';
-import { Button, Dialog, Segmented, Switch } from './ui';
+import { Button, Dialog, Segmented, Switch } from '../../ui';
 
 /** What two pictures are looked at in to find their differences: no longer than this, as more says nothing new. */
 const LOOKED_AT = 1600;

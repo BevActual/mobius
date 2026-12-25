@@ -1,6 +1,6 @@
-import { readPictureLook } from './doc-picture';
+import { readPictureLook } from '../docs/doc-picture';
 import { fileAddress, isFilmFile, isPageFile } from './note-files';
-import { croppedPicture } from './picture-crop';
+import { croppedPicture } from '../../picture-crop';
 
 const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

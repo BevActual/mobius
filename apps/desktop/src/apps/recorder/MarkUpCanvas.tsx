@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { BACKGROUNDS, backgroundCss, type BackgroundId } from './cut-format';
+import { BACKGROUNDS, backgroundCss, type BackgroundId } from '../video/cut-format';
 import { MARK_ICONS, REDO, UNDO } from './recorder-icons';
 import {
   boxOf, cropIn, drawMarkedUp, isLong, drawMarks, freshMarkId, lineOf, MARK_COLORS, MARK_TOOLS, markAt, measureWords, movedMark, stepOf, unitOf, wordsOf,
   type Mark, type MarkKind, type Markup, type MarkSize,
 } from './markup';
 import { Loupe } from './Loupe';
-import type { BarTool } from './ui';
+import type { BarTool } from '../../ui';
 
 type Tool = MarkKind | 'select' | 'crop';
 const SIZES: readonly { value: MarkSize; name: string }[] = [{ value: 1, name: 'Fine' }, { value: 2, name: 'Medium' }, { value: 3, name: 'Bold' }];

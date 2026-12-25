@@ -8,7 +8,7 @@ const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v * t + b[i
 const lum = (c: number[]) => { const [r, g, b] = c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
 const contrast = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
 
-const tokens = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
+const tokens = readFileSync(new URL('../../tokens.css', import.meta.url), 'utf8');
 /** Each theme's paper, ink and fill strength, as tokens.css names them. */
 function theme(block: string): { paper: string; ink: string; fill: number } {
   const at = tokens.indexOf(block);

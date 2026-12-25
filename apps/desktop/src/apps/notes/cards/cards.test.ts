@@ -57,7 +57,7 @@ describe('A deck', () => {
   });
   it('is the same new from the host as from the window', async () => {
     const fs = await import('node:fs');
-    const source = fs.readFileSync(new URL('../../../crates/mobius-workspace/src/notes.rs', import.meta.url), 'utf8');
+    const source = fs.readFileSync(new URL('../../../../../../crates/mobius-workspace/src/notes.rs', import.meta.url), 'utf8');
     const body = source.slice(source.indexOf('pub fn cards_starter'), source.indexOf('.to_owned()', source.indexOf('pub fn cards_starter')));
     const text = [...body.matchAll(/^\s*"((?:[^"\\]|\\.)*)",?$/gm)].map((m) => JSON.parse(`"${m[1]}"`) as string).join('');
     expect(text).toBe(writeDeck(starterDeck()));

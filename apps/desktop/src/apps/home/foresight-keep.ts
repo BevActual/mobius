@@ -3,9 +3,9 @@
  * chat's message box. Nothing is sent. Each can be taken back.
  */
 import { isNotesFailure, type MobiusBridge } from '@mobius/shared';
-import { conversationKey, hasDraft, messagesPrefs, setDraft } from './messages-prefs';
+import { conversationKey, hasDraft, messagesPrefs, setDraft } from '../messages/messages-prefs';
 import { asPage, type Ready } from './foresight';
-import type { HubTarget } from './search-hub';
+import type { HubTarget } from '../../search-hub';
 
 /** The folder in Docs that briefs go in. */
 export const BRIEFS = 'Meetings';

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SharedFileVersion, SharedFolder, SharedFolderActivity } from '@mobius/shared';
-import { InviteDialog, PeopleDialog, shareable } from './settings/ServerSync';
-import { Button, Dialog, type MenuEntry } from './ui';
+import { InviteDialog, PeopleDialog, shareable } from '../../settings/ServerSync';
+import { Button, Dialog, type MenuEntry } from '../../ui';
 
 /** The mark beside a folder shared with people: two heads, named for screen readers by who shares it. */
 export function SharedMark({ share }: { share: SharedFolder }) {

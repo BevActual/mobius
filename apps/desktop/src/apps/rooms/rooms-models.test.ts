@@ -5,7 +5,7 @@ import { FURNITURE, FURNITURE_KINDS } from './rooms-furniture';
 import { modelOf } from './rooms-models';
 import { toScene, wallsInTheWay } from './rooms-scene';
 import { SURFACES, floorSurface, surfaceAt } from './rooms-surfaces';
-import { lookOf } from './scene-format';
+import { lookOf } from '../3d/scene-format';
 
 describe('Furniture in 3D', () => {
   it('every piece is closed, faces out and keeps about to its size', () => {

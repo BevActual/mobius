@@ -3,7 +3,7 @@ import { CODE_FONT_DEFAULT, CODE_FONT_KEY, lineFor, readCodeFont, stepCodeFont }
 import { CodeMinimap } from './CodeMinimap';
 import { MAP_MIN_EDITOR, MINIMAP_KEY, keepMinimap, readMinimap } from './code-minimap';
 import { WRAP_KEY, keepWrap, moveRows, readWrap, segmentOf, segmentStart, sliceTokens, wrapBreaks, type RowLayout } from './code-wrap';
-import { APP_SETTING_EVENT } from './settings/app-settings';
+import { APP_SETTING_EVENT } from '../../settings/app-settings';
 import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { useCallback, type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, pasteIndented, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
@@ -16,7 +16,7 @@ import {
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type Cells, type DocState, type Step,
 } from './code-doc';
 import type { CodeBlame, CodeInlayHint, CodeAction, CodeAnswer, CodeCompletion, CodePlace, CodeProblem, CodeSignature, CodeSymbol } from '@mobius/shared';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
 import { fitting, offsetOf, spansOf, type LanguageState } from './code-lsp';
 import type { CodeState, TestResult } from './useCode';
 import { testsIn, type TestMark } from './code-run';
@@ -28,8 +28,8 @@ import { boxSels } from './code-box';
 import { formatLines } from './code-format-range';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
 import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure } from '@mobius/shared';
-import { MobiusMark } from './MobiusMark';
-import { relativeTime } from './relative-time';
+import { MobiusMark } from '../../MobiusMark';
+import { relativeTime } from '../../relative-time';
 
 const PAD_TOP = 8;
 const PAD_LEFT = 8;

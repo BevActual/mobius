@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { MAIN_BOT_ID, conversationIdFor, type ContextItem } from '@mobius/shared';
-import { MobiusMark } from './MobiusMark';
+import { MobiusMark } from '../MobiusMark';
 import { RichText } from './RichText';
 import { withSelection, type Here } from './surface';
-import { withoutToolTags } from './markdown';
-import { KeyCaps } from './ui';
+import { withoutToolTags } from '../markdown';
+import { KeyCaps } from '../ui';
 
 /**
  * Where the selection is on screen and what it says: words in a note or document, or the chosen cells. `label` is

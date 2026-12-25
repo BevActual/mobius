@@ -5,7 +5,7 @@ import {
 } from './scene-character';
 import { FIGURE } from './scene-figure';
 import type { Vec3 } from './scene-format';
-import { Button, Segmented, Slider, Switch } from './ui';
+import { Button, Segmented, Slider, Switch } from '../../ui';
 
 /** Where a point of the world lands on the view, in CSS pixels. */
 type ToScreen = (p: Vec3) => [number, number];

@@ -1,4 +1,4 @@
-import type { ChartSeries } from './ui/Chart';
+import type { ChartSeries } from '../ui/Chart';
 
 /**
  * A chart in a reply: Analyse mode (Sheets and Database) answers with a fenced `chart` block holding JSON, and the

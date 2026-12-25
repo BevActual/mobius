@@ -5,11 +5,11 @@
  * to a bank. Filing a payee once teaches the book, subscriptions are found in repeats, and Reports draws the months.
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
-import { EmptyState } from './EmptyState';
-import type { NotesState } from './useNotes';
-import { useUndoKeys } from './undo-keys';
-import { AppMenu, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { NotesSidebar, newItemIn, type SidebarWords } from '../notes/NotesSidebar';
+import { EmptyState } from '../../EmptyState';
+import type { NotesState } from '../notes/useNotes';
+import { useUndoKeys } from '../../undo-keys';
+import { AppMenu, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
@@ -22,7 +22,7 @@ export const MONEY_WORDS: SidebarWords = {
   about: 'A book is your accounts, categories and budgets; its transactions are kept beside it as one CSV a year, so they open in Sheets or any spreadsheet. Nothing signs in to your bank.',
 };
 
-export function MoneySidebar(props: { books: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function MoneySidebar(props: { books: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { books, ...rest } = props;
   return <NotesSidebar notes={books} words={MONEY_WORDS} {...rest} />;
 }

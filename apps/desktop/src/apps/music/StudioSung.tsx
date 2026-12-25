@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeviceSoundStatus, MadeSong, SongMaker, SongStem } from '@mobius/shared';
 import './studio-sung.css';
-import { MobiusMark } from './MobiusMark';
+import { MobiusMark } from '../../MobiusMark';
 import { byWords, costWords, madeWords, partSpanOf, wordsOf } from './song-made';
 import type { SungSong } from './song-format';
 import { SoundSetup } from './StudioMake';
-import { Button, Segmented, Select } from './ui';
+import { Button, Segmented, Select } from '../../ui';
 
 /**
  * A whole song with singing from words (docs/design/looks 97-make, 3-song-from-words): what to ask in Make, the card to

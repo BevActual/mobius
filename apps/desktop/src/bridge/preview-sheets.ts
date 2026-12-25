@@ -1,5 +1,5 @@
 import type { SheetChart } from '@mobius/shared';
-import { columnIndex } from '../sheets-view';
+import { columnIndex } from '../apps/sheets/sheets-view';
 
 /**
  * The preview's Sheets: workbooks kept in memory while the preview is open, with a small formula reader (arithmetic,

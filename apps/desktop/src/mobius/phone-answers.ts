@@ -6,9 +6,9 @@
  * the permissions the person chose for all chats, and none that belong to one chat on the computer.
  */
 import { MAIN_BOT_ID, conversationIdFor, isNotesFailure, splitContext, splitReads, splitSteps, withSteps, type AgentWaiting, type MobiusBridge, type PhoneAnswered, type PhoneChat, type PhoneItem, type PhoneReady } from '@mobius/shared';
-import { describeAction, finalNote, plainUse, previewArguments } from './actions';
-import { KIND_APP, changeForesight, discard, foresightState, kept, type Ready } from './foresight';
-import { keepWork } from './foresight-keep';
+import { describeAction, finalNote, plainUse, previewArguments } from '../actions';
+import { KIND_APP, changeForesight, discard, foresightState, kept, type Ready } from '../apps/home/foresight';
+import { keepWork } from '../apps/home/foresight-keep';
 
 type Api = Partial<Pick<MobiusBridge, 'mail' | 'docs' | 'notes' | 'calendar' | 'files' | 'agent'>>;
 /** Where a phone's photos are kept, in Files; and its voice notes, in Notes. */

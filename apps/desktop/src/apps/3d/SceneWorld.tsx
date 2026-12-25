@@ -4,7 +4,7 @@ import { GROWN, type Grown } from './scene-places';
 import { FORMS, GROWN_NAMES, HABITS, LOOKS, VILLAGE, WAYS, WIDEST, growsWords, handWords, landWords, pathWords, roughWords, thickWords, villageWords, type Form, type Goes, type Look, type Lost, type World } from './scene-worlds';
 import { LightAndWeather, lightWords, type Light } from './ScenePlaces';
 import { weatherWords } from './scene-weather';
-import { Button, Select, Slider } from './ui';
+import { Button, Select, Slider } from '../../ui';
 
 /** What the brush over a place does: clears, plants one kind of thing, or raises and lowers the ground. */
 export type Brushing = { way: 'clear' | 'raise' | 'lower' } | { way: 'grow'; what: Grown };

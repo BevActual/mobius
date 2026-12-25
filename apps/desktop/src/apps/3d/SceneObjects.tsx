@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { KIND_NAMES, type SceneDoc, type SceneObject } from './scene-format';
 import { GROWN, type Grown } from './scene-places';
-import { SidebarSearch } from './ui';
+import { SidebarSearch } from '../../ui';
 
 /** What is in the scene, at the left: its objects, lights and cameras by name, with a search once it is there. */
 const PLACES: readonly { title: string; has: (o: SceneObject) => boolean }[] = [

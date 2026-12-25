@@ -12,8 +12,8 @@ import { Extension, type Editor, type JSONContent, type MarkdownToken } from '@t
 import { NodeSelection, Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type NodeView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { fileAddress, noteImage } from './note-files';
-import { GRIPS, SIDE_NAMES, dragCrop, pictureCrop, tenth, within, type PictureCrop } from './picture-crop';
+import { fileAddress, noteImage } from '../notes/note-files';
+import { GRIPS, SIDE_NAMES, dragCrop, pictureCrop, tenth, within, type PictureCrop } from '../../picture-crop';
 
 export type PicturePlace = 'center' | 'right' | 'beside left' | 'beside right';
 export interface PictureLook { width?: number; crop?: PictureCrop; place?: PicturePlace }

@@ -91,7 +91,7 @@ describe('round 2: people from Mail, anniversaries', () => {
   });
 
   it('puts anniversaries in the Birthdays calendar beside birthdays', async () => {
-    const { birthdayEvents, birthdayOf } = await import('./birthday-events');
+    const { birthdayEvents, birthdayOf } = await import('../calendar/birthday-events');
     const events = birthdayEvents([person('priya', { name: 'Priya Raman', birthday: '1985-06-09', anniversary: '2012-06-09' })], '2026-06-01', '2026-06-30', null);
     expect(events.map((e) => e.title)).toEqual(["Priya Raman's anniversary (14)", "Priya Raman's birthday (41)"]);
     expect(events.map((e) => birthdayOf(e))).toEqual([{ book: 'Contacts', id: 'priya' }, { book: 'Contacts', id: 'priya' }]);

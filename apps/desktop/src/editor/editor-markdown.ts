@@ -1,7 +1,7 @@
 import type { Editor, JSONContent } from '@tiptap/core';
 import type { MarkdownManager } from '@tiptap/markdown';
 import type { Node } from '@tiptap/pm/model';
-import { tidyMarkdown } from './note-insert';
+import { tidyMarkdown } from '../apps/notes/note-insert';
 
 /**
  * An editor's Markdown and headings, asked for on every key in Docs and Notes. A page's blocks never change, a key

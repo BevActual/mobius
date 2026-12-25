@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
-import { useForesightState, type Ready } from './foresight';
+import { useForesightState, type Ready } from '../apps/home/foresight';
 
 interface About { conversations: readonly ConversationInfo[]; foresight: boolean; onMoved: (to: Ready['work']['type']) => void }
 

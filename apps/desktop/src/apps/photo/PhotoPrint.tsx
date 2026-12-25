@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Button, Checkbox, Dialog, Select, Slider } from './ui';
-import { afterPaint } from './ui/frame';
+import { Button, Checkbox, Dialog, Select, Slider } from '../../ui';
+import { afterPaint } from '../../ui/frame';
 import { MARGINS, MAX_COLUMNS, MAX_PRINT, MIN_COLUMNS, PAPERS, PRINT_DPI, pagesWords, printPages, readPrintSettings, type PrintPage, type PrintSettings } from './photo-print';
 
 /** A photo drawn with its edits, at most `max` pixels on its longer side (`small`: from its small copy). */

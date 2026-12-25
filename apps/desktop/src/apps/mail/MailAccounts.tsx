@@ -1,8 +1,8 @@
-import { usePreferences } from './usePreferences';
+import { usePreferences } from '../../usePreferences';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type MailAccount } from '@mobius/shared';
-import { Row, Empty } from './settings/primitives';
+import { Row, Empty } from '../../settings/primitives';
 
 /**
  * Mail accounts: adding one (also offered by Mail while it has none) and the list in Settings › Mail, where they

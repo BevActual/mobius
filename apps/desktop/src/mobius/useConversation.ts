@@ -1,9 +1,9 @@
 import type { SuggestedRead } from './surface';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { MAIN_BOT_ID, botOfConversation, conversationIdFor, splitContext, type ContextItem, type ConversationInfo, type CoreStatus, type AnswerFor } from '@mobius/shared';
-import { preferencesSettled } from './usePreferences';
-import { saysThis } from './live-pointing';
-import { liveNow, withLiveReads } from './live-state';
+import { preferencesSettled } from '../usePreferences';
+import { saysThis } from '../live/live-pointing';
+import { liveNow, withLiveReads } from '../live/live-state';
 import { findToolArguments, findToolResult, initialConversation, reduce, type ConversationState } from './conversation';
 
 /**

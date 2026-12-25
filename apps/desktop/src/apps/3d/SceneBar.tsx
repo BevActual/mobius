@@ -1,4 +1,4 @@
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from './ui';
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 
 /**
  * 3D's tools in the one-row bar (docs/design/guide.md, The top bar): what is held in the hand, then building, how it

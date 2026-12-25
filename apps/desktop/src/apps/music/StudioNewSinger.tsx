@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MOBIUS_VOICE, NANO_BASE_VOICES, type MyVoice, type NanoBaseVoice } from '@mobius/shared';
-import { Button, Segmented, Select, Slider } from './ui';
-import { Dialog } from './ui/Dialog';
+import { Button, Segmented, Select, Slider } from '../../ui';
+import { Dialog } from '../../ui/Dialog';
 import { SingerPicture } from './StudioSinger';
 import { keepPrint, mixPrints, printOf, type SingerCard, type VoicePrint } from './studio-singer';
 import { VOICE_PRINTS } from './studio-voice-prints';
-import { DeviceModelSetup, useDeviceModel } from './settings/DeviceModelSetup';
-import { addVoice } from './settings/my-voices';
-import { SCRIPT, useRecorder } from './settings/RecordedVoice';
-import { bestPart, readRecording, VOICE_RATE, wavText } from './settings/recorded-voice';
-import { TAKES, voiceTakes, type Take } from './settings/voice-takes';
-import { soundUrl } from './useSpeech';
+import { DeviceModelSetup, useDeviceModel } from '../../settings/DeviceModelSetup';
+import { addVoice } from '../../settings/my-voices';
+import { SCRIPT, useRecorder } from '../../settings/RecordedVoice';
+import { bestPart, readRecording, VOICE_RATE, wavText } from '../../settings/recorded-voice';
+import { TAKES, voiceTakes, type Take } from '../../settings/voice-takes';
+import { soundUrl } from '../../mobius/useSpeech';
 
 type How = 'words' | 'recording' | 'blend';
 const NTH = ['first', 'second', 'third'];

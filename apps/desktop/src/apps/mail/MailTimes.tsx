@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { isNotesFailure, type CalendarEvent, type CalendarSource, type CalendarWith, type MailContent } from '@mobius/shared';
-import { calendarColor, clock, eventsOn, isoDay, localDate } from './calendar-view';
-import { DaySlice } from './DaySlice';
-import { formatWith, longDateLabel } from './dates';
-import { eventNameFor, eventNameFrom, type SaidTime } from './said-times';
+import { calendarColor, clock, eventsOn, isoDay, localDate } from '../calendar/calendar-view';
+import { DaySlice } from '../../DaySlice';
+import { formatWith, longDateLabel } from '../../dates';
+import { eventNameFor, eventNameFrom, type SaidTime } from '../../said-times';
 import { askedBy, marksIn, type MailMark } from './mail-days';
-import { meetingSaid, placeFor } from './said-places';
-import { AnchoredPopover, Button } from './ui';
+import { meetingSaid, placeFor } from '../../said-places';
+import { AnchoredPopover, Button } from '../../ui';
 import './mail-times.css';
 
 /** A time in the open email that was picked, the text it stands in, and where its words are on screen now. */

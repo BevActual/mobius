@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Reorder } from 'motion/react';
-import { popOut } from './motion';
+import { popOut } from '../motion';
 import type { BrowserTabState } from '@mobius/shared';
-import { APPS, DEFAULT_APPS, appName, isAvailable, isInstalled, isListed, recentApps, recentItems, wordsOf, type AppId, type RecentItem } from './apps';
-import { APP_ICONS, OWN_ICONS } from './Rail';
-import { relativeTime } from './relative-time';
+import { APPS, DEFAULT_APPS, appName, isAvailable, isInstalled, isListed, recentApps, recentItems, wordsOf, type AppId, type RecentItem } from '../apps';
+import { APP_ICONS, OWN_ICONS } from '../Rail';
+import { relativeTime } from '../relative-time';
 import { quickAnswer } from './quick-answers';
-import { afterPaint } from './ui/frame';
+import { afterPaint } from '../ui/frame';
 import { AI_COMMANDS, aboutPrompt, isQuestion, translateCommand, type AiCommand, type InlineAnswer, type LauncherAbout } from './launcher-ask';
-import { RichText } from './RichText';
+import { RichText } from '../mobius/RichText';
 import { clipboardQuery, findCopied, type LauncherClipboard } from './launcher-clipboard';
 import { findSystemApps, findSystemCommands, folderOf, type LauncherSystem } from './launcher-system';
 import type { SystemFile } from '@mobius/shared';
-import { searchSettings, type SearchHit } from './settings/manifest';
+import { searchSettings, type SearchHit } from '../settings/manifest';
 
 /** Whether a command's name, or the other words it is found by, start with what was typed. */
 export function commandStarts(command: { label: string; also?: string }, q: string): boolean {
@@ -29,12 +29,12 @@ export function settingNamed(hit: Pick<SearchHit, 'label' | 'where'>, typed: str
 }
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
-import { DotCharacter, PointMenu, type CharacterState, type MenuEntry } from './ui';
+import { DotCharacter, PointMenu, type CharacterState, type MenuEntry } from '../ui';
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { stopFinding } from './launcher-sources';
-import { useFreshCallback } from './useFreshCallback';
-import { withoutMarks, withoutToolTags } from './markdown';
+import { useFreshCallback } from '../useFreshCallback';
+import { withoutMarks, withoutToolTags } from '../markdown';
 import './launcher.css';
 
 /** What an app's search found, as a row. */

@@ -1,6 +1,6 @@
 // A track's automation in the Arrange view: which settings have a line, the lane's 0-to-1 points for one, and the
 // overrides a hand on a control makes (Ableton Live 12 manual, 25 "Automation and Editing Envelopes", 25.4 overriding).
-import { simplify, replaceStretch } from './ui/automation-line';
+import { simplify, replaceStretch } from '../../ui/automation-line';
 import { ANALOG_RANGE, EFFECT_NAMES, EFFECT_PARAMS, FM_RANGE, SOUND_DEFAULTS, SOUND_RANGE, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, analogOf, fmOf, isSynth, returnName, type AutoPoint, type Effect, type EffectKind, type ReturnTrack, type Track, type Unlinked } from './song-format';
 
 /** A setting a track's lane can show: its engine name, its name in the window, its range and its own value now. */

@@ -1,7 +1,7 @@
 /** Deadlines in an email ("could you send the headcount by Wednesday?"): the words to underline, and the task they ask for. */
-import { isoDay } from './calendar-view';
-import { daysSaid, taskSaid, type SaidDay } from './days-said';
-import { saidTimes, type SaidTime } from './said-times';
+import { isoDay } from '../calendar/calendar-view';
+import { daysSaid, taskSaid, type SaidDay } from '../../days-said';
+import { saidTimes, type SaidTime } from '../../said-times';
 
 export type MailMark = { from: number; to: number } & ({ time: SaidTime } | { day: SaidDay });
 

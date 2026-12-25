@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { engineReady, play, type Player } from './studio-engine';
 import { GROOVES, ringsOf, roundOf, setWay, type Groove, type Ring } from './studio-start';
-import { exampleStart } from './examples';
-import type { NotesState } from './useNotes';
+import { exampleStart } from '../../examples';
+import type { NotesState } from '../notes/useNotes';
 import { barBeats, parseSong, writeSong, type Song } from './song-format';
 import { applyOwnTemplate, type OwnTemplate } from './studio-templates';
-import { startPage } from './NotesSidebar';
+import { startPage } from '../notes/NotesSidebar';
 
 /**
  * Music with no song open (docs/design/looks 96-music, 1-start): six grooves, each a disc of its own notes. Resting on

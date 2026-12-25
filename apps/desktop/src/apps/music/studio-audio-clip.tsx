@@ -2,7 +2,7 @@
 // and warp mode (8.4.1, 9.3), its Gain and Pitch (8.4.7 "Clip Gain and Pitch"), its waveform, and its clip envelopes
 // (27), Transposition among them (27.2.2).
 import { useEffect, useRef, useState } from 'react';
-import { AutomationLane, Knob, NumberField, Segmented, Select, Switch, warpBeatLabel } from './ui';
+import { AutomationLane, Knob, NumberField, Segmented, Select, Switch, warpBeatLabel } from '../../ui';
 import { PitchView } from './StudioPitch';
 import type { LayerKind } from './studio-pitch';
 import { envelopeChoices, fromLane, laneEmpty, setEnvelope, toLane } from './studio-auto';

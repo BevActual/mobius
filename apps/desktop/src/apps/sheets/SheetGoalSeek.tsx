@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Dialog, TextField } from './ui';
+import { Button, Dialog, TextField } from '../../ui';
 import { cellName, parseRange } from './sheets-view';
 
 /** One cell's name tidied ("b3" gives "B3"), or null when it is not one cell. */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Dialog, Select, Switch } from './ui';
+import { Button, Dialog, Select, Switch } from '../../ui';
 import { EVENT_LENGTHS, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, onCalendarPrefs, setCalendarPrefs, workTimeLabel, workWeekOf, zoneChoices, zoneShort, type CalendarPrefs } from './calendar-view';
-import { formatWith, weekStart as computerWeekStart } from './dates';
+import { formatWith, weekStart as computerWeekStart } from '../../dates';
 
 const DAY_NAME = (n: number) => formatWith(new Date(2026, 10, 1 + n), { weekday: 'long' }); // 1 Nov 2026 is a Sunday.
 

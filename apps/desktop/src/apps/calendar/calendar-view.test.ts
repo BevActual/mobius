@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '@mobius/shared';
-import { setLocaleForTests } from './dates';
+import { setLocaleForTests } from '../../dates';
 import { guestsOf, prepareWords, answerWord, answeredAs, myInvite, inviteText, parseInvitees, sameInvitees, calendarGlance, dayLabel, parseDayText, parseTimeText, allDayOn, changedSince, clock, hourLabel, daysFor, dragged, draftEnd, movedByDays, eventsInFile, eventsOn, heading, meetingLink, rangeLabel, scoped, searchEvents, isoDay, isoWeek, localDate, parseEventWords, placeDay, snapMinutes, step, weekStart, setCalendarPrefs, readCalendarPrefs, weekColumns, zoneLead, zoneHours } from './calendar-view';
-import { parseWhen } from './tasks-view';
+import { parseWhen } from '../tasks/tasks-view';
 
 const ev = (title: string, start: string, end: string, allDay = false): CalendarEvent => ({ id: title, calendar: 'Calendar', title, start, end, allDay, location: '', notes: '', repeats: false });
 const day = (text: string) => localDate(text);
@@ -270,7 +270,7 @@ describe('quick event with a place', () => {
   const now = new Date(2026, 10, 21, 10, 0);
   it('takes a place said last after a time', async () => {
     const { parseEventWithPlace } = await import('./calendar-view');
-    const { parseWhen } = await import('./tasks-view');
+    const { parseWhen } = await import('../tasks/tasks-view');
     expect(parseEventWithPlace('Lunch with Priya fri 1pm at Dock 2', now, parseWhen)).toMatchObject({ title: 'Lunch with Priya', location: 'Dock 2' });
     expect(parseEventWithPlace('Dentist tomorrow at 3pm', now, parseWhen)).toMatchObject({ title: 'Dentist' });
     expect(parseEventWithPlace('Dentist tomorrow at 3pm', now, parseWhen)?.location).toBeUndefined();

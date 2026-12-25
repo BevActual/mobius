@@ -6,7 +6,7 @@ import { parseHome, starterHome, writeHome, type Home, type Wall } from './rooms
 import { areaWords, lengthWords, openingMarks, planSvg, summaryOf, wallOutline } from './rooms-plan';
 import { lookTurn, toScene, wallPieces } from './rooms-scene';
 import { earClip, graphOf, offsetInward, roomsOf, signedArea } from './rooms-walls';
-import { geometryOf, lookOf } from './scene-format';
+import { geometryOf, lookOf } from '../3d/scene-format';
 
 const wall = (id: string, a: [number, number], b: [number, number], thickness = 0.2): Wall => ({ id, level: 'l1', a, b, thickness });
 const home = (walls: Wall[], extra: Partial<Home> = {}): Home => ({ version: 1, levels: [{ id: 'l1', name: 'Ground floor', z: 0, height: 2.5 }], walls, openings: [], rooms: [], furniture: [], stairs: [], ...extra });
@@ -30,7 +30,7 @@ describe('home files', () => {
 
   it('a new home from the core is the same as the window’s starter', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
-    const rust = fs.readFileSync(path.join(here, '../../../crates/mobius-workspace/src/notes.rs'), 'utf8');
+    const rust = fs.readFileSync(path.join(here, '../../../../../crates/mobius-workspace/src/notes.rs'), 'utf8');
     const body = /pub fn rooms_starter[^{]*\{\s*concat!\(([\s\S]*?)\)\s*\.to_owned\(\)/.exec(rust)?.[1] ?? '';
     const text = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string).join('');
     expect(parseHome(text)).toEqual({ home: starterHome() });

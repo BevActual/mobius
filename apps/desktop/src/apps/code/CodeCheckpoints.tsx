@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { goBackPlan, projectTurns, type ProjectTurn } from './code-checkpoints';
-import { dayOf, gatherTurns, type ReviewTurn } from './review-view';
-import { timeLabel } from './dates';
-import { UndoToast } from './ui';
+import { dayOf, gatherTurns, type ReviewTurn } from '../../review/review-view';
+import { timeLabel } from '../../dates';
+import { UndoToast } from '../../ui';
 import type { CodeState } from './useCode';
 
 /** How many conversations, newest first, are looked through. */

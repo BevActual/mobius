@@ -10,7 +10,7 @@ describe('launcher', () => {
   });
 });
 
-import { frequentSites } from './StartPage';
+import { frequentSites } from '../apps/browser/StartPage';
 describe('start page', () => {
   it('offers the sites visited most, once each', () => {
     const h = (url: string) => ({ url, title: url, at: 0 });

@@ -1,34 +1,34 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { onCommand } from './commands';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
-import { EmptyState } from './EmptyState';
-import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
-import { useFileReview } from './useFileReview';
-import { useUndo } from './useUndo';
+import { onCommand } from '../../commands';
+import { NotesSidebar, newItemIn, type SidebarWords } from '../notes/NotesSidebar';
+import { EmptyState } from '../../EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from '../../WorkWall';
+import { useFileReview } from '../../review/useFileReview';
+import { useUndo } from '../../useUndo';
 import {
   BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, type ArrowRoute, ARROW_ROUTES, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
   pasteItems, tidyItems, insideSection, vote, clearVotes, voteResults, votable, sectionOrder, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
-import { pageKey, type NotesState } from './useNotes';
-import { ReviewActions, WhyThis } from './ReviewBar';
-import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { pageKey, type NotesState } from '../notes/useNotes';
+import { ReviewActions, WhyThis } from '../../review/ReviewBar';
+import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { BoardBar, BoardChosen, BoardPaint, BoardZoom, type Chosen } from './BoardBar';
 import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-templates';
 import { boardSvg } from './canvas-export';
 import { BoardTimer } from './board-timer';
 import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
 import { MOST_NOTES, addNotes, notesIn } from './board-lines';
-import { HOLD_MS, HOLD_SLOP } from './paint-quickshape';
+import { HOLD_MS, HOLD_SLOP } from '../paint/paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
-import { EMAIL_NEEDS_ACCOUNT, emailFile } from './email-file';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../email-file';
 import { onLanding, takeLanding } from './board-landing';
 import { wordsToDo } from './board-tasks';
-import { tasksSaid } from './said-tasks';
-import { makeTasks, offerUndo } from './make-tasks';
+import { tasksSaid } from '../../said-tasks';
+import { makeTasks, offerUndo } from '../../make-tasks';
 
 export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
-export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
   return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} way={p.way} />} inside={<BoardSections boards={boards} />} {...rest} />;
 }

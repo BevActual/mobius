@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { PRINTERS, printChecks, readMesh, writePart, type Part, type PartMesh, type PrintCheck, type Vec3 } from './cad-format';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '../../ui';
 
 const PRINTER_KEY = 'mobius.cad.printer';
 interface Piece { name: string; count: number; mesh: PartMesh }

@@ -1,11 +1,11 @@
 import type { CalendarEvent, MailMessage, UsageRow } from '@mobius/shared';
-import type { AppId } from './apps';
-import { localDate } from './calendar-view';
-import { timeLabel } from './dates';
-import { restOfToday } from './desk-apps';
-import type { HubTarget } from './search-hub';
-import type { Located } from './tasks-view';
-import { costText, shortCount, total } from './settings/usage-data';
+import type { AppId } from '../apps';
+import { localDate } from '../apps/calendar/calendar-view';
+import { timeLabel } from '../dates';
+import { restOfToday } from '../apps/home/desk-apps';
+import type { HubTarget } from '../search-hub';
+import type { Located } from '../apps/tasks/tasks-view';
+import { costText, shortCount, total } from '../settings/usage-data';
 
 /**
  * Widgets: small cards at the top of the launcher while nothing is typed (Raycast's widgets above the results): the

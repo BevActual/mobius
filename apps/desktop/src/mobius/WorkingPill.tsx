@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Activity } from './activity';
-import { LivingTrefoil } from './ui';
+import { LivingTrefoil } from '../ui';
 import { useWorkingLook } from './working-look';
 
 interface Props {

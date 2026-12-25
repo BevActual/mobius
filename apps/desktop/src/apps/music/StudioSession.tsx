@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, type CSSProperties, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import './studio-session.css';
-import { Button, IconButton, NumberField, Select, Slider } from './ui';
+import { Button, IconButton, NumberField, Select, Slider } from '../../ui';
 import { FOLLOW_NAMES, type Follow, SIGNATURE_UNITS, barBeats, meterOf, sceneCount, sceneName, type Clip, type Signature, type Song, type SongNote, type Track } from './song-format';
 import { SCENE_FOLLOW_NAMES, sceneSettingsOf, sceneSettingsWords } from './studio-scenes';
 import type { SessionPlaying, SessionQueued } from './studio-engine';

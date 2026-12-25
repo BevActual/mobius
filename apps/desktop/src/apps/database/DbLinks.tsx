@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { isNotesFailure, type DbCell, type DbLinked, type DbLinkRow } from '@mobius/shared';
-import { Button, Checkbox, Dialog } from './ui';
+import { Button, Checkbox, Dialog } from '../../ui';
 
 /** The rowid a link cell holds, or null for an empty one or anything that is not a row's number. */
 export function linkId(v: DbCell): number | null {

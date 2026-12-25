@@ -62,7 +62,7 @@ the store would have these.
 | --- | --- |
 | `crates/mobius-phone` | The computer's side of the link: the code, the list of phones, answering |
 | `crates/mobius-host/src/phone.rs` | Opens it once a phone is wanted, and hands each question to the window |
-| `apps/desktop/src/phone-answers.ts` | What Mobius answers |
+| `apps/desktop/src/mobius/phone-answers.ts` | What Mobius answers |
 | `apps/desktop/src/settings/Phones.tsx` | Settings › Sync and backup › Phones |
 | `apps/phone` | The page. `link/` is its end of the link, in Rust, built for browsers |
 

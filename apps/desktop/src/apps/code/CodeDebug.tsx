@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { CodeDebugErrors, CodeDebugScope, CodeDebugVariable } from '@mobius/shared';
 import { canDebug, envOf, stopReason, type Breakpoint, type DebugState, type RunSetup, type Watch } from './code-debug';
 import type { CodeState } from './useCode';
-import { Button, Select } from './ui';
+import { Button, Select } from '../../ui';
 
 /** Code's debugger as it is seen: the bar of steps, the Debug panel (left) and the Debug console (bottom). */
 

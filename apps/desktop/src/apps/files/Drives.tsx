@@ -4,11 +4,11 @@ import type { DriveAccount, DriveEntry, DriveFailure, FileEntry, NewCloudDrive, 
 
 /** Drives that sign in on the service's own page. */
 type CloudKind = 'dropbox' | 'onedrive';
-import { Button, Confirm, PointMenu, Segmented, TextField, UndoToast, type MenuEntry, type SidebarRowDrop } from './ui';
-import { EmptyState } from './EmptyState';
+import { Button, Confirm, PointMenu, Segmented, TextField, UndoToast, type MenuEntry, type SidebarRowDrop } from '../../ui';
+import { EmptyState } from '../../EmptyState';
 import { fileKind, sortEntries, type FilesSort } from './files-view';
-import { relativeTime } from './relative-time';
-import { FileIcon, GLYPH, size } from './file-icons';
+import { relativeTime } from '../../relative-time';
+import { FileIcon, GLYPH, size } from '../../file-icons';
 
 /** A folder on one of the person's drives, or the form that adds a drive. */
 export type DrivePlace = { kind: 'drive'; drive: string; path: string } | { kind: 'add-drive' };

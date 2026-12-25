@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type Recording, type RecordingAbout, type RecordingFilm, type RecordingKind, type RecordingPicture, type RecordingSource } from '@mobius/shared';
-import { windowPlays } from './clip-play';
-import { cutLength, mediaUrl, writeCut, type Cut } from './cut-format';
+import { windowPlays } from '../../clip-play';
+import { cutLength, mediaUrl, writeCut, type Cut } from '../video/cut-format';
 import { cutVoice, partRect, pictureOfSource, startRecording, toBase64, whyNot, type Part, type RecordingWish, type RunningRecording } from './recorder-capture';
 import { filmFrom, mainTrack } from './recorder-film';
 import { takeLongPage, wordsFor, type LongNow, type LongRun } from './recorder-long';
-import { CannotListen, listenTo } from './video-words';
-import { recordFilm, recorderSupports, renderCut } from './video-export';
+import { CannotListen, listenTo } from '../video/video-words';
+import { recordFilm, recorderSupports, renderCut } from '../video/video-export';
 
 /** What the library shows: everything, one kind, or a collection. */
 export type RecorderPlace = 'all' | RecordingKind | `collection:${string}`;

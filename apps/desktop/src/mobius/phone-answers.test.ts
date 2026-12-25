@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerPhone, onceEach, photoName } from './phone-answers';
-import { changeForesight, EMPTY, foresightState, type Ready } from './foresight';
+import { changeForesight, EMPTY, foresightState, type Ready } from '../apps/home/foresight';
 
 const letter = (over: Partial<Extract<Ready['work'], { type: 'mail' }>> = {}): Ready => ({
   id: 'r1', key: 'k', kind: 'question', about: 'priya', aboutLabel: 'Priya', title: 'Reply to Priya', why: 'She asked about the dock', until: Date.now() + 1e9, ref: {}, source: '', from: 'From Priya’s email', written: 'Hi Priya', at: 1,

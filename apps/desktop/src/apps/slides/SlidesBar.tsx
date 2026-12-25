@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from './ui';
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import type { BoxKind } from './slides-format';
 
 /**

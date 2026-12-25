@@ -5,7 +5,7 @@
 import { FLOOR_DEFAULT, type Home, type Level, type Opening, type Vec2, type Wall } from './rooms-format';
 import { floorSurface, surfaceRef } from './rooms-surfaces';
 import { modelOf, type Stuff } from './rooms-models';
-import { DEFAULT_MATERIAL, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, type Material, type SceneDoc, type SceneObject, type Vec3 } from '../3d/scene-format';
 import { FURNITURE, toneColour, type FurnitureKind, type Piece } from './rooms-furniture';
 import { along, dot, earClip, frameOf, inside, nearOnSegment, roomsOf, without } from './rooms-walls';
 import { roofFaces, roofOver, topsOf, type Faces } from './rooms-roofs';

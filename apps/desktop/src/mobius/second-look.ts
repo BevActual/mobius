@@ -4,11 +4,11 @@
  * here, with the same reading of times as the rest of Mail. No model, and nothing is changed until they press it.
  */
 import { isNotesFailure, type CalendarEvent, type LookFound, type LookGoing, type LookSource } from '@mobius/shared';
-import { clock, isoDay, localDate } from './calendar-view';
-import { dayLabel, daysFrom, weekdayLabel } from './dates';
-import { roomFor } from './said-asks';
-import { saidTimes } from './said-times';
-import type { HubTarget } from './search-hub';
+import { clock, isoDay, localDate } from '../apps/calendar/calendar-view';
+import { dayLabel, daysFrom, weekdayLabel } from '../dates';
+import { roomFor } from '../said-asks';
+import { saidTimes } from '../said-times';
+import type { HubTarget } from '../search-hub';
 
 const KEY = 'mobius.secondLook';
 /** Whether it looks at all (on unless the person turned it off, in Settings > Schedules). */

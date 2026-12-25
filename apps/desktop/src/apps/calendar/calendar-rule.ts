@@ -1,4 +1,4 @@
-import { dayLabel } from './dates';
+import { dayLabel } from '../../dates';
 
 /**
  * A custom repeat for an event, as the iCalendar rule the host keeps (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301`):

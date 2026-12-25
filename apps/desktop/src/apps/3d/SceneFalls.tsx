@@ -3,7 +3,7 @@ import type { Fall, Hang, Held, Made, Run } from './scene-anim';
 import { CLOTHS, CLOTH_NAMES, MAX_PUFF, MAX_WIND, isRope, sheetOf } from './scene-cloth';
 import { MADES, MADE_OF, MAX_PUSH, WEIGHTS, plainKg, stuffOf } from './scene-falls';
 import type { SceneObject, Vec3 } from './scene-format';
-import { Button, Select, Slider } from './ui';
+import { Button, Select, Slider } from '../../ui';
 
 const kg = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString('en', { maximumSignificantDigits: 3 })} t` : v >= 1 ? `${Number(v.toPrecision(3))} kg` : `${Number((v * 1000).toPrecision(2))} g`);
 const speed = (push: Vec3) => Math.round(Math.hypot(...push) * 10) / 10;

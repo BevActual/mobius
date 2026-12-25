@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, Dialog } from './ui';
+import { Button, Checkbox, Dialog } from '../../ui';
 import { HDR_MAX, MAX_SHOTS, MIN_SHOTS, bracketAround, fromRgba, hdrName, mergeHdr, toRgba, type Rgb } from './photo-hdr';
 import type { PhotosState } from './usePhotos';
 

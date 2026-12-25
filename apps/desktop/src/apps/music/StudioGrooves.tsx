@@ -1,4 +1,4 @@
-import { Button, Menu, NumberField, Select } from './ui';
+import { Button, Menu, NumberField, Select } from '../../ui';
 import { MAX_GROOVES, MAX_GROOVE_AMOUNT, type Groove, type Song } from './song-format';
 import { BASE_CHOICES, GROOVE_LIBRARY, addGroove, grooveFrom, grooveUses, removeGroove } from './studio-groove';
 

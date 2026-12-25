@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Dialog, PointMenu, TextField, type MenuEntry } from './ui';
+import { Button, Dialog, PointMenu, TextField, type MenuEntry } from '../../ui';
 import { keepSnippets, readSnippets, withSnippet, withoutSnippet, type Snippet } from './mail-snippets';
 
 /** Manage snippets: the list on the left, the chosen one (or a new one) to write on the right. */

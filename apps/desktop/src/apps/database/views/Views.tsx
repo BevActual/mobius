@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { BAR_ICONS, Button, Dialog, OneBarTools, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from './ui';
-import { EmptyState } from './EmptyState';
-import { newItemIn, type SidebarWords } from './NotesSidebar';
-import { ReviewActions, WhyThis } from './ReviewBar';
-import { APP_ICONS } from './Rail';
-import type { NotesState } from './useNotes';
-import { databaseLabel } from './db-view';
-import { useFileReview } from './useFileReview';
+import { ContextMenu, type ContextMenuItem } from '../../../ContextMenu';
+import { BAR_ICONS, Button, Dialog, OneBarTools, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
+import { EmptyState } from '../../../EmptyState';
+import { newItemIn, type SidebarWords } from '../../notes/NotesSidebar';
+import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
+import { APP_ICONS } from '../../../Rail';
+import type { NotesState } from '../../notes/useNotes';
+import { databaseLabel } from '../db-view';
+import { useFileReview } from '../../../review/useFileReview';
 import type { DbInfo } from '@mobius/shared';
 import { countText, TILE_ROWS, tileContent, tileQueries, tileQueryKey, tileSummary, type TileTarget, type ViewSources } from './views-data';
 import {

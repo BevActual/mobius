@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '../../ui';
 import { choicesFrom, MAX_CHOICES } from './sheets-styles';
 
 /**

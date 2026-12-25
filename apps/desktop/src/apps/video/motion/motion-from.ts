@@ -2,8 +2,8 @@
  * Ways into Motion (docs/design/motion.md, part 3): a slide made into an animation, its words and shapes as layers
  * that come in one after another, and what Mobius is asked when someone describes a move in words.
  */
-import { PALETTE_LOOKS, inkOn } from './slides-theme';
-import type { DeckTheme, Slide } from './slides-format';
+import { PALETTE_LOOKS, inkOn } from '../../slides/slides-theme';
+import type { DeckTheme, Slide } from '../../slides/slides-format';
 import { applyPreset, freshId, toFrame, type Composition, type Layer, type Stage } from './motion-format';
 
 const r = Math.round;

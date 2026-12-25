@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { MyVoice } from '@mobius/shared';
-import { Button } from './ui';
+import { Button } from '../../ui';
 import { SetUp, useStatus } from './StudioSing';
 import { StudioNewSinger } from './StudioNewSinger';
 import { curvePath, loadPitch, type PitchAnalysis } from './studio-pitch';

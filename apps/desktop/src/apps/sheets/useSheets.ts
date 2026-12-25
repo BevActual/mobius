@@ -1,9 +1,9 @@
-import { freeName, type SheetStart, startCell } from './starts';
+import { freeName, type SheetStart, startCell } from '../../starts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetLost, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
-import { saveTypedOnHandBack } from './saveBeforeQuit';
+import { saveTypedOnHandBack } from '../../saveBeforeQuit';
 import { changedCells } from './sheets-view';
-import { formsFollow } from './forms-follow';
+import { formsFollow } from '../database/forms/forms-follow';
 import { withCells, withReached } from './sheets-change';
 import { filtersFollow } from './sheets-filtered';
 

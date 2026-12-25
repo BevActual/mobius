@@ -284,7 +284,7 @@ describe('QIF', () => {
 describe('A new book', () => {
   it('is the same from the host as from the window', async () => {
     const fs = await import('node:fs');
-    const source = fs.readFileSync(new URL('../../../crates/mobius-workspace/src/notes.rs', import.meta.url), 'utf8');
+    const source = fs.readFileSync(new URL('../../../../../crates/mobius-workspace/src/notes.rs', import.meta.url), 'utf8');
     const body = source.slice(source.indexOf('pub fn money_starter'), source.indexOf('.to_owned()', source.indexOf('pub fn money_starter')));
     const text = [...body.matchAll(/^\s*"((?:[^"\\]|\\.)*)",?$/gm)].map((m) => JSON.parse(`"${m[1]}"`) as string).join('');
     expect(text).toBe(writeBook(starterBook()));

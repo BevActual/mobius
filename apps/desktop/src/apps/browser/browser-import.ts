@@ -1,8 +1,8 @@
 // What comes over from another browser beside bookmarks and history (settings/sections.tsx, Bring over): its search
 // engine, its site searches and its open tabs. The host reads them (browser_import.rs); this keeps them in Mobius.
 import type { ImportedSearchEngine, ImportedTab } from '@mobius/shared';
-import { isEngineUrl, knownEngineFor, type FallbackSettings } from './launcher-fallbacks';
-import type { Quicklink } from './launcher-commands';
+import { isEngineUrl, knownEngineFor, type FallbackSettings } from '../../launcher/launcher-fallbacks';
+import type { Quicklink } from '../../launcher/launcher-commands';
 
 /** At most this many site searches become quicklinks, and this many tabs open: the rest stay in the other browser. */
 export const MAX_SITE_SEARCHES = 30;

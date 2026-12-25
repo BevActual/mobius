@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AutomationLane, Button, Menu, Segmented, Select, type AutomationPoint } from './ui';
+import { AutomationLane, Button, Menu, Segmented, Select, type AutomationPoint } from '../../ui';
 import { SHAPER_LANES, type AutoPoint, type Effect, type ShaperLane } from './song-format';
 import { READY_CURVES, SHAPER_NAMES, SHAPER_REST, TIME_REST, timeAtRest } from './studio-shaper';
 

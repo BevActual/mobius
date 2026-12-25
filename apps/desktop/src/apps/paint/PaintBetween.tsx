@@ -1,5 +1,5 @@
-import { Button, Segmented, Select } from './ui';
-import { MobiusMark } from './MobiusMark';
+import { Button, Segmented, Select } from '../../ui';
+import { MobiusMark } from '../../MobiusMark';
 import { EASES, MAX_BETWEEN, type Ease } from './paint-between';
 import { roomIn } from './paint-doc';
 import type { Between, Mouthing, usePaint } from './usePaint';

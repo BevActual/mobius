@@ -4,7 +4,7 @@ import { cropClip, duplicateLoop, flattenTrack, splitClip } from './studio-clip-
 import { newClipId } from './song-format';
 import { MAX_MIDI_BYTES, addMidiTracks, readMidiFile, songToMidi } from './studio-midi-file';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { newItemIn, type SidebarWords } from './NotesSidebar';
+import { newItemIn, type SidebarWords } from '../notes/NotesSidebar';
 import { StudioStart } from './StudioStart';
 import { LineShapes, lineTint } from './StudioLines';
 import { Sections, useLoudness } from './StudioSections';
@@ -64,7 +64,7 @@ import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, 
 import { DEVICES_CHANGED, type LibraryItem } from './studio-library';
 import { TEMPLATES, applyTemplate, applyOwnTemplate, deleteOwnTemplate, readOwnTemplates, saveOwnTemplate, OWN_TEMPLATES_KEY, type OwnTemplate } from './studio-templates';
 import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
-import { runTransform, type ArpStyle, type TransformId, type TransformSettings } from './note-transform';
+import { runTransform, type ArpStyle, type TransformId, type TransformSettings } from '../notes/note-transform';
 import { StudioTransform, loadTransformSettings } from './StudioTransform';
 import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make';
 import { StudioWorkbench } from './StudioBench';
@@ -84,21 +84,21 @@ import { InstrumentCard, pct,  } from './StudioInstrument';
 import { drumBars } from './studio-faces';
 import { CardPlace, SoundCard } from './StudioCard';
 import { EFFECT_DETAILS, EffectCard, SidechainSection, type SideSource } from './StudioEffect';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EnvelopeGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, laneValueAt, LINE_SHAPES, LINE_SHAPE_NAMES, replaceStretch, shapePoints, simplify, takeStretch, type AutomationPoint, type LineShape, ViewSwitch, InfoCorner, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
-import { SideNew } from './SideNew';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EnvelopeGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, laneValueAt, LINE_SHAPES, LINE_SHAPE_NAMES, replaceStretch, shapePoints, simplify, takeStretch, type AutomationPoint, type LineShape, ViewSwitch, InfoCorner, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from '../../ui';
+import { SideNew } from '../../SideNew';
 import { SONG_ICONS, StudioBar } from './StudioBar';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
-import { statusText } from './notes-state';
-import { dayLabel, timeLabel, weekdayLabel } from './dates';
-import { useFileReview } from './useFileReview';
-import { useTurnFileChanged } from './liveMarks';
-import type { NotesState } from './useNotes';
-import { ChangeBar } from './ReviewBar';
-import { onCommand } from './commands';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { statusText } from '../notes/notes-state';
+import { dayLabel, timeLabel, weekdayLabel } from '../../dates';
+import { useFileReview } from '../../review/useFileReview';
+import { useTurnFileChanged } from '../../liveMarks';
+import type { NotesState } from '../notes/useNotes';
+import { ChangeBar } from '../../review/ReviewBar';
+import { onCommand } from '../../commands';
+import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
 import './studio.css';
-import { afterPaint } from './ui/frame';
-import { apartId } from './apart-id';
+import { afterPaint } from '../../ui/frame';
+import { apartId } from '../../apart-id';
 
 export const STUDIO_WORDS: SidebarWords = { app: 'Music', group: 'folder', groups: 'Folders', item: 'song', items: 'songs', about: 'Songs are kept as JSON files in your workspace: tracks of notes, which Mobius can read and write like a score, with recordings beside them.', defaultGroup: 'Songs' };
 
@@ -135,7 +135,7 @@ function MusicTabs() {
   return null;
 }
 
-export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
   const [confirming, setConfirming] = useState<{ path: string; title: string } | null>(null);

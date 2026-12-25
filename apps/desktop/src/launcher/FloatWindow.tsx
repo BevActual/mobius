@@ -1,23 +1,23 @@
 import { type DragEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MAX_CONTEXT_ITEMS } from '@mobius/shared';
 import type { BrowserTabState, ContextItem, FloatHere, FloatShown, LaunchChoice, LauncherAnswer, LiveBarView } from '@mobius/shared';
-import { ChatPanel } from './ChatPanel';
+import { ChatPanel } from '../mobius/ChatPanel';
 import { Launcher, type FoundItem } from './Launcher';
-import { LiveBarFace } from './LiveBar';
-import { findApp, type AppId } from './apps';
-import { useDictation } from './composer/useDictation';
+import { LiveBarFace } from '../live/LiveBar';
+import { findApp, type AppId } from '../apps';
+import { useDictation } from '../composer/useDictation';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { selectedItem, thingFrom, wordsToInsert, type Thing } from './float-things';
-import { MAX_PICTURES } from './picture';
+import { MAX_PICTURES } from '../picture';
 import { isWidgetId } from './launcher-widgets';
-import { LivingTrefoil } from './ui/DotMatrix';
-import { useAgentSettings } from './useAgentSettings';
-import { useAppearance } from './useAppearance';
-import { useBots } from './useBots';
-import { STORAGE_KEY, useConversation } from './useConversation';
-import { useCoreStatus } from './useCoreStatus';
-import { usePreferences } from './usePreferences';
+import { LivingTrefoil } from '../ui/DotMatrix';
+import { useAgentSettings } from '../mobius/useAgentSettings';
+import { useAppearance } from '../useAppearance';
+import { useBots } from '../apps/home/useBots';
+import { STORAGE_KEY, useConversation } from '../mobius/useConversation';
+import { useCoreStatus } from '../useCoreStatus';
+import { usePreferences } from '../usePreferences';
 import './float.css';
 
 /** True in the floating Mobius's window. The shell gives it the label `float`; `?view=float` shows it in a plain browser. */

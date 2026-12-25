@@ -6,7 +6,7 @@
  */
 import { readHair, type Hair } from './scene-hair';
 import { groundPicture } from './scene-worlds';
-import WORN_LIST from './assets/people/worn.json' with { type: 'json' };
+import WORN_LIST from '../../assets/people/worn.json' with { type: 'json' };
 import type { Joint, Joints } from './scene-character';
 import type { Material, SceneObject, Vec3 } from './scene-format';
 import { fromRust } from './scene-solids';
@@ -52,7 +52,7 @@ export const NEW_PERSON: Person = { sex: 1, age: 30, tone: 'tan', weight: 0.5, m
 // ---- The files ----
 // Asked for when a file is wanted, so that this module can be read outside Vite too (the e2e specs read the sample files).
 let found: Record<string, string> | undefined;
-const urls = () => (found ??= import.meta.glob<string>('./assets/people/*.{bin,webp}', { eager: true, query: '?url', import: 'default' }));
+const urls = () => (found ??= import.meta.glob<string>('../../assets/people/*.{bin,webp}', { eager: true, query: '?url', import: 'default' }));
 type Parts = Record<string, [kind: 'f32' | 'u16' | 'i16' | 'u32' | 'u8', at: number, count: number]>;
 interface File { head: Record<string, unknown> & { parts: Parts }; get: (name: string) => Float32Array | Uint16Array | Int16Array | Uint32Array | Uint8Array }
 const VIEWS = { f32: Float32Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, u8: Uint8Array };
@@ -65,7 +65,7 @@ const files = new Map<string, File>();
 export const setPart = (name: string, file: ArrayBuffer) => { files.set(name, readParts(file)); };
 const need = async (name: string) => {
   if (files.has(name)) return;
-  const r = await fetch(urls()[`./assets/people/${name}.bin`]!);
+  const r = await fetch(urls()[`../../assets/people/${name}.bin`]!);
   if (!r.ok) throw new Error('A part of a person could not be read.');
   files.set(name, readParts(await r.arrayBuffer()));
 };
@@ -87,7 +87,7 @@ function here(p: Person): boolean {
 }
 
 /** A picture of ours a material shows, a person's ('people:…') or a place's ground, by its address; null when it is not one. */
-export const ourPicture = (ref: string): string | null => (ref.startsWith('people:') ? urls()[`./assets/people/${ref.slice(7)}.webp`] ?? null : groundPicture(ref));
+export const ourPicture = (ref: string): string | null => (ref.startsWith('people:') ? urls()[`../../assets/people/${ref.slice(7)}.webp`] ?? null : groundPicture(ref));
 
 /** The same as a PNG, for files other apps read. */
 export async function asPng(url: string): Promise<{ dataUrl: string }> {

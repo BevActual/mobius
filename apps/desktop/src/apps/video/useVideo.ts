@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isNotesFailure, type PaintInfo, type VideoProject } from '@mobius/shared';
-import { onPaint, paintClip, paintOf, renamedIn } from './paint-link';
+import { onPaint, paintClip, paintOf, renamedIn } from '../paint/paint-link';
 import { mediaUrl, parseCut, writeCut, type Cut } from './cut-format';
-import { mergeFile } from './text-merge';
+import { mergeFile } from '../../text-merge';
 import { setOpenFilm } from './film-maker';
 
 const LAST_KEY = 'mobius.video.last';

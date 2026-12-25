@@ -4,7 +4,7 @@ import { isNotesFailure, type CadDrawingData } from '@mobius/shared';
 import type { DrawingSetup } from './cad-format';
 import { FITS, GENERAL, SURFACES, generalLimit, readTolerance, toleranceWords } from './cad-tolerance';
 import { copyPicture, svgPicture } from './copy-picture';
-import { Button, Dialog, Segmented, Select, Switch } from './ui';
+import { Button, Dialog, Segmented, Select, Switch } from '../../ui';
 import { SCALES, arrowPoints, layOut, pickScale, roundSizes, scaleWords, sheetsFor, toDxf, toSvg, type Projection, type Sheet, type SheetSize } from './cad-drawing';
 
 /** The sheet drawn on the page (preview and print alike): SVG in millimetres. */

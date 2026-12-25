@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { setWord } from './studio-view';
-import { noteExtras, noteWord } from './song-format';
+import { setWord } from '../music/studio-view';
+import { noteExtras, noteWord } from '../music/song-format';
 
 describe('a note’s word (Sing)', () => {
   it('is one word of up to 40 letters, set on the picked notes and taken off when empty', () => {

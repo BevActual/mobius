@@ -1,4 +1,4 @@
-import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
+import type { SceneDoc, SceneObject, Vec3 } from '../3d/scene-format';
 
 /**
  * The light on a home at a time of day: a sun that rises in the east, stands in the south at noon and sets in the west,

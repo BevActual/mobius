@@ -1,5 +1,5 @@
 import type { DeviceVoiceStatus, PreferencesSettings } from '@mobius/shared';
-import { chatCannotListen } from './settings/voice-status';
+import { chatCannotListen } from '../settings/voice-status';
 
 /** What Mobius Live still needs before it can hear you, looked at the first time it starts. */
 export type LiveNeed =

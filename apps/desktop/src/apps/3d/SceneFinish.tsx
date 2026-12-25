@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PhotoInfo, type ShotTake } from '@mobius/shared';
-import { FromLibrary } from './PhotoMake';
-import { MADE_ALBUM, money, readPicture, shrunk } from './photo-make';
+import { FromLibrary } from '../photo/PhotoMake';
+import { MADE_ALBUM, money, readPicture, shrunk } from '../photo/photo-make';
 import { cannotFollow, followerKey, secondsWords, takeSource, type FinishState } from './scene-finish';
-import { Button, Popover, PopoverTitle, Select } from './ui';
+import { Button, Popover, PopoverTitle, Select } from '../../ui';
 import './scene-finish.css';
 
 /** Finish this shot: the film as 3D draws it, or one that looks real and keeps the scene's camera, shapes and timing. */

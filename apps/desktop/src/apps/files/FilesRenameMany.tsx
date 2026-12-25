@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Dialog, Select, TextField } from './ui';
+import { Button, Dialog, Select, TextField } from '../../ui';
 import { manyRenameProblem, renamedAll, type ManyRename } from './files-view';
 
 type Kind = ManyRename['kind'];

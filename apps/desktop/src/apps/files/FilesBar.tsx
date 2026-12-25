@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { FilesState } from './Files';
 import { SORT_ENDS, SORTS } from './files-view';
 import { GoToFolderDialog } from './FilesGoTo';
-import { BAR_ICONS as I, Menu, OneBarTools, type BarTool, type MenuEntry, type ToolList } from './ui';
+import { BAR_ICONS as I, Menu, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Files' tools in the one-row bar (docs/design/guide.md, The top bar): Add, and what can be done with what is chosen.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, Dialog } from './ui';
+import { Button, Checkbox, Dialog } from '../../ui';
 import { fromRgba, type Rgb } from './photo-hdr';
 import { MAX_PANO, MIN_PANO, PANO_SHOT_MAX, coveredBox, panoBytes, panoName, stitch, type Panorama, type Projection } from './photo-pano';
 import type { PhotosState } from './usePhotos';

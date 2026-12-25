@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spring } from './live-flow';
-import { fluidColor, fluidDots, fluidLight, fluidStart, fluidStep, type FluidState } from './ui/trefoilFluid';
+import { fluidColor, fluidDots, fluidLight, fluidStart, fluidStep, type FluidState } from '../ui/trefoilFluid';
 
 const run = (s: FluidState, mode: FluidState['mode'], seconds: number, voice = 0) => {
   let now = s;

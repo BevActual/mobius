@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { KEPT_EVENT, fileKept, keptTurns, turnId } from './ReviewStrip';
-import { databaseOfFile } from './db-view';
+import { KEPT_EVENT, fileKept, keptTurns, turnId } from '../review/ReviewStrip';
+import { databaseOfFile } from '../apps/database/db-view';
 
 /** What the last agent turn changed, as note page paths and task list names, so Notes and Tasks can mark them. */
 export interface TurnMarks { /** The changed workspace files still waiting for Keep. */ files: readonly string[]; notes: ReadonlySet<string>; lists: ReadonlySet<string>; docs: ReadonlySet<string>; sheets: ReadonlySet<string>; slides: ReadonlySet<string>; /** `project/path` of code files. */ code: ReadonlySet<string>; designs: ReadonlySet<string>; boards: ReadonlySet<string>; research: ReadonlySet<string>; reading: ReadonlySet<string>; /** Database names. */ databases: ReadonlySet<string>; /** `album/photo` whose edits changed. */ photos: ReadonlySet<string>; songs: ReadonlySet<string>; /** Video projects whose cut changed. */ video: ReadonlySet<string>; skills: ReadonlySet<string>; /** Calendar app: calendar names whose .ics file changed. */ calendars: ReadonlySet<string> }

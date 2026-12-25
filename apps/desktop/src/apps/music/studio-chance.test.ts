@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { parseSong, writeSong, type SongNote } from './song-format';
 import { setChance, setStep, setStepExtra, stepMark, stepNotes } from './studio-view';
-import { StepGrid } from './ui/Instrument';
+import { StepGrid } from '../../ui/Instrument';
 
 const hit = (start: number, extra: Partial<SongNote> = {}): SongNote => ({ pitch: 36, start, length: 0.25, velocity: 0.8, ...extra });
 

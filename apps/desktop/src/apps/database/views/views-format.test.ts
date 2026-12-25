@@ -36,7 +36,7 @@ describe('views', () => {
   });
 
   it('a new view from the core starts with the same tiles as Add the usual tiles', () => {
-    const rust = fs.readFileSync(path.join(here, '../../../crates/mobius-workspace/src/notes.rs'), 'utf8');
+    const rust = fs.readFileSync(path.join(here, '../../../../../../crates/mobius-workspace/src/notes.rs'), 'utf8');
     const literal = /pub fn view_starter[^{]*\{\s*"((?:[^"\\]|\\.)*)"\.to_owned\(\)/.exec(rust)?.[1];
     expect(literal).toBeDefined();
     expect(JSON.parse(`"${literal}"`)).toBe(writeView(starterView()));

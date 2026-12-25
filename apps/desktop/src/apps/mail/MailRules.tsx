@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isNotesFailure, type MailCategory, type MailRule } from '@mobius/shared';
-import { Button, Dialog, Segmented, Switch, TextField } from './ui';
+import { Button, Dialog, Segmented, Switch, TextField } from '../../ui';
 
 /** A rule being written: what it looks for and what it does, as the form holds it. */
 export interface RuleDraft { id?: string; name: string; on: boolean; from: string; to: string; subject: string; words: string; list: boolean; category: MailCategory | ''; read: boolean; flag: boolean; archive: boolean; trash: boolean }

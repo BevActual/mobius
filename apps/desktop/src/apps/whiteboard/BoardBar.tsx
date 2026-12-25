@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, Menu, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from './ui';
+import { BAR_ICONS as I, barIcon, Menu, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 import { ARROW_ROUTES, BOARD_COLORS, COLOR_NAMES, type Arrow, type ArrowHeads, type BoardColor, type Rect, type ShapeKind } from './board-format';
 import { BoardTimer } from './board-timer';
 import type { Tool } from './Canvas';

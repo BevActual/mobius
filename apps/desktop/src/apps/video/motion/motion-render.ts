@@ -2,9 +2,9 @@
  * Motion into Video (docs/design/motion.md, part 4): the animation drawn frame by frame on a canvas and recorded as a
  * film, then added to a Video project as a clip at the end of its cut. Recording runs as long as the animation.
  */
-import { freshShotId, parseCut, writeCut } from './cut-format';
-import { newRecorder, recordFilm, recorderReady, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, wholeFilm, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
-import { encodeFrames, encoderSize, framesHere, systemMp4 } from './system-mp4';
+import { freshShotId, parseCut, writeCut } from '../cut-format';
+import { newRecorder, recordFilm, recorderReady, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, wholeFilm, windowMakesMp4, windowRecorderSupports, type ExportFormat } from '../video-export';
+import { encodeFrames, encoderSize, framesHere, systemMp4 } from '../../../system-mp4';
 import { frameAt, type Composition, type Drawn } from './motion-format';
 
 const FONTS = { sans: 'Inter, system-ui, sans-serif', serif: "'Iowan Old Style', Charter, Georgia, serif", mono: "'JetBrains Mono', ui-monospace, monospace" } as const;

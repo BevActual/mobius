@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addHighlight, articleFile, articleTitle, highlightsOf, notesOf, parseArticle, readingMinutes, removeHighlight, setNote, neighbour, savedWhen, stepSize, timeLeft } from './reader-format';
-import { setLocaleForTests } from './dates';
+import { setLocaleForTests } from '../../../dates';
 
 describe('reader', () => {
   it('writes a fetched page as an article, without repeating its title', () => {

@@ -6,9 +6,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { money, type Book, type Txn } from './money-format';
 import { categoryFor } from './money-logic';
 import { paymentFor, readReceipt, sells, shopName, whyWords, type Found, type Receipt } from './receipt-match';
-import { formatWith } from './dates';
-import { localDate } from './calendar-view';
-import { Button } from './ui';
+import { formatWith } from '../../dates';
+import { localDate } from '../calendar/calendar-view';
+import { Button } from '../../ui';
 import './receipt-card.css';
 
 export interface DroppedReceipt { file: File; at?: { x: number; y: number } }

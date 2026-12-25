@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 /* Files in the panel look (docs/design/guide.md): rows float on the panel, and side lists use 28px rows. */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const files = fs.readFileSync(path.join(here, 'files.css'), 'utf8');
-const styles = fs.readFileSync(path.join(here, 'styles.css'), 'utf8');
+const styles = fs.readFileSync(path.join(here, '../../styles.css'), 'utf8');
 const rule = (css: string, selector: string) => {
   const at = css.indexOf(`${selector} {`);
   expect(at).toBeGreaterThanOrEqual(0);

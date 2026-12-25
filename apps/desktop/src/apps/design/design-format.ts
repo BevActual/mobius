@@ -200,7 +200,7 @@ import type { BoolOp, PathPoint } from './design-path';
 import { BOOL_OPS } from './design-path';
 import type { Corners, PolyShape } from './design-shapes';
 import { readCorners, readShape } from './design-shapes';
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 
 const num = (v: unknown, fallback: number, min = -100_000, max = 100_000) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback);
 const str = (v: unknown, fallback: string, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : fallback);

@@ -7,19 +7,19 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { NotesSidebar, newItemIn, startPage } from './NotesSidebar';
-import { FORMS_WORDS } from './guest-words';
-import { EmptyState } from './EmptyState';
-import { FormPreview } from './StartChoices';
-import type { NotesState } from './useNotes';
-import { useUndo } from './useUndo';
-import { useUndoKeys } from './undo-keys';
-import { AppMenu, BAR_ICONS, Button, Checkbox, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { NotesSidebar, newItemIn, startPage } from '../../notes/NotesSidebar';
+import { FORMS_WORDS } from '../../../guest-words';
+import { EmptyState } from '../../../EmptyState';
+import { FormPreview } from '../../../StartChoices';
+import type { NotesState } from '../../notes/useNotes';
+import { useUndo } from '../../../useUndo';
+import { useUndoKeys } from '../../../undo-keys';
+import { AppMenu, BAR_ICONS, Button, Checkbox, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import { FORM_TEMPLATES, KIND_WORDS, KINDS, TIME, addAnswers, blankQuestion, pollStarter, sayOn, timeOf, timeWords, withSay, type Say, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf, CHECK_WORDS, answersWhere, checksFor, filterable, scaleEnds, score, shuffled, stamp, summarise, type Check, type CheckKind, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Summary, type Table } from './forms-format';
 import { formPage } from './forms-html';
 import './forms-app.css';
 
-export function FormsSidebar(props: { forms: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function FormsSidebar(props: { forms: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { forms, ...rest } = props;
   return <NotesSidebar notes={forms} words={FORMS_WORDS} {...rest} />;
 }

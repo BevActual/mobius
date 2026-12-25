@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { ForesightPrice, ModelCatalog, ModelGroup, PreferencesSettings } from '@mobius/shared';
-import { asCatalog } from './composer/model-catalog';
+import { asCatalog } from '../../composer/model-catalog';
 
 export interface ForesightChoice {
   id: 'here' | 'small' | 'pair' | 'chat' | 'own';

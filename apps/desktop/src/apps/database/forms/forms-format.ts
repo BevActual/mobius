@@ -17,8 +17,8 @@
  * {"kind": "pattern", "pattern": "^[A-Z]{2}\\d{4}$", "message": "Like AB1234"}. `"shuffle": true` on a one or many
  * question shows its choices in a new order to each person.
  */
-import { parseCsv } from './money-format';
-import { apartId } from './apart-id';
+import { parseCsv } from '../../money/money-format';
+import { apartId } from '../../../apart-id';
 
 export type Kind = 'text' | 'long' | 'one' | 'many' | 'scale' | 'date' | 'number' | 'file' | 'yesno' | 'rank' | 'times' | 'section';
 export const KINDS: readonly Kind[] = ['text', 'long', 'one', 'many', 'scale', 'date', 'number', 'file', 'yesno', 'rank', 'times', 'section'];

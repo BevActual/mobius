@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { EnvelopeGraph, Knob, ParamGrid, Select, Switch, type Envelope } from './ui';
-import type { EnvelopeRanges } from './ui/Instrument';
+import { EnvelopeGraph, Knob, ParamGrid, Select, Switch, type Envelope } from '../../ui';
+import type { EnvelopeRanges } from '../../ui/Instrument';
 import {
   ANALOG_DEFAULTS, ANALOG_RANGE, analogOf, type AnalogWave, BOW_GRIP, BREATH_DEFAULTS, BREATH_RANGE, breathOf, type Pipe, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, electricOf, type Fork, type Exciter,
   FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, fmOf, type FmOperator, type FmSound, MALLET_DEFAULTS, MALLET_RANGE, malletOf, type Resonator, RECORDED, RECORDED_DEFAULTS, RECORDED_KEYS, RECORDED_NAMES, RECORDED_RANGE,

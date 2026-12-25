@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type NotesFailure, type Paper, type PaperFound, type PaperPerson } from '@mobius/shared';
 import type { Editor } from '@tiptap/react';
-import { AnchoredPopover, Button, Confirm, Dialog, PointMenu, PopoverTitle, Select, TextField } from './ui';
+import { AnchoredPopover, Button, Confirm, Dialog, PointMenu, PopoverTitle, Select, TextField } from '../../ui';
 import { citeHere, citeParts, citeSource, keepStyle, namesOnePaper, paperLine, paperLink, papersMatching, paperTitle, placeShown, placeWritten, styleToStart, yearOf, type CiteBook, type CitePart } from './doc-cite';
-import { readFile } from './note-files';
-import { OPEN_PDF_EVENT, type OpenPdf } from './save-pdf';
-import { useWhenPaused } from './use-when-paused';
-import { openWebLink } from './web-link';
+import { readFile } from '../notes/note-files';
+import { OPEN_PDF_EVENT, type OpenPdf } from '../../save-pdf';
+import { useWhenPaused } from '../../use-when-paused';
+import { openWebLink } from '../../web-link';
 import './doc-cite.css';
 
 /**

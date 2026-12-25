@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AnswerFor, BorrowNotice, LiveAsk, LiveBarAction, LiveBarView } from '@mobius/shared';
-import type { Activity } from './activity';
+import type { Activity } from '../mobius/activity';
 import { useFlow } from './live-flow';
 import { endLive, endWatching, lastWords, toggleLiveMute, useLive, type LiveState } from './live-state';
 import { useWatching, type Watching } from './live-watch';
-import { SpeakerIcon } from './ui/SpeakerIcon';
-import { LivingTrefoil } from './ui/DotMatrix';
-import { APP_ICONS } from './Rail';
-import type { AppId } from './apps';
+import { SpeakerIcon } from '../ui/SpeakerIcon';
+import { LivingTrefoil } from '../ui/DotMatrix';
+import { APP_ICONS } from '../Rail';
+import type { AppId } from '../apps';
 
 /** A step that goes ahead by itself unless stopped (Auto's countdown before send or delete). */
 export interface LiveCountdown { until: number; what: string; onStop: () => void; onGo: () => void }

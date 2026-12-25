@@ -4,7 +4,7 @@ import type { DesignDoc, DesignSite as SiteWords } from './design-format';
 import { measurer } from './design-export';
 import { buildSite, type Site, type SitePicture } from './design-site';
 import { lookAt, pastTheEdge, sitePictures, siteFiles, TRIED } from './design-site-save';
-import { Button } from './ui';
+import { Button } from '../../ui';
 
 /**
  * Design's Website part: the page of the design as the website it would be, on a computer and a phone side by side,

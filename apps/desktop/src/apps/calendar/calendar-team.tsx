@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isNotesFailure, type TeamCalendar } from '@mobius/shared';
 import { PALETTE, PALETTE_NAMES, hasChosenColor, setCalendarColor } from './calendar-view';
-import { Button, Dialog, Switch, TextField } from './ui';
+import { Button, Dialog, Switch, TextField } from '../../ui';
 
 /**
  * Team calendars in Calendar (docs/design/mobius-team-calendars.md): calendars a team keeps in shared folders on its

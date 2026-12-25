@@ -1,6 +1,6 @@
 import { WHO_VIEWS } from './ActivityApp';
 import type { ActivityWho } from './activity-feed';
-import { BAR_ICONS, OneBarTools } from './ui';
+import { BAR_ICONS, OneBarTools } from '../../ui';
 
 /**
  * Home's one-row bar: New chat. Everything else on Home is the message box, so the bar stays short. On

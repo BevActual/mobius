@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TurnRecord } from '@mobius/shared';
 import { describeChange } from './ReviewStrip';
-import { timeLabel } from './dates';
-import { UndoToast } from './ui';
+import { timeLabel } from '../dates';
+import { UndoToast } from '../ui';
 
 const APP_OF_KIND: Record<string, string> = {
   Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design',

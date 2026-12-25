@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DownloadEntry } from '@mobius/shared';
-import { formatBytes, percent } from './settings/models-format';
+import { formatBytes, percent } from '../../settings/models-format';
 
 const TEXT = { done: 'Done', failed: 'Failed', cancelled: 'Canceled' } as const;
 

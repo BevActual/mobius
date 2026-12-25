@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { taskAt } from './FreeFor';
+import { taskAt } from '../../FreeFor';
 
 // Thursday, December 24, 2026.
 const sent = new Date(2026, 11, 24, 9, 0);

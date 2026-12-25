@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { GRIPS, SIDE_NAMES, dragCrop, fitted, keptOf, pictureCrop, tenth, wholeAround, type Frame, type PictureCrop } from './picture-crop';
+import { GRIPS, SIDE_NAMES, dragCrop, fitted, keptOf, pictureCrop, tenth, wholeAround, type Frame, type PictureCrop } from '../../picture-crop';
 import type { Box } from './slides-format';
-import './picture-grips.css';
+import '../../picture-grips.css';
 
 const NONE: PictureCrop = [0, 0, 0, 0];
 const hundredth = (n: number) => Math.round(n * 100) / 100;

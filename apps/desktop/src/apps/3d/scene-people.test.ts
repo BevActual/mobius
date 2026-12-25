@@ -5,7 +5,7 @@ import { parseScene, writeScene, type SceneObject, type Vec3 } from './scene-for
 import { readMoves, setMoves } from './scene-moves';
 import { MOODS, NEW_PERSON, WORN, bodyFor, dressed, newPerson, readPerson, setPart, sharesOf, withPerson, type Person } from './scene-people';
 
-const file = (name: string) => { const b = readFileSync(new URL(`./assets/people/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
+const file = (name: string) => { const b = readFileSync(new URL(`../../assets/people/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 beforeAll(() => { for (const name of ['body', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
 
 const scene = (person: unknown, more: Record<string, unknown> = {}) => JSON.stringify({ version: 1, objects: [], animation: { fps: 24, start: 1, end: 96 }, characters: [{ name: 'Ada', person, at: [1, 2, 0], ...more }] });

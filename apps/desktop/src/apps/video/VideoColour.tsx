@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ColourWheel } from './ColourWheel';
+import { ColourWheel } from '../../ColourWheel';
 import { VideoRange } from './VideoRange';
 import { LOOKS, lookFilter, type Adjust, type Look, type Shot } from './cut-format';
 import { FILM_LOOKS, ZONES, colourfulness, matchGrade, matchTarget, tones, type Grade, type Zone } from './video-grade';

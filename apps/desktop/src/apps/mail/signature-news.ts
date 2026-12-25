@@ -3,7 +3,7 @@
  * without asking Mobius. A wrong offer is worse than a missing one, so it has to stand after their own name.
  */
 import type { Contact, ContactValue } from '@mobius/shared';
-import { samePhone } from './add-person';
+import { samePhone } from '../../add-person';
 
 const digits = (s: string) => s.replace(/\D/g, '');
 const NUMBER = /(?:\+|\(|\b)\d[\d ().\-/]{6,}\d/g;

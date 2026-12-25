@@ -3,13 +3,13 @@
  * and audiobooks a person owns. The files stay in their folders; the shelves are worked out from their names and tags
  * (media-format.ts). Where each item was left, podcasts and playlists are kept in `media/library.json`.
  */
-import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
+import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from '../../clip-play';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { EmptyState } from './EmptyState';
+import { EmptyState } from '../../EmptyState';
 import { MediaArt } from './MediaArt';
 import type { MediaPlace, MediaState } from './media-state';
 import { addToPlaylist, albumsOf, catalogue, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf, type Album, type Library, type MediaItem, type Shelf } from './media-format';
-import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from './ui';
+import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from '../../ui';
 import './media-app.css';
 
 const SHELVES: { place: MediaPlace; label: string; icon: ReactNode }[] = [

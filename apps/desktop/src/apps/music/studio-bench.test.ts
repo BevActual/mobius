@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDevice } from './device-format';
 import { builtinDevice, newEffect, type BuiltinEffect } from './song-format';
 import { benchBoxHeight, benchPatch } from './studio-bench';
-import { layoutFlow } from './ui';
+import { layoutFlow } from '../../ui';
 
 const tape = () => {
   const r = parseDevice({

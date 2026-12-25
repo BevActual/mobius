@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isNotesFailure, type ServerTeamPerson, type TeamBusy } from '@mobius/shared';
 import { addDays, clock, hourLabel, isoDay, isoTime, localDate } from './calendar-view';
-import { formatWith } from './dates';
-import { Button, Dialog } from './ui';
+import { formatWith } from '../../dates';
+import { Button, Dialog } from '../../ui';
 
 /**
  * Free/busy for team calendars (docs/design/mobius-team-calendars.md, K2): when people in the team are busy, never

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellSourceHidden, newCell, outputsOf, parseNotebook, serializeNotebook, withSourceHidden, type NbCell } from './code-notebook';
+import { cellSourceHidden, newCell, outputsOf, parseNotebook, serializeNotebook, withSourceHidden, type NbCell } from '../code-notebook';
 import { cellsAfter, numbersOf, numberText, withNumber } from './notebook-numbers';
 
 const cell = (id: string, source: string, count: number | null = 1): NbCell => ({ ...newCell('code'), id, source, count });

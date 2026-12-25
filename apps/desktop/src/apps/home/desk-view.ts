@@ -1,6 +1,6 @@
 import type { ScheduleInfo } from '@mobius/shared';
-import { localDate } from './calendar-view';
-import { dayLabel, daysFrom, nearDayLabel, timeLabel, weekdayLabel } from './dates';
+import { localDate } from '../calendar/calendar-view';
+import { dayLabel, daysFrom, nearDayLabel, timeLabel, weekdayLabel } from '../../dates';
 
 /** The words for the time of day the desk is read at. */
 export const partOfDay = (hour: number): string => (hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening');

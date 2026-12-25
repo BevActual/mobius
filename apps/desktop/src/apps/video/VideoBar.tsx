@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from './ui';
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 
 /**
  * Video's tools in the one-row bar (docs/design/guide.md, The top bar): four ways to work on the film as words to switch

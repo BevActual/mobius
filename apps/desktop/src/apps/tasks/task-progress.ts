@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentEvent, AgentNotification } from '@mobius/shared';
-import { appOfTool, toolLabel, type Activity } from './activity';
+import { appOfTool, toolLabel, type Activity } from '../../mobius/activity';
 
 /**
  * Live progress of work running in the background (a task started from the launcher, an item assigned to Mobius):

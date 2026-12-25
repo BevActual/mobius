@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
-import { Knob, type KnobProps } from './ui';
+import { Knob, type KnobProps } from '../../ui';
 import { Picture, type Face } from './StudioFaces';
 
 /**

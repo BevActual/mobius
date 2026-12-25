@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { meetingRecording } from './speak-when';
+import { meetingRecording } from '../../mobius/speak-when';
 
 export type MeetingState = 'idle' | 'recording' | 'finishing';
 

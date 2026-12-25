@@ -1,24 +1,24 @@
-import type { PageStart } from './starts';
-import { fillTemplate, isTemplate } from './docs-view';
+import type { PageStart } from '../../starts';
+import { fillTemplate, isTemplate } from '../docs/docs-view';
 import { createdOf, sortPages, type NoteSort } from './note-sort';
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { onCommand } from './commands';
+import { onCommand } from '../../commands';
 import type { DeletedNote, NoteHit, NotePage } from '@mobius/shared';
 import { hasTag, onShowTag, tagCounts } from './note-tags';
-import { relativeTime } from './relative-time';
-import { dayLabel, timeLabel, weekdayLabel } from './dates';
+import { relativeTime } from '../../relative-time';
+import { dayLabel, timeLabel, weekdayLabel } from '../../dates';
 import type { NotesState } from './useNotes';
-import { SideNew, type Start } from './SideNew';
-import { FromMobius } from './FromMobius';
-import { SharedMark, useFolderSharing } from './folder-sharing';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { showPiece } from './pieces';
-import { assignEntries, pageAssignment } from './assign';
-import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch, UndoToast } from './ui';
+import { SideNew, type Start } from '../../SideNew';
+import { FromMobius } from '../../FromMobius';
+import { SharedMark, useFolderSharing } from '../files/folder-sharing';
+import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
+import { showPiece } from '../../pieces';
+import { assignEntries, pageAssignment } from '../../assign';
+import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch, UndoToast } from '../../ui';
 import { NoteAttachments } from './NoteAttachments';
-import { foldersWith, makeGuest, type Guest, type ListedPage } from './guest-pages';
-import { FIRST_ROWS, MORE_ROWS, MoreRows } from './MoreRows';
+import { foldersWith, makeGuest, type Guest, type ListedPage } from '../../guest-pages';
+import { FIRST_ROWS, MORE_ROWS, MoreRows } from '../../MoreRows';
 import { fitsSmart, loadSmart, parseSmart, saveSmart, smartSummary, withSmart, type SmartFolder } from './notes-smart';
 
 /** Notebooks and their pages, newest first, with search. Creating asks for a name inline, never in a dialog. */

@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { EXPORT_FORMATS, EXPORT_SIZES, MAX_WATERMARK, WATERMARK_PLACES, folderName, type ExportSettings, type WatermarkPlace } from './photo-view';
-import { Button, Dialog, Select, Slider, TextField } from './ui';
+import { Button, Dialog, Select, Slider, TextField } from '../../ui';
 
 /** The folder on this computer exports can go to, and choosing another; `choose` is null where there is no choosing one. */
 export interface ExportFolder { folder: string | null; choose: (() => Promise<boolean>) | null }

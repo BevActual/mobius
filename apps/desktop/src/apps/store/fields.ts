@@ -1,4 +1,4 @@
-import type { AppId } from './apps';
+import type { AppId } from '../../apps';
 
 /**
  * Fields of work: the apps that suit a line of work, from any of the groups in apps.ts, added together from Store. They

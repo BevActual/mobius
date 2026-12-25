@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import type { CalendarEvent } from '@mobius/shared';
-import { formatWith } from './dates';
+import { formatWith } from '../../dates';
 import { clock, daysFor, eventsOn, isoDay, rangeLabel, type CalendarMode } from './calendar-view';
 import './calendar-print.css';
 

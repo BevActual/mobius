@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MyVoice } from '@mobius/shared';
 import { parseSong, writeSong, type Song, type Sung } from './song-format';
-import { freeName, shortName } from './settings/my-voices';
+import { freeName, shortName } from '../../settings/my-voices';
 import { addSungTrack } from './studio-sing';
 import { BANDS, drawOver, goings, mixPrints, printOf, putSung, reachOf, reachWords, singerCards, singerOf, stretchTo, sungClip, sungView, timeOfWords, wholeWord } from './studio-singer';
 

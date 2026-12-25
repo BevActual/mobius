@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countOf, describeChange, icsEvents, movesIn, rememberTitles, reviewable, reviewShortcut } from './ReviewStrip';
-import { changeTarget } from './actions';
+import { changeTarget } from '../actions';
 
 describe('review strip names', () => {
   it('names notes, task lists and other files', () => {

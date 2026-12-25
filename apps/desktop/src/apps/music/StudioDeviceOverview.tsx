@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { Button } from './ui';
+import { Button } from '../../ui';
 
 /**
  * A track's devices at a glance, above its Device View: one chip per device in the order the notes and sound go through

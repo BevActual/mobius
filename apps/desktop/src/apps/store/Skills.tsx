@@ -1,12 +1,12 @@
-import { dateTimeLabel } from './dates';
+import { dateTimeLabel } from '../../dates';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { lineDiff } from './code-view';
+import { lineDiff } from '../code/code-view';
 import { parseSkill, writeSkill, type Skill } from './skill-format';
-import { useFileReview } from './useFileReview';
+import { useFileReview } from '../../review/useFileReview';
 import type { SkillsState } from './useSkills';
 import type { FoundSkill, RepoSkills } from '@mobius/shared';
-import { ReviewActions, WhyThis } from './ReviewBar';
+import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 
 /**
  * A skill someone shared, before it is added: what it is for, its steps, and what it says it will use. Nothing in it

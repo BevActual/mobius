@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from './ui';
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 
 /**
  * Photo's tools in the one-row bar (docs/design/guide.md, The top bar). Over a photo: the five ways to edit it, as groups

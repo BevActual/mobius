@@ -1,6 +1,6 @@
 /** The panels beside a circuit: a part's values, what the checks found, and what goes on while it runs. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Select, Slider, Switch, TextField } from './ui';
+import { Button, Select, Slider, Switch, TextField } from '../../ui';
 import { inWords, kindOf, numberOf, pinsOf, readValue, settingOf, type Circuit, type Part, type Setting } from './circuit-format';
 import { lastsWords, litOf, measure, measureWords, netWords, oftenWords, speedWords, WINDOW, type Look, type Measure, type Problem, type Runner } from './circuit-run';
 

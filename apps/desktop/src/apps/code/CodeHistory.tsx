@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type CodeBranch, type CodeCommit } from '@mobius/shared';
 import { childrenFirst, graphRows, lanesIn, onThisBranch, type GraphRow } from './code-graph';
-import { relativeTime } from './relative-time';
-import { Button, Select } from './ui';
+import { relativeTime } from '../../relative-time';
+import { Button, Select } from '../../ui';
 import type { CodeState } from './useCode';
 
 /** "This branch" in History's list of branches: no branch's name holds a space. */

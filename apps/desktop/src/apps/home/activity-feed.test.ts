@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setLocaleForTests } from './dates';
+import { setLocaleForTests } from '../../dates';
 import type { ActivityEntry } from '@mobius/shared';
 import { appOfCapability, appsIn, byDay, byWho, dayLabel, feedOf, inPlace, isFinal, matches } from './activity-feed';
 

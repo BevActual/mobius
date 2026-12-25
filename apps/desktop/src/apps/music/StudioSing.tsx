@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { DeviceSoundStatus, MyVoice } from '@mobius/shared';
-import { Button, Select } from './ui';
-import { Dialog } from './ui/Dialog';
+import { Button, Select } from '../../ui';
+import { Dialog } from '../../ui/Dialog';
 import { lyricWords, movedBy, noteLyrics, singers, wordsOnNotes, type SungNote } from './studio-sing';
 import type { Sung } from './song-format';
 import type { VoiceSource } from './studio-voice';

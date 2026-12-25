@@ -1,17 +1,17 @@
 import { createPortal } from 'react-dom';
-import { fileMatches, offerMentions, type Mention } from './composer/mention';
+import { fileMatches, offerMentions, type Mention } from '../../composer/mention';
 import { useAutoSave, useAutoSaveMode } from './code-autosave';
-import { AppGlance, useGlanceSlot } from './PanelSlots';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { EmptyState } from './EmptyState';
-import { FromMobius } from './FromMobius';
+import { AppGlance, useGlanceSlot } from '../../PanelSlots';
+import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
+import { EmptyState } from '../../EmptyState';
+import { FromMobius } from '../../FromMobius';
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
-import { onCommand, sendCommand } from './commands';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
-import { readBefore } from './readBefore';
+import { onCommand, sendCommand } from '../../commands';
+import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { readBefore } from '../../review/readBefore';
 import { IS_MAC, keyLabel, rankFiles } from './code-edit';
 import { applyGroups, changeGroups, codeOutline, colourLines, conflictParts, gitMark, gitMarks, settleConflict, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
-import { RowMark } from './RowMark';
+import { RowMark } from '../../RowMark';
 import { placeKey, placeOf } from './code-folders';
 import type { CodeFolder, CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
@@ -28,16 +28,16 @@ import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, t
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { EXTENSIONS_CHANGED } from './code-grammar';
 import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodePart, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
-import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
-import { SideNew, type Start } from './SideNew';
-import { GuestList } from './GuestList';
-import type { Guest } from './guest-pages';
-import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { ReviewActions, TurnRunningContext, WhyThis } from '../../review/ReviewBar';
+import { SideNew, type Start } from '../../SideNew';
+import { GuestList } from '../../GuestList';
+import type { Guest } from '../../guest-pages';
+import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
 import { CodeBar, DebugOver } from './CodeBar';
 import { setCodePart, useCodePart, type CodeWay } from './code-part';
 import './code.css';
 import { CodeText, type BarMode } from './CodeText';
-import { NotebookView } from './Notebook';
+import { NotebookView } from './notebook/Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
 import { HistoryPanel } from './CodeHistory';
 import { LocalHistoryPanel } from './CodeLocalHistory';
@@ -47,7 +47,7 @@ import { MarkdownPreview, PictureView, isMarkdown, isPicture } from './CodeViewe
 import { ProjectServersBar } from './CodeProjectServers';
 import { KeysPanel } from './CodeKeys';
 import { PullRequestsPanel } from './CodePullRequests';
-import { discardFiles } from './discard-file';
+import { discardFiles } from '../../review/discard-file';
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
 export function CodeSidebar({ code: own, notebooks, onCode, pin, changed, starts, onStart, onReview }: { code: CodeState; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {

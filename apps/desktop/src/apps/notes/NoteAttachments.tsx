@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Notebook } from '@mobius/shared';
-import { Dialog } from './ui';
+import { Dialog } from '../../ui';
 import { fileAddress, isFilmFile, isPageFile } from './note-files';
 
 /** A picture or file a note shows or links to, kept beside it. */

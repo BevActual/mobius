@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { isNotesFailure, type MailAccount, type MailAway, type MailAwayState } from '@mobius/shared';
-import { Button, DateField, Dialog, Select, Switch, TextField } from './ui';
+import { Button, DateField, Dialog, Select, Switch, TextField } from '../../ui';
 
 /** A day as the mail server keeps it (YYYY-MM-DD, this computer's calendar), and back. */
 export const dayText = (d: Date | null): string | null => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);

@@ -3,8 +3,8 @@ import { historyStep, promptPath, tail } from './terminal-view';
 import type { TerminalEntry, TerminalState } from './useTerminal';
 import { ansiCss, ansiRuns, plainText } from './terminal-ansi';
 import { commonStart, completeLine, findAll, searchHistory, suggestion, wordAt } from './terminal-complete';
-import { FileIcon, placeIcon } from './file-icons';
-import { BAR_ICONS, OneBarTools, ToolbarControls, ViewSwitch, useOneBar, type BarModes } from './ui';
+import { FileIcon, placeIcon } from '../../../file-icons';
+import { BAR_ICONS, OneBarTools, ToolbarControls, ViewSwitch, useOneBar, type BarModes } from '../../../ui';
 import { ShellPage } from './TerminalShell';
 import './terminal.css';
 

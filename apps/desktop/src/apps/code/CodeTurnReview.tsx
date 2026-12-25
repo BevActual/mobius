@@ -1,11 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { ReviewActions } from './ReviewBar';
-import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from './ReviewStrip';
+import { ReviewActions } from '../../review/ReviewBar';
+import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { highlight, langOf, lineDiff, type DiffRow } from './code-view';
 import { foldRows, lineCounts, turnCodeFiles } from './code-turn-review';
 import type { CodeState } from './useCode';
-import { discardFiles } from './discard-file';
+import { discardFiles } from '../../review/discard-file';
 
 /** The files of the open project that Mobius's last turn changed and that are not kept yet, with the turn they are from. */
 export interface TurnFiles { id: string | null; paths: string[] }

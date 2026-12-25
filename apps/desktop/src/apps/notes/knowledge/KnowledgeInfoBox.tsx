@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PAGE_KINDS, checkedLabel, factLink, kindInfo, newHead, shownFacts, type PageHead, type PageKind } from './knowledge-page';
-import { ChoiceMenu } from './ui';
+import { ChoiceMenu } from '../../../ui';
 
 const PENCIL = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5 12.5 5.5 6 12H4v-2z" /></svg>;
 const CHEV = <svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>;

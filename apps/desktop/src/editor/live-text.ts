@@ -1,6 +1,6 @@
 import type { LiveApi, LiveSteps } from './live-document';
 import { ALIVE_MS } from './live-document';
-import { lineHunks } from './text-merge';
+import { lineHunks } from '../text-merge';
 
 /**
  * The live copy of an open file that is not a ProseMirror document (docs/design/live-documents.md): a deck, a board, a

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_ROWS } from './MoreRows';
+import { FIRST_ROWS } from '../../MoreRows';
 import { firstFrameRows } from './NotesSidebar';
 
 describe('firstFrameRows', () => {

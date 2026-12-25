@@ -13,9 +13,9 @@
  * (0.7 to 0.97, 0.9 when left out) is how sure you want to be of remembering a card when it comes back (FSRS's desired
  * retention): higher brings cards back sooner.
  */
-import { parseCsv } from './money-format';
+import { parseCsv } from '../../money/money-format';
 import { RETENTION, review, type Memory, type Rating } from './fsrs';
-import { apartId } from './apart-id';
+import { apartId } from '../../../apart-id';
 
 export interface Card { id: string; front: string; back?: string; picture?: string; tags?: string[] }
 export interface Deck { version: 1; newPerDay?: number; retention?: number; cards: Card[] }

@@ -3,9 +3,9 @@ import type { ImageModelChoice, NotesFailure, PhotoContent, PhotoInfo } from '@m
 import { PHOTO_ACCEPT, photoFile, photoName } from './photo-view';
 import { COUNTS, HERE, readPicture, shrunk, MADE_ALBUM, modelKey, money, SHAPES, spentWords, STYLES, type Reference, type Take } from './photo-make';
 import { PhotoMakeBar, PhotoOver } from './PhotoBar';
-import { SetUpHere } from './OnThisComputer';
+import { SetUpHere } from '../../OnThisComputer';
 import type { PhotosState } from './usePhotos';
-import { Button, PanelTab, Popover, PopoverTitle, Select, useShowPanelTab } from './ui';
+import { Button, PanelTab, Popover, PopoverTitle, Select, useShowPanelTab } from '../../ui';
 import './photo-make.css';
 
 /** Things to try, for a page with nothing made yet. */

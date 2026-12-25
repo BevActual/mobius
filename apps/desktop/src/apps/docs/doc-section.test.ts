@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
-import { ownMarked } from './note-files';
+import { ownMarked } from '../notes/note-files';
 import { PageBreak } from './doc-marks';
 import { DocSectionBreak, parseSection, sectionLabel, sectionLine } from './doc-section';
 

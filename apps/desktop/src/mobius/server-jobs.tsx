@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AgentJob } from '@mobius/shared';
-import { appName } from './apps';
+import { appName } from '../apps';
 
 /**
  * Jobs that keep running when the laptop is shut (docs/design/mobius-job-runner.md): sent from the composer's plus

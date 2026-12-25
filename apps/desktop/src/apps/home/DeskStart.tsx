@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { AgentConfigureRequest, AgentResult, AgentSettings } from '@mobius/shared';
-import { appName, type AppId } from './apps';
-import { APP_ICONS } from './Rail';
-import { MobiusMark } from './MobiusMark';
-import { FirstRunModels } from './settings/ProviderKeys';
+import { appName, type AppId } from '../../apps';
+import { APP_ICONS } from '../../Rail';
+import { MobiusMark } from '../../MobiusMark';
+import { FirstRunModels } from '../../settings/ProviderKeys';
 import './desk-start.css';
 
 /**

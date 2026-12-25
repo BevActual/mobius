@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/react';
-import { sharedWith, wholeAt } from './on-screen';
+import { sharedWith, wholeAt } from '../on-screen';
 
 /** Puts `now` where `old` stands in the block that reads most like `line`, keeping how it looks. One step for Undo. */
 export function swapWords(editor: Editor | null, old: string, now: string, line: string): boolean {

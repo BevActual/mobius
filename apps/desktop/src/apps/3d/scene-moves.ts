@@ -7,7 +7,7 @@
 import type { Vec3 } from './scene-format';
 import { fromRust } from './scene-solids';
 
-const url = new URL('./assets/people/moves.bin', import.meta.url).href;
+const url = new URL('../../assets/people/moves.bin', import.meta.url).href;
 
 export interface Clip { name: string; at: number; frames: number; /** How far the ground goes by in a second, in leg lengths. */ pace?: number }
 export interface MoveLibrary { fps: number; bones: string[]; /** Where each bone starts at rest, facing -y. */ rest: Record<string, Vec3>; clips: Map<string, Clip>; rows: Int16Array; wide: number }

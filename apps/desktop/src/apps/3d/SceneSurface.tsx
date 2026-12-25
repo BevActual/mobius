@@ -1,6 +1,6 @@
-import balls from './assets/surfaces.webp?url';
+import balls from '../../assets/surfaces.webp?url';
 import { SURFACE, SURFACES, type Surface, type SurfaceKind } from './scene-surface';
-import { Segmented, Slider } from './ui';
+import { Segmented, Slider } from '../../ui';
 
 const long = (v: number) => (v < 0.01 ? `${Math.round(v * 10000) / 10} mm` : v < 1 ? `${Math.round(v * 1000) / 10} cm` : `${Math.round(v * 100) / 100} m`);
 

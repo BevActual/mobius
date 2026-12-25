@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { lookOfComponent } from './cad-assembly';
 import { DENSITY } from './cad-parts';
 import { FINISH_LOOKS, type Component, type Finish, type Part, type PartMesh, type Section, type Shape, type Vec3 } from './cad-format';
-import { Button, Popover, PointMenu, Select, Slider, Switch, type MenuEntry } from './ui';
+import { Button, Popover, PointMenu, Select, Slider, Switch, type MenuEntry } from '../../ui';
 
 const eye = (off: boolean) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />{off ? <path d="M4 4l12 12" /> : <circle cx="10" cy="10" r="2" />}</svg>;
 

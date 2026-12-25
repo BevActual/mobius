@@ -5,9 +5,9 @@
  */
 import type { AppId } from './apps';
 import { CARD_INK, CARD_SOFT, clamp, clipped, easeOut, font, mix, part, type Piece } from './making-film';
-import { parseCsv } from './sheets-view';
-import { parseDeck, parseTheme, type Slide } from './slides-format';
-import { pptxDeck } from './slides-pptx';
+import { parseCsv } from './apps/sheets/sheets-view';
+import { parseDeck, parseTheme, type Slide } from './apps/slides/slides-format';
+import { pptxDeck } from './apps/slides/slides-pptx';
 
 /** A file at one point. */
 export interface Step { whenMs: number; content: string }

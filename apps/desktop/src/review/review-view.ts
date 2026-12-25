@@ -1,6 +1,6 @@
 import type { ConversationInfo, TurnRecord } from '@mobius/shared';
 import { describeChange } from './ReviewStrip';
-import type { AppId } from './apps';
+import type { AppId } from '../apps';
 
 /** One turn of Mobius's that changed something, with the conversation it was in. */
 export interface ReviewTurn { conversation: string; title: string; start: string; when: number; ask: string; files: string[] }

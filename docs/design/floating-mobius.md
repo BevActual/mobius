@@ -34,7 +34,7 @@ is never more than one Mobius over your work.
 ## Where it lives
 
 - `crates/mobius-shell/src/float.rs`: the window, its place and size, and who gets the keyboard after.
-- `apps/desktop/src/FloatWindow.tsx` and `float.css`: what is drawn. The field is the launcher itself
+- `apps/desktop/src/launcher/FloatWindow.tsx` and `float.css`: what is drawn. The field is the launcher itself
   (`Launcher.tsx`, `floating`), and the answer is the Mobius panel (`ChatPanel.tsx`).
 - `crates/mobius-shell/src/live_float.rs`: the Live bar and the round logo.
 
@@ -55,4 +55,4 @@ To see it in a browser with the preview: `?view=float`, `?view=float&shows=chat`
   refused with where to put them instead. In an answer they go into its message box.
 
 Windows only, so far: the tag and Insert (`crates/mobius-shell/src/float_here.rs`). What is dropped is read in
-`apps/desktop/src/float-things.ts`. In the preview, `?view=float&here=1` shows the tag.
+`apps/desktop/src/launcher/float-things.ts`. In the preview, `?view=float&here=1` shows the tag.

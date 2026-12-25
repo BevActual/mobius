@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { NameChange, SheetName } from '@mobius/shared';
-import { Button, Dialog, TextField } from './ui';
+import { Button, Dialog, TextField } from '../../ui';
 
 /** Whether `name` can name cells, as Excel's rules have it (the core checks again). */
 export function isCellName(name: string): boolean {

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScheduleInfo } from '@mobius/shared';
-import type { NotesState } from './useNotes';
+import type { NotesState } from '../useNotes';
 import { DRAFTS, draftPrompt, isoDay, kindInfo, wikipediaPrompt } from './knowledge-page';
-import { EmptyState } from './EmptyState';
-import { TextField } from './ui';
+import { EmptyState } from '../../../EmptyState';
+import { TextField } from '../../../ui';
 
 const MORNING = 'Draft Knowledge pages';
 

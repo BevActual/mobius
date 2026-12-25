@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type BrowserEmulation, type CodePreviewReport } from '@mobius/shared';
-import { besideUrlOk, openBeside } from './beside';
+import { besideUrlOk, openBeside } from '../../beside';
 import type { CodeState } from './useCode';
 
 /**

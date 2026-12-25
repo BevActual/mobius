@@ -1,4 +1,4 @@
-import type { ReviewTurn } from './review-view';
+import type { ReviewTurn } from '../../review/review-view';
 
 /** A turn of Mobius's that changed files in one Code project, with those files as paths inside the project. */
 export interface ProjectTurn { conversation: string; title: string; start: string; when: number; ask: string; paths: string[] }

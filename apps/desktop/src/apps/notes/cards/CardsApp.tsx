@@ -5,16 +5,16 @@
  * cloze blanks, pictures), Progress shows what is coming. Mobius makes cards from a page in Notes, Docs or Knowledge.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NotesSidebar, newItemIn, startPage } from './NotesSidebar';
-import { CARDS_WORDS } from './guest-words';
-import { EmptyState } from './EmptyState';
-import { CardPreview } from './StartChoices';
-import { CARD_STARTS } from './starts';
-import { pickFile } from './note-files';
-import type { NotesState } from './useNotes';
-import { useUndo } from './useUndo';
-import { useUndoKeys } from './undo-keys';
-import { AppMenu, BAR_ICONS, Button, Dialog, NumberField, OneBarTools, OverViews, Segmented, Select, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { NotesSidebar, newItemIn, startPage } from '../NotesSidebar';
+import { CARDS_WORDS } from '../../../guest-words';
+import { EmptyState } from '../../../EmptyState';
+import { CardPreview } from '../../../StartChoices';
+import { CARD_STARTS } from '../../../starts';
+import { pickFile } from '../note-files';
+import type { NotesState } from '../useNotes';
+import { useUndo } from '../../../useUndo';
+import { useUndoKeys } from '../../../undo-keys';
+import { AppMenu, BAR_ICONS, Button, Dialog, NumberField, OneBarTools, OverViews, Segmented, Select, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import {
   NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, startedDeck, today, writeDeck, writeReviews,
   type Card, type Deck, type Item, type Review,
@@ -22,7 +22,7 @@ import {
 import { RATING_WORDS, RETENTION, preview, waitWords, type Rating } from './fsrs';
 import './cards-app.css';
 
-export function CardsSidebar(props: { decks: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function CardsSidebar(props: { decks: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { decks, ...rest } = props;
   return <NotesSidebar notes={decks} words={CARDS_WORDS} {...rest} />;
 }

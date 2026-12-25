@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
-import { appName, type AppId } from './apps';
-import { APP_ICONS, OWN_ICONS } from './Rail';
-import { EmptyState } from './EmptyState';
+import { appName, type AppId } from '../apps';
+import { APP_ICONS, OWN_ICONS } from '../Rail';
+import { EmptyState } from '../EmptyState';
 import { appOf, countByApp, dayOf, describeChange, filterTurns, gatherTurns, type ReviewTurn } from './review-view';
-import { timeLabel } from './dates';
-import { AppSidebar, SidebarRow, SidebarSection } from './ui';
+import { timeLabel } from '../dates';
+import { AppSidebar, SidebarRow, SidebarSection } from '../ui';
 
 /** How many conversations, newest first, Changes looks through. */
 const CONVERSATIONS = 40;

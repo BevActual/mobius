@@ -5,11 +5,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Recording, RecordingKind, RecordingSource } from '@mobius/shared';
 import { isNotesFailure } from '@mobius/shared';
-import { EmptyState } from './EmptyState';
-import { APP_ICONS } from './Rail';
-import { cutLength, locate, overlayTimeAt, shotStart, shotTimeAt, type Cut } from './cut-format';
-import { captionAt } from './cut-captions';
-import { drawFrame, exportSize } from './video-export';
+import { EmptyState } from '../../EmptyState';
+import { APP_ICONS } from '../../Rail';
+import { cutLength, locate, overlayTimeAt, shotStart, shotTimeAt, type Cut } from '../video/cut-format';
+import { captionAt } from '../video/cut-captions';
+import { drawFrame, exportSize } from '../video/video-export';
 import { filmFrom, filmOf, firstWords, lengthWords, pausesOfRecording, pauseWords, zoomsOf } from './recorder-film';
 import { byDay, cutSeconds, recordingPicture, shotFile, shownOf, trackSource, type RecorderPlace, type RecorderState } from './recorder-state';
 import { toBase64, type Part } from './recorder-capture';
@@ -20,7 +20,7 @@ import { ChooseOther, CompareShots } from './CompareShots';
 import { Loupe } from './Loupe';
 import { longWords } from './recorder-long';
 import { KIND_ICONS, PAGE, PART, PAUSE, PIN, PLAY, RECORD, WINDOW } from './recorder-icons';
-import { AppSidebar, BAR_ICONS, Busy, Button, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, Switch, TextField, type MenuEntry } from './ui';
+import { AppSidebar, BAR_ICONS, Busy, Button, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, Switch, TextField, type MenuEntry } from '../../ui';
 import './recorder-app.css';
 
 const KINDS: { place: RecordingKind; label: string }[] = [{ place: 'screen', label: 'Screen' }, { place: 'camera', label: 'Camera' }, { place: 'voice', label: 'Voice' }, { place: 'screenshot', label: 'Screenshots' }];

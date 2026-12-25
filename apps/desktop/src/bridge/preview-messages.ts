@@ -1,4 +1,4 @@
-import { toggled } from '../messages-view';
+import { toggled } from '../apps/messages/messages-view';
 import type { ChatAccount, ChatChanged, ChatChannel, ChatMessage } from '@mobius/shared';
 
 /**

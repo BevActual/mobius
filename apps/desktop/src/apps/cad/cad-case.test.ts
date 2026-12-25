@@ -4,7 +4,7 @@ import { parsePart, writePart, type Part, type Shape } from './cad-format';
 import { applyExprs, resolveParams } from './cad-params';
 
 /** A case for a circuit board as the host makes it (crates/mobius-workspace/src/cad_case.rs keeps this file up to date). */
-const text = readFileSync(new URL('../../../crates/mobius-workspace/src/testdata/boards/busy-case.json', import.meta.url), 'utf8');
+const text = readFileSync(new URL('../../../../../crates/mobius-workspace/src/testdata/boards/busy-case.json', import.meta.url), 'utf8');
 const read = (t: string): Part => { const got = parsePart(t); if ('problem' in got) throw new Error(got.problem); return got.part; };
 const named = (p: Part, name: string): Shape => p.shapes.find((s) => s.name === name)!;
 

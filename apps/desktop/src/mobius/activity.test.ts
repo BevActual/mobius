@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activityOf, appOfTool, appOfTurn, sayOfTurn, sayWhileWaiting, toolLabel } from './activity';
-import { describeAction, pastAction } from './actions';
+import { describeAction, pastAction } from '../actions';
 import { windowOfStep } from './ChatPanel';
 import { initialConversation, type ConversationState, type Item } from './conversation';
 

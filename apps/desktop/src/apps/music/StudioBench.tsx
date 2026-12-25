@@ -5,7 +5,7 @@ import type { TrackColour } from './song-format';
 import { PART_NAMES, benchBoxHeight, benchPatch, unusedStep } from './studio-bench';
 import type { AutoChoice } from './studio-auto';
 import { deviceSettingText } from './studio-view';
-import { Button, Knob, Menu, PatchCanvas, Port, Select, Switch, TextField, layoutFlow, type PatchBox, type PatchLevels, type PatchSelection } from './ui';
+import { Button, Knob, Menu, PatchCanvas, Port, Select, Switch, TextField, layoutFlow, type PatchBox, type PatchLevels, type PatchSelection } from '../../ui';
 
 /** The kinds of part a device can have added (its one input and output are already there). */
 const addable = (device: Device) => kindsFor(device).filter((k) => k !== 'input' && k !== 'output');

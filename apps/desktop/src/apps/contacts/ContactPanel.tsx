@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isNotesFailure, type CalendarEvent, type Contact, type ContactValue, type MailMessage, type MailPerson } from '@mobius/shared';
-import { addPerson, findPerson, type Known, type PersonMet } from './add-person';
-import { Face } from './Face';
-import { isoDay, localDate } from './calendar-view';
-import { Button, TextField } from './ui';
+import { addPerson, findPerson, type Known, type PersonMet } from '../../add-person';
+import { Face } from '../../Face';
+import { isoDay, localDate } from '../calendar/calendar-view';
+import { Button, TextField } from '../../ui';
 
 /** The last few messages from someone, newest first: what a person card shows under their details. */
 export function recentFrom(messages: readonly MailMessage[], email: string, limit = 5): MailMessage[] {

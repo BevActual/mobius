@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import type { ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus } from '@mobius/shared';
-import { ContextMenu } from './ContextMenu';
-import type { ProjectsState } from './Projects';
-import { healthName, latestUpdate, milestoneLine, PROJECT_HEALTHS, PROJECT_PRIORITIES, PROJECT_STATUSES, targetLine } from './projects-view';
+import { ContextMenu } from '../../ContextMenu';
+import type { ProjectsState } from '../../Projects';
+import { healthName, latestUpdate, milestoneLine, PROJECT_HEALTHS, PROJECT_PRIORITIES, PROJECT_STATUSES, targetLine } from '../../projects-view';
 
 /**
  * A space's goal at the head of its Tasks list (docs/design/spaces.md): where it stands, the day it is due, how much

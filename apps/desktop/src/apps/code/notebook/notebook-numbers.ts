@@ -1,4 +1,4 @@
-import type { NbCell, NbLang } from './code-notebook';
+import type { NbCell, NbLang } from '../code-notebook';
 
 /**
  * A notebook's numbers to play with: a cell that only sets numbers (`angle = 137.5  # degrees between seeds, 130 to 145`)

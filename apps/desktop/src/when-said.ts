@@ -1,6 +1,6 @@
 import type { TaskRepeat } from '@mobius/shared';
 import { dayMonthOrder } from './dates';
-import { WEEKDAY_KEYS } from './task-repeat';
+import { WEEKDAY_KEYS } from './apps/tasks/task-repeat';
 
 /**
  * Days, spans of days and repeats said in words at the end of a new task or event, for Tasks, Calendar and the

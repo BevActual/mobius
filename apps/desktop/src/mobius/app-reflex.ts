@@ -1,4 +1,4 @@
-import { APPS, isAvailable, type AppId } from './apps';
+import { APPS, isAvailable, type AppId } from '../apps';
 
 /**
  * Reflexes in Mobius's own apps (docs/design/instant.md, layer 4). A plain command, typed or said, that names exactly

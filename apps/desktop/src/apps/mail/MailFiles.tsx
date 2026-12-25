@@ -6,11 +6,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type MailContent } from '@mobius/shared';
 import { canLook, lookOf, type Look } from './attachment-look';
-import { PeekBody } from './Files';
+import { PeekBody } from '../files/Files';
 import { fileKind, sizeWords } from './mail-threads';
-import { appForFile, openFile } from './open-file';
-import { isNumeric } from './sheets-view';
-import { Button, Dialog, IconButton, PointMenu, type MenuEntry } from './ui';
+import { appForFile, openFile } from '../../open-file';
+import { isNumeric } from '../sheets/sheets-view';
+import { Button, Dialog, IconButton, PointMenu, type MenuEntry } from '../../ui';
 
 const KIND_MARK = { pdf: 'PDF', image: 'IMG', sheet: 'XLS', doc: 'DOC', slides: 'PPT', archive: 'ZIP', file: 'FILE' } as const;
 /** The folder or album in each app where what is opened from mail is kept. */

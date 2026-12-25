@@ -1,5 +1,5 @@
 import { MAX_CONTEXT_ITEM_CHARS, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
-import { withoutToolTags } from './markdown';
+import { withoutToolTags } from '../../markdown';
 
 /**
  * What Code asks Mobius: to fix a problem a language server found (Fix with Mobius, Ctrl+.), and to review what

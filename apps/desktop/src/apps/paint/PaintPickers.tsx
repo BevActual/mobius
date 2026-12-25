@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { BRUSHES, BRUSH_GROUPS, brushById, brushGroup, dabsAlong, hexOf, hexToRgb, hsvToHex, rgbToHsv, SWATCHES, type BrushMedia, type BrushPreset, type BrushSettings, type Dab } from './paint-doc';
 import { beginMedia, loadBrush, runMedia, stampDabs } from './paint-brush';
-import { Button, Popover, PopoverTitle, Slider, Switch, TextField } from './ui';
+import { Button, Popover, PopoverTitle, Slider, Switch, TextField } from '../../ui';
 
 /**
  * Paint's two pickers in the toolbar: the brush (a preset, then its few settings) and the colour (a square for

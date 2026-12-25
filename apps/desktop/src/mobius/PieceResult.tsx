@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useResultSlot } from './PanelSlots';
-import { PIECE_APP, pieceKey, pieceName, type OpenPiece } from './pieces';
-import { Button } from './ui/Button';
+import { useResultSlot } from '../PanelSlots';
+import { PIECE_APP, pieceKey, pieceName, type OpenPiece } from '../pieces';
+import { Button } from '../ui/Button';
 
 /**
  * A piece in the Mobius panel's Result slot (docs/design/pieces.md, card size): when the window has no room for a piece

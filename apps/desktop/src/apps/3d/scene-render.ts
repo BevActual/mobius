@@ -2,7 +2,7 @@
  * What the Rendered look is asked for: a scene and an eye go in, and a picture that grows cleaner comes out
  * (scene-trace-gl.ts draws it). The view, a finished picture and a film all go through here, so they look the same.
  */
-import { FOV, eyeOf, rayAt, type Camera } from './cad-view';
+import { FOV, eyeOf, rayAt, type Camera } from '../cad/cad-view';
 import { fineGeometryOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { activeModifiers, shapeOf } from './scene-modifiers';
 import { mistOf } from './scene-places';

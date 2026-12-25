@@ -8,7 +8,7 @@
  */
 import type { CadDrawingData, CadDrawingView } from '@mobius/shared';
 import type { DrawingSetup } from './cad-format';
-import { paperFor } from './doc-page-setup';
+import { paperFor } from '../docs/doc-page-setup';
 import { notesOf, toleranceWords } from './cad-tolerance';
 
 export type SheetSize = 'A4' | 'A3' | 'Letter' | 'Tabloid';

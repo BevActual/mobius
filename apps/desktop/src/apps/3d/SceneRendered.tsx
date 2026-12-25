@@ -1,6 +1,6 @@
 import './scene-rendered.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Camera } from './cad-view';
+import type { Camera } from '../cad/cad-view';
 import type { SceneDoc, SceneObject } from './scene-format';
 import { SceneRender, renderShape, type Pictures } from './scene-render';
 import { geometryCache } from './scene-view';

@@ -1,4 +1,4 @@
-import type { LineShape } from './ui';
+import type { LineShape } from '../../ui';
 
 /**
  * A track's automation as it is drawn over its clips (docs/design/looks 96-music, 2-song): the line in hand in white, the

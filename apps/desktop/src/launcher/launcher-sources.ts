@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { appName, type AppId } from './apps';
+import { appName, type AppId } from '../apps';
 import type { FoundItem } from './Launcher';
 
 /**

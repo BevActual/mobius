@@ -1,12 +1,12 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { EditorContent } from '@tiptap/react';
-import { useSteadyEditor } from './editor-steady';
+import { useSteadyEditor } from '../../editor/editor-steady';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { Placeholder } from '@tiptap/extensions';
-import { swapWords } from './second-look-edit';
-import { ownMarked } from './note-files';
-import { Button, Dialog, TextField } from './ui';
+import { swapWords } from '../../mobius/second-look-edit';
+import { ownMarked } from '../notes/note-files';
+import { Button, Dialog, TextField } from '../../ui';
 
 /** What the draft asks of the message box: formatting, a snippet at the caret, the caret to the start. */
 export interface MailBodyHandle {

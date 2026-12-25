@@ -4,8 +4,8 @@ import { isNotesFailure, type AccountInfo, type AccountStatus, type CalendarAcco
 import { APP_SECTION, NO_SOURCES, SIGN_IN_APPS, accountLine, appsFor, accountName, cardOf, gatherAccounts, needsSignIn, type Account, type AccountApp, type AccountSources, type Part } from './connections';
 import type { SectionId } from './manifest';
 import { Toggle } from './sections';
-import { siteHue } from '../browser-spaces';
-import { AccountDialog as MailDialog, type MailPreset } from '../MailAccounts';
+import { siteHue } from '../apps/browser/browser-spaces';
+import { AccountDialog as MailDialog, type MailPreset } from '../apps/mail/MailAccounts';
 import './accounts.css';
 
 const list = <T,>(r: unknown): T[] => (Array.isArray(r) ? (r as T[]) : []);

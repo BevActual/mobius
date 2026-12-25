@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '../../ui';
 import { dHash, duplicateGroups, greyOf } from './photo-dupes';
 import type { PhotosState } from './usePhotos';
 

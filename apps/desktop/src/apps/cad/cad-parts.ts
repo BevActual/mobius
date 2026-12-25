@@ -1,6 +1,6 @@
 /** A machine's parts list: each different component once, how many there are, and what they are made of and weigh. */
 import { type Finish, type Part, type PartMesh, type Vec3 } from './cad-format';
-import type { SheetStart } from './starts';
+import type { SheetStart } from '../../starts';
 
 /** What a cubic centimeter of each finish weighs, in grams: near enough to say what a machine weighs. */
 export const DENSITY: Record<Finish, number> = { plastic: 1.05, steel: 7.85, polished: 7.85, cast: 2.7, black: 7.85, brass: 8.5, rubber: 1.2, paint: 7.2 };

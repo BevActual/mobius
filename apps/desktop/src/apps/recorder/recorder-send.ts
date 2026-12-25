@@ -1,7 +1,7 @@
 /** A recording's way into other apps: a page, a deck or an email made with the film or picture already in it. */
 import { isNotesFailure, type MailDraft } from '@mobius/shared';
-import { fileMarkdown } from './note-files';
-import { blankSlide, writeDeck, type Box } from './slides-format';
+import { fileMarkdown } from '../notes/note-files';
+import { blankSlide, writeDeck, type Box } from '../slides/slides-format';
 
 /** `ratio` is how wide it is for its height. */
 export interface SentFile { name: string; data: string; picture: boolean; ratio: number }

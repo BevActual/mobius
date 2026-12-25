@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Dialog, TextField } from './ui';
+import { Button, Dialog, TextField } from '../../ui';
 import { RECENT_KEY, SYMBOL_GROUPS, findSymbols, readRecent, withRecent, type DocSymbol } from './doc-symbols';
 
 /**

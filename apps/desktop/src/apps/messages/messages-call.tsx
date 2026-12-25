@@ -3,7 +3,7 @@ import { isNotesFailure, type ChatAccount, type ChatChannel } from '@mobius/shar
 import { callTime, keysToApply, newCallKey, someoneCame, someoneLeft } from './call-keys';
 import { callMedia, type CallMedia, type CallPerson } from './call-media';
 import type { TeamChat } from './messages-team';
-import { Avatar, Button } from './ui';
+import { Avatar, Button } from '../../ui';
 
 /**
  * Team calls in Messages (docs/design/messages.md, "Team calls"): a call belongs to a team conversation, anyone in it

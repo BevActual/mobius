@@ -13,7 +13,7 @@ import { boundsOf, chipBox, kindOf, pinAt, pinsOf, same, settingOf, valueWords, 
 import { dots, fromLine, routes } from './circuit-route';
 import type { Look } from './circuit-run';
 import { SymbolBody } from './CircuitSymbol';
-import { parsePathData } from './design-svg-import';
+import { parsePathData } from '../design/design-svg-import';
 
 export interface TextFile { name: string; text: string }
 export const SQUARE = 2.54;

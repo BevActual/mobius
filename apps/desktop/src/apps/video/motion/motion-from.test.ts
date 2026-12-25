@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultStage, isAnimated, type Composition } from './motion-format';
 import { animatePrompt, fromSlide, wrap } from './motion-from';
-import { blankSlide } from './slides-format';
+import { blankSlide } from '../../slides/slides-format';
 
 const empty = (): Composition => ({ version: 1, stage: defaultStage(), layers: [] });
 

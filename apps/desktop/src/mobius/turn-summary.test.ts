@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOf, groupByApp } from './ReviewStrip';
+import { countOf, groupByApp } from '../review/ReviewStrip';
 
 describe('the turn summary', () => {
   it('has one row per app, in the order the apps first appear', () => {

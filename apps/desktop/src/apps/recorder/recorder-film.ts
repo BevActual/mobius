@@ -1,8 +1,8 @@
 import type { RecordedClick, RecordedWords, Recording, RecordingAbout, RecordingFilm } from '@mobius/shared';
-import { backgroundOf, MAX_OVERLAYS, shotStart, speedOf, shotLength, type Cut, type Overlay, type Shot } from './cut-format';
-import { framed, type MovePoint } from './cut-points';
-import { pausesIn, takeOut, type Span } from './film-cuts';
-import { captionsFrom } from './video-words';
+import { backgroundOf, MAX_OVERLAYS, shotStart, speedOf, shotLength, type Cut, type Overlay, type Shot } from '../video/cut-format';
+import { framed, type MovePoint } from '../video/cut-points';
+import { pausesIn, takeOut, type Span } from '../video/film-cuts';
+import { captionsFrom } from '../video/video-words';
 
 /**
  * How a recording becomes a finished film: worked out from what was recorded (where the mouse was pressed, what was

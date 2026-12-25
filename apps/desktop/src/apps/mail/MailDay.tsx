@@ -1,6 +1,6 @@
 import type { CalendarEvent } from '@mobius/shared';
-import { APP_ICONS } from './Rail';
-import { eventWhen, whenLabel } from './desk-view';
+import { APP_ICONS } from '../../Rail';
+import { eventWhen, whenLabel } from '../home/desk-view';
 import { useFollowUps, waitingOn } from './mail-follow-ups';
 import type { MailState } from './useMail';
 

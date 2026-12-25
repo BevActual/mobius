@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { DeviceSoundStatus } from '@mobius/shared';
-import { Button } from './ui';
-import { Dialog } from './ui/Dialog';
-import { Checkbox } from './ui/Switch';
+import { Button } from '../../ui';
+import { Dialog } from '../../ui/Dialog';
+import { Checkbox } from '../../ui/Switch';
 import { STEM_NAMES, type MadeStem, type Stem } from './studio-stems';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;

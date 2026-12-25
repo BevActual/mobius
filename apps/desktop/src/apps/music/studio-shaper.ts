@@ -1,6 +1,6 @@
 // Beat Shaper's lanes in the window: what each one is called, where it leaves the sound alone, and curves to start from.
 // Points run 0 to 1 along one round, values 0 to 1, as the song keeps them and the engine reads them (mobius-audio shaper.rs).
-import { shapePoints } from './ui/automation-line';
+import { shapePoints } from '../../ui/automation-line';
 import type { AutoPoint, ShaperLane } from './song-format';
 
 export const SHAPER_NAMES: Record<ShaperLane, string> = { volume: 'Volume', filter: 'Filter', pan: 'Pan', width: 'Width', drive: 'Drive', time: 'Time' };

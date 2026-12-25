@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { NoteVersion } from '@mobius/shared';
-import { diffCounts, diffLines } from './line-diff';
-import { daysFrom, formatWith, timeLabel } from './dates';
+import { diffCounts, diffLines } from '../../editor/line-diff';
+import { daysFrom, formatWith, timeLabel } from '../../dates';
 
 /** "Today", "Yesterday", or the date in this computer's regional format: the heading a version sits under. */
 export function dayOf(ms: number, now: number): string {

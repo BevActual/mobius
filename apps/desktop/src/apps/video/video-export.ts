@@ -1,7 +1,7 @@
-import { framesHere, Mp4Recorder, mustLast, SystemMp4Failed, systemMp4 } from './system-mp4';
+import { framesHere, Mp4Recorder, mustLast, SystemMp4Failed, systemMp4 } from '../../system-mp4';
 import { dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, backgroundOf, BACKGROUND_CORNER, BACKGROUND_EDGE, roundRect, type BackgroundId, type Cut, type Shot } from './cut-format';
 import { drawPicture, soundsUnder, type ClipPicture, type Drawn } from './clip-picture';
-import { paintOf } from './paint-link';
+import { paintOf } from '../paint/paint-link';
 import { captionAt } from './cut-captions';
 import { barHeight, drawOver } from './video-grade';
 import { drawTitle } from './video-title';
@@ -474,7 +474,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     const drawings = new Map<string, ClipPicture>();
     for (const v of cut.overlays ?? []) {
       const name = v.at < total ? paintOf(v.clip) : null;
-      const pic = name && await import('./paint-clip').then((m) => m.paintPicture(name, v.whole)).catch(() => null);
+      const pic = name && await import('../paint/paint-clip').then((m) => m.paintPicture(name, v.whole)).catch(() => null);
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
       if (pic) drawings.set(v.id, pic);
       else if (name) left?.(v.clip);

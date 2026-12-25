@@ -5,7 +5,7 @@ import type { Terminal as XTerm, ITheme } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import type { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
-import { BAR_ICONS, OneBarTools, useKeyboardClaim, type BarModes } from './ui';
+import { BAR_ICONS, OneBarTools, useKeyboardClaim, type BarModes } from '../../../ui';
 import { focusAfterKeyUp, isTerminalReply, newPart, splitAnswered, shellName, sessionTitle, shellKey, TERMINAL_FONT_SIZES, terminalFontSize } from './terminal-shell';
 
 /** The terminal's colours: the dark of the Commands view, with the 16 colours as Mobius draws them there. */

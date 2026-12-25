@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TRANSFORM_DEFAULTS, arpeggiate, chop, connect, fitKey, humanize, ornament, quantize, readTransformSettings, recombine, reverse, runTransform, strum } from './note-transform';
-import type { SongNote } from './song-format';
+import type { SongNote } from '../music/song-format';
 
 const n = (pitch: number, start: number, length = 1, velocity = 0.8): SongNote => ({ pitch, start, length, velocity });
 const C = [n(60, 0, 2), n(64, 0, 2), n(67, 0, 2)];

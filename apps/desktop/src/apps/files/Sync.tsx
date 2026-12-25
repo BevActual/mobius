@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DriveAccount, DriveFailure, SyncPair } from '@mobius/shared';
-import { Button, Confirm, Dialog, Select, TextField } from './ui';
+import { Button, Confirm, Dialog, Select, TextField } from '../../ui';
 import { canPair, syncLine, type SyncLine } from './sync-view';
 
 const failed = (r: unknown): r is DriveFailure => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { MailContent } from '@mobius/shared';
-import { addPerson, type Added } from './add-person';
-import { useKnownPerson } from './ContactPanel';
-import { Face } from './Face';
+import { addPerson, type Added } from '../../add-person';
+import { useKnownPerson } from '../contacts/ContactPanel';
+import { Face } from '../../Face';
 import { newNumber } from './signature-news';
-import { Button } from './ui';
+import { Button } from '../../ui';
 import './signature-news.css';
 
 const KEPT = 'mobius.signature.not-now';

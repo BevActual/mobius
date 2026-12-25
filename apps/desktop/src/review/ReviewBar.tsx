@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Message } from '@mobius/shared';
-import { plainAnswer } from './AskHere';
-import { linkedFrom } from './conversation';
-import { MobiusMark } from './MobiusMark';
+import { plainAnswer } from '../mobius/AskHere';
+import { linkedFrom } from '../mobius/conversation';
+import { MobiusMark } from '../MobiusMark';
 import { noteDiscard } from './review-learn';
 
 /**

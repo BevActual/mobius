@@ -1,7 +1,7 @@
 import './studio-compare.css';
-import { MobiusMark } from './MobiusMark';
-import { ReviewActions, useTurnAsk, useTurnSaid } from './ReviewBar';
-import { Segmented } from './ui';
+import { MobiusMark } from '../../MobiusMark';
+import { ReviewActions, useTurnAsk, useTurnSaid } from '../../review/ReviewBar';
+import { Segmented } from '../../ui';
 
 /**
  * What Mobius changed in the song, to judge by ear (docs/design/looks 96-music, 5-ask): what was asked, what it did, the

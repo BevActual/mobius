@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setLocaleForTests } from './dates';
+import { setLocaleForTests } from '../../dates';
 import { agoLabel, deskGreeting, deskQuiet, eventWhen, nextRun, recent, upcoming, whenLabel } from './desk-view';
 
 // Monday 9 November 2026, 19:30.

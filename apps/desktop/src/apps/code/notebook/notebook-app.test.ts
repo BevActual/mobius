@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { chartData, chartOf, guessChart, newCell, notebookFind, notebookReplace, notebookLang, notebookOutline, numberColumns, outputsOf, parseNotebook, serializeNotebook, sqlOf, tableText, withChart, withLang, type NbTable } from './code-notebook';
+import { chartData, chartOf, guessChart, newCell, notebookFind, notebookReplace, notebookLang, notebookOutline, numberColumns, outputsOf, parseNotebook, serializeNotebook, sqlOf, tableText, withChart, withLang, type NbTable } from '../code-notebook';
 import { notebookPrompt } from './NotebookApp';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -71,7 +71,7 @@ describe('Notebook files', () => {
   });
 
   it('starts a new notebook from the Rust starter as a heading and a Python cell', () => {
-    const rust = fs.readFileSync(path.join(here, '../../../crates/mobius-workspace/src/notes.rs'), 'utf8');
+    const rust = fs.readFileSync(path.join(here, '../../../../../../crates/mobius-workspace/src/notes.rs'), 'utf8');
     const body = /pub fn notebook_starter[^{]*\{[\s\S]*?concat!\(([\s\S]*?)\),\s*heading/.exec(rust)?.[1] ?? '';
     const parts = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string);
     const text = parts.join('').replace(/(?<!\{)\{\}(?!\})/, JSON.stringify('# Sales')).replace(/\{\{/g, '{').replace(/\}\}/g, '}');

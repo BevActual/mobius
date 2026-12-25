@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Knob, NumberField, ParamGrid, Segmented, Select, Switch } from './ui';
+import { Knob, NumberField, ParamGrid, Segmented, Select, Switch } from '../../ui';
 import { MAX_SLICES, SLICE_DIVISIONS, noteName, type SamplerSound, type SliceBy, type SlicePlayback, type SongNote } from './song-format';
 import { loadPeaks, wavePath, type Peaks } from './studio-wave';
 import { peaksSeconds, sliceNote, slicesFor, slicesInOrder } from './studio-slices';

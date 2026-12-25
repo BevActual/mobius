@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { DeviceSoundStatus } from '@mobius/shared';
-import { Button, NumberField, Select } from './ui';
-import { Dialog } from './ui/Dialog';
-import { Checkbox } from './ui/Switch';
+import { Button, NumberField, Select } from '../../ui';
+import { Dialog } from '../../ui/Dialog';
+import { Checkbox } from '../../ui/Switch';
 import type { VoiceSource } from './studio-voice';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;

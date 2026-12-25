@@ -3,31 +3,31 @@ import { cornersCss, polyPoints, STAR_INNER, MIN_SIDES, MAX_SIDES, type Corners 
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { newItemIn, NotesSidebar, type SidebarWords } from './NotesSidebar';
-import { newestPage, pageKey, type NotesState } from './useNotes';
-import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, ToolbarUndoFrom, type PanelSpec } from './ui';
+import { newItemIn, NotesSidebar, type SidebarWords } from '../notes/NotesSidebar';
+import { newestPage, pageKey, type NotesState } from '../notes/useNotes';
+import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, ToolbarUndoFrom, type PanelSpec } from '../../ui';
 import { DesignBar, type DesignPart } from './DesignBar';
-import { EmptyState } from './EmptyState';
-import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
-import { readBefore } from './readBefore';
+import { EmptyState } from '../../EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from '../../WorkWall';
+import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { readBefore } from '../../review/readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
 import { GradientEditor } from './DesignGradient';
 import { fading } from './design-gradient';
 import { addressOf, addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
 import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCircle, gradientCss, gradientLine, gradientStops, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
-import type { Guest } from './guest-pages';
-import { onCommand } from './commands';
-import { useUndo } from './useUndo';
-import { ReviewActions, WhyThis } from './ReviewBar';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import type { Guest } from '../../guest-pages';
+import { onCommand } from '../../commands';
+import { useUndo } from '../../useUndo';
+import { ReviewActions, WhyThis } from '../../review/ReviewBar';
+import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
 import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { placeSvg, readSvg } from './design-svg-import';
 import { EXPORT_ALBUM, IMAGE_FORMATS, exportFrame, exportLayer, exportPdf, exportSvg, exportTokens, loadPictures, measurer, wrapText, type ImageFormat } from './design-export';
 import { frameReact, layerCss } from './design-react';
 import { reactToFrame } from './design-react-import';
 import { frameSvg } from './design-svg';
-import { pictureFromUrl } from './picture';
+import { pictureFromUrl } from '../../picture';
 import { fitText, pieces, rangeHas, shiftRuns, styleRange } from './design-text';
 import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPoints, placedSegs, pointSegs, segsD, shapeSegs, type BoolOp, type PathPoint } from './design-path';
 
@@ -36,19 +36,19 @@ const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.
 import { Present } from './design-present';
 import { SITE_WIDTHS, SitePanel, SiteStage, useDesignSite } from './DesignSite';
 import { DesignHistory } from './design-history';
-import { FindReplaceDialog } from './FindReplace';
-import { onFindKey } from './ui/find-box';
+import { FindReplaceDialog } from '../../FindReplace';
+import { onFindKey } from '../../ui/find-box';
 import { findText, replaceAllText } from './design-find';
 import { lookOf, matchingLayers, pasteLook, type Look } from './design-look';
 import { CommentList, CommentPins, commentAt, freshCommentId, type CommentDraft } from './design-comments';
-import { discardFiles } from './discard-file';
+import { discardFiles } from '../../review/discard-file';
 import './design.css';
 
 /** Another design shared as a library: where it is, its name, and what it holds. */
 interface Library { path: string; title: string; doc: DesignDoc }
 export const DESIGN_WORDS: SidebarWords = { app: 'Design', group: 'folder', groups: 'Folders', item: 'design', items: 'designs', about: 'Designs are kept as JSON files in your workspace, frames and their layers, so the agent can read and change them too.', defaultGroup: 'Designs' };
 
-export function DesignSidebar(props: { designs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void; /** Typefaces, in the same folders. */ guests?: readonly Guest[]; icon?: ReactNode; onHost?: () => void }) {
+export function DesignSidebar(props: { designs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void; /** Typefaces, in the same folders. */ guests?: readonly Guest[]; icon?: ReactNode; onHost?: () => void }) {
   const { designs, ...rest } = props;
   return <NotesSidebar notes={designs} words={DESIGN_WORDS} picture={(p) => <RowCover kind="designs" app="design" path={p.path} modified={p.modified} way={p.way} />} {...rest} />;
 }

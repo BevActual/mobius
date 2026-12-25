@@ -1,12 +1,12 @@
-import { showPiece } from './pieces';
+import { showPiece } from '../pieces';
 import { isNotesFailure, type CalendarEvent, type ChatChannel, type Contact, type MailMessage, type NoteHit, type Notebook } from '@mobius/shared';
 import type { FoundItem, LauncherPreview } from './Launcher';
 import { useLauncherSource } from './launcher-sources';
-import { pagesFound, type HubTarget } from './search-hub';
-import { parseWhen, parseWhenAndTime, timeWords, type SmartView } from './tasks-view';
-import { parseEventWords, repeatLabel, type EventSaid } from './calendar-view';
-import { repeatWords } from './task-repeat';
-import { showSlideWith } from './slides-view';
+import { pagesFound, type HubTarget } from '../search-hub';
+import { parseWhen, parseWhenAndTime, timeWords, type SmartView } from '../apps/tasks/tasks-view';
+import { parseEventWords, repeatLabel, type EventSaid } from '../apps/calendar/calendar-view';
+import { repeatWords } from '../apps/tasks/task-repeat';
+import { showSlideWith } from '../apps/slides/slides-view';
 
 /**
  * What the everyday apps add to the launcher (docs/design/launcher.md, "How apps take part"): what the launcher can't

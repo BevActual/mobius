@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { base64ToBytes, bytesToBase64 } from './photo-edit';
 import { cutOut, followEdges, stretch, subjectBox, type Box } from './photo-lift';
-import { PointMenu, type MenuEntry } from './ui';
+import { PointMenu, type MenuEntry } from '../../ui';
 
 /** The size the subject is worked out at, and the largest it is copied or saved at, on the long side. */
 const WORK_MAX = 1024;

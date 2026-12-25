@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_GROUPS, findApp, isListed } from './apps';
+import { APP_GROUPS, findApp, isListed } from '../../apps';
 import { appsOf, FIELDS } from './fields';
 
 describe('fields of work', () => {

@@ -386,7 +386,7 @@ describe('volume automation', () => {
 
 describe('the agent guide (docs/agent/music.md)', () => {
   // Mobius writes sounds and effects from this page, so every setting it names is the one the app reads, in its range.
-  const guide = readFileSync(new URL('../../../docs/agent/music.md', import.meta.url), 'utf8');
+  const guide = readFileSync(new URL('../../../../../docs/agent/music.md', import.meta.url), 'utf8');
   const n = (v: number) => String(v);
   it('names every sound setting with its range', () => {
     for (const [k, r] of Object.entries(SOUND_RANGE)) expect(guide, k).toMatch(new RegExp(`\`${k}\` ${n(r.lo)}-${n(r.hi)}`));
@@ -722,7 +722,7 @@ describe('an FM synth track', () => {
   });
   it('draws the same eight algorithms the engine plays', () => {
     // fm.rs keeps each as bit masks: `mods` per operator 1 to 4, then `carriers`.
-    const rust = readFileSync(new URL('../../../crates/mobius-audio/src/fm.rs', import.meta.url), 'utf8');
+    const rust = readFileSync(new URL('../../../../../crates/mobius-audio/src/fm.rs', import.meta.url), 'utf8');
     const rows = [...rust.matchAll(/Algorithm \{ mods: \[([^\]]*)\], carriers: (0b[01]+) \}/g)];
     expect(rows).toHaveLength(8);
     const bits = (n: number) => [1, 2, 3, 4].filter((op) => n & (1 << (op - 1)));

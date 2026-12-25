@@ -1,5 +1,5 @@
-import type { AppId } from './apps';
-import { apartId } from './apart-id';
+import type { AppId } from '../../../apps';
+import { apartId } from '../../../apart-id';
 
 /**
  * A view in the Views app: a dashboard of live tiles, each showing something from another app. Kept as JSON in

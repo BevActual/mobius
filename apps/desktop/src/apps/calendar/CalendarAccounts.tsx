@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type CalendarAccount } from '@mobius/shared';
-import { Row, Empty } from './settings/primitives';
+import { Row, Empty } from '../../settings/primitives';
 import { CALENDAR_ACCOUNTS_EVENT } from './calendar-view';
 
 /**

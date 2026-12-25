@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ARROW, HandleDot, clamp, useGraphDrag, type Handle } from './ui/Instrument';
-import { fromPosition, logNudge, snap, toPosition } from './ui/Slider';
+import { ARROW, HandleDot, clamp, useGraphDrag, type Handle } from '../../ui/Instrument';
+import { fromPosition, logNudge, snap, toPosition } from '../../ui/Slider';
 import {
   airShape, barShape, bowedShape, bussHit, driven, echoes, filterGain, heightOfDb, heightOfGain, hertzAt, hits, overtones, placeOfHertz, pumpLevel, squeezed, stringShape, swellAt, vowelCurve,
   HEARD, type FilterKind, type Wave, type XY,

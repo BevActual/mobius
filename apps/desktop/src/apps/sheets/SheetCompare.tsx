@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Dialog, Segmented, Select, TextField } from './ui';
+import { Button, Checkbox, Dialog, Segmented, Select, TextField } from '../../ui';
 import { parseRange, rangeName, type Range } from './sheets-view';
 import { pivotFields } from './sheets-pivot';
 import { compareGuess, compareSheet, isNumbers, type CompareSpec } from './sheets-compare';

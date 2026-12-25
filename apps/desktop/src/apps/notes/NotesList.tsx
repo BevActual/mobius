@@ -1,14 +1,14 @@
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import type { MenuEntry } from './ui';
-import type { Guest } from './guest-pages';
+import type { MenuEntry } from '../../ui';
+import type { Guest } from '../../guest-pages';
 import type { NotesState } from './useNotes';
 import { NotesSidebar, type SidebarWords } from './NotesSidebar';
-import { DRAFTS, PAGE_KINDS } from './knowledge-page';
-import { PAGE_TEMPLATES, templateText, wikiFolders } from './knowledge-view';
-import { wantedPages } from './wiki-links';
-import { MobiusMark } from './MobiusMark';
-import { randomPick, type WikiIncoming, type WikiPlace } from './Wiki';
-import './knowledge.css';
+import { DRAFTS, PAGE_KINDS } from './knowledge/knowledge-page';
+import { PAGE_TEMPLATES, templateText, wikiFolders } from './knowledge/knowledge-view';
+import { wantedPages } from './knowledge/wiki-links';
+import { MobiusMark } from '../../MobiusMark';
+import { randomPick, type WikiIncoming, type WikiPlace } from './knowledge/Wiki';
+import './knowledge/knowledge.css';
 
 export const WIKI_WORDS: SidebarWords = { app: 'Knowledge', group: 'section', groups: 'Sections', item: 'page', items: 'pages', about: 'Pages are kept as Markdown files in your workspace.', defaultGroup: 'Pages' };
 

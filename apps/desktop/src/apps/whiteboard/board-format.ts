@@ -15,7 +15,7 @@
  * plain default, so a hand-written file still opens. A sticky or shape may carry `"votes": 3`, the dots it got in a
  * vote (FigJam's and Miro's dot voting), so whoever reads the file sees the result.
  */
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 
 export const BOARD_COLORS = {
   yellow: { fill: '#fff3a3', edge: '#e0c53b' },

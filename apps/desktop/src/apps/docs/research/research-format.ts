@@ -3,8 +3,8 @@
  * is ordinary Markdown: a title, the short answer first, sections, facts from the web marked with their source, and a
  * `## Sources` list of links. While Mobius works, the page holds the question and a line saying so.
  */
-import type { Item } from './conversation';
-import { parseInline, plainText, safeHref, type Inline } from './markdown';
+import type { Item } from '../../../mobius/conversation';
+import { parseInline, plainText, safeHref, type Inline } from '../../../markdown';
 
 export type Depth = 'quick' | 'thorough' | 'deep';
 export const DEPTHS: { id: Depth; label: string; detail: string; sources: number }[] = [

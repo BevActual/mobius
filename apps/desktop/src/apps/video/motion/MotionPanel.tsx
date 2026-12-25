@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { EASES, NUM_PROPS, isAnimated, kindName, setEase, setValue, toFrame, toggleKey, valueAt, type Composition, type Ease, type Layer, type LayerKind, type NumProp, type PropName, type Prop } from './motion-format';
 import { easePath, GOINGS, limitsOf, MOVES, moveOf, PHASES, retime, setMove, type Going, type MoveKind, type Phase } from './motion-moves';
 import { KindMark, LayerIcon, SETTING_NAMES, shortTime } from './MotionTimeline';
-import { Button, Segmented, Slider, Switch, TextRow, ValueRow } from './ui';
+import { Button, Segmented, Slider, Switch, TextRow, ValueRow } from '../../../ui';
 
 /**
  * Motion's panel for the chosen layer: how it comes in, moves and goes out, as pictures to choose from. Its look and

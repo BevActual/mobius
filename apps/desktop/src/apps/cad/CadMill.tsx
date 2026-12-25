@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { MillCutter, MillSetup, Part } from './cad-format';
 import { MACHINES, STUFF, stepAt, timeWords, type MillJob } from './cad-mill';
-import { Button, Select, Slider, Switch } from './ui';
+import { Button, Select, Slider, Switch } from '../../ui';
 
 function Amount({ label, says, value, or, unit, min, max, onChange }: { label: string; says?: string; value: number | undefined; /** What is used while it is left empty. */ or?: number; unit: string; min: number; max: number; onChange: (v: number | undefined) => void }) {
   const [text, setText] = useState<string | null>(null);

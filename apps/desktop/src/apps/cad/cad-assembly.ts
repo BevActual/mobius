@@ -4,7 +4,7 @@
  */
 import { hitTriangle } from './cad-face';
 import { FINISH_LOOKS, PART_COLOUR, partColour, type BuiltComponent, type Component, type Part, type PartMesh, type Vec3 } from './cad-format';
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 
 /** A 4 × 4 matrix, column by column, that turns and moves. */
 export type Pose = Float32Array;

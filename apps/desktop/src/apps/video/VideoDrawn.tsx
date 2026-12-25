@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as R
 import { isNotesFailure } from '@mobius/shared';
 import { MAX_SCALE, MIN_SCALE, drawnRect, pullCorner, type Overlay } from './cut-format';
 import { type ClipPicture } from './clip-picture';
-import { onPaint, paintOf } from './paint-link';
-import { Segmented, Switch } from './ui';
+import { onPaint, paintOf } from '../paint/paint-link';
+import { Segmented, Switch } from '../../ui';
 import { VideoRange } from './VideoRange';
 
 /** Paint's animations over the shots: reading them, placing one in the viewer, and its part of the Shot panel. */
@@ -24,7 +24,7 @@ export function useDrawn(overlays: readonly Overlay[] | undefined): (v: Overlay)
     const read = async (key: string) => {
       const n = (turn.get(key) ?? 0) + 1;
       turn.set(key, n);
-      const pic = await import('./paint-clip').then((m) => m.paintPicture(paintOf(key.slice(1))!, key[0] === '1')).catch(() => null);
+      const pic = await import('../paint/paint-clip').then((m) => m.paintPicture(paintOf(key.slice(1))!, key[0] === '1')).catch(() => null);
       if (live && turn.get(key) === n) setGot((was) => ({ ...was, [key]: pic }));
     };
     // What is no longer in the film is let go of: its pictures are large.

@@ -164,7 +164,7 @@ const SCENE_TAKES = new Map<string, { takes: (ShotTake | ModelTake)[]; film: Map
 let tellScene: (change: { path: string }) => void = () => undefined;
 const takesOf = (path: string) => { let got = SCENE_TAKES.get(path); if (!got) { got = { takes: [], film: new Map() }; SCENE_TAKES.set(path, got); } return got; };
 async function filmWarm(text: string): Promise<Blob> {
-  const [{ parseScene }, { recordScene }, { shapeOf }, { geometryCache }] = await Promise.all([import('../scene-format'), import('../scene-film'), import('../scene-modifiers'), import('../scene-view')]);
+  const [{ parseScene }, { recordScene }, { shapeOf }, { geometryCache }] = await Promise.all([import('../apps/3d/scene-format'), import('../apps/3d/scene-film'), import('../apps/3d/scene-modifiers'), import('../apps/3d/scene-view')]);
   const doc = parseScene(text);
   doc.world = { colour: '#e9b98a', strength: 1.4 };
   for (const o of doc.objects) { if (o.name === 'Floor' && o.material) o.material.colour = '#c98f5f'; if (o.light?.type === 'sun') o.light.colour = '#ffb46b'; }
@@ -192,7 +192,7 @@ const FINISHING: Answers = {
     return { ok: true, take };
   }) as never,
   'scene.modelFile': (async () => {
-    const [{ newFigure }, { toGlb }, { shapeOf }, { geometryCache }] = await Promise.all([import('../scene-figure'), import('../scene-gltf'), import('../scene-modifiers'), import('../scene-view')]);
+    const [{ newFigure }, { toGlb }, { shapeOf }, { geometryCache }] = await Promise.all([import('../apps/3d/scene-figure'), import('../apps/3d/scene-gltf'), import('../apps/3d/scene-modifiers'), import('../apps/3d/scene-view')]);
     const bytes = toGlb({ version: 1, world: { colour: '#30343c', strength: 1 }, objects: newFigure([]).objects }, geometryCache(shapeOf), 'Model');
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

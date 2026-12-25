@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isNotesFailure, type CalendarMeeting } from '@mobius/shared';
-import { channelLabel } from './messages-view';
-import { teamName } from './messages-team';
+import { channelLabel } from '../messages/messages-view';
+import { teamName } from '../messages/messages-team';
 
 /**
  * An event's team call (docs/design/calendar.md, "Team calls"): the team conversation it meets in, kept on the event

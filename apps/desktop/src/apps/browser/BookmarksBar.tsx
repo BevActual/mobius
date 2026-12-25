@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import type { BookmarkEntry } from '@mobius/shared';
 import { BAR, BAR_CHANGED, allFolders, barShown, folderName, folderTree, foldersIn, loadBarChoice, pagesIn } from './bookmark-folders';
-import { PointMenu, type MenuEntry } from './ui';
+import { PointMenu, type MenuEntry } from '../../ui';
 
 /** Asks the shell to open the bookmarks manager. */
 export const OPEN_BOOKMARKS_MANAGER = 'mobius:open-bookmarks-manager';

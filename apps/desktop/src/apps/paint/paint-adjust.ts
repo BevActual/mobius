@@ -1,4 +1,4 @@
-import { adjustPixel, blankAdjustment } from './photo-edit';
+import { adjustPixel, blankAdjustment } from '../photo/photo-edit';
 
 /**
  * Paint's adjustment layers (docs/design/paint.md, round 4): Photo's light and colour sliders, applied to everything

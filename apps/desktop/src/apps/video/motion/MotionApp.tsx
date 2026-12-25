@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from './commands';
-import { newItemIn } from './NotesSidebar';
-import { MOTION_WORDS } from './guest-words';
-import { EmptyState } from './EmptyState';
-import { useUndo } from './useUndo';
-import type { NotesState } from './useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type MenuEntry } from './ui';
+import { onCommand } from '../../../commands';
+import { newItemIn } from '../../notes/NotesSidebar';
+import { MOTION_WORDS } from '../../../guest-words';
+import { EmptyState } from '../../../EmptyState';
+import { useUndo } from '../../../useUndo';
+import type { NotesState } from '../../notes/useNotes';
+import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type MenuEntry } from '../../../ui';
 import {
   MAX_LAYERS, PRESETS, SIZES, applyPreset, boxOf, frameAt, newLayer, parseComposition, setValue, toFrame, toggleKey, valueAt, writeComposition,
   type Composition, type Drawn, type Layer, type LayerKind, type PropName, type Stage,
 } from './motion-format';
-import { VideoDialog } from './VideoDialog';
+import { VideoDialog } from '../VideoDialog';
 import './motion-app.css';
 import { fromLottie, reId, toLottie } from './motion-lottie';
 import { MotionPanel, usePanelPage } from './MotionPanel';
@@ -19,7 +19,7 @@ import { Timeline, shortTime } from './MotionTimeline';
 import { moveOf, type Phase } from './motion-moves';
 import { ANIMATE_IDEAS, animatePrompt, fromSlide } from './motion-from';
 import { cutWithClip, loadPictures, recordMotion } from './motion-render';
-import { parseDeck, parseTheme } from './slides-format';
+import { parseDeck, parseTheme } from '../../slides/slides-format';
 
 type Tool = 'select' | 'rect' | 'ellipse' | 'text';
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;

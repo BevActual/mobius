@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isNotesFailure, type ChatAccount, type MatrixVerification } from '@mobius/shared';
-import { Row, Empty } from './settings/primitives';
+import { Row, Empty } from '../../settings/primitives';
 import { SERVICE_NAMES } from './messages-view';
 
 /**

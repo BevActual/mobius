@@ -1,21 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isNotesFailure, type CodeCellFailure, type CodeCellResult, type DbResult } from '@mobius/shared';
-import { colourLines } from './code-view';
-import { IS_MAC } from './code-edit';
+import { colourLines } from '../code-view';
+import { IS_MAC } from '../code-edit';
 import {
   EMPTY_NOTEBOOK, TABLE_ROWS, cellAs, cellSourceHidden, chartData, chartOf, copyOfCell, guessChart, newCell, tookWords, notebookLang, numberColumns, outputsOf, parseNotebook, serializeNotebook, shownText, sqlOf, tableText, withChart, withLang, withSourceHidden,
   type NbCell, type NbChart, type NbLang, type NbOutput, type NbTable, type Notebook,
-} from './code-notebook';
-import { RichText } from './RichText';
+} from '../code-notebook';
+import { RichText } from '../../../mobius/RichText';
 import { cellsAfter, numberText, numbersOf, withNumber, type NbNumber } from './notebook-numbers';
-import { CHART_ORDER, Chart } from './ui/Chart';
-import { Button } from './ui/Button';
-import { Select } from './ui/Field';
-import { Menu, type MenuEntry } from './ui/Menu';
-import { Segmented } from './ui/Segmented';
-import { Slider } from './ui/Slider';
-import { useKeyboardClaim } from './ui/keyboardClaim';
-import type { CodeState } from './useCode';
+import { CHART_ORDER, Chart } from '../../../ui/Chart';
+import { Button } from '../../../ui/Button';
+import { Select } from '../../../ui/Field';
+import { Menu, type MenuEntry } from '../../../ui/Menu';
+import { Segmented } from '../../../ui/Segmented';
+import { Slider } from '../../../ui/Slider';
+import { useKeyboardClaim } from '../../../ui/keyboardClaim';
+import type { CodeState } from '../useCode';
 
 /** Runs a notebook's code cells: its own kernel, kept between cells until stopped. */
 export interface NotebookRunner {

@@ -1,6 +1,6 @@
 import type { CalendarEvent, MailMessage, UsageRow } from '@mobius/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setLocaleForTests } from './dates';
+import { setLocaleForTests } from '../dates';
 import { launcherWidgets, moveWidget, settleWidgets, untilLabel, WIDGETS, type WidgetSources } from './launcher-widgets';
 
 // Thursday 12 November 2026, 9:30.

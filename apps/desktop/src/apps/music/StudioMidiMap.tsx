@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, IconButton, NumberField, Select } from './ui';
+import { Button, IconButton, NumberField, Select } from '../../ui';
 import type { Song, Track } from './song-format';
 import { autoChoices } from './studio-auto';
 import { controlName, mappedChoice, removeMapping } from './studio-midimap';

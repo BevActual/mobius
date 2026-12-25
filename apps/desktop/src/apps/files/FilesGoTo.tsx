@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Dialog, TextField } from './ui';
+import { Button, Dialog, TextField } from '../../ui';
 import { folderNamed, typedFolderParts } from './files-view';
 
 /** The folders in a workspace folder, by name. */

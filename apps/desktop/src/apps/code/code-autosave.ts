@@ -3,7 +3,7 @@
  * or when the editor loses focus (another tab, another app, another window). Kept on this computer.
  */
 import { useEffect, useRef, useState } from 'react';
-import { APP_SETTING_EVENT } from './settings/app-settings';
+import { APP_SETTING_EVENT } from '../../settings/app-settings';
 
 export const AUTOSAVE_KEY = 'mobius.code.autoSave';
 export type AutoSave = 'off' | 'pause' | 'leave';

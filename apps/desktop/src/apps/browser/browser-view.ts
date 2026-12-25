@@ -1,5 +1,5 @@
 import type { BookmarkEntry, BrowserTabState, HistoryEntry } from '@mobius/shared';
-import { dayLabel } from './dates';
+import { dayLabel } from '../../dates';
 
 /**
  * The Browser's choices, kept apart from the screen so they can be tested: how an address is shown when the bar is not

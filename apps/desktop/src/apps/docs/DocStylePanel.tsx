@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES } from './doc-look';
 import { DOC_STYLES, type DocsBarDoes, type DocsBarState } from './DocsBar';
-import { BAR_ICONS as I, barIcon } from './ui';
+import { BAR_ICONS as I, barIcon } from '../../ui';
 
 /**
  * Style, under its tool in Docs' bar: the words' marks, the paragraph's style shown as it looks, lists and where lines

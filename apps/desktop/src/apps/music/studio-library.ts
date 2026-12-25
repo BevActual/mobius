@@ -1,5 +1,5 @@
 import { EFFECT_KINDS, EFFECT_NAMES, type DrumPad, INSTRUMENT_NAMES, KIT_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_NAMES, SOUND_DEFAULTS, type RecordedName, type RecordedSound, type EffectKind, type Instrument, type SynthInstrument, type KitSound, type Sound } from './song-format';
-import type { TagPicks } from './ui';
+import type { TagPicks } from '../../ui';
 import { MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, type MidiEffectKind } from './midi-effects';
 import { STARTER_CLIPS, STARTER_TYPE, starterNotes, type StarterClip } from './studio-clips';
 import { parseDevice, type Device } from './device-format';

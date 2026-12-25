@@ -1,4 +1,4 @@
-import { pickSource } from './photo-edit';
+import { pickSource } from '../photo/photo-edit';
 
 /**
  * Paint's healing brush (docs/design/paint.md, round 4), as Photoshop's spot healing brush: paint over a mark, and on

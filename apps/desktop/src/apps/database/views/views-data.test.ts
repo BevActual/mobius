@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationInfo, MailMessage } from '@mobius/shared';
-import { setLocaleForTests } from './dates';
-import { calendarColor } from './calendar-view';
+import { setLocaleForTests } from '../../../dates';
+import { calendarColor } from '../../calendar/calendar-view';
 import { tileContent, tileQueries, tileQueryKey, tileSummary, type ViewSources } from './views-data';
 import { parseView, tileTitle } from './views-format';
 

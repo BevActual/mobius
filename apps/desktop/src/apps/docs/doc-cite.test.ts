@@ -3,8 +3,8 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { CiteBook, citeAt, citeHere, citeParts, citeSource, citesOf, docCite, namesOnePaper, papersMatching, placeShown, placeWritten } from './doc-cite';
-import { markdownOf } from './editor-markdown';
-import { ownMarked } from './note-files';
+import { markdownOf } from '../../editor/editor-markdown';
+import { ownMarked } from '../notes/note-files';
 
 const make = (text: string, book = new CiteBook()) => new Editor({ extensions: [StarterKit, Markdown.configure({ marked: ownMarked() }), ...docCite(book)], content: text, contentType: 'markdown' });
 

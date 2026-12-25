@@ -1,5 +1,5 @@
 import type { TaskItem } from '@mobius/shared';
-import { tasksSaid } from './said-tasks';
+import { tasksSaid } from '../../said-tasks';
 
 /**
  * A task made from a line of a note and that line's checkbox, ticked together (useNoteTicks.ts). Nothing is written in

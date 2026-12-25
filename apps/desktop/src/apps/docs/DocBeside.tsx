@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useEditorState, type Editor } from '@tiptap/react';
 import { DOC_COLOURS } from './doc-look';
 import { chosenPicture, croppingNow, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from './doc-picture';
-import { MobiusMark } from './MobiusMark';
-import { BAR_ICONS as I, Menu, Popover, type MenuEntry } from './ui';
+import { MobiusMark } from '../../MobiusMark';
+import { BAR_ICONS as I, Menu, Popover, type MenuEntry } from '../../ui';
 
 /**
  * The tools for what is chosen in the page, right beside it (docs/design/guide.md, The top bar): the words' marks, Link,

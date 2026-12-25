@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { ChatChannel, ChatMessage } from '@mobius/shared';
-import { Face } from './Face';
+import { Face } from '../../Face';
 import { channelLabel } from './messages-view';
-import { Button, Dialog, TextField } from './ui';
+import { Button, Dialog, TextField } from '../../ui';
 
 /** A message's words as they are passed on: who said them, then each line quoted. */
 export function forwardedText(m: ChatMessage): string {

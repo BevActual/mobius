@@ -1,7 +1,7 @@
 import type { ConversationState, Item } from './conversation';
-import { appName } from './apps';
+import { appName } from '../apps';
 import { appOfTool, toolLabel } from './activity';
-import { DotMatrix, LivingTrefoil, modeOfTool, type MatrixMode } from './ui';
+import { DotMatrix, LivingTrefoil, modeOfTool, type MatrixMode } from '../ui';
 import { useWorkingLook } from './working-look';
 
 /**

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { SceneDoc, Vec3 } from './scene-format';
 import { GROUNDS, mistWords, patterns, type Dab, type GroundLook, type Place } from './scene-places';
-import { timeLabel } from './dates';
+import { timeLabel } from '../../dates';
 import { WEATHERS, cloudWords, fallsWords, hourWords, weatherOf, type Weather } from './scene-weather';
-import { Button, Segmented, Select, Slider, Switch } from './ui';
+import { Button, Segmented, Select, Slider, Switch } from '../../ui';
 
 export interface Light {
   world: SceneDoc['world']; /** The hour its sun and sky are set to; null when they are the person's own. */ hour: number | null;

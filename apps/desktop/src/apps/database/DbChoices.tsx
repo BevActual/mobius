@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import type { DbChoice } from '@mobius/shared';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '../../ui';
 import { CHOICE_COLOURS, MAX_CHOICES, nextChoiceColour } from './db-view';
 
 const COLOUR_NAMES: Record<DbChoice['colour'], string> = { blue: 'Blue', green: 'Green', amber: 'Orange', violet: 'Purple', red: 'Red', teal: 'Teal', pink: 'Pink', yellow: 'Yellow', coral: 'Coral', stone: 'Gray' };

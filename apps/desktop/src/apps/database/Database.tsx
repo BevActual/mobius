@@ -1,8 +1,8 @@
-import { FromMobius } from './FromMobius';
+import { FromMobius } from '../../FromMobius';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { onCommand, sendCommand } from './commands';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
+import { onCommand, sendCommand } from '../../commands';
+import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbColumn, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
@@ -11,18 +11,18 @@ import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './d
 import type { DatabasesState, DbView } from './useDatabases';
 import { ownColumns, saysOf } from './db-works';
 import { WorkCard } from './DbWorkCard';
-import { ReviewActions, WhyThis } from './ReviewBar';
-import { EmptyState } from './EmptyState';
-import { SheetPreview } from './StartChoices';
-import { DATABASE_STARTS } from './starts';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { useFolderSharing } from './folder-sharing';
-import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, ToolbarUndoFrom, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
-import { SideNew } from './SideNew';
-import { GuestList } from './GuestList';
-import { makeGuest, type Guest } from './guest-pages';
+import { ReviewActions, WhyThis } from '../../review/ReviewBar';
+import { EmptyState } from '../../EmptyState';
+import { SheetPreview } from '../../StartChoices';
+import { DATABASE_STARTS } from '../../starts';
+import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
+import { useFolderSharing } from '../files/folder-sharing';
+import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, ToolbarUndoFrom, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from '../../ui';
+import { SideNew } from '../../SideNew';
+import { GuestList } from '../../GuestList';
+import { makeGuest, type Guest } from '../../guest-pages';
 import './database.css';
-import { afterPaint } from './ui/frame';
+import { afterPaint } from '../../ui/frame';
 
 /** The empty page's Import asks the sidebar, which holds the file picker. */
 const IMPORT_CSV = 'mobius-database-import-csv';

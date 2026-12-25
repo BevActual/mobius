@@ -1,6 +1,6 @@
 import { Marked } from 'marked';
-import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type Notebook } from './code-notebook';
-import { chartLabels, chartNumber, chartTicks } from './ui/Chart';
+import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type Notebook } from '../code-notebook';
+import { chartLabels, chartNumber, chartTicks } from '../../../ui/Chart';
 
 /**
  * A notebook taken out of Mobius: as a script (the code cells in the "percent" format VS Code, Spyder and Jupytext run

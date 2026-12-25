@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TaskFrom } from '@mobius/shared';
-import { isoDay, localDate } from './calendar-view';
-import { dueWords, makeTasks, type MadeTasks } from './make-tasks';
-import type { HubTarget } from './search-hub';
-import { AnchoredPopover, Button, DateField } from './ui';
+import { isoDay, localDate } from '../calendar/calendar-view';
+import { dueWords, makeTasks, type MadeTasks } from '../../make-tasks';
+import type { HubTarget } from '../../search-hub';
+import { AnchoredPopover, Button, DateField } from '../../ui';
 import './task-offer.css';
 
 /** A task offered from words in another app, at the place they stand: its name and deadline to change, then Add. */

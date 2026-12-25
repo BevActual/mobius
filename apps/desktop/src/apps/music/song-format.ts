@@ -1,10 +1,10 @@
 import { isSpeakTune, type SpeakTune } from '@mobius/shared';
 import { followKey, readMidiEffects, type MidiEffect } from './midi-effects';
 import { secondsAt } from './studio-tempo';
-import { bend, lineAt } from './ui/automation-line';
+import { bend, lineAt } from '../../ui/automation-line';
 import { readMoves, type Move } from './studio-perform';
 import { FILTER_TYPES, LFO_SHAPES, newInstrumentDevice, parseDevice, PART_KINDS, type Device, type DevicePart, type PartSetting } from './device-format';
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 /**
  * A song is JSON, notes rather than sound, so the agent can read and write it like a score:
  *

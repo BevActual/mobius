@@ -11,7 +11,7 @@
  *
  * The line under the title says where it came from; everything after the rule is the article.
  */
-import { dayLabel, daysFrom, nearDayLabel, weekdayLabel } from './dates';
+import { dayLabel, daysFrom, nearDayLabel, weekdayLabel } from '../../../dates';
 
 export const READING_LIST = 'Reading list';
 export const ARCHIVE = 'Archive';

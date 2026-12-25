@@ -5,7 +5,7 @@
  * the walls each time, so moving a wall moves the rooms with it; a room's name and floor are kept by a point inside it.
  */
 import { readPiece, type Piece } from './rooms-furniture';
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 
 export type Vec2 = [number, number];
 

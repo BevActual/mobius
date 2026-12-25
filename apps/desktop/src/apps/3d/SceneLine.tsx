@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { matrixOf, type Line, type LinePoint, type SceneObject, type Vec3 } from './scene-format';
 import { invertAffine } from './scene-edit';
 import { LINE_FORMS, along, isClosed, pointBetween } from './scene-line';
-import { Button, Segmented, Slider, Switch } from './ui';
+import { Button, Segmented, Slider, Switch } from '../../ui';
 
 type Ray = { o: Vec3; d: Vec3 };
 type ToScreen = (p: Vec3) => [number, number];

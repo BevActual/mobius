@@ -1,7 +1,7 @@
 /** What an attachment shows without leaving the message: a picture, a PDF's first page, a list as cells, or its text. */
 import type { FilePeek } from '@mobius/shared';
-import { extOf, textOf } from './open-file';
-import { parseCsv } from './sheets-view';
+import { extOf, textOf } from '../../open-file';
+import { parseCsv } from '../sheets/sheets-view';
 
 const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 const LISTS = ['csv', 'tsv'];

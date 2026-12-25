@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { Button, Menu, Slider, Switch } from './ui';
+import { Button, Menu, Slider, Switch } from '../../ui';
 import { INSTRUMENT_NAMES, INSTRUMENTS, keyPitches, noteName, type Instrument, type SongNote, type Tune } from './song-format';
 import { blobBox, correctAll, correctShift, curvePath, driftOf, formantOf, heard, layerTune, LAYERS, melodyNotes, nearestIn, stepIn, loadPitch, movedCurve, notesIn, pitchRange, pitchWords, quantizeAll, roomFor, shiftOf, timeOf, withMove, withShift, type LayerKind, type PitchAnalysis, type PitchNote } from './studio-pitch';
 

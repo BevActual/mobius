@@ -1,4 +1,4 @@
-import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select, Switch } from './ui';
+import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select, Switch } from '../../ui';
 import type { ReactNode } from 'react';
 import { controlRange, controlValue, newNotesDevice, type Device } from './device-format';
 import { deviceSettingText } from './studio-view';

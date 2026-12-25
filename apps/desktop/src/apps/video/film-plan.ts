@@ -1,6 +1,6 @@
 import type { FilmPart, FilmPlan, VideoFollower, VideoModelChoice } from '@mobius/shared';
 import { MAX_CARD, freshShotId, parseCut, writeCut, type Cut, type Shot, type Sound } from './cut-format';
-import { followerKey } from './scene-finish';
+import { followerKey } from '../3d/scene-finish';
 import { nearestSeconds, shotsCost } from './video-shots';
 
 /**

@@ -141,7 +141,7 @@ describe('characters', () => {
 });
 
 describe("characters with an animator's moves", () => {
-  beforeAll(() => { const f = readFileSync(new URL('./assets/people/moves.bin', import.meta.url)); setMoves(readMoves(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer)); });
+  beforeAll(() => { const f = readFileSync(new URL('../../assets/people/moves.bin', import.meta.url)); setMoves(readMoves(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer)); });
   afterAll(() => setMoves(null));
   it('keeps every bone as long as it was built, and its feet out of the floor', () => {
     for (const move of MOVES) for (let f = 1; f < 120; f += 7) {

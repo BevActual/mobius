@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseLiveBarPress } from '@mobius/shared';
 import { liveBarView, liveSaying, quietBar } from './LiveBar';
 import { asksToWatch, didAnything, endsWatching, shownItem } from './live-watch';
-import { answersShown, discardShown, readShown } from './shown-once';
+import { answersShown, discardShown, readShown } from '../shown-once';
 
 describe('showing Mobius Live a job once', () => {
   it('starts only when they ask it to watch them', () => {

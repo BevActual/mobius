@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FilePeek, FoundEntry } from '@mobius/shared';
-import { appName } from './apps';
-import { agoLabel } from './desk-view';
-import { appOf, ownerOf } from './review-view';
-import { FileIcon } from './file-icons';
-import { RichText } from './RichText';
+import { appName } from '../../apps';
+import { agoLabel } from '../home/desk-view';
+import { appOf, ownerOf } from '../../review/review-view';
+import { FileIcon } from '../../file-icons';
+import { RichText } from '../../mobius/RichText';
 import { shownName } from './files-view';
 import { eventsIn, personIn } from './file-cards';
-import { Avatar } from './ui';
-import { parseCsv } from './sheets-view';
-import { isLockedNote } from './note-lock';
-import { DeckCover } from './Slides';
-import { useCover, type CoverKind, type FileCover } from './work-cover';
+import { Avatar } from '../../ui';
+import { parseCsv } from '../sheets/sheets-view';
+import { isLockedNote } from '../notes/note-lock';
+import { DeckCover } from '../slides/Slides';
+import { useCover, type CoverKind, type FileCover } from '../../work-cover';
 
 /**
  * The top of the workspace in Files, on the one-row bar: what was worked on last as cards that show what is inside, so

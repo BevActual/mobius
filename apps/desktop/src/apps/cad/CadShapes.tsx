@@ -7,7 +7,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Shape } from './cad-format';
 import { freshName, goodName, isPlainNumber, namesIn, resolveParams, type Param } from './cad-params';
-import { Menu, PointMenu, SidebarSearch, type MenuEntry } from './ui';
+import { Menu, PointMenu, SidebarSearch, type MenuEntry } from '../../ui';
 
 const PLUS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>;
 

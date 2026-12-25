@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { DeviceSoundStatus } from '@mobius/shared';
-import { Button, NumberField, Segmented, TextField } from './ui';
+import { Button, NumberField, Segmented, TextField } from '../../ui';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
 import { extendSpan, partSpan, repaintSpan, type MakeArrange } from './studio-make';
 

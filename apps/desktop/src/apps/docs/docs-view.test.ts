@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { acceptGroup, countLabel, docStats, fillTemplate, headingInView, headingSlug, isTemplate, placeChanges, readableText, tableCells, templateName, templatesIn, tocMarkdown } from './docs-view';
-import { changeGroups, diffLines } from './line-diff';
+import { changeGroups, diffLines } from '../../editor/line-diff';
 
 describe('what a document counts', () => {
   it('counts the words a reader sees, not the Markdown around them', () => {

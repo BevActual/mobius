@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from './ui';
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 // Style's panel has Docs' look (DocStylePanel), with what a cell has.
-import './docs-one.css';
+import '../docs/docs-one.css';
 
 /**
  * Sheets' tools in the one-row bar (docs/design/guide.md, The top bar): Add, Style, Number, Sum, and Sort and filter,

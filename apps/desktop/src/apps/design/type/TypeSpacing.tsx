@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { boundsOf, glyphFor, hasOutline, kernOf, outlineOf, pathOf, type Face } from './type-format';
-import { Button, Popover, PopoverTitle, TextRow, ValueRow } from './ui';
+import { Button, Popover, PopoverTitle, TextRow, ValueRow } from '../../../ui';
 
 /** What a glyph is written as: its letter, or its name where it has none. */
 const letterOf = (face: Face, name: string): string => { const g = face.glyphs.find((x) => x.name === name); return g?.chars && g.chars !== ' ' ? [...g.chars][0]! : name; };

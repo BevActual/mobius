@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { SceneObject } from './scene-format';
 import { HairLines } from './SceneHair';
 import { AS_MADE, FACE, MOODS, NEW_STRANDS, STRANDS, WORN, dressed, grown, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
-import { Segmented, Select, Slider } from './ui';
+import { Segmented, Select, Slider } from '../../ui';
 
 const NONE = 'none';
 const TONES: { value: Tone; label: string }[] = [{ value: 'light', label: 'Light' }, { value: 'tan', label: 'Tan' }, { value: 'dark', label: 'Dark' }];

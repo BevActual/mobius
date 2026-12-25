@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bringSearch, openBroughtTabs } from './browser-import';
-import { searchUrl, type FallbackSettings } from './launcher-fallbacks';
+import { searchUrl, type FallbackSettings } from '../../launcher/launcher-fallbacks';
 
 const base: FallbackSettings = { choices: [], engine: 'duckduckgo' };
 

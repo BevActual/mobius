@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { barIcon, OneTool, PointMenu } from './ui';
+import { barIcon, OneTool, PointMenu } from '../../ui';
 
 /** The lengths the timer offers, in minutes: a quick vote, a round of ideas, a longer discussion. */
 export const TIMER_MINUTES = [1, 3, 5, 10, 15] as const;

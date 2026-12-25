@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Knob, NumberField, Select, Switch } from './ui';
+import { Button, Knob, NumberField, Select, Switch } from '../../ui';
 import { drumName, noteName, type SongNote } from './song-format';
 import { stepPitch } from './studio-clips';
 import {

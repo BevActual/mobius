@@ -5,8 +5,8 @@ import { MarkdownManager } from '@tiptap/markdown';
 import { AlignedHeading, AlignedParagraph, DocAlignment } from './doc-align';
 import { docImage, DocPictureInLine, DocPictureLook, dragWidth, pictureLookText, placedLook, readPictureLook } from './doc-picture';
 import { DocTableKit, DocTableLook } from './doc-table';
-import { ownMarked } from './note-files';
-import { dragCrop, fitted, keptOf, wholeAround } from './picture-crop';
+import { ownMarked } from '../notes/note-files';
+import { dragCrop, fitted, keptOf, wholeAround } from '../../picture-crop';
 
 const extensions = [StarterKit.configure({ paragraph: false, heading: false }), AlignedParagraph, AlignedHeading, DocAlignment, docImage(() => undefined), DocPictureLook, DocPictureInLine, ...DocTableKit, DocTableLook];
 getSchema(extensions);

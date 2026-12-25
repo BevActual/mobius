@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LookGoing } from '@mobius/shared';
-import { findOnScreen, marked, paint } from './on-screen';
-import { APP_ICONS } from './Rail';
+import { findOnScreen, marked, paint } from '../on-screen';
+import { APP_ICONS } from '../Rail';
 import { lookAt, OPEN_SOURCE_EVENT, type Check } from './second-look';
-import './change-once.css';
+import '../change-once.css';
 import './second-look.css';
 
 /** Looking again waits for typing to stop. */

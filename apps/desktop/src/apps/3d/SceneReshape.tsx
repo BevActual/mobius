@@ -1,6 +1,6 @@
 /** The Inspector's lines for the modifiers that bend a shape out of the one it has (scene-reshape.ts). */
 import type { Modifier, ModifierType, Way } from './scene-format';
-import { Button, Segmented, Slider, type MenuEntry } from './ui';
+import { Button, Segmented, Slider, type MenuEntry } from '../../ui';
 
 const long = (v: number) => (Math.abs(v) < 0.01 ? `${Math.round(v * 10000) / 10} mm` : Math.abs(v) < 1 ? `${Math.round(v * 1000) / 10} cm` : `${Math.round(v * 100) / 100} m`);
 const percent = (v: number) => `${Math.round(v * 100)}%`, degrees = (v: number) => `${Math.round(v)}°`;

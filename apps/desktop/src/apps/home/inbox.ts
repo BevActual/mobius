@@ -1,8 +1,8 @@
 import type { CalendarEvent, MailMessage, ProjectInfo, TaskItem, WikiChange } from '@mobius/shared';
-import { localDate } from './calendar-view';
-import { updateDue } from './projects-view';
-import type { AppId } from './apps';
-import type { HubTarget } from './search-hub';
+import { localDate } from '../calendar/calendar-view';
+import { updateDue } from '../../projects-view';
+import type { AppId } from '../../apps';
+import type { HubTarget } from '../../search-hub';
 
 /**
  * The Inbox on Home (docs/apps/assistant.md), as Linear's Inbox: everything across the apps that waits on you, in one

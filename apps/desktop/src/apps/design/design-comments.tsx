@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DesignComment, DesignDoc } from './design-format';
-import { apartId } from './apart-id';
+import { apartId } from '../../apart-id';
 
 /**
  * Comments pinned on the canvas, as in Figma: the Comment tool (C) drops a pin where you click and asks for the words;

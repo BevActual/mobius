@@ -1,5 +1,5 @@
 import { cableEnd, CONTROL_KIND_NAMES, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
-import type { PatchCable, PortSpec } from './ui';
+import type { PatchCable, PortSpec } from '../../ui';
 import { deviceSettingText } from './studio-view';
 
 /**

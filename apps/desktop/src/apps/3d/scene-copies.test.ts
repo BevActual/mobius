@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { viewProj } from './cad-view';
+import { viewProj } from '../cad/cad-view';
 import { cellsOf, copiesAt, reachOf, seen, simpler, stepAt } from './scene-copies';
 import { geometryOf, hitObject, newObject, parseScene, worldBox, type Geometry, type SceneObject, type Vec3 } from './scene-format';
 import { traceScene, meet } from './scene-trace';

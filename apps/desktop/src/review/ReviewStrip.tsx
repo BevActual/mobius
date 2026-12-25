@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CalendarSuggestion, MailDraft, MobiusBridge, TurnChanges, TurnRecord } from '@mobius/shared';
 import { ReviewActions } from './ReviewBar';
-import { loadApply } from './chat-mode';
-import { APP_ICONS } from './Rail';
-import type { AppId } from './apps';
-import { changeTarget } from './actions';
-import type { HubTarget } from './search-hub';
-import { dateTimeLabel, nearDayLabel, timeLabel } from './dates';
-import { databaseOfFile } from './db-view';
+import { loadApply } from '../mobius/chat-mode';
+import { APP_ICONS } from '../Rail';
+import type { AppId } from '../apps';
+import { changeTarget } from '../actions';
+import type { HubTarget } from '../search-hub';
+import { dateTimeLabel, nearDayLabel, timeLabel } from '../dates';
+import { databaseOfFile } from '../apps/database/db-view';
 
 /**
  * Pages' titles as their apps list them ("docs/Documents/Untitled.md" → "Release notes" once it has a heading), so a

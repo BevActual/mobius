@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { Part, StressPlace, StressSetup } from './cad-format';
 import { DIRECTIONS, MATERIALS, PRINTED, pushed, pushOf, setMaterial, three, verdictOf, type Direction, type StressAnswer } from './cad-stress';
-import { Button, Select, Switch } from './ui';
+import { Button, Select, Switch } from '../../ui';
 
 export type StressPick = 'held' | 'loads' | null;
 

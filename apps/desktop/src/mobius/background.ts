@@ -1,8 +1,8 @@
-import { ABILITY_ITEM, jobSteps, savedJobs } from './ability-offer';
+import { ABILITY_ITEM, jobSteps, savedJobs } from '../apps/store/ability-offer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
-import { setJob } from './goes-with';
-import { KEPT_EVENT, fileKept, keepTurn, keptTurns, reviewable, turnId } from './ReviewStrip';
+import { setJob } from '../goes-with';
+import { KEPT_EVENT, fileKept, keepTurn, keptTurns, reviewable, turnId } from '../review/ReviewStrip';
 
 /**
  * Work handed to Mobius "in the background" (docs/design/mobius-agent.md): the panel steps aside while it runs, and

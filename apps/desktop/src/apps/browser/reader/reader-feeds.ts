@@ -1,7 +1,7 @@
 // Reader's feeds: sites and newsletters you follow by RSS or Atom. What is followed, and each feed's newest items, live
 // in one file beside the reading lists, `reading/feeds.json`. Feeds and items carry string ids so the file merges item
 // by item when it syncs between devices. Opening an item saves the article into the Reading list, as Save a link does.
-import { attr, decode, tagText } from './media-format';
+import { attr, decode, tagText } from '../../media/media-format';
 
 export interface FeedItem {
   /** The feed's own id for the item (RSS guid, Atom id), or its link when it has none. */

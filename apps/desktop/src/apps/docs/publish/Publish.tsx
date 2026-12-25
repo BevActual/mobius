@@ -1,29 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ContextMenu } from './ContextMenu';
+import { ContextMenu } from '../../../ContextMenu';
 import { isNotesFailure } from '@mobius/shared';
-import { NotesSidebar, newItemIn } from './NotesSidebar';
-import { PUBLISH_WORDS } from './guest-words';
-import { EmptyState } from './EmptyState';
-import { useUndo } from './useUndo';
-import { useUndoKeys } from './undo-keys';
-import type { NotesState } from './useNotes';
-import { onPrintKey } from './ui/find-box';
-import { AppMenu, BAR_ICONS, Button, Dialog, OneBarTools, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type BarTool, type MenuEntry } from './ui';
+import { NotesSidebar, newItemIn } from '../../notes/NotesSidebar';
+import { PUBLISH_WORDS } from '../../../guest-words';
+import { EmptyState } from '../../../EmptyState';
+import { useUndo } from '../../../useUndo';
+import { useUndoKeys } from '../../../undo-keys';
+import type { NotesState } from '../../notes/useNotes';
+import { onPrintKey } from '../../../ui/find-box';
+import { AppMenu, BAR_ICONS, Button, Dialog, OneBarTools, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type BarTool, type MenuEntry } from '../../../ui';
 import {
   MARK_ROOM, PAPERS, PX_PER_MM, STYLE_IDS, cropMarks, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
   pictureLook, writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
 } from './publish-format';
 import { panned, pictureBox, zoomed, type Crop } from './publish-crop';
-import { drawnAsPng } from './drawn-picture';
+import { drawnAsPng } from '../../../drawn-picture';
 import { flowStory, storyBlocks, type Flowed } from './publish-flow';
 import { checkPublication, type Issue } from './publish-check';
 import { docPictures, layoutFromDoc, settleEmptyFrames } from './publish-layout';
 import { TEMPLATES, type TemplateId } from './publish-templates';
 import './publish.css';
 
-export function PublishSidebar(props: { publish: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function PublishSidebar(props: { publish: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { publish, ...rest } = props;
   return <NotesSidebar notes={publish} words={PUBLISH_WORDS} {...rest} />;
 }

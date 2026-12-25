@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AppAction, useActionsSlot } from './ActionsSlot';
-import { APP_ICONS } from './Rail';
+import { AppAction, useActionsSlot } from '../../mobius/ActionsSlot';
+import { APP_ICONS } from '../../Rail';
 import { isNotesFailure, type MailContent, type MailMessage, type MailPlan, type MailPlanRow, type Message } from '@mobius/shared';
 
 const GROUPS: readonly { key: keyof MailPlan; verb: string }[] = [

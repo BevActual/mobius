@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { hearPhrases } from './film-words';
+import { hearPhrases } from '../video/film-words';
 import { loudStretches, reworded, type Said } from './paint-mouths';
 import { saidOf, type PaintSound } from './paint-sound';
-import { CannotListen, listensAway } from './video-words';
+import { CannotListen, listensAway } from '../video/video-words';
 import type { PaintState } from './usePaint';
 
 export interface VoiceWords {

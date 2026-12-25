@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { onCommand } from './commands';
-import { RichText } from './RichText';
-import { useFileReview } from './useFileReview';
+import { onCommand } from '../../../commands';
+import { RichText } from '../../../mobius/RichText';
+import { useFileReview } from '../../../review/useFileReview';
 import { ARCHIVE, READING_LIST, addHighlight, articleFile, articleTitle, highlightsOf, keepLook, keepPlace, notesOf, parseArticle, setNote, readLook, readPlace, neighbour, removeHighlight, savedWhen, stepSize, timeLeft, type ReadingLook, type ReadingTheme } from './reader-format';
 import { clipToNotes } from './clip';
-import type { NotesState } from './useNotes';
-import { ReviewActions, WhyThis } from './ReviewBar';
-import { EmptyState } from './EmptyState';
-import { newKeys } from './SideNew';
-import { KeyCaps, ListenButton, ONE_BAR, PanelTab, ToolbarControls, UndoToast, useOneBar } from './ui';
+import type { NotesState } from '../../notes/useNotes';
+import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
+import { EmptyState } from '../../../EmptyState';
+import { newKeys } from '../../../SideNew';
+import { KeyCaps, ListenButton, ONE_BAR, PanelTab, ToolbarControls, UndoToast, useOneBar } from '../../../ui';
 import { FeedsView, feeds, useFeeds } from './ReaderFeeds';
 import './reader.css';
 

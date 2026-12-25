@@ -4,7 +4,7 @@
  * app (its tile in the list, its budget bar, its share of the month), so the eye finds it without reading.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { CHART_ORDER } from './ui';
+import { CHART_ORDER } from '../../ui';
 import { money, type AccountKind, type Book, type Category, type Txn } from './money-format';
 import { monthName, monthSummary, monthsTo, spendingByDay, spendingByGroup, type Upcoming } from './money-logic';
 

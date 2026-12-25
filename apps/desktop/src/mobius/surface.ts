@@ -1,8 +1,8 @@
 import type { AppModeId } from './chat-mode';
 import { MAX_CONTEXT_ITEM_CHARS, type ContextItem } from '@mobius/shared';
-import type { AppId } from './apps';
-import type { TasksState } from './useTasks';
-import { smartName, smartView } from './tasks-view';
+import type { AppId } from '../apps';
+import type { TasksState } from '../apps/tasks/useTasks';
+import { smartName, smartView } from '../apps/tasks/tasks-view';
 
 /**
  * What an application offers the agent where you are: a few things worth asking, each with the context it needs.

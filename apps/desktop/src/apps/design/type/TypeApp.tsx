@@ -8,13 +8,13 @@
  * what the exported font will do.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newItemIn } from './NotesSidebar';
-import { TYPE_WORDS } from './guest-words';
-import { EmptyState } from './EmptyState';
-import type { NotesState } from './useNotes';
-import { useUndo } from './useUndo';
-import { useUndoKeys } from './undo-keys';
-import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, ValueRow, type MenuEntry } from './ui';
+import { newItemIn } from '../../notes/NotesSidebar';
+import { TYPE_WORDS } from '../../../guest-words';
+import { EmptyState } from '../../../EmptyState';
+import type { NotesState } from '../../notes/useNotes';
+import { useUndo } from '../../../useUndo';
+import { useUndoKeys } from '../../../undo-keys';
+import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, ValueRow, type MenuEntry } from '../../../ui';
 
 const SELECT = barIcon('M5 3.500 15 9l-4.500 1.200L13 15.500l-1.800.8-2.400-5.200L5 14z');
 const PEN = barIcon('m4 16 1.200-5L11.500 4.500l4 4L9 14.800zM4 16l4.500-4.500');
