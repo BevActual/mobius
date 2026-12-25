@@ -7,12 +7,11 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use citationberg::json::Item;
 use citationberg::taxonomy::Locator;
-use citationberg::{FontStyle, FontVariant, FontWeight, IndependentStyle, Locale, Style, TextDecoration, VerticalAlign};
-use hayagriva::archive::{ArchivedStyle, locales};
+use citationberg::{FontStyle, FontVariant, FontWeight, IndependentStyle, Locale, LocaleFile, TextDecoration, VerticalAlign};
 use hayagriva::{BibliographyDriver, BibliographyRequest, CitationItem, CitationRequest, ElemChild, ElemChildren, Formatting, LocatorPayload, SpecificLocator};
 use serde_json::{Map, Value, json};
 
@@ -25,18 +24,18 @@ const FILE: &str = "library.json";
 const MAX_PAPERS: usize = 20_000;
 pub const MAX_IMPORT: usize = 16 << 20;
 
-/// The styles offered, first the one a new document starts with: its word in the file, its name, and where it is kept.
-/// Styles that cite in footnotes are not offered: a citation here stands in the text.
-const STYLES: [(&str, &str, ArchivedStyle); 9] = [
-    ("apa", "APA", ArchivedStyle::AmericanPsychologicalAssociation),
-    ("mla", "MLA", ArchivedStyle::ModernLanguageAssociation),
-    ("chicago", "Chicago (author, date)", ArchivedStyle::ChicagoAuthorDate),
-    ("harvard", "Harvard", ArchivedStyle::HarvardCiteThemRight),
-    ("ieee", "IEEE", ArchivedStyle::InstituteOfElectricalAndElectronicsEngineers),
-    ("vancouver", "Vancouver", ArchivedStyle::SpringerVancouver),
-    ("nature", "Nature", ArchivedStyle::Nature),
-    ("ama", "AMA", ArchivedStyle::AmericanMedicalAssociation),
-    ("acs", "ACS", ArchivedStyle::AmericanChemicalSociety),
+/// The styles offered, first the one a new document starts with: its word in the file, its name, and its file at the
+/// Citation Style Language project. Styles that cite in footnotes are not offered: a citation here stands in the text.
+const STYLES: [(&str, &str, &str); 9] = [
+    ("apa", "APA", "apa"),
+    ("mla", "MLA", "modern-language-association"),
+    ("chicago", "Chicago (author, date)", "chicago-author-date"),
+    ("harvard", "Harvard", "harvard-cite-them-right"),
+    ("ieee", "IEEE", "ieee"),
+    ("vancouver", "Vancouver", "springer-vancouver-brackets"),
+    ("nature", "Nature", "nature"),
+    ("ama", "AMA", "american-medical-association"),
+    ("acs", "ACS", "american-chemical-society"),
 ];
 
 /// The styles to choose from, as `[{ id, name }]`.
@@ -45,21 +44,61 @@ pub fn styles() -> Value {
     Value::Array(STYLES.iter().map(|(id, name, _)| json!({ "id": id, "name": name })).collect())
 }
 
-/// A style read from its archive, once for as long as Mobius runs.
-fn style_of(id: &str) -> Option<&'static IndependentStyle> {
-    static READ: [OnceLock<Option<IndependentStyle>>; STYLES.len()] = [const { OnceLock::new() }; STYLES.len()];
-    let at = STYLES.iter().position(|(s, _, _)| s.eq_ignore_ascii_case(id.trim())).unwrap_or(0);
-    READ[at]
-        .get_or_init(|| match STYLES[at].2.get() {
-            Style::Independent(s) => Some(s),
-            Style::Dependent(_) => None,
-        })
-        .as_ref()
+/// Gets one file of the Citation Style Language project, by its path there: `styles/apa.csl`, `locales/locales-en-US.xml`.
+pub type Fetch = fn(&str) -> Res<String>;
+static FETCH: OnceLock<Fetch> = OnceLock::new();
+
+/// Says how a style is downloaded. The styles are not Mobius's to carry (CC BY-SA 3.0, THIRD_PARTY_NOTICES.md), so each
+/// comes from the project that makes them the first time it is used, and is kept beside the workspace from then on.
+pub fn fetch_styles_with(fetch: Fetch) {
+    let _ = FETCH.set(fetch);
 }
 
-fn words() -> &'static [Locale] {
-    static READ: OnceLock<Vec<Locale>> = OnceLock::new();
-    READ.get_or_init(locales)
+/// Where the downloaded styles are kept, beside the workspace.
+const STYLES_FOLDER: &str = "citation-styles";
+/// The words every style can fall back on ("and", "p.", the months).
+const ENGLISH: &str = "en-US";
+
+/// A style, and the words it writes in its language.
+struct StyleRead {
+    style: IndependentStyle,
+    words: Vec<Locale>,
+}
+
+/// One of the project's files: the copy kept here or, the first time, downloaded and kept once it reads as it should.
+fn kept<T>(folder: &Path, name: &str, fetch: Option<Fetch>, read: impl Fn(&str) -> Option<T>) -> Option<T> {
+    let file = folder.join(name.rsplit('/').next().unwrap_or(name));
+    if let Some(had) = fs::read_to_string(&file).ok().and_then(|text| read(&text)) {
+        return Some(had);
+    }
+    let text = fetch?(name).ok()?;
+    let new = read(&text)?;
+    // Not kept, it is only downloaded again another time.
+    let _ = write_whole(&file, &text);
+    Some(new)
+}
+
+/// A style by its word in the file, read once for as long as Mobius runs. An unknown word gives the first one.
+fn style_of(folder: &Path, id: &str, fetch: Option<Fetch>) -> Res<Arc<StyleRead>> {
+    static READ: Mutex<BTreeMap<PathBuf, Arc<StyleRead>>> = Mutex::new(BTreeMap::new());
+    let (_, name, file) = STYLES.iter().find(|(s, _, _)| s.eq_ignore_ascii_case(id.trim())).unwrap_or(&STYLES[0]);
+    let at = folder.join(file);
+    if let Some(read) = READ.lock().unwrap_or_else(PoisonError::into_inner).get(&at) {
+        return Ok(read.clone());
+    }
+    // Nothing waits for the download but the document that asked.
+    let got = || {
+        let style = kept(folder, &format!("styles/{file}.csl"), fetch, |text| IndependentStyle::from_xml(text).ok())?;
+        let words = |language: &str| kept(folder, &format!("locales/locales-{language}.xml"), fetch, |text| LocaleFile::from_xml(text).ok().map(Locale::from));
+        let mut all = vec![words(ENGLISH)?];
+        if let Some(own) = style.default_locale.as_ref().map(|l| l.0.clone()).filter(|l| l != ENGLISH && l.chars().all(|c| c.is_ascii_alphabetic() || c == '-')) {
+            all.push(words(&own)?);
+        }
+        Some(StyleRead { style, words: all })
+    };
+    let read = Arc::new(got().ok_or_else(|| format!("the {} style is downloaded the first time it is used, and it could not be reached. Check your internet connection", name.split(" (").next().unwrap_or(name)))?);
+    READ.lock().unwrap_or_else(PoisonError::into_inner).insert(at, read.clone());
+    Ok(read)
 }
 
 /// A paper's fields as CSL names them. Anything else a service sends (its own ids, references, licences) is left out.
@@ -307,10 +346,20 @@ fn key_end(s: &str) -> usize {
     s[..end].trim_end_matches(['-', ':', '.', '/', '+']).len()
 }
 
+/// Writes a file so that it is never there half written.
+fn write_whole(file: &Path, text: &str) -> std::io::Result<()> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let part = file.with_file_name(format!(".{name}.part"));
+    fs::create_dir_all(file.parent().unwrap_or(file))?;
+    fs::write(&part, text).and_then(|()| fs::rename(&part, file))
+}
+
 /// The person's papers.
 #[derive(Debug)]
 pub struct Papers {
     folder: PathBuf,
+    /// The citation styles downloaded so far.
+    styles: PathBuf,
     /// One change at a time: each reads the file, changes it and writes it whole.
     lock: Mutex<()>,
 }
@@ -318,7 +367,7 @@ pub struct Papers {
 impl Papers {
     #[must_use]
     pub fn new(workspace: &Path) -> Self {
-        Self { folder: workspace.join(FOLDER), lock: Mutex::new(()) }
+        Self { folder: workspace.join(FOLDER), styles: workspace.parent().unwrap_or(workspace).join(STYLES_FOLDER), lock: Mutex::new(()) }
     }
 
     fn read(&self) -> Res<Vec<Map<String, Value>>> {
@@ -333,14 +382,12 @@ impl Papers {
     }
 
     fn write(&self, all: &[Map<String, Value>]) -> Res<()> {
-        fs::create_dir_all(&self.folder).map_err(|e| e.to_string())?;
         let text = serde_json::to_string_pretty(all).map_err(|e| e.to_string())?;
-        let part = self.folder.join(".library.json.part");
-        fs::write(&part, text).and_then(|()| fs::rename(&part, self.folder.join(FILE))).map_err(|e| e.to_string())
+        write_whole(&self.folder.join(FILE), &text).map_err(|e| e.to_string())
     }
 
     fn change<T>(&self, with: impl FnOnce(&mut Vec<Map<String, Value>>) -> Res<T>) -> Res<T> {
-        let _one = self.lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _one = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let mut all = self.read()?;
         let out = with(&mut all)?;
         self.write(&all)?;
@@ -409,20 +456,21 @@ impl Papers {
 
     /// What each citation of a document shows, in its order, and the reference list, in a style.
     pub fn show(&self, cites: &[String], style: &str) -> Res<Shown> {
-        shown(&self.read()?, cites, style)
+        shown(&self.read()?, cites, || style_of(&self.styles, style, FETCH.get().copied()))
     }
 
     /// A document's Markdown with its citations and reference list written out, for a copy that leaves Mobius. Each
-    /// reference is a paragraph of its own; `mark` goes on the line above each (Word's hanging indent).
-    pub fn written_out(&self, markdown: &str, mark: &str) -> String {
+    /// reference is a paragraph of its own; `mark` goes on the line above each (Word's hanging indent). An error where they
+    /// can't be, as before a style's first download: a copy never goes out with `[@key]` in it unsaid.
+    pub fn written_out(&self, markdown: &str, mark: &str) -> Res<String> {
         let found = cites_in(markdown);
         let list = list_in(markdown);
         if found.is_empty() && list.is_none() {
-            return markdown.to_owned();
+            return Ok(markdown.to_owned());
         }
         let sources: Vec<String> = found.iter().map(|r| markdown[r.start + 1..r.end - 1].to_owned()).collect();
         let style = list.as_ref().map_or(STYLES[0].0, |(_, s)| s.as_str());
-        let Ok(said) = self.show(&sources, style) else { return markdown.to_owned() };
+        let said = self.show(&sources, style)?;
         let mut changes: Vec<(std::ops::Range<usize>, String)> = found.into_iter().zip(&said.cites).filter(|(_, c)| !c.runs.is_empty()).map(|(r, c)| (r, markdown_of(&c.runs))).collect();
         if let Some((at, _)) = list {
             let above = if mark.is_empty() { String::new() } else { format!("{mark}\n") };
@@ -436,7 +484,7 @@ impl Papers {
             from = r.end;
         }
         out.push_str(&markdown[from..]);
-        out
+        Ok(out)
     }
 }
 
@@ -590,8 +638,7 @@ fn for_engine(paper: &Map<String, Value>) -> Option<Item> {
     serde_json::from_value(json!(fields)).ok()
 }
 
-fn shown(all: &[Map<String, Value>], cites: &[String], style: &str) -> Res<Shown> {
-    let style = style_of(style).ok_or("that style could not be read")?;
+fn shown(all: &[Map<String, Value>], cites: &[String], style: impl FnOnce() -> Res<Arc<StyleRead>>) -> Res<Shown> {
     let asked: Vec<Vec<Part>> = cites.iter().map(|c| parts(c)).collect();
     // Only the papers this document cites are read for the engine.
     let mut items: BTreeMap<&str, Item> = BTreeMap::new();
@@ -603,6 +650,13 @@ fn shown(all: &[Map<String, Value>], cites: &[String], style: &str) -> Res<Shown
             items.insert(id, item);
         }
     }
+    // With nothing to cite, no style is asked for, or downloaded.
+    if !asked.iter().flatten().any(|p| items.contains_key(p.key.as_str())) {
+        let cites = asked.iter().map(|want| ShownCite { runs: vec![], missing: want.iter().map(|p| p.key.clone()).collect() }).collect();
+        return Ok(Shown { cites, ..Shown::default() });
+    }
+    let read = style()?;
+    let (style, words) = (&read.style, read.words.as_slice());
     let mut driver: BibliographyDriver<'_, Item> = BibliographyDriver::new();
     let mut out: Vec<ShownCite> = vec![];
     let mut asks: Vec<usize> = vec![];
@@ -617,14 +671,11 @@ fn shown(all: &[Map<String, Value>], cites: &[String], style: &str) -> Res<Shown
             .collect();
         if !request.is_empty() {
             asks.push(n);
-            driver.citation(CitationRequest::new(request, style, None, words(), None));
+            driver.citation(CitationRequest::new(request, style, None, words, None));
         }
     }
-    if asks.is_empty() {
-        return Ok(Shown { cites: out, ..Shown::default() });
-    }
     // The engine gives up on some odd records with a panic: that is a refusal here, never a crash.
-    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driver.finish(BibliographyRequest::new(style, None, words())))).map_err(|_| "one of these papers has details that could not be read".to_owned())?;
+    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driver.finish(BibliographyRequest::new(style, None, words)))).map_err(|_| "one of these papers has details that could not be read".to_owned())?;
     for (n, cite) in asks.into_iter().zip(made.citations) {
         let mut runs = runs_of(&cite.citation);
         let before = asked[n].first().map(|p| p.before.as_str()).unwrap_or_default();
@@ -1010,4 +1061,4 @@ fn read_bibtex(text: &str) -> Res<Vec<(Option<String>, Map<String, Value>)>> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -1166,7 +1166,10 @@ impl Bridge {
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
-            papers: mobius_workspace::papers::Papers::new(&data_dir.join("workspace")),
+            papers: {
+                mobius_workspace::papers::fetch_styles_with(crate::papers_web::style_file);
+                mobius_workspace::papers::Papers::new(&data_dir.join("workspace"))
+            },
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
             slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").decks().with_files(),
             photos: mobius_workspace::photos::Photos::new(data_dir.join("workspace")),

@@ -65,7 +65,7 @@ describe('citations in a document', () => {
       show: async (cites: string[]) => ({ cites: cites.map(() => ({ runs: [{ text: '(Armand, 2008)' }], missing: ['b'] })), hanging: true, list: [{ id: 'a', runs: [{ text: 'Nature', italic: true }, { text: 'here', link: 'javascript:alert(1)' }, { text: 'there', link: 'https://doi.org/1' }] }] }),
     } } });
     try {
-      const drawn = new Promise((r) => { book.listen(() => r(null)); });
+      const drawn = new Promise((r) => { book.listen(() => { if (book.list.length) r(null); }); });
       book.want(['@a; @b'], 'apa');
       await drawn;
       const e = make('So [@a; @b].\n\n<!-- references: apa -->', book);
@@ -78,6 +78,30 @@ describe('citations in a document', () => {
       expect(html).not.toContain('javascript:');
       expect(e.getText()).toContain('So (Armand, 2008)');
       e.destroy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('a style not downloaded yet', () => {
+  it('says so, and is asked for again when the internet is back', async () => {
+    const book = new CiteBook();
+    let there = false;
+    let asked = 0;
+    vi.stubGlobal('window', { mobius: { papers: {
+      styles: async () => [{ id: 'apa', name: 'APA' }],
+      show: async () => { asked += 1; return there ? { cites: [{ runs: [{ text: '(A, 2008)' }], missing: [] }], hanging: true, list: [{ id: 'a', runs: [{ text: 'A.' }] }] } : { ok: false, message: 'no style' }; },
+    } } });
+    try {
+      book.want(['@a'], 'apa');
+      expect(book.waiting).toBe(true);
+      await vi.waitFor(() => expect(book.problem).toBe('no style'));
+      expect(book.waiting).toBe(false);
+      there = true;
+      book.online();
+      await vi.waitFor(() => expect(book.list).toHaveLength(1));
+      expect(book.problem).toBeNull();
+      book.online();
+      expect(asked).toBe(2);
     } finally { vi.unstubAllGlobals(); }
   });
 });

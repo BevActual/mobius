@@ -119,6 +119,9 @@ both show is worked out from the library (`papers/library.json`, CSL JSON) by `c
 the hayagriva engine, and drawn by `doc-cite.ts`; the cards are `DocCite.tsx`. Styles that cite in footnotes are not
 offered yet. Word, Markdown, web, PDF and email copies have the words written out; in Word the list is in its
 Bibliography style, and it comes back as plain paragraphs. A paper is looked up at doi.org and Crossref only when asked.
+The styles are CC BY-SA, so Mobius does not carry them: the first time one is used its file comes from the Citation Style
+Language project (`papers_web::style_file`) into `citation-styles` beside the workspace, and works offline after that.
+Where it can't be had, the list says so with **Try again**, and a copy is refused rather than sent with `[@key]` in it.
 Drawings: design/looks/105-papers in the project's files.
 
 ### Alignment

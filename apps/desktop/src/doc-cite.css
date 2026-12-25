@@ -13,6 +13,8 @@
 .doc-editor .doc-page .doc-ref a { color: inherit; text-decoration-color: var(--line-strong); cursor: pointer; }
 .doc-editor .doc-page .doc-ref a:hover { text-decoration-color: currentColor; }
 .doc-editor .doc-page .doc-refs-none { margin: 0; color: var(--muted); }
+.doc-refs-retry { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
+.doc-refs-retry:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 2px; }
 .doc-editor .doc-page .doc-refs.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 4px; }
 .doc-refs-style { display: flex; align-items: center; gap: 4px; width: max-content; height: 28px; margin: 0 0 var(--sp-2) auto; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .doc-refs-style:hover { background: var(--soft); color: var(--ink); }

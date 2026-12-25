@@ -29,12 +29,13 @@ pub fn tool_descriptions() -> Vec<Value> {
     ]
 }
 
-/// The two services; a test puts its own in their place.
+/// The services; a test puts its own in their place.
 fn base(service: &str) -> String {
     let test = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1").then(|| std::env::var("MOBIUS_PAPERS_URL").ok()).flatten();
     match (test, service) {
         (Some(url), s) => format!("{}/{s}", url.trim_end_matches('/')),
         (None, "doi") => "https://doi.org".into(),
+        (None, "csl") => "https://raw.githubusercontent.com/citation-style-language".into(),
         (None, _) => "https://api.crossref.org".into(),
     }
 }
@@ -58,6 +59,14 @@ fn get(url: &str, accept: &str) -> Result<(u16, String), String> {
 
 fn escaped(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+}
+
+/// One file of the Citation Style Language project (`styles/apa.csl`), for `papers::fetch_styles_with`: asked for the first
+/// time a style is used, and kept from then on.
+pub fn style_file(path: &str) -> Result<String, String> {
+    let (folder, file) = path.split_once('/').ok_or("not a style")?;
+    let (status, body) = get(&format!("{}/{folder}/master/{file}", base("csl")), "application/xml,text/plain")?;
+    if status == 200 { Ok(body) } else { Err(format!("the style could not be downloaded ({status})")) }
 }
 
 /// The paper a DOI names.

@@ -7,7 +7,12 @@ import path from 'node:path';
 import { barShare, launch, removeTestData, runTool, type Launched } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
-/** Papers cited in Docs (docs/design/docs.md, Citations), with doi.org and Crossref played by a server here. */
+/** Papers cited in Docs (docs/design/docs.md, Citations), with doi.org, Crossref and the Citation Style Language project played by
+ *  a server here, which sends styles made for Mobius's tests. */
+const STYLES = path.join(__dirname, '../../../crates/mobius-workspace/src/papers/testdata');
+let offline = false;
+/** The styles asked for, in order. */
+let styled: string[] = [];
 const CELLS = { type: 'article-journal', title: 'Building better batteries', author: [{ family: 'Armand', given: 'M.' }, { family: 'Tarascon', given: 'J.-M.' }], issued: { 'date-parts': [[2008, 2]] }, 'container-title': 'Nature', volume: '451', page: '652-657', DOI: '10.1038/451652a' };
 const CATHODES = { type: 'article-journal', title: 'Lithium batteries and cathode materials', author: [{ family: 'Whittingham', given: 'M. Stanley' }], issued: { 'date-parts': [[2004]] }, 'container-title': 'Chemical Reviews', volume: '104', page: '4271-4302', DOI: '10.1021/cr020731c' };
 
@@ -16,12 +21,21 @@ let model: ModelFixture | undefined;
 let mobius: Launched | undefined;
 let userData: string;
 test.beforeEach(async () => {
+  offline = false;
+  styled = [];
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-papers-'));
   server = http.createServer((req, res) => {
     const url = decodeURIComponent(req.url ?? '');
     const json = (body: unknown) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (url.startsWith('/doi/')) { const p = [CELLS, CATHODES].find((x) => url.includes(x.DOI)); if (p) { json(p); return; } }
     if (url.startsWith('/crossref/works')) { json({ message: { items: [{ ...CELLS, type: 'journal-article', title: [CELLS.title], 'container-title': ['Nature'] }] } }); return; }
+    if (url.startsWith('/csl/')) {
+      const name = url.split('/').pop()!;
+      styled.push(name);
+      if (offline) { res.writeHead(503); res.end(); return; }
+      const own = name.startsWith('locales-') ? fs.readFileSync(path.join(STYLES, 'words.xml'), 'utf8').replace('en-US', name.slice(8, 13)) : fs.readFileSync(path.join(STYLES, name === 'ieee.csl' ? 'numbers.csl' : 'author-date.csl'));
+      res.writeHead(200, { 'content-type': 'text/plain' }); res.end(own); return;
+    }
     if (url === '/paper') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<!doctype html><title>${CATHODES.title} | Chemical Reviews</title><meta name="citation_title" content="${CATHODES.title}"><meta name="citation_doi" content="${CATHODES.DOI}"><h1>${CATHODES.title}</h1>`); return; }
     res.writeHead(404); res.end();
   });
@@ -121,8 +135,13 @@ test('papers are found and cited at the cursor, and the reference list keeps its
   await expect(page.locator('.doc-ref').nth(1)).toContainText('(2005)');
 
   // Another style, for the whole document.
+  expect([...new Set(styled)]).toEqual(['apa.csl', 'locales-en-US.xml']);
+  offline = true;
   await page.getByRole('button', { name: 'Reference style: APA' }).click();
   await shell.getByRole('menu').getByText('IEEE', { exact: true }).click();
+  await expect(page.locator('.doc-refs')).toContainText('The IEEE style is downloaded the first time it is used');
+  offline = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.locator('.doc-cite').first()).toHaveText('[1]');
   await expect.poll(text).toContain('<!-- references: ieee -->');
 

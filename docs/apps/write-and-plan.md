@@ -90,7 +90,7 @@ Longer documents, with an outline and comments.
   Mendeley or EndNote (BibTeX, RIS or CSL JSON), and **Type its details…** does it by hand. The first citation brings a
   **References** list at the end of the document, and from then on the list keeps itself right: only the papers cited
   are in it, in order, in the style you pick at its corner (APA, MLA, Chicago, Harvard, IEEE, Vancouver, Nature, AMA or
-  ACS). Press a citation to add a page, say only the year, open the paper, correct its details or take it out. In the
+  ACS). A style is downloaded the first time you use it, and then works without the internet. Press a citation to add a page, say only the year, open the paper, correct its details or take it out. In the
   file a citation is `[@whittingham2004, p. 4275]`, as Pandoc writes it; Word, PDF, web and email copies have the words.
   Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too.
 - **Page setup** (in the Docs menu and on Layout): Letter or A4, portrait or landscape, narrow, normal or wide

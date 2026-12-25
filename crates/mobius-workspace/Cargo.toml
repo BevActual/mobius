@@ -39,8 +39,8 @@ pdf-extract = "0.12"
 # "More like this" for photos (similar.rs) reads JPEGs. MIT, Apache-2.0 or Zlib.
 zune-jpeg = "0.4"
 # Citations and reference lists in Docs (papers.rs), in the styles journals ask for, and BibTeX files in. MIT or
-# Apache-2.0; its citation styles and their words are CC BY-SA 3.0 (THIRD_PARTY_NOTICES.md).
-hayagriva = { version = "0.10.1", default-features = false, features = ["archive", "biblatex", "csl-json"] }
+# Apache-2.0. Never its "archive" feature: those styles are CC BY-SA 3.0, so each is downloaded when first used.
+hayagriva = { version = "0.10.1", default-features = false, features = ["biblatex", "csl-json"] }
 citationberg = { version = "0.7", features = ["json"] }
 biblatex = "0.12"
 

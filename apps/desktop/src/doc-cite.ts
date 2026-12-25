@@ -110,12 +110,19 @@ export class CiteBook {
     void this.ask();
   }
 
+  /** The papers cited are not listed yet: a style is downloaded the first time it is used. */
+  get waiting(): boolean { return !this.problem && !this.list.length && this.last.cites.length > 0; }
+
+  /** The internet is back: what could not be shown without it is asked for again. */
+  online(): void { if (this.problem) this.again(); }
+
   /** A paper's details changed, or the library did. */
   again(): void { if (this.last.cites.length) void this.ask(); }
 
   private async ask(): Promise<void> {
     const turn = ++this.turn;
     const { cites, style } = this.last;
+    if (this.waiting) this.tell();
     const api = window.mobius.papers;
     if (!this.styles.length && api) this.styles = await api.styles().catch(() => []);
     const got = cites.length && api ? await api.show(cites, style).catch(() => null) : { cites: [], list: [], hanging: true };
@@ -294,7 +301,16 @@ function referencesView(book: CiteBook) {
       if (book.problem || !book.list.length) {
         const p = document.createElement('p');
         p.className = 'doc-refs-none';
-        p.textContent = book.problem ? `The list could not be made: ${book.problem}.` : EMPTY_LIST;
+        p.textContent = book.problem ? `${book.problem[0]!.toUpperCase()}${book.problem.slice(1)}. ` : book.waiting ? 'Making the list…' : EMPTY_LIST;
+        if (book.problem) {
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'doc-refs-retry';
+          retry.textContent = 'Try again';
+          retry.addEventListener('mousedown', (e) => e.preventDefault());
+          retry.addEventListener('click', (e) => { e.preventDefault(); book.again(); });
+          p.append(retry);
+        }
         lines.replaceChildren(p);
         return;
       }
@@ -322,7 +338,7 @@ function referencesView(book: CiteBook) {
     return {
       dom,
       update: (next) => { if (next.type.name !== 'references') return false; if (String(next.attrs.style) !== style) { style = String(next.attrs.style); draw(); } return true; },
-      stopEvent: (e) => button.contains(e.target as globalThis.Node),
+      stopEvent: (e) => (e.target as Element).closest?.('button') != null,
       ignoreMutation: () => true,
       destroy: off,
     };
@@ -375,7 +391,9 @@ export function docCite(book: CiteBook) {
         view: (view) => {
           read(view.state.doc);
           const off = window.mobius?.papers?.onChanged(() => book.again());
-          return { update: (v, was) => { if (!v.state.doc.eq(was.doc)) read(v.state.doc); }, destroy: () => off?.() };
+          const online = () => book.online();
+          window.addEventListener?.('online', online);
+          return { update: (v, was) => { if (!v.state.doc.eq(was.doc)) read(v.state.doc); }, destroy: () => { off?.(); window.removeEventListener?.('online', online); } };
         },
         props: {
           // `[@`: the card opens in the bracket's place.

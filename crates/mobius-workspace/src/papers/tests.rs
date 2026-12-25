@@ -6,9 +6,28 @@ const BIB: &str = r#"
 @inproceedings{vaswani, title={Attention is All you Need}, author={Vaswani, Ashish and Shazeer, Noam and Parmar, Niki}, booktitle={Advances in Neural Information Processing Systems}, year={2017}, url={https://example.org/attention}}
 "#;
 
+/// What the Citation Style Language project's server would send, played with styles of our own: its styles are not ours to
+/// keep here.
+fn fetched(path: &str) -> Res<String> {
+    Ok(match path {
+        "styles/ieee.csl" => include_str!("testdata/numbers.csl"),
+        "styles/nature.csl" => include_str!("testdata/raised.csl"),
+        p if p.starts_with("styles/") => include_str!("testdata/author-date.csl"),
+        "locales/locales-en-GB.xml" => return Ok(include_str!("testdata/words.xml").replace("en-US", "en-GB")),
+        "locales/locales-en-US.xml" => include_str!("testdata/words.xml"),
+        _ => return Err("not there".into()),
+    }
+    .to_owned())
+}
+
+pub(crate) fn our_styles() {
+    fetch_styles_with(fetched);
+}
+
 fn library() -> (tempfile::TempDir, Papers) {
+    our_styles();
     let dir = tempfile::tempdir().unwrap();
-    let papers = Papers::new(dir.path());
+    let papers = Papers::new(&dir.path().join("workspace"));
     assert_eq!(papers.import(BIB).unwrap(), json!({ "added": 3, "had": 0 }));
     (dir, papers)
 }
@@ -42,12 +61,55 @@ fn numbers_follow_the_text() {
 }
 
 #[test]
-fn every_style_offered_can_be_read() {
-    let (_d, papers) = library();
+fn a_style_is_downloaded_once_and_works_without_the_internet_after() {
+    fn none(_: &str) -> Res<String> {
+        Err("no internet".into())
+    }
+    fn a_sign_in_page(_: &str) -> Res<String> {
+        Ok("<html><body>Sign in to this network</body></html>".into())
+    }
+    let (d, papers) = library();
+    let folder = d.path().join(STYLES_FOLDER);
+    // Nothing is asked for before a paper is cited.
+    papers.show(&["@gone".into()], "ieee").unwrap();
+    assert!(!folder.exists());
+    for not_there in [None, Some(none as Fetch), Some(a_sign_in_page as Fetch)] {
+        let said = style_of(&folder, "chicago", not_there).err().unwrap();
+        assert!(said.starts_with("the Chicago style is downloaded the first time it is used"), "{said}");
+        assert!(!folder.exists(), "what is not a style is not kept");
+    }
+    style_of(&folder, "ieee", Some(fetched)).unwrap();
+    let mut names: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    // The style, English, and the English of its own.
+    assert_eq!(names, ["ieee.csl", "locales-en-GB.xml", "locales-en-US.xml"]);
+    // Another run of Mobius, offline: the same folder under a path not read before.
+    let moved = d.path().join("another run");
+    std::fs::rename(&folder, &moved).unwrap();
+    assert_eq!(style_of(&moved, "ieee", Some(none)).unwrap().words.len(), 2);
+    // One damaged on the disk is downloaded again.
+    let again = d.path().join("a third");
+    std::fs::rename(&moved, &again).unwrap();
+    std::fs::write(again.join("ieee.csl"), "<style").unwrap();
+    assert!(style_of(&again, "ieee", Some(none)).is_err());
+    assert!(style_of(&again, "ieee", Some(fetched)).is_ok());
+}
+
+/// Every style offered, as its project has it today. Give it a folder holding `styles/` and `locales/` from there.
+#[test]
+#[ignore = "needs the real styles, which are not in the repository: set MOBIUS_CSL to a folder with them"]
+fn every_real_style_can_be_read() {
+    fn real(path: &str) -> Res<String> {
+        std::fs::read_to_string(Path::new(&std::env::var("MOBIUS_CSL").unwrap()).join(path)).map_err(|e| e.to_string())
+    }
+    let (d, papers) = library();
+    let all = papers.read().unwrap();
     for (id, _, _) in STYLES {
-        let (cites, list) = say(&papers, &["@whit04, p. 3"], id);
-        println!("{id}: {cites:?} {list:?} {:?}", say(&papers, &["-@whit04"], id).0);
-        assert!(!cites[0].is_empty() && list.len() == 1 && list[0].contains("Whittingham"), "{id}: {cites:?} {list:?}");
+        let say = |cite: &str| shown(&all, &[cite.to_owned()], || style_of(&d.path().join("real"), id, Some(real))).unwrap();
+        let (paged, bare) = (say("@whit04, p. 3"), say("-@whit04"));
+        let (cite, list) = (text(&paged.cites[0].runs), text(&paged.list[0].runs));
+        println!("{id}: {cite} | {} | {list}", text(&bare.cites[0].runs));
+        assert!(!cite.is_empty() && list.contains("Whittingham"), "{id}: {cite} {list}");
     }
 }
 
@@ -82,7 +144,7 @@ fn the_same_paper_is_kept_once_and_a_new_one_gets_a_key() {
 #[test]
 fn a_library_that_cannot_be_read_is_not_written_over() {
     let (d, papers) = library();
-    let file = d.path().join("papers/library.json");
+    let file = d.path().join("workspace/papers/library.json");
     std::fs::write(&file, "[{ broken").unwrap();
     assert!(papers.add(&json!({ "title": "x" })).is_err());
     assert_eq!(std::fs::read_to_string(file).unwrap(), "[{ broken");
@@ -90,12 +152,13 @@ fn a_library_that_cannot_be_read_is_not_written_over() {
 
 #[test]
 fn other_programs_files_come_in() {
+    our_styles();
     let dir = tempfile::tempdir().unwrap();
-    let papers = Papers::new(dir.path());
+    let papers = Papers::new(&dir.path().join("workspace"));
     let ris = "TY  - JOUR\r\nAU  - Armand, M.\r\nAU  - Tarascon, J.-M.\r\nTI  - Building better batteries\r\nJO  - Nature\r\nVL  - 451\r\nSP  - 652\r\nEP  - 657\r\nPY  - 2008/02/01\r\nDO  - 10.1038/451652a\r\nER  - \r\n";
     assert_eq!(papers.import(ris).unwrap()["added"], 1);
     assert_eq!(say(&papers, &["@armand2008"], "apa").1, ["Armand, M., & Tarascon, J.-M. (2008). Building better batteries. Nature, 451, 652–657. https://doi.org/10.1038/451652a"]);
-    let theirs = std::fs::read_to_string(dir.path().join("papers/library.json")).unwrap();
+    let theirs = std::fs::read_to_string(dir.path().join("workspace/papers/library.json")).unwrap();
     assert_eq!(papers.import(&theirs).unwrap(), json!({ "added": 0, "had": 1 }));
     assert!(papers.import("hello").is_err());
 }
@@ -121,9 +184,9 @@ fn small_marks_in_a_title_become_looks() {
 fn a_copy_has_its_citations_written_out() {
     let (_d, papers) = library();
     let md = "# Cells\n\nAs shown [@whit04, p. 3], `[@whit04]` and [mail @sam] and [@whit04](x).\n\n```\n[@whit04]\n```\n\n## References\n\n<!-- references: apa -->\n";
-    let out = papers.written_out(md, "");
+    let out = papers.written_out(md, "").unwrap();
     assert_eq!(out, "# Cells\n\nAs shown (Whittingham, 2004, p. 3), `[@whit04]` and [mail @sam] and [@whit04](x).\n\n```\n[@whit04]\n```\n\n## References\n\nWhittingham, M. S. (2004). Lithium Batteries and Cathode Materials. *Chemical Reviews*, *104*(10), 4271–4302. [https://doi.org/10.1021/cr020731c](<https://doi.org/10.1021/cr020731c>)\n");
-    let numbered = papers.written_out("One[@whit04].\n\n<!-- references: nature -->", "<!-- reference -->");
-    assert!(numbered.starts_with("One^1^.\n\n<!-- reference -->\n1\\. Whittingham"), "{numbered}");
-    assert_eq!(papers.written_out("No papers.", ""), "No papers.");
+    let numbered = papers.written_out("One[@whit04].\n\n<!-- references: nature -->", "<!-- reference -->").unwrap();
+    assert!(numbered.starts_with("One^1^.\n\n<!-- reference -->\n1\\. M. S. Whittingham"), "{numbered}");
+    assert_eq!(papers.written_out("No papers.", "").unwrap(), "No papers.");
 }
