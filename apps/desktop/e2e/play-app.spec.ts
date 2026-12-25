@@ -29,7 +29,7 @@ addEventListener('message', (e) => {
 });
 document.querySelector('#move').onclick = () => tell({ moved: { id: 'lantern-2', at: [1.23456, 2, 0.5] } });
 document.querySelector('#pick').onclick = () => tell({ chosen: 'lantern-1' });
-addEventListener('keydown', (e) => { if (e.key === 'Escape') tell({ key: { key: 'Escape', code: 'Escape', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
+addEventListener('keydown', (e) => { document.body.dataset.keys = (document.body.dataset.keys ?? '') + e.key; if (e.key === 'Escape') tell({ key: { key: 'Escape', code: 'Escape', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
 tell({ here: true });`;
 
 type Thing = { id: string; kind: string; at: number[]; size?: number };
@@ -96,8 +96,17 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   await expect(asked().filter({ hasText: '"build","on":false' }).first()).toBeAttached();
   await expect(inspector()).toHaveCount(0);
 
+  // Its keys are the game's once it plays, also after Mobius's panel is closed over it and the game is pressed.
+  const keys = () => game().locator('body').getAttribute('data-keys');
+  await shell().keyboard.press('w');
+  await expect.poll(keys).toBe('w');
+  await shell().locator('button[aria-label*="Mobius"]').last().click();
+  await game().locator('body').click({ position: { x: 300, y: 500 } });
+  await shell().waitForTimeout(600);
+  await shell().keyboard.press('d');
+  await expect.poll(keys).toBe('wd');
+
   // Escape in the game goes to building, and the list says what there is.
-  await game().locator('canvas').focus();
   await shell().keyboard.press('Escape');
   await expect(mode('Build')).toBeChecked();
   await expect(asked().last()).toHaveText('{"do":"build","on":true}');
