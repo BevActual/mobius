@@ -90,6 +90,7 @@ pub fn is_file_tool(name: &str) -> bool {
 }
 
 mod closed;
+mod spelling;
 pub use closed::Closed;
 
 pub struct Workspace {
@@ -256,7 +257,19 @@ impl Workspace {
         if !real.starts_with(&root) {
             return Err("that path is not inside the workspace".into());
         }
+        let first = real.strip_prefix(&root).ok().and_then(|p| p.components().next()).map(|c| c.as_os_str().to_string_lossy().into_owned());
+        if let Some(right) = spelling::written_wrong(relative, first.as_deref()) {
+            return Err(format!("that folder is written {right}: use {right}{}", relative.split_once('/').map(|(_, rest)| format!("/{rest}")).unwrap_or_default()));
+        }
         Ok(target)
+    }
+
+    /// Whether a path is one this workspace opens, for a tool that reads the file itself.
+    ///
+    /// # Errors
+    /// When it leads outside, or its first folder is written another way than on the disk.
+    pub fn opens(&self, relative: &str) -> Res<()> {
+        self.inside(relative).map(|_| ())
     }
 
     fn relative(&self, absolute: &Path) -> String {
@@ -1271,7 +1284,7 @@ impl Workspace {
                 Ok(result.to_string())
             }
             // The same steps as files.move, with the moves worked out from the pattern.
-            "files.rename" => self.run("files.move", &json!({ "folder": text_arg(args, "folder")?, "rename": args })),
+            "files.rename" => self.run_closed("files.move", &json!({ "folder": text_arg(args, "folder")?, "rename": args }), closed),
             "files.move" => {
                 let folder = text_arg(args, "folder")?.trim_matches('/');
                 // plan: "kind" — the moves are worked out here, so a tidy of sixty files is one short model round.
@@ -1302,6 +1315,11 @@ impl Workspace {
                     let (from_rel, to_rel) = (join(from), join(to));
                     if from.trim_matches('/').is_empty() || to.trim_matches('/').is_empty() || [from, to].iter().any(|p| p.split('/').any(|part| part.starts_with('.'))) {
                         return Err(format!("{from} to {to}: name a file or folder inside {folder}, not a hidden one"));
+                    }
+                    // Moves in the whole workspace name no app's folder, so none was asked about.
+                    if let Some(shut) = [&from_rel, &to_rel].into_iter().find(|p| folder.is_empty() && closed.from_search(p)) {
+                        let app = shut.split('/').next().unwrap_or_default();
+                        return Err(format!("the person set {app}/ to Off or Always ask, so nothing is moved into or out of it from here; for moves inside it, give {app} as the folder"));
                     }
                     let (source, target) = (self.inside(&from_rel)?, self.inside(&to_rel)?);
                     if !source.exists() {
@@ -2154,30 +2172,6 @@ mod tests {
                 assert!(required.contains(&json!(arg)), "{} must require {arg}", tool["name"]);
             }
         }
-    }
-
-    #[test]
-    fn an_app_set_to_off_is_neither_listed_nor_searched_and_always_ask_is_not_searched() {
-        let dir = tempfile::tempdir().unwrap();
-        for (file, text) in [("notes/Home/Plan.md", "the harbour plan"), ("docs/Work/Plan.md", "the harbour report"), ("sheets/Trip/Costs.csv", "harbour,12")] {
-            let at = dir.path().join("workspace").join(file);
-            fs::create_dir_all(at.parent().unwrap()).unwrap();
-            fs::write(at, text).unwrap();
-        }
-        let ws = Workspace::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
-        let closed = Closed { unread: vec!["notes".into(), "docs".into()], unseen: vec!["notes".into()] };
-        let ask = |tool: &str, args: Value| ws.run_closed(tool, &args, &closed);
-        for (tool, args) in [("files.search", json!({ "query": "harbour" })), ("files.search", json!({ "query": "harbour", "path": "notes/Home" })), ("search.everything", json!({ "query": "harbour" }))] {
-            let said = ask(tool, args).unwrap();
-            assert!(!said.contains("Plan.md"), "{tool}: {said}");
-            assert!(said.contains("notSearched"), "{tool}: {said}");
-        }
-        assert!(ask("files.search", json!({ "query": "harbour" })).unwrap().contains("Costs.csv"));
-        let all: Value = serde_json::from_str(&ask("files.list", json!({})).unwrap()).unwrap();
-        let names: Vec<&str> = all["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["docs", "sheets"]);
-        assert!(ask("files.list", json!({ "path": "notes/Home" })).is_err() && ask("files.list", json!({ "path": "docs" })).is_ok());
-        assert!(ask("search.similar", json!({ "path": "docs/Work/Plan.md" })).is_err());
     }
 
     #[test]

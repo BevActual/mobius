@@ -2900,6 +2900,24 @@ fn a_circuit_mobius_writes_is_checked_by_itself() {
     assert!(!write(short).contains("Circuit check"), "it was so before this change");
 }
 
+/// A second name for an app's folder (another spelling of it, on Windows; a link here) opens nothing, in the tools that
+/// read a file themselves too.
+#[cfg(unix)]
+#[test]
+fn a_folder_s_second_name_opens_nothing_in_any_tool() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let ws = dir.path().join("workspace");
+    std::fs::create_dir_all(ws.join("slides/Work")).unwrap();
+    std::fs::write(ws.join("slides/Work/Pitch.md"), "## One\n- a\n").unwrap();
+    std::os::unix::fs::symlink(ws.join("slides"), ws.join("other")).unwrap();
+    let look = |path: &str| b.host_request("host.tool", &json!({ "tool": "look.check", "arguments": { "path": path } }));
+    assert!(look("slides/Work/Pitch.md").is_ok());
+    for path in ["other/Work/Pitch.md", "./other/Work/Pitch.md", "Slides./Work/Pitch.md"] {
+        let said = look(path).unwrap_err();
+        assert!(said.contains("use slides/") || path.starts_with("Slides."), "{path}: {said}");
+    }
+}
+
 /// Plan my day is worked out in code and made in one call: the task gets its time today, and its block and the
 /// Focus time hour are suggested in the calendar. A second call changes nothing more.
 #[test]

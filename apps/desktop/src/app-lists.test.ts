@@ -79,6 +79,10 @@ describe('no app is missing from a list', () => {
     expect(missing(folders, have, NOT_WAITED_FOR)).toEqual([]);
   });
 
+  it('whose folder has one way to be written, so that a level in Settings holds', () => {
+    expect(missing(folders, list('mobius-workspace/src/files/spelling.rs', 'FOLDERS'), {})).toEqual([]);
+  });
+
   it('which app hears that Mobius, Undo or another program changed its file', () => {
     const undo = rust('mobius-host/src/bridge/steps.rs'), tools = rust('mobius-host/src/bridge/tools.rs'), outside = rust('mobius-host/src/bridge.rs');
     const byHand = folders.filter((f) => !cardedThings.some((t) => t.folder === f));

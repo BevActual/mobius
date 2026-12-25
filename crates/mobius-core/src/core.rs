@@ -82,6 +82,17 @@ fn default_input_schema() -> Value {
     json!({ "type": "object" })
 }
 
+/// A path in the workspace without what is only a way of writing it: spaces round it, `\` for `/`, `./` or `/` in front,
+/// `/` at its end.
+pub fn tidy_path(path: &str) -> String {
+    let path = path.trim().replace('\\', "/");
+    let mut path = path.trim_end_matches('/');
+    while let Some(rest) = path.strip_prefix("./").or_else(|| path.strip_prefix('/')) {
+        path = rest;
+    }
+    path.to_owned()
+}
+
 impl ToolSpec {
     pub fn new(name: &str, description: &str, capability: &str) -> Result<Self, ModelError> {
         Ok(ToolSpec {
@@ -115,9 +126,8 @@ impl ToolSpec {
     fn resource_of(&self, args: &Value) -> Result<Option<String>, CoreError> {
         let given = self.resource_arg.as_ref().map(|key| (key, args.get(key).and_then(Value::as_str)));
         if let Some(folder) = &self.resource_folder {
-            let path = given.and_then(|(_, value)| value).unwrap_or_default().trim().replace('\\', "/");
-            let path = path.trim_start_matches('/');
-            let whole = if path.starts_with(folder.as_str()) { path.to_owned() } else { format!("{folder}{path}") };
+            let path = tidy_path(given.and_then(|(_, value)| value).unwrap_or_default());
+            let whole = if path.starts_with(folder.as_str()) { path } else { format!("{folder}{path}") };
             validate_resource(&whole).map_err(|_| CoreError::InvalidArgs(format!("`{}` is not a valid resource", given.map_or("path", |(key, _)| key.as_str()))))?;
             return Ok(Some(whole));
         }
@@ -125,6 +135,12 @@ impl ToolSpec {
             None => Ok(None),
             Some((key, None)) => Err(CoreError::InvalidArgs(format!("`{key}` is required and must be a string"))),
             Some((key, Some(value))) if self.resource_origin => origin_of(value).map(Some).map_err(|_| CoreError::InvalidArgs(format!("`{key}` must be a plain http or https address"))),
+            // A workspace path is judged by the folder it is in, however it was written; tools read it as leniently.
+            Some((key, Some(value))) if self.capability.as_str().starts_with("files.") => {
+                let path = tidy_path(value);
+                validate_resource(&path).map_err(|_| CoreError::InvalidArgs(format!("`{key}` is not a valid resource")))?;
+                Ok(Some(path))
+            }
             Some((key, Some(value))) => {
                 validate_resource(value).map_err(|_| CoreError::InvalidArgs(format!("`{key}` is not a valid resource")))?;
                 Ok(Some(value.to_owned()))

@@ -37,7 +37,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": BOARD, "capability": "files.read", "resource_arg": "path", "resource_folder": "circuits/",
             "description": "Lay a circuit out on a board and say how it came out: its size, where each part stands and in which package, what could not be laid, and what is wrong. Parts are placed and copper is laid by itself, here and in the window alike, from the circuit and from what the file's `board` says (its size, parts' places and packages, by_hand, words). Use it after changing any of those, and before saying a board is ready to make. It changes nothing.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
-        json!({ "name": CASE, "capability": "files.write", "resource_arg": "to",
+        json!({ "name": CASE, "capability": "files.write", "resource_arg": "to", "resource_folder": "cad/",
             "description": "Make a case for a circuit's board, to print: a new part in CAD with a base, a lid, posts for the board's screws, and holes where wires, lights, buttons and knobs have to be reached. The board has to be ready first (circuit.board). It is an ordinary part: change its parameters (the wall, the room round the board) in its file, then use cad.check. It never replaces a file.",
             "input_schema": { "type": "object", "properties": { "path": path, "to": { "type": "string", "description": "The part to make: cad/Cases/<name> case.json." } }, "required": ["path", "to"] } }),
     ]

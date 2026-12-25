@@ -159,6 +159,12 @@ What to look for is an app where Mobius works on files with neither a tool nor a
 Read from the code, those are Rooms, Money, Whiteboard, Forms, Cards and Type. Step 2 notes for each app what a tool or a check would add. That list goes
 to Andrew; building from it is new work.
 
+**An app's level is a rule on its folder**, held against the path a tool is given. So that it can't be walked around: a path is judged
+without what is only a way of writing it (spaces, `\\`, `./`), a folder opens by the name it has on the disk and no other
+(`Notes/` is refused where the folder is `notes/`, as Windows would open it all the same), a rule that refuses or asks covers the folder
+itself, and moves in the whole workspace leave out the apps at Off or Always ask. A tool that takes a path inside its app's folder says
+which folder (`resource_folder`).
+
 Offering the apps' tools to other agents over MCP is not part of this plan. Today they can be given Mobius's files only.
 
 ## What reads it

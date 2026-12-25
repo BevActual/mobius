@@ -32,3 +32,65 @@ impl Closed {
         found
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::Workspace;
+    use std::fs;
+
+    #[test]
+    fn an_app_set_to_off_is_neither_listed_nor_searched_and_always_ask_is_not_searched() {
+        let dir = tempfile::tempdir().unwrap();
+        for (file, text) in [("notes/Home/Plan.md", "the harbour plan"), ("docs/Work/Plan.md", "the harbour report"), ("sheets/Trip/Costs.csv", "harbour,12")] {
+            let at = dir.path().join("workspace").join(file);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, text).unwrap();
+        }
+        let ws = Workspace::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
+        let closed = Closed { unread: vec!["notes".into(), "docs".into()], unseen: vec!["notes".into()] };
+        let ask = |tool: &str, args: Value| ws.run_closed(tool, &args, &closed);
+        for (tool, args) in [("files.search", json!({ "query": "harbour" })), ("files.search", json!({ "query": "harbour", "path": "notes/Home" })), ("search.everything", json!({ "query": "harbour" }))] {
+            let said = ask(tool, args).unwrap();
+            assert!(!said.contains("Plan.md"), "{tool}: {said}");
+            assert!(said.contains("notSearched"), "{tool}: {said}");
+        }
+        assert!(ask("files.search", json!({ "query": "harbour" })).unwrap().contains("Costs.csv"));
+        let all: Value = serde_json::from_str(&ask("files.list", json!({})).unwrap()).unwrap();
+        let names: Vec<&str> = all["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["docs", "sheets"]);
+        assert!(ask("files.list", json!({ "path": "notes/Home" })).is_err() && ask("files.list", json!({ "path": "docs" })).is_ok());
+        assert!(ask("search.similar", json!({ "path": "docs/Work/Plan.md" })).is_err());
+        // Moving things about in the whole workspace is no way in or out either.
+        for (from, to) in [("notes/Home/Plan.md", "Plan.md"), ("sheets/Trip/Costs.csv", "docs/Work/Costs.csv"), ("notes", "old")] {
+            let said = ask("files.move", json!({ "folder": "", "moves": [{ "from": from, "to": to }] })).unwrap_err();
+            assert!(said.contains("Off or Always ask"), "{from}: {said}");
+        }
+        assert!(ask("files.move", json!({ "folder": "", "moves": [{ "from": "sheets/Trip/Costs.csv", "to": "Trip/Costs.csv" }] })).is_ok());
+        assert!(ask("files.move", json!({ "folder": "docs", "moves": [{ "from": "Work/Plan.md", "to": "Work/Old plan.md" }] })).is_ok(), "the folder is named, so it was asked about");
+    }
+
+    #[test]
+    fn a_folder_opens_by_its_own_name_only() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("workspace")).unwrap();
+        let ws = Workspace::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
+        for path in ["Notes/Home/Plan.md", "notes./Home/Plan.md", "NOTES/Plan.md"] {
+            let said = ws.opens(path).unwrap_err();
+            assert!(said.contains("use notes/"), "{path}: {said}");
+            assert!(ws.run("files.write", &json!({ "path": path, "content": "x" })).is_err() || path.starts_with("notes."), "{path}");
+        }
+        ws.run("files.write", &json!({ "path": "notes/Home/Plan.md", "content": "the plan" })).unwrap();
+        assert!(ws.opens("notes/Home/Plan.md").is_ok() && ws.opens("notes").is_ok() && ws.opens("").is_ok());
+        // Another way in that ends in the same folder, as a second spelling does on Windows.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(ws.root().join("notes"), ws.root().join("other")).unwrap();
+            assert!(ws.run("files.read", &json!({ "path": "other/Home/Plan.md" })).is_err());
+        }
+        #[cfg(windows)]
+        for path in ["Notes/Home/Plan.md", "notes./Home/Plan.md", "NOTES/Home/Plan.md"] {
+            assert!(ws.run("files.read", &json!({ "path": path })).is_err(), "{path}");
+        }
+    }
+}

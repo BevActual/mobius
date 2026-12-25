@@ -64,11 +64,12 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
     }
 }
 
-/// The workspace folders a search or a list leaves out, as those tools name no file the core's rules could match.
-pub fn closed(access: &Value) -> mobius_workspace::files::Closed {
+/// The workspace folders a search or a list leaves out, as those tools name no file the core's rules could match. `space`
+/// is the levels of the space the conversation is in: one that asks first there is not looked through either.
+pub fn closed(access: &Value, space: &std::collections::BTreeMap<String, String>) -> mobius_workspace::files::Closed {
     let folders = |levels: &[&str]| {
         APPS.iter()
-            .filter(|app| access.get(**app).and_then(Value::as_str).is_some_and(|l| levels.contains(&l)))
+            .filter(|app| access.get(**app).and_then(Value::as_str).is_some_and(|l| levels.contains(&l)) || (levels.contains(&"always") && space.get(**app).is_some_and(|l| l == "ask")))
             .flat_map(|app| capabilities(app).0)
             .filter_map(|(_, folder)| folder.and_then(|f| f.strip_suffix("/*")).map(str::to_owned))
             .collect()
@@ -165,8 +166,8 @@ mod tests {
             { "capability": "tasks.write", "effect": "deny" },
             { "capability": "files.write", "resource": "tasks/*", "effect": "deny" },
         ]));
-        let closed = closed(&json!({ "browser": "off", "notes": "always", "tasks": "off", "docs": "follow" }));
-        assert_eq!((closed.unread, closed.unseen), (vec!["notes".to_owned(), "tasks".to_owned()], vec!["tasks".to_owned()]));
+        let closed = closed(&json!({ "browser": "off", "notes": "always", "tasks": "off", "docs": "follow" }), &std::collections::BTreeMap::from([("docs".to_owned(), "ask".to_owned()), ("sheets".to_owned(), "act".to_owned())]));
+        assert_eq!((closed.unread, closed.unseen), (vec!["notes".to_owned(), "docs".to_owned(), "tasks".to_owned()], vec!["tasks".to_owned()]));
         let off = rules(&json!({ "browser": "follow", "notes": "follow", "tasks": "follow", "calendar": "off" }));
         assert_eq!(off["rules"][0], json!({ "capability": "calendar.suggest", "effect": "deny" }));
     }
