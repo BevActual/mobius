@@ -386,6 +386,31 @@ fn replaced(before: Option<&str>, now: Option<&str>) -> String {
     format!(" This replaced what was there: \"{kept}\"{more}. Tell the person if they didn't ask for that.")
 }
 
+/// Whether keys can take words out of a field: rubbing out, cutting, and pasting over what is selected.
+fn takes_words_out(keys: &[String]) -> bool {
+    match keys.last().map(String::as_str) {
+        Some("backspace" | "delete") => true,
+        Some("x" | "v") => keys.len() == 2 && keys[0] == "ctrl",
+        _ => false,
+    }
+}
+
+/// What keys took out of a field, when it was more than a letter, so it can be said and put back.
+fn removed(before: &str, now: &str) -> String {
+    const MOST: usize = 1000;
+    let (was, is): (Vec<char>, Vec<char>) = (before.chars().collect(), now.chars().collect());
+    let start = was.iter().zip(&is).take_while(|(a, b)| a == b).count();
+    let end = was[start..].iter().rev().zip(is[start..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let gone: String = was[start..was.len() - end].iter().collect();
+    let gone = gone.trim();
+    if gone.chars().count() < 2 {
+        return String::new();
+    }
+    let kept: String = gone.chars().take(MOST).collect();
+    let more = if kept.len() < gone.len() { "… (its start)" } else { "" };
+    format!(" This took out: \"{kept}\"{more}. Tell the person if they didn't ask for that.")
+}
+
 /// Whether text may be typed at the control that has the keyboard, asked before a key is sent. Anywhere but in a field
 /// the keys do something: a space presses a button or ticks a box, a letter picks from a list or is a button's
 /// shortcut. Figures and signs alone may go to a button, as on a calculator. What draws itself (a canvas, a game, a
@@ -1295,12 +1320,19 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             return Err(format!("{} can send or delete in many programs. Use computer.commit with these keys, so the person is asked first.", keys.join("+")));
         }
         let asked = tool == COMMIT;
-        if !asked && let Some(on) = computer.keyboard(window.id) {
-            takes_keys(&on, &keys)?;
+        let on = computer.keyboard(window.id);
+        if !asked && let Some(on) = &on {
+            takes_keys(on, &keys)?;
         }
         computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) , ..Mark::default() }));
         let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone(), asked })?;
-        return Ok(format!("Pressed {} {in_app}.{}", keys.join("+"), settle(computer, &window, &before)));
+        let settled = settle(computer, &window, &before);
+        // A field that had words is looked at again after keys that can take them out.
+        let gone = on.filter(|c| takes_words_out(&keys) && !c.password).and_then(|c| {
+            let now = computer.keyboard(window.id).filter(|n| n.role == c.role && n.name == c.name && !n.password)?;
+            Some(removed(c.value.as_deref()?, now.value.as_deref().unwrap_or_default()))
+        });
+        return Ok(format!("Pressed {} {in_app}.{}{settled}", keys.join("+"), gone.unwrap_or_default()));
     }
     let control = match &target {
         Some(t) if tool == TYPE => Some(computer.find_field(window.id, t)?),
@@ -2526,6 +2558,23 @@ mod tests {
             assert_eq!(replaced(before, now), "");
         }
         assert!(replaced(Some(&"a".repeat(1200)), Some("")).contains("(its start)"));
+    }
+
+    #[test]
+    fn keys_that_take_words_out_say_which() {
+        assert_eq!(removed("Moss and fern", ""), " This took out: \"Moss and fern\". Tell the person if they didn't ask for that.");
+        assert_eq!(removed("Moss and fern", "Moss"), " This took out: \"and fern\". Tell the person if they didn't ask for that.");
+        assert_eq!(removed("Moss and fern", "Pasted"), " This took out: \"Moss and fern\". Tell the person if they didn't ask for that.");
+        // One letter, or nothing, is not worth saying.
+        assert_eq!(removed("Moss", "Mos"), "");
+        assert_eq!(removed("Moss", "Moss and more"), "");
+        let keys = |k: &str| k.split('+').map(str::to_owned).collect::<Vec<_>>();
+        for (pressed, takes) in [("ctrl+x", true), ("backspace", true), ("ctrl+delete", true), ("ctrl+v", true), ("ctrl+a", false), ("x", false), ("right", false)] {
+            assert_eq!(takes_words_out(&keys(pressed)), takes, "{pressed}");
+        }
+        // The field is the one with the keyboard; the fake changes nothing, so nothing is said to be gone.
+        let f = fake();
+        assert!(!run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "backspace" })).unwrap().contains("took out"));
     }
 
     #[test]
