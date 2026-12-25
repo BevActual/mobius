@@ -284,10 +284,14 @@ export function mp4Pictures(bytes: Uint8Array): { pictures: number; seconds: num
   return null;
 }
 
+/** Whether a film of `got` seconds is shorter than the `seconds` played into it, past what stopping and starting loses. */
+export const tooShort = (got: number, seconds: number): boolean => got < seconds - Math.max(0.5, seconds * 0.02);
+export const shortBy = (got: number, seconds: number): string => `The film came out ${got.toFixed(1)} seconds long instead of ${seconds.toFixed(1)}.`;
+
 /** Fails for a finished film that is shorter than it was meant to be: it is made another way, never called done. */
 export function mustLast(bytes: Uint8Array, seconds: number): { pictures: number; seconds: number } | null {
   const got = mp4Pictures(bytes);
-  if (got && got.seconds < seconds - Math.max(0.5, seconds * 0.02)) throw new SystemMp4Failed(`The film came out ${got.seconds.toFixed(1)} seconds long instead of ${seconds.toFixed(1)}.`);
+  if (got && tooShort(got.seconds, seconds)) throw new SystemMp4Failed(shortBy(got.seconds, seconds));
   return got;
 }
 

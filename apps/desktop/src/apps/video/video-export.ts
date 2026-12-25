@@ -1,4 +1,4 @@
-import { framesHere, Mp4Recorder, mustLast, SystemMp4Failed, systemMp4 } from '../../system-mp4';
+import { framesHere, Mp4Recorder, mustLast, shortBy, SystemMp4Failed, systemMp4, tooShort } from '../../system-mp4';
 import { dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, backgroundOf, BACKGROUND_CORNER, BACKGROUND_EDGE, roundRect, type BackgroundId, type Cut, type Shot } from './cut-format';
 import { drawPicture, soundsUnder, type ClipPicture, type Drawn } from './clip-picture';
 import { paintOf } from '../paint/paint-link';
@@ -6,6 +6,7 @@ import { captionAt } from './cut-captions';
 import { barHeight, drawOver } from './video-grade';
 import { drawTitle } from './video-title';
 import { drawBetween } from './video-between';
+import { webmSeconds } from './webm-length';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -53,19 +54,28 @@ export const windowMakesMp4 = (supported: (mime: string) => boolean = recorderSu
   return f !== null && f.ext === 'mp4' && f.mime !== SYSTEM_MP4;
 };
 
-/** Fails for an MP4 shorter than what was played into it, so it is made another way instead of saved. */
-export async function wholeFilm(film: Blob, seconds: number): Promise<Blob> {
-  if (!film.type.startsWith('video/mp4') || film.size === 0) return film;
-  try { mustLast(new Uint8Array(await film.arrayBuffer()), seconds); } catch (e) { throw new RecorderFailed(e instanceof Error ? e.message : undefined); }
-  return film;
-}
-
 /** The recorder itself failed (the encoder gave up), as opposed to a clip that cannot be read or a stop. */
 export class RecorderFailed extends Error {
   constructor(message = 'The recorder stopped while making the film.') {
     super(message);
     this.name = 'RecorderFailed';
   }
+}
+
+/** The film came out shorter than what was played into it: the recorder began late, or stopped early. */
+class FilmShort extends RecorderFailed {}
+
+/** Fails for a film shorter than what was played into it, so it is made another way, or again, instead of saved. */
+export async function wholeFilm(film: Blob, seconds: number): Promise<Blob> {
+  if (film.size === 0) return film;
+  const bytes = new Uint8Array(await film.arrayBuffer());
+  if (film.type.startsWith('video/webm')) {
+    const got = webmSeconds(bytes);
+    if (got !== null && tooShort(got, seconds)) throw new FilmShort(shortBy(got, seconds));
+  } else if (film.type.startsWith('video/mp4')) {
+    try { mustLast(bytes, seconds); } catch (e) { throw new FilmShort(e instanceof Error ? e.message : undefined); }
+  }
+  return film;
 }
 
 const MP4_FAILED = 'mobius.video.mp4Failed';
@@ -83,12 +93,17 @@ function rememberMp4Failed(): void {
 const nothingIn = (film: unknown): boolean => film instanceof Blob && film.size === 0;
 
 /**
- * Makes the film, and once more when nothing was recorded. The second time (`again`) the maker keeps its first picture
+ * Makes the film, and once more when nothing was recorded, or when a WebM came out short (a short MP4 is made another
+ * way instead, see `recordFilm`; there is none after WebM). The second time (`again`) the maker keeps its first picture
  * up until the recorder has begun (`untilRecording`). A film with nothing in it is never given back.
  */
 async function madeWhole<T>(make: (format: ExportFormat, again: boolean) => Promise<T>, format: ExportFormat): Promise<T> {
-  const film = await make(format, false);
-  if (!nothingIn(film)) return film;
+  try {
+    const film = await make(format, false);
+    if (!nothingIn(film)) return film;
+  } catch (e) {
+    if (!(e instanceof FilmShort) || format.ext !== 'webm') throw e;
+  }
   const second = await make(format, true);
   if (nothingIn(second)) throw new Error('Nothing was recorded, so no film was saved. This computer may be very busy: try again in a moment.');
   return second;
@@ -381,7 +396,7 @@ const once = (el: HTMLMediaElement, ok: string, signal: AbortSignal) => new Prom
  * Plays the cut through onto a canvas and records it. `source` gives each clip's playable address; `progress` hears
  * how far along the film is, from 0 to 1; `missed` what is wrong with a film that was made all the same. Stops with an AbortError when `signal` is aborted.
  */
-export async function renderCut(cut: Cut, source: (clip: string) => Promise<string>, format: ExportFormat, progress: (done: number) => void, signal: AbortSignal, /** Told each clip that can't be read, so the film is made without it. */ left?: (clip: string) => void, missed: (what: string) => void = () => undefined): Promise<Blob> {
+export async function renderCut(cut: Cut, source: (clip: string) => Promise<string>, format: ExportFormat, progress: (done: number) => void, signal: AbortSignal, /** Told each clip that can't be read, so the film is made without it. */ left?: (clip: string) => void, missed: (what: string) => void = () => undefined, /** The second try (`madeWhole`). */ again = false): Promise<Blob> {
   const total = cutLength(cut);
   if (cut.shots.length === 0 || total <= 0) throw new Error('The cut has no shots yet.');
   const canvas = document.createElement('canvas');
@@ -391,6 +406,12 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
   // configuration is not supported" at every size), and 48 kHz is what films use.
   const audio = new AudioContext({ sampleRate: 48_000 });
   const sound = audio.createMediaStreamDestination();
+  // Silence under it all: the window's recorder writes nothing until sound arrives, and a film of title cards alone
+  // has no other.
+  const silent = audio.createConstantSource();
+  silent.offset.value = 0;
+  silent.connect(sound);
+  silent.start();
   const players: HTMLMediaElement[] = [];
   // Each shot's loudness, so a hard cut can fade the sound out and in over a few milliseconds instead of stepping.
   const gains = new Map<HTMLMediaElement, { node: GainNode; volume: number }>();
@@ -532,8 +553,11 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     const watch = watchRecorder(rec);
     /** Records (again) from here: started the first time, once the recorder is ready, and resumed after the pause between shots. */
     const roll = async () => {
-      if (rec.state === 'inactive') await recorderReady(rec);
-      watch.run(() => { if (rec.state === 'inactive') rec.start(1000); else if (rec.state === 'paused') rec.resume(); });
+      if (rec.state !== 'inactive') { watch.run(() => { if (rec.state === 'paused') rec.resume(); }); return; }
+      await recorderReady(rec);
+      watch.run(() => rec.start(again ? 100 : 1000));
+      // The picture drawn over itself, so it is recorded again. The system's writer hands everything over at the end.
+      if (again && format.mime !== SYSTEM_MP4) await untilRecording(() => g.drawImage(canvas, 0, 0), () => parts.length > 0 || watch.failed(), signal);
     };
     // Made while the click that asked for the export still counts, so the window lets it play; never waited on for long.
     await Promise.race([audio.resume(), new Promise((r) => window.setTimeout(r, 1000))]);

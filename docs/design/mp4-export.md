@@ -54,8 +54,13 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
   they play. A film more than half a second (or 2%) shorter than it was meant to be is not saved: it counts as the
   recorder having failed, and is made again the next way. One of the right length with less than 80% of its
   pictures is saved, and Video says how many it has. An MP4 from
-  the window's own recorder is checked for its length too (a WebM is not). That recorder took 3.4 s to begin on Andrew's
+  the window's own recorder is checked for its length too, and so is a WebM (`webmSeconds`). There is no way left
+  after WebM, so a short one is made once more, its first picture held until the recorder has begun; if that is short
+  too, no film is saved and the person is told. The window's MP4 recorder took 3.4 s to begin on Andrew's
   PC and lost what was shown meanwhile: up to 0.1.46 a 6 s film came out 2.6 s long, without its first half.
+- **A film with no sound of its own** still has silence in it (`renderCut`). The window's recorder writes nothing until
+  sound arrives, and a sound track with nothing connected to it never brings any: a film of title cards alone came
+  out empty.
 - **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and encodes it as fast as
   the encoder takes it, with at most 6 frames in hand. Scene copies its WebGL picture to a 2D canvas right after each
   frame is drawn. In the cloud (the test browser's software encoder standing in for a card), 31 frames of 1080p

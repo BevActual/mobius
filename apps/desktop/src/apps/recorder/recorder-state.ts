@@ -442,7 +442,7 @@ export function useRecorder(active: boolean) {
       if (rec.kind === 'voice' && cut.shots.length === 1) return { film: await (await fetch(await trackSource(rec.name, 'Voice.webm'))).blob(), ext: 'webm' };
       const far = (done: number) => setExporting({ name: rec.name, done });
       const { film, ext } = rec.kind === 'voice' ? { film: await cutVoice(await trackSource(rec.name, 'Voice.webm'), cut.shots, far, mine.signal), ext: 'webm' }
-        : await recordFilm(here ? playedHere : recorderSupports, (f) => renderCut(cut, (clip) => trackSource(rec.name, clip), f, far, mine.signal)).then((r) => ({ film: r.film, ext: r.format.ext }));
+        : await recordFilm(here ? playedHere : recorderSupports, (f, again) => renderCut(cut, (clip) => trackSource(rec.name, clip), f, far, mine.signal, undefined, undefined, again)).then((r) => ({ film: r.film, ext: r.format.ext }));
       const whole = ext === 'webm' ? await api?.wholeFilm(await toBase64(film)).catch(() => null) : null;
       made.current = { key, ext, film: whole && !isNotesFailure(whole) ? new Blob([fromBase64(whole.film)], { type: film.type }) : film };
       return made.current;

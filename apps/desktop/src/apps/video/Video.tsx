@@ -587,7 +587,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     try {
       // MP4 first; if this window's MP4 recorder fails part way, the film is made again as WebM.
       const left = new Set<string>();
-      const { film, format: made } = await recordFilm(recorderSupports, (f) => { left.clear(); return renderCut(cut, video.playable, f, (done) => setExporting(done), stop.signal, (clip) => left.add(clip.startsWith('blob:') ? 'a sound of a drawing' : clipLabel(clip)), (what) => { missed = what; }); });
+      const { film, format: made } = await recordFilm(recorderSupports, (f, again) => { left.clear(); return renderCut(cut, video.playable, f, (done) => setExporting(done), stop.signal, (clip) => left.add(clip.startsWith('blob:') ? 'a sound of a drawing' : clipLabel(clip)), (what) => { missed = what; }, again); });
       const saved = await video.saveExport(exportName(project, made), await toBase64(film));
       if (!saved) throw new Error('Video is not available here.');
       if (isNotesFailure(saved)) throw new Error(saved.message);
