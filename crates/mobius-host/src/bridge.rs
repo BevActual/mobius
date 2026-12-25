@@ -1611,7 +1611,9 @@ impl Bridge {
                     self.offer_computer(value["computerUse"] == Value::Bool(true));
                 }
                 if before["appAccess"] != value["appAccess"] || before["computerUse"] != value["computerUse"] {
-                    let _ = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5));
+                    if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5)) {
+                        eprintln!("[mobius] what Mobius may do in each app could not be set: {e:?}");
+                    }
                 }
                 if before["stayAwake"] != value["stayAwake"]
                     && let Some(awake) = lock(&self.keep_awake).as_mut()

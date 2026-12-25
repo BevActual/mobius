@@ -96,6 +96,12 @@ pub fn validate_resource(resource: &str) -> Result<(), ModelError> {
     Ok(())
 }
 
+/// What a rule from Settings is about: a resource, or a folder's or a site's whole contents, written with a `*` at its end
+/// (`notes/*`). Only the person's own settings make these; what an agent asks for is never a pattern.
+pub fn validate_pattern(pattern: &str) -> Result<(), ModelError> {
+    validate_resource(pattern.strip_suffix('*').unwrap_or(pattern))
+}
+
 /// The origin of a web address: its scheme, host and port, lowercased, and nothing else. Only plain `http` and `https`
 /// addresses with a simple ASCII host qualify; anything that could be read two ways (user names, backslashes,
 /// whitespace) is refused, so what a person approves is what will be opened.

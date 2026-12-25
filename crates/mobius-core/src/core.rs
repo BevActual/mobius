@@ -262,7 +262,7 @@ impl Core {
     pub fn set_rules(&mut self, rules: Vec<crate::permissions::Rule>) -> Result<(), CoreError> {
         for rule in &rules {
             if let Some(resource) = &rule.resource {
-                validate_resource(resource)?;
+                crate::model::validate_pattern(resource)?;
             }
         }
         let count = rules.len();
