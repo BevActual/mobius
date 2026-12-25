@@ -69,7 +69,7 @@ const lump = (r, seed, flat = 0.75) => { const any = chance(seed), n = 11, rows 
 const iron = paint('#33363f', 0.5, { metal: 0.6 }), wood = paint('#b98552', 0.85), dark = paint('#8f6238', 0.9);
 const kinds = {
   explorer: { version: 1, name: 'Explorer', look: { model: 'models/explorer.glb' } },
-  'start-island': island('Start', 3.4, 11, 1500, 46),
+  'start-island': island('First island', 3.4, 11, 1500, 46),
   'middle-island': island('Middle island', 2.6, 23, 850, 30),
   'lighthouse-island': island('Lighthouse island', 3.8, 37, 1700, 40),
   'small-island': island('Small island', 1.65, 41, 340, 16),

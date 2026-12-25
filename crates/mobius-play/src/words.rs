@@ -24,9 +24,15 @@ struct Said(f32);
 /// Everything written over the game: out of the way while it is built in.
 #[derive(Component)]
 struct Over;
+/// What is counted, at the top: below whatever lies over the game there (`Ask::Below`), in points.
+#[derive(Component)]
+struct AtTop;
+#[derive(Resource, Default)]
+pub struct Below(pub f32);
+const TOP: f32 = 20.0;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(crate::show::Renew, write).add_systems(Update, (count, hint, say, over).in_set(Do::Show));
+    app.init_resource::<Below>().add_systems(crate::show::Renew, write).add_systems(Update, (count, hint, say, over, below).in_set(Do::Show));
 }
 
 fn text(font: &Handle<Font>, words: impl Into<String>, size: f32) -> impl Bundle { faded(font, words, size, 1.0) }
@@ -41,6 +47,11 @@ fn over(building: Res<Building>, mut words: Query<&mut Visibility, With<Over>>) 
     for mut seen in &mut words { seen.set_if_neq(want); }
 }
 
+fn below(below: Res<Below>, mut tops: Query<&mut Node, With<AtTop>>) {
+    let want = px(TOP + below.0);
+    for mut at in &mut tops { if at.top != want { at.top = want } }
+}
+
 fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Has<How>), With<Over>>, renewed: Res<crate::live::Renewed>, mut fonts: ResMut<Assets<Font>>, playing: Res<Playing>, rules: Res<Rules>) {
     let font = had.map_or_else(|| fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), |w| w.font.clone());
     // How to play is said once for a game, and not again when it is changed.
@@ -49,7 +60,7 @@ fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Ha
     let of = rules.0.rules.iter().find_map(|(when, _)| match when { If::AllLit(kind) => Some(*kind), _ => None });
     let all = of.map_or(0, |k| playing.0.squares.values().flatten().filter(|t| playing.0.kind(&t.kind) == Some(k)).count());
     if all > 0 {
-        commands.spawn((Over, Node { position_type: PositionType::Absolute, top: px(20), left: px(20), padding: UiRect::axes(px(16), px(10)), column_gap: px(9), align_items: AlignItems::Center, border_radius: BorderRadius::MAX, ..default() }, glass())).with_children(|on| {
+        commands.spawn((Over, AtTop, Node { position_type: PositionType::Absolute, top: px(TOP), left: px(20), padding: UiRect::axes(px(16), px(10)), column_gap: px(9), align_items: AlignItems::Center, border_radius: BorderRadius::MAX, ..default() }, glass())).with_children(|on| {
             if all <= 10 { for i in 0..all { on.spawn((Dot(i as i64), Node { width: px(13), height: px(13), border: UiRect::all(px(1.5)), border_radius: BorderRadius::MAX, ..default() }, BorderColor::all(Color::WHITE.with_alpha(0.75)), BackgroundColor(Color::NONE))); } }
             on.spawn((Counted, text(&font, "", 16.0)));
         });

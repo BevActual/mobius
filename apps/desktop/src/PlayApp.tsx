@@ -262,10 +262,12 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   // ---- The game itself ----
   const [away, setAway] = useState(document.hidden);
   useEffect(() => { const look = () => setAway(document.hidden); document.addEventListener('visibilitychange', look); return () => document.removeEventListener('visibilitychange', look); }, []);
+  const [filled, setFilled] = useState(false);
+  useEffect(() => { const look = () => setFilled(document.fullscreenElement !== null && document.fullscreenElement === stage.current); document.addEventListener('fullscreenchange', look); return () => document.removeEventListener('fullscreenchange', look); }, []);
   const gameNow = useRef(game);
   gameNow.current = game;
   const play = usePlayGame({
-    name: title, texts: wrong && !last.current ? null : texts, data, building: mode !== 'play', resting: away,
+    name: title, texts: wrong && !last.current ? null : texts, data, building: mode !== 'play', resting: away, covered: one && !filled ? 48 : 0,
     hears: {
       chosen: (id) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); },
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },

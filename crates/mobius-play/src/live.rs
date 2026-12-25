@@ -29,6 +29,8 @@ pub enum Ask {
     Rest { on: bool },
     /// The world stands still as its files have it, to look round in and to move things.
     Build { on: bool },
+    /// So much at the top is under something else: what is written there comes below it.
+    Below { top: f32 },
     /// Marks a thing, by its name in the game, or none; with `see`, goes to look at it.
     Choose { id: Option<String>, #[serde(default)] see: bool },
 }
@@ -92,6 +94,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             if world.resource::<Building>().on != on { play_world::start_again(world) }
             crate::build::turn(world, on);
         }
+        Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Choose { id, see } => crate::build::choose(world, id.as_deref(), see),
     }
     Ok(())

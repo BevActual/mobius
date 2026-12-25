@@ -28,7 +28,7 @@ Distances are in metres, **z is up**, angles in degrees counted to the left from
 ```
 
 `play` is a kind. `start` is where the feet are: just above ground. `jump` is how high a full jump goes. `clear` is how far
-one sees. Day: a blue `top`, pale `horizon`, sun `height` 45, `strength` 1. Night: dark colours, `strength` 0.3, sun 0.15.
+one sees. Day: a blue `top`, pale `horizon`, sun `height` 45, `strength` 1. Night: dark colours, `strength` 0.7, sun 0.4.
 
 **What can be reached.** With speed 4.2 and jump 1.2 a running jump is sure to cross 2.2 m to the same height, and 1.7 m to ground
 0.7 m higher. Steps up to 0.3 m are walked up, and slopes up to 50 degrees. Leave some room: make gaps at most 1.8 m.

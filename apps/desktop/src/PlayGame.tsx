@@ -36,7 +36,7 @@ const words = new TextEncoder();
 
 /** Shows the game `texts` and `data` (models and sounds in base64), and carries every change of them into it while it runs. */
 interface Files { texts: Texts; data: Readonly<Record<string, string>> }
-export function usePlayGame({ name, texts, data, building, resting, hears }: { name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; hears: Hears }): PlayGame {
+export function usePlayGame({ name, texts, data, building, resting, covered, hears }: { name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; /** How much of its top lies under the bar. */ covered: number; hears: Hears }): PlayGame {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<PlayGame['state']>('waiting');
   const [why, setWhy] = useState<string | null>(null);
@@ -101,6 +101,7 @@ export function usePlayGame({ name, texts, data, building, resting, hears }: { n
   }, [has, texts, data, ask]);
   useEffect(() => { if (has) ask({ do: 'build', on: building }); }, [has, building, ask]);
   useEffect(() => { if (has) ask({ do: 'rest', on: resting }); }, [has, resting, ask]);
+  useEffect(() => { if (has) ask({ do: 'below', top: covered }); }, [has, covered, ask]);
 
   const restart = useCallback(() => { here.current = false; taken.current = null; going.current = []; setHas(false); setState('waiting'); setWhy(null); setRefused(null); setWon(false); setRun((n) => n + 1); }, []);
   const focus = useCallback(() => { frame.current?.focus(); frame.current?.contentWindow?.focus(); }, []);

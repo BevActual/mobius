@@ -173,7 +173,7 @@ export const LIGHTS: readonly { id: string; name: string; sky: Sky }[] = [
   { id: 'morning', name: 'Morning', sky: { top: '#7fa8dc', middle: '#c9d6e6', horizon: '#ffe3c4', below: '#b9c2cf', strength: 0.9, clear: 260, sun: { from: 60, height: 22, colour: '#ffe2bd', strength: 0.95 } } },
   { id: 'day', name: 'Day', sky: { top: '#4f8fd6', middle: '#9cc5ec', horizon: '#e4eff6', below: '#c3d2dc', strength: 1, clear: 400, sun: { from: 220, height: 50, colour: '#fff3e0', strength: 1 } } },
   { id: 'evening', name: 'Evening', sky: { top: '#3d5cae', middle: '#a98fd0', horizon: '#ffc08e', below: '#5f58a6', strength: 0.8, clear: 210, sun: { from: 215, height: 19, colour: '#ffc58f', strength: 1 } } },
-  { id: 'night', name: 'Night', sky: { top: '#0b1230', middle: '#1c2850', horizon: '#3a4a78', below: '#151b36', strength: 0.35, clear: 180, sun: { from: 140, height: 40, colour: '#a9bdf0', strength: 0.18 } } },
+  { id: 'night', name: 'Night', sky: { top: '#0b1230', middle: '#1c2850', horizon: '#3a4a78', below: '#151b36', strength: 0.7, clear: 180, sun: { from: 140, height: 40, colour: '#a9bdf0', strength: 0.4 } } },
 ];
 export const lightOf = (sky: Sky | undefined): string | null => LIGHTS.find((l) => l.sky.top === sky?.top && l.sky.horizon === sky?.horizon)?.id ?? null;
 

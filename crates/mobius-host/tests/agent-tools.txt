@@ -105,6 +105,9 @@ cad.export
 circuit.check
 circuit.run
 circuit.board
+play.start
+play.check
+play.try
 scene.check
 scene.look
 pdf.fill
