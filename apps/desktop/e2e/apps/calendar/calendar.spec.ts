@@ -670,6 +670,33 @@ test('an event\'s menu emails its guests and makes a task to prepare, which can 
   await expect(menu.getByRole('menuitem', { name: 'Email all 2 guests' })).toBeVisible();
 });
 
+test('a task is on the day it is planned for and on its deadline, and one lights the other', async () => {
+  await start();
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  const now = new Date();
+  const on = (d: number) => day(new Date(now.getFullYear(), now.getMonth(), d));
+  await shell().evaluate(async ([plan, due]) => {
+    await window.mobius.tasks!.add('Inbox', 'Hold 8 packs', due!, { when: plan!, time: '15:00' });
+    await window.mobius.tasks!.add('Inbox', 'Call the workshop', null, { when: plan! });
+    await window.mobius.tasks!.add('Inbox', 'Some other time', null, { when: 'someday' });
+  }, [on(10), on(12)] as const);
+  const chips = page().locator('.cal-task');
+  await expect(chips).toHaveText(['Hold 8 packs', 'Call the workshop', 'Due Hold 8 packs']);
+  await chips.first().hover();
+  await expect(chips.nth(2)).toHaveAttribute('data-lit', 'true');
+  await expect(chips.nth(1)).not.toHaveAttribute('data-lit', 'true');
+  // On its deadline it is at its hour; on the planned day it has none.
+  await chips.nth(2).locator('xpath=..').getByRole('button', { name: '12', exact: true }).click();
+  await expect(page().locator('.cal-task[data-timed]')).toHaveText(['Due Hold 8 packs']);
+  // Time set aside on the planned day stands for the task there; its deadline stays.
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  await shell().evaluate((d) => window.mobius.calendar!.add('Calendar', { title: 'Hold 8 packs', start: `${d}T09:00`, end: `${d}T10:00` }), on(10));
+  await expect(chips).toHaveText(['Call the workshop', 'Due Hold 8 packs']);
+  // Ticked on one of its days, it is done.
+  await chips.nth(1).getByRole('checkbox').check();
+  await expect.poll(() => shell().evaluate(async () => { const got = await window.mobius.tasks!.read('Inbox'); return 'tasks' in got ? got.tasks.find((t) => t.text === 'Hold 8 packs')?.done : null; })).toBe(true);
+});
+
 test('a picked event brings its tools to the bar, and Duplicate copies it', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
@@ -1207,15 +1234,33 @@ test('Print lays the month out as a grid of days with their events, and a week a
   // The print dialog is stood in for: what would be on paper is kept when it opens.
   await shell().evaluate(() => { const w = window as unknown as { printed: string[] }; w.printed = []; window.print = () => { const p = document.querySelector('.calendar-print'); w.printed.push(`${p?.getAttribute('data-mode')}|${p?.textContent ?? ''}`); }; });
   const printed = () => shell().evaluate(() => (window as unknown as { printed: string[] }).printed);
-  const print = async () => {
+  const print = async (onPaper = false) => {
     await shell().keyboard.press('Control+k');
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Print');
     // One of the open app's own tools, so it stands under "Tools here" and needs no app beside its name.
-    await shell().getByRole('group', { name: 'Tools here' }).getByRole('option', { name: /^Print/ }).click();
+    const option = shell().getByRole('group', { name: 'Tools here' }).getByRole('option', { name: /^Print/ });
+    if (!onPaper) { await option.click(); return; }
+    // Styled as paper only from here: the launcher itself is not on paper, so it is pressed from the page.
+    const button = (await option.elementHandle())!;
+    await shell().emulateMedia({ media: 'print' });
+    await button.evaluate((el) => (el as HTMLElement).click());
   };
   await tools().getByRole('radio', { name: 'Month' }).click();
-  await print();
+  // As paper has it, in the dark theme too: the words can be seen, on white, and nothing else of Mobius is there.
+  await shell().emulateMedia({ colorScheme: 'dark' });
+  await shell().evaluate(() => {
+    const w = window as unknown as { paper: unknown }, keep = window.print;
+    window.print = () => {
+      const seen = (el: Element | null) => el !== null && el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().height > 0;
+      w.paper = { words: seen(document.querySelector('.calendar-print-event')), app: seen(document.querySelector('.calendar-page')), page: [document.documentElement, document.body].map((el) => getComputedStyle(el).backgroundColor) };
+      keep();
+    };
+  });
+  await print(true);
   await expect.poll(printed).toHaveLength(1);
+  const white = 'rgb(255, 255, 255)';
+  expect(await shell().evaluate(() => (window as unknown as { paper: unknown }).paper)).toEqual({ words: true, app: false, page: [white, white] });
+  await shell().emulateMedia({ media: null, colorScheme: null });
   const month = (await printed())[0]!;
   expect(month).toMatch(/^month\|/);
   expect(month).toContain(d.toLocaleDateString(undefined, { month: 'long' }));
