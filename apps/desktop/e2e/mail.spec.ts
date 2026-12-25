@@ -45,15 +45,19 @@ const label = async (name: RegExp) => {
   await row.click();
 };
 
+const openApp = async (name: string): Promise<void> => {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
+  await shell().keyboard.press('Enter');
+};
+
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // Wide enough for Mailboxes, which starts hidden in a narrow window.
   await resizeWindow(mobius.app, 1440, 900);
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Mail');
-  await shell().keyboard.press('Enter');
+  await openApp('Mail');
   await expect(page()).toBeVisible();
   await shell().getByRole('button', { name: 'Add a mail account…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Add a mail account' });
@@ -322,7 +326,7 @@ const RUI_AGAIN = [
 test('a conversation is one row, opens on its latest with the earlier one folded above, and Done takes all of it', async () => {
   await servers.close();
   servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw: RUI }, { uid: 9, flags: '', raw: RUI_AGAIN }]);
-  const downloads = path.join(userData, 'downloads');
+  const downloads = path.join(userData, 'Downloads');
   fs.mkdirSync(downloads, { recursive: true });
   await start([], { MOBIUS_DOWNLOADS_DIR: downloads });
   const list = page().getByRole('listbox', { name: 'Messages' });
@@ -338,11 +342,15 @@ test('a conversation is one row, opens on its latest with the earlier one folded
   const earlier = reader.getByRole('list', { name: '1 earlier message in this conversation' });
   await earlier.getByRole('button', { name: /Rui Almeida/ }).click();
   await expect(earlier).toContainText('Could you send the headcount by Wednesday?');
-  // The attachment is a chip with its size; a click saves it to Downloads.
-  const chip = reader.getByRole('list', { name: 'Attachments' }).getByRole('button', { name: 'Save menu.pdf, 19 bytes, to Downloads' });
+  // The attachment is a chip with its size, and its menu saves it to Downloads, as one of the Browser's downloads.
+  const chip = reader.getByRole('list', { name: 'Attachments' }).getByRole('button', { name: 'Look at menu.pdf, 19 bytes' });
   await expect(chip).toContainText('19 bytes');
-  await chip.click();
-  await expect(reader.getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved “menu.pdf” to Downloads');
+  await chip.click({ button: 'right' });
+  await expect(shell().getByRole('menu', { name: 'menu.pdf' }).getByRole('menuitem')).toHaveText(['Look', 'Open in PDF', 'Save to Downloads']);
+  await shell().getByRole('menuitem', { name: 'Save to Downloads' }).click();
+  const said = reader.getByRole('status').filter({ hasText: 'Saved' });
+  await expect(said).toContainText('Saved “menu.pdf” to Downloads');
+  await expect(said.getByRole('button')).toHaveText(['Open', 'Show in folder']);
   expect(fs.readFileSync(path.join(downloads, 'menu.pdf'), 'utf8')).toBe('%PDF-1.4 lunch menu');
   // Done from the row's hover takes the whole conversation out of the inbox, and Undo puts it all back.
   await row.hover();
@@ -351,6 +359,66 @@ test('a conversation is one row, opens on its latest with the earlier one folded
   await shell().keyboard.press('z');
   await expect(list.getByRole('option')).toHaveCount(1);
   await expect(list.getByRole('option').first().locator('.mail-row-count')).toContainText('2 messages');
+});
+
+/** A small green square. */
+const SQUARE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const attachment = (name: string, type: string, base64: string) => ['--b1', `Content-Type: ${type}; name="${name}"`, `Content-Disposition: attachment; filename="${name}"`, 'Content-Transfer-Encoding: base64', '', base64].join('\r\n');
+const PRICES = [
+  'From: Rui Almeida <rui@example.com>', 'To: Ana <ana@example.com>', 'Subject: Prices for the brackets', 'Message-ID: <prices@example.com>', 'Date: Mon, 09 Nov 2026 11:00:00 +0000',
+  'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="b1"', '', '--b1', 'Content-Type: text/plain; charset=utf-8', '', 'The list and a picture.', '',
+  attachment('prices.csv', 'text/csv', Buffer.from('Item;Price\n"Bracket, steel";12\nBolt;2\n').toString('base64')),
+  attachment('bracket.png', 'image/png', SQUARE), attachment('all.zip', 'application/zip', 'UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA=='), '--b1--', '',
+].join('\r\n');
+
+test('attachments are looked at over the message and open in their apps, once', async () => {
+  await servers.close();
+  servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw: PRICES }]);
+  const downloads = path.join(userData, 'Downloads');
+  fs.mkdirSync(downloads, { recursive: true });
+  await start([], { MOBIUS_DOWNLOADS_DIR: downloads });
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
+  const chips = page().locator('.mail-reader').getByRole('list', { name: 'Attachments' });
+  // A list is shown as cells, and the arrow goes on to the picture.
+  await chips.getByRole('button', { name: /^Look at prices\.csv/ }).click();
+  const look = shell().getByRole('dialog', { name: 'prices.csv' });
+  await expect(look.getByRole('cell')).toHaveText(['Item', 'Price', 'Bracket, steel', '12', 'Bolt', '2']);
+  await expect(look).toContainText('1 of 2');
+  await shell().keyboard.press('ArrowRight');
+  await expect(shell().getByRole('dialog', { name: 'bracket.png' }).getByRole('img', { name: 'bracket.png' })).toBeVisible();
+  await shell().keyboard.press('ArrowLeft');
+  // Enter opens it in its app, as a workbook.
+  await expect(look.getByRole('cell').first()).toBeVisible();
+  await look.getByRole('button', { name: 'Open in Sheets' }).click();
+  await expect(shell().getByRole('gridcell').filter({ hasText: 'Bracket, steel' }).first()).toBeVisible();
+  const sheets = path.join(userData, 'workspace', 'sheets');
+  expect(fs.readdirSync(sheets).filter((n) => n.startsWith('prices'))).toEqual(['prices']);
+  // Opened again it is the same workbook.
+  await openApp('Mail');
+  await chips.getByRole('button', { name: /^Look at prices\.csv/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Open in Sheets' }).click();
+  await expect(shell().getByRole('gridcell').filter({ hasText: 'Bracket, steel' }).first()).toBeVisible();
+  expect(fs.readdirSync(sheets).filter((n) => n.startsWith('prices'))).toEqual(['prices']);
+  // What nothing in Mobius opens is saved.
+  await openApp('Mail');
+  await chips.getByRole('button', { name: /^Save all\.zip to Downloads/ }).click();
+  await expect(page().locator('.mail-file-said')).toContainText('Saved “all.zip” to Downloads');
+  expect(fs.existsSync(path.join(downloads, 'all.zip'))).toBe(true);
+  // A picture pasted in a reply is attached to it; words that come with a picture of themselves are not.
+  await shell().keyboard.press('r');
+  const reply = page().getByRole('form', { name: 'Reply' });
+  const body = reply.getByRole('textbox', { name: 'Message' });
+  const paste = (words: string) => body.evaluate((el, { words: w, png }) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], w ? 'cells.png' : 'image.png', { type: 'image/png' }));
+    if (w) data.setData('text/plain', w);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, { words, png: SQUARE });
+  await paste('Bolt 2');
+  await expect(body).toContainText('Bolt 2');
+  await paste('');
+  await expect(reply).toContainText('image.png');
+  await expect(reply).not.toContainText('cells.png');
 });
 
 /** Ana's answer between RUI and RUI_AGAIN, so the conversation has three messages. */
@@ -826,6 +894,26 @@ test('snippets: written once, put in a reply at the caret with the first name fi
   await expect.poll(async () => shell().evaluate(async () => { const all = await window.mobius.mail!.drafts(); return Array.isArray(all) ? all.map((x) => x.body.split('\n')[0]) : []; })).toContain('Hi Rui, we are 8. Thanks for holding it!');
 });
 
+test('Email from Whiteboard puts the board on a new message as a picture, and sends nothing', async () => {
+  const workspace = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(workspace, 'boards', 'Offsite'), { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'boards', 'Offsite', 'Ideas.json'), JSON.stringify({ version: 1, items: [{ id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text: 'Walkable' }] }));
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await expect(shell().getByLabel('Sticky: Walkable')).toBeVisible();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Email as picture' }).click();
+  const letter = page().getByRole('form', { name: 'New message' });
+  await expect(letter.getByRole('list', { name: 'Attached' })).toContainText('Ideas.png');
+  await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('Ideas');
+  // The copy went with the message: none is left in Exports.
+  expect(fs.readdirSync(path.join(workspace, 'Exports')).filter((f) => !f.startsWith('.'))).toEqual([]);
+  expect(servers.sent).toHaveLength(0);
+});
+
 test('Ctrl+P prints the open message on its own, with who it is from and no way to run a script', async () => {
   await start();
   await label(/^Transactions/);
@@ -842,12 +930,14 @@ test('Ctrl+P prints the open message on its own, with who it is from and no way 
   await expect.poll(prints).toBe(1);
 });
 
-test('Email from Share: a document goes as Word, a workbook as Excel and a deck as PowerPoint on a new message, and nothing is sent until Send', async () => {
+test('Email from Share: a document goes as Word, a workbook as Excel, a deck as PowerPoint and a photo as JPEG on a new message, and nothing is sent until Send', async () => {
   const workspace = path.join(userData, 'workspace');
   const write = (file: string, text: string) => { fs.mkdirSync(path.dirname(path.join(workspace, file)), { recursive: true }); fs.writeFileSync(path.join(workspace, file), text); };
   write('docs/Work/Autumn plan.md', '# Autumn plan\n\nWe go on the 13th.\n');
   write('sheets/Offsite budget/Budget.csv', 'Item,Cost\nHotel,4480\n');
   write('slides/Decks/Kickoff.md', '# Kickoff\n\nThree days in Lisbon\n');
+  fs.mkdirSync(path.join(workspace, 'photos', 'Lisbon'), { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, '../../../docs/readme/apps/photo.png'), path.join(workspace, 'photos', 'Lisbon', 'coastline.png'));
   await start();
   const shots = process.env.MOBIUS_SCREENS;
   const go = async (app: string) => {
@@ -897,4 +987,57 @@ test('Email from Share: a document goes as Word, a workbook as Excel and a deck 
   await expect(attached).toContainText('Kickoff.pptx');
   expect(left()).toEqual([]);
   expect(servers.sent).toHaveLength(1);
+  await letter.getByRole('button', { name: 'Delete draft' }).click();
+  await expect(letter).toHaveCount(0);
+
+  // The same from Files, without opening it first.
+  await go('Files');
+  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Autumn plan' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Email…' }).click();
+  await expect(attached).toContainText('Autumn plan.docx');
+  await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('Autumn plan');
+  await letter.getByRole('button', { name: 'Delete draft' }).click();
+  await expect(letter).toHaveCount(0);
+
+  // A photo goes as Photo exports it, from its own menu.
+  await go('Photo');
+  await shell().getByRole('img', { name: 'The photo with edits' }).click({ button: 'right' });
+  if (shots) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(shots, 'photo-menu.png') }); }
+  await shell().getByRole('menuitem', { name: 'Email…' }).click();
+  await expect(attached).toContainText('coastline.jpg');
+  await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('coastline');
+  expect(left()).toEqual([]);
+  expect(servers.sent).toHaveLength(1);
+});
+
+test('something made in Mobius goes on a message from its Attach button, or copied in Files and pasted', async () => {
+  const workspace = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(workspace, 'docs', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'docs', 'Work', 'Autumn plan.md'), '# Autumn plan\n\nWe go on the 13th.\n');
+  await start();
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
+  await page().getByRole('button', { name: /^Reply to Rui/ }).click();
+  const reply = page().getByRole('form', { name: 'Reply' });
+  const attached = reply.getByRole('list', { name: 'Attached' });
+  await reply.getByRole('button', { name: 'Attach files' }).click();
+  await expect(shell().getByRole('menu', { name: 'Attach' }).getByRole('menuitem')).toHaveText(['From this computer…', 'From Mobius…']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'attach-light.png') }); }
+  await shell().getByRole('menuitem', { name: 'From Mobius…' }).click();
+  const picker = shell().getByRole('dialog', { name: 'From Mobius' });
+  await picker.getByRole('option', { name: /Autumn plan/ }).click();
+  await picker.getByRole('button', { name: /^(Add|Attach|Choose)/ }).click();
+  await expect(attached).toContainText('Autumn plan.docx');
+  await attached.getByRole('button', { name: 'Remove Autumn plan.docx' }).click();
+  await expect(attached).toHaveCount(0);
+  // Copied in Files, it is pasted in the message as the file.
+  await openApp('Files');
+  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Autumn plan' }).click();
+  await shell().keyboard.press('Control+c');
+  await openApp('Mail');
+  await reply.getByRole('textbox', { name: 'Message' }).click();
+  await shell().keyboard.press('Control+v');
+  await expect(attached).toContainText('Autumn plan.docx');
+  expect(servers.sent).toHaveLength(0);
 });

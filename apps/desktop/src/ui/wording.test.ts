@@ -13,7 +13,7 @@ const NAMES = new Set([
   ...APPS.flatMap((a) => a.name.split(' ')),
   // Mobius's own parts and places.
   'Mobius', 'Live', 'Guide', 'Settings', 'Store', 'Workbench', 'Ability', 'Trash', 'Inbox', 'Favorites', 'Recents', 'Recently', 'Deleted', 'Today', 'Someday', 'Filters',
-  'Clippings', 'Library', 'Bookmarks', 'Subscriptions', 'Space', 'Session', 'Arrange', 'Main', 'Zen', 'Completed', 'Spaces', 'Home', 'Play',
+  'Clippings', 'Downloads', 'Library', 'Bookmarks', 'Subscriptions', 'Space', 'Session', 'Arrange', 'Main', 'Zen', 'Completed', 'Spaces', 'Home', 'Play',
   'Recycle', 'Pictures', 'Instrument', 'Stack', 'Groove', 'Pool', 'Hey',
   // A button a tip talks about.
   'Replace',

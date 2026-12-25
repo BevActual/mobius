@@ -6,6 +6,9 @@ import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './note-sources';
 import { ClaimSources } from './RichText';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
+import { MadeTasksToast } from './MadeTasksToast';
+import { isoDay, planDay } from './tasks-view';
+import { taskId } from './goes-with';
 import { hereOf } from './surface';
 import { ChatPanel } from './ChatPanel';
 import { HomeBar } from './HomeBar';
@@ -46,6 +49,7 @@ import { Peek } from './Peek';
 import { reminderSaid } from './task-reminders';
 import { ChangeOnce } from './ChangeOnce';
 import { DiscardWhy } from './DiscardWhy';
+import { PickFromMobiusHost } from './PickFromMobius';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub } from './AppHub';
@@ -132,6 +136,12 @@ export function App() {
     systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk,
     workingTitles, setQuitAsk, spaceSheet, makeSpace, ways,
   } = w;
+  // Set aside time, from a task's menu: a new event with the task in it, on the day it is planned for if that is to come.
+  tasks.setAside.current = (list, task) => {
+    const day = planDay(task);
+    openApp('calendar');
+    setMeetWith((m) => ({ who: '', title: task.text, ...(day && day >= isoDay(new Date()) ? { day } : {}), with: [{ kind: 'task', id: taskId(list, task.text), title: task.text }], n: m.n + 1 }));
+  };
   // The agent's panel: beside the page, or in the sidebar.
   const chatPanel = (pinned: React.ReactNode) => (
           <ChatPanel
@@ -457,6 +467,7 @@ export function App() {
               : [pane];
           })}
           {toast && <div className="toast" role="status">{toast}</div>}
+          <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}
@@ -465,6 +476,7 @@ export function App() {
           {/* An alert, unless the meeting's own nudge is already saying it is starting. */}
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
+          <PickFromMobiusHost />
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
             onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />

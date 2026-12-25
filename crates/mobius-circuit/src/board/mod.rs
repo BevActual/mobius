@@ -5,10 +5,12 @@
 //! what is missing. So a board follows its circuit, and what is right in it stays as it is.
 mod letters;
 mod make;
+mod names;
 mod packages;
 mod place;
 mod route;
 mod shape;
+mod solid;
 
 pub use make::{File, files};
 
@@ -177,7 +179,7 @@ pub enum Again { No, /** Nothing, unless a part no longer fits on the board: the
 /// A board with everything in its place, and what is wrong with it.
 pub struct Done<'a> { c: &'a Circuit, n: Nets, j: Joined, pub board: Board, pour: route::Pour, silk: Vec<Print>, missing: Vec<(P, P, usize)>, pub problems: Vec<Problem>, /** It is not as the file has it. */ pub changed: bool }
 /// Words or lines printed on the board; `part` is the place they are about.
-struct Print { part: Option<usize>, wide: f64, lines: Vec<Vec<P>> }
+struct Print { part: Option<usize>, wide: f64, lines: Vec<Vec<P>>, /** A part's name: its middle, how high, and whether it runs upward. */ name: Option<(P, f64, bool)> }
 
 /// The board of a circuit's file, completed.
 pub fn complete<'a>(text: &str, c: &'a Circuit, again: Again) -> Result<Done<'a>, String> {
@@ -208,8 +210,10 @@ pub fn complete<'a>(text: &str, c: &'a Circuit, again: Again) -> Result<Done<'a>
     let changed = board.write(c, &n) != file["board"];
     let pour = route::pour(&board, &j);
     let missing = missing(&board, &j, &pour);
-    let silk = print(&board, c);
-    let problems = check(&board, c, &j, &missing);
+    let (silk, nameless) = print(&board, c);
+    let mut problems = check(&board, c, &j, &missing);
+    // Beside the point while parts lie on one another.
+    if !nameless.is_empty() && problems.is_empty() { problems.push(Problem::note(None, format!("There is no room to print {}.", if let [one] = &nameless[..] { format!("{one}’s name") } else { format!("the names of {}", nameless.join(", ")) }))); }
     Ok(Done { c, n, j, board, pour, silk, missing, problems, changed })
 }
 
@@ -267,7 +271,7 @@ fn clear_of_edge(b: &Board, s: &Shape) -> bool {
 }
 
 /// What is printed: each part's outline and name, + and a light's band, the first pin of a chip, and the board's words.
-fn print(b: &Board, c: &Circuit) -> Vec<Print> {
+fn print(b: &Board, c: &Circuit) -> (Vec<Print>, Vec<String>) {
     const LINE: f64 = 0.15;
     let pads: Vec<Shape> = b.places.iter().flat_map(|p| (0..p.package.pads.len()).map(|k| p.pad(k))).chain(b.corners().into_iter().map(|s| Shape::disc(s, SCREW_ROOM - 0.4))).collect();
     let mut out: Vec<Print> = Vec::new();
@@ -293,8 +297,8 @@ fn print(b: &Board, c: &Circuit) -> Vec<Print> {
         let outward = |pad: P, by: f64| -> P { let [x, y] = pad; let l = x.hypot(y).max(1e-6); p.on([x + x / l * by, y + y / l * by]) };
         if let Some(at) = k.plus {
             let r = k.pads.iter().find(|q| q.at == at).map_or(1.0, |q| q.size[0] / 2.0);
-            // Beside the row for a terminal, whose + is not at its end.
-            let m = if k.id == "terminal" || k.id == "header" { p.on([at[0], k.body[1][1] + 0.9]) } else { outward(at, r + 0.75) };
+            // Beside the row for a terminal, whose + is not at its end: behind it, as its wires come in over the edge.
+            let m = if k.id == "terminal" || k.id == "header" { p.on([at[0], k.body[0][1] - 0.9]) } else { outward(at, r + 0.75) };
             for (p, q) in [([m[0] - 0.4, m[1]], [m[0] + 0.4, m[1]]), ([m[0], m[1] - 0.4], [m[0], m[1] + 0.4])] { lines.extend(cut(p, q)); }
         }
         if let Some(at) = k.band {
@@ -304,34 +308,16 @@ fn print(b: &Board, c: &Circuit) -> Vec<Print> {
             lines.extend(cut(p.on([x, -h]), p.on([x, h])));
         }
         if k.dot { let q = &k.pads[0]; let m = p.on([q.at[0], q.at[1] - q.size[1] / 2.0 - 0.55]); if !cut([m[0] - 0.13, m[1]], [m[0] + 0.13, m[1]]).is_empty() { let r = 0.09; lines.push([[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]].map(|[x, y]| [m[0] + x, m[1] + y]).to_vec()); } }
-        out.push(Print { part: Some(i), wide: LINE, lines });
+        out.push(Print { part: Some(i), wide: LINE, lines, name: None });
     }
-    // Names where there is room for them, over the part first.
     let bodies: Vec<[P; 2]> = b.places.iter().map(|p| p.rect(p.package.room())).collect();
     let mut taken: Vec<[P; 2]> = vec![];
-    for (i, p) in b.places.iter().enumerate() {
-        let name = &c.parts[p.part].id;
-        let ([a, z], high) = (bodies[i], 1.0_f64);
-        let (w, m) = (letters::width(name, high), [f64::midpoint(a[0], z[0]), f64::midpoint(a[1], z[1])]);
-        let mut spots = vec![[m[0], a[1] - 0.95], [m[0], z[1] + 0.95], [z[0] + 0.5 + w / 2.0, m[1]], [a[0] - 0.5 - w / 2.0, m[1]]];
-        // Then along each side, where the next part leaves room.
-        for t in [-1.0, 1.0, -0.5, 0.5] {
-            let (x, y) = (m[0] + t * (z[0] - a[0]) / 2.0, m[1] + t * (z[1] - a[1]) / 2.0);
-            spots.extend([[x, a[1] - 0.95], [x, z[1] + 0.95], [z[0] + 0.5 + w / 2.0, y], [a[0] - 0.5 - w / 2.0, y]]);
-        }
-        for d in [0.6, 1.2, 2.0] { spots.extend([[m[0], a[1] - 0.95 - d], [m[0], z[1] + 0.95 + d], [z[0] + 0.5 + d + w / 2.0, m[1]], [a[0] - 0.5 - d - w / 2.0, m[1]], [a[0] + w / 2.0, a[1] - 0.95 - d / 2.0], [z[0] - w / 2.0, z[1] + 0.95 + d / 2.0]]); }
-        let worst = |[x, y]: P| -> f64 {
-            let r = [[x - w / 2.0 - 0.15, y - 0.65], [x + w / 2.0 + 0.15, y + 0.65]];
-            let mut bad = 0.0;
-            for p in [r[0], r[1], [r[0][0], r[1][1]], [r[1][0], r[0][1]]] { if b.inside(p) < 0.2 { bad += 5.0; } if b.corners().iter().any(|s| far(*s, p) < SCREW_ROOM) { bad += 5.0; } }
-            bad + bodies.iter().filter(|o| touch(**o, r)).count() as f64 * 3.0 + taken.iter().filter(|o| touch(**o, r)).count() as f64 * 4.0
-        };
-        // Inside a part large enough, when there is nowhere beside it.
-        let best = spots.iter().map(|s| (worst(*s), *s)).fold((f64::MAX, m), |a, b| if b.0 < a.0 - 1e-9 { b } else { a });
-        let s = if best.0 >= 3.0 && z[0] - a[0] > w + 0.6 && z[1] - a[1] > 2.0 && !pads.iter().any(|q| q.from(m) < 1.0) { m } else { best.1 };
-        taken.push([[s[0] - w / 2.0, s[1] - 0.5], [s[0] + w / 2.0, s[1] + 0.5]]);
-        let lines = letters::write(name, high, s).into_iter().filter(|l| best.0 < 1.0 || !l.iter().any(|p| b.inside(*p) < 0.2 || pads.iter().any(|q| q.from(*p) < 0.1))).collect();
-        out.push(Print { part: Some(i), wide: LINE, lines });
+    let marks: Vec<Shape> = out.iter().flat_map(|p| p.lines.iter().flat_map(|l| l.windows(2).map(|w| Shape::Line(w[0], w[1], LINE / 2.0)))).collect();
+    let mut nameless = vec![];
+    for (i, name) in names::places(b, c, &pads, &marks).into_iter().enumerate() {
+        let Some(name) = name else { nameless.push(c.parts[b.places[i].part].id.clone()); continue };
+        taken.push(name.room);
+        out.push(Print { part: Some(i), wide: LINE, lines: name.lines, name: Some((name.at, name.high, name.up)) });
     }
     if !b.words.trim().is_empty() {
         // As large as there is room for, low on the board and near its middle first.
@@ -344,10 +330,10 @@ fn print(b: &Board, c: &Circuit) -> Vec<Print> {
                 let r = [[x - w / 2.0 - 0.4, y - high / 2.0 - 0.4], [x + w / 2.0 + 0.4, y + high / 2.0 + 0.4]];
                 r[0][0] > 0.3 && r[0][1] > 0.3 && r[1][0] < b.size[0] - 0.3 && r[1][1] < b.size[1] - 0.3 && !bodies.iter().chain(&taken).any(|o| touch(*o, r)) && b.corners().iter().all(|s| Shape::Rect(r[0], r[1]).from(*s) > SCREW_ROOM)
             });
-            if let Some(s) = spot { out.push(Print { part: None, wide: if high > 1.2 { 0.2 } else { 0.15 }, lines: letters::write(&b.words, high, s) }); break; }
+            if let Some(s) = spot { out.push(Print { part: None, wide: if high > 1.2 { 0.2 } else { 0.15 }, lines: letters::write(&b.words, high, s), name: None }); break; }
         }
     }
-    out
+    (out, nameless)
 }
 
 impl Done<'_> {
@@ -370,8 +356,10 @@ impl Done<'_> {
             let part = &self.c.parts[p.part];
             json!({ "id": part.id, "at": at(p.at), "turn": p.turn, "package": p.package.id, "words": p.package.words, "flat": p.package.flat, "round": p.package.round, "body": [at(p.package.body[0]), at(p.package.body[1])],
                 "packages": packages::packages(part).iter().map(|k| json!({ "id": k.id, "words": k.words })).collect::<Vec<_>>(),
-                "pads": p.package.pads.iter().enumerate().map(|(k, q)| json!({ "at": at(q.at), "size": at(q.size), "round": q.round, "drill": q.drill, "net": self.net_name(self.j.pad(p, k)), "name": match &q.to { To::Pin(x) => part.pins[*x].id.clone(), To::Power => "VCC".to_owned(), To::Ground => "GND".to_owned(), To::Nothing => String::new() } })).collect::<Vec<_>>(),
-                "print": self.silk.iter().filter(|s| s.part == Some(i)).flat_map(|s| s.lines.iter().map(line)).collect::<Vec<_>>() })
+                "pads": p.package.pads.iter().enumerate().map(|(k, q)| json!({ "number": q.name, "at": at(q.at), "size": at(q.size), "round": q.round, "drill": q.drill, "net": self.net_name(self.j.pad(p, k)), "name": match &q.to { To::Pin(x) => part.pins[*x].id.clone(), To::Power => "VCC".to_owned(), To::Ground => "GND".to_owned(), To::Nothing => String::new() } })).collect::<Vec<_>>(),
+                "print": self.silk.iter().filter(|s| s.part == Some(i)).flat_map(|s| s.lines.iter().map(line)).collect::<Vec<_>>(),
+                "marks": self.silk.iter().filter(|s| s.part == Some(i) && s.name.is_none()).map(|s| s.lines.len()).sum::<usize>(),
+                "title": self.silk.iter().filter(|s| s.part == Some(i)).find_map(|s| s.name).map(|(p, high, up)| json!({ "at": at(p), "high": high, "up": up })) })
         }).collect();
         let mut v = json!({ "board": b.write(self.c, &self.n), "changed": self.changed, "size": at(b.size), "corner": b.corner, "screws": b.corners().iter().map(|p| at(*p)).collect::<Vec<_>>(), "screw": SCREW, "parts": parts,
             "tracks": b.tracks.iter().map(|t| json!({ "net": self.net_name(Some(t.net)), "back": t.back, "width": t.width, "points": line(&t.points) })).collect::<Vec<_>>(),

@@ -88,7 +88,7 @@ export function SlidesBar({ layouts, boxes, picture, video, background, format, 
   const place: BarTool[] = [
     ...(text ? [{ label: 'Text', title: 'Put a text box on this slide', icon: ICONS.text, run: text.run }] : []),
     { label: 'Shape', title: 'Put a shape on this slide', icon: ICONS.shape, menu: shapes },
-    ...(picture.length === 1 ? [{ label: 'Picture', title: picture[0]!.label, icon: I.picture, run: picture[0]!.run, disabled: picture[0]!.disabled ?? false }] : picture.length > 1 ? [{ label: 'Picture', title: "This slide's picture", icon: I.picture, menu: picture }] : []),
+    ...(picture.length ? [{ label: 'Picture', title: "This slide's picture", icon: I.picture, menu: picture }] : []),
   ];
   const own: ToolList[] = box ? [{ label: 'Box', entries: [...box.own, ...box.arrange] }] : [];
   return <>

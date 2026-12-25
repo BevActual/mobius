@@ -24,13 +24,13 @@ export const plainName = (name: string): string => name.replace(/( copy)?( \d{1,
 
 /**
  * The components counted by what they are: copies of one another, and those of the same name and finish that hold the
- * same amount (within half a percent). Hidden ones are left out, as they are from the part.
+ * same amount (within half a percent). Hidden ones are left out, as they are from the part, and those only there to see the fit.
  */
 export function partsList(part: Part, mesh: Pick<PartMesh, 'components'>): PartsRow[] {
   const rows: (PartsRow & { root: string; volume: number })[] = [];
   for (const b of mesh.components ?? []) {
     const c = part.components?.find((x) => x.id === b.id);
-    if (!c || c.hidden || b.count < 1) continue;
+    if (!c || c.hidden || c.fit || b.count < 1) continue;
     const root = c.like ?? c.id, finish = c.finish ?? part.components?.find((x) => x.id === c.like)?.finish ?? 'plastic';
     const same = rows.find((r) => r.finish === finish && (r.root === root || (plainName(r.name) === plainName(c.name) && Math.abs(r.volume - b.volume) <= r.volume * 0.005)));
     if (same) { same.ids.push(c.id); same.count += 1; continue; }

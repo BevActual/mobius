@@ -238,29 +238,42 @@ impl Bridge {
     /// the mesh. Exported again, the new file takes the old one's place, as a CAD app's export does, so the folder keeps
     /// one copy of each kind (and a link to it stays good). The window's Export and Mobius's `cad.export` both come here.
     pub(super) fn cad_export(&self, path: &str, kind: &str, text: &str) -> Value {
-        let bytes = match kind {
-            "step" => mobius_workspace::cad::step(text, &self.cad_files(Some(path))),
-            "stl" | "obj" | "3mf" => mobius_workspace::cad::build_with(text, &self.cad_files(Some(path))).and_then(|built| {
-                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
-                match kind {
-                    "stl" => Ok(mobius_workspace::cad::stl(&built, name)),
-                    "obj" => Ok(mobius_workspace::cad::obj(&built, name)),
-                    _ => mobius_workspace::cad::three_mf(&built, name),
-                }
+        use mobius_workspace::cad;
+        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
+        let load = self.cad_files(Some(path));
+        let files: Result<Vec<(String, Vec<u8>)>, String> = match kind {
+            "step" => cad::step(text, &load).map(|b| vec![(format!("{name}.step"), b)]),
+            "obj" => cad::build_with(text, &load).map(|built| vec![(format!("{name}.obj"), cad::obj(&built, &name))]),
+            // For a printer, an assembly comes apart: one 3MF with every component side by side, or an STL for each.
+            "3mf" => cad::prints(text, &load).and_then(|all| cad::three_mf_plate(&all, &name)).map(|b| vec![(format!("{name}.3mf"), b)]),
+            "stl" => cad::prints(text, &load).map(|all| {
+                let mut taken: Vec<String> = Vec::new();
+                all.iter().map(|p| {
+                    if p.ids.is_empty() { return (format!("{name}.stl"), cad::stl(&p.built, &name)) }
+                    let own: String = p.name.chars().map(|c| if c.is_control() || "\\/:*?\"<>|%#".contains(c) { ' ' } else { c }).collect();
+                    let own = match own.trim().trim_end_matches('.') { "" => "Component", o => o };
+                    let mut file = format!("{name} - {own}.stl");
+                    let mut k = 2;
+                    while taken.contains(&file.to_lowercase()) { file = format!("{name} - {own} {k}.stl"); k += 1; }
+                    taken.push(file.to_lowercase());
+                    (file, cad::stl(&p.built, &p.name))
+                }).collect()
             }),
             _ => Err("the kind is stl, obj, 3mf or step".to_owned()),
         };
-        match bytes {
-            Ok(bytes) => {
-                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
-                let file = format!("{name}.{kind}");
-                if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
-                    let _ = std::fs::remove_file(old);
-                }
-                self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
+        let files = match files { Ok(f) => f, Err(e) => return cad_failed(e) };
+        let mut last = cad_failed("there is nothing to export");
+        let mut saved = Vec::new();
+        for (file, bytes) in &files {
+            if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
+                let _ = std::fs::remove_file(old);
             }
-            Err(e) => cad_failed(e),
+            last = self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(bytes))]);
+            if last.get("ok") == Some(&Value::Bool(false)) { return last }
+            saved.push(json!({ "name": last["name"], "ref": last["ref"] }));
         }
+        if saved.len() > 1 { last["saved"] = json!(saved); }
+        last
     }
 
     /// Toolpaths' G-code kept with the part's files, each file in the place of an earlier one with its name.
@@ -555,7 +568,7 @@ impl Bridge {
                 _ => Err("those cells cannot be set".to_owned()),
             },
             "shift" => match (text(0), text(1), text(2), num(3), args.get(4).and_then(Value::as_bool)) {
-                (Some(w), Some(sh), Some(what), Some(at), Some(insert)) => s.shift(w, sh, what, at, insert),
+                (Some(w), Some(sh), Some(what), Some(at), Some(insert)) => s.shift(w, sh, what, at, insert, args.get(5).filter(|b| b.is_object())),
                 _ => Err("that cannot be done".to_owned()),
             },
             "createWorkbook" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| s.create_workbook(n)),
@@ -599,6 +612,11 @@ impl Bridge {
                 (Some(name), Some(data)) => s.import_xlsx(name, data),
                 _ => Err("the file's name and the file are needed".to_owned()),
             },
+            // A CSV or tab-separated file's text as a new workbook (an attachment opened from Mail).
+            "importCsv" => match (text(0), text(1)) {
+                (Some(name), Some(data)) => s.import_csv(name, data),
+                _ => Err("the file's name and the file are needed".to_owned()),
+            },
             "exportXlsx" => text(0).ok_or_else(|| "a workbook is needed".to_owned()).and_then(|w| s.export_xlsx(w)),
             // Notebook's `%%sql sheet:<workbook>`: one read-only statement on the workbook's sheets (sheet_sql.rs).
             "sql" => match (text(0), text(1)) {
@@ -610,7 +628,11 @@ impl Bridge {
                 _ => Err("a sheet and its names are needed".to_owned()),
             },
             "filtered" => match (text(0), text(1), args.get(2).and_then(|h| serde_json::from_value::<Vec<(usize, usize)>>(h.clone()).ok())) {
-                (Some(w), Some(sh), Some(hidden)) => s.filtered(w, sh, &hidden),
+                (Some(w), Some(sh), Some(hidden)) => {
+                    // The other sheets' filters are not there from an older window, which counts all their rows.
+                    let others = args.get(3).and_then(|f| serde_json::from_value(f.clone()).ok()).unwrap_or_default();
+                    s.filtered(w, sh, &hidden, &others)
+                }
                 _ => Err("a sheet and the rows its filter hides are needed".to_owned()),
             },
             "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {

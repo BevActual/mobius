@@ -1,6 +1,7 @@
 //! The formulas of Sheets: `=SUM(B2:B4)`, `=D2/People!B1`, `=IF(A1>0,"yes","no")`. A cell that starts with `=` is a
 //! formula; anything else is a number if it reads as one, or text. Formulas are worked out here, once, so the window
 //! and the agent see the same numbers.
+use crate::stats;
 use crate::when::{self, Kind, When};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -220,9 +221,10 @@ fn tokens(text: &str) -> Result<Vec<Tok>, &'static str> {
                 // 'My sheet'!A1
                 let mut s = String::new();
                 i += 1;
-                while i < chars.len() && chars[i] != '\'' {
+                while i < chars.len() && (chars[i] != '\'' || chars.get(i + 1) == Some(&'\'')) {
                     s.push(chars[i]);
-                    i += 1;
+                    // A `'` in the name is written twice.
+                    i += if chars[i] == '\'' { 2 } else { 1 };
                 }
                 if chars.get(i + 1) != Some(&'!') {
                     return Err("#REF!");
@@ -284,6 +286,8 @@ fn tokens(text: &str) -> Result<Vec<Tok>, &'static str> {
                     out.push(Tok::Word(word));
                 }
             }
+            // What is left of a reference whose cells were taken out.
+            '#' if chars[i..].starts_with(&['#', 'R', 'E', 'F', '!']) => return Err("#REF!"),
             _ => return Err("#NAME?"),
         }
     }
@@ -533,8 +537,8 @@ pub struct Calc<'a> {
     depth: usize,
     /// The cell being worked out, for ROW() and COLUMN().
     me: Option<(usize, usize)>,
-    /// The rows of one sheet that a filter hides: SUBTOTAL leaves them out, and nothing else does.
-    pub(crate) hidden: Option<(usize, &'a [bool])>,
+    /// The rows filters hide, by sheet: SUBTOTAL leaves them out, and nothing else does.
+    pub(crate) hidden: &'a [(usize, Vec<bool>)],
 }
 
 /// Which functions that need looking after a formula has.
@@ -563,7 +567,7 @@ impl<'a> Calc<'a> {
         for (sheet, (_, rows)) in done.iter_mut().zip(&sheets) {
             sheet.resize(rows.len(), Vec::new());
         }
-        Calc { sheets, names, done, read, depth: 0, me: None, hidden: None }
+        Calc { sheets, names, done, read, depth: 0, me: None, hidden: &[] }
     }
 
     fn sheet_at(&self, sheet: &str) -> Option<usize> {
@@ -858,6 +862,13 @@ impl<'a> Calc<'a> {
                     op => {
                         // A day beside words that read as one is told apart as days are.
                         let (a, b) = if a.kind().is_some() || b.kind().is_some() { (a.read_when(), b.read_when()) } else { (a, b) };
+                        // An empty cell beside words is no words, as `A1=""` asks.
+                        let nothing = Val::Text(String::new());
+                        let (a, b) = match (&a, &b) {
+                            (Val::Empty, Val::Text(_)) => (nothing, b),
+                            (Val::Text(_), Val::Empty) => (a, nothing),
+                            _ => (a, b),
+                        };
                         let order = match (&a, &b) {
                             (Val::Text(x), Val::Text(y)) => x.to_lowercase().cmp(&y.to_lowercase()),
                             (Val::Text(_), _) => std::cmp::Ordering::Greater,
@@ -1133,6 +1144,21 @@ impl Calc<'_> {
         Ok(pass.unwrap_or_default())
     }
 
+    /// Two ranges' numbers side by side, for the tests that go place by place: a place where either holds no number is
+    /// left out, as in Excel. `#N/A` when they are not as long as each other.
+    fn pairs(&mut self, here: usize, a: &Expr, b: &Expr) -> Result<Vec<(f64, f64)>, &'static str> {
+        let size = |e: &Expr| if let Expr::Range(_, from, to) = e { (to.0 - from.0 + 1) * (to.1 - from.1 + 1) } else { 1 };
+        if size(a) != size(b) {
+            return Err("#N/A");
+        }
+        // Rows past a sheet's end are not among a range's values: they are empty, so they pair with nothing.
+        let (a, b) = (self.values(here, a)?, self.values(here, b)?);
+        if let Some(Val::Err(e)) = a.iter().chain(&b).find(|v| matches!(v, Val::Err(_))) {
+            return Err(e);
+        }
+        Ok(a.iter().zip(&b).filter_map(|(x, y)| Some((x.counts()?, y.counts()?))).collect())
+    }
+
     /// Where `wanted` is in a list: exactly (case not minding), or with `approximate` the last one not above it in a
     /// sorted list, as VLOOKUP's TRUE and MATCH's 1 do.
     fn find_in(list: &[Val], wanted: &Val, approximate: bool) -> Option<usize> {
@@ -1266,6 +1292,11 @@ impl Calc<'_> {
                 Val::Num((0..len).map(|i| lists.iter().map(|l| l[i].counts().unwrap_or(0.0)).product::<f64>()).sum())
             }
             // ---- statistics ----
+            // Excel's later names for the same.
+            "STDEV.S" => return self.call(here, "STDEV", args),
+            "STDEV.P" => return self.call(here, "STDEVP", args),
+            "VAR.S" => return self.call(here, "VAR", args),
+            "VAR.P" => return self.call(here, "VARP", args),
             "MEDIAN" | "STDEV" | "VAR" | "STDEVP" | "VARP" | "PRODUCT" | "LARGE" | "SMALL" => {
                 let (mut nums, kind) = if matches!(name, "LARGE" | "SMALL") { between(2, 2)?; self.numbers_of(here, &args[..1])? } else { self.numbers_of(here, args)? };
                 match name {
@@ -1292,6 +1323,110 @@ impl Calc<'_> {
                     }
                 }
             }
+            "DEVSQ" => {
+                let nums = self.numbers(here, args)?;
+                if nums.is_empty() { return Err("#NUM!") }
+                Val::Num(stats::squares(&nums))
+            }
+            "PERCENTILE" | "PERCENTILE.INC" | "QUARTILE" | "QUARTILE.INC" => {
+                between(2, 2)?;
+                let (mut nums, kind) = self.numbers_of(here, &args[..1])?;
+                let part = self.num_arg(here, args, 1)?;
+                let part = if name.starts_with('Q') { part.trunc() / 4.0 } else { part };
+                if nums.is_empty() || !(0.0..=1.0).contains(&part) { return Err("#NUM!") }
+                nums.sort_by(f64::total_cmp);
+                let at = part * (nums.len() - 1) as f64;
+                let (low, high) = (nums[at.floor() as usize], nums[at.ceil() as usize]);
+                Val::when(low + (high - low) * at.fract(), kind)
+            }
+            // ---- comparing groups (stats.rs) ----
+            "T.TEST" | "TTEST" => {
+                between(4, 4)?;
+                let (sides, kind) = (self.num_arg(here, args, 2)?.trunc(), self.num_arg(here, args, 3)?.trunc());
+                if !(sides == 1.0 || sides == 2.0) || !(1.0..=3.0).contains(&kind) { return Err("#NUM!") }
+                let found = if kind == 1.0 {
+                    stats::paired(&self.pairs(here, &args[0], &args[1])?)
+                } else {
+                    let (a, b) = (self.numbers(here, &args[..1])?, self.numbers(here, &args[1..2])?);
+                    if kind == 2.0 { stats::pooled(&a, &b) } else { stats::welch(&a, &b) }
+                };
+                Val::Num(found.ok_or("#DIV/0!")?.p * sides / 2.0)
+            }
+            "F.TEST" | "FTEST" => {
+                between(2, 2)?;
+                let (a, b) = (self.numbers(here, &args[..1])?, self.numbers(here, &args[1..])?);
+                Val::Num(stats::spreads(&a, &b).ok_or("#DIV/0!")?)
+            }
+            "CHISQ.TEST" | "CHITEST" => {
+                between(2, 2)?;
+                let shape = |e: &Expr| if let Expr::Range(_, from, to) = e { ((to.0 - from.0 + 1) as f64, (to.1 - from.1 + 1) as f64) } else { (1.0, 1.0) };
+                let (rows, cols) = shape(&args[0]);
+                if (rows, cols) != shape(&args[1]) || rows * cols < 2.0 { return Err("#N/A") }
+                let mut sum = 0.0;
+                for (counted, expected) in self.pairs(here, &args[0], &args[1])? {
+                    if expected < 0.0 || counted < 0.0 { return Err("#NUM!") }
+                    if expected == 0.0 { return Err("#DIV/0!") }
+                    sum += (counted - expected).powi(2) / expected;
+                }
+                Val::Num(stats::chi_above(sum, if rows > 1.0 && cols > 1.0 { (rows - 1.0) * (cols - 1.0) } else { rows * cols - 1.0 }))
+            }
+            "CORREL" | "PEARSON" | "RSQ" | "SLOPE" | "INTERCEPT" => {
+                between(2, 2)?;
+                // SLOPE, INTERCEPT and RSQ take what is explained first, then what explains it.
+                let (y, x): (Vec<f64>, Vec<f64>) = self.pairs(here, &args[0], &args[1])?.into_iter().unzip();
+                if x.is_empty() { return Err("#DIV/0!") }
+                let (mx, my) = (stats::mean(&x), stats::mean(&y));
+                let (across, up) = (stats::squares(&x), stats::squares(&y));
+                let both: f64 = x.iter().zip(&y).map(|(x, y)| (x - mx) * (y - my)).sum();
+                let steep = matches!(name, "SLOPE" | "INTERCEPT");
+                if across == 0.0 || (up == 0.0 && !steep) { return Err("#DIV/0!") }
+                Val::Num(match name {
+                    "SLOPE" => both / across,
+                    "INTERCEPT" => my - both / across * mx,
+                    "RSQ" => both * both / (across * up),
+                    _ => both / (across * up).sqrt(),
+                })
+            }
+            "CONFIDENCE.T" => {
+                between(3, 3)?;
+                let (alpha, spread, count) = (self.num_arg(here, args, 0)?, self.num_arg(here, args, 1)?, self.num_arg(here, args, 2)?.trunc());
+                if !(alpha > 0.0 && alpha < 1.0 && spread > 0.0 && count >= 1.0) { return Err("#NUM!") }
+                if count == 1.0 { return Err("#DIV/0!") }
+                Val::Num(stats::t_reach(alpha, count - 1.0) * spread / count.sqrt())
+            }
+            "BETA.INV" => {
+                between(3, 3)?;
+                let (p, a, b) = (self.num_arg(here, args, 0)?, self.num_arg(here, args, 1)?, self.num_arg(here, args, 2)?);
+                if !(p > 0.0 && p < 1.0 && a > 0.0 && b > 0.0) { return Err("#NUM!") }
+                Val::Num(stats::beta_inv(p, a, b))
+            }
+            // Excel drops what is past the point in degrees of freedom.
+            "T.DIST.2T" | "T.DIST.RT" | "TDIST" | "T.INV.2T" | "TINV" => {
+                if name == "TDIST" { between(3, 3)? } else { between(2, 2)? }
+                let (v, df) = (self.num_arg(here, args, 0)?, self.num_arg(here, args, 1)?.trunc());
+                if df < 1.0 { return Err("#NUM!") }
+                Val::Num(match name {
+                    "T.DIST.RT" => { let half = stats::t_both(v, df) / 2.0; if v < 0.0 { 1.0 - half } else { half } }
+                    "T.INV.2T" | "TINV" => if v > 0.0 && v <= 1.0 { if v == 1.0 { 0.0 } else { stats::t_reach(v, df) } } else { return Err("#NUM!") },
+                    _ => {
+                        let sides = if name == "TDIST" { self.num_arg(here, args, 2)?.trunc() } else { 2.0 };
+                        if v < 0.0 || !(sides == 1.0 || sides == 2.0) { return Err("#NUM!") }
+                        stats::t_both(v, df) * sides / 2.0
+                    }
+                })
+            }
+            "F.DIST.RT" | "FDIST" => {
+                between(3, 3)?;
+                let (f, a, b) = (self.num_arg(here, args, 0)?, self.num_arg(here, args, 1)?.trunc(), self.num_arg(here, args, 2)?.trunc());
+                if f < 0.0 || a < 1.0 || b < 1.0 { return Err("#NUM!") }
+                Val::Num(stats::f_above(f, a, b))
+            }
+            "CHISQ.DIST.RT" | "CHIDIST" => {
+                between(2, 2)?;
+                let (x, df) = (self.num_arg(here, args, 0)?, self.num_arg(here, args, 1)?.trunc());
+                if x < 0.0 || df < 1.0 { return Err("#NUM!") }
+                Val::Num(stats::chi_above(x, df))
+            }
             "SUBTOTAL" => {
                 if n < 2 { return Err("#VALUE!") }
                 let how = match self.num_arg(here, args, 0)? as i64 % 100 {
@@ -1308,7 +1443,7 @@ impl Calc<'_> {
                     };
                     if (to.0 - from.0 + 1).saturating_mul(to.1 - from.1 + 1) > MAX_RANGE { return Err("#REF!") }
                     let on = self.on(here, sheet.as_ref());
-                    let hidden = self.hidden.filter(|(s, _)| Some(*s) == on).map(|(_, rows)| rows);
+                    let hidden = self.hidden.iter().find(|(s, _)| Some(*s) == on).map(|(_, rows)| rows);
                     for r in from.0..=to.0.min(self.rows_of(on).saturating_sub(1)) {
                         if hidden.is_some_and(|rows| rows.get(r) == Some(&true)) { continue }
                         for c in from.1..=to.1 {
@@ -1817,11 +1952,11 @@ pub fn compute_named(book: &Book<'_>, names: &Names, sheet: &str) -> Vec<Vec<Str
     (0..rows).map(|r| (0..width).map(|c| calc.cell(sheet, r, c).show()).collect()).collect()
 }
 
-/// The same while a filter hides the rows of `sheet` that are true in `gone`.
+/// The same while filters hide rows: by sheet (from 0, in the order of their names), those that are true.
 #[cfg(test)]
-pub(crate) fn compute_hidden(book: &Book<'_>, names: &Names, sheet: &str, gone: &[bool]) -> Vec<Vec<String>> {
+pub(crate) fn compute_hidden(book: &Book<'_>, names: &Names, sheet: &str, gone: &[(usize, Vec<bool>)]) -> Vec<Vec<String>> {
     let mut calc = Calc::with_names(book, names);
-    calc.hidden = calc.sheet_at(sheet).map(|s| (s, gone));
+    calc.hidden = gone;
     let width = book[sheet].iter().map(Vec::len).max().unwrap_or(0);
     (0..book[sheet].len()).map(|r| (0..width).map(|c| calc.cell(sheet, r, c).show()).collect()).collect()
 }
@@ -2031,6 +2166,70 @@ mod tests {
         assert_eq!(row(6), ["6", "18:15", "17:45", "2026-12-06 17:30", "-8:30"]);
         assert_eq!(row(7), ["TRUE", "FALSE", "8:30", "50", "53"]);
         assert_eq!(row(8), ["2026-11-15", "2026-12-31", "2026-12-19", "46362", "2026-12-06 12:00"]);
+    }
+
+    #[test]
+    fn an_empty_cell_is_no_words_and_no_number() {
+        let s = sheet(&[&["", "x", "0"]]);
+        let book: Book = [("S", s.as_slice())].into_iter().collect();
+        let mut calc = Calc::new(&book);
+        for (f, want) in [("A1=\"\"", "TRUE"), ("\"\"=A1", "TRUE"), ("A1<>\"\"", "FALSE"), ("A9=\"\"", "TRUE"), ("B1=\"\"", "FALSE"), ("C1=\"\"", "FALSE"), ("A1=0", "TRUE"), ("A1<B1", "TRUE"), ("IF(A1=\"\",\"none\",A1)", "none")] {
+            assert_eq!(calc.formula("S", f).show(), want, "{f}");
+        }
+    }
+
+    #[test]
+    fn a_lost_reference_and_a_sheet_with_an_apostrophe_read() {
+        let s = sheet(&[&["4"]]);
+        let book: Book = [("Ann's", s.as_slice())].into_iter().collect();
+        let mut calc = Calc::new(&book);
+        assert_eq!(calc.formula("Ann's", "'Ann''s'!A1*2").show(), "8");
+        assert_eq!(calc.formula("Ann's", "SUM(#REF!)+A1").show(), "#REF!");
+    }
+
+    #[test]
+    fn groups_compare_as_in_excel() {
+        let s = sheet(&[
+            &["Before", "After", "Yes", "No"], &["24", "30", "58", "35"], &["19", "35", "11", "25"], &["31", "29", "10", "23"], &["28", "38", "", ""], &["22", "33", "", ""], &["27", "41", "", ""], &["", "36", "n/a", ""],
+            &["45.35185185", "47.64814815"], &["17.55555556", "18.44444444"], &["16.09259259", "16.90740741"],
+        ]);
+        let book: Book = [("S", s.as_slice())].into_iter().collect();
+        let mut calc = Calc::new(&book);
+        let mut near = |f: &str, want: f64| match calc.formula("S", f) {
+            Val::Num(n) => assert!((n - want).abs() < 1e-7, "{f} is {n}, not {want}"),
+            other => panic!("{f} is {other:?}, not {want}"),
+        };
+        near("T.TEST(A2:A8,B2:B8,2,3)", 0.002_577_912_2);
+        near("TTEST(A2:A8,B2:B8,1,3)", 0.001_288_956_1);
+        near("T.TEST(A2:A7,B2:B8,2,2)", 0.002_392_324_0);
+        near("T.TEST(A2:A8,B2:B8,2,1)", 0.017_766_372_1);
+        near("F.TEST(A2:A8,B2:B8)", 0.946_333_962_1);
+        near("CHISQ.TEST(C2:D4,A9:B11)", 0.000_308_910_4);
+        near("CONFIDENCE.T(0.05,STDEV.S(A2:A8),COUNT(A2:A8))", 4.570_369_523_1);
+        near("CORREL(A2:A8,B2:B8)", -0.033_039_307_0);
+        near("SLOPE(B2:B8,A2:A8)", -0.035_149_384_9);
+        near("INTERCEPT(B2:B8,A2:A8)", 35.217_926_186_3);
+        near("RSQ(B2:B8,A2:A8)", 0.001_091_595_8);
+        near("DEVSQ(A2:A8)", 94.833_333_333_3);
+        near("PERCENTILE(B2:B8,0.4)", 33.8);
+        near("QUARTILE.INC(B2:B8,3)", 37.0);
+        near("T.DIST.2T(2,10)", 0.073_388_034_8);
+        near("TDIST(2,10,1)", 0.036_694_017_4);
+        near("T.DIST.RT(-1.3,7)", 1.0 - 0.117_383_917_7);
+        near("T.INV.2T(0.05,9.7)", 2.262_157_162_8);
+        near("F.DIST.RT(3.2,2,15)", 0.069_595_497_4);
+        near("CHISQ.DIST.RT(3.84,1)", 0.050_043_521_2);
+        near("BETA.INV(0.05,2.5,0.5)", 0.430_741_468_1);
+        let mut show = |f: &str| calc.formula("S", f).show();
+        assert_eq!(show("T.TEST(A2:A7,B2:B8,2,1)"), "#N/A", "pairs of ranges not as long");
+        assert_eq!(show("T.TEST(A2:A2,B2:B8,2,3)"), "#DIV/0!");
+        assert_eq!(show("T.TEST(A2:A8,B2:B8,3,3)"), "#NUM!");
+        assert_eq!(show("CHISQ.TEST(C2:D4,A9:B10)"), "#N/A");
+        assert_eq!(show("CORREL(A2:A3,D7:D8)"), "#DIV/0!");
+        assert_eq!(show("PERCENTILE(B2:B8,1.2)"), "#NUM!");
+        // Whole columns, far past where the sheet ends.
+        let top: Book = [("S", &s[..8])].into_iter().collect();
+        assert_eq!(Calc::new(&top).formula("S", "ROUND(T.TEST(A2:A900,B2:B900,2,1),6)").show(), "0.017766");
     }
 
     #[test]

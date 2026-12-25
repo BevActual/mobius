@@ -149,7 +149,7 @@ fn deck_unnamed(stem: &str) -> bool {
 
 /// A deck's title: its file's name, or what its first slide says while nobody has named it (`deckTitle` in
 /// `apps/desktop/src/notes-state.ts` says the same of the open one).
-fn deck_title(content: &str, stem: &str) -> String {
+pub(crate) fn deck_title(content: &str, stem: &str) -> String {
     let heading = |l: &str| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     let found = deck_unnamed(stem).then(|| content.lines().map(str::trim_end).skip_while(|l| l.is_empty() || *l == "---").take_while(|l| *l != "---").find_map(heading)).flatten();
     found.unwrap_or_else(|| stem.to_owned()).chars().take(200).collect()
@@ -631,6 +631,17 @@ impl Notes {
     pub fn in_folder(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
         let workspace = workspace.into();
         Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false, typed_versions: false, exports_in: None }
+    }
+
+    /// An app's own store by its folder, for the apps whose files can also be tried another way (ways.rs).
+    pub fn of_app(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
+        let notes = Notes::in_folder(workspace, checkpoint_store, folder);
+        match folder {
+            "slides" => notes.decks().with_files(),
+            "designs" => notes.of_files("json", design_starter).with_files().with_versions(),
+            "boards" => notes.of_files("json", board_starter).with_files(),
+            _ => notes,
+        }
     }
 
     /// Saves keep no versions of their own: the store's history comes from the workspace checkpoints alone.
@@ -1602,6 +1613,19 @@ impl Notes {
     /// A deck as a PowerPoint file in Exports. `deck` is the deck as the window draws it (pptx.rs says what it holds);
     /// its pictures are read from the deck's own files folder.
     pub fn export_pptx(&self, path: &str, deck: &str) -> Res<Value> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        let folder = self.exports()?;
+        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
+        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+    }
+
+    /// The same as a file to hand on, its name and its bytes: nothing is left in Exports.
+    pub fn powerpoint_copy(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        Ok((format!("{}.pptx", file_name_for(&stem)), bytes))
+    }
+
+    fn pptx_bytes(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
         let page = self.page(path)?;
         if !page.is_file() {
             return Err("that deck is not there".into());
@@ -1613,10 +1637,7 @@ impl Notes {
         let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Deck").to_owned();
         // A picture PowerPoint can't show (a drawing, WebP) comes drawn by the window, by its link.
         let picture = |link: &str| deck["pictures"][link]["png"].as_str().and_then(from_base64).or_else(|| self.asset_bytes(path, link));
-        let bytes = crate::pptx::deck_to_pptx(&deck, &picture)?;
-        let folder = self.exports()?;
-        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
-        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+        Ok((stem, crate::pptx::deck_to_pptx(&deck, &picture)?))
     }
 
     /// A PowerPoint file (base64) made into a new deck of `notebook`, named after the file, its pictures put in the

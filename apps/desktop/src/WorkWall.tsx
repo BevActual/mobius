@@ -10,13 +10,13 @@ import './work-wall.css';
 const MOST = 11;
 
 /** A file as a small picture beside its name in a list. */
-export function RowCover({ kind, app, path, modified }: { kind: CoverKind; app: string; path: string; modified: number }) {
-  return <Cover className="row-cover" kind={kind} app={app} path={path} modified={modified} />;
+export function RowCover({ kind, app, path, modified, way }: { kind: CoverKind; app: string; path: string; modified: number; way?: string | undefined }) {
+  return <Cover className="row-cover" kind={kind} app={app} path={path} modified={modified} way={way} />;
 }
 
 /** A file's picture; the app's own sign stands there until it is drawn, and when the file is empty. */
-function Cover({ className, kind, app, path, modified }: { className: string; kind: CoverKind; app: string; path: string; modified: number }) {
-  const { ref, url } = useCover(kind, path, modified);
+function Cover({ className, kind, app, path, modified, way }: { className: string; kind: CoverKind; app: string; path: string; modified: number; way?: string | undefined }) {
+  const { ref, url } = useCover(kind, path, modified, way);
   return (
     <span ref={ref} className={className} data-kind={kind} data-drawn={url ? true : undefined} aria-hidden="true">
       {url ? <img src={url} alt="" draggable={false} /> : <svg viewBox="0 0 20 20">{APP_ICONS[app]}</svg>}
@@ -60,7 +60,7 @@ export function WorkWall({ notes, app, item, items, onNew, onOpen, starts = [], 
   onOpen: (file: { path: string; title: string }) => void;
   starts?: readonly Start[];
   /** The kind of picture work-cover-draw.ts makes, or the app's own way of drawing one. */
-  cover: CoverKind | ((file: { path: string; modified: number }) => ReactNode);
+  cover: CoverKind | ((file: { path: string; modified: number; way?: string }) => ReactNode);
 }) {
   const now = Date.now();
   const files = notes.notebooks.flatMap((n) => n.pages).sort((a, b) => b.modified - a.modified).slice(0, MOST);
@@ -74,7 +74,7 @@ export function WorkWall({ notes, app, item, items, onNew, onOpen, starts = [], 
         </button>
         {files.map((f) => (
           <button key={f.path} type="button" className="wall-tile" aria-current={f.path === notes.page?.path ? 'page' : undefined} onClick={() => onOpen(f)}>
-            {typeof cover === 'function' ? cover(f) : <Cover className="wall-cover" kind={cover} app={app} path={f.path} modified={f.modified} />}
+            {typeof cover === 'function' ? cover(f) : <Cover className="wall-cover" kind={cover} app={app} path={f.path} modified={f.modified} way={f.way} />}
             <span className="wall-tile-name">{f.title}</span>
             <span className="wall-tile-when">{`Edited ${relativeTime(f.modified, Math.max(now, f.modified)).replace(/^(Just|Yesterday)/, (w) => w.toLowerCase())}`}</span>
           </button>

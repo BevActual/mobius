@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isNotesFailure, type CameraInfo, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
 import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
@@ -207,6 +207,26 @@ export function usePhotos(active = true) {
     if (!quiet) await refresh();
     return done.path;
   }, [api, refresh]);
+
+  /** The folder on this computer exports can go to: the person's last pick, or null. */
+  const [exportFolder, setExportFolder] = useState<string | null>(null);
+  useEffect(() => {
+    if (active) void api?.exportFolder?.().then((got) => { if (!isNotesFailure(got)) setExportFolder(got.folder); }).catch(() => {});
+  }, [active, api]);
+  /** Asks for that folder; false when none was chosen. Null where this computer's folders can't be reached. */
+  const chooseExportFolder = useMemo(() => (api?.chooseExportFolder ? async () => {
+    const got = await api.chooseExportFolder!();
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    if (got.folder) setExportFolder(got.folder);
+    return got.folder !== null;
+  } : null), [api]);
+  /** Saves a picture made from photo `path` in that folder (`folder`), or for a new email (`send`): its name, or null with
+   *  the reason shown. */
+  const exportOut = useCallback(async (to: 'folder' | 'send', path: string, data: string, ext: 'jpg' | 'png' | 'webp') => {
+    const got = await (to === 'folder' ? api?.exportToFolder : api?.exportToSend)?.(path, data, ext);
+    if (!got || isNotesFailure(got)) { setMessage(got?.message ?? 'This needs the Mobius app.'); return null; }
+    return got.file;
+  }, [api]);
 
   /** Generative fill: the image model's picture as base64, or null with the reason shown as the message. */
   const fill = useCallback(async (picture: string, mask: string, marked: string, prompt: string) => {
@@ -433,6 +453,6 @@ export function usePhotos(active = true) {
     }
     return sortPhotos(albums.find((a) => a.name === name)?.photos ?? [], sort);
   }, [albums, sort, smart]);
-  return { maker, firstTab, setFirstTab, smart, saveSmart, info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string, small = false) => api?.read(path, small), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { maker, firstTab, setFirstTab, smart, saveSmart, info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string, small = false) => api?.read(path, small), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, exportFolder, chooseExportFolder, exportOut, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

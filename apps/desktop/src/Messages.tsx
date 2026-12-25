@@ -1,19 +1,23 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { AppSidebar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
-import type { MessagesState } from './useMessages';
+import { MAX_FILE, type MessagesState } from './useMessages';
+import { pickFromMobius } from './PickFromMobius';
 import { TeamChatAdd } from './messages-team';
 import { CallBar, CallElsewhere, joinCall, useCall, useCallPeople } from './messages-call';
 import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
-import { isNotesFailure, type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
+import { type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
 import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs, type MessagesPrefs } from './messages-prefs';
 import { MobiusMark } from './MobiusMark';
 import { MobiusAnswerReview, MobiusWorking } from './messages-mobius';
 import { siteHue } from './browser-spaces';
 import { useSpace } from './useSpace';
 import { ContactPanel } from './ContactPanel';
-import { Asked, AskedText, FreeFor, type PickedAsk } from './FreeFor';
+import { Asked, AskedText, FreeFor, type PickedAsk, type PickedTask } from './FreeFor';
+import { TaskOffer } from './TaskOffer';
+import { taskSaid } from './days-said';
+import { makeTasks } from './make-tasks';
 import { messagePieces, plainText, type TextPiece } from './messages-text';
 import { complete, completingAt, emojiFor, peopleFor } from './messages-complete';
 import { Face, hueOf } from './Face';
@@ -227,6 +231,8 @@ export interface MessageActions {
   react?: (m: ChatMessage, emoji: string) => void;
   link?: (m: ChatMessage) => Promise<string | null>;
   unread?: (m: ChatMessage) => void;
+  /** A task from its words, or one for each line of a list in it. */
+  task?: (m: ChatMessage) => void;
   /** Its words on a page in Notes. */
   note?: (m: ChatMessage) => void;
   /** Its words in another conversation's box, for the person to send. */
@@ -247,6 +253,7 @@ function moreEntries(m: ChatMessage, actions: MessageActions | undefined, copyLi
     ...(m.author.me && actions?.remove ? [{ label: 'Delete message…', danger: true, run: () => actions.remove!(m) }] : []),
   ];
   return [
+    ...(words && actions?.task ? [{ label: 'Make a task', run: () => actions.task!(m) }] : []),
     ...(words && actions?.note ? [{ label: 'Save to Notes', run: () => actions.note!(m) }] : []),
     ...(words && actions?.forward ? [{ label: 'Forward…', run: () => actions.forward!(m) }] : []),
     ...(actions?.link ? [copyLink] : []),
@@ -254,6 +261,8 @@ function moreEntries(m: ChatMessage, actions: MessageActions | undefined, copyLi
     ...own.map((e, i) => ({ ...e, separated: i === 0 })),
   ];
 }
+/** A message's words without the marks that shape them. */
+const wordsOf = (m: ChatMessage): string => plainText(messagePieces(m.text));
 const copyWords = (text: string) => navigator.clipboard?.writeText(text).catch(() => undefined);
 
 /** A message's tools, shown while the pointer or the keyboard is on it: react, reply in its thread, copy, and more. */
@@ -347,13 +356,19 @@ function MessageFile({ file }: { file: ChatFile }) {
   );
 }
 
-function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier, working, workingAtEnd = false, beginning, onAsked }: { /** A time asked for in someone's message was picked. */ onAsked?: (p: PickedAsk) => void; /** What stands over the first message. */ beginning?: ReactNode; label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Messages that asked Mobius, still being worked on: a line under each. */ working?: ReadonlySet<string>; /** Mobius is working on an answer for this thread: a line at its end. */ workingAtEnd?: boolean; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
+function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier, working, workingAtEnd = false, beginning, onAsked, onTask }: { /** A deadline in someone's message was picked. */ onTask?: (m: ChatMessage, p: PickedTask) => void; /** A time asked for in someone's message was picked. */ onAsked?: (p: PickedAsk) => void; /** What stands over the first message. */ beginning?: ReactNode; label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Messages that asked Mobius, still being worked on: a line under each. */ working?: ReadonlySet<string>; /** Mobius is working on an answer for this thread: a line at its end. */ workingAtEnd?: boolean; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
   const log = useRef<HTMLDivElement>(null);
   const grouped = useMemo(() => runs(list), [list]);
   const me = useMemo(() => myName(list), [list]);
   // One for each message, kept while it is the same one, so its words are read once.
-  const asked = useRef(new Map<string, { who: string; sent: number; onPick: (p: PickedAsk) => void }>());
-  const askedBy = (m: ChatMessage) => { const was = asked.current.get(m.id); if (was?.onPick === onAsked) return was!; const now = { who: m.author.name, sent: m.at, onPick: onAsked! }; asked.current.set(m.id, now); return now; };
+  const asked = useRef(new Map<string, { m: string; by: typeof onTask; with: NonNullable<ContextType<typeof Asked>> }>());
+  const askedBy = (m: ChatMessage) => {
+    const was = asked.current.get(m.id);
+    if (was && was.with.onPick === onAsked && was.by === onTask && was.m === m.text) return was.with;
+    const now = { who: m.author.name, sent: m.at, text: wordsOf(m), onPick: onAsked!, ...(onTask ? { onTask: (p: PickedTask) => onTask(m, p) } : {}) };
+    asked.current.set(m.id, { m: m.text, by: onTask, with: now });
+    return now;
+  };
   // A new message at the end scrolls to it; older ones put above keep what was in view where it was.
   const shape = useRef<{ first?: string; last?: string; height: number }>({ height: 0 });
   useLayoutEffect(() => {
@@ -471,35 +486,6 @@ function Beginning({ name, kind, on, people }: { name: string; kind: 'channel' |
   );
 }
 
-/** Someone in a chat: their address-book card when a contact has their name, else who they are on the service. */
-function ChatPerson({ author, service }: { author: ChatMessage['author']; service: string }) {
-  const [email, setEmail] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    const book = window.mobius.contacts;
-    if (!book) { setEmail(null); return undefined; }
-    let live = true;
-    setEmail(undefined);
-    void book.search(author.name, 5).then((found) => {
-      if (!live) return;
-      const same = isNotesFailure(found) ? undefined : found.find((c) => c.name.trim().toLowerCase() === author.name.trim().toLowerCase());
-      setEmail(same?.emails[0]?.value ?? null);
-    }).catch(() => { if (live) setEmail(null); });
-    return () => { live = false; };
-  }, [author.name]);
-  if (email === undefined) return null;
-  if (email) return <ContactPanel person={{ name: author.name, email }} />;
-  return (
-    <div className="contact-card" aria-label="Contact">
-      <div className="contact-head">
-        <span className="contact-initial" aria-hidden="true">{author.name.trim().charAt(0).toUpperCase() || '?'}</span>
-        <div className="contact-who"><strong className="contact-name">{author.name}</strong><span className="contact-org">On {service}</span></div>
-      </div>
-      <p className="contact-note">Not in your contacts.</p>
-    </div>
-  );
-}
-
-
 /**
  * A box to write in; Enter sends, Shift+Enter starts a new line. Only the person sends. Opening a channel from the list
  * puts the keyboard here, as in Slack, unless something else (Mobius's box, a search) has it.
@@ -600,12 +586,18 @@ function Compose({ label, reset, onSend, put, onFiles, people = [], editing = nu
       )}
       <div className="messages-box">
         {onFiles && !editing && <>
-          <button type="button" className="messages-attach" aria-label="Send a file" title="Send a file or picture (or drop one here)" disabled={sending} onClick={() => picker.current?.click()}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2L12.6 6.4a2.8 2.8 0 0 0-4-4L3.6 7.4a4.2 4.2 0 0 0 6 6l4-4" /></svg>
-          </button>
+          <Menu label="Send a file" side="top" align="start"
+            entries={[
+              { label: 'From this computer…', run: () => picker.current?.click() },
+              { label: 'From Mobius…', run: () => void pickFromMobius({ many: true, most: MAX_FILE, action: 'Send' }).then(sendFiles) },
+            ]}
+            trigger={<button type="button" className="messages-attach" aria-label="Send a file" title="Send a file or picture (or drop one here)" disabled={sending}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2L12.6 6.4a2.8 2.8 0 0 0-4-4L3.6 7.4a4.2 4.2 0 0 0 6 6l4-4" /></svg>
+            </button>} />
           <input ref={picker} type="file" multiple hidden aria-label="Files to send" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ''; void sendFiles(list); }} />
         </>}
-        <textarea ref={box} aria-label={editing ? 'Change message' : label} placeholder={label} rows={1} value={value}
+        {/* One box for each conversation: a file still being pasted when another is opened has nowhere to go, not the wrong place. */}
+        <textarea key={reset} ref={box} aria-label={editing ? 'Change message' : label} placeholder={label} rows={1} value={value}
           aria-controls={choices.length ? listId : undefined} aria-autocomplete="list"
           aria-activedescendant={choices.length ? `${listId}-${chosen}` : undefined}
           onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionStart); }}
@@ -715,7 +707,10 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   const [put, setPut] = useState<{ text: string; n: number; inThread: boolean } | null>(null);
   const pickAsk = useCallback((p: PickedAsk) => setAsking({ ...p, inThread: false }), []);
   const pickAskInThread = useCallback((p: PickedAsk) => setAsking({ ...p, inThread: true }), []);
-  useEffect(() => { setAsking(null); setPut(null); }, [open?.account, open?.channel]);
+  // A deadline picked in a message: the task it would make, offered at its words.
+  const [tasking, setTasking] = useState<(PickedTask & { m: ChatMessage }) | null>(null);
+  const pickTask = useCallback((m: ChatMessage, p: PickedTask) => setTasking({ ...p, m }), []);
+  useEffect(() => { setAsking(null); setPut(null); setTasking(null); }, [open?.account, open?.channel]);
   useEffect(() => { setEditing(null); setDeleting(null); setNotice(null); setForwarding(null); }, [open?.account, open?.channel]);
   useEffect(() => {
     if (!hasConversation) return;
@@ -761,9 +756,12 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   // The first unread conversation, or the last one open, opens by itself, so this shows only when there is neither.
   if (!account || !channel) return empty('No conversation open', '', undefined, true);
   const name = channelLabel(channel);
+  /** What a task keeps to come back by: the message, or for a reply the one its thread is under. */
+  const madeFrom = (m: ChatMessage) => ({ kind: 'message' as const, id: [account.id, channel.id, m.thread ?? m.id].map(encodeURIComponent).join('/'), title: `${m.author.name} in ${name}` });
   const actions: MessageActions = {
     ...(messages.can.react ? { react: (m: ChatMessage, e: string) => { void messages.react(m, e); } } : {}),
     ...(messages.can.link ? { link: messages.permalink } : {}),
+    ...(window.mobius.tasks ? { task: (m: ChatMessage) => void makeTask(m) } : {}),
     ...(window.mobius.notes ? { note: (m: ChatMessage) => void saveNote(m) } : {}),
     ...(messages.channels.some((c) => canForwardTo(c, channel)) ? { forward: setForwarding } : {}),
     ...(messages.can.markUnread ? { unread: (m: ChatMessage) => { void messages.markUnread(m); } } : {}),
@@ -779,8 +777,14 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
     // A program is only shown in its folder, never opened from here.
     setNotice({ text: `Saved ${done.name} to ${done.folder}`, see: done.risky ? { label: 'Show in folder', run: () => downloads.show(done.id) } : { label: 'Open', run: () => downloads.open(done.id) } });
   };
+  // Said in this page's own line: the one at the window's foot would lie over the box to write in.
+  const makeTask = async (m: ChatMessage) => {
+    const made = await makeTasks(taskSaid(wordsOf(m), new Date(m.at)), { from: madeFrom(m) });
+    const undo = async () => { if (!(await made.undo())) setNotice({ text: 'Not every task could be taken out. Look in Tasks.' }); };
+    setNotice({ text: made.words, ...(made.added.length ? { see: { label: 'Undo', run: () => void undo() } } : {}) });
+  };
   const saveNote = async (m: ChatMessage) => {
-    const done = await clipToNotes({ kind: 'page', title: `${m.author.name} in ${name}`, source: '', text: plainText(messagePieces(m.text)) }, clipTo, new Date(m.at));
+    const done = await clipToNotes({ kind: 'page', title: `${m.author.name} in ${name}`, source: '', text: wordsOf(m) }, clipTo, new Date(m.at));
     if (!done.ok) { setNotice({ text: done.error }); return; }
     const title = (done.path.split('/').pop() ?? '').replace(/\.md$/, '');
     setNotice({ text: `Saved to ${title} in Notes`, ...(onOpen ? { see: { label: 'Open', run: () => onOpen({ app: 'notes', path: done.path, title }) } } : {}) });
@@ -791,7 +795,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
     keepDraft(at, [messagesPrefs().drafts[at]?.trimEnd(), forwardedText(m)].filter(Boolean).join('\n\n'));
     messages.choose({ account: to.account, channel: to.id });
   };
-  const sendFiles = messages.can.files ? (inThread: boolean) => async (list: File[]) => { for (const f of list) if (!(await messages.sendFile(f, inThread))) break; } : null;
+  const sendFiles = messages.can.files ? (inThread: boolean) => (list: File[]) => messages.sendFiles(list, inThread) : null;
   const threadActions: MessageActions = { ...actions, ...(actions.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: true }) } : {}) };
   // Who has written here, newest first, for @ in the box.
   const people = [...new Set([...messages.messages, ...messages.replies].filter((m) => !m.author.me).sort((a, b) => b.at - a.at).map((m) => m.author.name))];
@@ -811,11 +815,11 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   // Thread (right dock, while one is open): the message it hangs from, its replies, and a box to reply in.
   const threadPanel: PanelSpec | null = thread ? { id: 'thread', name: 'Thread', dock: 'right', group: 'side', shown: true, onHide: () => messages.openThread(null), render: () => (
     <div className="messages-thread-panel">
-      <Files.Provider value={fileOps}><MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} workingAtEnd={askedHere.some((a) => a.answerIn === thread)} onAsked={pickAskInThread} /></Files.Provider>
+      <Files.Provider value={fileOps}><MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} workingAtEnd={askedHere.some((a) => a.answerIn === thread)} onAsked={pickAskInThread} {...(window.mobius.tasks ? { onTask: pickTask } : {})} /></Files.Provider>
       <Compose label="Reply in thread" reset={`${where}/${thread}`} put={put?.inThread ? put : null} onSend={(text) => messages.send(text, true)} {...(sendFiles ? { onFiles: sendFiles(true) } : {})} {...editProps(true)} />
     </div>
   ) } : null;
-  const personPanel: PanelSpec | null = person ? { id: 'person', name: 'Person', dock: 'right', group: 'side', shown: true, onHide: () => setPerson(null), render: () => <ChatPerson author={person} service={SERVICE_NAMES[account.service] ?? account.service} /> } : null;
+  const personPanel: PanelSpec | null = person ? { id: 'person', name: 'Person', dock: 'right', group: 'side', shown: true, onHide: () => setPerson(null), render: () => <ContactPanel person={{ name: person.name, email: '' }} on={`On ${SERVICE_NAMES[account.service] ?? account.service}`} /> } : null;
   const panels = [...lists, ...(threadPanel ? [threadPanel] : []), ...(personPanel ? [personPanel] : [])];
   const key = conversationKey(account.id, channel.id);
   const callHere = !!call && call.account === account.id && call.room === channel.id;
@@ -823,6 +827,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   const muted = prefs.muted.includes(key);
   return (
     <PanelLayout app="messages" panels={panels}>
+    {tasking && <TaskOffer words={tasking.words} due={tasking.due} from={madeFrom(tasking.m)} where={tasking.where} onClose={() => setTasking(null)} onShow={onOpen} />}
     {asking && <FreeFor picked={asking} onClose={() => setAsking(null)} onReply={(text) => { const { inThread } = asking; setPut((p) => ({ text, n: (p?.n ?? 0) + 1, inThread })); }} />}
     {one ? <>
       <OneBarTools app="messages"
@@ -865,7 +870,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
           <>
             <FindText.Provider value={finding ? findText.trim().toLowerCase() : ''}>
               <Files.Provider value={fileOps}>
-              <MessageLog label={name} list={messages.messages} onAsked={pickAsk} beginning={<Beginning name={name} kind={channel.kind} on={`${account.name} · ${SERVICE_NAMES[account.service] ?? account.service}`} people={people} />} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : messages.pointed} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
+              <MessageLog label={name} list={messages.messages} onAsked={pickAsk} {...(window.mobius.tasks ? { onTask: pickTask } : {})} beginning={<Beginning name={name} kind={channel.kind} on={`${account.name} · ${SERVICE_NAMES[account.service] ?? account.service}`} people={people} />} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : messages.pointed} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
               </Files.Provider>
             </FindText.Provider>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}

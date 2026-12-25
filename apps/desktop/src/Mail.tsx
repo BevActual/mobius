@@ -1,4 +1,4 @@
-import type { CalendarEvent } from '@mobius/shared';
+import type { CalendarEvent, Contact } from '@mobius/shared';
 import { assignEntries, mailAssignment } from './assign';
 import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
@@ -9,17 +9,21 @@ import { EmptyState as AppEmptyState } from './EmptyState';
 import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
 import type { HubTarget } from './search-hub';
-import { timeInMail, TimedText, TimeGlance, underlineTimes, type PickedTime } from './MailTimes';
-import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from './ui';
+import { timeInMail, TimedText, TimeGlance, underlineTimes, type PickedDay, type PickedTime } from './MailTimes';
+import { taskAbout } from './mail-days';
+import { TaskOffer } from './TaskOffer';
+import { pickFromMobius } from './PickFromMobius';
+import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from './ui';
 import { MailDay } from './MailDay';
 import { EmailMore, MailBar, MailDraftBar } from './MailBar';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { RulesDialog, type RuleDraft } from './MailRules';
 import { AwayDialog } from './MailAway';
 import { fillSnippet, type Snippet } from './mail-snippets';
-import { useAddressSuggestions, useContactCard, useMeetingsWith } from './ContactPanel';
+import { ContactPanel, useAddressSuggestions, useKnownPerson, useMeetingsWith } from './ContactPanel';
+import { newNumber } from './signature-news';
 import { keyOf } from './contacts-logic';
-import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type MailPerson, type LookGoing } from '@mobius/shared';
+import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type LookGoing } from '@mobius/shared';
 import { SecondLookCard, useLookMarks, useSecondLook } from './SecondLook';
 import { addressesIn, lookAt, namesIn, type Check } from './second-look';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
@@ -35,10 +39,11 @@ import { foldWhile, unfold } from './app-motion';
 import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { Face } from './Face';
-import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
+import { earlierIn, previewFor, type Thread } from './mail-threads';
 import { hasOwnLook, hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
 import { onPrintKey } from './ui/find-box';
+import { MailFiles } from './MailFiles';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
 import { joinBody, splitBody, tailParts } from './mail-body';
 
@@ -51,6 +56,9 @@ const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
 
 /** The message list's keys, shown in the key-hint bar until they are learned. */
 const MAIL_KEYS = [{ keys: 'E', label: 'Done' }, { keys: 'R', label: 'Reply' }, { keys: 'H', label: 'Later' }, { keys: 'S', label: 'Flag' }, { keys: 'C', label: 'New' }] as const;
+
+/** The biggest file that goes on a message: most mail servers take no more. */
+const MOST_ATTACHED = 25 * 1024 * 1024;
 
 /** The Draft tab's formatting buttons, with their keys (as in Gmail, but Ctrl+K is Mobius's launcher). */
 const FORMATS = [
@@ -477,7 +485,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     if (!id) return;
     setAttaching((n) => n + files.length);
     for (const f of files) {
-      const got = f.size > 25 * 1024 * 1024
+      const got = f.size > MOST_ATTACHED
         ? { ok: false as const, message: `${f.name} is more than 25 MB, more than most mail servers take. Share a link to it instead.` }
         : await api.attach(id, f.name, await fileBase64(f));
       setAttaching((n) => n - 1);
@@ -486,6 +494,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       setD((cur) => ({ ...cur, id: got.id, files: got.files ?? [] }));
     }
   };
+  const attachWork = async () => attach(await pickFromMobius({ many: true, most: MOST_ATTACHED }));
   const detach = async (name: string) => {
     const got = d.id ? await window.mobius.mail?.detach?.(d.id, name) : undefined;
     if (got && !isNotesFailure(got)) setD((cur) => ({ ...cur, files: got.files ?? [] }));
@@ -507,7 +516,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   return (
     <>
     {one ? <MailDraftBar marks={marks} format={format} saved={!!d.id} canSend={!sending && !!d.to.trim()} onSend={() => void send()} onClose={close} onDiscard={discard}
-      {...(window.mobius.mail?.attach ? { onAttach: () => picker.current?.click() } : {})} onSnippet={() => { const r = document.querySelector<HTMLElement>('.mail-compose .mail-body')?.getBoundingClientRect(); openSnippets(r?.left ?? 320, (r?.top ?? 200) + 24); }} /> : <>
+      {...(window.mobius.mail?.attach ? { onAttach: () => picker.current?.click(), onAttachWork: () => void attachWork() } : {})} onSnippet={() => { const r = document.querySelector<HTMLElement>('.mail-compose .mail-body')?.getBoundingClientRect(); openSnippets(r?.left ?? 320, (r?.top ?? 200) + 24); }} /> : <>
     <DraftTab />
     <ToolbarControls label="Send" tab="draft">
       {mailText(sending ? 'Sending…' : 'Send', 'Send it now (Ctrl+Enter)', () => void send(), { disabled: sending || !d.to.trim() })}
@@ -526,6 +535,8 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDropping(false); void attach([...e.dataTransfer.files]); } }}
+      // A picture or files on the clipboard go with the message. Words copied from Word or Excel carry a picture of themselves: the words are meant.
+      onPasteCapture={(e) => { const files = [...e.clipboardData.files]; if (files.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); e.stopPropagation(); void attach(files); } }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('.mail-later-menu')) return;
         e.preventDefault();
@@ -572,9 +583,10 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           {/* Close sits next to Send: Send later appears once the draft is saved, and must not move Close under the pointer. */}
           <button type="button" className="btn" title="Close (Esc)" onClick={close}>Close</button>
           {window.mobius.mail?.attach && <>
-            <button type="button" className="btn mail-attach" aria-label="Attach files" title="Attach files (or drop them here)" onClick={() => picker.current?.click()}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 5 6 9.5a1.2 1.2 0 0 0 1.7 1.7l4.6-4.6a2.6 2.6 0 0 0-3.7-3.7L4 7.5a4 4 0 0 0 5.7 5.7L13 9.9" /></svg>
-            </button>
+            <Menu label="Attach" side="top" entries={[{ label: 'From this computer…', run: () => picker.current?.click() }, { label: 'From Mobius…', run: () => void attachWork() }]} trigger={
+              <button type="button" className="btn mail-attach" aria-label="Attach files" title="Attach files (or drop or paste them here)">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 5 6 9.5a1.2 1.2 0 0 0 1.7 1.7l4.6-4.6a2.6 2.6 0 0 0-3.7-3.7L4 7.5a4 4 0 0 0 5.7 5.7L13 9.9" /></svg>
+              </button>} />
             <input ref={picker} type="file" multiple hidden aria-label="Files to attach" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void attach(files); }} />
           </>}
           <button type="button" className="btn mail-attach" aria-label="Snippets" aria-haspopup="menu" title="Put in a snippet (Ctrl+;)" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left, r.top - 4); }}>
@@ -789,12 +801,28 @@ function useSenderMail(email: string, id: string): { earlier: number; wrote: num
   return found;
 }
 
-/** Who a message is from. A press opens their card when the address book has one; held, it shows it (Peek.tsx). */
-function From({ from, onOpen }: { from: MailPerson; onOpen?: ((t: HubTarget) => void) | undefined }) {
-  const [card] = useContactCard(from.email);
-  const known = onOpen && card.state === 'known' ? card.contact : null;
-  if (!known) return <b title={from.email}>{shownName(from)}</b>;
-  return <button type="button" className="mail-from-name" title={`${from.email}: open their card`} data-person={known.name} onClick={() => onOpen!({ app: 'contacts', person: keyOf(known) })}><b>{shownName(from)}</b></button>;
+/**
+ * Who a message is from. A press opens their card in Contacts when they have one (held, it shows it: Peek.tsx), and
+ * otherwise shows who they are here, with Add to contacts.
+ */
+function From({ content, onOpen }: { content: MailContent; onOpen?: ((t: HubTarget) => void) | undefined }) {
+  const { from } = content;
+  const mine = content.id.split('/')[1] === 'sent';
+  const [known] = useKnownPerson(mine ? null : from);
+  const [open, setOpen] = useState(false);
+  const name = <b>{shownName(from)}</b>;
+  const card = known.state === 'known' ? known.contact : null;
+  const openCard = onOpen && ((c: Contact) => onOpen({ app: 'contacts', person: keyOf(c) }));
+  // Once added, the card stays under the name until it is closed.
+  if (open || known.state === 'unknown' || known.state === 'namesake') {
+    return (
+      <Popover label={shownName(from)} open={open} onOpenChange={setOpen} className="mail-from-card" trigger={<button type="button" className="mail-from-name" title={from.email}>{name}</button>}>
+        <ContactPanel person={from} phone={newNumber(content.text, { name: from.name, phones: [] })} {...(openCard ? { onOpenCard: openCard } : {})} />
+      </Popover>
+    );
+  }
+  if (!card || !openCard) return <b title={from.email}>{shownName(from)}</b>;
+  return <button type="button" className="mail-from-name" title={`${from.email}: open their card`} data-person={card.name} onClick={() => openCard(card)}>{name}</button>;
 }
 
 /** What Mail knows around the sender, as small pills under their name: earlier mail, your last note, the next meeting. */
@@ -878,39 +906,6 @@ function Earlier({ content }: { content: MailContent }) {
       ))}
     </ol>
     </>
-  );
-}
-
-const KIND_MARK = { pdf: 'PDF', image: 'IMG', sheet: 'XLS', doc: 'DOC', slides: 'PPT', archive: 'ZIP', file: 'FILE' } as const;
-
-/** The message's attachments as chips, as Gmail shows them: what kind, the name and size. A click saves it to Downloads. */
-function Files({ content }: { content: MailContent }) {
-  const [said, setSaid] = useState('');
-  useEffect(() => setSaid(''), [content.id]);
-  // Each keeps its place in the message (saveAttachment takes it); an invitation's calendar part shows as the invitation.
-  const files = (content.files ?? content.attachments.map((name) => ({ name, size: -1, calendar: false }))).map((f, at) => ({ ...f, at })).filter((f) => !(f.calendar && content.invite));
-  if (files.length === 0) return null;
-  const save = async (i: number) => {
-    const api = window.mobius.mail;
-    if (!api?.saveAttachment) { setSaid('Saving attachments is not available here.'); return; }
-    const got = await api.saveAttachment(content.id, i);
-    setSaid(isNotesFailure(got) ? got.message : `Saved “${got.name}” to Downloads`);
-  };
-  return (
-    <div className="mail-files">
-      <ul className="mail-file-list" aria-label="Attachments">
-        {files.map((f) => (
-          <li key={`${f.at}-${f.name}`}>
-            <button type="button" className="mail-file" title={`Save ${f.name} to Downloads`} aria-label={`Save ${f.name}${f.size >= 0 ? `, ${sizeWords(f.size)},` : ''} to Downloads`} onClick={() => void save(f.at)}>
-              <span className="mail-file-kind" data-kind={fileKind(f.name)} aria-hidden="true">{KIND_MARK[fileKind(f.name)]}</span>
-              <span className="mail-file-name">{f.name}</span>
-              {f.size >= 0 && <span className="mail-file-size">{sizeWords(f.size)}</span>}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="mail-file-said" role="status">{said}</p>
-    </div>
   );
 }
 
@@ -1007,10 +1002,19 @@ function Invite({ mail, content, invite }: { mail: MailState; content: MailConte
   );
 }
 
-function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /** Opens what Mobius made from the message. */ onOpen?: ((t: HubTarget) => void) | undefined; mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
+function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAsked }: { /** Goes up each time a task about the message is asked for from its menu. */ taskAsked: number; /** Opens what Mobius made from the message. */ onOpen?: ((t: HubTarget) => void) | undefined; mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
   // A time in the message that was picked: its day opens under it (MailTimes.tsx).
   const [picked, setPicked] = useState<PickedTime | null>(null);
-  useEffect(() => setPicked(null), [content.id]);
+  // A deadline in it, or the message itself, offered as a task.
+  const [task, setTask] = useState<Omit<PickedDay, 'due'> & { due: string | null } | null>(null);
+  useEffect(() => { setPicked(null); setTask(null); }, [content.id]);
+  const askedBefore = useRef(taskAsked);
+  const head = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (taskAsked === askedBefore.current) return;
+    askedBefore.current = taskAsked;
+    setTask({ ...taskAbout(content.subject, content.text, new Date(content.dateMs)), where: () => (head.current?.querySelector('.mail-email-more') ?? head.current)?.getBoundingClientRect() ?? new DOMRect() });
+  }, [taskAsked, content]);
   // Ctrl+P prints the open message, whichever bar is above it.
   useEffect(() => onPrintKey(() => document.querySelector('.mail-reader'), () => printMessage(content)), [content]);
   const one = useOneBar();
@@ -1032,10 +1036,10 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
     <article ref={reader} tabIndex={-1} className="mail-reader" aria-label={content.subject || 'Message'} data-comment-id={content.id} data-comment-label={content.subject || 'Message'}>
       <h1 className="mail-subject">{content.subject || '(no subject)'}</h1>
       <Earlier content={content} />
-      <header className="mail-reader-head">
+      <header ref={head} className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><From from={content.from} onOpen={onOpen} /> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
+          <div><From content={content} onOpen={onOpen} /> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
           <Facts mail={mail} content={content} />
         </div>
@@ -1065,10 +1069,11 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
           </div>
         );
       })()}
-      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} {...(window.mobius.calendar ? { onPage: (d, frame) => underlineTimes(d, frame, content.dateMs, setPicked) } : {})} />
-        : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} /> : <pre className="mail-text">{content.text}</pre>}
+      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} {...(window.mobius.calendar ? { onPage: (d, frame) => underlineTimes(d, frame, content.dateMs, setPicked, setTask) } : {})} />
+        : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} onDay={setTask} /> : <pre className="mail-text">{content.text}</pre>}
       {picked && <TimeGlance key={picked.time.start} picked={picked} source={timeInMail(content, picked)} onClose={() => setPicked(null)} onEvent={onEvent} />}
-      <Files content={content} />
+      {task && <TaskOffer key={`${task.words} ${task.due}`} words={task.words} due={task.due} from={{ kind: 'mail', id: content.id, title: content.subject || '(no subject)' }} where={task.where} onClose={() => setTask(null)} onShow={onOpen} />}
+      <MailFiles content={content} />
       <SignatureNews key={`sign ${content.id}`} content={content} />
       {onOpen && <TakenCare key={content.id} content={content} onOpen={onOpen} />}
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}
@@ -1306,6 +1311,8 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
   const [awaySet, setAwaySet] = useState(false);
   const [waitMenu, setWaitMenu] = useState<{ f: MailFollowUp; x: number; y: number } | null>(null);
   const [laterFor, setLaterFor] = useState<string | null>(null);
+  // Counts the times a task about the open email was asked for from its menu; the reader shows the offer.
+  const [taskAsked, setTaskAsked] = useState(0);
   // Conversations chosen for one action on all of them, by their key; the last one chosen anchors Shift.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | null>(null);
@@ -1476,7 +1483,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         {(mail.open || (mail.editing && !inPiece)) && <button type="button" className="btn mail-back" onClick={() => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); }}>‹ Back to {mailPlace(v)}</button>}
         {mail.message && <p className="tasks-message" role="alert">{mail.message}</p>}
         {mail.editing && !replying && !inPiece ? <DraftEditor key={mail.editing.id || 'new'} mail={mail} draft={mail.editing} />
-          : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} onEvent={onEvent} onOpen={onOpen} {...(onDraftReply ? { onDraftReply } : {})} />
+          : mail.open ? <Reader mail={mail} content={mail.open} taskAsked={taskAsked} replying={replying} onEvent={onEvent} onOpen={onOpen} {...(onDraftReply ? { onDraftReply } : {})} />
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
@@ -1502,7 +1509,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       {rules && <RulesDialog start={rules.start} onClose={() => setRules(null)} onRan={() => void mail.refresh()} />}
       {awaySet && <AwayDialog accounts={mail.accounts} onClose={() => setAwaySet(false)} />}
       {one ? <MailBar mail={mail} chosen={chosenIds.length} onMany={onMany} onClear={() => setChosen(new Set())} moveItems={(id, now, then) => moveItems(mail, id, now, then)} outOfList={(id, work) => void outOfList(id, work)}
-        onLater={setLaterFor} onRules={(start) => setRules(start ? { start } : {})} onAway={() => setAwaySet(true)} rowFor={rowFor} /> : <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} onAway={() => setAwaySet(true)} />}
+        onLater={setLaterFor} onTask={() => setTaskAsked((n) => n + 1)} onRules={(start) => setRules(start ? { start } : {})} onAway={() => setAwaySet(true)} rowFor={rowFor} /> : <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} onAway={() => setAwaySet(true)} />}
     </section>
     </>
   );
@@ -1538,7 +1545,7 @@ export function MailThreadPiece({ mail, id, onGone }: { mail: MailState; id: str
       <header className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><From from={content.from} /></div>
+          <div><From content={content} /></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
         </div>
       </header>

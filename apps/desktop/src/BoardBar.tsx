@@ -57,7 +57,7 @@ export function BoardBar({ tools, tool, onTool, onPicture, voting, onVote, onPre
       <OneTool align="end" tool={{ label: 'Vote', title: 'Vote: click an idea to give it a dot, Shift-click to take one back', icon: vote, pressed: voting, run: onVote }} />
       <OneTool align="end" tool={{ label: 'Present', title: sections ? 'Present: the sections one at a time' : 'Present: add a section first', icon: present, run: onPresent, disabled: !sections }} />
     </span></OneBarEnd>
-    <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: as a picture or a drawing', icon: I.share, menu: share }} /></OneBarEnd>
+    <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: by email, as a picture or a drawing', icon: I.share, menu: share }} /></OneBarEnd>
   </>;
 }
 

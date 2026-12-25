@@ -78,13 +78,30 @@ cargo run --release -- --film pictures --seconds 10           a picture for each
 ```
 
 `--measure` plays the game by itself, without waiting for the screen, and writes the time of the middle frame, of the
-slowest one in twenty and one in a hundred, and the longest, with the graphics card's name.
+slowest one in twenty and one in a hundred, and the longest, with the graphics card's name. `--size` is in the
+screen's own dots, however Windows scales it. What the self-playing player spends thinking is given apart, since a
+person's game has none of it.
+
+## How fast it is
+
+Measured on 2026-12-25 on a laptop with an RTX 4080 (Vulkan, mains power, 30 seconds each, without waiting for the
+screen). No slower computer has been measured.
+
+| Pixels | Things | Frames a second | 99 in 100 frames under |
+| --- | --- | --- | --- |
+| 2240 x 1260 | 104 | 369 | 3.9 ms |
+| 4480 x 2520 | 104 | 141 | 10.4 ms |
+| 2240 x 1260 | 10,140 | 195 | 8.1 ms |
+
+With 10,140 things the longest frame was 115 ms. The likely cause is the self-playing player's first look at so large a
+world: without a window that took 72 ms on a cloud processor, where the longest step of the game after the first took
+2.4 ms. Starting such a game again takes about 50 ms there.
 
 ## The road
 
 Each step is a game that plays, and shows what the next one needs.
 
-1. **Lantern Island**, steady on a real computer. If it isn't, stop and rethink. *This is where it is.*
+1. **Lantern Island**, steady on a real computer. *Done: see How fast it is.*
 2. **Making and changing:** the app, the rules as sentences, Mobius making a game from words, sharing it as a page.
 3. **A real small game:** several levels, others who find their way, menus, saving, flat games drawn in Paint.
 4. **A good-looking one:** real light, weather, water, plants, blended movement.
