@@ -1548,19 +1548,22 @@ test('a place made by rule: water, thicker pines, one tree moved, a clearing, a 
   await expect.poll(() => (place() as unknown as { village?: { houses: number } }).village?.houses).toBe(20);
   await rule('Weather').click();
   const world = () => (saved() as unknown as { world: { sky?: string; clouds?: number; falls?: { what: string } } }).world;
+  // Drawn without a graphics card, a village takes its time the first time: how long is written down.
+  const asked = Date.now(), drawn = { timeout: 30_000 };
   await inspector().getByRole('slider', { name: 'Time' }).fill('22');
-  await expect.poll(() => world().sky).toBeUndefined();
+  await expect.poll(() => world().sky, drawn).toBeUndefined();
+  console.log(`[e2e timing] a village's first night kept after ${Date.now() - asked} ms`);
   await expect(rule('Weather')).toContainText('Night');
   await shot('61b-village-night.png');
   await inspector().getByRole('slider', { name: 'Time' }).fill('15');
   await inspector().getByRole('radio', { name: 'Rain' }).click();
-  await expect.poll(() => [world().sky, world().falls?.what]).toEqual(['day', 'rain']);
+  await expect.poll(() => [world().sky, world().falls?.what], drawn).toEqual(['day', 'rain']);
   await inspector().getByRole('combobox', { name: 'Season' }).click();
   await shell().getByRole('option', { name: 'Autumn' }).click();
   await expect(rule('Weather')).toContainText('Afternoon, autumn, rain');
   await shot('61c-village-rain.png');
   await inspector().getByRole('radio', { name: 'Clear' }).click();
-  await expect.poll(() => world().falls).toBeUndefined();
+  await expect.poll(() => world().falls, drawn).toBeUndefined();
 
   // A clearing painted with the brush, one step to take back; then painted again.
   await rule('By you').click();

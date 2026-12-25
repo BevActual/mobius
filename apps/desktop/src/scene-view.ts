@@ -354,8 +354,15 @@ export class SceneRenderer {
     }
     s.ready ||= wait || !ext || gl.isContextLost() || !!gl.getProgramParameter(s.p, ext.COMPLETION_STATUS_KHR);
     if (s.ready) return s;
-    this.waiting ||= window.setTimeout(() => { this.waiting = 0; this.last?.(); }, 60);
+    this.waiting ||= window.setTimeout(() => this.drawWhenReady(), 60);
     return this.shades.get(0)!;
+  }
+  /** Asks whether what is being built is ready, and draws again only then: a picture drawn just to ask would hold up the building, and the app. */
+  private drawWhenReady() {
+    const gl = this.gl, ext = gl.getExtension('KHR_parallel_shader_compile');
+    this.waiting = 0;
+    if (!ext || gl.isContextLost() || [...this.shades.values()].some((s) => !s.ready && gl.getProgramParameter(s.p, ext.COMPLETION_STATUS_KHR))) this.last?.();
+    else this.waiting = window.setTimeout(() => this.drawWhenReady(), 60);
   }
   /** Where a program keeps a setting or a corner's number: asked of it once, not for every object of every picture. */
   private places = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
