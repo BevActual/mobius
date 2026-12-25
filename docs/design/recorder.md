@@ -16,6 +16,8 @@ film in Video, where the same choices are shots, zooms and captions to change by
   from the shell, `getUserMedia` for the camera and microphone, `MediaRecorder` for the files. The screen, the camera and
   the voice are separate tracks. Each is written to disk every two seconds, so a crash loses about that much, and an
   unfinished recording is made whole the next time it is listed.
+  The clock starts with the first picture. Stop pauses first and waits until no more comes out, because the window's
+  recorder throws away pictures it has not encoded yet, which is a second or more of a big screen on a busy computer.
 - **WebM made whole** (`mobius-workspace/webm.rs`): the window's recorder leaves out how long a film is and where its
   pictures are. Both are written in when it stops, so players can move about in it.
 - **The film** (`recorder-film.ts`) is Video's cut format, worked out from `about.json` and the switches each time. Nothing
