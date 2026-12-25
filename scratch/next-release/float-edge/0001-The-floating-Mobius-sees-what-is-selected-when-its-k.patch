@@ -1,0 +1,470 @@
+From 023794296eb0b95fced1fbcdb6a8e921956a2111 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 08:35:50 +0000
+Subject: [PATCH 1/2] The floating Mobius sees what is selected when its key
+ opens it
+
+Its key is answered on the main thread, which waits for the look at the program in front. That look asked every window
+its title, Mobius's own too, and those are answered on the main thread: with a Mobius window open it always ran out of
+time, so there was no tag and no Insert. The tests opened it from another thread; they now open it as the key does.
+
+A browser asked for the first time gets a moment to say what its page holds. A password field that shows its letters is
+left alone as in computer use, and its text is taken out of a selection over it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRGwo9JeDcRDgPHcw192jQ
+---
+ apps/desktop/e2e/floating-mobius.spec.ts |  19 +++
+ apps/desktop/e2e/front.spec.ts           |  57 ++++++++
+ crates/mobius-shell/src/computer.rs      |  59 ++++++---
+ crates/mobius-shell/src/float_here.rs    | 162 +++++++++++++++++------
+ crates/mobius-shell/src/lib.rs           |   4 +-
+ docs/design/floating-mobius.md           |   4 +-
+ 6 files changed, 238 insertions(+), 67 deletions(-)
+
+diff --git a/apps/desktop/e2e/floating-mobius.spec.ts b/apps/desktop/e2e/floating-mobius.spec.ts
+index 22053995..aaf573e4 100644
+--- a/apps/desktop/e2e/floating-mobius.spec.ts
++++ b/apps/desktop/e2e/floating-mobius.spec.ts
+@@ -46,6 +46,25 @@ test('a question asked in the floating field is answered in the same place, in a
+   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeFocused();
+ });
+ 
++test('a file and a picture dropped together both go with the question', async () => {
++  model = await startModel([]);
++  mobius = await launch(fixture.origin + '/', { userData });
++  await shell().goto(`${LOCAL_URL}?view=float`);
++  await expect(field()).toBeFocused();
++  await float().evaluate(async (el) => {
++    const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 30 });
++    canvas.getContext('2d')!.fillRect(0, 0, 40, 30);
++    const picture = await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob!), 'image/png'));
++    const data = new DataTransfer();
++    data.items.add(new File(['pack 40'], 'prices.txt', { type: 'text/plain' }));
++    data.items.add(new File([picture], 'dock.png', { type: 'image/png' }));
++    for (const type of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
++  });
++  const goes = shell().getByRole('list', { name: 'Goes with your question' });
++  await expect(goes.getByRole('listitem')).toHaveCount(2);
++  for (const name of ['prices.txt', 'dock.png']) await expect(goes.getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
++});
++
+ test('a file dropped on the field goes with the question, and × takes it away', async () => {
+   model = await startModel([says(['Forty each.'])]);
+   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+diff --git a/apps/desktop/e2e/front.spec.ts b/apps/desktop/e2e/front.spec.ts
+index 6ca6f822..003e4cbe 100644
+--- a/apps/desktop/e2e/front.spec.ts
++++ b/apps/desktop/e2e/front.spec.ts
+@@ -133,6 +133,63 @@ test('it knows the words selected in the program under it, and Insert puts an an
+   }
+ });
+ 
++test('it knows the words selected in a page in Edge, and never what a password field holds', async () => {
++  test.setTimeout(120_000);
++  const SECRET = 'made-up-hunter2';
++  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-under-'));
++  const file = path.join(folder, 'dock.html');
++  // Each part is as wide as the page, so a press at its height is on it.
++  fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>Made-up dock</title>
++<style>body { margin: 0; font: 20px sans-serif; } p, input { display: block; box-sizing: border-box; width: 100%; height: 60px; margin: 0; border: 0; padding: 16px; }</style>
++<p>Dock 2 opens at 8:40.</p><input aria-label="Reply" value="See you there">
++<input type="password" aria-label="Password" value="${SECRET}"><input aria-label="Password" value="${SECRET}">`);
++  const fixture = await startFixture();
++  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
++  const program = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe');
++  const edge = spawn(program, [`--user-data-dir=${path.join(folder, 'edge')}`, '--no-first-run', '--no-default-browser-check', '--window-position=0,0', '--window-size=700,500', `--app=file:///${file.replaceAll('\\', '/')}`], { stdio: 'ignore' });
++  let top = 0;
++  const part = (n: number) => ({ x: 200, y: top + n * 60 + 30 });
++  try {
++    await mobius.shell.evaluate(() => window.mobius.preferences.set({ computerUse: true }));
++    const titled = () => execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*Made-up dock*' }).Count`]).toString().trim();
++    await expect.poll(titled, { timeout: 30_000 }).toBe('1');
++    const seen = async () => {
++      await toggleFloatingMobius(mobius.app);
++      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float).toEqual({ visible: true, front: true });
++      await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(1);
++      const { here } = await (await otherWindows(mobius.app))[0]!.evaluate(() => window.mobius.float!.shows());
++      type('{ESC}');
++      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
++      return here ?? null;
++    };
++    // The window's own title row is above the page: how tall it is differs, so the page's first line is looked for.
++    await expect(async () => {
++      top = top >= 60 ? 20 : top + 10;
++      press(part(1));
++      type('^a');
++      expect(await seen()).toMatchObject({ app: 'msedge', selected: 'See you there', writes: true });
++    }).toPass({ timeout: 60_000 });
++    // A page's own words, with all of it selected: a password that shows its letters is left out.
++    press(part(0));
++    type('^a');
++    const all = await seen();
++    expect(all).toMatchObject({ app: 'msedge', writes: false });
++    expect(all!.selected).toContain('Dock 2 opens at 8:40.');
++    expect(JSON.stringify(all)).not.toContain(SECRET);
++    // In a password field nothing is looked at, dots or letters.
++    for (const field of [2, 3]) {
++      press(part(field));
++      type('^a');
++      expect(await seen()).toBeNull();
++    }
++  } finally {
++    try { execFileSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* It has closed. */ }
++    await mobius.close();
++    await fixture.close();
++    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
++  }
++});
++
+ test('closing Mobius Live\'s card gives the keyboard back to the program you were in, with Live on, ended or never started', async () => {
+   const fixture = await startFixture();
+   // Without a model the card's message box can't be typed in.
+diff --git a/crates/mobius-shell/src/computer.rs b/crates/mobius-shell/src/computer.rs
+index 3d0d5281..5177fa3a 100644
+--- a/crates/mobius-shell/src/computer.rs
++++ b/crates/mobius-shell/src/computer.rs
+@@ -160,27 +160,44 @@ pub(crate) mod win {
+         let mut handles: Vec<HWND> = Vec::new();
+         // SAFETY: `collect` only pushes into `handles`, which outlives the call.
+         unsafe { EnumWindows(Some(collect), LPARAM((&raw mut handles) as isize)) }.map_err(|_| "The windows could not be listed.".to_owned())?;
++        // Mobius's own are left out before anything is asked of the rest: the title of a window of this program is asked
++        // of the thread it lives on, which may be waiting for this very answer.
++        Ok(handles.into_iter().filter(|h| !own(*h) && switchable(*h)).map(described_window).collect())
++    }
++
++    /// The window in front, unless it is one of Mobius's own or not one a person could switch to.
++    pub(crate) fn in_front() -> Option<Window> {
+         // SAFETY: a plain query.
+         let front = unsafe { GetForegroundWindow() };
+-        let own = std::process::id();
+-        Ok(handles
+-            .into_iter()
+-            .filter(|h| switchable(*h))
+-            .filter(|h| {
+-                let mut pid = 0u32;
+-                // SAFETY: a plain query on a live handle.
+-                unsafe { GetWindowThreadProcessId(*h, Some(&mut pid)) };
+-                pid != own
+-            })
+-            .map(|h| Window {
+-                id: h.0 as usize as u64,
+-                app: app_of(h),
+-                title: title_of(h),
+-                focused: h == front,
+-                // SAFETY: a plain query.
+-                minimized: unsafe { IsIconic(h) }.as_bool(),
+-            })
+-            .collect())
++        (!front.is_invalid() && !own(front) && switchable(front)).then(|| described_window(front))
++    }
++
++    fn own(handle: HWND) -> bool {
++        let mut pid = 0u32;
++        // SAFETY: a plain query on a window handle.
++        unsafe { GetWindowThreadProcessId(handle, Some(&mut pid)) };
++        pid == std::process::id()
++    }
++
++    fn described_window(handle: HWND) -> Window {
++        Window {
++            id: handle.0 as usize as u64,
++            app: app_of(handle),
++            title: title_of(handle),
++            // SAFETY: plain queries.
++            focused: handle == unsafe { GetForegroundWindow() },
++            // SAFETY: a plain query.
++            minimized: unsafe { IsIconic(handle) }.as_bool(),
++        }
++    }
++
++    /// Whether a window is drawn by Chromium (Edge, Chrome and many programs): it tells Windows what its page holds only
++    /// once it has been asked, so the first answer can be empty.
++    pub(crate) fn by_chromium(handle: HWND) -> bool {
++        let mut class = [0u16; 32];
++        // SAFETY: the buffer outlives the call.
++        let length = unsafe { GetClassNameW(handle, &mut class) };
++        String::from_utf16_lossy(&class[..length.max(0) as usize]).starts_with("Chrome_WidgetWin_")
+     }
+ 
+     /// How large a program draws its window, as a share of its size on the screen: less than 1 for one that doesn't know
+@@ -471,9 +488,7 @@ pub(crate) mod win {
+             let any = automation.CreateOrConditionFromNativeArray(&any).map_err(failed)?;
+             let walker = automation.RawViewWalker().map_err(failed)?;
+             for part in with_menus(handle) {
+-                let mut class = [0u16; 32];
+-                let length = GetClassNameW(part, &mut class);
+-                let browser = part == handle && String::from_utf16_lossy(&class[..length.max(0) as usize]).starts_with("Chrome_WidgetWin_");
++                let browser = part == handle && by_chromium(part);
+                 let started = std::time::Instant::now();
+                 loop {
+                     let root = match automation.ElementFromHandleBuildCache(part, &cache) {
+diff --git a/crates/mobius-shell/src/float_here.rs b/crates/mobius-shell/src/float_here.rs
+index 3f8a55c9..57c44908 100644
+--- a/crates/mobius-shell/src/float_here.rs
++++ b/crates/mobius-shell/src/float_here.rs
+@@ -2,8 +2,9 @@
+ //! they had selected, which go with what they ask, and whether they were in a box an answer can be put into.
+ //!
+ //! Looked at only as the field opens, and only with "Let Mobius use this computer" on, as pointing is. A password field
+-//! is never read or written. Nothing leaves this computer until the person asks something with it still attached, and it
+-//! is forgotten when the field opens again.
++//! is never read or written, nor is one that shows its letters or is named like one (`mobius_host::computer::secret`);
++//! what such a field holds is taken out of a selection that runs over it. Nothing leaves this computer until the person
++//! asks something with it still attached, and it is forgotten when the field opens again.
+ //!
+ //! Insert puts an answer where the person was typing and never sends it: a line break typed as Enter would send a
+ //! message in most chats, so words with one are pasted.
+@@ -51,6 +52,12 @@ fn between(text: &[u16], marks: usize) -> Option<String> {
+     text.get(from..to).filter(|words| !words.is_empty()).map(String::from_utf16_lossy)
+ }
+ 
++/// The words without what the password fields among them hold.
++#[cfg(any(windows, test))]
++fn without(words: String, secrets: &[String]) -> String {
++    secrets.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).fold(words, |words, secret| words.replace(secret, "•••"))
++}
++
+ fn failed(message: &str) -> Value {
+     json!({ "ok": false, "error": message })
+ }
+@@ -76,15 +83,19 @@ pub fn insert(_text: &str) -> Value {
+ mod on_windows {
+     use std::sync::mpsc::channel;
+     use std::sync::{Mutex, PoisonError};
+-    use std::time::Duration;
++    use std::time::{Duration, Instant};
+ 
+     use serde_json::{Value, json};
+     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
++    use windows::Win32::System::Variant::VARIANT;
++    use windows::Win32::UI::Accessibility::{
++        IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange, IUIAutomationValuePattern, TreeScope_Subtree, UIA_ComboBoxControlTypeId, UIA_ControlTypePropertyId,
++        UIA_EditControlTypeId, UIA_TextPatternId, UIA_ValuePatternId,
++    };
+     use windows::Win32::UI::WindowsAndMessaging::{RealGetWindowClassW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETTEXT, WM_GETTEXTLENGTH};
+-    use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_TextPatternId, UIA_ValuePatternId};
+ 
+-    use super::{cut, failed, runs_what_it_is_given, typed_safely};
+-    use crate::computer::win::{automation, cache_request, control_of, windows};
++    use super::{cut, failed, runs_what_it_is_given, typed_safely, without};
++    use crate::computer::win::{automation, by_chromium, cache_request, control_of, described, hwnd, in_front};
+ 
+     /// The program they were in, and what was there.
+     #[derive(Clone)]
+@@ -103,7 +114,17 @@ mod on_windows {
+ 
+     static HERE: Mutex<Option<Here>> = Mutex::new(None);
+     /// The field waits no longer than this for a program slow to answer: it then opens knowing nothing.
+-    const WAIT: Duration = Duration::from_millis(150);
++    const WAIT: Duration = Duration::from_millis(350);
++    /// How long a browser asked for the first time gets to say what its page holds.
++    const WAKES: Duration = Duration::from_millis(250);
++
++    /// What has the keyboard.
++    struct Held {
++        selected: String,
++        writes: bool,
++        /// Nothing in it yet: a browser that has only just been asked.
++        empty: bool,
++    }
+ 
+     fn here() -> std::sync::MutexGuard<'static, Option<Here>> {
+         HERE.lock().unwrap_or_else(PoisonError::into_inner)
+@@ -119,8 +140,11 @@ mod on_windows {
+         std::thread::spawn(move || {
+             let _ = say.send(look());
+         });
+-        if let Ok(seen) = hear.recv_timeout(WAIT) {
+-            *here() = seen;
++        // Why nothing was seen, never what was.
++        match hear.recv_timeout(WAIT) {
++            Ok(Ok(seen)) => *here() = Some(seen),
++            Ok(Err(why)) => eprintln!("[float] nothing seen in the program in front: {why}"),
++            Err(_) => eprintln!("[float] nothing seen in the program in front: it did not answer in time"),
+         }
+     }
+ 
+@@ -129,47 +153,93 @@ mod on_windows {
+         here().as_ref().map_or(Value::Null, |h| json!({ "app": h.app, "title": h.title, "selected": h.selected, "writes": h.writes }))
+     }
+ 
+-    /// The window in front and what has the keyboard in it. `None` when that is Mobius's own, or a password field.
+-    fn look() -> Option<Here> {
+-        let window = windows().ok()?.into_iter().find(|w| w.focused && !w.minimized)?;
+-        let (selected, writes) = in_hand(window.id)?;
+-        Some(Here { window: window.id, app: window.app, title: window.title, selected, writes })
++    /// The window in front and what has the keyboard in it, or why that is not looked at.
++    ///
++    /// Its key is answered on the main thread, which waits for this: nothing here may ask anything of a window of
++    /// Mobius's own, which would wait for that thread in turn.
++    fn look() -> Result<Here, &'static str> {
++        let started = Instant::now();
++        let window = in_front().filter(|w| !w.minimized).ok_or("no other program's window is in front")?;
++        let chromium = by_chromium(hwnd(window.id));
++        let held = loop {
++            let held = in_hand(window.id);
++            let asleep = chromium && held.as_ref().is_ok_and(|h| h.empty);
++            if !asleep || started.elapsed() >= WAKES {
++                break held?;
++            }
++            std::thread::sleep(Duration::from_millis(25));
++        };
++        Ok(Here { window: window.id, app: window.app, title: window.title, selected: held.selected, writes: held.writes })
+     }
+ 
+-    /// The words selected in what has the keyboard, and whether it takes words. `None` for a password field.
+-    fn in_hand(window: u64) -> Option<(String, bool)> {
+-        let automation = automation().ok()?;
+-        let cache = cache_request(&automation).ok()?;
++    /// The words selected in what has the keyboard, and whether it takes words. Refused for a password field.
++    fn in_hand(window: u64) -> Result<Held, &'static str> {
++        let automation = automation().map_err(|_| "UI Automation did not start")?;
++        let cache = cache_request(&automation).map_err(|_| "UI Automation did not start")?;
+         // SAFETY: COM calls on objects owned here.
+         unsafe {
+-            let element = automation.GetFocusedElementBuildCache(&cache).ok()?;
+-            let pid = u32::try_from(element.CurrentProcessId().ok()?).ok()?;
++            let element = automation.GetFocusedElementBuildCache(&cache).map_err(|_| "it did not say what has the keyboard")?;
++            let pid = element.CurrentProcessId().ok().and_then(|pid| u32::try_from(pid).ok()).unwrap_or(0);
+             if pid == 0 || pid != crate::computer_act::window_pid(window) {
+-                return None;
++                return Err("what has the keyboard belongs to another program");
+             }
+             // Asked before anything in it is: an element that does not say whether it is a password field is left alone.
+-            if element.CachedIsPassword().ok()?.as_bool() {
+-                return None;
++            if element.CachedIsPassword().map_err(|_| "it did not say whether this is a password field")?.as_bool() {
++                return Err("a password field");
++            }
++            let control = control_of(&element, 1).ok_or("what has the keyboard is out of view")?;
++            let read_only = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|value| value.CurrentIsReadOnly()).is_ok_and(|r| r.as_bool());
++            // A web page as a whole says it is read only; a word processor's page does not. A page may have any title.
++            let page = control.role == "document" && read_only;
++            if !page && mobius_host::computer::secret(&control) {
++                return Err("a password field");
++            }
++            let text = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).ok();
++            let ranges = text.as_ref().map(|text| selected_in(text).unwrap_or_default()).unwrap_or_default();
++            let mut words = Vec::new();
++            for range in &ranges {
++                let said = range.GetText(super::MOST as i32).map(|t| t.to_string()).unwrap_or_default();
++                if page && !said.is_empty() {
++                    let secrets = secrets_in(&automation, &cache, &range.GetEnclosingElement().unwrap_or_else(|_| element.clone())).map_err(|_| "its password fields could not be told")?;
++                    words.push(without(said, &secrets));
++                } else {
++                    words.push(said);
++                }
++            }
++            let mut selected = words.join("\n");
++            if selected.is_empty() {
++                selected = element.CurrentNativeWindowHandle().ok().and_then(in_plain_box).unwrap_or_default();
+             }
+-            let selected = element
+-                .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
+-                .and_then(|text| {
+-                    let ranges = text.GetSelection()?;
+-                    let mut words = Vec::new();
+-                    for i in 0..ranges.Length()? {
+-                        words.push(ranges.GetElement(i)?.GetText(super::MOST as i32)?.to_string());
+-                    }
+-                    Ok(words.join("\n"))
+-                })
+-                .ok()
+-                .filter(|words| !words.is_empty())
+-                .or_else(|| element.CurrentNativeWindowHandle().ok().and_then(in_plain_box))
+-                .unwrap_or_default();
+-            let read_only = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|value| value.CurrentIsReadOnly()).map(|r| r.as_bool());
+-            let control = control_of(&element, 1)?;
+-            // A web page as a whole says it is read only; a word processor's page does not.
+-            let writes = control.enabled && matches!(control.role.as_str(), "edit" | "combo box" | "document") && read_only != Ok(true);
+-            Some((cut(selected.trim()), writes))
++            let blank = || text.as_ref().and_then(|text| text.DocumentRange().and_then(|all| all.GetText(1)).ok()).is_none_or(|first| first.is_empty());
++            let empty = selected.is_empty() && matches!(control.role.as_str(), "document" | "pane" | "window") && blank();
++            let writes = control.enabled && matches!(control.role.as_str(), "edit" | "combo box" | "document") && !read_only;
++            Ok(Held { selected: cut(selected.trim()), writes, empty })
++        }
++    }
++
++    fn selected_in(text: &IUIAutomationTextPattern) -> windows::core::Result<Vec<IUIAutomationTextRange>> {
++        // SAFETY: COM calls on a live object.
++        unsafe {
++            let ranges = text.GetSelection()?;
++            (0..ranges.Length()?).map(|i| ranges.GetElement(i)).collect()
++        }
++    }
++
++    /// What the password fields that show their letters hold, in the part of a page a selection lies in.
++    fn secrets_in(automation: &IUIAutomation, cache: &IUIAutomationCacheRequest, part: &IUIAutomationElement) -> windows::core::Result<Vec<String>> {
++        // SAFETY: COM calls on live objects.
++        unsafe {
++            let kind = |id: i32| automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(id));
++            let fields = automation.CreateOrCondition(&kind(UIA_EditControlTypeId.0)?, &kind(UIA_ComboBoxControlTypeId.0)?)?;
++            let found = part.FindAllBuildCache(TreeScope_Subtree, &fields, cache)?;
++            let mut secrets = Vec::new();
++            for i in 0..found.Length()? {
++                let control = described(&found.GetElement(i)?, 0);
++                if mobius_host::computer::secret(&control) {
++                    secrets.extend(control.value);
++                }
++            }
++            Ok(secrets)
+         }
+     }
+ 
+@@ -218,7 +288,7 @@ mod on_windows {
+             return Err(format!("{app} would run each line of this. Copy it and paste it there yourself."));
+         }
+         crate::computer_act::to_front(window)?;
+-        if !matches!(in_hand(window), Some((_, true))) {
++        if !in_hand(window).is_ok_and(|held| held.writes) {
+             return Err(NO_BOX.into());
+         }
+         if typed { crate::computer_act::write(window, text) } else { paste(window, text) }
+@@ -249,6 +319,12 @@ mod on_windows {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn a_selection_over_a_password_that_shows_goes_without_it() {
++        assert_eq!(without("Name Sam Password hunter2 Sign in".into(), &["hunter2".into()]), "Name Sam Password ••• Sign in");
++        assert_eq!(without("Nothing to hide".into(), &["".into(), " ".into()]), "Nothing to hide");
++    }
++
+     #[test]
+     fn words_with_a_line_break_are_never_typed_key_by_key() {
+         assert!(typed_safely("Monday at 8:40 works. “Dock 2”, ok?"));
+diff --git a/crates/mobius-shell/src/lib.rs b/crates/mobius-shell/src/lib.rs
+index 7ba09cd6..2c639b5f 100644
+--- a/crates/mobius-shell/src/lib.rs
++++ b/crates/mobius-shell/src/lib.rs
+@@ -1015,8 +1015,10 @@ pub fn run() {
+                     "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
+                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
+                     // The launcher from anywhere, as its key opens it over another program.
++                    // On the main thread, as the key's news comes: what is asked there must not wait for that thread.
+                     "launcher" => {
+-                        float::toggle(probe_window.app_handle());
++                        let app = probe_window.app_handle().clone();
++                        let _ = probe_window.run_on_main_thread(move || float::toggle(&app));
+                         serde_json::Value::Null
+                     }
+                     // What happens to its window once it has gone unused for a while.
+diff --git a/docs/design/floating-mobius.md b/docs/design/floating-mobius.md
+index 9f158e11..ec5694d1 100644
+--- a/docs/design/floating-mobius.md
++++ b/docs/design/floating-mobius.md
+@@ -46,7 +46,9 @@ To see it in a browser with the preview: `?view=float`, `?view=float&shows=chat`
+ 
+ - **What you had selected** in the program under it shows as a tag above the field, and goes with your question. × takes
+   it away. It is read only as the field opens, and only with "Let Mobius use this computer" on, as
+-  [pointing](mobius-live.md#this-and-that) is. A password field is never read, and with nothing selected there is no tag.
++  [pointing](mobius-live.md#this-and-that) is. A password field is never read, also one that shows its
++  letters or is named like one, and what it holds is left out of a selection that runs over it. With nothing selected
++  there is no tag.
+ - **Insert**, on the last answer, puts it in the box you were in. It shows only when you were in one. The box is looked at
+   again first, and a password field is refused. Mobius never presses Enter there, so nothing is sent: words on several
+   lines are pasted, and the clipboard then gets back what it held. A command window runs what is pasted, so there only
+-- 
+2.43.0
+
