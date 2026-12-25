@@ -3,6 +3,7 @@ import { formatWith } from './dates';
 import { usePreferences } from './usePreferences';
 import { threadKey, threads } from './mail-threads';
 import { undoSendMs } from './mail-prefs';
+import { fileAsBase64, workspaceFile } from './file-out';
 import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailMessage } from '@mobius/shared';
 
 /** How long Send waits, with Undo, before the message goes, unless Settings › Apps › Mail says otherwise. */
@@ -15,6 +16,9 @@ export const UNDO_SEND_MS = 5000; // The usual wait; see mail-prefs.ts.
  */
 export type MailBox = 'inbox' | 'sent' | 'flagged' | 'later' | 'archive' | 'trash';
 export type MailView = { kind: 'box'; box: MailBox; category: MailCategory | 'all' | 'other'; /** One of the inbox's own split tabs, by name. */ split?: string } | { kind: 'drafts'; only?: 'mobius' } | { kind: 'waiting' };
+
+/** The most an email carries, more than most mail servers take. */
+const MOST_ATTACHED = 25 * 1024 * 1024;
 
 /** Where Mail opens: the inbox's Important tab. */
 export const IMPORTANT: MailView = { kind: 'box', box: 'inbox', category: 'primary' };
@@ -422,9 +426,31 @@ export function useMail() {
     return null;
   }, [api, accounts, signatureOf]);
 
+  /** A new message with work from the workspace on it, as other people open it; or why not, with no draft left behind. */
+  const composeWithWork = useCallback(async (paths: readonly string[]): Promise<string | null> => {
+    if (!api?.attach) return 'Mail is not available.';
+    const files: File[] = [];
+    try { for (const path of paths) files.push(await workspaceFile(path, { most: MOST_ATTACHED })); } catch (e) { return e instanceof Error ? e.message : 'The file could not be attached.'; }
+    const account = accounts[0]?.id ?? '';
+    // One file names the message; several are for the person to say.
+    const title = files.length === 1 ? files[0]!.name.replace(/\.[a-z0-9]{1,5}$/i, '') : '';
+    const made = await api.saveDraft({ account, to: '', cc: '', subject: title, body: withSignature('', signatureOf(account)), replyTo: null });
+    if (isNotesFailure(made)) return made.message;
+    let draft = made;
+    for (const f of files) {
+      const got = await api.attach(made.id, f.name, await fileAsBase64(f));
+      if (isNotesFailure(got)) { await api.deleteDraft(made.id); return got.message; }
+      draft = got;
+    }
+    setDrafts((cur) => [draft, ...cur.filter((d) => d.id !== draft.id)]);
+    setOpen(null);
+    setEditing(draft);
+    return null;
+  }, [api, accounts, signatureOf]);
+
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

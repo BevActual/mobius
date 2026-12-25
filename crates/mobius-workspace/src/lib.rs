@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 pub mod batch;
 pub mod cad;
+pub mod cad_case;
 pub mod cad_gear;
 pub mod cad_mill;
 pub mod calendar;
@@ -36,12 +37,14 @@ pub mod reading;
 pub mod said_days;
 pub mod sheet_check;
 pub(crate) mod cloth;
+pub mod sheet_refs;
 pub mod falls;
 pub mod grounds;
 pub mod solids;
 pub mod similar;
 pub mod saving;
 pub mod sheets;
+pub mod stats;
 pub mod when;
 pub mod workbook;
 pub mod skills;

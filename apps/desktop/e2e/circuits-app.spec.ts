@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { barShare, barTools, launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
@@ -49,6 +50,17 @@ async function drag(a: [number, number], b: [number, number]): Promise<void> {
   await shell().mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 3 });
   await shell().mouse.move(q.x, q.y, { steps: 3 });
   await shell().mouse.up();
+}
+/** What is in a zip, each file's text by its name: read from the list at its end. */
+function unzipped(file: string): Record<string, string> {
+  const zip = fs.readFileSync(file), out: Record<string, string> = {};
+  for (let at = zip.readUInt32LE(zip.lastIndexOf('PK\x05\x06', undefined, 'latin1') + 16); zip.readUInt32LE(at) === 0x02014b50;) {
+    const [size, name, extra, note, from] = [zip.readUInt32LE(at + 20), zip.readUInt16LE(at + 28), zip.readUInt16LE(at + 30), zip.readUInt16LE(at + 32), zip.readUInt32LE(at + 42)];
+    const start = from + 30 + zip.readUInt16LE(from + 26) + zip.readUInt16LE(from + 28), data = zip.subarray(start, start + size);
+    out[zip.toString('utf8', at + 46, at + 46 + name)] = (zip.readUInt16LE(at + 10) ? zlib.inflateRawSync(data) : data).toString('utf8');
+    at += 46 + name + extra + note;
+  }
+  return out;
 }
 const ends = (name: string) => saved(name).wires.map((w) => `${w.from} ${w.to}`);
 
@@ -207,4 +219,68 @@ test('the board is laid out by itself, a part is dragged and undone, and one zip
   // The names stand in a zip as they are.
   const files = fs.readFileSync(path.join(folder(), zip()!), 'latin1');
   for (const end of ['.gtl', '.gbl', '.gts', '.gbs', '.gto', '.gm1', '.drl', '.csv']) expect(files.includes(end), end).toBe(true);
+});
+
+test('a circuit goes to KiCad and comes back, and one from elsewhere says what it could not know', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'Blinker' }).click();
+  await expect(page()).toBeVisible();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Save for KiCad' }).click();
+  await expect(shell().getByText('Saved Blinker KiCad.zip with this circuit’s files.')).toBeVisible();
+  const zip = (fs.readdirSync(folder(), { recursive: true }) as string[]).find((f) => f.endsWith('Blinker KiCad.zip'))!;
+  const files = unzipped(path.join(folder(), zip));
+  expect(Object.keys(files)).toEqual(expect.arrayContaining(['Blinker.kicad_pro', 'Blinker.kicad_sch', 'Blinker.kicad_pcb', 'Mobius.kicad_sym', 'Mobius.pretty/screw.kicad_mod']));
+  if (process.env.MOBIUS_SCREENS) for (const [name, data] of Object.entries(files)) { const at = path.join(process.env.MOBIUS_SCREENS, 'kicad', name); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, data); }
+
+  const open = async (name: string, text: string) => {
+    const asked = shell().waitForEvent('filechooser');
+    await runTool(shell(), 'Open a KiCad schematic…');
+    await (await asked).setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  };
+  // Ours comes back as it was, with nothing to say about it.
+  await open('Back again.kicad_sch', files['Blinker.kicad_sch']!);
+  await expect.poll(() => fs.existsSync(path.join(folder(), 'Back again.json'))).toBe(true);
+  await expect(list()).toContainText('R1');
+  const kinds = (name: string) => saved(name).parts.map((p) => `${p.kind} ${p.value ?? ''}`).sort();
+  await expect.poll(() => kinds('Back again')).toEqual(kinds('Blinker'));
+  await expect(list()).toContainText('Everything is connected');
+
+  // A chip it does not know, from another library.
+  await open('Board of theirs.kicad_sch', `(kicad_sch (version 20230121) (lib_symbols
+    (symbol "Device:R" (symbol "R_1_1" (pin passive line (at 0 3.81 270) (name "~") (number "1")) (pin passive line (at 0 -3.81 90) (name "~") (number "2"))))
+    (symbol "MCU:Tiny" (symbol "Tiny_1_1" (pin input line (at -7.62 0 0) (name "~{RESET}") (number "1")) (pin output line (at 7.62 0 180) (name "PB1") (number "2")))))
+    (symbol (lib_id "Device:R") (at 50.8 50.8 0) (unit 1) (property "Reference" "R1") (property "Value" "4k7"))
+    (symbol (lib_id "MCU:Tiny") (at 58.42 54.61 0) (unit 1) (property "Reference" "U1") (property "Value" "Tiny")))`);
+  const dialog = shell().getByRole('dialog', { name: 'Board of theirs is open' });
+  await expect(dialog).toContainText('U1 came in as a plain chip');
+  await shot('circ-10-kicad-said.png');
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  await expect.poll(() => saved('Board of theirs').wires.length).toBe(1);
+  expect(saved('Board of theirs').parts.find((p) => p.id === 'R1')).toMatchObject({ kind: 'resistor', value: 4700 });
+
+  await open('board.kicad_sch', '(kicad_pcb (version 1))');
+  await expect(shell().getByRole('dialog', { name: 'It could not be opened' })).toContainText('This is a board');
+});
+
+test('a case for the board is a new part in CAD, and a second one never replaces the first', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'Light with a button' }).click();
+  await expect(page()).toBeVisible();
+  const cases = () => { const at = path.join(userData, 'workspace', 'cad', 'Cases'); return fs.existsSync(at) ? fs.readdirSync(at).filter((f) => f.endsWith('.json')).sort() : []; };
+  await shell().keyboard.press('3');
+  await expect(inspector()).toContainText('Ready to make');
+  await shot('circ-09-case-button.png');
+  await inspector().getByRole('button', { name: 'Make a case in CAD' }).click();
+  await expect.poll(() => cases().length).toBe(1);
+  await expect(shell().locator('.one-bar').getByRole('button', { name: /^File: Light with a button case/ })).toBeVisible({ timeout: 15_000 });
+  const first = fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', cases()[0]!), 'utf8');
+  await shot('circ-11-case.png');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Circuits');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('radio', { name: 'Board' }).click();
+  await inspector().getByRole('button', { name: 'Make a case in CAD' }).click();
+  await expect.poll(() => cases().length).toBe(2);
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', cases().find((f) => fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', f), 'utf8') === first)!), 'utf8')).toBe(first);
 });

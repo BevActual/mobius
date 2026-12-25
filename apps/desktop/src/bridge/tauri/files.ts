@@ -18,6 +18,7 @@ export function filesCalls(): FilesBridge {
       recent: (most) => call('files', 'recent', [most ?? 100], () => ({ error: 'Not here.' })),
       find: (query, most) => call('files', 'find', [query, most ?? 200], () => ({ error: 'Not here.' })),
       addFile: (folder, name, base64) => call('files', 'addFile', [folder, name, base64], () => ({ ok: false as const, error: 'Not here.' })),
+      copyOut: (path, most, deck) => call('files', 'copyOut', deck === undefined ? [path, most] : [path, most, deck], () => ({ ok: false as const, error: 'Not here.' })),
       compress: (paths, folder) => call('files', 'compress', [paths, folder], () => ({ ok: false as const, error: 'Not here.' })),
       extract: (path) => call('files', 'extract', [path], () => ({ ok: false as const, error: 'Not here.' })),
     },

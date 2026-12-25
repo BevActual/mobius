@@ -59,7 +59,7 @@ impl Bridge {
         let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || crate::ways_tools::is_way_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::settings_tools::is_settings_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || crate::shots::is_shot_tool(t) || crate::song_make::is_song_tool(t) || crate::film_plan::is_plan_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::circuit_tools::is_circuit_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         // A chat trying something another way changes that way's copy, and nothing real.
-        if let Some(done) = self.tool_in_way(tool, &args, params.get("conversation").and_then(Value::as_str).unwrap_or("")) {
+        if let Some(done) = self.tool_in_way(tool, &args, params.get("conversation").and_then(Value::as_str).unwrap_or(""), mobius_workspace::said_days::Heard::from_params(params).as_ref()) {
             return done;
         }
         if crate::computer::is_computer_tool(tool) {
@@ -382,6 +382,15 @@ impl Bridge {
         if crate::circuit_tools::is_circuit_tool(tool) {
             let path = crate::circuit_tools::circuit_path(&args)?;
             let text = self.circuits.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
+            if tool == crate::circuit_tools::CASE {
+                let to = args.get("to").and_then(Value::as_str).ok_or("Say which part to make: cad/Cases/<name> case.json.")?;
+                let part = crate::cad_tools::part_path(&json!({ "path": to }))?;
+                if self.cad.read(&part).is_ok() { return Err(format!("cad/{part} is there already: give the case another name.")); }
+                let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".json");
+                self.workspace.run("files.write", &json!({ "path": format!("cad/{part}"), "content": crate::circuit_tools::case(&text, name)? }))?;
+                (self.emit)("mobius:cad-changed", json!({ "path": part, "by": "assistant" }));
+                return Ok(Value::String(json!({ "made": format!("cad/{part}") }).to_string()));
+            }
             return crate::circuit_tools::answer(tool, &text, &args).map(|v| Value::String(v.to_string()));
         }
         if crate::publish_tools::is_publish_tool(tool) || crate::motion_tools::is_motion_tool(tool) {
@@ -835,6 +844,7 @@ impl Bridge {
         if tool == crate::cad_tools::CHECK {
             let built = mobius_workspace::cad::build_with(&text, &self.cad_files(Some(&path)))?;
             let mut said = crate::cad_tools::report(&built);
+            if !built.components.is_empty() && let Ok(all) = mobius_workspace::cad::prints(&text, &self.cad_files(Some(&path))) { crate::cad_tools::each(&mut said, &all); }
             if let Some(stress) = mobius_workspace::cad::stress_words(&text, &self.cad_files(Some(&path))) { said["stress"] = stress; }
             if serde_json::from_str::<Value>(&text).is_ok_and(|v| v.get("mill").is_some()) {
                 said["mill"] = mobius_workspace::cad::mill(&text, &self.cad_files(Some(&path))).map_or_else(|why| json!({ "problem": why }), |job| job.words());
@@ -854,8 +864,9 @@ impl Bridge {
             return Err(saved.get("message").and_then(Value::as_str).unwrap_or("the part could not be exported").to_owned());
         }
         let folder = path.rsplit_once('/').map_or("", |(f, _)| f);
-        let file = saved.get("ref").and_then(Value::as_str).unwrap_or_default().replace("%20", " ");
-        Ok(Value::String(json!({ "saved": format!("cad/{folder}/{file}") }).to_string()))
+        let file = |v: &Value| format!("cad/{folder}/{}", v.get("ref").and_then(Value::as_str).unwrap_or_default().replace("%20", " "));
+        let said = saved.get("saved").and_then(Value::as_array).map_or_else(|| json!(file(&saved)), |all| all.iter().map(file).collect());
+        Ok(Value::String(json!({ "saved": said }).to_string()))
     }
 
     /// Mobius reading or changing its own settings for the person (settings_tools.rs: only the safe ones).

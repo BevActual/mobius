@@ -63,7 +63,7 @@ export function pivotLabels(values: readonly (readonly string[])[], table: Range
 }
 
 /** A whole column of the table's data (below its header) as an absolute reference on `sheet`. */
-function dataRef(sheet: string, table: Range, col: number): string {
+export function dataRef(sheet: string, table: Range, col: number): string {
   const letters = columnName(table.c0 + col);
   return `'${sheet}'!$${letters}$${table.r0 + 2}:$${letters}$${table.r1 + 1}`;
 }

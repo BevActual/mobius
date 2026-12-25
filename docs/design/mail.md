@@ -20,9 +20,32 @@ As Gmail's conversation view groups them
 ## Attachments
 
 As Gmail shows them, under the message: a chip for each file with a small mark for its kind (PDF, IMG, XLS, DOC, PPT,
-ZIP), its name and its size ("19 bytes", "14 KB", "2.3 MB"). A click saves the file to Downloads, next to any file of
-the same name as "name (2).ext", and says so under the chips. Programs (.exe, .bat, .msi, .ps1 and the like) are never
-saved; the chip says why.
+ZIP), its name and its size ("19 bytes", "14 KB", "2.3 MB"). A press does what the file is for:
+
+- **A picture, a PDF, a list (CSV) or a text is shown over the message**, a PDF by its first page and a list as cells. The
+  arrow keys go to the next attachment. From there it opens in its app or is saved.
+- **A Word, Excel or PowerPoint file opens in Docs, Sheets or Slides.** The copy is the person's own, in a folder called
+  From Mail (an album in Photo; Sheets has no folders). Opened again from the same message, that copy opens, with what was
+  changed in it; if it was deleted, a new one is made. The email is never changed.
+- **Anything else is saved** to the folder the Browser saves in, as one of its downloads, next to any file of the same name
+  as "name (1).ext". The line under the chips says so, with Open and Show in folder.
+
+A right-click on a chip has all of these. Programs (.exe, .bat, .msi, .ps1 and the like) are never opened or saved; the
+line says why.
+
+The opening is shared: `openFile` in `open-file.ts` takes a file's name and bytes from any app and opens it in the right one.
+
+A picture or files on the clipboard, pasted in a message being written, are attached to it, as dropped ones are.
+
+The Attach button asks where from: this computer, or Mobius, which shows recent work and a search. A document goes as Word, a
+workbook as Excel, a deck as PowerPoint. The original is not touched.
+
+## Deadlines
+
+A deadline in an email ("by Wednesday", "due Jan 6") is underlined like a time (`mail-days.ts`), until its day has gone by. A
+press offers a task: what the sentence asks for, without the day, and the day as its deadline. Nothing is made until Add, and
+Undo takes it back. The task leads back to the email. **Make a task…** under the ⋯ does the same for the whole email, named
+after its subject.
 
 ## Done and Later on hover
 

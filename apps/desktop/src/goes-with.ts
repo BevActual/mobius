@@ -1,4 +1,4 @@
-import type { CalendarWith, Message, TaskItem } from '@mobius/shared';
+import type { CalendarWith, Message, TaskFrom, TaskItem } from '@mobius/shared';
 import type { HubTarget } from './search-hub';
 
 /**
@@ -13,8 +13,11 @@ export function taskOf(id: string): { list: string; text: string } {
   return cut < 0 ? { list: 'Inbox', text: id } : { list: id.slice(0, cut), text: id.slice(cut + 1) };
 }
 
+/** Kept in files anyone may have written: a part that was not encoded stays as it is. */
+const decoded = (part: string): string => { try { return decodeURIComponent(part); } catch { return part; } };
+
 /** Where something opens. */
-export function targetOf(w: Omit<CalendarWith, 'kind'> & { kind: CalendarWith['kind'] | 'message' }): HubTarget | null {
+export function targetOf(w: CalendarWith | TaskFrom): HubTarget | null {
   switch (w.kind) {
     case 'mail': return { app: 'mail', id: w.id };
     case 'task': { const t = taskOf(w.id); return { app: 'tasks', list: t.list, task: t.text }; }
@@ -23,7 +26,9 @@ export function targetOf(w: Omit<CalendarWith, 'kind'> & { kind: CalendarWith['k
     // Kept in a file anyone may have written: only the web's own addresses open.
     case 'page': return /^https?:\/\//i.test(w.id) ? { app: 'browser', url: w.id } : null;
     // Its account, conversation and message, each encoded, with a slash between.
-    case 'message': { const [account, channel, message] = w.id.split('/').map(decodeURIComponent); return account && channel ? { app: 'messages', account, channel, ...(message ? { message } : {}), title: w.title } : null; }
+    case 'message': { const [account, channel, message] = w.id.split('/').map(decoded); return account && channel ? { app: 'messages', account, channel, ...(message ? { message } : {}), title: w.title } : null; }
+    case 'board': { const m = /^(.*\.\w+)#([^#/]+)$/.exec(w.id); return m ? { app: 'board', path: m[1]!, title: w.title, item: m[2]! } : { app: 'board', path: w.id, title: w.title }; }
+    case 'event': { const cut = w.id.indexOf('/'); return cut < 0 ? null : { app: 'calendar', date: w.id.slice(0, cut), event: w.id.slice(cut + 1) }; }
     default: return null;
   }
 }

@@ -24,6 +24,19 @@ export function appOf(path: string): AppId | null {
   return top ? (map[top] ?? null) : null;
 }
 
+/** What stands by itself wherever it is kept: a picture, a film, a sound, a PDF or an Office file. */
+const BY_ITSELF = /\.(png|jpe?g|gif|webp|svg|bmp|avif|tiff?|mp4|webm|mov|m4v|mp3|wav|m4a|flac|ogg|pdf|docx|xlsx|pptx|zip)$/i;
+/** The apps whose own work those are. */
+const KEEPS_THEM = new Set<AppId>(['photo', 'video', 'recorder', 'media', 'pdf', 'code', 'canvas', 'studio']);
+/**
+ * The app a file belongs to by what it is, not only by its folder: a picture saved beside a CAD part is a picture, not
+ * a part. Null for a file no app's folder has, or one that stands by itself.
+ */
+export function ownerOf(path: string): AppId | null {
+  const app = appOf(path);
+  return app && BY_ITSELF.test(path) && !KEEPS_THEM.has(app) ? null : app;
+}
+
 /** Turns with only the files of one app (or all), leaving out turns left with none. */
 export function filterTurns(turns: readonly ReviewTurn[], app: AppId | 'all'): ReviewTurn[] {
   if (app === 'all') return [...turns];

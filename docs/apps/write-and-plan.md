@@ -24,7 +24,15 @@ Quick pages, saved as you type.
 - **History** (Notes menu › Version history…) lets you slide the note back through time, with what changed at each
   moment marked in it. **List** shows the versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
-- **Share** copies the page, exports it as a web page or Markdown, or prints it.
+- **Make a task**, in the bar over chosen words, makes a task of each line you chose, with the day and time it says ("Call
+  Ruth by January 7" is due that day). Lines already ticked are left out. The notice has **Open**, to see them in Tasks,
+  and **Undo**, which takes them all out again. Each task keeps the note it came from: its details open the note, and
+  ticking the task or its line in the note ticks the other. Reword one of them and they stand on their own. The
+  line of a task that repeats stays open for the next time.
+- **Times and phone numbers** are underlined. A time ("January 7 at 3pm") shows that day in your calendar, with the event
+  ready to add; a number offers to call it or copy it. "Tomorrow" and "Friday" count only in a line you wrote since you
+  opened Mobius, as a note doesn't say when each of its lines was written.
+- **Share** copies the page, emails it as Word or PDF, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
@@ -138,6 +146,10 @@ unless it is overdue.
   Ctrl+↑ and Ctrl+↓ move it within its list.
 - **Tasks that wait for others**: in Details, **Waits for** picks the tasks in the same list that must be done first. The
   row says what it waits for, Anytime leaves it out until it can start, and ticking off the last one tells you it can.
+- **Several lines at once**: paste them into the add row and each becomes a task, with its day read and list marks left
+  out. **Undo** takes them all back.
+- **Where a task came from**: one made from a note, an email or a web page shows it in Details; click it to go back there.
+- **Set aside time…** (right-click a task) opens a new event in Calendar for it, ready to add.
 - **Completing a task** fills its check and leaves the row for a moment, so a second click takes it back. Completed
   tasks fold away under the list; **Clear N completed** in the fold's ⋯ menu (or the window's ⋯ menu) removes them. A list with nothing in it shows one plain line under the add row.
 - **Deleting** a task or a list shows **Undo** at the bottom of the page (Ctrl+Z works too).
@@ -570,8 +582,8 @@ under Projects in Knowledge keep their names.
 
 - **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
   it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
-- **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of the space's documents, notes
-  and sheets, beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
+- **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of what the space holds
+  (documents, sheets, slides, designs, whiteboards, tasks), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
 - **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

@@ -35,6 +35,15 @@ const MAX_GROUP: usize = 60;
 const MAX_PHOTO: usize = 400_000;
 const MAX_IMPORT: usize = 5000;
 
+/// The name on a person's card, read from its start: what the card goes by where files are listed.
+pub fn name_in(card: &str) -> Option<String> {
+    unfold(card).iter().find_map(|line| {
+        let (head, value) = line.split_once(':')?;
+        let key = head.split(';').next()?.rsplit('.').next()?;
+        (key.eq_ignore_ascii_case("FN") && !value.trim().is_empty()).then(|| unescape(value.trim()))
+    })
+}
+
 /// One person, as Mobius shows them. `id` is the file's name in its book, without `.vcf`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contact {

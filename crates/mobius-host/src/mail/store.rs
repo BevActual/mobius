@@ -1949,9 +1949,9 @@ impl Mail {
         }
     }
 
-    /// Saves a message's attachment (`index` in its `files`) in `folder`, under its own name, or "name (2).ext" when
-    /// that is taken. A program or script is refused. Answers with where it went.
-    pub fn save_attachment(&self, id: &str, index: usize, folder: &Path) -> Res<Value> {
+    /// A message's attachment (`index` in its `files`): its name, made safe to save, and what is in it. A program or
+    /// script is refused.
+    pub fn attachment(&self, id: &str, index: usize) -> Res<(String, Vec<u8>)> {
         let file = self.file_of(id).ok_or("That message is not known.")?;
         let raw = std::fs::read(&file).map_err(|_| "That message is no longer here.".to_owned())?;
         let m = MessageParser::default().parse(&raw).ok_or("That message cannot be read.")?;
@@ -1959,18 +1959,9 @@ impl Mail {
         let name = file_name(part.attachment_name().unwrap_or("attachment"));
         let ext = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         if RUNS.contains(&ext.as_str()) {
-            return Err(format!("Mobius does not save programs from mail (.{ext})."));
+            return Err(format!("Mobius does not open or save programs from mail (.{ext})."));
         }
-        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-        let (stem, dot) = match name.rsplit_once('.') { Some((s, e)) if !s.is_empty() => (s.to_owned(), format!(".{e}")), _ => (name.clone(), String::new()) };
-        let mut path = folder.join(&name);
-        let mut n = 2;
-        while path.exists() {
-            path = folder.join(format!("{stem} ({n}){dot}"));
-            n += 1;
-        }
-        std::fs::write(&path, part.contents()).map_err(|e| e.to_string())?;
-        Ok(json!({ "ok": true, "path": path.to_string_lossy(), "name": path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or(name) }))
+        Ok((name, part.contents().to_vec()))
     }
 
     pub fn flag(&self, id: &str, which: &str, on: bool) -> Res<Value> {
@@ -2815,7 +2806,7 @@ mod tests {
     }
 
     #[test]
-    fn an_attachment_shows_its_size_and_saves_beside_others_but_never_a_program() {
+    fn an_attachment_shows_its_size_and_is_handed_over_under_a_plain_name_but_never_a_program() {
         let (mail, _dir) = local_mail();
         let raw = "From: Rui <rui@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: Plans\r\nMessage-ID: <p1@example.com>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nThe plans.\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"../plan.pdf\"\r\n\r\nPDFDATA\r\n--b\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"run.exe\"\r\n\r\nMZ\r\n--b--\r\n";
         arrives(&mail, 7, raw);
@@ -2826,13 +2817,9 @@ mod tests {
         let read = mail.read(&id, false).unwrap();
         assert_eq!(read["files"][0]["name"], "../plan.pdf");
         assert_eq!(read["files"][0]["size"], 7);
-        let out = tempfile::tempdir().unwrap();
-        let first = mail.save_attachment(&id, 0, out.path()).unwrap();
-        assert_eq!(first["name"], "plan.pdf", "no path from the name");
-        assert_eq!(std::fs::read(out.path().join("plan.pdf")).unwrap(), b"PDFDATA");
-        assert_eq!(mail.save_attachment(&id, 0, out.path()).unwrap()["name"], "plan (2).pdf");
-        assert!(mail.save_attachment(&id, 1, out.path()).unwrap_err().contains("programs"));
-        assert!(mail.save_attachment(&id, 5, out.path()).is_err());
+        assert_eq!(mail.attachment(&id, 0).unwrap(), ("plan.pdf".to_owned(), b"PDFDATA".to_vec()), "no path from the name");
+        assert!(mail.attachment(&id, 1).unwrap_err().contains("programs"));
+        assert!(mail.attachment(&id, 5).is_err());
     }
 
     #[test]
