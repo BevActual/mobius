@@ -9,7 +9,7 @@ import { startModel, type ModelFixture } from './model-fixture';
 
 /** Papers cited in Docs (docs/design/docs.md, Citations), with doi.org, Crossref and the Citation Style Language project played by
  *  a server here, which sends styles made for Mobius's tests. */
-const STYLES = path.join(__dirname, '../../../crates/mobius-workspace/src/papers/testdata');
+const STYLES = path.join(import.meta.dirname, '../../../crates/mobius-workspace/src/papers/testdata');
 let offline = false;
 /** The styles asked for, in order. */
 let styled: string[] = [];
