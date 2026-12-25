@@ -1585,9 +1585,9 @@ test('a place made by rule: water, thicker pines, one tree moved, a clearing, a 
   await inspector().getByRole('combobox', { name: 'Stand on it' }).click();
   await shell().getByRole('option', { name: 'Cube' }).click();
   await expect.poll(() => place()!.hand?.yours?.map((v) => v.id)).toEqual(['cube']);
-  // A house gives way to it, and the ground there with the house: the cube comes to rest on it.
-  let stood = NaN;
-  await expect.poll(() => { const was = stood; stood = object('Cube')!.at[2]!; return stood === was; }, { intervals: [1500], timeout: 15_000 }).toBe(true);
+  // A house gives way to it, and the ground there with the house: the cube comes to rest on it, about a metre lower.
+  await expect.poll(() => object('Cube')!.at[2]!, drawn).toBeCloseTo(9.76, 1);
+  const stood = object('Cube')!.at[2]!;
   await rule('Land').click();
   await inspector().getByRole('slider', { name: 'Height' }).fill('40');
   await expect.poll(() => object('Cube')!.at[2]!, { timeout: 30_000 }).toBeGreaterThan(stood + 2);
