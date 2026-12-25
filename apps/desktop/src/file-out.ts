@@ -69,10 +69,15 @@ export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?
   const api = window.mobius.files;
   if (!api?.copyOut) throw failed('files are not available here');
   if (!goesOut(path)) throw failed('only Mobius opens this kind of file. Export it from its app first');
-  // A photo's edits are kept beside it: sent as it is, it would go without them, and nobody would be told.
+  // A photo's edits are kept beside it: it goes looking as it does in Photo.
   if (appOf(path) === 'photo') {
     const beside = await api.list(path.slice(0, path.lastIndexOf('/'))).catch(() => null);
-    if (beside && 'entries' in beside && beside.entries.some((e) => e.name === `${named}.edits.json`)) throw failed('it has edits. Export it from Photo first');
+    if (beside && 'entries' in beside && beside.entries.some((e) => e.name === `${named}.edits.json`)) {
+      const { editedPhoto } = await import('./photo-file');
+      const photo = await editedPhoto(path.slice(path.indexOf('/') + 1)).catch((why: unknown) => { throw failed(why instanceof Error ? why.message : 'it could not be drawn'); });
+      if (photo.size > most) throw failed(`it is bigger than ${Math.floor(most / (1024 * 1024))} MB`);
+      return photo;
+    }
   }
   let deck: string | undefined;
   let title: string | undefined;
