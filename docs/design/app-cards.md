@@ -52,8 +52,8 @@ settings, files and permission rules.
     "change": [{ "can": "files.write", "in": "circuits/*" }],
     "guide": "docs/agent/circuits.md",
     "sees": ["open"],
-    "tools": ["circuit"],
-    "check": { "tool": "circuit.check", "after": ["files.write", "files.edit"], "runs": "asked" }
+    "tools": { "own": ["circuit"], "with": [] },
+    "checks": [{ "tool": "circuit.check", "after": ["files.write", "files.edit"], "in": "circuits/*", "runs": "itself" }]
   },
   "gives": ["circuit", "picture", "table"],
   "takes": []
@@ -66,23 +66,27 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
 - **`things`** answers which app a file belongs to, what to call it, how it opens, whether it syncs and how its undo is kept.
 - **`mobius`** is what the levels in Settings and the rules of a space are made from. An app with no `mobius` part has to say
   why in `"mobiusNone"`, so that leaving it out is a choice.
-- **`sees`, `tools` and `check`** are what any model gets to work with in the app. See the next section.
+- **`sees`, `tools` and `checks`** are what any model gets to work with in the app. See the next section.
 - **`gives` and `takes`** are for handing work over (step 3). They stay out of the first two cards until that step.
 
 ## What a model gets from each app
 
 Andrew asked on 25 December 2026 whether the design keeps in mind which tools and senses help a model decide well. Each card
-answers three questions, in the same way for every app. These fields are a draft until the agent's thread has agreed them.
+answers three questions, in the same way for every app. The thread that looks after the agent has gone over these fields.
 
 | Field | Question | Today |
 | --- | --- | --- |
 | `sees` | What does Mobius know of the app without asking: what is open, what is selected, a picture of it? | A field per app, written by hand, in `SurfaceState` (`surface.ts`) |
-| `tools` | Which kinds of tools are the app's own? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
-| `check` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. In Circuits, CAD, 3D, Motion and Page layout the model has to ask for it |
+| `tools` | Which kinds of tools are the app's `own`, and which of others does it need `with` them (Mail needs `calendar` and `tasks`)? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
+| `checks` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. In Circuits, CAD, 3D, Motion and Page layout the model has to ask for it |
 
 An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
 back in the answer of the tool that made the change, and `"asked"` when the model has to call it. A test lists the apps where
 it is `"asked"` or missing.
+
+A check names the folder it is for, so that writing a note never starts one. A test holds each kind of tool against
+`agent-tools.txt` and each app against its real id: Music was once listed as `music` while its id is `studio`, and so never got
+its sound tools.
 
 Memory, limits, the choice of model and the checks of a final answer are not on a card. They belong to the center and are the
 same in every app.
@@ -99,6 +103,14 @@ What the agent's measurements ask of the card (Qwen3.5 9B on Andrew's PC; other 
 
 In Circuits, CAD, 3D, Motion and Page layout the check starts to run by itself when the app gets its card (Andrew, 25 December
 2026: "Yes, as each app gets its card"). Writing checks for apps that have none is new work and waits for Andrew's yes.
+
+How a check that runs by itself behaves:
+
+- It runs after each change and reports only what that change made wrong. What was wrong before is the person's own work, and the
+  model is not sent to repair it.
+- Its answer is short: the worst first, about five things.
+- Something unfinished is a note, not an error. A half-built circuit or part is normal.
+- Before the other four apps get theirs, one real build in Circuits is tried on Qwen3.5 9B with and without the check.
 
 ## Mobius's tools
 
