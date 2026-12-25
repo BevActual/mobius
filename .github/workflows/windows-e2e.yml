@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       spec:
-        description: 'Only these test files (for example e2e/mobius2.spec.ts); empty runs everything'
+        description: 'Only these test files (for example e2e/window/mobius2.spec.ts); empty runs everything'
         required: false
         default: ''
 
@@ -187,7 +187,7 @@ jobs:
             apps/desktop/test-results
             shell.log
           retention-days: 7
-      # Screenshots of every app, light and dark, from e2e/screens.spec.ts (on whichever machine ran it), for design review.
+      # Screenshots of every app, light and dark, from e2e/window/screens.spec.ts (on whichever machine ran it), for design review.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v5
         with:

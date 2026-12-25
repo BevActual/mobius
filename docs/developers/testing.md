@@ -37,7 +37,7 @@ Run one spec. The shell carries the interface inside it, so build in this order:
 npm run build -w @mobius/desktop
 cargo build --workspace --bins
 cd apps/desktop
-npx playwright test e2e/notes.spec.ts
+npx playwright test e2e/apps/notes/notes.spec.ts
 ```
 
 The suite refuses to run against a shell built before the interface, since it would test old screens. Set
@@ -51,7 +51,7 @@ The shell is built for Windows CI, but the same specs run on Linux or macOS (a c
 command, from `apps/desktop`:
 
 ```
-npm run e2e:local -- e2e/notes.spec.ts --trace off
+npm run e2e:local -- e2e/apps/notes/notes.spec.ts --trace off
 ```
 
 It builds the programs (all but the shell) and `mobius-dev-bridge`, builds the interface and serves it on 127.0.0.1:5199, and for each test
@@ -78,7 +78,7 @@ an event or reminder a time relative to now (an hour from now) or the whole day,
 stops being "coming" late in the evening. The interface and the shell both read the real clock, so the e2e page clock
 is not frozen: freezing only the page would put it out of step with the shell's own times.
 
-`e2e/speed.spec.ts` measures start, switching apps, a long list and memory after long use against budgets; see
+`e2e/window/speed.spec.ts` measures start, switching apps, a long list and memory after long use against budgets; see
 [Speed](speed.md).
 
 ## How quick the studio apps are
@@ -105,11 +105,11 @@ run the suite by hand on the commits it covered to find which merge broke it. Ch
 open one, even as a draft.
 
 To run the Windows suite by hand for one branch or a few files: **Actions › Windows end-to-end › Run workflow**, and
-give the spec paths (for example `e2e/mobius2.spec.ts`).
+give the spec paths (for example `e2e/window/mobius2.spec.ts`).
 
 ### Screenshots for design review
 
-`e2e/screens.spec.ts` captures every app in light and dark. Each Windows run uploads them as artifacts and publishes
+`e2e/window/screens.spec.ts` captures every app in light and dark. Each Windows run uploads them as artifacts and publishes
 them as one commit on the branch `ci-screens/<branch>`, replaced on every run, so reviewers can open them at
 `https://raw.githubusercontent.com/BevActual/mobius/ci-screens/<branch>/<App>-light.png`.
 

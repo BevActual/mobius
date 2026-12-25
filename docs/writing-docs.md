@@ -117,7 +117,7 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 - Show real-looking work (the sample data's Kestrel build at Northway Motors), never personal data.
 - Every image has alt text that says what it shows.
 - Retake a screenshot in the same pull request that changes what it shows. The Windows end-to-end run also captures
-  every app in light and dark (`e2e/screens.spec.ts`, published on the `ci-screens/<branch>` branch), which is a quick
+  every app in light and dark (`e2e/window/screens.spec.ts`, published on the `ci-screens/<branch>` branch), which is a quick
   way to see which pictures are out of date.
 
 ## Checking a docs change

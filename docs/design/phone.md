@@ -67,7 +67,7 @@ the store would have these.
 | `apps/phone` | The page. `link/` is its end of the link, in Rust, built for browsers |
 
 To try all of it on one computer, run a relay there, then in `apps/phone` `npm run link` and `npm run build`, and in
-`apps/desktop` `MOBIUS_PHONE_RELAY=http://127.0.0.1:<port> npm run e2e:local -- e2e/phone.spec.ts --trace off`.
+`apps/desktop` `MOBIUS_PHONE_RELAY=http://127.0.0.1:<port> npm run e2e:local -- e2e/sync/phone.spec.ts --trace off`.
 
 ## State
 

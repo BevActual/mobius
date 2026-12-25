@@ -42,7 +42,7 @@ The host is the authority (`crates/mobius-host/src/live_docs.rs`). It uses Prose
   starts. Outside the app (the preview), the hook does nothing and the editor owns its file.
 
 The bridge is `window.mobius.live`: `join`, `seed`, `push`, `since`, `compact`, `leave`, `alive`, `onSteps` and
-`onOwner`. `e2e/live-documents.spec.ts` checks it through the real host.
+`onOwner`. `e2e/sync/live-documents.spec.ts` checks it through the real host.
 
 ## Order
 
@@ -66,7 +66,7 @@ Owning the page is `useNotes`' `follow`:
 - **Leaving** (another app shown): the page is this window's own again and is read from the file.
 
 Joining a copy another window already has replaces only what differs (`adopt`), so a page you come back to keeps the
-undo history kept for it (`editor-load.ts`). `e2e/live-notes.spec.ts` plays the second window with a second client of
+undo history kept for it (`editor-load.ts`). `e2e/apps/notes/live-notes.spec.ts` plays the second window with a second client of
 the host's copy.
 
 ## Decks, boards, designs and the other file apps
@@ -89,7 +89,7 @@ Slides, Board, Design, Publish, Motion, CAD, Scene, Rooms, Notebook, Forms, Card
   carried (the change elsewhere is on the very line this step changed), the history is dropped rather than undo
   putting back the other window's change.
 
-`live-text.test.ts` checks the steps and two windows against the host's protocol in memory; `e2e/live-text.spec.ts`
+`live-text.test.ts` checks the steps and two windows against the host's protocol in memory; `e2e/sync/live-text.spec.ts`
 plays the second window for a board and a deck through the real host. Sheets (cells, not one text) is next.
 
 ## A tab at rest keeps its undo
@@ -110,5 +110,5 @@ The same is done when a change from another computer reaches a page while it is 
 editor (`withArrived`), so the caret stays in its words, and Undo still takes back only what was typed here.
 
 So Ctrl+Z after coming back takes back what was done in that tab and leaves the other change in place.
-`e2e/work-tabs.spec.ts` checks it for a note and a board.
+`e2e/window/work-tabs.spec.ts` checks it for a note and a board.
 
