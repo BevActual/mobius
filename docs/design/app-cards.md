@@ -50,7 +50,10 @@ settings, files and permission rules.
   "mobius": {
     "read": [{ "can": "files.read", "in": "circuits/*" }],
     "change": [{ "can": "files.write", "in": "circuits/*" }],
-    "guide": "docs/agent/circuits.md"
+    "guide": "docs/agent/circuits.md",
+    "sees": ["open"],
+    "tools": ["circuit"],
+    "check": { "tool": "circuit.check", "after": ["files.write", "files.edit"], "runs": "asked" }
   },
   "gives": ["circuit", "picture", "table"],
   "takes": []
@@ -63,7 +66,39 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
 - **`things`** answers which app a file belongs to, what to call it, how it opens, whether it syncs and how its undo is kept.
 - **`mobius`** is what the levels in Settings and the rules of a space are made from. An app with no `mobius` part has to say
   why in `"mobiusNone"`, so that leaving it out is a choice.
+- **`sees`, `tools` and `check`** are what any model gets to work with in the app. See the next section.
 - **`gives` and `takes`** are for handing work over (step 3). They stay out of the first two cards until that step.
+
+## What a model gets from each app
+
+Andrew asked on 25 December 2026 whether the design keeps in mind which tools and senses help a model decide well. Each card
+answers three questions, in the same way for every app. These fields are a draft until the agent's thread has agreed them.
+
+| Field | Question | Today |
+| --- | --- | --- |
+| `sees` | What does Mobius know of the app without asking: what is open, what is selected, a picture of it? | A field per app, written by hand, in `SurfaceState` (`surface.ts`) |
+| `tools` | Which kinds of tools are the app's own? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
+| `check` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. In Circuits, CAD, 3D, Motion and Page layout the model has to ask for it |
+
+An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
+back in the answer of the tool that made the change, and `"asked"` when the model has to call it. A test lists the apps where
+it is `"asked"` or missing.
+
+Memory, limits, the choice of model and the checks of a final answer are not on a card. They belong to the center and are the
+same in every app.
+
+What the agent's measurements ask of the card (Qwen3.5 9B on Andrew's PC; other models may differ):
+
+- **The card never makes the list of tools change from turn to turn.** Offering each task only its apps' tools scored 86, against 97
+  with the usual set. A likely reason is that a change early in the request makes a model on this computer read it all again,
+  about 3 seconds. The same tools in the same order for every task scored 100. How tools are chosen stays the
+  agent's to decide; the card only says which are whose.
+- **What Mobius sees goes last**, with the person's message or in a tool's answer, for the same reason.
+- **A check runs by itself.** The model ignored a check it was asked to make, and did better when the tool did the
+  checking. A check names what is wrong and the right value, and says nothing when it is not sure.
+
+Writing down what is there is part of the plan. Making a check run by itself where the model has to ask today, and writing checks
+for apps that have none, is new work and waits for Andrew's yes.
 
 ## What reads it
 
@@ -74,6 +109,7 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
 | `RULE_APPS`, `ACCESS_APPS`, `APP_ACCESS_APPS`, `capabilities` in `access.rs` | `mobius` |
 | `FOLDERS` in `mobius-sync`, `reload_after_undo` in `steps.rs` | `things` |
 | `APP_GUIDES` in `workspace_guide.rs` | `mobius.guide` |
+| `APP_TOOLS` in the agent's `engine.rs` | `mobius.tools`, given to the agent by the host, with the same tools offered as before |
 | The app's lines in `call` and `run_host_tool`, and `edits_files` | The engine's part: each call says whether it looks or changes |
 
 A call that says neither counts as a change. That is the safe side: at worst Mobius waits a moment before a look.
