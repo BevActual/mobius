@@ -14,7 +14,9 @@ import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
 import { landOnItem } from '../board-landing';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
-import { bringIn, type OpenFile, OPEN_FILE_EVENT } from '../open-file';
+import { appForFile, bringIn, openFile, type OpenFile, OPEN_FILE_EVENT } from '../open-file';
+import { MOST_BYTES } from '../file-out';
+import { ownerOf } from '../review-view';
 import { takeFilePastes } from '../file-paste';
 import { OPEN_SOURCE_EVENT } from '../second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
@@ -114,9 +116,19 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(BESIDE_EVENT, on);
     return () => window.removeEventListener(BESIDE_EVENT, on);
   }, []);
-  /** Open something found in Search in the app it belongs to. */
-  /** A file Mobius changed, opened in its app (from Review). */
+  /** A file no app keeps (in Downloads, copied from a drive): a copy goes into the app that works on its kind. */
+  const openOutside = async (path: string) => {
+    const name = path.slice(path.lastIndexOf('/') + 1), app = appForFile(name)?.name;
+    const got = await window.mobius.files?.copyOut?.(path, MOST_BYTES).catch(() => null);
+    if (!got?.ok) { setToast(`${name} could not be opened${got ? `: ${got.error}` : ''}.`); return; }
+    // Named by what is in it too, so a newer file saved under the same name opens as itself and not as the older copy.
+    const inside = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(got.base64)));
+    const mark = Array.from(inside.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+    openFile({ name, base64: got.base64, from: `files:${path}:${mark}`, into: 'From Files', first: `This is a copy in ${app}. The file in ${path.split('/').at(-2) ?? 'Files'} stays as it is.` });
+  };
+  /** A file opened in its app, from Files or from Review. */
   const openChangedFile = (path: string) => {
+    if (!ownerOf(path) && appForFile(path) && window.mobius.files?.copyOut) { void openOutside(path); return; }
     const [top, ...rest] = path.split('/');
     const inner = rest.join('/');
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite|pdf)$/i, '');
@@ -136,6 +148,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     // A saved web page opens as a Browser tab the agent may read, being the person's own file.
     else if (top === 'pages' && /\.html?$/i.test(path)) { openApp('browser'); void window.mobius.browser.openPage?.(path); }
   };
+  /** Open something found in Search in the app it belongs to. */
   const openTarget = (target: HubTarget, label?: string) => {
     // Kept for the launcher's Recent, which opens it again the same way (targetOfRef).
     const recentApp = targetApp(target);

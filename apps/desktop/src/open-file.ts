@@ -27,6 +27,8 @@ export interface OpenFile {
   from: string;
   /** The folder or album its copy goes in ("From Mail"). */
   into: string;
+  /** Said when the copy is made, not each time it opens again. */
+  first?: string;
 }
 export function openFile(detail: OpenFile): void {
   window.dispatchEvent(new CustomEvent<OpenFile>(OPEN_FILE_EVENT, { detail }));
@@ -88,7 +90,7 @@ export async function bringIn(file: OpenFile): Promise<{ target: HubTarget; note
   const m = window.mobius;
   try {
     let target: HubTarget;
-    let note: string | undefined;
+    let note = file.first;
     if (kind.app === 'docs') {
       const made = await orFail(m.docs?.importDocx?.(file.into, file.name, file.base64));
       target = { app: 'docs', path: made.path, title: made.title };
@@ -106,7 +108,7 @@ export async function bringIn(file: OpenFile): Promise<{ target: HubTarget; note
     } else {
       const made = await orFail(/^[ct]sv$/.test(extOf(file.name)) ? m.sheets?.importCsv?.(file.name, textOf(file.base64)) : m.sheets?.importXlsx?.(file.name, file.base64));
       target = { app: 'sheets', workbook: made.name, sheet: made.sheet };
-      if (made.cut) note = CUT;
+      if (made.cut) note = note ? `${note} ${CUT}` : CUT;
     }
     keepMade(file.from, target);
     return note ? { target, note } : { target };
