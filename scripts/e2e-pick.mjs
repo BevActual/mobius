@@ -60,6 +60,8 @@ export const OWNERS = [
   [/^apps\/desktop\/src\/bridge\/tauri\/media\.ts$/, () => ['media', 'music', 'photo', 'recorder', 'video']],
   [/^apps\/desktop\/src\/bridge\/tauri\/(projects|ways)\.ts$/, () => ['spaces']],
   [/^packages\/shared\/src\/ipc\/(calendar|code|files|mail|media|messages|notes|recorder|sheets)\.ts$/, (m) => [m[1]]],
+  // An app's card: what it keeps and what Mobius may do there show in the window's lists and Settings too.
+  [/^packages\/shared\/apps\/([^/]+)\.json$/, (m) => [homeOf({ id: m[1] }), 'window', 'mobius', 'spaces']],
   // The engine's side.
   [/^crates\/mobius-host\/src\/apps\/(?!mod\.rs)([^/]+?)(\.rs)?(\/|$)/, (m) => engineUsersOf(m[1])],
   [/^crates\/mobius-host\/src\/bridge\/calls\/(browser|cad|circuits|design|files|money|music|three_d)\.rs$/, (m) => [folder(m[1])]],
@@ -89,12 +91,17 @@ const under = (dir) => fs.readdirSync(path.join(ROOT, dir), { recursive: true })
 const once = (work) => { let made; return () => (made ??= work()); };
 const folder = (name) => (name === 'three_d' ? '3d' : name);
 
+/** The folder an app is in. */
+const homeOf = (a) => FOLDER_OF[a.modeOf ?? a.id] ?? a.modeOf ?? a.id;
+
 /** The app folders, and every id and name that belongs to each: folded apps under the app they are in. */
 export const apps = once(() => {
   const all = [...read(`${SRC}/apps.ts`).matchAll(/\{ id: '([^']+)', name: '([^']+)'(.*)\}/g)].map(([, id, name, rest]) => ({ id, name, modeOf: /modeOf: '([^']+)'/.exec(rest)?.[1] }));
+  // The apps with a card have their name there.
+  for (const file of fs.readdirSync(path.join(ROOT, 'packages/shared/apps'))) { const { id, name } = JSON.parse(read(`packages/shared/apps/${file}`)); all.push({ id, name }); }
   const out = Object.fromEntries(fs.readdirSync(path.join(ROOT, SRC, 'apps'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => [d.name, [d.name, ...(ALSO[d.name] ?? [])]]));
   for (const a of all) {
-    const home = FOLDER_OF[a.modeOf ?? a.id] ?? a.modeOf ?? a.id;
+    const home = homeOf(a);
     if (!out[home]) throw new Error(`${a.name} has no folder in ${SRC}/apps: give its folder in FOLDER_OF, scripts/e2e-pick.mjs`);
     // Every test talks to the agent; that is not a reason to run it for Home.
     if (a.id !== 'agent') out[home].push(a.id, a.name);

@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use base64::Engine;
@@ -24,11 +24,13 @@ use crate::{Res, seal};
 
 /// The folders synced, inside the workspace: every app's own folder (stage 2). Left out: Code (repositories, with
 /// their own sync) and the terminal's.
-pub const FOLDERS: [&str; 36] = [
-    "boards", "browser", "cad", "calendar", "canvas", "cards", "circuits", "contacts", "databases", "designs", "docs", "forms", "media", "money", "motion", "notebooks",
-    "notes", "passwords", "pdf", "photos", "projects", "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "tasks", "type", "video",
+const FOLDERS_BY_HAND: [&str; 34] = [
+    "boards", "browser", "cad", "calendar", "canvas", "cards", "contacts", "databases", "designs", "docs", "forms", "media", "money", "motion", "notebooks",
+    "notes", "passwords", "pdf", "photos", "projects", "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "type", "video",
     "views", "wiki",
 ];
+/// Those above, for the apps without a card yet, and what the cards say syncs.
+pub static FOLDERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| FOLDERS_BY_HAND.into_iter().chain(mobius_apps::things().filter(|t| t.sync).map(|t| t.folder.as_str())).collect());
 /// What a file being written is called until it is whole; never synced.
 const TMP: &str = ".mobius-tmp";
 /// A document gets a snapshot once it has this many changes on the server, or this many bytes of them.
@@ -504,7 +506,7 @@ impl Device {
         match &self.scope.folder {
             Some(f) => walk(self, &self.workspace.join(f), "", &mut out),
             None => {
-                for f in FOLDERS {
+                for f in FOLDERS.iter() {
                     walk(self, &self.workspace.join(f), f, &mut out);
                 }
             }

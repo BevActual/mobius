@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 import type { FileEntry } from '@mobius/shared';
 import { APP_ICONS } from '../basics/Rail';
-import { appOf, ownerOf } from '../../review/review-view';
+import { ownerOf } from '../../review/review-view';
+import { appOf } from '../../things';
 import type { AppId } from '../../apps';
 import { fileGlyph, type FileGlyph } from './files-view';
 

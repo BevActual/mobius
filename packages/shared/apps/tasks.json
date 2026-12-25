@@ -1,0 +1,15 @@
+{
+  "id": "tasks",
+  "name": "Tasks",
+  "group": "Essentials",
+  "things": [
+    { "kind": "list", "label": "Tasks", "one": "task list", "many": "task lists", "folder": "tasks", "ends": [".md"], "page": false, "calls": "tasks", "tells": "list", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "tasks.read" }, { "can": "files.read", "in": "tasks/*" }],
+    "change": [{ "can": "tasks.write" }, { "can": "files.write", "in": "tasks/*" }],
+    "guideNone": "Its tools say all there is to know",
+    "tools": { "own": ["tasks"], "with": ["calendar"] },
+    "checksNone": "The task tools take only what fits: a day that exists, a list that is there"
+  }
+}

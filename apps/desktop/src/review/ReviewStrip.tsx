@@ -3,7 +3,8 @@ import type { CalendarSuggestion, MailDraft, MobiusBridge, TurnChanges, TurnReco
 import { ReviewActions } from './ReviewBar';
 import { loadApply } from '../mobius/chat-mode';
 import { APP_ICONS } from '../common/basics/Rail';
-import type { AppId } from '../apps';
+import { APPS, appName, type AppId } from '../apps';
+import { appOf, folderOf, nameIn, thingOf } from '../things';
 import { changeTarget } from '../common/work/actions';
 import type { HubTarget } from '../common/work/search-hub';
 import { dateTimeLabel, nearDayLabel, timeLabel } from '../common/time/dates';
@@ -34,39 +35,20 @@ export function describeChange(path: string): ReturnType<typeof describeFile> {
   return title ? { kind: described.kind, name: p.split('/').length === 3 && folder ? `${folder} / ${title}` : title } : described;
 }
 
-function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Circuit' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Recording' | 'Skill' | 'File'; name: string } {
-  const strip = (p: string) => p.replace(/\.md$/i, '');
-  if (path.startsWith('notes/')) return { kind: 'Note', name: strip(path.slice('notes/'.length)).replace('/', ' / ') };
-  if (path.startsWith('docs/')) return { kind: 'Doc', name: strip(path.slice('docs/'.length)).replace('/', ' / ') };
-  if (path.startsWith('slides/')) return { kind: 'Deck', name: strip(path.slice('slides/'.length)).replace('/', ' / ') };
-  if (path.startsWith('sheets/')) return { kind: 'Sheet', name: path.slice('sheets/'.length).replace(/\.csv$/i, '').replace('/', ' › ') };
-  if (path.startsWith('tasks/')) return { kind: 'Tasks', name: strip(path.slice('tasks/'.length)) };
-  if (path.startsWith('skills/')) return { kind: 'Skill', name: `/${path.slice('skills/'.length).split('/')[0]!}` };
-  if (path.startsWith('video/')) return { kind: 'Cut', name: path.slice('video/'.length).split('/')[0]! };
-  if (path.startsWith('studio/')) return { kind: 'Song', name: path.slice('studio/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('photos/')) return { kind: 'Photo', name: path.slice('photos/'.length).replace(/\.edits\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('designs/')) return { kind: 'Design', name: path.slice('designs/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('databases/')) return { kind: 'Database', name: (databaseOfFile(path.slice('databases/'.length)) ?? path.slice('databases/'.length)).replace('/', ' / ') };
-  if (path.startsWith('reading/')) return { kind: 'Article', name: strip(path.slice('reading/'.length)).replace('/', ' / ') };
-  if (path.startsWith('research/')) return { kind: 'Report', name: strip(path.slice('research/'.length)).replace('/', ' / ') };
-  if (path.startsWith('publish/')) return { kind: 'Publication', name: path.slice('publish/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('circuits/')) return { kind: 'Circuit', name: path.slice('circuits/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('rooms/')) return { kind: 'Home', name: path.slice('rooms/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('pdf/')) return { kind: 'PDF', name: path.slice('pdf/'.length).replace(/\.pdf$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
-  if (path.startsWith('type/')) return { kind: 'Typeface', name: path.slice('type/'.length).replace(/\.json$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
-  if (path.startsWith('cards/')) return { kind: 'Deck', name: path.slice('cards/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
-  if (path.startsWith('recordings/')) return { kind: 'Recording', name: path.slice('recordings/'.length).split('/')[0]! };
-  if (path.startsWith('media/')) return { kind: 'Library', name: 'Media' };
-  if (path.startsWith('forms/')) return { kind: 'Form', name: path.slice('forms/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
-  if (path.startsWith('money/')) return { kind: 'Book', name: path.slice('money/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
-  if (path.startsWith('notebooks/')) return { kind: 'Notebook', name: path.slice('notebooks/'.length).replace(/\.ipynb$/i, '').replace('/', ' / ') };
-  if (path.startsWith('scene/')) return { kind: 'Scene', name: path.slice('scene/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('cad/')) return { kind: 'Part', name: path.slice('cad/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('motion/')) return { kind: 'Animation', name: path.slice('motion/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('boards/')) return { kind: 'Board', name: path.slice('boards/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('code/')) return { kind: 'Code', name: path.slice('code/'.length).replace('/', ' › ') };
-  if (path.startsWith('calendar/')) return { kind: 'Calendar', name: path.slice('calendar/'.length).replace(/\.ics$/i, '') };
-  return { kind: 'File', name: path };
+/** What a changed file is, by its app's folder, and its name there. */
+function describeFile(path: string): { kind: string; name: string } {
+  const t = thingOf(path);
+  if (!t || !path.includes('/')) return { kind: 'File', name: path };
+  const name = nameIn(t, path), first = name.split('/')[0]!;
+  // One of these is a folder with several files in it.
+  if (t.app === 'video' || t.app === 'recorder') return { kind: t.label, name: first };
+  if (t.app === 'skills') return { kind: t.label, name: `/${first}` };
+  if (t.app === 'media') return { kind: t.label, name: 'Media' };
+  if (t.app === 'calendar') return { kind: t.label, name };
+  if (t.app === 'database') return { kind: t.label, name: (databaseOfFile(path.slice('databases/'.length)) ?? path.slice('databases/'.length)).replace('/', ' / ') };
+  if (t.app === 'sheets' || t.app === 'code') return { kind: t.label, name: name.replace('/', ' › ') };
+  // What is kept beside a page is in "<its name> files/".
+  return { kind: t.label, name: name.replace(' files/', ' › ').replace('/', ' / ') };
 }
 
 /**
@@ -80,16 +62,12 @@ const isChanges = (value: unknown): value is TurnChanges => typeof value === 'ob
  * What a Keep covers: one app's changes in a turn (Keep on the Tasks bar keeps the tasks, not the calendar events or a
  * sheet the person never saw), or the whole turn ('all': the strip under the conversation, which says so).
  */
-export type KeepScope = 'all' | 'notes' | 'docs' | 'slides' | 'sheets' | 'tasks' | 'calendar' | 'design' | 'board' | 'research' | 'reader' | 'database' | 'studio' | 'photo' | 'video' | 'code' | 'skills';
-/** The workspace folders each app's changes are in. */
-const SCOPE_FOLDERS: Record<Exclude<KeepScope, 'all'>, string> = { notes: 'notes/', docs: 'docs/', slides: 'slides/', sheets: 'sheets/', tasks: 'tasks/', calendar: 'calendar/', design: 'designs/', board: 'boards/', research: 'research/', reader: 'reading/', database: 'databases/', studio: 'studio/', photo: 'photos/', video: 'video/', code: 'code/', skills: 'skills/' };
+export type KeepScope = 'all' | AppId;
 
 /** The app a workspace file's change belongs to, for that app's own Keep ('all' for a file no app shows). */
-export function scopeOf(path: string): KeepScope {
-  const p = path.replace(/\\/g, '/');
-  const found = (Object.entries(SCOPE_FOLDERS) as [Exclude<KeepScope, 'all'>, string][]).find(([, folder]) => p.startsWith(folder));
-  return found ? found[0] : 'all';
-}
+export const scopeOf = (path: string): KeepScope => (path.includes('/') || path.includes('\\') ? appOf(path) : null) ?? 'all';
+/** The folder a scope's changes are in, as a path starts with it. */
+const scopeFolder = (scope: string): string => { const folder = folderOf(scope); return folder ? `${folder}/` : '\u0000'; };
 
 /** Turns (or one app's part of a turn, as "turn|tasks") whose changes were kept, so they are not offered again. A few, on this computer only. */
 const KEPT_KEY = 'mobius.keptTurns';
@@ -103,7 +81,7 @@ export const keptTurns = (scope: KeepScope = 'all'): string[] => keptEntries().f
 /** Whether this file's change in that turn was kept, as part of the whole turn or of its app's part. */
 export const fileKept = (id: string, path: string): boolean => keptEntries().some((e) => {
   const [turn, app] = e.split('|') as [string, string | undefined];
-  return turn === id && (app === undefined || path.startsWith(SCOPE_FOLDERS[app as Exclude<KeepScope, 'all'>] ?? '\u0000'));
+  return turn === id && (app === undefined || path.startsWith(scopeFolder(app)));
 });
 /**
  * Keep a turn's changes (all of them, or one app's), wherever that was said, and let every place showing them know.
@@ -115,16 +93,11 @@ export const keepTurn = (id: string, scope: KeepScope = 'all') => {
   // The host too, so sync sends what was kept (an agent's change waits for Keep before it reaches a drive).
   const at = id.indexOf(':');
   const changes = (window as { mobius?: Partial<MobiusBridge> }).mobius?.changes;
-  if (at > 0) void changes?.kept?.(id.slice(0, at), id.slice(at + 1), scope === 'all' ? '' : SCOPE_FOLDERS[scope]).catch(() => undefined);
+  if (at > 0) void changes?.kept?.(id.slice(0, at), id.slice(at + 1), scope === 'all' ? '' : scopeFolder(scope)).catch(() => undefined);
   window.dispatchEvent(new CustomEvent(KEPT_EVENT, { detail: id }));
 };
 /** The apps a list of changed files belongs to, by name, in the order they first appear: "Tasks, Calendar, Sheets". */
-export function appsOf(paths: readonly string[]): string[] {
-  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Recording: 'Recorder', Skill: 'Store', File: 'Files' };
-  const out: string[] = [];
-  for (const p of paths) { const name = NAMES[describeChange(p).kind] ?? 'Files'; if (!out.includes(name)) out.push(name); }
-  return out;
-}
+export const appsOf = (paths: readonly string[]): string[] => [...new Set(paths.map((p) => appName(appOf(p) ?? 'files')))];
 export const KEPT_EVENT = 'mobius:kept';
 /** The id a turn's changes are kept under. */
 export const turnId = (conversation: string, checkpoint: string | null) => (checkpoint ? `${conversation}:${checkpoint}` : null);
@@ -342,7 +315,7 @@ export function ReviewStrip({ conversation, busy, onOpenItem, since, onShown, on
       const from = moved.get(path);
       // A move is one change: both its paths go back together.
       if (from !== undefined) return { key: path, app: appsOf([path])[0] ?? 'Files', name: described.name, count: 1, unit: 'moved file', title: `${from} to ${path}`, target, undo: () => void run(() => undoAt(conversation, [path, from])) };
-      return { key: path, app: appsOf([path])[0] ?? 'Files', name: names ? (names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ')) : described.name, count: names ? names.length : 1, unit: names ? 'event' : /\/\.charts\.json$/i.test(path.replace(/\\/g, '/')) ? 'chart' : unitOf(described.kind), title: path, target, undo: () => void run(() => window.mobius.changes.undoFile(conversation, path)) };
+      return { key: path, app: appsOf([path])[0] ?? 'Files', name: names ? (names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ')) : described.name, count: names ? names.length : 1, unit: names ? 'event' : /\/\.charts\.json$/i.test(path.replace(/\\/g, '/')) ? 'chart' : unitOf(path), title: path, target, undo: () => void run(() => window.mobius.changes.undoFile(conversation, path)) };
     }),
     ...suggested.map((x): SummaryEntry => ({ key: x.id, app: 'Calendar', name: x.title, count: 1, unit: 'event', title: `${x.title} in Calendar`, target: { app: 'calendar', date: x.start.slice(0, 10) }, undo: () => void window.mobius.calendar?.decline(x.id).then(() => load()) })),
     ...drafts.map((d): SummaryEntry => ({ key: d.id, app: 'Mail', name: d.subject || 'Suggested reply', count: 1, unit: 'draft reply', title: d.subject, target: d.replyTo ? { app: 'mail', id: d.replyTo } : null, undo: () => void window.mobius.mail?.deleteDraft(d.id).then(() => load()) })),
@@ -371,7 +344,7 @@ export function ReviewStrip({ conversation, busy, onOpenItem, since, onShown, on
             const target = onOpenItem ? first.target : null;
             return (
               <li key={g.app} className="turn-summary-row">
-                <span className="turn-summary-icon launcher-icon" aria-hidden="true"><svg viewBox="0 0 20 20" data-app={APP_IDS[g.app] ?? 'files'}>{APP_ICONS[APP_IDS[g.app] ?? 'files']}</svg></span>
+                <span className="turn-summary-icon launcher-icon" aria-hidden="true"><svg viewBox="0 0 20 20" data-app={idOf(g.app)}>{APP_ICONS[idOf(g.app)]}</svg></span>
                 <span className="turn-summary-app">{g.app}</span>
                 <span className="turn-summary-sep" aria-hidden="true">·</span>
                 {/* What changed, counted; the names and paths are in the tooltip. */}
@@ -414,15 +387,16 @@ export function WaitingRow({ app, name, state, title, onOpen }: { app: AppId; na
   );
 }
 
-/** The rail's icon for each app the summary names. */
-const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Recorder: 'recorder', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
+/** The app the summary names, for its icon. */
+const idOf = (name: string): AppId => APPS.find((a) => a.name === name)?.id ?? 'files';
 
 interface SummaryEntry { key: string; app: string; name: string; count: number; unit: string; title: string; target: HubTarget | null; undo: () => void }
 
 /** What one changed item is called, to count them: "3 tasks lists" reads as "3 lists". */
-function unitOf(kind: ReturnType<typeof describeChange>['kind']): string {
-  const UNITS: Partial<Record<typeof kind, string>> = { Note: 'page', Doc: 'doc', Deck: 'deck', Sheet: 'sheet', Tasks: 'list', Calendar: 'calendar', Design: 'design', Board: 'board', Report: 'report', Article: 'article', Database: 'database', Photo: 'photo', Song: 'song', Cut: 'cut', Skill: 'skill', Code: 'file' };
-  return UNITS[kind] ?? 'file';
+function unitOf(path: string): string {
+  const t = thingOf(path);
+  // Shorter than the whole word where the row already names the app.
+  return ({ notes: 'page', docs: 'doc', tasks: 'list' } as Partial<Record<AppId, string>>)[t?.app ?? 'files'] ?? t?.one ?? 'file';
 }
 
 /** "3 events", or "2 pages, 1 sheet" when one app's changes are of different kinds. */

@@ -19,6 +19,15 @@ and `reading/` to see every place below in a working app.
   controls](shared-controls.md) from `src/ui`. A control the library lacks is added to the library, not built in the
   app.
 
+## Its card
+
+Write what the app is on one card, `packages/shared/apps/<id>.json`, and add it to the lists in `packages/shared/src/apps.ts` and
+`crates/mobius-apps/src/lib.rs`. [App cards](../design/app-cards.md) says what each field is. An app with a card needs none of these by
+hand: its level in Settings and in a space's rules, sync, Undo and changes from elsewhere telling its window, the names of its
+files in Review, Rewind, cards and tabs, its guide for Mobius, and which kinds of tools go with it. Circuits is one to copy from.
+
+`apps/desktop/src/app-lists.test.ts` names any list an app is missing from.
+
 ## The app itself
 
 | Step | Where |
@@ -41,24 +50,22 @@ and `reading/` to see every place below in a working app.
 | A folder in the workspace (`reading/`, `photos/`). Plain files people can open elsewhere wherever possible | `crates/mobius-workspace` |
 | The store and its calls on the bridge, and the event it sends when files change (`mobius:<app>-changed`), including changes made by another app or by Mobius | The file for its area in `crates/mobius-host/src/bridge/` (or `bridge/calls/`), and one line in `call` in `bridge.rs` |
 | The calls in the shared types and the desktop bridge | The file for its area in `packages/shared/src/ipc/` and in `apps/desktop/src/bridge/tauri/` |
-| Tell the agent where its files live | `crates/mobius-host/src/assistant/workspace_guide.rs` |
-| What Mobius may read and change in it, and the Settings row that turns that off or to ask | `crates/mobius-host/src/assistant/access.rs`, `apps/desktop/src/settings/sections.tsx` |
-| New tools, if files alone are not enough (`db.query`, `tasks.write`): a tool namespace in the core, read and write tools kept apart so access can tell them apart | `crates/mobius-host` |
-| Undo: changes go through checkpoints like every app, so Rewind and Keep work with no extra code. Check that a restore sends the app's changed event | `crates/mobius-host/src/bridge/steps.rs` |
+| Tell the agent where its files live: `docs/agent/<id>.md`, joined to its card | `crates/mobius-apps/src/lib.rs` |
+| What Mobius may read and change in it is on its card. The words of its row in Settings are here | `apps/desktop/src/settings/sections.tsx` |
+| New tools, if files alone are not enough (`db.query`, `tasks.write`), read and write kept apart so access can tell them apart. They are described and run in the app's own folder, which is handed only what it needs | `crates/mobius-host/src/apps/<app>/`, `app_tool` in `bridge/tools.rs` |
+| A check of what Mobius changed there, that runs by itself | `checks` on its card, `check_of` in `crates/mobius-host/src/apps/mod.rs` |
+| Undo: changes go through checkpoints like every app, so Rewind and Keep work with no extra code, and the card says which window hears of it | |
 | Sync: a workspace folder synced with a drive includes the app's folder. Check large or binary files against [Drives](drives.md) | `crates/mobius-host/src/apps/files/drive_sync.rs` |
 
 ## Where other parts of Mobius name it
 
-These are small maps from a folder or a kind of file to the app. Missing one leaves the app's files nameless in
-that place, so check each.
+The names of its files come from its card (`things.ts`). What is left by hand:
 
 | Place | Where |
 | --- | --- |
-| Opening a file from a card, a link or Search | `actions.ts`, `search-hub.ts`, `openTarget` in `window/useOpening.tsx` |
-| Review and Keep | `review-view.ts`, `KeepScope`, `SCOPE_FOLDERS`, `NAMES` and `APP_IDS` in `ReviewStrip.tsx` |
-| Rewind | the kind names in `Rewind.tsx` |
+| Opening it from Search, when it is not kept as `<folder>/<notebook>/<page>` | `search-hub.ts`, `openTarget` in `window/useOpening.tsx` |
 | Changed-file marks after a turn | the `add('<id>', turnMarks…)` list in `window/useMobiusState.tsx` |
-| Agents and Projects | `bot-view.ts`, `RULE_APPS` in `Projects.tsx` |
+| Agents and Projects | `bot-view.ts` |
 | New items from the plus menu | `createInList` and the new-item list, both in `window/useShortcuts.tsx` |
 
 ## Tests, docs and pictures

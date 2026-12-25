@@ -4,7 +4,8 @@ Every app says once what it is, on a card, and the rest of Mobius reads the card
 2026 ("Yes, all the steps in order"), to be built after the code clean-up. The decision is
 [ADR 0011](../adr/0011-apps-describe-themselves.md).
 
-**Plan.** Nothing on this page is built yet.
+**State.** Step 1 is built: Circuits and Tasks have a card, and their tools live in their own folders. Every other app is still in the
+lists kept by hand, and `apps/desktop/src/app-lists.test.ts` fails when an app is missing from one.
 
 ## Why
 
@@ -43,30 +44,32 @@ settings, files and permission rules.
   "name": "Circuits",
   "group": "Engineering and architecture",
   "also": "Electronics Schematic Circuit diagram Simulator",
-  "colour": "#1f8a68",
   "things": [
-    { "kind": "circuit", "one": "circuit", "many": "circuits", "folder": "circuits", "ends": ".json", "undo": "text", "sync": true }
+    { "kind": "circuit", "label": "Circuit", "one": "circuit", "many": "circuits", "folder": "circuits", "ends": [".json"],
+      "page": true, "calls": "circuits", "tells": "path", "sync": true }
   ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "circuits/*" }],
     "change": [{ "can": "files.write", "in": "circuits/*" }],
-    "guide": "docs/agent/circuits.md",
-    "sees": ["open"],
     "tools": { "own": ["circuit"], "with": [] },
-    "checks": [{ "tool": "circuit.check", "after": ["files.write", "files.edit"], "in": "circuits/*", "runs": "itself" }]
-  },
-  "gives": ["circuit", "picture", "table"],
-  "takes": []
+    "checks": [{ "tool": "circuit.check", "after": ["files.write", "files.edit"], "in": "circuits/", "runs": "itself" }]
+  }
 }
 ```
 
 Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, Mobius reaches it through `tasks.read` and
-`tasks.write` and not through files, and it takes a `task` from any app.
+`tasks.write` and not through files.
 
-- **`things`** answers which app a file belongs to, what to call it, how it opens, whether it syncs and how its undo is kept.
+- **`things`** answers which app a file belongs to, what to call it, how it opens and whether it syncs. `page` means it is kept as
+  `<folder>/<notebook>/<page>` and opened by that path. `calls` is the name of its calls from the window and of the event that says one
+  changed (`mobius:circuits-changed`), and `tells` is what that event says: the `path`, or the name alone under another word (`list`).
 - **`mobius`** is what the levels in Settings and the rules of a space are made from. An app with no `mobius` part has to say
   why in `"mobiusNone"`, so that leaving it out is a choice.
-- **`sees`, `tools` and `checks`** are what any model gets to work with in the app. See the next section.
+- **The guide** to an app's files is `docs/agent/<id>.md`, joined to its card in `crates/mobius-apps`. An app without one says why in
+  `"guideNone"`.
+- **`tools` and `checks`** are what any model gets to work with in the app. See the next section.
+- **Not on a card yet:** `colour` (still in `tokens.css` and `app-tiles.css`), `sees` (still in `surface.ts`) and how a changed file is
+  shown before Undo (still in the app's code). They come when the first app needs them read from one place.
 - **`controls`** is kept free for sliders on request (approved by Andrew on 25 December 2026, built after the clean-up): the app's own
   settings that Mobius may offer as a slider, such as Photo's Warmth. Neither of the first two cards has it.
 - **`gives` and `takes`** are for handing work over (step 3). They stay out of the first two cards until that step.
@@ -80,7 +83,7 @@ answers three questions, in the same way for every app. The thread that looks af
 | --- | --- | --- |
 | `sees` | What does Mobius know of the app without asking: what is open, what is selected, a picture of it? | A field per app, written by hand, in `SurfaceState` (`surface.ts`) |
 | `tools` | Which kinds of tools are the app's `own`, and which of others does it need `with` them (Mail needs `calendar` and `tasks`)? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
-| `checks` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. In Circuits, CAD, 3D, Motion and Page layout the model has to ask for it |
+| `checks` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. Since step 1 in Circuits too. In CAD, 3D, Motion and Page layout the model has to ask for it |
 
 An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
 back in the answer of the tool that made the change, and `"asked"` when the model has to call it. A test lists the apps where

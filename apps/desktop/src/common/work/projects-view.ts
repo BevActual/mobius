@@ -2,6 +2,7 @@ import type { CalendarEvent, ConversationInfo, ProjectHealth, ProjectInfo, Proje
 import { relativeTime } from '../time/relative-time';
 import { localDate } from '../time/calendar-view';
 import type { HubTarget } from './search-hub';
+import { pageFolderOf } from '../../things';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -136,11 +137,10 @@ export function pathOfRef(ref: string): string | null {
   try {
     const r = JSON.parse(ref) as { app?: string; path?: string; workbook?: string; sheet?: string };
     if (r.app === 'sheets' && r.workbook) return `sheets/${r.workbook}/${r.sheet ?? 'Sheet 1'}.csv`;
-    const folder = r.app ? FOLDERS[r.app] : undefined;
+    const folder = r.app ? pageFolderOf(r.app) : undefined;
     return folder && r.path ? `${folder}/${r.path}` : null;
   } catch { return null; }
 }
-const FOLDERS: Partial<Record<string, string>> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', research: 'research', reader: 'reading', studio: 'studio', scene: 'scene', cad: 'cad' };
 
 /**
  * Whether a calendar is a space's: they have the same name, or one name begins with the other ("Kestrel P2" and

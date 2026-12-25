@@ -178,7 +178,7 @@ pub trait Host: Send + Sync {
     /// The same for every synced folder at once, as workspace paths.
     fn held_everywhere(&self, since: u64) -> Res<std::collections::HashSet<String>> {
         let mut held = std::collections::HashSet::new();
-        for folder in FOLDERS {
+        for folder in FOLDERS.iter() {
             held.extend(self.held(folder, since)?.into_iter().map(|p| format!("{folder}/{p}")));
         }
         Ok(held)

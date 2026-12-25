@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+mobius-apps = { path = "../mobius-apps" }
 serde_json.workspace = true
 serde.workspace = true
 mobius-store = { path = "../mobius-store" }

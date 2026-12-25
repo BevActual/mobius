@@ -272,7 +272,7 @@ fn photo_looks(db: &mut Connection, root: &Path) -> Res<BTreeMap<String, Look>> 
     Ok(out)
 }
 
-fn like_photo(index: &crate::index::Index, root: &Path, rel: &str, most: usize, closed: &crate::files::Closed) -> Res<Value> {
+fn like_photo(index: &crate::index::Index, root: &Path, rel: &str, most: usize) -> Res<Value> {
     let bytes = fs::read(root.join(rel)).map_err(|_| format!("there is no photo {rel}"))?;
     let (rgb, w, h) = pixels(&bytes).ok_or_else(|| format!("{rel} is not a JPEG or PNG Mobius can read"))?;
     let me = look_of(&rgb, w, h).ok_or_else(|| format!("{rel} could not be read"))?;
@@ -302,7 +302,7 @@ pub fn run(index: &crate::index::Index, root: &Path, args: &Value, closed: &crat
     }
     let most = args.get("most").and_then(Value::as_u64).map_or(8, |n| n as usize).clamp(1, MOST);
     let out = if is_photo(&rel) {
-        like_photo(index, root, &rel, most, closed)?
+        like_photo(index, root, &rel, most)?
     } else if rel.ends_with(".md") {
         like_text(index, root, &rel, most, closed)?
     } else {

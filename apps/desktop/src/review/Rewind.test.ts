@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { appsOf, rewindQuestion, turnOfLine } from './Rewind';
+import { rewindQuestion, turnOfLine } from './Rewind';
+import { appsOf } from './ReviewStrip';
 
 describe('rewind to here', () => {
   it('names the apps that will change, each once', () => {
