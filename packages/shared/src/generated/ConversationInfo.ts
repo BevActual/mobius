@@ -12,4 +12,8 @@ waiting: number,
 /**
  * When the last turn failed: what it asked, so Try again can send it once more.
  */
-retry?: string, };
+retry?: string, 
+/**
+ * The person took over its task: it is still "working", but does nothing until they hand back.
+ */
+theirs?: boolean, };

@@ -149,7 +149,7 @@ export function agentWhen(bot: { id: string; name: string; mailFrom?: string }, 
  */
 function RunRow({ c, onOpen }: { c: ConversationInfo; onOpen: (id: string) => void }) {
   const waiting = c.activity === 'needs_you' || c.waiting > 0;
-  const state = waiting ? (c.waiting > 1 ? `${c.waiting} questions need your answer` : 'Needs your answer') : c.activity === 'working' ? 'Working…' : c.activity === 'failed' ? 'Failed' : 'Finished';
+  const state = waiting ? (c.waiting > 1 ? `${c.waiting} questions need your answer` : 'Needs your answer') : c.theirs ? 'You have control' : c.activity === 'working' ? 'Working…' : c.activity === 'failed' ? 'Failed' : 'Finished';
   return (
     <li className="act-row agent-run">
       <button type="button" className="act-main" onClick={() => onOpen(c.id)}>

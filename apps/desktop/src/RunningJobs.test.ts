@@ -15,5 +15,6 @@ describe('running jobs', () => {
     expect(jobState(chat('other', 'working'), background)).toBe('Working');
     expect(jobState(chat('brief', 'working', 1), background)).toBe('Needs you');
     expect(jobState(chat('ask', 'needs_you'), background)).toBe('Needs you');
+    expect(jobState({ ...chat('brief', 'working'), theirs: true }, background)).toBe('You have control');
   });
 });

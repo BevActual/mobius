@@ -145,7 +145,7 @@ function ConversationLine({ c, picked, onPick, onOpen }: { c: ConversationInfo; 
   const [retrying, setRetrying] = useState(false);
   const waiting = c.activity === 'needs_you' || c.waiting > 0;
   const failed = !waiting && c.activity === 'failed';
-  const state = waiting ? (c.waiting > 1 ? `${c.waiting} questions need your answer` : 'Needs your answer') : c.activity === 'working' ? 'Working…' : c.activity === 'failed' ? `Failed ${relativeTime(c.updated_ms, Date.now()).toLowerCase()}` : relativeTime(c.updated_ms, Date.now());
+  const state = waiting ? (c.waiting > 1 ? `${c.waiting} questions need your answer` : 'Needs your answer') : c.theirs ? 'You have control' : c.activity === 'working' ? 'Working…' : c.activity === 'failed' ? `Failed ${relativeTime(c.updated_ms, Date.now()).toLowerCase()}` : relativeTime(c.updated_ms, Date.now());
   return (
     <li className="act-row" data-picked={picked || undefined}>
       <button type="button" className="act-main" aria-current={picked || undefined} onClick={onPick}>

@@ -449,8 +449,9 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": format!("Point something out to the person on their screen, in another program's window: a ring round the control and a short label beside it, for {POINT_HOLD_SECS} seconds. Use it to show where something is (\"This is the Export button\") rather than to act. {aim}"),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "label": { "type": "string", "description": "A few words shown beside it, such as \"Export is here\"." } })), "required": ["app", "window", "label"] } }),
         json!({ "name": OPEN, "capability": "computer.open", "resource_arg": "app",
-            "description": "Start a program on this computer, or bring it forward if it is already running.",
-            "input_schema": { "type": "object", "properties": { "app": { "type": "string", "description": "The program's name: \"excel\", \"notepad\", \"Microsoft Word\"." } }, "required": ["app"] } }),
+            "description": "Start a program on this computer, or bring it forward if it is already running. With behind, one that is running is left where it is, and you are told its window to work in.",
+            "input_schema": { "type": "object", "properties": { "app": { "type": "string", "description": "The program's name: \"excel\", \"notepad\", \"Microsoft Word\"." },
+                "behind": { "type": "boolean", "description": "true when the person wants to keep what they have in front, or asked for this to happen behind it." } }, "required": ["app"] } }),
         json!({ "name": FOCUS, "capability": "computer.focus", "resource_arg": "app",
             "description": "Bring one window of another program to the front.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
@@ -495,6 +496,13 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
         WINDOWS => Ok(windows_text(&computer.windows()?)),
         OPEN => {
             let app = text_arg(args, "app")?;
+            if args.get("behind").and_then(Value::as_bool).unwrap_or(false) {
+                if let Some(w) = computer.windows()?.into_iter().find(|w| same_app(&w.app, app)) {
+                    return Ok(format!("{} is already running, and was left where it is: window {} \"{}\"{}.", w.app, w.id, cut(&w.title), if w.minimized { ", minimized" } else { "" }));
+                }
+                computer.open(app)?;
+                return Ok(format!("Opened {app}. It was not running, and a program that starts comes to the front. Use computer.windows to find its window."));
+            }
             computer.open(app)?;
             Ok(format!("Opened {app}. Use computer.windows to find its window."))
         }
@@ -2416,6 +2424,17 @@ mod tests {
         run(&f, FOCUS, &json!({ "app": "notepad", "window": 22 })).unwrap();
         assert_eq!(*f.did.lock().unwrap(), ["open notepad", "focus 22"]);
         assert!(run(&f, OPEN, &json!({ "app": "  " })).is_err());
+    }
+
+    #[test]
+    fn a_program_that_runs_stays_behind_when_asked_to() {
+        let f = fake();
+        let said = run(&f, OPEN, &json!({ "app": "notepad", "behind": true })).unwrap();
+        assert!(said.starts_with("notepad is already running, and was left where it is: window 22 "), "{said}");
+        assert!(f.did.lock().unwrap().is_empty(), "nothing came forward");
+        // One that doesn't run is started, and Mobius is told that it comes to the front.
+        assert!(run(&f, OPEN, &json!({ "app": "word", "behind": true })).unwrap().contains("comes to the front"));
+        assert_eq!(*f.did.lock().unwrap(), ["open word"]);
     }
 
     #[test]

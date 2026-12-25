@@ -95,7 +95,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       window.mobius.agent.onNotification((notification) => {
         if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(`${notification.params.event.kind}${notification.params.conversation === active.current ? '' : ' (in another chat)'}`);
         dispatch({ type: 'notification', notification });
-        if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question'].includes(notification.params.event.kind)) void refresh();
+        if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question', 'paused', 'resumed'].includes(notification.params.event.kind)) void refresh();
         // A turn that started elsewhere (a schedule, the background) is listed as working from its first word, not only
         // once it ends: Running jobs and All chats show it while it runs.
         if (notification.method === 'agent.event') {

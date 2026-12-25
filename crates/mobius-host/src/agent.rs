@@ -757,6 +757,9 @@ impl AgentService {
                 if let Some(retry) = row.get("retry").and_then(Value::as_str).filter(|_| activity == "failed") {
                     info["retry"] = json!(retry);
                 }
+                if row.get("theirs") == Some(&Value::Bool(true)) {
+                    info["theirs"] = json!(true);
+                }
                 Some(info)
             })
             .collect();

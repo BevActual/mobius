@@ -169,6 +169,10 @@ pub struct ConversationInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub retry: Option<String>,
+    /// The person took over its task: it is still "working", but does nothing until they hand back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub theirs: bool,
 }
 
 /// What a conversation is doing right now.
@@ -575,7 +579,7 @@ impl Host {
                     Some(failure) if messages == 0 => failure.title.clone(),
                     _ => title,
                 };
-                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages, activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|f| f.asked.clone()) }
+                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages, activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|f| f.asked.clone()), theirs: self.active.values().any(|a| a.theirs && a.conversation == *id) }
             })
             .collect();
         list.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms).then_with(|| a.id.cmp(&b.id)));
