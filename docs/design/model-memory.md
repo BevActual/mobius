@@ -62,20 +62,21 @@ The everyday voices run on the processor and aren't managed here.
   loads, and a game isn't noticed.
 - A game is noticed within 15 seconds, by memory only: less than 1 GB free, and at least 384 MB taken since the models
   loaded.
-- What each needs is worked out from the size of its files, not measured. For pictures (6.4 GB) and shots (9.7 GB) it is the
-  largest part of the model and a guess at its working space.
+- What each needs is worked out from the size of its files, not measured. For pictures (6.4 GB) and shots (7.6 GB) it is the
+  largest part of the model and 2 GB to work in. On a 12 GB card a picture made from another took 6.3 GB, and a shot of 3
+  seconds 6.1 GB (2026-12-25). A shot of 5 seconds and a picture made from four others have not been measured.
 - Of pictures and shots only one stays loaded, since each also holds up to 10 GB of ordinary memory.
 
 ## To check on a real graphics card
 
-None of this has run on one.
+The rules above have not run on one yet; only the picture and shot program has, by itself.
 
 1. Memory in `nvidia-smi` before a model rests, 5 seconds after, and once it is back. Seconds it takes to come back.
 2. It comes back at the same port on Windows, straight after a stop.
 3. A game takes the memory: the model is gone within 15 seconds or so, and back after the game.
 4. A shot while the quick model is loaded: the model rests, the shot is finished, the model comes back.
 5. A question to a chat model on this computer, a song and a picture, each while a shot is being made: the shot is finished
-   every time. Note the most memory a picture and a shot take, to replace the guesses.
+   every time. Note the most memory a shot of 5 seconds and a picture made from four others take.
 6. Listening and Change Voice with a full card use the processor.
 7. End Mobius in Task Manager with a song model or the picture model loaded: its program goes too.
 

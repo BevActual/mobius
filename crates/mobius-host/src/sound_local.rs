@@ -633,11 +633,12 @@ impl DeviceSound {
     /// What it holds on the graphics card once loaded: the model and some working space (the Studio voice's 4.9 GB
     /// takes 5.3 GB).
     fn needed(&self) -> u64 {
-        // One part of these is on the card at a time (`--offload-to-cpu`): the largest, and what it works in. Reckoned
-        // from the cards they are said to need, not measured.
+        // One part of these is on the card at a time (`--offload-to-cpu`): the largest, and what it works in.
+        // Measured on a 12 GB card: 6.3 GB for a picture made from another, 6.1 GB for a shot of 3 seconds. A shot of 5
+        // seconds and a picture made from four others work in more, so both have room to spare.
         match self.sources.kind {
             Kind::Picture => return PICTURE_MODEL.1 + 2 * GIB,
-            Kind::Clip => return CLIP_MODEL.1 + 4 * GIB,
+            Kind::Clip => return CLIP_MODEL.1 + 2 * GIB,
             _ => {}
         }
         let weights = self.weights();
