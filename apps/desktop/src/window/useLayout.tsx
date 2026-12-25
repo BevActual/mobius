@@ -1,19 +1,19 @@
 // The main window, part 6: the panels at the sides, how wide they are, and which of them show.
 import { useRef, useEffect, useState, type ReactNode, useMemo, useLayoutEffect, useCallback } from 'react';
 import type { AppId } from '../apps';
-import { suggestionsFor, isStarter } from '../surface';
+import { suggestionsFor, isStarter } from '../mobius/surface';
 import { switchIn, morphOut } from '../motion';
 import type { Side } from '../resize';
-import { eventsOn } from '../calendar-view';
+import { eventsOn } from '../apps/calendar/calendar-view';
 import { NEW_LOOK_APPS } from '../new-look';
 import { fitDocks } from '../dock-fit';
 import type { AppMenuState, PanelSpec } from '../ui';
 import { loadBar, BAR_CHANGED } from '../ui/toolbarTabs';
-import { nest, smartView } from '../tasks-view';
-import { toRead } from '../reader-format';
-import { appOfTurn, appOfTool } from '../activity';
+import { nest, smartView } from '../apps/tasks/tasks-view';
+import { toRead } from '../apps/browser/reader/reader-format';
+import { appOfTurn, appOfTool } from '../mobius/activity';
 import { asksForSheet } from '../shortcut-sheet';
-import { useWorkingLook } from '../working-look';
+import { useWorkingLook } from '../mobius/working-look';
 import { useWideWindow, OWN_LIST, useWindowWidth } from './parts';
 import type { WithWorkTabs } from './useWorkTabs';
 

@@ -25,7 +25,7 @@ cloud service add their own key. Meetings hear both sides of a call and say who 
   The chat default fails for Anthropic, llama.cpp and sign-in plans (`Voice.tsx` `chatCannotListen`).
 - Settings UI: `apps/desktop/src/settings/Voice.tsx`. The ElevenLabs key sits in Gateways (`providers.rs`, `voice_only`),
   kept in the OS store through `secrets.rs` (Windows Credential Manager, long values in pieces).
-- Meetings: `apps/desktop/src/useMeeting.ts` records the microphone in the window (MediaRecorder), in 2-minute parts,
+- Meetings: `apps/desktop/src/apps/notes/useMeeting.ts` records the microphone in the window (MediaRecorder), in 2-minute parts,
   each sent through `listen()`. `note-insert.ts` `meetingBlock` writes `## Meeting · time · length` then
   `### Transcript`; `meetingAsk` asks Mobius to add `### Summary` and `### Actions` above it.
 - `cpal 0.16` is already in `crates/mobius-audio`. Releases are Windows only today (NSIS); there is no macOS bundle or

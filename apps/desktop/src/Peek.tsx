@@ -6,9 +6,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type Contact, type MailMessage } from '@mobius/shared';
-import { clock, localDate, sameDay } from './calendar-view';
-import { useMeetingsWith } from './ContactPanel';
-import { callThem, timeThere } from './contacts-logic';
+import { clock, localDate, sameDay } from './apps/calendar/calendar-view';
+import { useMeetingsWith } from './apps/contacts/ContactPanel';
+import { callThem, timeThere } from './apps/contacts/contacts-logic';
 import { formatWith } from './dates';
 import { Face, hueOf } from './Face';
 import { nameAt } from './peek-name';

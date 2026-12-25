@@ -2,14 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { isNotesFailure, type CalendarEvent, type MailContent } from '@mobius/shared';
 import { arrive } from './arrive';
 import { assignToMobius, takeCareAssignment } from './assign';
-import { calendarColor, clock, eventsOn, isoDay, localDate } from './calendar-view';
+import { calendarColor, clock, eventsOn, isoDay, localDate } from './apps/calendar/calendar-view';
 import { formatWith } from './dates';
 import { jobFor, madeIn, setJob, targetOf, TAKEN_EVENT, taskId, type Made } from './goes-with';
 import { taskLine, useTaskNow, WithRow } from './GoesWith';
 import { DaySlice } from './DaySlice';
 import { MobiusMark } from './MobiusMark';
 import type { HubTarget } from './search-hub';
-import { progressText, STARTING, useTaskProgress } from './task-progress';
+import { progressText, STARTING, useTaskProgress } from './apps/tasks/task-progress';
 import { Button } from './ui';
 import './goes-with.css';
 

@@ -5,7 +5,7 @@ Mobius has three layers of tests. Run the first two before every pull request.
 | Layer | Where | Run with |
 | --- | --- | --- |
 | Rust unit and integration tests | `crates/*/src`, `crates/*/tests` | `cargo test --workspace` (part of `npm test`) |
-| TypeScript unit tests (Vitest) | `apps/desktop/src/*.test.ts`, `packages/shared/src/*.test.ts` | `npm test --workspaces --if-present` (part of `npm test`) |
+| TypeScript unit tests (Vitest) | `apps/desktop/src/**/*.test.ts`, `packages/shared/src/*.test.ts` | `npm test --workspaces --if-present` (part of `npm test`) |
 | End-to-end tests (Playwright) | `apps/desktop/e2e/*.spec.ts` | `npm run e2e` |
 
 ## Unit tests

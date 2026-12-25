@@ -5,7 +5,7 @@ import { dayLabel, daysFrom, weekdayLabel } from './dates';
 import { boxesOf, findOnScreen, paint, wholeAt, type Found } from './on-screen';
 import { MobiusMark } from './MobiusMark';
 import { APP_ICONS } from './Rail';
-import { showSlideWith } from './slides-view';
+import { showSlideWith } from './apps/slides/slides-view';
 import type { HubTarget } from './search-hub';
 import './change-once.css';
 

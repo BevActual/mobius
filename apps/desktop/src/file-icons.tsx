@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
 import type { FileEntry } from '@mobius/shared';
 import { APP_ICONS } from './Rail';
-import { appOf, ownerOf } from './review-view';
+import { appOf, ownerOf } from './review/review-view';
 import type { AppId } from './apps';
-import { fileGlyph, type FileGlyph } from './files-view';
+import { fileGlyph, type FileGlyph } from './apps/files/files-view';
 
 /** Files' icons, shared by the workspace's folders and the person's drives. */
 export const GLYPH = {

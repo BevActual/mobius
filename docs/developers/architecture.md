@@ -83,6 +83,10 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-mcp` | The MCP client for connectors in `mcp.json`: programs over stdio, and servers at an address over Streamable HTTP |
 | `crates/mobius-shell` | The Tauri shell; the web view or Chromium (CEF) page engine, tray, menus, updater |
 | `apps/desktop` | The React interface, its unit tests, the end-to-end tests and dev scripts |
+| `apps/desktop/src/apps/<app>` | One app: its page, sidebar, styles, logic and unit tests. What is folded into a bigger app is a folder inside it (`docs/pdf`, `notes/cards`). `home` and `store` are Mobius's own |
+| `apps/desktop/src/mobius`, `live`, `launcher`, `review` | The Mobius panel and its chats, Mobius Live, the launcher, and keeping or discarding what Mobius changed |
+| `apps/desktop/src/window`, `settings`, `composer`, `editor`, `ui` | The main window's parts, Settings, the box you type to Mobius in, the writing surface Docs and Notes share, and the shared controls |
+| `apps/desktop/src/*` | Only what several of these share. A file one app uses goes in that app's folder |
 | `packages/shared` | The bridge contract and the TypeScript types generated from the Rust types |
 
 ## Where data lives

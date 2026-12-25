@@ -14,7 +14,7 @@ import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Select } from '../ui';
 import { Slider } from '../ui/Slider';
-import { useSpeech } from '../useSpeech';
+import { useSpeech } from '../mobius/useSpeech';
 import { AdvancedSection, AppearanceSection, RemoveDataRow, SafetySection, Toggle, type SectionProps } from './sections';
 
 const LISTEN: ReadonlyArray<{ id: ListenWith; label: string }> = [

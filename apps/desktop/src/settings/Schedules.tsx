@@ -3,7 +3,7 @@ import type { ScheduleDraft, ScheduleInfo } from '@mobius/shared';
 import { Row } from './primitives';
 import { settingPath } from './manifest';
 import { Toggle, type SectionProps } from './sections';
-import { BRIEF_NOW_EVENT } from '../brief';
+import { BRIEF_NOW_EVENT } from '../apps/home/brief';
 import { timeLabel } from '../dates';
 
 const DAYS = [

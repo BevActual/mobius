@@ -4,7 +4,7 @@ import { asCatalog } from '../composer/model-catalog';
 import { Row } from './primitives';
 import { megabytes } from './voice-status';
 import { HereInSettings } from '../OnThisComputer';
-import { HERE } from '../photo-make';
+import { HERE } from '../apps/photo/photo-make';
 import { Button, Select, TextField } from '../ui';
 
 /** The value a pop-up keeps for one model: where it comes from, and its name. */
