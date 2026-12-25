@@ -11,7 +11,7 @@ pub fn is_motion_tool(name: &str) -> bool {
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
-    vec![json!({ "name": CHECK, "capability": "files.read",
+    vec![json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "motion/",
         "description": "Read an animation from the Motion app and say, for each layer, when it shows and where it moves, and what looks wrong: layers that never show, never come onto the stage or stay see-through, keys out of order or outside the layer's time, times past the end, missing pictures, text wider than the stage. Use it after writing or changing an animation, and fix what it finds before saying it is done.",
         "input_schema": { "type": "object", "properties": {
             "path": { "type": "string", "description": "The animation's path in the workspace: motion/<folder>/<name>.json." } }, "required": ["path"] } })]

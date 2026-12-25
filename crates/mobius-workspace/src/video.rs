@@ -198,7 +198,7 @@ fn name_ok(name: &str) -> bool {
 
 /// The agent's Video tool. It reads only; the agent changes a cut with the file tools, so each change can be reviewed.
 pub fn tool_descriptions() -> Vec<Value> {
-    vec![json!({ "name": "video.clips", "description": "The Video app's projects and their clips: each clip's kind, length and size, and whether the project has a cut (video/<project>/cut.json, changed with the file tools). Use the lengths to place clips in a cut.", "capability": "files.read",
+    vec![json!({ "name": "video.clips", "description": "The Video app's projects and their clips: each clip's kind, length and size, and whether the project has a cut (video/<project>/cut.json, changed with the file tools). Use the lengths to place clips in a cut.", "capability": "files.read", "resource_arg": "project", "resource_folder": "video/",
         "input_schema": { "type": "object", "properties": { "project": { "type": "string", "description": "One project; all of them when left out." } } } })]
 }
 

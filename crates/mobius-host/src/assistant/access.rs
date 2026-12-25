@@ -22,8 +22,12 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
         "docs" => (&[("files.read", Some("docs/*"))], &[("files.write", Some("docs/*"))]),
         "slides" => (&[("files.read", Some("slides/*"))], &[("files.write", Some("slides/*"))]),
         "sheets" => (&[("sheets.read", None), ("files.read", Some("sheets/*"))], &[("sheets.write", None), ("files.write", Some("sheets/*"))]),
-        "tasks" => (&[("tasks.read", None)], &[("tasks.write", None)]),
+        // The lists are files too: Off means neither way in.
+        "tasks" => (&[("tasks.read", None), ("files.read", Some("tasks/*"))], &[("tasks.write", None), ("files.write", Some("tasks/*"))]),
         "mail" => (&[("mail.read", None)], &[]),
+        // Mobius reads the channels and suggests; only the person sends.
+        "messages" => (&[("messages.read", None)], &[]),
+        "canvas" => (&[("files.read", Some("canvas/*"))], &[("files.write", Some("canvas/*"))]),
         "design" => (&[("files.read", Some("designs/*"))], &[("files.write", Some("designs/*"))]),
         "research" => (&[("files.read", Some("research/*"))], &[("files.write", Some("research/*"))]),
         "reader" => (&[("files.read", Some("reading/*"))], &[("files.write", Some("reading/*"))]),
@@ -41,7 +45,7 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
         "cards" => (&[("files.read", Some("cards/*"))], &[("files.write", Some("cards/*"))]),
         "type" => (&[("files.read", Some("type/*"))], &[("files.write", Some("type/*"))]),
         "pdf" => (&[("files.read", Some("pdf/*"))], &[]),
-        "contacts" => (&[("contacts.read", None)], &[("contacts.write", None)]),
+        "contacts" => (&[("contacts.read", None), ("files.read", Some("contacts/*"))], &[("contacts.write", None), ("files.write", Some("contacts/*"))]),
         "media" => (&[("files.read", Some("media/*"))], &[("files.write", Some("media/*"))]),
         "photo" => (&[("files.read", Some("photos/*"))], &[("files.write", Some("photos/*"))]),
         "studio" => (&[("files.read", Some("studio/*"))], &[("files.write", Some("studio/*"))]),
@@ -52,6 +56,18 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
         "calendar" => (&[("calendar.read", None), ("files.read", Some("calendar/*"))], &[("calendar.write", None), ("files.write", Some("calendar/*"))]),
         _ => (&[], &[]),
     }
+}
+
+/// The workspace folders a search or a list leaves out, as those tools name no file the core's rules could match.
+pub fn closed(access: &Value) -> mobius_workspace::files::Closed {
+    let folders = |levels: &[&str]| {
+        APPS.iter()
+            .filter(|app| access.get(**app).and_then(Value::as_str).is_some_and(|l| levels.contains(&l)))
+            .flat_map(|app| capabilities(app).0)
+            .filter_map(|(_, folder)| folder.and_then(|f| f.strip_suffix("/*")).map(str::to_owned))
+            .collect()
+    };
+    mobius_workspace::files::Closed { unread: folders(&["always", "off"]), unseen: folders(&["off"]) }
 }
 
 /// The rules for the core. Anything not understood counts as `ask`, which adds no rule.
@@ -131,7 +147,9 @@ mod tests {
             { "capability": "notes.read", "effect": "ask" },
             { "capability": "files.write", "resource": "notes/*", "effect": "ask" },
             { "capability": "tasks.read", "effect": "deny" },
+            { "capability": "files.read", "resource": "tasks/*", "effect": "deny" },
             { "capability": "tasks.write", "effect": "deny" },
+            { "capability": "files.write", "resource": "tasks/*", "effect": "deny" },
             { "capability": "calendar.suggest", "effect": "allow" },
             { "capability": "mail.draft", "effect": "allow" },
             { "capability": "code.test", "effect": "allow" },
@@ -140,6 +158,8 @@ mod tests {
             { "capability": "code.search", "effect": "allow" },
             { "capability": "terminal.read", "effect": "allow" },
         ]));
+        let closed = closed(&json!({ "browser": "off", "notes": "always", "tasks": "off", "docs": "follow" }));
+        assert_eq!((closed.unread, closed.unseen), (vec!["notes".to_owned(), "tasks".to_owned()], vec!["tasks".to_owned()]));
         let off = rules(&json!({ "browser": "follow", "notes": "follow", "tasks": "follow", "calendar": "off" }));
         assert_eq!(off["rules"][0], json!({ "capability": "calendar.suggest", "effect": "deny" }));
     }

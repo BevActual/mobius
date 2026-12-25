@@ -1744,6 +1744,9 @@ fn host_tools() -> impl Iterator<Item = Value> {
 }
 
 #[cfg(test)]
+mod tool_owners;
+
+#[cfg(test)]
 mod tool_schema_tests {
     use serde_json::Value;
 

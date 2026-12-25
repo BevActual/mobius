@@ -582,7 +582,7 @@ impl Bridge {
             let looked_at = matches!(tool, "files.write" | "files.edit") && ((path.starts_with("slides/") && path.ends_with(".md")) || (path.starts_with("designs/") && path.ends_with(".json")));
             let checked = matches!(tool, "files.write" | "files.edit") && path.ends_with(".md");
             let before = if looked_at || checked { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
-            let mut result = self.workspace.run(tool, &args);
+            let mut result = self.workspace.run_closed(tool, &args, &crate::assistant::access::closed(&self.preference("appAccess")));
             // Mobius looks at what it made, and checks its dates and sums: what the change got wrong comes back with
             // the result, to fix in the same turn.
             if looked_at && let Ok(said) = result.as_mut() && let Some(seen) = mobius_workspace::look::after_change(self.workspace.root(), &path, before.as_deref(), mobius_workspace::look::text::shared()) {

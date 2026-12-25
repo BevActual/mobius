@@ -19,11 +19,11 @@ pub fn is_scene_tool(name: &str) -> bool {
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
-    vec![json!({ "name": CHECK, "capability": "files.read",
+    vec![json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "scene/",
         "description": "Read a scene as the 3D app does and say where each object ends up (its size and height in metres), which objects the scene's camera takes in fully, partly or not at all in its picture, and what looks wrong: objects under the floor, unknown kinds, broken meshes, a missing camera or light. Use it after writing or changing a scene, and fix what it finds before saying it is done.",
         "input_schema": { "type": "object", "properties": {
             "path": { "type": "string", "description": "The scene's path in the workspace: scene/<folder>/<name>.json." } }, "required": ["path"] } }),
-        json!({ "name": LOOK, "capability": "files.read",
+        json!({ "name": LOOK, "capability": "files.read", "resource_arg": "path", "resource_folder": "scene/",
             "description": "See a scene yourself: the 3D app draws it and shows you the picture. Look after making or changing a scene, and again after each fix: shapes that float, sink into each other or face the wrong way, holes that did not go through, colours and light that do not suit what was asked for. scene.check gives the exact numbers beside it.",
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": "The scene's path in the workspace: scene/<folder>/<name>.json." },

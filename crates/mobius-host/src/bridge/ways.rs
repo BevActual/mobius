@@ -360,7 +360,7 @@ impl Bridge {
             _ if is_task_tool(tool) => self.tasks_tool_in_way(&way, tool, args, heard).map(|r| r.map(Value::String)),
             // What only looks through everything looks at the real files, and says which have a copy here.
             "files.list" | "files.search" | "notes.search" | "search.everything" | "search.similar" | "sheets.list" => {
-                let done = if tool == "sheets.list" { self.sheets.run(tool, args) } else { self.workspace.run(tool, args) };
+                let done = if tool == "sheets.list" { self.sheets.run(tool, args) } else { self.workspace.run_closed(tool, args, &crate::assistant::access::closed(&self.preference("appAccess"))) };
                 said(done.map(|said| with_copies(&said, &way)))
             }
             _ if tool.starts_with("sheets.") => {

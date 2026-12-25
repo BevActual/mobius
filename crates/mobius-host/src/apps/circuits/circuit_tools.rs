@@ -24,17 +24,17 @@ pub fn is_circuit_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     let path = json!({ "type": "string", "description": "The circuit's path in the workspace: circuits/<folder>/<name>.json." });
     vec![
-        json!({ "name": CHECK, "capability": "files.read",
+        json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "circuits/",
             "description": "Say what a circuit's wires join (each net and its pins) and what is wrong with it: legs on nothing, loose wire ends, shorts, no power, anything in the file that could not be read. Use it after writing or changing a circuit, and put right what it finds before saying it is done.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
-        json!({ "name": RUN, "capability": "files.read",
+        json!({ "name": RUN, "capability": "files.read", "resource_arg": "path", "resource_folder": "circuits/",
             "description": "Switch a circuit on and work out what it does over time: for each net its lowest, highest and mean voltage and, if it goes up and down, how often and how long it is high; for each part its current and power; and what would burn out. Use it to answer questions about a circuit and to choose values, rather than working them out by hand. `set` tries other values without changing the file.",
             "input_schema": { "type": "object", "properties": {
                 "path": path,
                 "seconds": { "type": "number", "description": "How long to run it from the moment it is switched on. Left out: a few turns of whatever goes round in it, or 0.1 s." },
                 "set": { "type": "object", "description": "Settings to try, by part: {\"R2\": {\"value\": 47000}, \"S1\": {\"on\": true}}." },
                 "nets": { "type": "array", "items": { "type": "string" }, "description": "Nets or pins (U1.OUT) to give 40 voltages of, evenly spaced over the run." } }, "required": ["path"] } }),
-        json!({ "name": BOARD, "capability": "files.read",
+        json!({ "name": BOARD, "capability": "files.read", "resource_arg": "path", "resource_folder": "circuits/",
             "description": "Lay a circuit out on a board and say how it came out: its size, where each part stands and in which package, what could not be laid, and what is wrong. Parts are placed and copper is laid by itself, here and in the window alike, from the circuit and from what the file's `board` says (its size, parts' places and packages, by_hand, words). Use it after changing any of those, and before saying a board is ready to make. It changes nothing.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
         json!({ "name": CASE, "capability": "files.write", "resource_arg": "to",

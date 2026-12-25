@@ -70,6 +70,12 @@ pub struct ToolSpec {
     /// site rather than one page of it.
     #[serde(default)]
     pub resource_origin: bool,
+    /// The app's folder (`circuits/`) that what the tool acts on is in. The resource is then always a path in it, whether
+    /// `resource_arg` was given with the folder or without, or was left out (the folder itself), so the level the person
+    /// set for that app counts for its tools as it does for its files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub resource_folder: Option<String>,
 }
 
 fn default_input_schema() -> Value {
@@ -86,6 +92,7 @@ impl ToolSpec {
             input_schema: default_input_schema(),
             external: false,
             resource_origin: false,
+            resource_folder: None,
         })
     }
 
@@ -97,6 +104,32 @@ impl ToolSpec {
     pub fn with_origin_resource(mut self) -> Self {
         self.resource_origin = true;
         self
+    }
+
+    pub fn with_resource_folder(mut self, folder: &str) -> Self {
+        self.resource_folder = Some(folder.to_owned());
+        self
+    }
+
+    /// What a call acts on, read from its arguments.
+    fn resource_of(&self, args: &Value) -> Result<Option<String>, CoreError> {
+        let given = self.resource_arg.as_ref().map(|key| (key, args.get(key).and_then(Value::as_str)));
+        if let Some(folder) = &self.resource_folder {
+            let path = given.and_then(|(_, value)| value).unwrap_or_default().trim().replace('\\', "/");
+            let path = path.trim_start_matches('/');
+            let whole = if path.starts_with(folder.as_str()) { path.to_owned() } else { format!("{folder}{path}") };
+            validate_resource(&whole).map_err(|_| CoreError::InvalidArgs(format!("`{}` is not a valid resource", given.map_or("path", |(key, _)| key.as_str()))))?;
+            return Ok(Some(whole));
+        }
+        match given {
+            None => Ok(None),
+            Some((key, None)) => Err(CoreError::InvalidArgs(format!("`{key}` is required and must be a string"))),
+            Some((key, Some(value))) if self.resource_origin => origin_of(value).map(Some).map_err(|_| CoreError::InvalidArgs(format!("`{key}` must be a plain http or https address"))),
+            Some((key, Some(value))) => {
+                validate_resource(value).map_err(|_| CoreError::InvalidArgs(format!("`{key}` is not a valid resource")))?;
+                Ok(Some(value.to_owned()))
+            }
+        }
     }
 
     pub fn with_input_schema(mut self, schema: Value) -> Self {
@@ -191,6 +224,9 @@ impl Core {
         if spec.resource_origin && spec.resource_arg.is_none() {
             return Err(CoreError::InvalidArgs("an origin-scoped tool needs `resource_arg`".to_owned()));
         }
+        if spec.resource_folder.as_ref().is_some_and(|f| !f.ends_with('/') || f.len() < 2 || spec.resource_origin) {
+            return Err(CoreError::InvalidArgs("`resource_folder` must be a folder, ending in /".to_owned()));
+        }
         spec.external = true;
         self.register_tool(spec, Box::new(|_| Err("this tool is run by the application".to_owned())))
     }
@@ -214,9 +250,7 @@ impl Core {
         let (capability, resource) = match self.tools.get(tool) {
             Some(entry) if entry.spec.external => {
                 let spec = &entry.spec;
-                let resource = spec.resource_arg.as_ref().and_then(|key| args.get(key)).and_then(Value::as_str).and_then(|value| {
-                    if spec.resource_origin { origin_of(value).ok() } else { validate_resource(value).ok().map(|()| value.to_owned()) }
-                });
+                let resource = spec.resource_of(args).ok().flatten();
                 (spec.capability.clone(), resource)
             }
             _ => return Err(CoreError::UnknownTool(tool.to_owned())),
@@ -341,17 +375,7 @@ impl Core {
     /// still writing out, before its answer is finished.
     pub fn would_run_in(&self, principal: &Principal, tool: &str, args: &Value, project: Option<&str>) -> bool {
         let Some(tool) = self.tools.get(tool) else { return false };
-        let resource = match &tool.spec.resource_arg {
-            None => None,
-            Some(key) => match args.get(key) {
-                Some(Value::String(value)) if tool.spec.resource_origin => match origin_of(value) {
-                    Ok(origin) => Some(origin),
-                    Err(_) => return false,
-                },
-                Some(Value::String(value)) if validate_resource(value).is_ok() => Some(value.clone()),
-                _ => return false,
-            },
-        };
+        let Ok(resource) = tool.spec.resource_of(args) else { return false };
         if principal.validate().is_err() {
             return false;
         }
@@ -364,22 +388,9 @@ impl Core {
     pub fn invoke_in(&mut self, principal: &Principal, tool: &str, args: &Value, person_only: bool, project: Option<&str>) -> Result<InvokeOutcome, CoreError> {
         principal.validate()?;
         self.in_project = project.map(str::to_owned);
-        let (capability, resource_arg, by_origin, external) = {
+        let (capability, resource, external) = {
             let tool = self.tools.get(tool).ok_or_else(|| CoreError::UnknownTool(tool.to_owned()))?;
-            (tool.spec.capability.clone(), tool.spec.resource_arg.clone(), tool.spec.resource_origin, tool.spec.external)
-        };
-        let resource = match resource_arg {
-            None => None,
-            Some(key) => match args.get(&key) {
-                Some(Value::String(value)) if by_origin => {
-                    Some(origin_of(value).map_err(|_| CoreError::InvalidArgs(format!("`{key}` must be a plain http or https address")))?)
-                }
-                Some(Value::String(value)) => {
-                    validate_resource(value).map_err(|_| CoreError::InvalidArgs(format!("`{key}` is not a valid resource")))?;
-                    Some(value.clone())
-                }
-                _ => return Err(CoreError::InvalidArgs(format!("`{key}` is required and must be a string"))),
-            },
+            (tool.spec.capability.clone(), tool.spec.resource_of(args)?, tool.spec.external)
         };
         let decided = self.decide_guarded(principal, &capability, resource.as_deref(), true, person_only);
         self.in_project = None;

@@ -89,6 +89,38 @@ pub fn is_file_tool(name: &str) -> bool {
     tool_descriptions().iter().any(|d| d["name"] == name)
 }
 
+/// The apps' folders Mobius does not look through, from what the person set for each app (Settings > Safety). Reading
+/// one file there goes through the permission gate; a search or a list names no file, so it is told here.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Closed {
+    /// Always ask, and Off: what is in these is not searched.
+    pub unread: Vec<String>,
+    /// Off: these are not listed either.
+    pub unseen: Vec<String>,
+}
+
+impl Closed {
+    fn holds(folders: &[String], path: &str) -> bool {
+        let top = path.trim_matches('/').split('/').next().unwrap_or_default();
+        folders.iter().any(|f| f == top)
+    }
+    #[must_use]
+    pub fn from_search(&self, path: &str) -> bool {
+        Closed::holds(&self.unread, path)
+    }
+    #[must_use]
+    pub fn from_lists(&self, path: &str) -> bool {
+        Closed::holds(&self.unseen, path)
+    }
+    /// Says in a search's answer what was not looked through.
+    fn told(&self, mut found: Value) -> Value {
+        if !self.unread.is_empty() && found.is_object() {
+            found["notSearched"] = json!(format!("{}: the person set these to Off or Always ask. files.read asks them for a file there, or is refused.", self.unread.iter().map(|f| format!("{f}/")).collect::<Vec<_>>().join(", ")));
+        }
+        found
+    }
+}
+
 pub struct Workspace {
     root: PathBuf,
     checkpoints: Checkpoints,
@@ -1095,6 +1127,11 @@ impl Workspace {
     }
 
     pub fn run(&self, name: &str, args: &Value) -> Res<String> {
+        self.run_closed(name, args, &Closed::default())
+    }
+
+    /// As `run`, with the apps' folders that searches and lists leave out.
+    pub fn run_closed(&self, name: &str, args: &Value, closed: &Closed) -> Res<String> {
         let args = if args.is_object() { args } else { &Value::Null };
         match name {
             "notes.search" => {
@@ -1102,15 +1139,19 @@ impl Workspace {
                 let notes = crate::notes::Notes::new(&self.root, self.checkpoints.store());
                 notes.find(text_arg(args, "query")?, most).map(|v| v.to_string())
             }
-            "search.similar" => crate::similar::run(&self.index(), &self.root, args),
+            "search.similar" => crate::similar::run(&self.index(), &self.root, args, closed),
             "search.everything" => {
                 let most = args.get("most").and_then(Value::as_u64).map_or(8, |n| n as usize);
                 let apps: Vec<String> = args.get("apps").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
-                self.index().search(text_arg(args, "query")?, most, &apps, args.get("within").and_then(Value::as_str)).map(|v| v.to_string())
+                self.index().search(text_arg(args, "query")?, most, &apps, args.get("within").and_then(Value::as_str), closed).map(|v| closed.told(v).to_string())
             }
             "files.list" => {
                 let relative = args.get("path").and_then(Value::as_str).unwrap_or("");
+                if closed.from_lists(&relative.replace('\\', "/")) {
+                    return Err(format!("{relative} is an app's folder, and the person set that app to Off for Mobius in Settings."));
+                }
                 let folder = self.inside(relative)?;
+                let whole = relative.trim_matches(['/', '.', '\\']).is_empty();
                 let code_with_links = relative.trim_matches('/') == crate::code::FOLDER && !self.linked().is_empty();
                 let read = match fs::read_dir(&folder) {
                     Err(_) if code_with_links => Ok(Vec::new()),
@@ -1121,6 +1162,7 @@ impl Workspace {
                     .into_iter()
                     // Hidden entries (.git, an app's .versions) are not the person's files.
                     .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+                    .filter(|e| !(whole && closed.from_lists(&e.file_name().to_string_lossy())))
                     .filter_map(|e| e.metadata().ok().map(|m| (e.file_name().to_string_lossy().into_owned(), m.is_dir(), m.len())))
                     .collect();
                 if relative.trim_matches('/') == crate::code::FOLDER {
@@ -1164,6 +1206,9 @@ impl Workspace {
                 let mut found = Vec::new();
                 let mut stack = vec![start];
                 while let Some(dir) = stack.pop() {
+                    if closed.from_search(&self.relative(&dir)) {
+                        continue;
+                    }
                     let Ok(read) = fs::read_dir(&dir) else { continue };
                     let mut items: Vec<_> = read.filter_map(Result::ok).collect();
                     items.sort_by_key(|e| e.file_name());
@@ -1185,7 +1230,7 @@ impl Workspace {
                     }
                 }
                 found.sort_by(|a, b| (a["path"].as_str(), a["line"].as_u64()).cmp(&(b["path"].as_str(), b["line"].as_u64())));
-                Ok(json!({ "matches": found, "limited": found.len() >= MAX_MATCHES, "note": UNTRUSTED }).to_string())
+                Ok(closed.told(json!({ "matches": found, "limited": found.len() >= MAX_MATCHES, "note": UNTRUSTED })).to_string())
             }
             "files.write" => {
                 let relative = text_arg(args, "path")?;
@@ -2138,6 +2183,30 @@ mod tests {
                 assert!(required.contains(&json!(arg)), "{} must require {arg}", tool["name"]);
             }
         }
+    }
+
+    #[test]
+    fn an_app_set_to_off_is_neither_listed_nor_searched_and_always_ask_is_not_searched() {
+        let dir = tempfile::tempdir().unwrap();
+        for (file, text) in [("notes/Home/Plan.md", "the harbour plan"), ("docs/Work/Plan.md", "the harbour report"), ("sheets/Trip/Costs.csv", "harbour,12")] {
+            let at = dir.path().join("workspace").join(file);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, text).unwrap();
+        }
+        let ws = Workspace::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
+        let closed = Closed { unread: vec!["notes".into(), "docs".into()], unseen: vec!["notes".into()] };
+        let ask = |tool: &str, args: Value| ws.run_closed(tool, &args, &closed);
+        for (tool, args) in [("files.search", json!({ "query": "harbour" })), ("files.search", json!({ "query": "harbour", "path": "notes/Home" })), ("search.everything", json!({ "query": "harbour" }))] {
+            let said = ask(tool, args).unwrap();
+            assert!(!said.contains("Plan.md"), "{tool}: {said}");
+            assert!(said.contains("notSearched"), "{tool}: {said}");
+        }
+        assert!(ask("files.search", json!({ "query": "harbour" })).unwrap().contains("Costs.csv"));
+        let all: Value = serde_json::from_str(&ask("files.list", json!({})).unwrap()).unwrap();
+        let names: Vec<&str> = all["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["docs", "sheets"]);
+        assert!(ask("files.list", json!({ "path": "notes/Home" })).is_err() && ask("files.list", json!({ "path": "docs" })).is_ok());
+        assert!(ask("search.similar", json!({ "path": "docs/Work/Plan.md" })).is_err());
     }
 
     #[test]

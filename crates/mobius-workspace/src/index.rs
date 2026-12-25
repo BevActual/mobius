@@ -220,8 +220,8 @@ impl Index {
 
     /// The items that answer `query` best, at most `most`, each with its app, path, title, the source to name it by
     /// and its best passages (up to two). `apps` narrows it to some apps by name ("Docs", "Knowledge"), and `within`
-    /// to one folder of the workspace (a project's, a notebook).
-    pub fn search(&self, query: &str, most: usize, apps: &[String], within: Option<&str>) -> Res<Value> {
+    /// to one folder of the workspace (a project's, a notebook). What is in a `closed` app's folder is left out.
+    pub fn search(&self, query: &str, most: usize, apps: &[String], within: Option<&str>, closed: &crate::files::Closed) -> Res<Value> {
         let words = words_of(query);
         if words.is_empty() {
             return Err("give the words to look for".into());
@@ -242,6 +242,9 @@ impl Index {
         let mut items: BTreeMap<String, Value> = BTreeMap::new();
         let mut titles: BTreeMap<(String, String), usize> = BTreeMap::new();
         for (path, app, line, title, body) in rows.filter_map(Result::ok) {
+            if closed.from_search(&path) {
+                continue;
+            }
             if !wanted.is_empty() && !wanted.contains(&app.to_lowercase()) {
                 continue;
             }
@@ -323,7 +326,7 @@ mod tests {
         write(&root, "docs/Documents/Plan.md", "# Launch plan\n\nPricing goes on the site in March.\n");
         write(&root, "wiki/Pages/Suppliers.md", "# Suppliers\n\nNothing about money here.\n");
         write(&root, "notes/.versions/Work/Pricing/1.md", "# Pricing call\n\nan old version about pricing\n");
-        let found = index.search("what did we decide about pricing", 8, &[], None).unwrap();
+        let found = index.search("what did we decide about pricing", 8, &[], None, &crate::files::Closed::default()).unwrap();
         let results = found["results"].as_array().unwrap();
         assert_eq!(results.len(), 2, "{found}");
         // The title holds the word, so the note comes first.
@@ -339,9 +342,9 @@ mod tests {
         let (_dir, index) = index();
         let root = index.root.clone();
         write(&root, "notes/Home/Diary.md", "# Diary\n\n<!-- mobius-locked: {\"v\":1,\"data\":\"QmFzZTY0c2VjcmV0\"} -->\n");
-        assert_eq!(index.search("QmFzZTY0c2VjcmV0", 8, &[], None).unwrap()["results"].as_array().unwrap().len(), 0);
-        assert_eq!(index.search("locked", 8, &[], None).unwrap()["results"].as_array().unwrap().len(), 0);
-        let found = index.search("diary", 8, &[], None).unwrap();
+        assert_eq!(index.search("QmFzZTY0c2VjcmV0", 8, &[], None, &crate::files::Closed::default()).unwrap()["results"].as_array().unwrap().len(), 0);
+        assert_eq!(index.search("locked", 8, &[], None, &crate::files::Closed::default()).unwrap()["results"].as_array().unwrap().len(), 0);
+        let found = index.search("diary", 8, &[], None, &crate::files::Closed::default()).unwrap();
         assert_eq!(found["results"][0]["path"], "notes/Home/Diary.md", "{found}");
         assert!(!found.to_string().contains("QmFz"), "{found}");
     }
@@ -354,10 +357,10 @@ mod tests {
         assert_eq!(index.refresh().unwrap(), 1);
         assert_eq!(index.refresh().unwrap(), 0, "nothing changed, nothing read again");
         write(&root, "docs/A.md", "# A\n\nthe orchard, and more words so the size changes\n");
-        assert_eq!(index.search("quarry", 8, &[], None).unwrap()["results"].as_array().unwrap().len(), 0);
-        assert_eq!(index.search("orchard", 8, &[], None).unwrap()["results"].as_array().unwrap().len(), 1);
+        assert_eq!(index.search("quarry", 8, &[], None, &crate::files::Closed::default()).unwrap()["results"].as_array().unwrap().len(), 0);
+        assert_eq!(index.search("orchard", 8, &[], None, &crate::files::Closed::default()).unwrap()["results"].as_array().unwrap().len(), 1);
         fs::remove_file(root.join("docs/A.md")).unwrap();
-        assert_eq!(index.search("orchard", 8, &[], None).unwrap()["results"].as_array().unwrap().len(), 0);
+        assert_eq!(index.search("orchard", 8, &[], None, &crate::files::Closed::default()).unwrap()["results"].as_array().unwrap().len(), 0);
     }
 
     #[test]
@@ -367,13 +370,13 @@ mod tests {
         write(&root, "projects/Trip/Notes.md", "# Hotels\n\nThe hotel in Porto is booked.\n");
         write(&root, "projects/Home/Notes.md", "# Hotels\n\nNo hotel needed.\n");
         write(&root, "skills/booking/SKILL.md", "---\nname: booking\ndescription: hotel\n---\n\nBook the hotel the person names.\n");
-        let all = index.search("hotel", 8, &[], None).unwrap();
+        let all = index.search("hotel", 8, &[], None, &crate::files::Closed::default()).unwrap();
         let sources: Vec<&str> = all["results"].as_array().unwrap().iter().map(|r| r["source"].as_str().unwrap()).collect();
         assert!(sources.contains(&"Projects · Trip · Hotels") && sources.contains(&"Projects · Home · Hotels"), "{sources:?}");
         assert!(sources.contains(&"Abilities · booking"), "an Ability is named by its folder: {sources:?}");
-        let trip = index.search("hotel", 8, &[], Some("projects/Trip")).unwrap();
+        let trip = index.search("hotel", 8, &[], Some("projects/Trip"), &crate::files::Closed::default()).unwrap();
         assert_eq!(trip["results"].as_array().unwrap().len(), 1);
-        let abilities = index.search("hotel", 8, &["Abilities".to_owned()], None).unwrap();
+        let abilities = index.search("hotel", 8, &["Abilities".to_owned()], None, &crate::files::Closed::default()).unwrap();
         assert_eq!(abilities["results"][0]["path"], "skills/booking/SKILL.md");
         // Front matter is not searched: "description: hotel" alone would not have found it.
         assert!(abilities["results"][0]["passages"][0]["text"].as_str().unwrap().starts_with("Book"));
@@ -383,8 +386,10 @@ mod tests {
     fn a_word_finds_longer_words_it_starts_and_a_query_of_marks_finds_nothing() {
         let (_dir, index) = index();
         write(&index.root.clone(), "tasks/Errands.md", "# Errands\n\n- [ ] Planning the move\n");
-        assert_eq!(index.search("plan", 8, &[], None).unwrap()["results"][0]["source"], "Tasks · Errands");
-        assert!(index.search("\"*", 8, &[], None).is_err());
+        assert_eq!(index.search("plan", 8, &[], None, &crate::files::Closed::default()).unwrap()["results"][0]["source"], "Tasks · Errands");
+        let off = crate::files::Closed { unread: vec!["tasks".to_owned()], unseen: Vec::new() };
+        assert_eq!(index.search("plan", 8, &[], None, &off).unwrap()["results"], json!([]), "Tasks at Off is not searched");
+        assert!(index.search("\"*", 8, &[], None, &crate::files::Closed::default()).is_err());
     }
 
     /// Building the index for a big workspace: about 3,000 pages and 30 MB. Run by hand with --ignored to time it.
@@ -401,7 +406,7 @@ mod tests {
         assert_eq!(index.refresh().unwrap(), 3000);
         let built = at.elapsed();
         let at = std::time::Instant::now();
-        index.search("harbour ferry", 8, &[], None).unwrap();
+        index.search("harbour ferry", 8, &[], None, &crate::files::Closed::default()).unwrap();
         eprintln!("built in {built:?}, a search after in {:?}", at.elapsed());
     }
 
