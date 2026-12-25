@@ -88,6 +88,8 @@ export interface SheetsBridge {
     duplicateSheet?(workbook: string, sheet: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     /** An Excel file (base64) as a new workbook named after it; `cut` when part of it was past Sheets' limits. */
     importXlsx?(name: string, base64: string): Promise<{ name: string; sheet: string; sheets: string[]; cut: boolean } | NotesFailure>;
+    /** A CSV or tab-separated file's text as a new workbook of one sheet named after it; `cut` as for Excel. */
+    importCsv?(name: string, text: string): Promise<{ name: string; sheet: string; sheets: string[]; cut: boolean } | NotesFailure>;
     /** The workbook as an Excel file in the workspace's Exports folder. */
     exportXlsx?(workbook: string): Promise<{ workbook: string; saved: string; name: string } | NotesFailure>;
     /** One read-only SQL statement on a workbook: each sheet it names is a table (its first row the column names), and

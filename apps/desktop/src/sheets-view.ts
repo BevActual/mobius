@@ -14,7 +14,7 @@ export function columnName(col: number): string {
 export const cellName = (row: number, col: number) => `${columnName(col)}${row + 1}`;
 
 /** The same CSV the files are kept in (RFC 4180), for comparing a sheet with how it was before a turn. */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, separator = ','): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -27,7 +27,7 @@ export function parseCsv(text: string): string[][] {
       continue;
     }
     if (c === '"' && cell === '') quoted = true;
-    else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else if (c !== '\r') cell += c;
+    else if (c === separator) { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else if (c !== '\r') cell += c;
   }
   if (cell !== '' || row.length > 0) { row.push(cell); rows.push(row); }
   return rows;

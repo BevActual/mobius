@@ -48,8 +48,11 @@ export interface MailBridge {
     list(box: 'inbox' | 'sent' | 'all' | 'trash', category: MailCategory | 'all', query: string): Promise<MailMessage[] | NotesFailure>;
     counts(): Promise<MailCounts | NotesFailure>;
     read(id: string): Promise<MailContent | NotesFailure>;
-    /** Saves an attachment (its place in `files`) in the Downloads folder; programs are refused. */
-    saveAttachment?(id: string, index: number): Promise<{ ok: true; path: string; name: string } | NotesFailure>;
+    /** Saves an attachment (its place in `files`) where the Browser saves, as one of its downloads: `id` opens it or
+     *  shows it in its folder (`downloads`). Programs are refused. */
+    saveAttachment?(id: string, index: number): Promise<{ ok: true; id: string; name: string; folder: string; risky: boolean } | NotesFailure>;
+    /** An attachment's bytes, to look at or to open in its app; nothing is saved. Programs are refused. */
+    attachment?(id: string, index: number): Promise<{ ok: true; name: string; base64: string } | NotesFailure>;
     flag(id: string, which: 'seen' | 'flagged', on: boolean): Promise<{ ok: true } | NotesFailure>;
     sort(id: string, category: MailCategory): Promise<{ ok: true } | NotesFailure>;
     drafts(): Promise<MailDraft[] | NotesFailure>;
