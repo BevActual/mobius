@@ -46,7 +46,9 @@ To see it in a browser with the preview: `?view=float`, `?view=float&shows=chat`
 
 - **What you had selected** in the program under it shows as a tag above the field, and goes with your question. × takes
   it away. It is read only as the field opens, and only with "Let Mobius use this computer" on, as
-  [pointing](mobius-live.md#this-and-that) is. A password field is never read, and with nothing selected there is no tag.
+  [pointing](mobius-live.md#this-and-that) is. A password field is never read, also one that shows its
+  letters or is named like one, and what it holds is left out of a selection that runs over it. With nothing selected
+  there is no tag.
 - **Insert**, on the last answer, puts it in the box you were in. It shows only when you were in one. The box is looked at
   again first, and a password field is refused. Mobius never presses Enter there, so nothing is sent: words on several
   lines are pasted, and the clipboard then gets back what it held. A command window runs what is pasted, so there only
