@@ -382,7 +382,8 @@ fn host_error(error: &HostError) -> ExtensionError {
         HostError::Empty => "empty",
         HostError::TooLong => "too_long",
         HostError::ConversationFull => "conversation_full",
-        HostError::TooManyConversations => "too_many_conversations",
+        HostError::NotDeleted => "conversation_not_deleted",
+        HostError::Unreadable => "conversation_unreadable",
         HostError::InvalidConversation => "invalid_conversation",
         HostError::NothingToRewind => "nothing_to_rewind",
         HostError::NotWaiting => "not_waiting",
@@ -527,8 +528,11 @@ impl Agent {
                     self.next_outbound += 1;
                     let conversation = self.host.conversation_of(turn_id).unwrap_or_default().to_owned();
                     let mut request = json!({ "jsonrpc": "2.0", "id": id, "method": "host.tool", "params": { "call_id": call_id, "tool": name, "arguments": arguments, "conversation": conversation } });
-                    // A small model puts a day on tasks nobody gave one, so the application checks it against the words.
-                    if request["params"]["tool"] == "tasks.add"
+                    if request["params"]["tool"] == "web.search" && self.host.may_add_notes(core, turn_id, &request["params"]["arguments"]["query"]) {
+                        request["params"]["notes"] = json!(true);
+                    }
+                    // A small model puts a day or a time on tasks nobody gave one, so the application checks it against the words.
+                    if (request["params"]["tool"] == "tasks.add" || request["params"]["tool"] == "tasks.update")
                         && let Some((said, read)) = self.host.heard(core, turn_id)
                     {
                         request["params"]["heard"] = json!({ "said": said, "read": read });

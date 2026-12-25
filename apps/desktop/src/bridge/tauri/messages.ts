@@ -10,6 +10,7 @@ export function messagesCalls(): MessagesBridge {
       send: (account, channel, text, thread) => call('messages', 'send', [account, channel, text, thread ?? ''], () => ({ ok: false as const, message: 'Messages is not available.' })),
       sendFile: (account, channel, file) => call('messages', 'sendFile', [account, channel, file], () => ({ ok: false as const, message: 'Messages is not available.' })),
       file: (account, file) => call('messages', 'file', [account, file], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      saveFile: (account, file) => call('messages', 'saveFile', [account, file], () => ({ ok: false as const, message: 'Messages is not available.' })),
       markRead: async (account, channel, upTo) => { await call('messages', 'markRead', [account, channel, upTo], () => null); },
       markUnread: (account, channel, message) => call('messages', 'markUnread', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
       askMobius: (account, channel, ask) => call('messages', 'askMobius', [account, channel, ask], () => ({ ok: false as const, message: 'Messages is not available.' })),

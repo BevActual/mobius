@@ -151,6 +151,15 @@ fn urlencode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// Whether the chat model's server may turn speech into text. The window says why not, from the same list
+/// (settings/voice-status.ts, `chatCannotListen`).
+#[must_use]
+pub fn chat_may_listen(address: &str) -> bool {
+    let address = address.trim().to_lowercase();
+    let own_llama = ["http://", "https://"].iter().filter_map(|s| address.strip_prefix(s)).any(|a| ["127.0.0.1:8080", "localhost:8080"].iter().any(|h| a.strip_prefix(h).is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))));
+    !(address.is_empty() || address.contains("anthropic.com") || address.starts_with("claude-code://") || address.starts_with("chatgpt://") || own_llama)
+}
+
 /// The services to try for a job, in order: the chosen one, then its fallback, without "off" or a repeat.
 #[must_use]
 pub fn order<'a>(first: &'a str, fallback: &'a str) -> Vec<&'a str> {
@@ -188,6 +197,16 @@ mod tests {
         assert_eq!(order("chat", "chat"), ["chat"]);
         assert_eq!(order("off", "local"), ["local"]);
         assert!(order("off", "off").is_empty());
+    }
+
+    #[test]
+    fn servers_that_never_turn_speech_into_text_are_known() {
+        for no in ["", " ", "https://api.anthropic.com/v1", "claude-code://subscription", "chatgpt://subscription", "http://127.0.0.1:8080/v1", "http://localhost:8080"] {
+            assert!(!chat_may_listen(no), "{no}");
+        }
+        for yes in ["https://api.openai.com/v1", "http://127.0.0.1:8000/v1", "http://127.0.0.1:80801/v1"] {
+            assert!(chat_may_listen(yes), "{yes}");
+        }
     }
 
     #[test]

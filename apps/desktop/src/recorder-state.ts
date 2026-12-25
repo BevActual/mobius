@@ -4,6 +4,7 @@ import { windowPlays } from './clip-play';
 import { cutLength, mediaUrl, writeCut, type Cut } from './cut-format';
 import { cutVoice, partRect, pictureOfSource, startRecording, toBase64, whyNot, type Part, type RecordingWish, type RunningRecording } from './recorder-capture';
 import { filmFrom, mainTrack } from './recorder-film';
+import { takeLongPage, wordsFor, type LongNow, type LongRun } from './recorder-long';
 import { CannotListen, listenTo } from './video-words';
 import { recordFilm, recorderSupports, renderCut } from './video-export';
 
@@ -12,7 +13,7 @@ export type RecorderPlace = 'all' | RecordingKind | `collection:${string}`;
 
 /** What was chosen last time, kept on this device. */
 export interface RecorderChoice {
-  what: 'screen' | 'window' | 'part' | 'camera' | 'voice';
+  what: 'screen' | 'window' | 'part' | 'page' | 'camera' | 'voice';
   camera: boolean; cameraId: string;
   mic: boolean; micId: string;
   sound: boolean;
@@ -30,7 +31,7 @@ export function readChoice(text: string | null): RecorderChoice {
   const yes = (k: 'camera' | 'mic' | 'sound') => (typeof raw[k] === 'boolean' ? raw[k] as boolean : FIRST[k]);
   const id = (k: 'cameraId' | 'micId') => (typeof raw[k] === 'string' ? (raw[k] as string).slice(0, 200) : '');
   return {
-    what: (['screen', 'window', 'part', 'camera', 'voice'] as const).find((w) => w === raw.what) ?? 'screen',
+    what: (['screen', 'window', 'part', 'page', 'camera', 'voice'] as const).find((w) => w === raw.what) ?? 'screen',
     camera: yes('camera'), cameraId: id('cameraId'), mic: yes('mic'), micId: id('micId'), sound: yes('sound'), wait: raw.wait === 3 ? 3 : 0, part: isPart(raw.part) ? raw.part : null,
   };
 }
@@ -124,7 +125,9 @@ export function useRecorder(active: boolean) {
   const [state, setState] = useState<'idle' | 'starting' | 'running' | 'paused' | 'finishing'>('idle');
   const [countdown, setCountdown] = useState(0);
   const [fresh, setFresh] = useState<FreshPicture | null>(null);
+  const [longNow, setLongNow] = useState<LongNow | null>(null);
   const running = useRef<RunningRecording | null>(null);
+  const long = useRef<LongRun | null>(null);
   const busy = useRef(false);
   const live = useRef({ all, openName });
   live.current = { all, openName };
@@ -186,6 +189,7 @@ export function useRecorder(active: boolean) {
   }, [screen]);
 
   const stop = useCallback(async () => {
+    if (long.current) { long.current.finish(); return; }
     const now = running.current;
     if (!now || !api) return;
     running.current = null;
@@ -255,6 +259,7 @@ export function useRecorder(active: boolean) {
   }, [refresh]);
   /** Stops it and puts it in the Trash, where it can be got back from. */
   const discard = useCallback(async () => {
+    if (long.current) { long.current.cancel(); return; }
     const now = running.current;
     if (!now) return;
     running.current = null;
@@ -268,19 +273,15 @@ export function useRecorder(active: boolean) {
   acts.current = { pause, resume, discard, stop };
   useEffect(() => screen?.onAct((action) => { if (action !== 'open') void acts.current[action](); }), [screen]);
   // Closing Mobius's window ends the recording: what is on disk is made whole next time.
-  useEffect(() => () => { void running.current?.stop().catch(() => undefined); }, []);
+  useEffect(() => () => { long.current?.cancel(); void running.current?.stop().catch(() => undefined); }, []);
   /** Seconds recorded so far, for the clock on the page. */
   const elapsed = useCallback(() => (running.current ? running.current.time.total(performance.now()) / 1000 : 0), []);
 
   // ---- screenshots --------------------------------------------------------------------------------------------------
 
-  const keepPicture = useCallback(async (picture: CanvasImageSource, width: number, height: number) => {
+  const keepCanvas = useCallback(async (canvas: HTMLCanvasElement, name = freshName('screenshot', new Date())) => {
     if (!api) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d')!.drawImage(picture, 0, 0);
-    const made = await api.begin(freshName('screenshot', new Date()), 'screenshot');
+    const made = await api.begin(name, 'screenshot');
     if (isNotesFailure(made)) { setMessage(made.message); return; }
     const data = await new Promise<Blob | null>((r) => { canvas.toBlob(r, 'image/png'); });
     const saved = data ? await api.savePicture(made.name, 'Screenshot.png', await toBase64(data)) : null;
@@ -290,6 +291,49 @@ export function useRecorder(active: boolean) {
     setPlaceRaw('all');
     setOpenName(made.name);
   }, [api, refresh]);
+  const keepPicture = useCallback((picture: CanvasImageSource, width: number, height: number) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')!.drawImage(picture, 0, 0);
+    return keepCanvas(canvas);
+  }, [keepCanvas]);
+
+  /** A long page: the person scrolls the window, and it is one picture when they press Done. */
+  const takeLong = useCallback(async (source: RecordingSource) => {
+    if (busy.current || running.current || long.current || !screen) return;
+    busy.current = true;
+    setChoosing(null);
+    setMessage('');
+    setState('starting');
+    try {
+      const say = (now: LongNow) => { setLongNow(now); void screen.push({ seconds: 0, since: null, camera: null, mic: false, page: now }); };
+      long.current = await takeLongPage(source.id, say);
+      setState('running');
+      const got = await long.current.done;
+      void screen.forward();
+      if (got) {
+        setState('finishing');
+        await keepCanvas(got.canvas, freshName('screenshot', new Date()).replace('Screenshot', 'Long page'));
+        const words = wordsFor(got);
+        if (words) setMessage(words);
+      }
+    } catch (e) {
+      void screen.forward();
+      setMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      long.current = null;
+      busy.current = false;
+      setLongNow(null);
+      setState('idle');
+    }
+  }, [keepCanvas, screen]);
+
+  /** On top of everything, in a small window of its own. */
+  const pin = useCallback(async (name: string) => {
+    const done = await screen?.pin(name).catch((e: unknown) => ({ ok: false as const, message: String(e) }));
+    if (done && isNotesFailure(done)) setMessage(done.message);
+  }, [screen]);
 
   /** Takes the picture; for a part of the screen it is then chosen on the picture, so nothing moves meanwhile. */
   const snap = useCallback(async (source: RecordingSource, then: FreshPicture['then'] = 'screenshot', same = false) => {
@@ -431,7 +475,7 @@ export function useRecorder(active: boolean) {
 
   return {
     available: api !== undefined, ready, all, place, setPlace, query, setQuery, open, openRecording: setOpenName, message, setMessage, refresh,
-    choosing, setChoosing, choice, setChoice, state, countdown, elapsed, running, record, pause, resume, stop, discard, snap, fresh, choosePart,
+    choosing, setChoosing, choice, setChoice, state, countdown, elapsed, running, record, pause, resume, stop, discard, snap, fresh, choosePart, takeLong, longNow, pin, keepCanvas,
     changeAbout, setFilm, writeWords, listening, stopListening: () => listener.current?.abort(), exporting, stopExporting: () => exporter.current?.abort(), makeFilm, exportFilm, rename, trash,
     toVideo: useCallback(async (name: string) => {
       const done = await api?.toVideo(name);
@@ -442,6 +486,9 @@ export function useRecorder(active: boolean) {
   };
 }
 export type RecorderState = ReturnType<typeof useRecorder>;
+
+/** The picture a screenshot is shown by: with its marks, once it has some. */
+export const shotFile = (rec: Recording): RecordingPicture => (rec.markedUp ? 'Marked up.png' : 'Screenshot.png');
 
 const pictures = new Map<string, Promise<string | null>>();
 /** One of a recording's pictures, read once and again when it changed (`stamp`). */

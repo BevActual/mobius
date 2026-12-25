@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityOf, appOfTool, appOfTurn, sayWhileWaiting, toolLabel } from './activity';
+import { activityOf, appOfTool, appOfTurn, sayOfTurn, sayWhileWaiting, toolLabel } from './activity';
 import { describeAction, pastAction } from './actions';
 import { windowOfStep } from './ChatPanel';
 import { initialConversation, type ConversationState, type Item } from './conversation';
@@ -86,3 +86,10 @@ describe('sayWhileWaiting', () => {
   });
 });
 
+describe('sayOfTurn', () => {
+  it('says Mobius\'s words, and why when the request could not go or stopped', () => {
+    expect(sayOfTurn([{ kind: 'error', id: 'e', text: 'No model is set up.' }])).toBe('No model is set up.');
+    expect(sayOfTurn([{ kind: 'assistant', id: 'a', text: 'Let me look.', streaming: false }, tool('mail.search', 'done'), { kind: 'error', id: 'e', text: 'The model stopped.', failed: true }])).toBe('Let me look.\n\nThe model stopped.');
+    expect(sayOfTurn([tool('mail.search', 'done')])).toBe('');
+  });
+});

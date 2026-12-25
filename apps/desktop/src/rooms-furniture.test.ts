@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseHome, starterHome, writeHome } from './rooms-format';
 import { FURNITURE, FURNITURE_KINDS, againstWall, onPiece, partOutline, planParts, readPiece, turned, type Piece } from './rooms-furniture';
-import { planSvg, summaryOf, toScene } from './rooms-plan';
+import { planSvg, summaryOf } from './rooms-plan';
+import { toScene } from './rooms-scene';
 
 const sofa = (extra: Partial<Piece> = {}): Piece => ({ id: 'f1', level: 'l1', kind: 'sofa', at: [3, 1], w: 2, d: 0.9, h: 0.85, turn: 0, ...extra });
 const close = (a: readonly number[], b: readonly number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 6));

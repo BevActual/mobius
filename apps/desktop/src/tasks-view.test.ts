@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
 import type { TaskItem } from '@mobius/shared';
-import { arrange, byDay, byDone, byList, upcomingDay, whenLabel, dueLabel, LIST_COLORS, listColor, nest, parseWhen, parseWhenAndTime, searchTasks, smartView, splitDone, tasksGlance, tasksIn, timeWords, tagSearched, tasksTagged, withTags } from './tasks-view';
+import { canWaitFor, freedBy, isWaiting, waitsWords, arrange, byDay, byDone, byList, upcomingDay, whenLabel, dueLabel, LIST_COLORS, listColor, nest, parseWhen, parseWhenAndTime, searchTasks, smartView, splitDone, tasksGlance, tasksIn, timeWords, tagSearched, tasksTagged, withTags } from './tasks-view';
 
 const t = (text: string, due: string | null = null, done = false, line = 0): TaskItem => ({ line, text, done, due });
 const today = new Date(2026, 10, 6, 15, 0); // 6 November 2026, afternoon
@@ -66,12 +66,47 @@ describe('When and Deadline, as Things has them', () => {
   });
 });
 
+describe('tasks that wait for others', () => {
+  const w = (line: number, text: string, extra: Partial<TaskItem> = {}): TaskItem => ({ line, text, done: false, due: null, ...extra });
+  const hall = w(1, 'Book the hall');
+  const invites = w(2, 'Send invites', { after: ['Book the hall'], waiting: ['Book the hall'] });
+  const count = w(3, 'Count replies', { after: ['Send invites'], waiting: ['Send invites'] });
+  const cake = w(4, 'Order the cake', { after: ['Book the hall', 'Count replies'], waiting: ['Book the hall', 'Count replies'] });
+  const taste = w(5, 'Taste it', { parent: 4 });
+  const list = [hall, invites, count, cake, taste];
+  it('Anytime leaves out what waits, Today keeps it, and a done task waits for nothing', () => {
+    const due = { ...invites, due: '2026-11-06' };
+    expect(smartView('all', { Party: [hall, due] }, today).map((x) => x.task.text)).toEqual(['Book the hall']);
+    expect(smartView('today', { Party: [hall, due] }, today).map((x) => x.task.text)).toEqual(['Send invites']);
+    expect(isWaiting({ ...invites, done: true })).toBe(false);
+  });
+  it('says the one task, or how many', () => {
+    expect([invites, cake].map((x) => waitsWords(x.waiting!))).toEqual(['Waits for Book the hall', 'Waits for 2 tasks']);
+  });
+  it('offers only tasks that can be waited for: not itself, one that waits for it in turn, or its subtask', () => {
+    expect(canWaitFor(hall, list).map((x) => x.text)).toEqual(['Taste it']);
+    expect(canWaitFor(count, list).map((x) => x.text)).toEqual(['Book the hall', 'Taste it']);
+    expect(canWaitFor(cake, list).map((x) => x.text)).toEqual(['Send invites']);
+    expect(canWaitFor(taste, list).map((x) => x.text)).toEqual(['Book the hall', 'Send invites', 'Count replies']);
+  });
+  it('ticking one off frees what waited for it alone', () => {
+    expect(freedBy(hall, list)).toEqual(['Send invites']);
+    expect(freedBy(hall, [...list, w(9, 'Book the hall')])).toEqual([]);
+  });
+});
+
 describe('what a list had before a turn', () => {
   it('reads each task by its text, done or not, without its due date', () => {
     const before = tasksIn('# P2 build\n\n- [ ] Hold 8 packs at Veltro (due 2026-11-10)\n- [x] Order the jig\nNotes about the list\n* [ ] Book the sled\n');
     expect([...before]).toEqual(['Hold 8 packs at Veltro', 'Order the jig', 'Book the sled']);
     expect(tasksIn('').size).toBe(0);
   });
+});
+
+it('reads a task by its words without what it waits for', () => {
+  expect([...tasksIn('- [ ] Paint (due 2026-11-12) (after "Buy paint (blue)") (after "Sand") (id a@x)\n- [ ] Walk (after lunch)\n- [ ] Cook (when someday) (after "Shop")')]).toContain('Cook');
+  expect([...tasksIn('- [ ] Paint (after "Buy paint (blue)") (after "Sand")')]).toEqual(['Paint']);
+  expect([...tasksIn('- [ ] Walk (after lunch)')]).toEqual(['Walk (after lunch)']);
 });
 
 describe('the views across every list', () => {

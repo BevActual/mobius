@@ -29,7 +29,8 @@ The offer comes from what you change in **Docs**, **Notes** and **Slides**.
 ## What it leaves alone
 
 - The same date or price about something else, such as a deposit due that day, is listed under **Left alone**.
-  **Change it too** adds it.
+  **Change it too** adds it. A row in a sheet counts by its own words: "Paint, Jan 15" in a sheet called "Shed budget" is
+  not about raising the shed.
 - An event with guests is listed there too. Move it in **Calendar**, so your guests hear about it.
 - Repeating events and tasks, calendars you can only read, finished tasks, locked notes and email already sent are never changed.
 - "3 March" is never matched inside "13 March", nor $1,200 inside $11,200.

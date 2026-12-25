@@ -48,7 +48,7 @@ import { spaceOnHome, comingUp } from '../projects-view';
 import { SpaceWays } from '../SpaceWays';
 import { SpaceCards } from '../SpaceCards';
 import { NoteEditor } from '../NoteEditor';
-import { toDeck, toDraft, toNote } from '../recorder-send';
+import { toDeck, toDoc, toDraft, toNote } from '../recorder-send';
 import { notebookText, WORK_WINDOW } from './parts';
 import type { WithRequests } from './useRequests';
 
@@ -62,7 +62,7 @@ export function paneContentOf(w: WithRequests) {
     setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
     cad, settings, coreStatus, shows, openRight, setFocusToken, scenes, homes, circuits, openTarget, nbooks, pw, media, recorder,
     decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code,
-    surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow,
+    surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, clipTarget, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
     setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity,
     taskProgress, launch, movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView,
@@ -160,7 +160,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: circuits.page.path, title: circuits.page.title, text: circuits.text, folder: 'circuits' })]);
         }} />;
       case 'rooms':
-        return <RoomsView rooms={homes} onOpenScene={(path, title) => openTarget({ app: 'scene', path, title })} onAsk={(prompt) => {
+        return <RoomsView rooms={homes} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onOpenScene={(path, title) => openTarget({ app: 'scene', path, title })} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !homes.page) { startWithMobius(prompt); return; }
@@ -184,6 +184,18 @@ export function paneContentOf(w: WithRequests) {
             openTarget({ app: 'notes', path: made.path, title: made.title });
             return null;
           },
+          doc: async (name, file) => {
+            const made = await toDoc(docs.page?.path.split('/')[0] ?? docs.notebooks[0]?.name, name, file);
+            if ('problem' in made) return made.problem;
+            openTarget({ app: 'docs', path: made.path, title: made.title });
+            return null;
+          },
+          photo: (file) => void (async () => {
+            const album = photos.albums.find((a) => a.name === 'Screenshots')?.name ?? await photos.createAlbum('Screenshots');
+            if (!album) return;
+            openApp('photo');
+            await photos.addFiles(album, [file]);
+          })(),
           slide: async (name, file) => {
             const made = await toDeck(slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name, name, file);
             if ('problem' in made) return made.problem;
@@ -274,11 +286,11 @@ export function paneContentOf(w: WithRequests) {
       case 'mail':
         return <MailPage onOpen={openTarget} mail={mail} onDraftReply={onDraftReply} today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} />;
       case 'messages':
-        return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
+        return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} onOpen={openTarget} clipTo={clipTarget?.path ?? ''} />;
       case 'sheets':
         return <SheetGrid sheets={sheets} share={sheetShares} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':
-        return <CalendarPage onOpen={openTarget} calendar={calendar} newToken={eventToken} meetWith={meetWith} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
+        return <CalendarPage onOpen={openTarget} calendar={calendar} newToken={eventToken} meetWith={meetWith} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
       case 'agent':
         // Agents app (marked): while the sidebar is on Agents, the main area is the chosen agent's page.
         if (inAgents) {

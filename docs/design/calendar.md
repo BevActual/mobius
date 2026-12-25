@@ -101,3 +101,16 @@ event tool carries its name ("Event"), as the tool row rule asks.
 - Join call sits beside the place (where a link's Join goes), in the event's menu and in the Event tab: it opens
   Messages in that conversation and joins the call there (docs/design/messages.md, "Team calls").
 
+## Events from an email, and what an event starts
+
+- **A time picked in an email** fills in the event: its place and who wrote, as well as its name. The place is read from
+  the words beside the time (an address, a "Where:" line, "meet at the cafe"), and stays empty when it is not clear; an
+  address in a signature is not taken. The name says the meeting ("Meeting with Jonas") when the subject is about
+  something else. All of it can be changed before Add to Calendar.
+- **The guest** is a box, ticked for a person when the calendar is one kept here, where nothing is sent. On an account's
+  calendar it starts unticked and says why: that server may email the guest an invitation on its own.
+- **An event's menu** has Email (its guests, without yourself; it starts an email and sends nothing) and Make a task to
+  prepare: "Prepare for ..." in Inbox, due on the event's day, with Undo. The event keeps the task under Goes with this,
+  unless it repeats or is on an account's calendar.
+- **Other apps** open a new event with `EventFor` (calendar-view.ts): a title kept word for word, a day, guests and what
+  it goes with. Nothing is saved until Add.

@@ -7,6 +7,12 @@ const call = (id: string, name: string, args: unknown, content = '{}', is_error 
   { role: 'tool', call_id: id, name, content, is_error } as Message,
 ];
 
+it('opens a chat message where it was written, whatever its ids hold', () => {
+  const id = ['matrix:@ana:x', '!ops/1:x', '$m 1'].map(encodeURIComponent).join('/');
+  expect(targetOf({ kind: 'message', id, title: '#Ops' })).toEqual({ app: 'messages', account: 'matrix:@ana:x', channel: '!ops/1:x', message: '$m 1', title: '#Ops' });
+  expect(targetOf({ kind: 'message', id: 'only', title: '' })).toBeNull();
+});
+
 describe('what goes together', () => {
   it('finds what the last job made, once each, and not what failed', () => {
     const history: Message[] = [

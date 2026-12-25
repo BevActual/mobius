@@ -51,14 +51,14 @@ function TaskRow({ w, onOpen }: { w: CalendarWith; onOpen?: (() => void) | undef
 }
 
 /** What an event goes with (goes-with.ts), each opening where it lives. */
-export function GoesWith({ list, onOpen }: { list: readonly CalendarWith[]; onOpen: (target: HubTarget) => void }) {
+export function GoesWith({ list, onOpen }: { list: readonly CalendarWith[]; onOpen?: ((target: HubTarget) => void) | undefined }) {
   if (list.length === 0) return null;
   return (
     <section className="goes-with" aria-label="Goes with this">
       <h3>Goes with this</h3>
       {list.map((w) => {
         const target = targetOf(w);
-        const open = target ? () => onOpen(target) : undefined;
+        const open = target && onOpen ? () => onOpen(target) : undefined;
         return w.kind === 'task' ? <TaskRow key={`task ${w.id}`} w={w} onOpen={open} />
           : <WithRow key={`${w.kind} ${w.id}`} app={APP[w.kind]} title={w.title || WHAT[w.kind]} line={WHAT[w.kind]} onOpen={open} />;
       })}

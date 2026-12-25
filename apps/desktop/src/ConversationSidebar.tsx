@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { MAIN_BOT_ID, botOfConversation, type Bot, type BotResult, type ConversationInfo, type ScheduleInfo } from '@mobius/shared';
@@ -9,6 +9,7 @@ import { relativeTime } from './relative-time';
 import { chatsByDay, DAY_HEADINGS_FROM } from './chat-days';
 import { itemOfChat, readItemChats } from './itemChats';
 import { activityBoard } from './activity-board';
+import { FIRST_ROWS, MORE_ROWS, MoreRows } from './MoreRows';
 import { KEPT_EVENT, keepTurn, keptTurns, movesIn, turnId } from './ReviewStrip';
 import { ReviewActions } from './ReviewBar';
 import { Turns } from './Rewind';
@@ -332,6 +333,18 @@ function ActivityBoard({ conversations, active, onSelect, onDelete, onOpenSchedu
   );
 }
 
+/** Rows of a long list, a part of them until it is scrolled near its end: there is no limit on saved chats. */
+function InParts({ rows, children }: { rows: ConversationInfo[]; children: (rows: ConversationInfo[]) => ReactNode }) {
+  const [drawn, setDrawn] = useState(FIRST_ROWS);
+  const more = useCallback(() => setDrawn((n) => n + MORE_ROWS), []);
+  return (
+    <>
+      {children(rows.slice(0, drawn))}
+      {rows.length > drawn && <ul className="clist"><MoreRows onMore={more} /></ul>}
+    </>
+  );
+}
+
 export function ConversationSidebar({ conversations: everything, archived = [], onArchive, active, canStartNew, onNew, onSelect, onDelete, pin, bots, mode, onMode, agentView, onShowAgent, onNewWithBot, onRemoveBot, onMoveBot, onOpenSchedules }: Props) {
   const makeBot = async (conversation: ConversationInfo) => {
     const history = await window.mobius.agent.history(conversation.id).catch(() => []);
@@ -417,7 +430,7 @@ export function ConversationSidebar({ conversations: everything, archived = [], 
                   </h3>
                 )}
                 {/* Newest first; a long list gets day headings (not while searching). */}
-                {!shut && chatsByDay(rows, now).map((day) => (
+                {!shut && <InParts key={needle} rows={rows}>{(part) => chatsByDay(part, now).map((day) => (
                   <div key={day.label} className="clist-dayset">
                     {headed && <h4 className="clist-day">{day.label}</h4>}
                     <ul className="clist" role="list" aria-label={headed ? day.label : undefined}>
@@ -426,7 +439,7 @@ export function ConversationSidebar({ conversations: everything, archived = [], 
                       ))}
                     </ul>
                   </div>
-                ))}
+                ))}</InParts>}
               </section>
             );
           })}
@@ -441,11 +454,11 @@ export function ConversationSidebar({ conversations: everything, archived = [], 
                 </button>
               </h3>
               {showArchived && (
-                <ul className="clist" role="list" aria-label="Archived sessions">
-                  {putAway.map((conversation) => (
+                <InParts rows={putAway}>{(part) => <ul className="clist" role="list" aria-label="Archived sessions">
+                  {part.map((conversation) => (
                     <Row key={conversation.id} conversation={conversation} current={conversation.id === active} isArchived onSelect={() => onSelect(conversation.id)} onDelete={() => removeChat(conversation)} onArchive={(on) => onArchive(conversation.id, on)} />
                   ))}
-                </ul>
+                </ul>}</InParts>
               )}
             </section>
           )}

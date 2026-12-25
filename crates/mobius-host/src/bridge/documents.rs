@@ -537,6 +537,18 @@ impl Bridge {
             "setWork" => self.databases.set_work(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "tryWork" => self.databases.try_work(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).unwrap_or_else(failed),
             "worksFollow" => self.databases.works_follow(text(0), text(1), args.get(2).and_then(Value::as_str), text(3)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "linkNames" => {
+                let flag = |i: usize| args.get(i).and_then(Value::as_bool).unwrap_or(false);
+                let keep = flag(5);
+                self.databases.link_names(text(0), text(1), text(2), text(3), flag(4), keep).inspect(|_| if keep { changed(text(0)) }).unwrap_or_else(failed)
+            }
+            "unlinkNames" => self.databases.unlink_names(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "linkBack" => self.databases.link_back(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "rowsNamed" => {
+                let names: Vec<String> = args.get(2).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+                self.databases.rows_named(text(0), text(1), &names).unwrap_or_else(failed)
+            }
+            "readTable" => self.databases.read_table(text(0), text(1), args.get(2).and_then(Value::as_u64).map_or(6, |n| n.clamp(1, 50) as usize), args.get(3).and_then(Value::as_str), std::time::Duration::from_secs(5)).unwrap_or_else(failed),
             "linkRows" => self.databases.link_rows(text(0), text(1), text(2)).unwrap_or_else(failed),
             "linkLabels" => {
                 let ids: Vec<i64> = args.get(2).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();

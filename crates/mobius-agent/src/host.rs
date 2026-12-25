@@ -3,7 +3,8 @@
 //! The host decides what should happen next and returns it as a list of things for the caller to do: call the model
 //! on a worker thread, or send a notification to the window. Nothing in here blocks, so the process around it stays
 //! responsive while the model is thinking or a person is deciding.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,7 +22,9 @@ use crate::provider::{ChatRequest, Completion, ProviderError};
 
 /// The most a message may hold, including anything the person attached to it.
 pub const MAX_MESSAGE_CHARS: usize = 100_000;
-pub const MAX_CONVERSATIONS: usize = 64;
+/// How many conversations are held in memory. There is no limit on how many are saved: the older ones are read from
+/// storage when they are opened or carried on.
+pub const HELD_CONVERSATIONS: usize = 64;
 /// High: a turn carries on until its work is done, and is brought to an end early only when it goes in circles or
 /// uses a great deal (see the engine). This is the last safety stop, where it answers with what it found.
 pub const DEFAULT_MAX_STEPS: u32 = 500;
@@ -43,8 +46,10 @@ pub enum HostError {
     TooLong,
     #[error("this conversation is full; start a new one")]
     ConversationFull,
-    #[error("there are too many saved conversations; delete an old one")]
-    TooManyConversations,
+    #[error("this conversation could not be read from storage; try again, or start a new one")]
+    Unreadable,
+    #[error("this conversation could not be deleted from storage; try again")]
+    NotDeleted,
     #[error("that is not a valid conversation id")]
     InvalidConversation,
     #[error("nothing in this conversation is waiting for that answer")]
@@ -109,6 +114,10 @@ pub struct Host {
     principal: Principal,
     engine: Option<Engine>,
     histories: HashMap<String, Vec<Message>>,
+    /// The saved conversations that are not held in memory, as the list shows them.
+    older: HashMap<String, Older>,
+    /// Held conversations whose last save failed: memory has the only whole copy, so they stay there.
+    unsaved: HashSet<String>,
     updated: HashMap<String, u64>,
     active: HashMap<u64, Active>,
     next_turn: u64,
@@ -120,6 +129,19 @@ pub struct Host {
     /// Conversations whose last turn failed, with what that turn asked. Cleared by the next turn, a rewind or a
     /// delete. Held in memory: after a restart the run reads as it was before it failed.
     failed: HashMap<String, Failure>,
+}
+
+/// What the list shows of a conversation that is only in storage.
+#[derive(Debug, Clone)]
+struct Older {
+    title: String,
+    messages: usize,
+}
+
+impl Older {
+    fn of(messages: &[Message]) -> Self {
+        Older { title: title_of(messages), messages: messages.len() }
+    }
 }
 
 /// A turn that failed: its title (what was asked, first line) and the whole message, to send again.
@@ -194,19 +216,24 @@ impl Host {
         let mut histories = HashMap::new();
         let mut updated = HashMap::new();
         let mut compactions = HashMap::new();
-        match store.load_all(MAX_CONVERSATIONS) {
-            Ok(saved) => {
-                for conversation in saved {
-                    updated.insert(conversation.id.clone(), conversation.updated_ms);
-                    if let Some(c) = conversation.compaction {
-                        compactions.insert(conversation.id.clone(), c);
-                    }
-                    histories.insert(conversation.id, conversation.messages);
-                }
+        let mut older = HashMap::new();
+        // Read one at a time, so a person with years of conversations never has them all in memory.
+        let read = store.each(&mut |conversation| {
+            updated.insert(conversation.id.clone(), conversation.updated_ms);
+            if histories.len() >= HELD_CONVERSATIONS {
+                older.insert(conversation.id, Older::of(&conversation.messages));
+                return ControlFlow::Continue(());
             }
-            Err(error) => eprintln!("mobius-agent: cannot load saved conversations: {error}"),
+            if let Some(c) = conversation.compaction {
+                compactions.insert(conversation.id.clone(), c);
+            }
+            histories.insert(conversation.id, conversation.messages);
+            ControlFlow::Continue(())
+        });
+        if let Err(error) = read {
+            eprintln!("mobius-agent: cannot load saved conversations: {error}");
         }
-        Host { principal, engine: None, histories, updated, active: HashMap::new(), next_turn: 1, store, clock, effort: None, context_window: None, compactions, failed: HashMap::new() }
+        Host { principal, engine: None, histories, older, unsaved: HashSet::new(), updated, active: HashMap::new(), next_turn: 1, store, clock, effort: None, context_window: None, compactions, failed: HashMap::new() }
     }
 
     pub fn configure(&mut self, model: &str, system: &str) {
@@ -241,6 +268,7 @@ impl Host {
     pub fn compaction(&self, conversation: &str) -> Option<Compaction> {
         match self.active.values().find(|a| a.conversation == conversation) {
             Some(active) => active.turn.compaction().cloned(),
+            None if self.older.contains_key(conversation) => self.store.load(conversation).ok().flatten().and_then(|c| c.compaction),
             None => self.compactions.get(conversation).cloned(),
         }
     }
@@ -255,7 +283,9 @@ impl Host {
 
     /// Like `send`, for a conversation that uses its own instructions or model (a bot's).
     pub fn send_with(&mut self, core: &Core, conversation: &str, text: &str, setup: TurnSetup) -> Result<(u64, Vec<Out>), HostError> {
-        let engine = self.engine.as_ref().ok_or(HostError::NotConfigured)?;
+        if self.engine.is_none() {
+            return Err(HostError::NotConfigured);
+        }
         if !valid_conversation_id(conversation) {
             return Err(HostError::InvalidConversation);
         }
@@ -268,9 +298,8 @@ impl Host {
         if self.is_busy(conversation) {
             return Err(HostError::Busy);
         }
-        if !self.histories.contains_key(conversation) && self.histories.len() >= MAX_CONVERSATIONS {
-            return Err(HostError::TooManyConversations);
-        }
+        self.hold(conversation)?;
+        let engine = self.engine.as_ref().ok_or(HostError::NotConfigured)?;
         let history = self.histories.get(conversation).cloned().unwrap_or_default();
         if history.len() + 2 > MAX_HISTORY_MESSAGES {
             return Err(HostError::ConversationFull);
@@ -283,6 +312,49 @@ impl Host {
         let mut outs = Vec::new();
         self.settle(Active { conversation: conversation.to_owned(), turn, cancel: Arc::new(AtomicBool::new(false)), theirs: false, held: None }, step, &mut outs);
         Ok((turn_id, outs))
+    }
+
+    /// Makes sure a saved conversation is in memory before it is changed. One that can't be read is refused rather than
+    /// started from nothing, as saving that would replace what is there.
+    fn hold(&mut self, conversation: &str) -> Result<(), HostError> {
+        if self.histories.contains_key(conversation) {
+            return Ok(());
+        }
+        // One the list doesn't know is looked up too: reading them all at the start may have stopped part way.
+        let saved = match self.store.load(conversation) {
+            Ok(Some(saved)) => saved,
+            _ if self.older.contains_key(conversation) => return Err(HostError::Unreadable),
+            _ => return Ok(()),
+        };
+        self.older.remove(conversation);
+        if let Some(c) = saved.compaction {
+            self.compactions.insert(conversation.to_owned(), c);
+        }
+        self.updated.insert(conversation.to_owned(), saved.updated_ms);
+        self.histories.insert(conversation.to_owned(), saved.messages);
+        Ok(())
+    }
+
+    /// Lets go of the conversations unused the longest, past the number held. They stay in storage and in the list;
+    /// one that is working, failed or could not be saved stays in memory.
+    fn let_go(&mut self) {
+        let extra = self.histories.len().saturating_sub(HELD_CONVERSATIONS);
+        if extra == 0 {
+            return;
+        }
+        let mut idle: Vec<(u64, String)> = self
+            .histories
+            .iter()
+            .filter(|(id, messages)| !messages.is_empty() && !self.is_busy(id) && !self.unsaved.contains(*id) && !self.failed.contains_key(*id))
+            .map(|(id, _)| (self.updated.get(id).copied().unwrap_or(0), id.clone()))
+            .collect();
+        idle.sort();
+        for (_, id) in idle.into_iter().take(extra) {
+            if let Some(messages) = self.histories.remove(&id) {
+                self.compactions.remove(&id);
+                self.older.insert(id, Older::of(&messages));
+            }
+        }
     }
 
     /// What the model would be sent for a first message in a new chat, without starting one: a model on this computer
@@ -324,6 +396,12 @@ impl Host {
     #[must_use]
     pub fn heard(&self, core: &Core, turn_id: u64) -> Option<(String, String)> {
         self.active.get(&turn_id).map(|a| a.turn.heard(core))
+    }
+
+    /// Whether a running turn's web search may also be answered from the person's notes.
+    #[must_use]
+    pub fn may_add_notes(&self, core: &Core, turn_id: u64, query: &Value) -> bool {
+        self.engine.as_ref().zip(self.active.get(&turn_id)).is_some_and(|(e, a)| e.may_add_notes(core, &a.turn, query))
     }
 
     pub fn text(&mut self, turn_id: u64, text: &str) -> Vec<Out> {
@@ -482,7 +560,7 @@ impl Host {
 
     /// Every conversation, most recently updated first. A conversation with a turn in progress is included.
     pub fn conversations(&self) -> Vec<ConversationInfo> {
-        let mut ids: Vec<&String> = self.histories.keys().collect();
+        let mut ids: Vec<&String> = self.histories.keys().chain(self.older.keys()).collect();
         for active in self.active.values() {
             if !self.histories.contains_key(&active.conversation) {
                 ids.push(&active.conversation);
@@ -491,12 +569,13 @@ impl Host {
         let mut list: Vec<ConversationInfo> = ids
             .into_iter()
             .map(|id| {
-                let messages = self.history(id);
+                // An older one is listed from what is known of it, without reading it again.
+                let Older { title, messages } = self.older.get(id).cloned().unwrap_or_else(|| Older::of(self.held(id)));
                 let title = match self.failed.get(id) {
-                    Some(failure) if messages.is_empty() => failure.title.clone(),
-                    _ => title_of(&messages),
+                    Some(failure) if messages == 0 => failure.title.clone(),
+                    _ => title,
                 };
-                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages: messages.len(), activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|f| f.asked.clone()) }
+                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages, activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|f| f.asked.clone()) }
             })
             .collect();
         list.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms).then_with(|| a.id.cmp(&b.id)));
@@ -512,6 +591,7 @@ impl Host {
         if self.is_busy(conversation) {
             return Err(HostError::Busy);
         }
+        self.hold(conversation)?;
         let history = self.histories.get_mut(conversation).ok_or(HostError::NothingToRewind)?;
         let at = history.iter().rposition(|m| matches!(m, Message::User { .. })).ok_or(HostError::NothingToRewind)?;
         let Message::User { text, .. } = history[at].clone() else { return Err(HostError::NothingToRewind) };
@@ -525,6 +605,7 @@ impl Host {
         }
         if history.is_empty() {
             self.histories.remove(conversation);
+            self.unsaved.remove(conversation);
             self.updated.remove(conversation);
             if let Err(error) = self.store.delete(conversation) {
                 eprintln!("mobius-agent: cannot delete a saved conversation: {error}");
@@ -532,8 +613,14 @@ impl Host {
         } else {
             let now = (self.clock)();
             self.updated.insert(conversation.to_owned(), now);
-            if let Err(error) = self.store.save(conversation, history, now) {
-                eprintln!("mobius-agent: cannot save the conversation: {error}");
+            match self.store.save(conversation, history, now) {
+                Ok(()) => {
+                    self.unsaved.remove(conversation);
+                }
+                Err(error) => {
+                    eprintln!("mobius-agent: cannot save the conversation: {error}");
+                    self.unsaved.insert(conversation.to_owned());
+                }
             }
         }
         self.failed.remove(conversation);
@@ -548,21 +635,41 @@ impl Host {
         if self.is_busy(conversation) {
             return Err(HostError::Busy);
         }
+        // Storage first: said to be deleted while still there, it would be back at the next start.
+        if let Err(error) = self.store.delete(conversation) {
+            eprintln!("mobius-agent: cannot delete a saved conversation: {error}");
+            if self.older.contains_key(conversation) || (self.histories.contains_key(conversation) && !self.unsaved.contains(conversation)) {
+                return Err(HostError::NotDeleted);
+            }
+        }
         self.histories.remove(conversation);
+        self.older.remove(conversation);
+        self.unsaved.remove(conversation);
         self.updated.remove(conversation);
         self.compactions.remove(conversation);
         self.failed.remove(conversation);
-        if let Err(error) = self.store.delete(conversation) {
-            eprintln!("mobius-agent: cannot delete a saved conversation: {error}");
-        }
         Ok(())
     }
 
     /// What has been said, including the turn that is still running.
     pub fn history(&self, conversation: &str) -> Vec<Message> {
+        if self.older.contains_key(conversation) {
+            return match self.store.load(conversation) {
+                Ok(saved) => saved.map(|c| c.messages).unwrap_or_default(),
+                Err(error) => {
+                    eprintln!("mobius-agent: cannot read a saved conversation: {error}");
+                    Vec::new()
+                }
+            };
+        }
+        self.held(conversation).to_vec()
+    }
+
+    /// What has been said in a conversation held in memory.
+    fn held(&self, conversation: &str) -> &[Message] {
         match self.active.values().find(|a| a.conversation == conversation) {
-            Some(active) => active.turn.messages().to_vec(),
-            None => self.histories.get(conversation).cloned().unwrap_or_default(),
+            Some(active) => active.turn.messages(),
+            None => self.histories.get(conversation).map_or(&[], Vec::as_slice),
         }
     }
 
@@ -645,8 +752,14 @@ impl Host {
         let now = (self.clock)();
         let compaction = active.turn.compaction().cloned();
         let messages = active.turn.into_messages();
-        if let Err(error) = self.store.save(&active.conversation, &messages, now) {
-            eprintln!("mobius-agent: cannot save the conversation: {error}");
+        match self.store.save(&active.conversation, &messages, now) {
+            Ok(()) => {
+                self.unsaved.remove(&active.conversation);
+            }
+            Err(error) => {
+                eprintln!("mobius-agent: cannot save the conversation: {error}");
+                self.unsaved.insert(active.conversation.clone());
+            }
         }
         if compaction.as_ref() != self.compactions.get(&active.conversation) {
             if let Err(error) = self.store.save_compaction(&active.conversation, compaction.as_ref()) {
@@ -659,5 +772,6 @@ impl Host {
         }
         self.updated.insert(active.conversation.clone(), now);
         self.histories.insert(active.conversation, messages);
+        self.let_go();
     }
 }
