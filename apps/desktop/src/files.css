@@ -288,6 +288,11 @@
 .files-recent-page { position: absolute; left: 50%; top: 16px; width: 260px; height: 220px; margin-left: -65px; box-sizing: border-box; padding: 20px; overflow: hidden; border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px rgba(20, 24, 40, 0.4); font-size: 13px; line-height: 1.45; white-space: pre-line; text-align: left; transform: scale(0.5); transform-origin: 0 0; }
 .files-recent-page[data-cells] { display: grid; align-content: start; padding: 0; }
 .files-recent-page[data-cells] > span { min-width: 0; height: 26px; padding: 3px 8px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.files-recent-page[data-events] { display: grid; align-content: start; gap: 9px; }
+.files-recent-page[data-events] > span { display: grid; grid-template-columns: 56px minmax(0, 1fr); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-recent-page[data-events] b { font-weight: var(--fw-semibold); }
+.files-recent-page[data-person] { display: grid; justify-items: center; align-content: start; gap: 4px; text-align: center; }
+.files-recent-page[data-person] > :is(b, span:not(:first-child)) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-recent-page :is(h1, h2, h3) { margin: 0 0 6px; font-size: 17px; }
 .files-recent-page :is(p, ul, ol) { margin: 0 0 6px; }
 .files-recent-name, .files-recent-about { padding: 0 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

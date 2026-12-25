@@ -11,6 +11,25 @@ type Block = ((usize, usize), (usize, usize));
 /// Ranges are filed by the rows they cover, this many to a drawer, so only a few are looked at for each cell.
 const DRAWER: usize = 64;
 
+/// Filters as the window keeps them: by sheet, each filtered column (from 0) with the values it hides.
+pub type Filters = HashMap<String, HashMap<usize, HashSet<String>>>;
+/// How a filter names the empty cells.
+const BLANKS: &str = "(Blanks)";
+
+/// Whether the last row adds up rows above it, so it is the table's total (`hasFooter` in sheets-view.ts).
+fn has_footer(rows: &[Vec<String>]) -> bool {
+    rows.len() > 2 && rows.last().is_some_and(|row| row.iter().any(|t| t.starts_with('=') && t.match_indices(':').any(|(i, _)| cell_ends(&t[..i]) && cell_starts(&t[i + 1..]))))
+}
+/// `...B2` just before a colon, and `D9...` just after it.
+fn cell_ends(t: &str) -> bool {
+    let letters = t.trim_end_matches(|c: char| c.is_ascii_digit());
+    letters.len() < t.len() && letters.ends_with(|c: char| c.is_ascii_alphabetic())
+}
+fn cell_starts(t: &str) -> bool {
+    let digits = t.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    digits.len() < t.len() && digits.starts_with(|c: char| c.is_ascii_digit())
+}
+
 struct Sheet {
     name: String,
     rows: Vec<Vec<String>>,
@@ -47,7 +66,7 @@ impl Workbook {
         let sheets: Vec<Sheet> = sheets.into_iter().map(|(name, rows)| Sheet { name, rows, ranges: HashMap::new(), drawers: Vec::new() }).collect();
         let mut book = Workbook { sheets, names, done: Vec::new(), read: HashMap::new(), users: HashMap::new(), clocks: HashSet::new(), subtotals: HashSet::new() };
         let all: Vec<At> = book.sheets.iter().enumerate().flat_map(|(s, sheet)| sheet.rows.iter().enumerate().flat_map(move |(r, row)| (0..row.len()).map(move |c| (s, r, c)))).collect();
-        book.work_out(&all, None);
+        book.work_out(&all, &[]);
         for at in all {
             book.file(at);
         }
@@ -171,26 +190,55 @@ impl Workbook {
                 *slot = Slot::Not;
             }
         }
-        self.work_out(cells, None);
+        self.work_out(cells, &[]);
     }
 
-    /// What a sheet's cells come to while a filter hides some of its rows, given as `(first, last)`: the cells with a
-    /// SUBTOTAL over those rows and the ones that look at them. The workbook stays as it was, since the filter is only
-    /// the window's.
-    pub fn filtered(&mut self, sheet: &str, hidden: &[(usize, usize)]) -> Vec<(usize, usize, String)> {
+    /// What a sheet's cells come to while filters hide rows: the cells with a SUBTOTAL over those rows and the ones that
+    /// look at them. `hidden` are this sheet's rows, as `(first, last)`; `others` are the filters of the workbook's
+    /// other sheets, which this one may count. The workbook stays as it was, since a filter is only the window's.
+    pub fn filtered(&mut self, sheet: &str, hidden: &[(usize, usize)], others: &Filters) -> Vec<(usize, usize, String)> {
         let Some(s) = self.index(sheet) else { return Vec::new() };
         let mut rows = vec![false; self.sheets[s].rows.len()];
         for (from, to) in hidden {
             rows.iter_mut().take(to.saturating_add(1)).skip(*from).for_each(|r| *r = true);
         }
-        let over = |f: &Formula| f.refs.iter().any(|(on, from, to)| *on == s && rows.iter().take(to.0.saturating_add(1)).skip(from.0).any(|r| *r));
+        let mut gone = vec![(s, rows)];
+        for (name, filter) in others {
+            if let Some(on) = self.index(name).filter(|on| *on != s) {
+                gone.push((on, self.hides(on, filter)));
+            }
+        }
+        self.without(s, &gone)
+    }
+
+    /// The rows of a sheet a filter hides: the ones showing, in a filtered column, a value it hides. The window works
+    /// out its own sheet's the same way (`hiddenRows` in sheets-view.ts), so keep them in step: the first row is the
+    /// header, and a last row that adds up the rows above stays in view.
+    fn hides(&self, s: usize, filter: &HashMap<usize, HashSet<String>>) -> Vec<bool> {
+        let rows = &self.sheets[s].rows;
+        let last = if has_footer(rows) { rows.len() - 1 } else { rows.len() };
+        let hidden = |r: usize| {
+            filter.iter().any(|(c, hide)| {
+                let shown = self.shown_at((s, r, *c));
+                hide.contains(if shown.trim().is_empty() { BLANKS } else { shown.trim() })
+            })
+        };
+        (0..rows.len()).map(|r| r > 0 && r < last && hidden(r)).collect()
+    }
+
+    /// What sheet `s` comes to without the rows in `gone`, by sheet: the cells that may differ.
+    fn without(&mut self, s: usize, gone: &[(usize, Vec<bool>)]) -> Vec<(usize, usize, String)> {
+        let over = |f: &Formula| f.refs.iter().any(|(on, from, to)| gone.iter().any(|(g, rows)| g == on && rows.iter().take(to.0.saturating_add(1)).skip(from.0).any(|r| *r)));
         let seeds: Vec<At> = self.subtotals.iter().filter(|at| self.read.get(at).is_some_and(|f| over(f))).copied().collect();
         if seeds.is_empty() {
             return Vec::new();
         }
         let reached = self.reached(seeds, &[]);
+        if !reached.iter().any(|at| at.0 == s) {
+            return Vec::new();
+        }
         let before: Vec<Option<Slot>> = reached.iter().map(|at| self.slot(*at).map(|slot| std::mem::replace(slot, Slot::Not))).collect();
-        self.work_out(&reached, Some((s, &rows)));
+        self.work_out(&reached, gone);
         let values = reached.iter().filter(|(on, _, _)| *on == s).map(|at| (at.1, at.2, self.shown_at(*at))).collect();
         for (at, slot) in reached.iter().zip(before) {
             if let (Some(now), Some(was)) = (self.slot(*at), slot) {
@@ -204,7 +252,7 @@ impl Workbook {
         self.done[s].get_mut(r).and_then(|row| row.get_mut(c))
     }
 
-    fn work_out(&mut self, cells: &[At], hidden: Option<(usize, &[bool])>) {
+    fn work_out(&mut self, cells: &[At], hidden: &[(usize, Vec<bool>)]) {
         let sheets = self.sheets.iter().map(|s| (s.name.as_str(), s.rows.as_slice())).collect();
         let mut calc = Calc::kept(sheets, Some(&self.names), std::mem::take(&mut self.done), std::mem::take(&mut self.read));
         calc.hidden = hidden;
@@ -302,8 +350,9 @@ mod tests {
             15 => format!("2026-12-{:02}", d.roll(28) + 1),
             16 => format!("{}:30", d.roll(24)),
             17 => format!("={}-{}", cell(d), cell(d)),
-            18 => format!("=SUBTOTAL(9,{})+ROW()", range(d)),
+            18 => format!("=SUBTOTAL(9,{}{})+ROW()", ["", "Other!", "Main!"][d.roll(3)], range(d)),
             19 => format!("=MAX({})", range(d)),
+            20 => format!("=IF({}=\"\",T.TEST({},{},2,3),1)", cell(d), range(d), range(d)),
             _ => format!("=INDEX({},{},1)", range(d), d.roll(4) + 1),
         }
     }
@@ -363,9 +412,10 @@ mod tests {
                 // as it was.
                 let hidden: Vec<(usize, usize)> = (0..d.roll(3)).map(|_| { let r = d.roll(14); (r, r + d.roll(3)) }).collect();
                 let was = (kept.shown("Main"), kept.shown("Other"));
-                let laid = kept.filtered("Main", &hidden);
+                let gone = |d: &mut Dice, runs: &[(usize, usize)]| (0..20).map(|r| runs.iter().any(|(a, b)| (*a..=*b).contains(&r)) || d.roll(40) == 0).collect::<Vec<bool>>();
+                let gone = [(0, gone(&mut d, &hidden)), (1, gone(&mut d, &[(3, 5)]))];
+                let laid = kept.without(0, &gone);
                 assert_eq!((kept.shown("Main"), kept.shown("Other")), was, "seed {seed} step {step}");
-                let gone: Vec<bool> = (0..20).map(|r| hidden.iter().any(|(a, b)| (*a..=*b).contains(&r))).collect();
                 let mut over = was.0.clone();
                 laid.into_iter().for_each(|(r, c, v)| over[r][c] = v);
                 assert_eq!(over, crate::formula::compute_hidden(&book, &names, "Main", &gone), "seed {seed} step {step} {hidden:?}: {typed:#?}");
@@ -391,15 +441,34 @@ mod tests {
         let main = text(&[&["Item", "Cost"], &["Pen", "2"], &["Ink", "5"], &["Pen", "3"], &["=SUM(B2:B4)", "=SUBTOTAL(9,B2:B4)", "=SUBTOTAL(101,B2:B4)", "=B5*2", "=Other!A1", "=SUBTOTAL(9,B2:B2)"]]);
         let other = text(&[&["=SUBTOTAL(109,Main!B2:B4)+1"]]);
         let mut book = Workbook::new(vec![("Main".into(), main), ("Other".into(), other)], Names::new());
+        let none = Filters::new();
         let was = book.shown("Main");
         assert_eq!(was[4], ["10", "10", "3.3333333333", "20", "11", "2"]);
         let some = |v: &[(usize, usize, &str)]| v.iter().map(|(r, c, t)| (*r, *c, (*t).to_owned())).collect::<Vec<_>>();
-        assert_eq!(book.filtered("Main", &[(2, 2)]), some(&[(4, 1, "5"), (4, 2, "2.5"), (4, 3, "10"), (4, 4, "6")]));
+        assert_eq!(book.filtered("Main", &[(2, 2)], &none), some(&[(4, 1, "5"), (4, 2, "2.5"), (4, 3, "10"), (4, 4, "6")]));
         assert_eq!(book.shown("Main"), was);
-        assert!(book.filtered("Main", &[]).is_empty() && book.filtered("Main", &[(9, 400)]).is_empty() && book.filtered("Gone", &[(1, 2)]).is_empty());
+        assert!(book.filtered("Main", &[], &none).is_empty() && book.filtered("Main", &[(9, 400)], &none).is_empty() && book.filtered("Gone", &[(1, 2)], &none).is_empty());
         // A formula taken away is no longer looked at.
         book.set("Main", &[(4, 1, "7".into()), (4, 2, String::new())]);
-        assert_eq!(book.filtered("Main", &[(2, 2)]), some(&[(4, 4, "6")]));
+        assert_eq!(book.filtered("Main", &[(2, 2)], &none), some(&[(4, 4, "6")]));
+    }
+
+    #[test]
+    fn a_sheet_counts_another_as_its_filter_leaves_it() {
+        let text = |rows: &[&[&str]]| rows.iter().map(|r| r.iter().map(|t| (*t).to_owned()).collect()).collect::<Vec<Vec<String>>>();
+        let sales = text(&[&["Region", "Sold"], &["North", "10"], &["South", "4"], &["", "6"], &["north", "3"], &["Total", "=SUBTOTAL(9,B2:B5)"]]);
+        let report = text(&[&["=Sales!B6", "=SUBTOTAL(9,Sales!B2:B5)", "=SUM(Sales!B2:B5)", "=B1*2"]]);
+        let mut book = Workbook::new(vec![("Report".into(), report), ("Sales".into(), sales)], Names::new());
+        let hides = |sheet: &str, col: usize, values: &[&str]| Filters::from([(sheet.to_owned(), HashMap::from([(col, values.iter().map(|v| (*v).to_owned()).collect())]))]);
+        let some = |v: &[(usize, usize, &str)]| v.iter().map(|(r, c, t)| (*r, *c, (*t).to_owned())).collect::<Vec<_>>();
+        // North is hidden and north, written another way, is not, as in the window.
+        assert_eq!(book.filtered("Report", &[], &hides("Sales", 0, &["North", "(Blanks)"])), some(&[(0, 0, "7"), (0, 1, "7"), (0, 3, "14")]));
+        assert_eq!(book.shown("Report"), [["23", "23", "23", "46"]]);
+        // The total row stays in view, whatever is hidden; a sheet's own filter comes as its rows, never by its name.
+        assert_eq!(book.filtered("Report", &[], &hides("Sales", 0, &["Total"])), []);
+        assert_eq!(book.filtered("Sales", &[], &hides("Sales", 0, &["North"])), []);
+        assert_eq!(book.filtered("Sales", &[(1, 1)], &hides("Report", 0, &["23"])), some(&[(5, 1, "13")]));
+        assert_eq!(book.filtered("Report", &[], &hides("Gone", 0, &["North"])), []);
     }
 
     #[test]
@@ -410,7 +479,7 @@ mod tests {
         let mut book = Workbook::new(vec![("S".into(), rows)], Names::new());
         let every_other: Vec<(usize, usize)> = (0..5000).step_by(2).map(|r| (r, r)).collect();
         let began = std::time::Instant::now();
-        assert_eq!(book.filtered("S", &every_other).len(), 12);
+        assert_eq!(book.filtered("S", &every_other, &Filters::new()).len(), 12);
         println!("a filter on 5,000 rows by 12 columns: {:?}", began.elapsed());
     }
 

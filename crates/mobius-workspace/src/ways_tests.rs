@@ -32,12 +32,19 @@ const PLAN: &str = "docs/Work/Build plan.md";
 const PLAN_TEXT: &str = "# Build plan\n\nPacks arrive on 14 January.\n\nThe crew is four.\n\nLunch is at noon.\n";
 const COST: &str = "sheets/Budget/Sheet 1.csv";
 
+const BOARD: &str = "boards/Work/Ideas.json";
+const TASKS: &str = "tasks/Build.md";
+
 #[test]
 fn a_path_names_the_thing_it_is_part_of() {
     assert_eq!(thing_of(PLAN).as_deref(), Some(PLAN));
     assert_eq!(thing_of("docs/Work/Build plan files/roof.png").as_deref(), Some(PLAN));
+    assert_eq!(thing_of("tasks/Build.md").as_deref(), Some("tasks/Build.md"));
+    assert_eq!(thing_of("boards/Work/Ideas files/roof.png").as_deref(), Some(BOARD));
+    assert_eq!(thing_of("designs/Work/App.json").as_deref(), Some("designs/Work/App.json"));
+    assert_eq!(thing_of("slides/Work/Pitch.md").as_deref(), Some("slides/Work/Pitch.md"));
     assert_eq!(thing_of(COST).as_deref(), Some("sheets/Budget"));
-    for not in ["tasks/Build.md", "docs/Plan.md", "docs/../x/y.md", "docs/.trash/x.md", "docs/Work/x.txt", "sheets", "C:/docs/a/b.md"] {
+    for not in ["tasks/Work/Build.md", "tasks/.md", "boards/Work/Ideas.md", "calendar/Work/x.ics", "docs/Plan.md", "docs/../x/y.md", "docs/.trash/x.md", "docs/Work/x.txt", "sheets", "C:/docs/a/b.md"] {
         assert_eq!(thing_of(not), None, "{not}");
     }
 }
@@ -45,7 +52,7 @@ fn a_path_names_the_thing_it_is_part_of() {
 #[test]
 fn a_way_is_changed_without_touching_the_real_files_and_keeping_it_brings_the_changes() {
     let h = here(&[(PLAN, PLAN_TEXT), ("docs/Work/Build plan files/roof.png", "png"), (COST, "Item,Cost\nCrew,1200\nTotal,=B2\n"), ("notes/Site/Suppliers.md", "# Suppliers\n\nJonas\n")]);
-    let way = h.start(&[PLAN, "sheets/Budget", "notes/Site/Suppliers.md", "tasks/Build.md", "docs/Work/Not there.md"]);
+    let way = h.start(&[PLAN, "sheets/Budget", "notes/Site/Suppliers.md", "tasks/Not there.md", "docs/Work/Not there.md"]);
     assert_eq!(way.things.len(), 3, "what is not a page or a workbook, or is not there, is left out");
     assert_eq!(h.this(&way.id, "docs/Work/Build plan files/roof.png"), "png");
 
@@ -184,4 +191,114 @@ fn texts_are_joined_line_by_line() {
     assert_eq!(join(base, "a\nT\nc\nd\ne", "a\nR\nc\nd\ne", false), ("a\nT\nc\nd\ne".into(), 1));
     assert_eq!(join(base, "a\nT\nc\nd\ne", "a\nR\nc\nd\ne", true).0, "a\nR\nc\nd\ne");
     assert_eq!(join("", "new\n", "", false), ("new\n".into(), 0));
+}
+
+fn board(items: &[&str]) -> String {
+    format!("{{\n  \"version\": 1,\n  \"items\": [\n    {}\n  ]\n}}\n", items.join(",\n    "))
+}
+const ORDER: &str = r#"{"id":"s1","type":"sticky","x":0,"y":0,"color":"yellow","text":"Order in January"}"#;
+const CREW: &str = r#"{"id":"s2","type":"sticky","x":200,"y":0,"color":"yellow","text":"Crew of four"}"#;
+
+#[test]
+fn a_board_changed_both_ways_is_joined_thing_by_thing() {
+    let h = here(&[(BOARD, &board(&[ORDER, CREW]))]);
+    let way = h.start(&[BOARD]);
+    let boards = h.ways.pages(&way.id, "boards");
+    // This way: a note reworded, and one added with an arrow to it. Really: a note moved, and another one added, which got the same id.
+    let new = r#"{"id":"s3","type":"sticky","x":0,"y":300,"color":"blue","text":"Rent a tent"}"#;
+    boards.save("Work/Ideas.json", &board(&[&ORDER.replace("January", "March"), CREW, new, r#"{"id":"a1","type":"arrow","from":"s1","to":"s3"}"#]), None).unwrap();
+    put(&h.root, BOARD, board(&[&ORDER.replace("\"x\":0", "\"x\":40"), CREW, r#"{"id":"s3","type":"sticky","x":9,"y":9,"color":"pink","text":"Call Ada"}"#]).as_bytes()).unwrap();
+
+    let row = &h.ways.differences(&way.id).unwrap()[0];
+    assert_eq!((&row["title"], &row["planned"], &row["this"], &row["count"]), (&json!("Ideas"), &json!("Order in January"), &json!("Order in March"), &json!(3)));
+    let change = &h.ways.plan(&way.id).unwrap()["changes"][0];
+    assert_eq!((&change["also"], &change["clash"]), (&json!(true), &json!(false)));
+    h.ways.keep(&way.id, &[]).unwrap();
+    let doc: Value = serde_json::from_str(&h.real(BOARD)).unwrap();
+    let item = |id: &str| doc["items"].as_array().unwrap().iter().find(|i| i["id"] == id).cloned().unwrap_or_default();
+    assert_eq!((&item("s1")["text"], &item("s1")["x"]), (&json!("Order in March"), &json!(40)));
+    assert_eq!(item("s3")["text"], "Call Ada");
+    assert_eq!((&item("s3w")["text"], &item("a1")["to"]), (&json!("Rent a tent"), &json!("s3w")), "the arrow still points at its own note");
+    assert_eq!(doc["items"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn one_thing_on_a_board_moved_both_ways_is_a_choice_and_so_is_one_deleted_here_and_changed_there() {
+    for (mine, x) in [(false, 10), (true, 20)] {
+        let at = |x: u8| board(&[&ORDER.replace("\"x\":0", &format!("\"x\":{x}"))]);
+        let (text, clashes) = join_json(BOARD, &at(0), &at(10), &at(20), mine).unwrap();
+        assert_eq!((serde_json::from_str::<Value>(&text).unwrap()["items"][0]["x"].as_u64(), clashes), (Some(x), 1));
+    }
+    let (text, clashes) = join_json(BOARD, &board(&[ORDER, CREW]), &board(&[CREW]), &board(&[&ORDER.replace("January", "May"), CREW]), true).unwrap();
+    assert!(text.contains("May") && clashes == 1, "{text}");
+    // Only taken out here: it goes, and what was put in order there keeps that order.
+    let third = CREW.replace("s2", "s4");
+    let (text, clashes) = join_json(BOARD, &board(&[ORDER, CREW, &third]), &board(&[CREW, &third]), &board(&[&third, ORDER, CREW]), false).unwrap();
+    let ids: Vec<Value> = serde_json::from_str::<Value>(&text).unwrap()["items"].as_array().unwrap().iter().map(|i| i["id"].clone()).collect();
+    assert_eq!((ids, clashes), (vec![json!("s4"), json!("s2")], 0));
+    assert_eq!(join_json(BOARD, "{", "{}", "{}", false), None);
+}
+
+#[test]
+fn a_design_says_its_words_that_differ_or_what_was_done_to_it() {
+    const DESIGN: &str = "designs/Work/App.json";
+    let doc = r##"{"version":1,"styles":[],"frames":[{"id":"f1","name":"Home","x":0,"children":[{"id":"n1","type":"text","text":"Join in January"},{"id":"n2","type":"rect","fill":"#fff"}]}]}"##;
+    let h = here(&[(DESIGN, doc)]);
+    let way = h.start(&[DESIGN]);
+    let row = |text: &str| {
+        put(&h.ways.root(&way.id), DESIGN, text.as_bytes()).unwrap();
+        let row = h.ways.differences(&way.id).unwrap().remove(0);
+        (row["planned"].as_str().unwrap().to_owned(), row["this"].as_str().unwrap().to_owned(), row["count"].as_u64().unwrap())
+    };
+    assert_eq!(row(&doc.replace("January", "March").replace("#fff", "#000")), ("Join in January".into(), "Join in March".into(), 2));
+    assert_eq!(row(&doc.replace("#fff", "#000").replace(r#""x":0"#, r#""x":9"#)), ("As it was".into(), "2 changed".into(), 1));
+    assert_eq!(row(&doc.replace(r##"},{"id":"n2","type":"rect","fill":"#fff"}"##, "}")).1, "1 taken out");
+    // Kept while another layer changed for real: written as Design writes it.
+    put(&h.ways.root(&way.id), DESIGN, doc.replace("January", "March").as_bytes()).unwrap();
+    put(&h.root, DESIGN, doc.replace("#fff", "#abc").as_bytes()).unwrap();
+    h.ways.keep(&way.id, &[]).unwrap();
+    let now = h.real(DESIGN);
+    assert!(now.contains("Join in March") && now.contains("#abc") && now.contains("\n      {\"id\":\"n2\""), "{now}");
+}
+
+#[test]
+fn a_task_list_is_tried_another_way_and_joined_task_by_task() {
+    let list = "# Build\n\n- [ ] Order the packs (due 2026-01-14)\n- [ ] Book the hall\n";
+    let h = here(&[(TASKS, list), ("tasks/Other.md", "# Other\n\n- [ ] Tea\n")]);
+    let way = h.start(&[TASKS]);
+    let tasks = h.ways.tasks(&way.id);
+    tasks.run("tasks.update", &json!({ "list": "Build", "task": "Order the packs", "due": "2026-03-11" })).unwrap();
+    tasks.run("tasks.add", &json!({ "list": "Build", "text": "Rent a tent" })).unwrap();
+    assert_eq!(h.real(TASKS), list);
+    let row = &h.ways.differences(&way.id).unwrap()[0];
+    assert_eq!((&row["title"], &row["planned"], &row["this"], &row["count"]), (&json!("Build"), &json!("Order the packs, due January 14"), &json!("Order the packs, due March 11"), &json!(2)));
+
+    // The lists as they are this way: the real ones, with its own in place of theirs, and no Inbox of its own.
+    let real = crate::tasks::Tasks::new(&h.root, h._dir.path().join("checkpoints")).lists().unwrap();
+    let lists = h.ways.overlaid(&way.id, "tasks", real).unwrap();
+    let open: Vec<(&str, u64)> = lists.as_array().unwrap().iter().map(|l| (l["name"].as_str().unwrap(), l["open"].as_u64().unwrap())).collect();
+    assert_eq!(open, [("Inbox", 0), ("Build", 3), ("Other", 1)]);
+
+    // The next task ticked off for real, and one added at the end there too: nothing to choose, and nothing lost.
+    put(&h.root, TASKS, list.replace("[ ] Book the hall", "[x] Book the hall").replace("hall\n", "hall\n- [ ] Call Ada\n").as_bytes()).unwrap();
+    assert_eq!(h.ways.plan(&way.id).unwrap()["changes"][0]["clash"], false);
+    h.ways.keep(&way.id, &[]).unwrap();
+    let now = h.real(TASKS);
+    for line in ["Order the packs (due 2026-03-11)", "[x] Book the hall", "Rent a tent", "Call Ada"] {
+        assert_eq!(now.matches(line).count(), 1, "{line}: {now}");
+    }
+    h.ways.moved(TASKS, "tasks/The build.md").unwrap();
+    assert!(h.ways.holds(&way.id, "tasks/The build.md"));
+}
+
+#[test]
+fn tasks_say_what_became_of_them() {
+    let one = |a: &str, b: &str| tasks_difference(a, b).map(|(x, y, _)| (x, y));
+    let pair = |a: &str, b: &str| Some((a.to_owned(), b.to_owned()));
+    assert_eq!(one("- [ ] Tea", "- [x] Tea"), pair("Tea", "Tea, done"));
+    assert_eq!(one("- [ ] Tea (due 2026-01-14)", "- [ ] Tea (due 2027-01-14)"), pair("Tea, due January 14 2026", "Tea, due January 14 2027"));
+    assert_eq!(one("- [ ] Hire four people", "- [ ] Hire six people"), pair("Hire four people", "Hire six people"));
+    assert_eq!(one("- [ ] Tea", "- [ ] Tea\n- [ ] Rent a tent"), pair("", "Rent a tent"));
+    assert_eq!(one("- [ ] Tea", ""), pair("Tea", ""));
+    assert_eq!(one("# A\n- [ ] Tea", "# B\n- [ ] Tea"), None);
 }

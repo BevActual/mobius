@@ -180,6 +180,21 @@ fn person_line(property: &str, p: &Person) -> String {
     format!("{line}:mailto:{}", p.email)
 }
 
+/// One event looked for by name, with what moving it takes. Told that a 3 to 4 pm appointment
+/// is now at 4 pm, a small model asked whether that is its start or its end, so the answer is beside the times it reads.
+/// The last sentence is needed: without it the model dropped an end the person did give.
+fn with_length(mut found: Value) -> Value {
+    if let Some([event]) = found.as_array_mut().map(Vec::as_mut_slice)
+        && event["readOnly"] != true
+        && let (Some(When::At(start)), Some(When::At(end))) = (event["start"].as_str().and_then(When::parse), event["end"].as_str().and_then(When::parse))
+        && end > start
+    {
+        let long = (end - start).num_minutes();
+        event["if_moved"] = json!(format!("With only a new time given, that is the new start: give calendar.update the start alone and it stays {long} minutes long, so there is nothing to ask. When the words also say when it ends or how long it lasts, give the end as well."));
+    }
+    found
+}
+
 /// An answer for the agent: events without their attendees and organizer, as before they were read, and with their
 /// `weekday`, which a small model counts wrong ("your dentist appointment on Monday" of one on a Tuesday).
 fn without_people(mut v: Value) -> Value {
@@ -1949,6 +1964,8 @@ impl Calendar {
                 if found.as_array().is_some_and(Vec::is_empty) && !anywhere {
                     let next: Vec<Value> = titled(self.events(&day(0), &day(60))?).as_array().into_iter().flatten().take(8).cloned().collect();
                     json!({ "events": [], "note": format!("nothing from {from} to {to}; `next` is what comes in the 60 days from today"), "next": without_people(Value::Array(next)) })
+                } else if find.is_some() {
+                    with_length(found)
                 } else {
                     found
                 }
@@ -2680,6 +2697,9 @@ mod tests {
         assert_eq!((today["events"].clone(), today["next"][0]["title"].clone()), (json!([]), json!("Dentist")));
         assert_eq!(run("calendar.list", json!({ "find": "dentist appointment" }))[0]["title"], "Dentist");
         assert_eq!(run("calendar.list", json!({ "find": "haircut" })), json!([]));
+        // Found alone by name, it says how it is moved; read by its day, or one of several, it doesn't.
+        assert!(run("calendar.list", json!({ "find": "dentist" }))[0]["if_moved"].as_str().unwrap().contains("stays 60 minutes long"));
+        assert!(run("calendar.list", json!({ "from": day(12), "to": day(12) }))[0].get("if_moved").is_none());
         assert_eq!(today["next"][0]["weekday"], json!((Local::now().date_naive() + Duration::days(12)).format("%A").to_string()));
 
         let lunch = run("calendar.add", json!({ "calendar": "Calendar", "title": "Lunch", "start": format!("{}T15:30", day(12)) }));

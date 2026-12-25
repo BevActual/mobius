@@ -2,7 +2,7 @@
 //! are written, so a page, board or song it makes opens in the right app. Short: it goes with every turn.
 
 pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made as needed):
-- Notes: notes/<notebook>/<page>.md (notes/Notes/ if none is named) · Docs: docs/<folder>/<doc>.md (==highlight== ++underline++ x^2^ H~2~O [^1]+[^1]: note at end; <!-- page break --> alone on a line) · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent opens, dark for sections). Read skills.read app:slides before adding text boxes or shapes.
+- Notes: notes/<notebook>/<page>.md (notes/Notes/ if none is named) · Docs: docs/<folder>/<doc>.md (==highlight== ++underline++ x^2^ H~2~O [^1]+[^1]: at end, [@key]=papers.add; <!-- page break --> alone on a line) · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent opens, dark for sections). skills.read app:slides before text boxes or shapes.
 - Knowledge: wiki/Pages/<page>.md; front matter kind: person|organisation|project|place|topic|thing and facts: (indented `Key: value`, its info box); keep it. Cite each fact you add as [^n], with `[^n]: <source>` lines at the end.
 - Research: research/<folder>/<report>.md · Reader: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb · Money: money/<folder>/<book>.json + <book> files/<year>.csv · Media: media/library.json (read skills.read app:notebook|money|media).
 - Sheets, Tasks, Calendar, Mail, databases: their own tools.
@@ -12,7 +12,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Dashboards (Database's): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","column" (beside),"total" (summed),"sql" (database tiles: a table or SELECT)}]}; tiles are live, never copies.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video first; never change the clips. Films go to <project>/Exports/.
 - Recorder: recordings/<name>/about.json ("said": what was said); only the person records.
-- Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. Read skills.read app:photo first.
+- Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. skills.read app:photo first.
 - Paint pictures: canvas/<picture>.ora (OpenRaster); use canvas.read and canvas.add_layers, never files.write.
 When changing one, keep ids of what you leave alone; new things get new ids."#;
 

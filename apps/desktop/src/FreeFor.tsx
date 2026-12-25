@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { isNotesFailure, type CalendarEvent } from '@mobius/shared';
 import { calendarColor, clock, eventsOn, isoDay, localDate, sameDay } from './calendar-view';
 import { DaySlice } from './DaySlice';
+import { daysSaid, taskSaid } from './days-said';
 import { formatWith } from './dates';
 import { roomFor, saidAsks, type SaidAsk } from './said-asks';
 import { AnchoredPopover, Button } from './ui';
@@ -13,24 +14,39 @@ import './mail-times.css';
 
 export interface PickedAsk { ask: SaidAsk; who: string; where: () => DOMRect }
 
-/** The message a piece of text is in, for the times in it: who wrote it, when, and what opens a picked one. */
-export const Asked = createContext<{ who: string; sent: number; onPick: (p: PickedAsk) => void } | null>(null);
+/** A deadline picked in a message ("by Tuesday"): the task it makes, for TaskOffer to show at the words. */
+export interface PickedTask { words: string; due: string; where: () => DOMRect }
+
+/** The message a piece of text is in, for the times and deadlines in it: who wrote it, when, all its words, and what opens a picked one. */
+export const Asked = createContext<{ who: string; sent: number; text: string; onPick: (p: PickedAsk) => void; onTask?: (p: PickedTask) => void } | null>(null);
 
 /** How old a message may be and still be asking. */
 const FRESH = 3 * 86_400_000;
 
-/** Words of a message, what they ask of your time underlined. `draw` puts the rest on the page. */
+/** The task `day` is the deadline of: the line of the message it stands in, without the day where that ends it. */
+export function taskAt(whole: string, words: string, due: string, sent: Date): PickedTask['words'] {
+  const line = whole.split(/\r?\n/).find((l) => l.includes(words)) ?? whole;
+  const got = taskSaid(line, sent)[0];
+  return got && (got.due === due || got.due === null) ? got.text : line.replace(/\s+/g, ' ').trim();
+}
+
+/** Words of a message, what they ask of your time and the deadlines still to come underlined. `draw` puts the rest on the page. */
 export function AskedText({ text, draw }: { text: string; draw: (text: string) => ReactNode }) {
   const from = useContext(Asked);
   const asks = useMemo(() => (from && Date.now() - from.sent < FRESH ? saidAsks(text, new Date(from.sent)) : []), [text, from]);
-  if (!from || asks.length === 0) return <>{draw(text)}</>;
+  const days = useMemo(() => (from?.onTask ? daysSaid(text, new Date(from.sent)).filter((d) => d.due >= isoDay(new Date()) && !asks.some((a) => d.from < a.to && d.to > a.from)) : []), [text, from, asks]);
+  if (!from || asks.length + days.length === 0) return <>{draw(text)}</>;
+  const marks = [
+    ...asks.map((ask) => ({ from: ask.from, to: ask.to, title: 'See if you are free', pick: (where: () => DOMRect) => from.onPick({ ask, who: from.who, where }) })),
+    ...days.map((d) => ({ from: d.from, to: d.to, title: 'Make a task', pick: (where: () => DOMRect) => from.onTask!({ words: taskAt(from.text, text.slice(d.from, d.to), d.due, new Date(from.sent)), due: d.due, where }) })),
+  ].sort((a, b) => a.from - b.from);
   let at = 0;
   return (
     <>
-      {asks.map((ask) => {
-        const before = text.slice(at, ask.from);
-        at = ask.to;
-        return <span key={ask.from}>{before && draw(before)}<button type="button" className="mail-time" title="See if you are free" onClick={(e) => { const el = e.currentTarget; from.onPick({ ask, who: from.who, where: () => el.getBoundingClientRect() }); }}>{text.slice(ask.from, ask.to)}</button></span>;
+      {marks.map((mark) => {
+        const before = text.slice(at, mark.from);
+        at = mark.to;
+        return <span key={mark.from}>{before && draw(before)}<button type="button" className="mail-time" title={mark.title} onClick={(e) => { const el = e.currentTarget; mark.pick(() => el.getBoundingClientRect()); }}>{text.slice(mark.from, mark.to)}</button></span>;
       })}
       {at < text.length && draw(text.slice(at))}
     </>

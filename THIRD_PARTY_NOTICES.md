@@ -134,6 +134,18 @@ Mobius reads MP3, M4A/AAC, FLAC, OGG Vorbis, Opus, WebM, MP4, MOV, AIFF, ALAC an
 (https://mozilla.org/MPL/2.0/); their source, unchanged, is at those addresses and on crates.io. Copyright the Symphonia
 and symphonia-opus authors.
 
+## hayagriva and citationberg (Docs' citations)
+
+Docs writes citations and reference lists with hayagriva (https://github.com/typst/hayagriva, version 0.10.1),
+citationberg and biblatex, Copyright the Typst project authors, each licensed under the MIT License or the Apache License
+2.0, used unchanged as libraries (`crates/mobius-workspace/src/papers.rs`).
+
+Mobius does not contain any citation styles: hayagriva is built without its own (its `archive` feature). The first time a
+style is used, Mobius downloads it and its words from the Citation Style Language project
+(https://github.com/citation-style-language/styles and /locales), and keeps the files unchanged on that computer. Their
+authors are named in each style, and they are licensed under the Creative Commons Attribution-ShareAlike 3.0 Unported
+license (https://creativecommons.org/licenses/by-sa/3.0/).
+
 ## Test recordings
 
 `crates/mobius-audio/src/hear/testdata/` holds three one-second 440 Hz tones Mobius made with FFmpeg (WebM/Opus, M4A/AAC,

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { isNotesFailure, type Contact, type MailContent } from '@mobius/shared';
+import { useState } from 'react';
+import type { MailContent } from '@mobius/shared';
+import { addPerson, type Added } from './add-person';
+import { useKnownPerson } from './ContactPanel';
 import { Face } from './Face';
 import { newNumber } from './signature-news';
 import { Button } from './ui';
@@ -9,60 +11,60 @@ const KEPT = 'mobius.signature.not-now';
 /** The numbers put aside with Not now, on this computer. */
 const aside = (): string[] => { try { const got: unknown = JSON.parse(localStorage.getItem(KEPT) ?? '[]'); return Array.isArray(got) ? got.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
 
+/** Mail that no person signs: lists and machines. */
+const fromMachine = (content: MailContent) => !!content.unsubscribe || /^(?:no-?reply|do-?not-?reply|notifications?|mailer-daemon)\b/i.test(content.from.email);
+
 /**
  * Under an email whose signature has a phone number that is not on the sender's card: one press adds it, and Undo takes
- * it off. Nothing is changed by itself, and the numbers already there stay.
+ * it off. A sender on no card yet is offered whole, address and number together. Nothing is changed by itself.
  */
 export function SignatureNews({ content }: { content: MailContent }) {
-  const api = window.mobius.contacts;
-  const email = content.from.email;
-  const [card, setCard] = useState<Contact | null>(null);
-  const [added, setAdded] = useState<{ value: string } | null>(null);
+  const { name, email } = content.from;
+  const mine = content.id.split('/')[1] === 'sent';
+  const [known, look] = useKnownPerson(mine || !email ? null : { name, email });
+  const [added, setAdded] = useState<(Added & { value: string; whole: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [put, setPut] = useState(aside);
-  useEffect(() => {
-    if (!api || !email || content.id.split('/')[1] === 'sent') return undefined;
-    let live = true;
-    const read = () => void api.byEmail(email).then((c) => { if (live) setCard(c && !isNotesFailure(c) ? c : null); }).catch(() => undefined);
-    read();
-    const off = api.onChanged(read);
-    return () => { live = false; off(); };
-  }, [api, email, content.id]);
-  if (!api || !card) return null;
-  const found = added ? null : newNumber(content.text, card);
+  const card = known.state === 'known' || known.state === 'namesake' ? known.contact : null;
+  // Someone new needs a name of their own to be known by. A namesake may be someone else, so their name asks (Mail's From).
+  const fresh = known.state === 'unknown' && !!name.trim() && !name.includes('@') && !fromMachine(content);
+  const who = added?.contact.name ?? card?.name ?? name.trim();
+  const found = added ? null : known.state === 'known' ? newNumber(content.text, known.contact) : fresh ? newNumber(content.text, { name, phones: [] }) : null;
   const key = found ? `${email.toLowerCase()} ${found.value.replace(/\D/g, '')}` : '';
   if (!added && (!found || put.includes(key))) return null;
-  const save = async (phones: Contact['phones'], from: Contact): Promise<Contact | null> => {
-    setBusy(true);
-    setProblem('');
-    const saved = await api.save(from.book, from.id, { phones }, from.version).catch(() => null);
-    setBusy(false);
-    if (saved && !isNotesFailure(saved)) { setCard(saved); return saved; }
-    setProblem(saved ? saved.message : 'The card could not be changed.');
-    return null;
-  };
   const add = async () => {
     if (!found) return;
-    const done = await save([...card.phones, found], card);
-    if (done) setAdded({ value: found.value });
+    setBusy(true);
+    setProblem('');
+    const done = await addPerson({ name, email, phone: found }, known.state === 'known' ? known.contact : undefined);
+    setBusy(false);
+    if (typeof done === 'string') setProblem(done); else { setAdded({ ...done, value: found.value, whole: !card }); look(); }
   };
-  const undo = async () => { if (added && await save(card.phones.filter((p) => p.value !== added.value), card)) setAdded(null); };
+  const undo = async () => {
+    if (!added) return;
+    setBusy(true);
+    const no = await added.undo();
+    setBusy(false);
+    setProblem(no ?? '');
+    if (!no) { setAdded(null); look(); }
+  };
   const notNow = () => {
     const next = [...put, key].slice(-200);
     setPut(next);
     try { localStorage.setItem(KEPT, JSON.stringify(next)); } catch { /* It is asked again next time. */ }
   };
+  const whole = added ? added.whole : !card;
   return (
-    <section className="signature-news" aria-label={`A new number for ${card.name}`}>
-      <Face name={card.name} photo={card.photo} size={34} />
+    <section className="signature-news" aria-label={whole ? `Add ${who} to contacts` : `A new number for ${who}`}>
+      <Face name={who} photo={(added?.contact ?? card)?.photo ?? ''} size={34} />
       <div className="signature-news-words" role="status">
-        <b>{added ? added.value : found!.value}</b>
-        <span>{added ? `On ${card.name}’s card` : `Not on ${card.name}’s card yet`}</span>
+        <b>{whole ? who : added ? added.value : found!.value}</b>
+        <span>{whole ? (added ? `In your contacts with ${added.value}` : `Not in your contacts yet · ${found!.value}`) : added ? `On ${who}’s card` : `Not on ${who}’s card yet`}</span>
         {problem && <span role="alert">{problem}</span>}
       </div>
       {added ? <Button disabled={busy} onClick={() => void undo()}>Undo</Button>
-        : <><Button disabled={busy} onClick={() => void add()}>Add to card</Button><Button kind="quiet" onClick={notNow}>Not now</Button></>}
+        : <><Button disabled={busy} onClick={() => void add()}>{whole ? 'Add to contacts' : 'Add to card'}</Button><Button kind="quiet" onClick={notNow}>Not now</Button></>}
     </section>
   );
 }

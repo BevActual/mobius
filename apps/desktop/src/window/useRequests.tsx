@@ -18,8 +18,13 @@ import { findTools, oneBarNow } from '../ui';
 import type { SelectionAction } from '../NoteEditor';
 import { liveTitle } from '../notes-state';
 import type { ClipPage, WebSelectionAction } from '../SelectionMenu';
+import { taskSaid } from '../days-said';
+import { makeTasks, offerUndo } from '../make-tasks';
 import { clipToNotes } from '../clip';
+import { tasksSaid } from '../said-tasks';
+import { useNoteTicks } from '../useNoteTicks';
 import { WORK_WINDOW, ALONE } from './parts';
+
 import type { WithMenus } from './useMenus';
 
 export function useRequests(w: WithMenus) {
@@ -53,9 +58,8 @@ export function useRequests(w: WithMenus) {
     if (action === 'task') {
       const list = tasks.lists[0]?.name;
       if (!list) { setNotice('Make a task list first, in Tasks.'); return; }
-      const words = item.text.replace(/\s+/g, ' ').trim().slice(0, 200);
-      const ok = await tasks.add(list, words, null);
-      setNotice(ok ? `Added to ${list}` : 'The task could not be added.');
+      const page = /^https?:\/\//i.test(item.source ?? '') ? item.source : null;
+      offerUndo(await makeTasks(taskSaid(item.text, new Date()), { list, ...(page ? { from: { kind: 'page' as const, id: page, title: item.title } } : {}) }));
       return;
     }
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
@@ -239,16 +243,17 @@ export function useRequests(w: WithMenus) {
     const timer = window.setTimeout(() => setAlerting(null), OFFER_SHOWN_MS);
     return () => window.clearTimeout(timer);
   }, [alerting]);
+  useNoteTicks(notes, tasks, !WORK_WINDOW);
   const onNoteSelection = (action: SelectionAction, text: string) => {
     const page = notes.page;
     if (!page) return;
     const title = liveTitle(notes.text, page.title || appName('notes')).slice(0, 120) || 'Note';
     const item: ContextItem = { kind: 'note', title, source: page.path, text: text.slice(0, MAX_CONTEXT_ITEM_CHARS) };
     if (action === 'task') {
-      const list = tasks.lists[0]?.name;
-      if (!list) { setToast('Make a task list first, in Tasks.'); return; }
-      const words = text.replace(/\s+/g, ' ').trim().slice(0, 200);
-      void tasks.add(list, words, null).then((ok) => setToast(ok ? `Added to ${list}` : 'The task could not be added.'));
+      const said = tasksSaid(text, new Date());
+      if (said.length === 0) { setToast('Nothing left to do in those lines.'); return; }
+      // Each keeps which note it came from: it opens it, and the two are ticked together (useNoteTicks.ts).
+      void makeTasks(said, { from: { kind: 'note', id: page.path, title } }).then(offerUndo);
       return;
     }
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;

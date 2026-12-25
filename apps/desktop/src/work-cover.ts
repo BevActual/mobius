@@ -5,7 +5,7 @@ export type CoverKind = 'designs' | 'boards' | 'cad' | 'scene' | 'circuits';
 /** The files drawn as pictures wherever they are, by file-cover.ts, with their whole path. */
 export type FileCover = 'picture' | 'pdf' | 'video';
 
-interface Cover { modified: number; url: string | null }
+interface Cover { modified: number; way?: string; url: string | null }
 /** Pictures drawn this session, the least lately used first. `url` null: nothing in the file to show. */
 const drawn = new Map<string, Cover>();
 const MOST = 300;
@@ -27,7 +27,7 @@ function keep(key: string, cover: Cover) {
 }
 
 /** A file's picture, drawn once it is in view and again when the file changes; undefined until there is one, null when there is nothing to show. */
-export function useCover(kind: CoverKind | FileCover, path: string, modified: number): { ref: RefObject<HTMLSpanElement | null>; url: string | null | undefined } {
+export function useCover(kind: CoverKind | FileCover, path: string, modified: number, /** The other way being tried that the file is read from (`NotePage.way`). */ way?: string): { ref: RefObject<HTMLSpanElement | null>; url: string | null | undefined } {
   const ref = useRef<HTMLSpanElement>(null);
   const key = `${kind}/${path}`;
   const [seen, setSeen] = useState(false);
@@ -41,18 +41,19 @@ export function useCover(kind: CoverKind | FileCover, path: string, modified: nu
   }, [seen]);
   useEffect(() => {
     const had = drawn.get(key);
-    if (!seen || had?.modified === modified) return undefined;
+    if (!seen || (had?.modified === modified && had.way === way)) return undefined;
     let live = true;
     const timer = window.setTimeout(() => {
       void inLine(async () => {
-        if (!live || drawn.get(key)?.modified === modified) return;
+        const now = drawn.get(key);
+        if (!live || (now?.modified === modified && now.way === way)) return;
         const draw = kind === 'picture' || kind === 'pdf' || kind === 'video'
           ? import('./file-cover').then((m) => m.drawFile(kind, path))
           : import('./work-cover-draw').then((m) => m.drawCover(kind, path));
-        keep(key, { modified, url: await draw.catch(() => null) });
+        keep(key, { modified, way, url: await draw.catch(() => null) });
       }).then(() => { if (live) again((n) => n + 1); });
-    }, had ? REST_MS : 0);
+    }, had && had.way === way ? REST_MS : 0);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [seen, kind, key, path, modified]);
+  }, [seen, kind, key, path, modified, way]);
   return { ref, url: drawn.get(key)?.url };
 }

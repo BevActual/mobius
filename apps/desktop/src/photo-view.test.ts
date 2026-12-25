@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, surveyPick, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
+import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, photoFileName, folderName, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, surveyPick, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -232,5 +232,25 @@ describe('survey', () => {
   it('needs two photos', () => {
     expect(surveyPick(['a'], [], 0)).toEqual([]);
     expect(surveyPick(list, ['gone', 'x'], 0)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('a photo leaving Photo', () => {
+  it('is named after itself, a copy with its number, ending as what it is', () => {
+    expect(photoFileName('Lisbon/coast.png', 'image/png')).toBe('coast.png');
+    expect(photoFileName('Lisbon/coast.png', 'image/jpeg')).toBe('coast.jpg');
+    expect(photoFileName('Lisbon/IMG_1.JPEG', 'image/jpeg')).toBe('IMG_1.JPEG');
+    expect(photoFileName('Lisbon/coast.v2.png~3', 'image/jpeg')).toBe('coast.v2 copy 3.jpg');
+    expect(photoFileName('Lisbon/DSC_0042.NEF', 'image/jpeg')).toBe('DSC_0042.jpg');
+  });
+  it('knows a folder by its own name on every system', () => {
+    expect(folderName('C:\\Users\\ana\\Pictures')).toBe('Pictures');
+    expect(folderName('/home/ana/For print/')).toBe('For print');
+    expect(folderName('D:\\')).toBe('D:');
+  });
+  it('goes beside the photo unless a folder was chosen', () => {
+    expect(readExportSettings({}).to).toBe('album');
+    expect(readExportSettings({ to: 'folder' }).to).toBe('folder');
+    expect(readExportSettings({ to: '/etc' }).to).toBe('album');
   });
 });

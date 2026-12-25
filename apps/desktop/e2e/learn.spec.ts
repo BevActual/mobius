@@ -63,7 +63,7 @@ test('a task opens the real setting with the Guide still beside it', async () =>
 
 test('searching lessons finds what an app can do', async () => {
   await openLearn();
-  await learn().getByRole('searchbox', { name: 'Search the Guide' }).fill('when and deadline');
+  await learn().getByRole('searchbox', { name: 'Search the Guide' }).fill('anytime and someday');
   await expect(learn().getByRole('list', { name: 'Lessons' }).getByRole('button')).toHaveCount(1);
   await expect(learn().getByRole('list', { name: 'Lessons' })).toContainText('Tasks');
 });

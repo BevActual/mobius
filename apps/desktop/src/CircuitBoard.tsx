@@ -247,7 +247,7 @@ function Field({ label, value, onValue, number = false, max = 60 }: { label: str
 }
 
 /** The panel beside it: the chosen part, or whether the board is ready and how it is made. */
-export function BoardInspector({ state, part, onMake, onTurn }: { state: BoardState; part: Placed | null; onMake: () => void; onTurn: () => void }) {
+export function BoardInspector({ state, part, onMake, onCase, onTurn }: { state: BoardState; part: Placed | null; onMake: () => void; /** A case for it, made in CAD. */ onCase?: () => void; onTurn: () => void }) {
   const { look } = state;
   if (!look) return <div className="circ-inspector" aria-label="This board"><header><strong>Board</strong><span className="muted">{state.problem ? 'Not yet' : 'Laying it out…'}</span></header></div>;
   if (part) return (
@@ -268,6 +268,10 @@ export function BoardInspector({ state, part, onMake, onTurn }: { state: BoardSt
       <ul className="circ-ready">{look.ready.map((r) => <li key={r.says} data-ok={r.ok || undefined}>{r.ok ? TICK : CROSS}<span>{r.says}</span></li>)}</ul>
       <div className="circ-buttons"><Button kind="primary" disabled={!fine} onClick={onMake}>Save for a board maker</Button></div>
       <p className="muted">Copper, drill and outline files, a parts list and where each part goes, in one zip.</p>
+      {onCase && <>
+        <div className="circ-buttons"><Button disabled={!fine} onClick={onCase}>Make a case in CAD</Button></div>
+        <p className="muted">A base and a lid to print, with holes for the wires, lights and buttons. Yours to change.</p>
+      </>}
       <div className="circ-sizes"><Field label="Width, mm" number value={String(look.size[0])} onValue={(v) => resize(0, v)} /><Field label="Height, mm" number value={String(look.size[1])} onValue={(v) => resize(1, v)} /></div>
       <Select label="Parts" value={board.by_hand ? 'legs' : 'flat'} choices={[{ value: 'flat', label: 'Flat, as makers place them' }, { value: 'legs', label: 'With legs, to solder by hand' }]} onChange={(x) => void state.change((b) => { b.by_hand = x === 'legs'; }, 'all')} />
       <Switch label="Holes for screws" checked={board.screws} onChange={(x) => void state.change((b) => { b.screws = x; }, board.fit ? 'all' : 'fit')} />

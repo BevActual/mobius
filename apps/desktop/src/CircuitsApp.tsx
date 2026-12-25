@@ -34,12 +34,40 @@ export function CircuitsSidebar(props: { circuits: NotesState; pin: ReactNode; c
   return <NotesSidebar notes={circuits} words={CIRCUITS_WORDS} {...rest} />;
 }
 
-type ViewProps = { circuits: NotesState; /** The list of circuits, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void; onSheet?: (start: SheetStart) => void };
+type ViewProps = { circuits: NotesState; /** The list of circuits, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void; onSheet?: (start: SheetStart) => void; /** Opens a part in CAD. */ onPart?: (path: string, title: string) => void };
+type BringIn = { /** Asks for a KiCad schematic, which becomes a new circuit. */ kicad: () => void };
 const newCircuit = (notes: NotesState) => newItemIn(notes, null, CIRCUITS_WORDS.defaultGroup);
 
 export function CircuitsView(props: ViewProps) {
   const { circuits: notes } = props;
   const wall = useWall(notes.page?.path);
+  const picker = useRef<HTMLInputElement>(null);
+  /** What came of the last schematic brought in, when there is something to say about it. */
+  const [brought, setBrought] = useState<{ title: string; says: readonly string[] } | null>(null);
+  const bring = async (f: File) => {
+    try {
+      const { fromKicad } = await import('./circuit-kicad-in');
+      const got = fromKicad(await f.text());
+      if ('problem' in got) { setBrought({ title: 'It could not be opened', says: [got.problem] }); return; }
+      const name = f.name.replace(/\.kicad_sch$/i, '');
+      wall.hide();
+      await startPage(notes, { id: 'kicad', name, title: name, content: got.text }, CIRCUITS_WORDS.defaultGroup ?? 'Circuits');
+      setBrought(got.notes.length ? { title: `${name} is open`, says: got.notes } : null);
+    } catch { setBrought({ title: 'It could not be opened', says: ['Something in this file could not be read.'] }); }
+  };
+  const kicad = () => picker.current?.click();
+  return (
+    <>
+      <CircuitPages {...props} wall={wall} kicad={kicad} />
+      <input ref={picker} type="file" accept=".kicad_sch" hidden aria-label="KiCad schematic" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bring(f); }} />
+      <Dialog open={!!brought} onOpenChange={(o) => { if (!o) setBrought(null); }} title={brought?.title ?? ''} actions={<Button kind="primary" onClick={() => setBrought(null)}>OK</Button>}>
+        <ul className="circ-brought">{brought?.says.map((x) => <li key={x}>{x}</li>)}</ul>
+      </Dialog>
+    </>
+  );
+}
+function CircuitPages(props: ViewProps & BringIn & { wall: ReturnType<typeof useWall> }) {
+  const { circuits: notes, wall } = props;
   if (notes.page && !wall.open) return <OpenCircuit key={notes.page.path} {...props} onAll={wall.show} />;
   const starts = CIRCUIT_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <span className="starts-item-svg"><CircuitPicture circuit={s.circuit} /></span>, run: () => { wall.hide(); void startPage(notes, { id: s.id, name: s.name, title: s.name, content: startText(s) }, CIRCUITS_WORDS.defaultGroup ?? 'Circuits'); } }));
   return (
@@ -47,7 +75,7 @@ export function CircuitsView(props: ViewProps) {
       <section className="circ-view circ-empty empty" data-wall={hasWork(notes) || undefined} aria-label="Circuits">
         {hasWork(notes)
           ? <WorkWall notes={notes} app="circuits" item="circuit" items="circuits" onNew={() => newCircuit(notes)} onOpen={(f) => { wall.hide(); void notes.open(f.path, f.title); }} starts={starts} cover={(f) => <FileCover path={f.path} modified={f.modified} />} />
-          : <EmptyState waiting={!notes.loaded} app="circuits" title="No circuits yet" line="Draw a circuit from parts and wires, then try it: see what lights up, and what each wire does." action={{ label: 'New circuit', run: () => newCircuit(notes), keys: 'Ctrl+N' }} starts={starts} />}
+          : <EmptyState waiting={!notes.loaded} app="circuits" title="No circuits yet" line="Draw a circuit from parts and wires, then try it: see what lights up, and what each wire does." action={{ label: 'New circuit', run: () => newCircuit(notes), keys: 'Ctrl+N' }} also={{ label: 'Open a KiCad schematic…', run: props.kicad }} starts={starts} />}
       </section>
     </PanelLayout>
   );
@@ -107,7 +135,7 @@ const IDEAS = ['Make the light blink twice as fast', 'Add a second light that is
 const TABS = [{ id: 'home', label: 'Draw', key: 'D' }] as const;
 function CircuitTabs() { useToolbarTabs(TABS); return null; }
 
-function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onAll }: ViewProps & { onAll: () => void }) {
+function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAll, kicad }: ViewProps & BringIn & { onAll: () => void }) {
   const one = useOneBar();
   const aside = useListAside(listPanels);
   const path = notes.page?.path ?? null;
@@ -553,20 +581,40 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onAll }: Vie
 
   // ---- Saving ----
   const title = notes.page.title;
-  const keep = async (name: string, data: string) => {
+  const keep = async (name: string, data: string, more = '') => {
     const api = window.mobius.circuits;
     if (!api?.keep || !path) return;
     const got = await api.keep(path, name, data);
-    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this circuit’s files.`);
+    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this circuit’s files.${more}`);
+  };
+  /** The circuit with its board as it is shown: what is made is what is in the file. */
+  const settledBoard = async (): Promise<string | null> => {
+    const now = board.look?.changed ? await board.change(() => undefined) : board.look;
+    return now && JSON.stringify({ ...JSON.parse(text) as object, board: now.board });
+  };
+  const makeCase = async () => {
+    const whole = await settledBoard();
+    if (!whole) return;
+    const got = await window.mobius.circuits!.case!(whole, title);
+    if (isNotesFailure(got)) setNote(got.message); else onPart!(got.path, got.path.split('/').pop()!.replace(/\.json$/, ''));
   };
   const makeBoard = async () => {
     const api = window.mobius.circuits;
     if (!api?.make || !path) return;
-    // What is made is what is in the file.
-    const now = board.look?.changed ? await board.change(() => undefined) : board.look;
-    if (!now) return;
-    const got = await api.make(JSON.stringify({ ...JSON.parse(text) as object, board: now.board }), title, Object.fromEntries(c.parts.map((p) => [p.id, kindOf(p.kind)?.named ? String(settingOf(p, 'label')) : valueWords(p)])));
+    const whole = await settledBoard();
+    if (!whole) return;
+    const got = await api.make(whole, title, Object.fromEntries(c.parts.map((p) => [p.id, kindOf(p.kind)?.named ? String(settingOf(p, 'label')) : valueWords(p)])));
     if (isNotesFailure(got)) setNote(got.message); else await keep(`${title} board.zip`, got.zip);
+  };
+  /** The schematic, and its board when one can be laid out, as a project KiCad opens. */
+  const saveKicad = async () => {
+    const api = window.mobius.circuits;
+    if (!api?.pack || !api.look || !api.board) return;
+    const [{ kicadProject }, joined, laid] = await Promise.all([import('./circuit-kicad'), api.look(text), onBoard ? settledBoard().then((whole) => api.board!(whole ?? text)) : api.board(text)]);
+    if (!joined.ok) { setNote(joined.message); return; }
+    const made = isNotesFailure(laid) ? null : laid;
+    const got = await api.pack(kicadProject(c, { nets: joined.nets, problems: joined.problems }, made, title));
+    if (isNotesFailure(got)) setNote(got.message); else await keep(`${title} KiCad.zip`, got.zip, made ? '' : ' It has no board: that could not be laid out.');
   };
   const saveSvg = () => void keep(`${title}.svg`, base64(new TextEncoder().encode(circuitSvg(c))));
   const savePicture = () => {
@@ -585,6 +633,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onAll }: Vie
   const partsList = () => onSheet?.({ id: 'circuit-parts', name: `${title} parts`, cells: rows, styles: { A1: { b: true }, B1: { b: true }, C1: { b: true }, D1: { b: true } }, view: { header: true, freeze: true, widths: { 0: 160, 1: 200 } } });
   const share: MenuEntry[] = [
     { label: 'Save a picture', run: savePicture }, { label: 'Save as SVG', run: saveSvg },
+    ...(window.mobius.circuits?.pack ? [{ label: 'Save for KiCad', disabled: !c.parts.length, run: () => void saveKicad() }] : []),
     ...(onSheet ? [{ label: 'Parts list in Sheets', disabled: rows.length < 2, run: partsList }] : []),
   ];
 
@@ -621,7 +670,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onAll }: Vie
   ], ...(some ? [[{ label: 'Turn', title: 'Turn (R)', icon: ICONS.turn, run: () => turnRound() }, { label: 'Mirror', title: 'Mirror (M)', icon: ICONS.flip, run: mirror }]] : [])];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Circuits with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'New circuit', run: () => newCircuit(notes) }, { label: 'All circuits', run: onAll }, { label: 'Show the list of circuits', run: aside.show },
+    { label: 'New circuit', run: () => newCircuit(notes) }, { label: 'Open a KiCad schematic…', run: kicad }, { label: 'All circuits', run: onAll }, { label: 'Show the list of circuits', run: aside.show },
     ...share.map((e, i) => ({ ...e, separated: i === 0 })),
     { label: 'Fit it in the window', detail: 'F', separated: true, disabled: onBoard, run: () => { following.current = true; fit(); } },
   ];
@@ -659,7 +708,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onAll }: Vie
         <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
         {one ? <>
           <OneBarTools app="circuits" add={partRows} name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={onBoard ? [] : [{ label: 'Part', entries: partMenu }]} />
-          <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a picture of it, or its parts list', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
+          <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a picture of it, its parts list, or files for KiCad', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
         </> : <>
           <CircuitTabs />
           <ToolbarControls label="Work on"><Segmented label="Work on" value={mode} onChange={chooseMode} choices={MODES.map((m) => ({ value: m.id, label: m.label }))} /></ToolbarControls>
@@ -700,7 +749,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onAll }: Vie
         {menuAt && <PointMenu label="Part" x={menuAt.x} y={menuAt.y} entries={partMenu} onClose={() => setMenuAt(null)} />}
         {note && <div className="circ-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
         <PanelTab id="inspector" name="Inspector" shown>
-          {onBoard ? <BoardInspector state={board} part={placedPart} onMake={() => void makeBoard()} onTurn={turnPlaced} />
+          {onBoard ? <BoardInspector state={board} part={placedPart} onMake={() => void makeBoard()} {...(onPart && window.mobius.circuits?.case ? { onCase: () => void makeCase() } : {})} onTurn={turnPlaced} />
             : running
             ? <TryPanel circuit={c} part={chosenPart} runner={canRun ? r : null} look={look} colors={colors} measure={netMeasure} probe={probe?.net ?? null}
                 onDraft={(id, key, value) => { const n = structuredClone(file); n.parts.find((p) => p.id === id)![key] = value; setDraft(n); }} onDone={() => { if (draft) { const n = structuredClone(draft); change((x) => { Object.assign(x, n); }); setDraft(null); } }}

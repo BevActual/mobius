@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Popover as BasePopover } from '@base-ui/react/popover';
-import { useCallback, useId, useRef, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useId, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { growFrom } from '../motion';
 import { KeyCaps } from './Tooltip';
 
@@ -49,7 +49,7 @@ export function Popover({ label, trigger, children, side = 'bottom', align = 'st
 }
 
 /** A popover opened from words rather than a button (a time in an email): it stands under `where` and is open until closed. */
-export function AnchoredPopover({ label, where, onClose, children, className }: { label: string; where: () => DOMRect; onClose: () => void; children: ReactNode; className?: string }) {
+export function AnchoredPopover({ label, where, onClose, children, className, initialFocus }: { label: string; where: () => DOMRect; onClose: () => void; children: ReactNode; className?: string; /** A field that takes the keys at once, for a card opened to type in. */ initialFocus?: RefObject<HTMLElement | null> }) {
   const grow = useGrow();
   // The panel itself takes the keyboard, not its first field: Tab goes in, Escape closes.
   const panel = useRef<HTMLDivElement | null>(null);
@@ -58,7 +58,7 @@ export function AnchoredPopover({ label, where, onClose, children, className }: 
     <BasePopover.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
       <BasePopover.Portal>
         <BasePopover.Positioner className="ui-menu-positioner" anchor={{ getBoundingClientRect: where }} side="bottom" align="start" sideOffset={8} collisionPadding={8}>
-          <BasePopover.Popup ref={hold} initialFocus={panel} className={className ? `ui-popover glass ${className}` : 'ui-popover glass'} aria-label={label}>{children}</BasePopover.Popup>
+          <BasePopover.Popup ref={hold} initialFocus={initialFocus ?? panel} className={className ? `ui-popover glass ${className}` : 'ui-popover glass'} aria-label={label}>{children}</BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>
     </BasePopover.Root>

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { FileEntry } from '@mobius/shared';
 import { APP_ICONS } from './Rail';
-import { appOf } from './review-view';
+import { appOf, ownerOf } from './review-view';
 import type { AppId } from './apps';
 import { fileGlyph, type FileGlyph } from './files-view';
 
@@ -43,7 +43,7 @@ const KIND_GLYPH: Record<Exclude<FileGlyph, 'file'>, ReactElement> = {
 
 /** A row's icon: the app that opens it, in its colour; a folder in Finder blue; anything else by what it holds. */
 export function FileIcon({ path, type, size = 'row' }: { path: string; type: FileEntry['type']; size?: 'row' | 'side' }) {
-  const app: AppId | null = appOf(path);
+  const app: AppId | null = type === 'folder' ? appOf(path) : ownerOf(path);
   // Every folder is a folder; an app's own (notes/) carries that app's glyph small inside it, so it never reads as a file.
   const top = !path.includes('/');
   if (type === 'folder') return (

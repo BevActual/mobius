@@ -12,7 +12,10 @@ import { type LauncherAbout, selectionNow } from '../launcher-ask';
 import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
+import { landOnItem } from '../board-landing';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
+import { bringIn, type OpenFile, OPEN_FILE_EVENT } from '../open-file';
+import { takeFilePastes } from '../file-paste';
 import { OPEN_SOURCE_EVENT } from '../second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
@@ -153,7 +156,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'mail') { openApp('mail'); mail.setView({ kind: 'box', box: target.id.split('/')[1] === 'sent' ? 'sent' : 'inbox', category: 'all' }); void mail.read(target.id); }
     else if (target.app === 'tasks') { tasks.setView({ kind: 'list', name: target.list }); openApp('tasks'); if (target.task) focusTaskRow(target.task); }
     else if (target.app === 'design') { openApp('design'); void designs.open(target.path, target.title); }
-    else if (target.app === 'board') { openApp('board'); void boards.open(target.path, target.title); }
+    else if (target.app === 'board') { openApp('board'); if (target.item) landOnItem(target.path, target.item); void boards.open(target.path, target.title); }
     else if (target.app === 'publish') { openApp('publish'); void publish.open(target.path, target.title); }
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
     else if (target.app === 'cad') { openApp('cad'); void cad.open(target.path, target.title); }
@@ -213,8 +216,15 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Email from Share: the file is on a new message, for the person to write and send.
   const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
-  emailNow.current = async ({ file, title }) => {
-    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email in Share again.'); return; }
+  emailNow.current = async ({ file, title, files }) => {
+    if (files?.length && mail.accounts.length > 0) {
+      const problem = await mail.composeWithWork(files);
+      later.current.closeSettings();
+      if (problem) { setToast(problem); return; }
+      openApp('mail');
+      return;
+    }
+    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email again.'); return; }
     const problem = await mail.composeWith(file, title);
     later.current.closeSettings();
     openApp('mail');
@@ -225,6 +235,23 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(EMAIL_FILE_EVENT, on);
     return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
   }, []);
+  // An attachment opened from an email or a chat: put in the app that works on its kind, and opened there.
+  const openFileNow = useRef<(file: OpenFile) => Promise<void>>(async () => undefined);
+  openFileNow.current = async (file) => {
+    const got = await bringIn(file);
+    if ('problem' in got) { setToast(got.problem); return; }
+    const lists = { docs, slides, sheets, pdf: pdfs, photo: photos } as const;
+    if (got.target.app in lists) await lists[got.target.app as keyof typeof lists].refresh();
+    openTargetNow.current(got.target);
+    if (got.note) setToast(got.note);
+  };
+  useEffect(() => {
+    const on = (e: Event) => void openFileNow.current((e as CustomEvent<OpenFile>).detail);
+    window.addEventListener(OPEN_FILE_EVENT, on);
+    return () => window.removeEventListener(OPEN_FILE_EVENT, on);
+  }, []);
+  // A file copied in Files is pasted into any app as the file itself (file-paste.ts).
+  useEffect(() => takeFilePastes(setToast), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Second look opens the place that says something else.
   useEffect(() => {
     const on = (e: Event) => openTarget((e as CustomEvent<HubTarget>).detail);

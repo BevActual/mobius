@@ -36,6 +36,8 @@ export const pathOfKey = (key: string): string => key.replace(/\?way=[^?]*$/, ''
 /** The kinds whose open page is shared live between windows as text (live-text.ts). Notes and Docs share theirs in the
  *  editor (live-editor.ts); the rest are read-only lists, binary files, or apps that write elsewhere. */
 export const LIVE_TEXT_KINDS: ReadonlySet<NotesKind> = new Set(['slides', 'designs', 'boards', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'play', 'notebooks', 'forms', 'cards', 'type']);
+/** The kinds that can be tried another way (docs/design/both-ways.md), which the window reads again when it is switched. */
+const WAY_KINDS: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'designs', 'boards']);
 const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'play', 'notebooks', 'money', 'forms', 'cards', 'type', 'pdf']);
 /** The most recently changed page, if any. */
 export function newestPage<T extends { modified: number }>(pages: readonly T[]): T | undefined {
@@ -377,27 +379,29 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   editNow.current = edit;
   const followNow = useRef(follow);
   followNow.current = follow;
-  const livePath = LIVE_TEXT_KINDS.has(kind) && page && !(lock && lock.path === page.path) ? page.path : null;
+  // By its key: another way of the page is another text, never shared with the real one.
+  const liveKey = LIVE_TEXT_KINDS.has(kind) && page && !(lock && lock.path === page.path) ? pageKey(page) : null;
   useEffect(() => {
     const host = window.mobius?.live;
-    if (!host || !livePath) return undefined;
+    if (!host || !liveKey) return undefined;
+    const path = pathOfKey(liveKey);
     const json = /^\s*[[{]/.test(live.current.text);
-    const doc = new LiveText(host, `${kind}/${livePath}`, {
+    const doc = new LiveText(host, `${kind}/${liveKey}`, {
       text: () => live.current.text,
       show: (next) => editNow.current(next),
       accept: json ? parsesAsJson : undefined,
-    }, (owner) => followNow.current(owner ? null : livePath, 'took'));
+    }, (owner) => followNow.current(owner ? null : path, 'took'));
     liveText.current = doc;
     void doc.start().catch(() => undefined);
     return () => {
       if (liveText.current === doc) liveText.current = null;
-      if (following.current === livePath) following.current = null;
+      if (following.current === path) following.current = null;
       doc.stop();
     };
-  }, [kind, livePath]);
+  }, [kind, liveKey]);
   useEffect(() => {
     const doc = liveText.current;
-    if (doc && livePath && doc.path === `${kind}/${livePath}`) doc.changed(text);
+    if (doc && liveKey && doc.path === `${kind}/${liveKey}`) doc.changed(text);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** After a conflict: keep the person's text (overwrite) or take the version on disk. The one not chosen stays among
@@ -676,7 +680,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   // Another way of the space shown, or the real one again (useWays.ts): the list and the open page are read from it. A
   // page only the other way has gives its place to the one beside it.
   useEffect(() => {
-    if (!active || (kind !== 'docs' && kind !== 'notes')) return undefined;
+    if (!active || !WAY_KINDS.has(kind)) return undefined;
     return window.mobius.ways?.onChanged(() => { void (async () => {
       const before = shown.current;
       const list = await refresh();
