@@ -40,7 +40,7 @@
 //! Listening (docs/design/audio-understanding.md, "Listening on this computer") is a seventh, in a folder of its own:
 //! `mobius-listen` (Mobius's own program around HOT-Step CPP's GGML port, MIT) built for Vulkan, and MOSS-Music
 //! (OpenMOSS, Apache-2.0) as GGUFs, about 6.9 GB. No server: each question loads the model, asks and lets the graphics
-//! card go again. Its events are `mobius:listening-device`.
+//! card go again. Its events are `mobius:listening-device`, and `mobius:listening-now` `{ slow }` as it listens.
 //!
 //! Before any of them loads on the graphics card, it asks for room (model_memory.rs): models not at work rest. A part
 //! that runs once uses the processor instead when even then its model wouldn't fit.
@@ -156,11 +156,11 @@ const STUDIO_FILES: [(&str, u64, &str); 3] = [
 const STUDIO_IDLE: Duration = Duration::from_secs(2 * 60);
 pub const STUDIO_NEEDS: &str = "an NVIDIA graphics card with 8 GB or more";
 
-/// The listening program: its own zip from the Sound workflow, signed. None until that build is published, and with it
-/// None, Settings doesn't offer it (docs/design/audio-understanding.md).
+/// The listening program: its own zip from sound-0.4.0 (`.github/workflows/sound.yml`), signed. Windows only. With None,
+/// Settings doesn't offer it (docs/design/audio-understanding.md).
 const LISTEN_VERSION: &str = "0.4.0";
 const LISTEN_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.4.0/";
-const LISTEN_PROGRAM: Option<(&str, u64, &str)> = None;
+const LISTEN_PROGRAM: Option<(&str, u64, &str)> = Some(("mobius-listen-0.4.0-windows-x64.zip", 3_171_997, "bf1cb5100b78dddea9c42b57fbf910e308cec319bec66a6a16a786b51127d82d"));
 /// MOSS-Music 8B Instruct (OpenMOSS, Apache-2.0) as GGUF, each half from the repository that has it: the language
 /// model at Q4_K_M (as first tried, 2026-12-24) and what hears, at F16, pinned to its commit.
 const LISTEN_REPO: &str = "nerualdreming/MOSS-Music-8B-Instruct-GGUF";
@@ -1142,6 +1142,7 @@ impl DeviceSound {
         let work = self.dir.join("work");
         let answers = self.run_listen(program, models, lead, asks, &work);
         let _ = std::fs::remove_dir_all(&work);
+        (self.emit)("mobius:listening-now", json!({ "slow": false }));
         self.busy.store(false, Ordering::Release);
         answers
     }
@@ -1163,9 +1164,12 @@ impl DeviceSound {
             command.arg(sound).arg(ask).arg(&out);
             outs.push(out);
         }
-        if self.on_processor() {
+        let slow = self.on_processor();
+        if slow {
             command.env("GGML_BACKEND", "CPU");
         }
+        // Said while it runs: minutes with no word why would read as stuck.
+        (self.emit)("mobius:listening-now", json!({ "slow": slow }));
         // Kept in a file, so a talkative program never waits for its words to be read.
         let log = work.join("log.txt");
         command.current_dir(program.parent().unwrap_or(&self.dir)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(std::fs::File::create(&log).map_err(kept)?);
@@ -1966,5 +1970,29 @@ mod tests {
         }
         assert!(!listener.on_processor());
         assert!(!studio.running(), "it gave way");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn listening_says_when_it_is_slow_and_when_it_is_done() {
+        use mobius_runtime::fit::Hardware;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("listen.sh");
+        std::fs::write(&program, "#!/bin/sh\nshift 3\necho \"on ${GGML_BACKEND:-the card}\" > \"$3\"\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // 12 GB, with `free` of it left by another program.
+        let heard = |free: u64| {
+            let said = Arc::new(Mutex::new(Vec::new()));
+            let keep = Arc::clone(&said);
+            let listener = DeviceSound::listening(dir.path().join("b"), Arc::new(move |name: &str, v: Value| lock(&keep).push((name.to_owned(), v["slow"] == true))));
+            let memory = ModelMemory::new(Box::new(move || Hardware { gpu_name: None, vram_total: 12 * GIB, vram_free: free, ram_total: 0, ram_free: 0 }));
+            listener.set_memory(&memory);
+            let answer = listener.listen_with(&program, [&program, &program], false, &[(b"sound".to_vec(), "What is it?".into())]).unwrap();
+            let slow: Vec<bool> = lock(&said).iter().filter(|(n, _)| n == "mobius:listening-now").map(|(_, slow)| *slow).collect();
+            (answer, slow)
+        };
+        assert_eq!(heard(2 * GIB), (vec!["on CPU".to_owned()], vec![true, false]));
+        assert_eq!(heard(10 * GIB), (vec!["on the card".to_owned()], vec![false, false]));
     }
 }

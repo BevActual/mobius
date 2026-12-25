@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PREFERENCES, type PreferencesSettings } from '@mobius/shared';
+import { setHearing } from './hearing-here';
 
 /** The saved preferences, read before the interface is first drawn (see main.tsx), so it starts with them. */
 let preloaded: PreferencesSettings | null = null;
@@ -20,6 +21,7 @@ export async function preloadPreferences(): Promise<void> {
  */
 export function usePreferences(): { value: PreferencesSettings; loaded: boolean; set(change: Partial<PreferencesSettings>): Promise<void> } {
   const [value, setValue] = useState<PreferencesSettings>(() => preloaded ?? DEFAULT_PREFERENCES);
+  setHearing(value.hearingModel);
   const [loaded, setLoaded] = useState(() => preloaded !== null);
   useEffect(() => {
     let live = true;

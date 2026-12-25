@@ -332,6 +332,7 @@ export function mediaCalls(): MediaBridge {
       singRemove: () => call('sound', 'singRemove', [], () => ({ ok: false as const, message: 'Singing needs the Mobius desktop app.' })),
       onSing: (listener) => on<DeviceSoundStatus>('mobius:sing-device', listener),
       sing: (path, ask) => call('music', 'sing', [path, ask], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      onListeningNow: (listener) => on<{ slow: boolean }>('mobius:listening-now', listener),
       onSingProgress: (listener) => on<{ done: number }>('mobius:sing-progress', listener),
       balance: (path, song, parts) => call('music', 'balance', [path, song, parts], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       shape: (path, song) => call('music', 'shape', [path, song], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
