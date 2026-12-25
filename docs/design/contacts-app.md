@@ -35,7 +35,9 @@ Other apps use one piece, so that nobody gets a second card:
   they gave one. It shows their card, or **Add to contacts**. With no email it goes by the exact name and has room to
   type an address or a number. `onOpenCard` adds Open card.
 - `AddPerson` with `useKnownPerson`: the button alone, for an app that shows the person its own way.
-- `findPerson` and `addPerson` (`add-person.ts`): the same without a window. `addPerson` answers the card and an `undo`.
+- `findPerson` and `addPerson` (`add-person.ts`): the same without a window. `addPerson` answers the card and an `undo`,
+  or says in words why not. It also takes `org` and one postal `address`, as an invoice has them; a company already on
+  a card stays.
 - `useAddressSuggestions`: names for an address field, from Contacts and then from people you have written to in Mail.
 
 A card with the same name but another address may be someone else, so the person is asked: Add to their card, or Someone
