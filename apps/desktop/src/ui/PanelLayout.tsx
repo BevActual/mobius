@@ -1,10 +1,10 @@
-import { useSideFolds } from '../side-fold';
+import { useSideFolds } from './side-fold';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefCallback, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { PointMenu, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
 import { answersFind, asksToFind, findBox } from './find-box';
-import { dockIn, dockLeaves, dockOut } from '../motion';
+import { dockIn, dockLeaves, dockOut } from '../common/basics/motion';
 
 /**
  * Panels (docs/design/panel-layouts.md: show, hide, resize). A panel is a named, self-contained piece of an app that

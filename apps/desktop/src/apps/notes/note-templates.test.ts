@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillTemplate } from '../docs/docs-view';
+import { fillTemplate } from '../../common/pages/docs-view';
 import { dailyTemplate, noteTemplates, templateBody } from './note-templates';
 
 const page = (path: string, title: string) => ({ path, title, modified: 1 });

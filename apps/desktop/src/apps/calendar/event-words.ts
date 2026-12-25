@@ -1,7 +1,7 @@
 /** When an event is, in words, for the card that opens when it is clicked (EventCard.tsx). */
 import type { CalendarEvent } from '@mobius/shared';
-import { addDays, clock, isoDay, localDate, sameDay } from './calendar-view';
-import { formatWith } from '../../dates';
+import { addDays, clock, isoDay, localDate, sameDay } from '../../common/time/calendar-view';
+import { formatWith } from '../../common/time/dates';
 
 /** "45 min", "1 hr", "1 hr 30 min". */
 export function lastsWords(minutes: number): string {

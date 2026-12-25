@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 
 /**
- * Canvas' tools in the one-row bar (docs/design/guide.md, The top bar): four ways to work on the picture as words to
+ * Paint's tools in the one-row bar (docs/design/guide.md, The top bar): four ways to work on the picture as words to
  * switch between, each with its own tools. How the tool in hand works (its brush, color, size) and the zoom stand over the
  * picture (`paint-over`); what is done to the whole picture is under its name; Export is at the end.
  */

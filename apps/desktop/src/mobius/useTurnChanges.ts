@@ -58,10 +58,10 @@ export interface TurnFiles { conversation: string; files: readonly string[] }
 export function useTurnChanges(conversation: string, busy: boolean, progress = 0, reading?: { current: boolean }): TurnMarks {
   const [marks, setMarks] = useState<TurnMarks>(NONE);
   // Only the latest read counts: one made before the turn (on opening, say) can come back after the one made when it
-  // ended on a busy computer, and would take every dashed edge away (canvas.spec:139 once saw that).
+  // ended on a busy computer, and would take every dashed edge away (whiteboard.spec:139 once saw that).
   const reads = useRef(0);
   // One read at a time: a read is a git diff, slow on a busy computer, and a burst of changes (Try another putting a
-  // song back, say) once started eight at once, which starved the turn's own tool calls (studio.spec:224 on Windows).
+  // song back, say) once started eight at once, which starved the turn's own tool calls (music.spec:224 on Windows).
   // Asked again while one is out, it reads once more when that one is back, which then is the latest.
   const out = useRef<Promise<void> | null>(null);
   const again = useRef(false);

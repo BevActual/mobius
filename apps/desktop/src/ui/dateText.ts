@@ -1,4 +1,4 @@
-import { dayMonthOrder, weekStart } from '../dates';
+import { dayMonthOrder, weekStart } from '../common/time/dates';
 
 /**
  * Reading dates and times as people type them ("tomorrow", "fri 3pm", "20 nov", "9:30"), for the shared date and time

@@ -1,5 +1,5 @@
 import type { CalendarEvent } from '@mobius/shared';
-import { meetingKey } from '../../meeting-start';
+import { meetingKey } from '../../common/time/meeting-start';
 
 /**
  * Alerts (docs/design/calendar.md): an event's alert is minutes before it starts (negative: after its start, as an

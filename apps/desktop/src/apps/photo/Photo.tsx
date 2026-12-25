@@ -1,12 +1,12 @@
 import { createPortal } from 'react-dom';
-import { RowMark } from '../../RowMark';
-import { ContextMenu } from '../../ContextMenu';
-import { FromMobius } from '../../FromMobius';
-import { EmptyState } from '../../EmptyState';
-import { EXAMPLE_LABEL, PHOTO_EXAMPLE } from '../../examples';
-import { PicturePreview } from '../../StartChoices';
+import { RowMark } from '../../common/library/RowMark';
+import { ContextMenu } from '../../common/basics/ContextMenu';
+import { FromMobius } from '../../common/between/FromMobius';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { EXAMPLE_LABEL, PHOTO_EXAMPLE } from '../../common/library/examples';
+import { PicturePreview } from '../../common/library/StartChoices';
 import { usePhotoLift } from './PhotoLift';
-import { SideNew } from '../../SideNew';
+import { SideNew } from '../../common/library/SideNew';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { readBefore } from '../../review/readBefore';
@@ -15,24 +15,24 @@ import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, t
 import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { useTurnFileChanged } from '../../liveMarks';
-import { onCommand } from '../../commands';
+import { useTurnFileChanged } from '../../common/work/liveMarks';
+import { onCommand } from '../../common/basics/commands';
 import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 
 import { ExportDialog, ExportFields, type ExportFolder } from './PhotoExport';
 import { COPY_MAX, EXPORT_MAX, copyPicture, forgetPlaced, drawPhoto, encode, loadImage, placedFor, render, retouched } from './photo-file';
-import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../email-file';
+import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
 import { PHOTO_ICONS, PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
 import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
 import { PanoSheet } from './PhotoPano';
 import { DupesSheet } from './PhotoDupes';
 import { PhotoMakePage } from './PhotoMake';
-import { money } from './photo-make';
+import { money } from '../../common/media/photo-make';
 import { discardFiles } from '../../review/discard-file';
 import './photo.css';
-import { ColourWheel } from '../../ColourWheel';
-import { apartId } from '../../apart-id';
+import { ColourWheel } from '../../common/media/ColourWheel';
+import { apartId } from '../../common/basics/apart-id';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
 const HOLD_ALSO = ['\\'] as const;

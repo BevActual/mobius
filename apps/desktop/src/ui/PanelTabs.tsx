@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SIDEBAR_WIDTH } from '@mobius/shared';
-import { Resizer } from '../Resizer';
+import { Resizer } from '../common/basics/Resizer';
 import { afterPaint } from './frame';
 
 /**
@@ -230,7 +230,7 @@ export function InspectorDock() {
 function TabHost({ id, name, shown, single }: { id: string; name: string; shown: boolean; single: boolean }) {
   const setHost = useContext(PanelTabsContext)?.setHost;
   const ref = useCallback((el: HTMLDivElement | null) => setHost?.(id, el), [id, setHost]);
-  // Alone, the panel's own content names itself (Studio's Device is its own region); with others it is a tab's panel.
+  // Alone, the panel's own content names itself (Music's Device is its own region); with others it is a tab's panel.
   return single
     ? <div ref={ref} className="panel-tab-body" data-panel={name} />
     : <div ref={ref} role="tabpanel" aria-labelledby={`panel-tab-${id}`} className="panel-tab-body" hidden={!shown} />;

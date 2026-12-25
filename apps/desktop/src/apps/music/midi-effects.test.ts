@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { followKey, keyScale, newMidiEffect, readMidiEffects, scaleNameOf, SCALES } from './midi-effects';
 import { parseSong, writeSong, type Song, type Track } from './song-format';
-import { dropLibraryItem, libraryItem } from './studio-device-drops';
+import { dropLibraryItem, libraryItem } from './music-device-drops';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'bass', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 

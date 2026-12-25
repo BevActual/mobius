@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, TextField } from '../../ui';
-import { folderNamed, typedFolderParts } from './files-view';
+import { folderNamed, typedFolderParts } from '../../common/library/files-view';
 
 /** The folders in a workspace folder, by name. */
 async function foldersIn(folder: string): Promise<string[] | null> {

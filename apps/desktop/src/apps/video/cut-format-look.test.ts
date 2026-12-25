@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { clipTimeAt, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, titleBox, writeCut, type Shot } from './cut-format';
+import { clipTimeAt, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, titleBox, writeCut, type Shot } from '../../common/media/cut-format';
 import { splitAt } from './video-view';
-import { exportSize } from './video-export';
+import { exportSize } from '../../common/media/video-export';
 
 const shot = (o: Partial<Shot> = {}): Shot => ({ id: 's1', clip: 'a.mp4', in: 2, out: 8, title: '', ...o });
 

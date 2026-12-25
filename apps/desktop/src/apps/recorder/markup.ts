@@ -1,5 +1,5 @@
-import { backgroundOf, type BackgroundId } from '../video/cut-format';
-import { apartId } from '../../apart-id';
+import { backgroundOf, type BackgroundId } from '../../common/media/cut-format';
+import { apartId } from '../../common/basics/apart-id';
 
 /**
  * Marks on a screenshot: arrows, boxes, words, numbers and the rest, kept as what they are (in the recording's

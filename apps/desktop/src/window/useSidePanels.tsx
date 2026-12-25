@@ -4,18 +4,18 @@ import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, homeApp } from '../apps';
 import { ConversationSidebar } from '../apps/home/ConversationSidebar';
 import { ActivitySidebar } from '../apps/home/ActivityApp';
-import { CommentsGroup } from '../Comments';
+import { CommentsGroup } from '../common/pages/Comments';
 import { TasksSidebar, TasksListPiece } from '../apps/tasks/Tasks';
 import { CalendarSidebar, CalendarDayPiece } from '../apps/calendar/Calendar';
 import { NotePiece } from '../apps/notes/NotePiece';
-import { usePieces, type OpenPiece, showPiece, putAway, PIECE_APP, pieceName, piecePanelId, pieceFitsBeside, type MobiusWork, workToShow, pieceKey, putAwayMobius, workOpenIn } from '../pieces';
+import { usePieces, type OpenPiece, showPiece, putAway, PIECE_APP, pieceName, piecePanelId, pieceFitsBeside, type MobiusWork, workToShow, pieceKey, putAwayMobius, workOpenIn } from '../common/between/pieces';
 import { DocsSidebar } from '../apps/docs/Docs';
 import { SheetsSidebar } from '../apps/sheets/Sheets';
 import { MailSidebar, MailThreadPiece } from '../apps/mail/Mail';
 import { MessagesSidebar } from '../apps/messages/Messages';
 import { SlidesSidebar } from '../apps/slides/Slides';
 import { CodeSidebar } from '../apps/code/Code';
-import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, CircuitsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../apps/database/views/Views';
 import { ResearchSidebar } from '../apps/docs/research/Research';
 import { feeds as readerFeeds, FeedsSection } from '../apps/browser/reader/ReaderFeeds';
@@ -27,10 +27,10 @@ import { BrowserSidebar } from '../apps/browser/Browser';
 import { ExtensionsSidebar } from '../apps/store/Extensions';
 import { FilesSidebar, FilePiece } from '../apps/files/Files';
 import { NotesList } from '../apps/notes/NotesList';
-import { EDGE_W } from '../dock-fit';
-import { MOTION_WORDS, NOTEBOOK_WORDS, TYPE_WORDS } from '../guest-words';
+import { EDGE_W } from './dock-fit';
+import { MOTION_WORDS, NOTEBOOK_WORDS, TYPE_WORDS } from '../common/people/guest-words';
 import { ContactsSidebar } from '../apps/contacts/ContactsApp';
-import { SidebarHead } from '../SidebarHead';
+import { SidebarHead } from './SidebarHead';
 import { PieceResults } from '../mobius/PieceResult';
 import { type PanelSpec, PanelLayout } from '../ui';
 import { sideIcon, NO_PANELS, LIST_HANDED, ALONE } from './parts';
@@ -111,7 +111,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'motion':
           return <VideoSidebar video={video} animations={guest('motion', motion, MOTION_WORDS)} onVideo={inMotion ? () => openApp('video') : undefined} pin={null} changed={liveMarks.video} />
         case 'studio':
-          return <StudioSidebar songs={songs} pin={null} changed={liveMarks.songs} starts={later.current.startsFor('studio')} onStart={later.current.startWithMobius} />
+          return <MusicSidebar songs={songs} pin={null} changed={liveMarks.songs} starts={later.current.startsFor('studio')} onStart={later.current.startWithMobius} />
         case 'photo':
           return <PhotoSidebar photos={photos} pin={null} changed={liveMarks.photos} />
         case 'canvas':
@@ -130,11 +130,11 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'research':
           return <ResearchSidebar research={research} pin={null} changed={liveMarks.research} starts={later.current.startsFor('research')} onStart={later.current.startWithMobius} />
         case 'board':
-          return <CanvasSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
+          return <WhiteboardSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
         case 'cad':
-          return <ModelSidebar cad={cad} pin={null} starts={later.current.startsFor('cad')} onStart={later.current.startWithMobius} />
+          return <CadSidebar cad={cad} pin={null} starts={later.current.startsFor('cad')} onStart={later.current.startWithMobius} />
         case 'scene':
-          return <SceneSidebar scene={scenes} pin={null} starts={later.current.startsFor('scene')} onStart={later.current.startWithMobius} />
+          return <ThreeDSidebar scene={scenes} pin={null} starts={later.current.startsFor('scene')} onStart={later.current.startWithMobius} />
         case 'circuits':
           return <CircuitsSidebar circuits={circuits} pin={null} starts={later.current.startsFor('circuits')} onStart={later.current.startWithMobius} />;
         case 'rooms':

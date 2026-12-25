@@ -1,10 +1,10 @@
 /** Changing the song: undo and redo, and a control learned from a MIDI device. */
 import { type Song, writeSong } from '../song-format';
 import { useCallback, useState, useRef, useEffect } from 'react';
-import { addMapping, applyControl } from '../studio-midimap';
+import { addMapping, applyControl } from '../music-midimap';
 import { followKey } from '../midi-effects';
-import { usePluginList, usePlugins, pluginEffects, instrumentKey } from '../StudioPlugin';
-import { onCommand } from '../../../commands';
+import { usePluginList, usePlugins, pluginEffects, instrumentKey } from '../MusicPlugin';
+import { onCommand } from '../../../common/basics/commands';
 import type { WithEditorState } from './useEditorState';
 
 export function useSongChanges(w: WithEditorState) {
@@ -43,7 +43,7 @@ export function useSongChanges(w: WithEditorState) {
     setTick((t) => t + 1);
     songs.edit(text);
   }, [song, songs, steps]);
-  // MIDI mapping (studio-midimap.ts): each control change from the keyboard moves the settings mapped to it, or, while
+  // MIDI mapping (music-midimap.ts): each control change from the keyboard moves the settings mapped to it, or, while
   // a setting is learning, becomes its control. Read through refs so one listener serves every render.
   const [midiLearning, setMidiLearning] = useState<{ track: string; name: string } | null>(null);
   const [lastControl, setLastControl] = useState<{ channel: number; number: number; value: number } | null>(null);

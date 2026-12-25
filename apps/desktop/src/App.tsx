@@ -1,28 +1,28 @@
-import { Boundary, AppBoundary } from './AppBoundary';
-import { MenuBar } from './MenuBar';
+import { Boundary, AppBoundary } from './window/AppBoundary';
+import { MenuBar } from './window/MenuBar';
 import { MeantRings, PointRing } from './live/PointRing';
 import { SceneLooks } from './apps/3d/SceneLooks';
 import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './apps/notes/note-sources';
 import { ClaimSources } from './mobius/RichText';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
-import { MadeTasksToast } from './MadeTasksToast';
-import { isoDay, planDay } from './apps/tasks/tasks-view';
-import { taskId } from './goes-with';
+import { MadeTasksToast } from './window/MadeTasksToast';
+import { isoDay, planDay } from './common/time/tasks-view';
+import { taskId } from './common/between/goes-with';
 import { hereOf } from './mobius/surface';
 import { ChatPanel } from './mobius/ChatPanel';
 import { HomeBar } from './apps/home/HomeBar';
 import { activitySub } from './apps/home/ActivityApp';
 import { agentWhen } from './apps/home/AgentPage';
 import { GoButton, Launcher } from './launcher/Launcher';
-import { UpdateNotice } from './UpdateNotice';
-import { CommentButton, CommentLayer } from './Comments';
+import { UpdateNotice } from './settings/UpdateNotice';
+import { CommentButton, CommentLayer } from './common/pages/Comments';
 import { SettingsPage } from './settings/SettingsPage';
 import { TasksGlance } from './apps/tasks/Tasks';
 import { CalendarGlance } from './apps/calendar/Calendar';
 import { SheetsGlance } from './apps/sheets/Sheets';
 import { CodeGlance } from './apps/code/Code';
-import { MakingOf, StudioSub } from './lazy-apps';
+import { MakingOf, MusicSub } from './lazy-apps';
 import { saveToReader, readerSub } from './apps/browser/reader/Reader';
 import { parseArticle } from './apps/browser/reader/reader-format';
 import { databaseSub } from './apps/database/Database';
@@ -31,42 +31,42 @@ import { hostOf } from './apps/browser/browser-view';
 import { AbilitiesSub } from './apps/store/Extensions';
 import { FilesCrumbs, filesSub } from './apps/files/Files';
 import { MailActions } from './apps/mail/MailPlan';
-import { SideThreads } from './Projects';
-import { rangeLabel as calendarRange } from './apps/calendar/calendar-view';
+import { SideThreads } from './common/work/Projects';
+import { rangeLabel as calendarRange } from './common/time/calendar-view';
 import { AskHere } from './mobius/AskHere';
 import { NO_UNDO_APPS } from './new-look';
 import { AskBox } from './mobius/AskBox';
-import { changedWords, putBack } from './settings-by-mobius';
-import { agoLabel } from './apps/home/desk-view';
-import { APP_ICONS } from './Rail';
-import { PREVIEW_APPS as workPreviewApps, projectOf as workProjectOf, pageOf as workPageOf, moved as workMoved, pinned as workPinned } from './work-tabs';
+import { changedWords, putBack } from './window/settings-by-mobius';
+import { agoLabel } from './common/time/home-view';
+import { APP_ICONS } from './common/basics/Rail';
+import { PREVIEW_APPS as workPreviewApps, projectOf as workProjectOf, pageOf as workPageOf, moved as workMoved, pinned as workPinned } from './window/work-tabs';
 import { Confirm } from './ui/Dialog';
 import type { MenuEntry } from './ui/Menu';
-import { quitWords } from './quit-ask';
+import { quitWords } from './window/quit-ask';
 import { PanelsListed, ShellPanelsContext } from './ui/PanelLayout';
-import { meetingKey } from './meeting-start';
-import { Peek } from './Peek';
+import { meetingKey } from './common/time/meeting-start';
+import { Peek } from './window/Peek';
 import { reminderSaid } from './apps/tasks/task-reminders';
-import { ChangeOnce } from './ChangeOnce';
+import { ChangeOnce } from './window/ChangeOnce';
 import { DiscardWhy } from './review/DiscardWhy';
-import { PickFromMobiusHost } from './PickFromMobius';
+import { PickFromMobiusHost } from './common/between/PickFromMobius';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
-import { SideHeadMenu } from './SideHeadMenu';
-import { AppHub } from './AppHub';
+import { SideHeadMenu } from './window/SideHeadMenu';
+import { AppHub } from './window/AppHub';
 import { SERVICE_NAMES } from './apps/messages/messages-view';
-import { smartName } from './apps/tasks/tasks-view';
+import { smartName } from './common/time/tasks-view';
 import { WorkingPill } from './mobius/WorkingPill';
 import { askInline } from './launcher/launcher-ask';
-import { NewSpace, SpaceSettings } from './space-settings';
-import { liveTitle, statusText } from './apps/notes/notes-state';
-import { Pane, SplitDivider } from './SplitView';
-import { LearnPanel } from './LearnPanel';
-import { LESSONS } from './learn';
-import { Setup } from './Setup';
-import { saveShare } from './split';
+import { NewSpace, SpaceSettings } from './window/spaces/space-settings';
+import { liveTitle, statusText } from './common/library/notes-state';
+import { Pane, SplitDivider } from './window/SplitView';
+import { LearnPanel } from './window/learn/LearnPanel';
+import { LESSONS } from './window/learn/learn';
+import { Setup } from './window/setup/Setup';
+import { saveShare } from './window/split';
 import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './review/ReviewBar';
-import { ShortcutSheet } from './ShortcutSheet';
-import { shortcutSheet } from './shortcut-sheet';
+import { ShortcutSheet } from './window/ShortcutSheet';
+import { shortcutSheet } from './window/shortcut-sheet';
 
 import { moreEntries, WORK_WINDOW, ALONE, KIND_NAME, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
 import { useAppData } from './window/useAppData';
@@ -122,9 +122,9 @@ export function App() {
     workInWindow, workToMain, tucked, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
-    inTasks, inSkills, extPlace, skills, inStudio, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
+    inTasks, inSkills, extPlace, skills, inMusic, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
     setNotNow, menuContext, sheetOwn, commenting, openComments, openSuggestions, setCommenting, agentView,
-    setAgentView, setSideMode, setAgentRun, bringing, toggleMobius, layout, inSlides, inCanvas, boards, inChanges,
+    setAgentView, setSideMode, setAgentRun, bringing, toggleMobius, layout, inSlides, inWhiteboard, boards, inChanges,
     threadIn, split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
     setSettingHit, settingsSlot, setSettingsTitle, focused, panes, setFocused, choosePane, swapPanes, closePane,
     shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, composeTo, setMeetWith, settingsChanged,
@@ -370,7 +370,7 @@ export function App() {
           : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) // Tasks: the open list
           : inFiles ? filesSub(files) // Files: how many items
           : inSkills ? <AbilitiesSub place={extPlace} skills={skills} /> // Abilities (marked)
-          : inStudio && songs.page ? <StudioSub songs={songs} /> // Music (marked, Music's own): the song's key and whether it is saved
+          : inMusic && songs.page ? <MusicSub songs={songs} /> // Music (marked, Music's own): the song's key and whether it is saved
           : inDatabase ? databaseSub(databases) // Database: the table's database and columns
           : inBrowser && active && /^https?:/.test(active.url) ? hostOf(active.url) // Browser (marked): the page's site, grey after its title
           : undefined,
@@ -412,7 +412,7 @@ export function App() {
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {onOneBar && (settingsOpen || !inAgent) && <OneBarTools app={settingsOpen ? 'settings' : app} bare />}
         {/* Comments pinned on cells, slides and boards start from the bar's end, as a document's do. */}
-        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inCanvas && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
+        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inWhiteboard && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
         {onOneBar && inAgent && !settingsOpen && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>

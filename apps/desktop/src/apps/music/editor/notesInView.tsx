@@ -1,11 +1,11 @@
 /** The track and clip that are open, and their notes as the notes editor shows them. */
 import { barBeats, type Effect, type StackEffect, type PluginEffect, builtinDevice, type Clip, keyPitches, drumRows, trackNotes, noteName, firstPass, playedNotes, type SongNote, type Track, putNotes, type Song } from '../song-format';
 import type { Device } from '../device-format';
-import { sungClip } from '../studio-singer';
-import { loopedNotes, MAX_SHOWN, focusOn } from '../studio-multiclip';
-import { DEVICES_CHANGED } from '../studio-library';
-import { isBlack, spellIn, stepOctave, scaleRows, moveNotes } from '../studio-view';
-import { foldedRows } from '../studio-fold';
+import { sungClip } from '../music-singer';
+import { loopedNotes, MAX_SHOWN, focusOn } from '../music-multiclip';
+import { DEVICES_CHANGED } from '../music-library';
+import { isBlack, spellIn, stepOctave, scaleRows, moveNotes } from '../music-view';
+import { foldedRows } from '../music-fold';
 import { DRUM_ROW_H, VEL_H, ENV_H, ROW_H, DRUM_KEYS_W, KEYS_W, MELODY_TOP, MELODY_BOTTOM, ROLL_BEAT_W, HEAD_W, BEAT_MIN } from './parts';
 import type { WithSongInEngine } from './useSongInEngine';
 

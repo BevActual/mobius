@@ -203,7 +203,7 @@
 .app[data-one] .kn-draft { border: 0; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
 .app[data-one] .wiki-doc[data-draft] .doc-sheet > .doc-paper { outline: 0; }
 
-/* Home: its own light at the top of the page, by the part of the day (Desk.tsx): warm in the morning, clear by day, rose in the evening, blue at night. */
+/* Home: its own light at the top of the page, by the part of the day (Home.tsx): warm in the morning, clear by day, rose in the evening, blue at night. */
 .app[data-one][data-app="agent"] { --home-light: #fff1e4; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .app[data-one][data-app="agent"] { --home-light: #2a1e17; } }
 .app[data-one][data-app="agent"]:has(.desk[data-part="afternoon"]) { --home-light: #e9f3fd; }

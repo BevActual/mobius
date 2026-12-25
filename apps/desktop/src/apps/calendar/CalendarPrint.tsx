@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import type { CalendarEvent } from '@mobius/shared';
-import { formatWith } from '../../dates';
-import { clock, daysFor, eventsOn, isoDay, rangeLabel, type CalendarMode } from './calendar-view';
+import { formatWith } from '../../common/time/dates';
+import { clock, daysFor, eventsOn, isoDay, rangeLabel, type CalendarMode } from '../../common/time/calendar-view';
 import './calendar-print.css';
 
 /** One event as a printed line: its time (or "All day"), title and place. */

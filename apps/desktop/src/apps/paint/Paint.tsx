@@ -5,9 +5,9 @@
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { ContextMenu, contextEntries, type ContextMenuItem } from '../../ContextMenu';
-import { EmptyState } from '../../EmptyState';
-import { SideNew } from '../../SideNew';
+import { ContextMenu, contextEntries, type ContextMenuItem } from '../../common/basics/ContextMenu';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { SideNew } from '../../common/library/SideNew';
 import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab, roomIn } from './paint-doc';
 import { moved, simplify, traceOf, type LineMark, type Mark, type MarkPoint } from './paint-marks';
@@ -43,7 +43,7 @@ import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
 import { MAX_SOUNDS } from './paint-sound';
 import { PaintToVideo, type ToVideo } from './PaintToVideo';
 import { blankCanvas, composite, masked, textCanvas, type PaintExportFormat, type PaintLayer, type PaintState } from './usePaint';
-import { onCommand } from '../../commands';
+import { onCommand } from '../../common/basics/commands';
 import './paint.css';
 
 /** Smudge's dabs, a fraction of the brush's width apart: close, so the colour is pulled smoothly. */

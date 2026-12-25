@@ -33,7 +33,7 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 ## In the apps
 
 - **Which recorder.** Where the window can encode H.264 on the graphics card (WebCodecs with `prefer-hardware`,
-  `h264Here` in `apps/desktop/src/system-mp4.ts`), the film goes to the
+  `h264Here` in `apps/desktop/src/common/media/system-mp4.ts`), the film goes to the
   system's MP4 writer as encoded frames (`video: 'h264'`, below). This comes first in every app, even where the
   window's own MediaRecorder makes MP4 (Video since 2026-12-24). Otherwise the window's MediaRecorder
   comes first wherever it makes H.264 MP4. Pictures sent to the system are kept for a window that can do

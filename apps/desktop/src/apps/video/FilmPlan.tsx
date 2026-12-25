@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import type { FilmPart, FilmPlan } from '@mobius/shared';
-import { changeTarget } from '../../actions';
+import { changeTarget } from '../../common/work/actions';
 import { goOn, leaveOut, makeFilm, putBack, stopFilm } from './film-maker';
 import { isShown, kept, lengthOf, paidParts, priceWords, quoteOf, rowsOf, totalOf, unfinished, willMake, type FilmMeans, type FilmRow } from './film-plan';
-import type { HubTarget } from '../../search-hub';
+import type { HubTarget } from '../../common/work/search-hub';
 import { useFilm, useFilmMeans } from './useFilm';
 import { nearestSeconds, shotsCost } from './video-shots';
-import { useCover } from '../../work-cover';
+import { useCover } from '../../common/library/work-cover';
 import { Button } from '../../ui';
 import './film-plan.css';
 

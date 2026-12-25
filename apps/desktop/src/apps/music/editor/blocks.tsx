@@ -2,18 +2,18 @@
 import { type KitSound, type BuiltinModulator, MOD_RANGE, type StackEffect, type InstrumentStack, type InstrumentChain, noteName, MAX_STACK, type StackChain, MAX_VARIATIONS, EFFECT_KINDS, EFFECT_NAMES, newEffect, type Effect } from '../song-format';
 import { useState } from 'react';
 import { controlRange, controlValue } from '../device-format';
-import { shownMacros, canRandomize, randomizeMacros, showMacros, storeVariation, overwriteVariation, renameVariation, launchVariation, duplicateVariation, deleteVariation, renameMacro, invertMap } from '../studio-macros';
-import { panText, deviceSettingText } from '../studio-view';
-import { type AutoChoice, toLane, fromLane, stackTargets } from '../studio-auto';
-import { switchAb, settingsOf, copyAb } from '../studio-ab';
-import { effectDevice, FX_PRESETS, applyEffectPreset } from '../studio-presets';
-import { PresetPicker } from '../StudioPresets';
-import { EFFECT_DETAILS, type SideSource, EffectCard, SidechainSection } from '../StudioEffect';
+import { shownMacros, canRandomize, randomizeMacros, showMacros, storeVariation, overwriteVariation, renameVariation, launchVariation, duplicateVariation, deleteVariation, renameMacro, invertMap } from '../music-macros';
+import { panText, deviceSettingText } from '../music-view';
+import { type AutoChoice, toLane, fromLane, stackTargets } from '../music-auto';
+import { switchAb, settingsOf, copyAb } from '../music-ab';
+import { effectDevice, FX_PRESETS, applyEffectPreset } from '../music-presets';
+import { PresetPicker } from '../MusicPresets';
+import { EFFECT_DETAILS, type SideSource, EffectCard, SidechainSection } from '../MusicEffect';
 import { IconButton, DeviceFrame, Select, AutomationLane, Segmented, ParamGrid, Knob, Button, type DeviceEdit, type Moved, Menu, NumberField } from '../../../ui';
-import { PluginBlock } from '../StudioPlugin';
-import { apartId } from '../../../apart-id';
+import { PluginBlock } from '../MusicPlugin';
+import { apartId } from '../../../common/basics/apart-id';
 import { Icon } from './parts';
-import { INSTRUMENT_CHOICES } from './StudioDevice';
+import { INSTRUMENT_CHOICES } from './MusicDevice';
 
 
 export const KIT_CELLS: readonly { k: keyof KitSound; name: string; step: number; log?: boolean; help: string }[] = [

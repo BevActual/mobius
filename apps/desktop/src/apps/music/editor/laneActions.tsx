@@ -1,9 +1,9 @@
 /** The editor's keys, and the lines that move a setting along the song. */
 import type { Track } from '../song-format';
-import { addTake } from '../studio-takes';
-import { type AutoChoice, autoChoices, setAuto, fromLane, toLane, laneEmpty } from '../studio-auto';
+import { addTake } from '../music-takes';
+import { type AutoChoice, autoChoices, setAuto, fromLane, toLane, laneEmpty } from '../music-auto';
 import { type AutomationPoint, replaceStretch, takeStretch, type LineShape, shapePoints, laneValueAt, simplify, LINE_SHAPES, LINE_SHAPE_NAMES } from '../../../ui';
-import type { ContextMenuItem } from '../../../ContextMenu';
+import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
 import type { WithSavingSong } from './savingSong';
 
 export function laneActions(w: WithSavingSong) {

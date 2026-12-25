@@ -1,11 +1,11 @@
-// What StudioEditor is given, and what one part of it needs from a part that comes after.
+// What MusicEditor is given, and what one part of it needs from a part that comes after.
 import type { Track } from '../song-format';
-import type { AutoChoice } from '../studio-auto';
+import type { AutoChoice } from '../music-auto';
 import type { PanelSpec } from '../../../ui';
-import type { NotesState } from '../../notes/useNotes';
+import type { NotesState } from '../../../common/library/useNotes';
 import type { Dispatch, SetStateAction } from 'react';
 
-export interface StudioEditorGiven {
+export interface MusicEditorGiven {
   songs: NotesState;
   review: { conversation: string } | null | undefined;
   working: boolean;

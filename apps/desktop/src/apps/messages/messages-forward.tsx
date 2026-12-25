@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ChatChannel, ChatMessage } from '@mobius/shared';
-import { Face } from '../../Face';
+import { Face } from '../../common/people/Face';
 import { channelLabel } from './messages-view';
 import { Button, Dialog, TextField } from '../../ui';
 

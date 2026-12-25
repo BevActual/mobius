@@ -2,7 +2,7 @@
 
 Mobius has speed budgets for four things a person feels: how long it takes to start, to switch apps, to open a long
 list, and how much memory it holds after long use. Every pull request measures them in the end-to-end suite
-(`apps/desktop/e2e/speed.spec.ts`) on the Windows CI machine. A figure over its budget fails the test.
+(`apps/desktop/e2e/window/speed.spec.ts`) on the Windows CI machine. A figure over its budget fails the test.
 
 ## The measures
 

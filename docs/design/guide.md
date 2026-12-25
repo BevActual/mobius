@@ -619,7 +619,7 @@ moved on to [the new look](#the-new-look).
   written one way. Names keep their capitals: apps, products, and places in Mobius (Trash, Inbox, Recently Deleted). So do
   the names of devices, presets and settings on them in Music. `ui/wording.test.ts` checks the commands.
 - An action that opens a dialog ends in one ellipsis character, "…", never three dots.
-- Dates and times go through `apps/desktop/src/dates.ts` and follow the computer's regional format. A screen never
+- Dates and times go through `apps/desktop/src/common/time/dates.ts` and follow the computer's regional format. A screen never
   mixes 13:00 with 1:00 PM.
 - Don't show file formats or storage details where a person's word will do.
 
@@ -715,7 +715,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 8. Is any word, line or button there that could go?
 9. Is it as calm as before with every app added and a busy day ([Keeping it calm](#keeping-it-calm))?
 
-Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
+Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/window/a11y.spec.ts`.
 A rule that a test can check should get one.
 
 ## What changed and why

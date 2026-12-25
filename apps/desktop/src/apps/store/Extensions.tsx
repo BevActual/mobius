@@ -5,15 +5,15 @@ import { BringInDialog, InstallDialog } from './Skills';
 import type { SkillsState } from './useSkills';
 import { APP_GROUPS, APPS, CORE_APPS, isAdded, isInstalled, isListed, withApps, wordsOf, type AppId, type AppInfo } from '../../apps';
 import { appsOf, FIELDS, type Field } from './fields';
-import { APP_ICONS } from '../../Rail';
-import { usePreferences } from '../../usePreferences';
-import { ContextMenu } from '../../ContextMenu';
-import { FromMobius } from '../../FromMobius';
-import { RowMark } from '../../RowMark';
+import { APP_ICONS } from '../../common/basics/Rail';
+import { usePreferences } from '../../common/basics/usePreferences';
+import { ContextMenu } from '../../common/basics/ContextMenu';
+import { FromMobius } from '../../common/between/FromMobius';
+import { RowMark } from '../../common/library/RowMark';
 import { AppSidebar, BAR_ICONS, barIcon, Menu, OneBarTools, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar } from '../../ui';
 import { addressName, connectorDisplayName, connectorProblem, isConnectorName, splitArgs, suggestName } from './connector-form';
-import { dateTimeLabel } from '../../dates';
-import { EmptyState } from '../../EmptyState';
+import { dateTimeLabel } from '../../common/time/dates';
+import { EmptyState } from '../../common/basics/EmptyState';
 import './abilities.css';
 
 /**

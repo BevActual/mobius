@@ -3,8 +3,8 @@
  * its camera at 1920 × 1080 on a canvas of its own,
  * and recorded as it plays, in real time, into a WebM or MP4; or, in the Rendered look, drawn frame by frame first.
  */
-import { newRecorder, recordFilm, recorderReady, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, wholeFilm, windowMakesMp4, windowRecorderSupports, type ExportFormat } from '../video/video-export';
-import { encodeFrames, framesHere, systemMp4 } from '../../system-mp4';
+import { newRecorder, recordFilm, recorderReady, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, wholeFilm, windowMakesMp4, windowRecorderSupports, type ExportFormat } from '../../common/media/video-export';
+import { encodeFrames, framesHere, systemMp4 } from '../../common/media/system-mp4';
 import { posedScene, type Animation } from './scene-anim';
 import { PictureMaker, renderShape, type Moment } from './scene-render';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';

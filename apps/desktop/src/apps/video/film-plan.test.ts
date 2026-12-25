@@ -1,6 +1,6 @@
 import type { FilmPart, FilmPlan } from '@mobius/shared';
 import { describe, expect, it } from 'vitest';
-import { parseCut, writeCut } from './cut-format';
+import { parseCut, writeCut } from '../../common/media/cut-format';
 import { beforeOf, paidParts, planCut, putMusic, putShot, putSound, quoteOf, rowsOf, totalOf, unfinished, willMake, withoutCards, type FilmMeans } from './film-plan';
 
 const MODEL = { gateway: 'openrouter', gatewayName: 'OpenRouter', model: 'veo', label: 'Veo', seconds: [4, 6, 8], shapes: ['16:9'], silent: 0.1, sound: 0.15, ends: true } as unknown as NonNullable<FilmMeans['model']>;

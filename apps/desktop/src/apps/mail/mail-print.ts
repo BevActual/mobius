@@ -1,5 +1,5 @@
 import type { MailContent } from '@mobius/shared';
-import { emailToPrint, printDoc } from '../../print-doc';
+import { emailToPrint, printDoc } from '../../common/pages/print-doc';
 
 /** Prints the open message as it is shown: formatted or plain, its pictures held back or not. */
 export function printMessage(content: MailContent): void {

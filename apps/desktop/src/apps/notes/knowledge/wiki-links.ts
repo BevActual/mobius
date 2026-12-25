@@ -1,5 +1,5 @@
 import type { Notebook } from '@mobius/shared';
-import { linkTo, pageOfLink } from '../note-links';
+import { linkTo, pageOfLink } from '../../../common/pages/note-links';
 
 /**
  * Knowledge's links, as Wikipedia's: a link may point at a page nobody has written yet. It shows red, a click writes

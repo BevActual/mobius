@@ -5,7 +5,7 @@
  * Places are in squares of the grid, x to the right and y down.
  */
 import table from '../../../../../crates/mobius-circuit/parts.json';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 export type Vec2 = [number, number];
 export type Turn = 0 | 90 | 180 | 270;

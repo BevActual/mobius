@@ -5,7 +5,7 @@ import type { Breakpoint } from './code-debug';
 import { type Lang, codeOutline } from './code-view';
 import { lineOf, lineStarts } from './code-doc';
 import type { CodeProblem, CodeAnswer, CodePlace, CodeSymbol } from '@mobius/shared';
-import { ContextMenu } from '../../ContextMenu';
+import { ContextMenu } from '../../common/basics/ContextMenu';
 import type { LanguageState } from './code-lsp';
 import type { TestResult, CodeState } from './useCode';
 import type { TestMark } from './code-run';

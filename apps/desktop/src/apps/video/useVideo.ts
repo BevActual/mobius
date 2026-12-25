@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isNotesFailure, type PaintInfo, type VideoProject } from '@mobius/shared';
-import { onPaint, paintClip, paintOf, renamedIn } from '../paint/paint-link';
-import { mediaUrl, parseCut, writeCut, type Cut } from './cut-format';
-import { mergeFile } from '../../text-merge';
+import { onPaint, paintClip, paintOf, renamedIn } from '../../common/media/paint-link';
+import { mediaUrl, parseCut, writeCut, type Cut } from '../../common/media/cut-format';
+import { mergeFile } from '../../common/pages/text-merge';
 import { setOpenFilm } from './film-maker';
 
 const LAST_KEY = 'mobius.video.last';
@@ -25,6 +25,8 @@ export function useVideo(active = true) {
   /** The cut as its file has it: what a change made elsewhere and the one here are both measured from. */
   const inFile = useRef('');
   const timer = useRef<number | undefined>(undefined);
+  /** Counts the changes made here, so a film read again meanwhile does not take one out. */
+  const changes = useRef(0);
   const url = useCallback((clip: string) => (project ? mediaUrl(project, clip, window.mobius.platform) : ''), [project]);
   // Linux's player does not read the media address itself, so there the clip is read through it once and played
   // from memory. Elsewhere the player reads it directly, in parts.
@@ -47,8 +49,11 @@ export function useVideo(active = true) {
     return ok;
   }, [api]);
 
-  const loadCut = useCallback(async (name: string) => {
+  const loadCut = useCallback(async (name: string, again = false) => {
+    const before = changes.current;
     const got = await api?.readCut(name);
+    // Changed here while the file was read: that change stays, and saving it takes in what the file has (save).
+    if (again && (changes.current !== before || live.current.project !== name)) return;
     if (!got || isNotesFailure(got)) { if (got) setMessage(got.message); return; }
     const read = parseCut(got.text);
     inFile.current = writeCut(read);
@@ -115,6 +120,8 @@ export function useVideo(active = true) {
   }, [api]);
 
   const change = useCallback((next: Cut) => {
+    changes.current++;
+    live.current = { ...live.current, cut: next, saved: false };
     setCut(next);
     setSaved(false);
     window.clearTimeout(timer.current);
@@ -124,10 +131,10 @@ export function useVideo(active = true) {
   // A planned film's parts go in through what is being edited here (film-maker.ts); from another window, the film is
   // read again as each goes in.
   useEffect(() => {
-    setOpenFilm(project ? { project, cut: () => live.current.cut, change: (next) => { live.current.cut = next; change(next); } } : null);
+    setOpenFilm(project ? { project, cut: () => live.current.cut, change } : null);
     return () => setOpenFilm(null);
   }, [project, change]);
-  useEffect(() => (active ? api?.onPlan?.((c) => { const now = live.current; if (c.project === now.project && now.saved) void loadCut(c.project); void refresh(); }) : undefined), [active, api, loadCut, refresh]);
+  useEffect(() => (active ? api?.onPlan?.((c) => { const now = live.current; if (c.project === now.project && now.saved) void loadCut(c.project, true); void refresh(); }) : undefined), [active, api, loadCut, refresh]);
 
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
@@ -142,7 +149,7 @@ export function useVideo(active = true) {
     return api?.onChanged((c) => {
       void refresh();
       const now = live.current;
-      if (now.project && (c.project === null || c.project === now.project) && c.by !== 'person' && now.saved) void loadCut(now.project);
+      if (now.project && (c.project === null || c.project === now.project) && c.by !== 'person' && now.saved) void loadCut(now.project, true);
     });
   }, [active, api]); // eslint-disable-line react-hooks/exhaustive-deps
 

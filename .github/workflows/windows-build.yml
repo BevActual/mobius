@@ -1,0 +1,101 @@
+# Mobius for Windows as its app tests drive it: a debug build of every program, with the interface inside. The app tests
+# (windows-e2e.yml) call this once and hand the result to their six machines, which used to build it each for themselves.
+#
+# It also runs by itself on main, to save what the crates of others compile to: a pull request can only read what its
+# own branch or main saved, and main's app tests are often cancelled (the same code just passed on its pull request),
+# so without this every pull request started from nothing. Twice a week too, so that it never goes a week unread, which
+# is when GitHub removes it, and so that it follows a new Rust.
+name: Windows build
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - crates/mobius-plugins/Cargo.lock
+      - .cargo/**
+      - .github/workflows/windows-build.yml
+  schedule:
+    - cron: '23 5 * * 1,4'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: build for Windows
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      # What the crates of others compile to. Only main saves it: a pull request can read main's, and one saved by every
+      # pull request (1.8 GB each) would push main's out of the 10 GB GitHub keeps.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-debug
+          workspaces: |
+            .
+            crates/mobius-plugins
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Chromium (CEF) for the Browser's tabs: its wrapper builds with CMake and Ninja (both ship with Visual Studio, off
+      # PATH), and its files (about 1 GB unpacked) download once per CEF version into a cached folder (CEF_PATH).
+      - name: Chromium's build tools and files
+        id: cef
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $ext = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+          foreach ($dir in (Join-Path $ext 'CMake\bin'), (Join-Path $ext 'Ninja')) {
+            if (-not (Test-Path $dir)) { throw "Not found: $dir" }
+            $dir >> $env:GITHUB_PATH
+          }
+          $version = (Select-String -Path Cargo.lock -Pattern '^name = "cef-dll-sys"' -Context 0,1).Context.PostContext[0] -replace '^version = "(.+)"$', '$1'
+          if (-not $version) { throw 'No cef-dll-sys in Cargo.lock' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "CEF_PATH=$(Join-Path $env:RUNNER_TEMP 'cef')" >> $env:GITHUB_ENV
+      - id: cef-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}\cef
+          key: cef-windows-${{ steps.cef.outputs.version }}
+      - run: npm ci
+      # First: the shell builds the interface's files into itself when it is compiled.
+      - name: Build the interface
+        run: npm run build -w @mobius/desktop
+      # Every program: the core, the shell, and the stand-ins the tests use (a fake model engine, Claude, an MCP server).
+      - name: Build the core, the shell and the test stand-ins
+        run: cargo build --workspace --bins
+      # Music's plug-in host and its test plug-ins, a workspace of their own (e2e/apps/music/music.spec.ts).
+      - name: Build the plug-in host and the test plug-ins
+        run: cargo build --manifest-path crates/mobius-plugins/Cargo.toml --workspace
+      - if: github.ref == 'refs/heads/main' && steps.cef-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}\cef
+          key: cef-windows-${{ steps.cef.outputs.version }}
+      # What stands beside the programs too: Chromium's files and its languages. Not the debug symbols, which are most of
+      # the size and nothing in the tests reads.
+      - name: Pack the programs
+        shell: pwsh
+        run: |
+          $files = foreach ($dir in 'target/debug', 'crates/mobius-plugins/target/debug') {
+            Get-ChildItem $dir -File | Where-Object { $_.Extension -notin '.pdb', '.d', '.lib', '.exp', '.rlib', '.ilk' -and $_.Name -notlike '.*' } | ForEach-Object { "$dir/$($_.Name)" }
+          }
+          $files += 'target/debug/locales', 'apps/desktop/dist'
+          $list = Join-Path $env:RUNNER_TEMP 'programs.txt'
+          [IO.File]::WriteAllLines($list, [string[]]$files)
+          $tar = Join-Path $env:RUNNER_TEMP 'programs.tar'
+          & "$env:SystemRoot\System32\tar.exe" -cf $tar -T $list
+          if ($LASTEXITCODE) { throw 'The programs could not be packed' }
+          Write-Host "$($files.Count) entries, $([math]::Round((Get-Item $tar).Length / 1MB)) MB"
+          Get-ChildItem target/debug -File | Sort-Object Length -Descending | Select-Object -First 12 | ForEach-Object { Write-Host "$([math]::Round($_.Length / 1MB)) MB $($_.Name)" }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: windows-programs
+          path: ${{ runner.temp }}\programs.tar
+          compression-level: 1
+          retention-days: 2

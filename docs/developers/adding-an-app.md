@@ -25,12 +25,12 @@ and `reading/` to see every place below in a working app.
 | --- | --- |
 | Add the id to `AppId` and an entry to `APPS` with its name, group and the other words it is found by (`also`) | `apps/desktop/src/apps.ts` |
 | Leave it out of `DEFAULT_APPS`: a new app is added from Store. Add it to `COMPACT_APPS` if it is a pro app | `apps/desktop/src/apps.ts` |
-| Its page, its sidebar and all that only it uses, in a folder of its own. One folded into a bigger app goes in a folder inside that app's | `apps/desktop/src/apps/<app>/` |
+| Its page, its sidebar and all that only it uses, in a folder of its own. One folded into a bigger app goes in a folder inside that app's. What a second app comes to use moves to `common/` (`borders.test.ts` says so when it is forgotten) | `apps/desktop/src/apps/<app>/` |
 | Open it: the `in<App>` flag (`usePanes.tsx`), its list at the left (`useSidePanels.tsx`), its page (`paneContentOf.tsx`), and the window's title and subtitle (`App.tsx`) | `apps/desktop/src/window/`, `apps/desktop/src/App.tsx` |
-| Its icon, drawn on the 20 px grid like the others | `ICONS` in `apps/desktop/src/Rail.tsx` |
+| Its icon, drawn on the 20 px grid like the others | `ICONS` in `apps/desktop/src/common/basics/Rail.tsx` |
 | Its tile's colour, one flat value for every theme that white reads on at 3:1 | `--app-<id>` in `apps/desktop/src/tokens.css` |
 | Its tile, used by the launcher and the open tabs | One `[data-app="<id>"]` line in `apps/desktop/src/app-tiles.css` |
-| Its menu in the menu bar | `apps/desktop/src/menus.ts` |
+| Its menu in the menu bar | `apps/desktop/src/window/menus.ts` |
 | Its starts in the Mobius panel: two or three things to ask with something open, and one or two with nothing open | `apps/desktop/src/mobius/surface.ts` |
 | Its own panels go in the inspector column, or the bottom dock if wide. Never as tabs beside Mobius | [Panel layouts](../design/panel-layouts.md) |
 
@@ -68,8 +68,8 @@ that place, so check each.
   it, and keeps or discards the change. See [Testing](testing.md).
 - [ ] Seed files for its demo moment in `demo/workspace/`.
 - [ ] A section in the right page under `docs/apps/` (by its group), and a screenshot row in the README. Add it to
-  the list in `apps/desktop/e2e/screens.spec.ts` so the light and dark pictures are made with the rest.
-- [ ] A Learn lesson if it has something to teach (`apps/desktop/src/learn.ts`).
+  the list in `apps/desktop/e2e/window/screens.spec.ts` so the light and dark pictures are made with the rest.
+- [ ] A Learn lesson if it has something to teach (`apps/desktop/src/window/learn/learn.ts`).
 
 ## Not built yet
 

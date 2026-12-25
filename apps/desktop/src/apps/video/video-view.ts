@@ -1,4 +1,4 @@
-import { CARD_COLOURS, freshShotId, shotLength, shotStart, speedOf, type Cut, type Shot } from './cut-format';
+import { CARD_COLOURS, freshShotId, shotLength, shotStart, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
 
 /**
  * The Video app's arithmetic, kept apart from the screen so it can be tested: changing the cut (adding, splitting,

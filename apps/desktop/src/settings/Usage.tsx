@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { UsageRow } from '@mobius/shared';
 import { appName } from '../apps';
-import { dayLabel, systemLocale } from '../dates';
+import { dayLabel, systemLocale } from '../common/time/dates';
 import { settingPath } from './manifest';
 import { Empty, Placeholder, Row } from './primitives';
 import { Select } from '../ui';

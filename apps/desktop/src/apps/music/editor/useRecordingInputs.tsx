@@ -1,11 +1,11 @@
 /** What records: armed tracks, the input they hear, and a take that has arrived. */
 import { type Track, barBeats } from '../song-format';
 import { useEffect, useRef } from 'react';
-import { forEngine, loopPasses, keepTake } from '../studio-takes';
-import { engineReady, loadSong, armKeys, armInputs, onTake, takeClip } from '../studio-engine';
-import { audioTakeClip } from '../studio-session-record';
-import { recordOver } from '../studio-view';
-import { apartId } from '../../../apart-id';
+import { forEngine, loopPasses, keepTake } from '../music-takes';
+import { engineReady, loadSong, armKeys, armInputs, onTake, takeClip } from '../music-engine';
+import { audioTakeClip } from '../music-session-record';
+import { recordOver } from '../music-view';
+import { apartId } from '../../../common/basics/apart-id';
 import type { WithPlayback } from './usePlayback';
 
 export function useRecordingInputs(w: WithPlayback) {

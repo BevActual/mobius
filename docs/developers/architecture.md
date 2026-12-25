@@ -90,7 +90,8 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `apps/desktop/src/apps/<app>` | One app: its page, sidebar, styles, logic and unit tests. What is folded into a bigger app is a folder inside it (`docs/pdf`, `notes/cards`). `home` and `store` are Mobius's own |
 | `apps/desktop/src/mobius`, `live`, `launcher`, `review` | The Mobius panel and its chats, Mobius Live, the launcher, and keeping or discarding what Mobius changed |
 | `apps/desktop/src/window`, `settings`, `composer`, `editor`, `ui` | The main window's parts, Settings, the box you type to Mobius in, the writing surface Docs and Notes share, and the shared controls |
-| `apps/desktop/src/*` | Only what several of these share. A file one app uses goes in that app's folder |
+| `apps/desktop/src/common` | What several of these use, by subject: `basics` (small things every part is made with), `library` (an app's list of its files), `work` (spaces, search, what can be done from anywhere), `between` (things handed from one app to another), `people`, `time` (days and tasks), `pages` (pages of words) and `media` (pictures, film, sound). A file one app uses goes in that app's folder |
+| `apps/desktop/src/*` | Where the interface starts (`main.tsx`, `App.tsx`), the list of apps (`apps.ts`, `lazy-apps.tsx`), its styles and colours, and the tests that look at all of it |
 | `packages/shared` | The bridge contract and the TypeScript types generated from the Rust types |
 
 ## Where data lives
@@ -117,7 +118,7 @@ React takes the whole window away when anything in it fails to draw and nothing 
 error where it happened: each app, Settings and the Mobius panel show a page in their own place with a way to open them
 again, and the launcher, All apps, comments and Learn close. An error in `App` itself, which reads every app's data,
 shows a page for the whole window with Reload window. Each is logged as `[mobius] <name> could not draw`.
-`e2e/app-boundary.spec.ts` breaks Sheets on purpose to check it. A new part of the window that `App` draws beside the
+`e2e/window/app-boundary.spec.ts` breaks Sheets on purpose to check it. A new part of the window that `App` draws beside the
 apps goes in a `Boundary` too.
 
 ## Text from outside (prompt injection)
@@ -146,7 +147,7 @@ every model and every Permission setting, so no app needs its own fix.
    new tools for what they do.
 
 The tests are `crates/mobius-agent/tests/injection.rs` (each rule, in every Permission setting) and, end to end, a
-planted file, page and email in `apps/desktop/e2e/injection.spec.ts` and `mail.spec.ts`.
+planted file, page and email in `apps/desktop/e2e/mobius/injection.spec.ts` and `mail.spec.ts`.
 
 ## Design
 

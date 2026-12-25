@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { APPS, appName, isInstalled, isListed, type AppInfo } from '../apps';
-import { APP_ICONS } from '../Rail';
+import { APP_ICONS } from '../common/basics/Rail';
 import { appSettings, type AppOption, type NumberOption, type TextOption } from './app-settings';
 import { FOLDED_INTO_APP, settingPath, type SectionId } from './manifest';
 import { MailAccountsSettings } from '../apps/mail/MailAccounts';

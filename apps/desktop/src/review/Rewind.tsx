@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TurnRecord } from '@mobius/shared';
 import { describeChange } from './ReviewStrip';
-import { timeLabel } from '../dates';
+import { timeLabel } from '../common/time/dates';
 import { UndoToast } from '../ui';
 
 const APP_OF_KIND: Record<string, string> = {

@@ -4,7 +4,7 @@ import { parseSong, writeSong, type Song, type SongNote, type Track } from '../a
 type V1Song = Omit<Song, 'version' | 'tracks'> & { version: 1; tracks: (Omit<Track, 'clips'> & { notes: SongNote[] })[] };
 const v2 = (song: V1Song): Song => { const read = parseSong(JSON.stringify(song)); if ('error' in read) throw new Error(read.error); return read.song; };
 
-/** The preview's Studio: songs kept in memory while the preview is open, so Studio can be used without the Rust core. */
+/** The preview's Music: songs kept in memory while the preview is open, so Music can be used without the Rust core. */
 const now = Date.now();
 const chord = (pitches: number[], start: number, length = 4, velocity = 0.6) => pitches.map((pitch) => ({ pitch, start, length, velocity }));
 const DAY = 86_400_000;

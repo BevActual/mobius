@@ -1,5 +1,5 @@
 import type { CodeCellResult, DbCell } from '@mobius/shared';
-import { matchesIn, replaceIn } from '../../text-find';
+import { matchesIn, replaceIn } from '../../common/pages/text-find';
 
 /**
  * Notebooks (`.ipynb`, Jupyter's nbformat 4) as Code and the Notebook app show them: cells of code and Markdown, each

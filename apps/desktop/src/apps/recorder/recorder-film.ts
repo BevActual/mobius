@@ -1,6 +1,6 @@
 import type { RecordedClick, RecordedWords, Recording, RecordingAbout, RecordingFilm } from '@mobius/shared';
-import { backgroundOf, MAX_OVERLAYS, shotStart, speedOf, shotLength, type Cut, type Overlay, type Shot } from '../video/cut-format';
-import { framed, type MovePoint } from '../video/cut-points';
+import { backgroundOf, MAX_OVERLAYS, shotStart, speedOf, shotLength, type Cut, type Overlay, type Shot } from '../../common/media/cut-format';
+import { framed, type MovePoint } from '../../common/media/cut-points';
 import { pausesIn, takeOut, type Span } from '../video/film-cuts';
 import { captionsFrom } from '../video/video-words';
 

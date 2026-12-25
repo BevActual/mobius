@@ -1,11 +1,11 @@
 /** What Mobius changed, waiting to be kept or discarded. */
 import { parseSong } from '../song-format';
-import { CompareCard } from '../StudioCompare';
-import { songChanges, listenFrom } from '../studio-compare';
+import { CompareCard } from '../MusicCompare';
+import { songChanges, listenFrom } from '../music-compare';
 import type { MadeSong } from '@mobius/shared';
-import { SongCard } from '../StudioSung';
+import { SongCard } from '../MusicSung';
 import { putSong, isEmpty } from '../song-made';
-import { notesDiffer } from '../studio-view';
+import { notesDiffer } from '../music-view';
 import { ChangeBar } from '../../../review/ReviewBar';
 import type { WithRollGestures } from './rollGestures';
 
@@ -65,7 +65,7 @@ export function waitingChanges(w: WithRollGestures) {
       onSplit={() => { const of = madeSong.takes[madeSong.at]!; void making.split(of, (stems) => { const takes = madeSong.takes.map((t) => (t === of ? { ...t, stems, splits: true } : t)); const ids = showTake(made.before, takes, madeSong.at, madeSong.bar); setMade({ ...made, tracks: ids, song: { ...madeSong, takes } }); }); }}
       onKeep={() => setMade(null)} onDiscard={() => { stop(); showTake(made.before, [], 0, 0); setMade(null); }} />
   ) : null;
-  // What Make put in the arrangement (studio-make.ts): dashed with Keep and Discard, as Mobius's changes are, until one
+  // What Make put in the arrangement (music-make.ts): dashed with Keep and Discard, as Mobius's changes are, until one
   // is chosen. Discard puts the tracks back as they were before the first of them.
   const madeBar = songCard ?? (made && !proposal ? (
     <ChangeBar floating who={`Mobius made ${made.who}`} why={<span>Made on this computer with ACE-Step from your words; the take is kept in the song’s Samples, under Made.</span>}

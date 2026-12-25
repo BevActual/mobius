@@ -17,9 +17,9 @@ try {
 
 const failed = [];
 const unstable = [];
-// The speed figures from e2e/speed.spec.ts, kept with its test as annotations (its last try's, when it had two).
+// The speed figures from e2e/window/speed.spec.ts, kept with its test as annotations (its last try's, when it had two).
 let speed = [];
-// What axe found in e2e/a11y.spec.ts, kept with its test as annotations (its last try's).
+// What axe found in e2e/window/a11y.spec.ts, kept with its test as annotations (its last try's).
 let a11y = [];
 const walk = (suite) => {
   for (const spec of suite.specs ?? []) {

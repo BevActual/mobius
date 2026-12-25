@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Dialog, Select, TextField } from '../../ui';
-import { manyRenameProblem, renamedAll, type ManyRename } from './files-view';
+import { manyRenameProblem, renamedAll, type ManyRename } from '../../common/library/files-view';
 
 type Kind = ManyRename['kind'];
 type Where = 'before' | 'after';

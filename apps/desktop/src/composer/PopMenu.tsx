@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { morphOut, useMorphIn } from '../motion';
+import { morphOut, useMorphIn } from '../common/basics/motion';
 
 interface Props {
   /** Names the menu, and the button too unless `buttonLabel` is given. */

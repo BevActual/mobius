@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Cut } from './cut-format';
+import type { Cut } from '../../common/media/cut-format';
 import { dropIndex, duplicateShot, editPoints, filmstrip, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
 
 const cut: Cut = { version: 1, shots: [

@@ -1,6 +1,6 @@
 /** A recording's way into other apps: a page, a deck or an email made with the film or picture already in it. */
 import { isNotesFailure, type MailDraft } from '@mobius/shared';
-import { fileMarkdown } from '../notes/note-files';
+import { fileMarkdown } from '../../common/library/note-files';
 import { blankSlide, writeDeck, type Box } from '../slides/slides-format';
 
 /** `ratio` is how wide it is for its height. */

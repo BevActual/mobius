@@ -1,29 +1,29 @@
 // The main window, part 14: the menus, and what the launcher finds and runs.
 import { setAppReflexes } from '../mobius/app-reflex';
 import { useCallback, useRef, useEffect } from 'react';
-import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData, findItem } from '../menus';
-import { sendCommand } from '../commands';
+import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData, findItem } from './menus';
+import { sendCommand } from '../common/basics/commands';
 import { describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
 import type { FoundItem } from '../launcher/Launcher';
-import { putAway, showPiece, showTarget } from '../pieces';
+import { putAway, showPiece, showTarget } from '../common/between/pieces';
 import { DEFAULT_FOLDER } from '../apps/docs/Docs';
-import { isTemplate, templatesIn, fillTemplate, TEMPLATES_FOLDER, templateName } from '../apps/docs/docs-view';
+import { isTemplate, templatesIn, fillTemplate, TEMPLATES_FOLDER, templateName } from '../common/pages/docs-view';
 import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CODE_ZEN_EVENT } from '../apps/code/Code';
 import { RESEARCH_FOLDER } from '../apps/docs/research/Research';
 import { saveToReader } from '../apps/browser/reader/Reader';
 import { stepSpace, pageOutput } from '../apps/browser/Browser';
-import { pickFile, readFile } from '../apps/notes/note-files';
-import { calendarPrefs, setCalendarPrefs } from '../apps/calendar/calendar-view';
+import { pickFile, readFile } from '../common/library/note-files';
+import { calendarPrefs, setCalendarPrefs } from '../common/time/calendar-view';
 import { setNewLook } from '../new-look';
 import { loadBar } from '../ui/toolbarTabs';
-import { DEFAULT_LIST_NAME } from '../apps/tasks/tasks-view';
-import { type HubTarget, launcherFind, targetApp, targetOfRef } from '../search-hub';
+import { DEFAULT_LIST_NAME } from '../common/time/tasks-view';
+import { type HubTarget, launcherFind, targetApp, targetOfRef } from '../common/work/search-hub';
 import { type LauncherCommand, sourceCommands, findInSources } from '../launcher/launcher-sources';
 import { useDailyLauncherSources, useMoreLauncherSources } from '../launcher/app-launcher';
 import { useNoteQuickOpen, recentNotes } from '../apps/notes/note-quick-open';
-import { setCheckedLast } from '../checked-last';
-import { setNoteSort } from '../apps/notes/note-sort';
+import { setCheckedLast } from '../common/work/checked-last';
+import { setNoteSort } from '../common/library/note-sort';
 import { noteTemplates, templatesNotebook, savedTemplates, KEPT_NOTE_TEMPLATES } from '../apps/notes/note-templates';
 import { setWorkingLook } from '../mobius/working-look';
 import type { WithAsking } from './useAsking';
@@ -186,7 +186,7 @@ export function useMenus(w: WithAsking) {
         record: () => recorder.setChoosing('record'),
         screenshot: () => recorder.setChoosing('screenshot'),
       },
-      studio: {
+      music: {
         newSong: () => createActions.find((a) => a.id === 'song')!.run(),
         // Music's first page: the open song is saved and put away, and opens again next time.
         firstPage: () => { if (songs.page) void songs.putAway(songs.page.path); },
@@ -208,7 +208,7 @@ export function useMenus(w: WithAsking) {
         newResearch: () => createActions.find((a) => a.id === 'research')!.run(),
         newFolder: () => sendCommand('new-folder'),
       },
-      canvas: {
+      whiteboard: {
         newBoard: () => createActions.find((a) => a.id === 'board')!.run(),
         newFolder: () => sendCommand('new-folder'),
         newSticky: () => sendCommand('new-sticky'),

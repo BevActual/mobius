@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Cut } from './cut-format';
+import type { Cut } from '../../common/media/cut-format';
 import { MOST_SHOTS, pausesOf, takeOut, talking, withRoom, type Piece } from './film-cuts';
 
 export interface PauseCutter {

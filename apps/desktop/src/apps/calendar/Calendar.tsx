@@ -1,4 +1,4 @@
-import { showPiece } from '../../pieces';
+import { showPiece } from '../../common/between/pieces';
 import { DAY_ALERTS, TIMED_ALERTS, alertLabel } from './calendar-alerts';
 import { BIRTHDAYS } from './birthday-events';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboard, type ReactNode } from 'react';
@@ -6,23 +6,23 @@ import { createPortal } from 'react-dom';
 import type { CalendarDraft, CalendarEvent, CalendarMeeting, CalendarPerson, CalendarSuggestion, CalendarWith, RepeatScope } from '@mobius/shared';
 import { meetingKey, meetingOfKey, roomLabel, roomName, teamCallChoices, useTeamRooms, type TeamRoom } from './calendar-meeting';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from '../../commands';
-import { GROW_MS, growFrom } from '../../motion';
-import { slideIn } from '../../app-motion';
-import { formatWith } from '../../dates';
-import { settleBy, settleGone } from '../../settle';
-import { ContactPanel, useAddressSuggestions } from '../contacts/ContactPanel';
-import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from './calendar-view';
-import { DEFAULT_LIST_NAME, parseWhen } from '../tasks/tasks-view';
+import { onCommand } from '../../common/basics/commands';
+import { GROW_MS, growFrom } from '../../common/basics/motion';
+import { slideIn } from '../../common/basics/app-motion';
+import { formatWith } from '../../common/time/dates';
+import { settleBy, settleGone } from '../../common/pages/settle';
+import { ContactPanel, useAddressSuggestions } from '../../common/people/ContactPanel';
+import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
+import { DEFAULT_LIST_NAME, parseWhen } from '../../common/time/tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
-import { landing, newIn, useArrivals } from '../../arrive';
+import { landing, newIn, useArrivals } from '../../common/basics/arrive';
 import './calendar.css';
-import { AppGlance, useGlanceSlot } from '../../PanelSlots';
-import { MobiusMark } from '../../MobiusMark';
+import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { CalendarRepeatDialog } from './CalendarRepeatDialog';
 import { CalendarViewDialog } from './CalendarViewDialog';
 import { CalendarPrint } from './CalendarPrint';
-import { isRule, ruleWords } from './calendar-rule';
+import { isRule, ruleWords } from '../../common/time/calendar-rule';
 
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
 const CUSTOM_REPEAT = '__custom';
@@ -46,19 +46,19 @@ export function CalendarGlance({ calendar }: { calendar: CalendarState }) {
 }
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
-import type { Start } from '../../SideNew';
+import type { Start } from '../../common/library/SideNew';
 import { CalendarBar, CalendarOver } from './CalendarBar';
-import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
+import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { onPrintKey } from '../../ui/find-box';
 import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
-import { GoesWith } from '../../GoesWith';
-import { taskId } from '../../goes-with';
-import { guestsOf, prepareWords, type EventFor } from './calendar-view';
+import { GoesWith } from '../../common/between/GoesWith';
+import { taskId } from '../../common/between/goes-with';
+import { guestsOf, prepareWords, type EventFor } from '../../common/time/calendar-view';
 import { EventCard, type EventField } from './EventCard';
-import type { HubTarget } from '../../search-hub';
-import { isMeeting } from '../../meeting-start';
+import type { HubTarget } from '../../common/work/search-hub';
+import { isMeeting } from '../../common/time/meeting-start';
 import { NewTeamCalendar, teamCalendarFolder, teamCalendarNote, useTeamCalendars } from './calendar-team';
-import { useFolderSharing } from '../files/folder-sharing';
+import { useFolderSharing } from '../../common/people/folder-sharing';
 import { FindTime, busyNames, teamInvited, useBusy, useTeamPeople } from './calendar-busy';
 
 /** An hour's height: 64 in the comfortable density (a working day shows whole), 48 in the compact one. */

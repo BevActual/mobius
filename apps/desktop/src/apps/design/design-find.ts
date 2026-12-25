@@ -1,5 +1,5 @@
 import type { DesignDoc, TextRun } from './design-format';
-import { matchesIn, replaceIn } from '../../text-find';
+import { matchesIn, replaceIn } from '../../common/pages/text-find';
 
 export { matchesIn };
 

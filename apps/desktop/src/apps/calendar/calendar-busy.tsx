@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isNotesFailure, type ServerTeamPerson, type TeamBusy } from '@mobius/shared';
-import { addDays, clock, hourLabel, isoDay, isoTime, localDate } from './calendar-view';
-import { formatWith } from '../../dates';
+import { addDays, clock, hourLabel, isoDay, isoTime, localDate } from '../../common/time/calendar-view';
+import { formatWith } from '../../common/time/dates';
 import { Button, Dialog } from '../../ui';
 
 /**

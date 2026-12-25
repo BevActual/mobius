@@ -1,6 +1,6 @@
 import { Menu as Base } from '@base-ui/react/menu';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
-import { growFrom, morphOut } from '../motion';
+import { growFrom, morphOut } from '../common/basics/motion';
 import { KeyCaps } from './Tooltip';
 
 /**

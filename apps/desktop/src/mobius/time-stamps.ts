@@ -1,4 +1,4 @@
-import { systemLocale } from '../dates';
+import { systemLocale } from '../common/time/dates';
 
 /** A gap longer than this between messages starts a new group, with its time above it. */
 export const GROUP_GAP_MS = 15 * 60 * 1000;

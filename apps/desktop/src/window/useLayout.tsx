@@ -2,17 +2,17 @@
 import { useRef, useEffect, useState, type ReactNode, useMemo, useLayoutEffect, useCallback } from 'react';
 import type { AppId } from '../apps';
 import { suggestionsFor, isStarter } from '../mobius/surface';
-import { switchIn, morphOut } from '../motion';
-import type { Side } from '../resize';
-import { eventsOn } from '../apps/calendar/calendar-view';
+import { switchIn, morphOut } from '../common/basics/motion';
+import type { Side } from '../common/basics/resize';
+import { eventsOn } from '../common/time/calendar-view';
 import { NEW_LOOK_APPS } from '../new-look';
-import { fitDocks } from '../dock-fit';
+import { fitDocks } from './dock-fit';
 import type { AppMenuState, PanelSpec } from '../ui';
 import { loadBar, BAR_CHANGED } from '../ui/toolbarTabs';
-import { nest, smartView } from '../apps/tasks/tasks-view';
+import { nest, smartView } from '../common/time/tasks-view';
 import { toRead } from '../apps/browser/reader/reader-format';
 import { appOfTurn, appOfTool } from '../mobius/activity';
-import { asksForSheet } from '../shortcut-sheet';
+import { asksForSheet } from './shortcut-sheet';
 import { useWorkingLook } from '../mobius/working-look';
 import { useWideWindow, OWN_LIST, useWindowWidth } from './parts';
 import type { WithWorkTabs } from './useWorkTabs';
@@ -22,9 +22,9 @@ export function useLayout(w: WithWorkTabs) {
     inTasks, tasks, notes, calendar, activity, needsYou, conversation, browser, docs, sheets, slides, code, video,
     skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList,
     decks, faces, pdfs, views, databases, terminal, research, reading, mail, chatOpen, app, setChatOpen, panes,
-    turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inCanvas,
-    inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
-    inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inStudio, inVideo, inSkills, inNotes, inDocs,
+    turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inWhiteboard,
+    inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
+    inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inMusic, inVideo, inSkills, inNotes, inDocs,
     inSheets, inSlides, inCalendar, shows, inActivity, inChanges, settings, surface, miniOpen, settingsOpen,
   } = w;
   // A list counts its tasks as it shows them: subtasks sit under their task and are not counted on their own.
@@ -170,7 +170,7 @@ export function useLayout(w: WithWorkTabs) {
   ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;

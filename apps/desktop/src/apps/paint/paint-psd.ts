@@ -22,7 +22,7 @@ export interface PsdLayer {
   /** How much shows, in the mask's alpha; `fill` is how much shows outside the mask's box (0 or 255). */
   mask: { left: number; top: number; pixels: Pixels; fill: number } | null;
   maskOff: boolean;
-  /** The group it is in (one level, as Canvas has them), or null. */
+  /** The group it is in (one level, as Paint has them), or null. */
   group: PsdGroup | null;
   style: LayerStyle | null;
 }
@@ -49,7 +49,7 @@ export function psdBlendOf(op: GlobalCompositeOperation): NonNullable<Layer['ble
 const hex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
 const clampTo = (v: number, hi: number) => Math.max(0, Math.min(hi, Math.round(v)));
 
-/** A drop shadow and a colour outline, as Canvas draws them, from a layer's Photoshop effects; null when neither. */
+/** A drop shadow and a colour outline, as Paint draws them, from a layer's Photoshop effects; null when neither. */
 export function styleOf(fx: LayerEffectsInfo | undefined): LayerStyle | null {
   if (!fx || fx.disabled) return null;
   const shadow = fx.dropShadow?.find((x) => x.enabled !== false);
@@ -152,7 +152,7 @@ const canvasOf = (w: number, h: number) => { const c = document.createElement('c
 
 /** The picture's layers as canvases the picture's size, ready for Paint. */
 export function canvasLayers(pic: PsdPicture): { name: string; canvas: HTMLCanvasElement; opacity: number; visible: boolean; locked: boolean; blend: GlobalCompositeOperation; clip?: boolean; mask?: HTMLCanvasElement | null; maskOff?: boolean; group?: PaintGroup; style?: LayerStyle }[] {
-  // One PaintGroup for all the layers of a group, as Canvas shares it.
+  // One PaintGroup for all the layers of a group, as Paint shares it.
   const made = new Map<number, PaintGroup>();
   const groupOf = (g: PsdGroup): PaintGroup => {
     let got = made.get(g.key);

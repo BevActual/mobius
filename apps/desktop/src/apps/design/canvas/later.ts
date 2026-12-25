@@ -1,5 +1,5 @@
 // What OpenDesign is given, and what one part of it needs from a part that comes after.
-import type { NotesState } from '../../notes/useNotes';
+import type { NotesState } from '../../../common/library/useNotes';
 import type { PanelSpec } from '../../../ui';
 import type { DesignFrame } from '../design-format';
 import type { Drag } from './parts';
