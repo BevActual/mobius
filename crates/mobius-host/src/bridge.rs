@@ -181,8 +181,8 @@ fn wait_for_marks_at_most(marking: &(Mutex<u32>, std::sync::Condvar), most: std:
 /// Whether a call from the window changes a file the person keeps, as a save or a rename in an app does. Looking,
 /// exporting and what is kept outside the workspace do not.
 fn edits_files(namespace: &str, method: &str) -> bool {
-    const APPS: [&str; 35] = [
-        "boards", "cad", "calendar", "cards", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "papers", "pdf", "photos", "projects",
+    const APPS: [&str; 36] = [
+        "boards", "cad", "calendar", "cards", "circuits", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "papers", "pdf", "photos", "projects",
         "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "slides", "songs", "tasks", "type", "video", "views", "wiki",
     ];
     const EDITS: [&str; 25] = [
@@ -2849,7 +2849,7 @@ mod tool_schema_tests {
 mod edits_files_tests {
     #[test]
     fn a_change_to_a_file_is_told_from_a_look_at_one() {
-        for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "linkNames"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
+        for (app, method) in [("circuits", "save"), ("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "linkNames"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
             assert!(super::edits_files(app, method), "{app}.{method}");
         }
         for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("files", "copyOut"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {

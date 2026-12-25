@@ -1083,7 +1083,7 @@ test('a picture saved beside a part opens as itself, and copied from Recents it 
   await picture.dblclick();
   const look = shell().getByRole('dialog', { name: 'Preview of Bracket.png' });
   await expect(look.getByRole('img')).toBeVisible();
-  await expect(look.getByRole('button', { name: 'Open' })).toHaveCount(0);
+  await expect(look.getByRole('button', { name: 'Open in Photo' })).toBeVisible();
   await shell().keyboard.press('Escape');
   await expect(look).toHaveCount(0);
 
@@ -1159,4 +1159,76 @@ test('From Mobius offers work as others open it, and answers with real files', a
   await ask({ accept: 'picture', most: 10 });
   await picker.getByRole('option', { name: /Bracket/ }).dblclick();
   await expect(picker.getByRole('alert')).toContainText('could not be used');
+});
+
+test('a photo goes out of Files with its edits, and shows them there', async () => {
+  const album = path.join(userData, 'workspace', 'photos', 'Trip');
+  fs.mkdirSync(album, { recursive: true });
+  fs.writeFileSync(path.join(album, 'Red.png'), Buffer.from(DOT, 'base64'));
+  fs.writeFileSync(path.join(album, 'Red.png.edits.json'), JSON.stringify({ version: 1, adjustments: [{ id: 'a1', name: 'Grey', saturation: -100 }] }));
+  await start();
+  await openFiles();
+  // How far a picture is from grey: 0 when its edits are on it, over 200 for the photo as it was taken.
+  const colour = (src: string) => shell().evaluate(async (from) => {
+    const img = new Image(); img.src = from; await img.decode();
+    const c = document.createElement('canvas'); c.width = c.height = 1;
+    const g = c.getContext('2d')!; g.drawImage(img, 0, 0, 1, 1);
+    const [r = 0, gr = 0, b = 0] = g.getImageData(0, 0, 1, 1).data;
+    return Math.max(r, gr, b) - Math.min(r, gr, b);
+  }, src);
+  expect(await colour(`data:image/png;base64,${DOT}`)).toBeGreaterThan(100);
+  const card = shell().getByRole('region', { name: 'Recent work' }).getByRole('button', { name: /^Red/ }).first();
+  await expect(card.locator('img')).toBeVisible();
+  expect(await colour((await card.locator('img').getAttribute('src'))!)).toBeLessThan(12);
+
+  await shell().evaluate(() => {
+    const w = window as unknown as { got?: unknown };
+    window.dispatchEvent(new CustomEvent('mobius:pick-from-mobius', { cancelable: true, detail: { accept: 'picture', done: async ([file]: File[]) => {
+      w.got = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok({ name: file!.name, src: r.result }); r.readAsDataURL(file!); });
+    } } }));
+  });
+  await shell().getByRole('dialog', { name: 'From Mobius' }).getByRole('option', { name: /Red/ }).dblclick();
+  const got = () => shell().evaluate(() => (window as unknown as { got?: { name: string; src: string } }).got);
+  await expect.poll(async () => (await got())?.name).toMatch(/^Red\.(png|jpg)$/);
+  expect(await colour((await got())!.src)).toBeLessThan(12);
+});
+
+test('a file in Downloads opens in the app for its kind, as one copy', async () => {
+  const work = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(work, 'Downloads'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'Downloads', 'prices.csv'), 'Item,Price\nBolt,2\n');
+  fs.writeFileSync(path.join(work, 'Downloads', 'Site.png'), Buffer.from(DOT, 'base64'));
+  await start();
+  const downloads = async () => {
+    await openFiles();
+    // Files comes back to the folder it was in, once that has been read.
+    const folder = shell().getByRole('row', { name: /^Downloads/ }), file = shell().getByRole('row', { name: /prices/ });
+    await expect(folder.or(file)).toBeVisible();
+    if (await folder.isVisible()) await folder.dblclick();
+  };
+  const books = () => (fs.existsSync(path.join(work, 'sheets')) ? fs.readdirSync(path.join(work, 'sheets')).filter((n) => n.startsWith('prices')) : []);
+  await downloads();
+  await shell().getByRole('row', { name: /prices/ }).dblclick();
+  await expect(shell().getByText('This is a copy in Sheets. The file in Downloads stays as it is.')).toBeVisible();
+  await expect(shell().getByRole('gridcell', { name: 'A2', exact: true })).toHaveText('Bolt');
+  expect(books()).toEqual(['prices']);
+  await downloads();
+  await shell().getByRole('row', { name: /prices/ }).dblclick();
+  await expect(shell().getByRole('gridcell', { name: 'A2', exact: true })).toHaveText('Bolt');
+  expect(books()).toEqual(['prices']);
+  // A newer file under the same name is not the copy made before.
+  fs.writeFileSync(path.join(work, 'Downloads', 'prices.csv'), 'Item,Price\nScrew,3\n');
+  await downloads();
+  await shell().getByRole('row', { name: /prices/ }).dblclick();
+  await expect(shell().getByRole('gridcell', { name: 'A2', exact: true })).toHaveText('Screw');
+  expect(books().length).toBe(2);
+  // A picture is looked at first, and nothing is copied until it is asked for.
+  await downloads();
+  await shell().getByRole('row', { name: /Site/ }).dblclick();
+  const look = shell().getByRole('dialog', { name: 'Preview of Site.png' });
+  await expect(look.getByRole('img')).toBeVisible();
+  expect(fs.existsSync(path.join(work, 'photos', 'From Files'))).toBe(false);
+  await look.getByRole('button', { name: 'Open in Photo' }).click();
+  await expect.poll(() => fs.existsSync(path.join(work, 'photos', 'From Files', 'Site.png'))).toBe(true);
+  expect(fs.existsSync(path.join(work, 'Downloads', 'Site.png'))).toBe(true);
 });

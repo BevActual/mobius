@@ -1,6 +1,6 @@
 import type { FileCover } from '../../work-cover';
 import { windowPlays } from '../../clip-play';
-import { isNotesFailure } from '@mobius/shared';
+import { isNotesFailure, type FilePeek } from '@mobius/shared';
 import { mediaUrl, parseCut } from '../video/cut-format';
 
 /** A cover's longest sides, twice what a tile shows it at. */
@@ -14,10 +14,22 @@ export function fitted(w: number, h: number): [number, number] {
   return [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))];
 }
 
+/** What Space shows of a file: a photo with its edits, as it looks in Photo, and anything else as Files reads it. */
+export async function lookAt(path: string, max = 1600): Promise<FilePeek | null> {
+  // A GIF is left as it is, so it still moves.
+  const photo = /^photos\/(.+\.(?:png|jpe?g|webp|bmp))$/i.exec(path)?.[1];
+  if (photo) {
+    // One Photo can't read is shown as the file it is.
+    const src = await import('../photo/photo-file').then(({ drawPhoto }) => drawPhoto(photo, max, (p, small) => window.mobius.photos?.read(p, small), max <= SIZE[0])).then((c) => c.toDataURL('image/webp', 0.92)).catch(() => null);
+    if (src) return { kind: 'image', src };
+  }
+  return (await window.mobius.files?.peek?.(path)) ?? null;
+}
+
 /** Any file of the workspace as a small picture: a picture itself, a PDF's first page, a film's early moment. */
 export async function drawFile(kind: FileCover, path: string): Promise<string | null> {
   if (kind === 'video') return film(path);
-  const got = await window.mobius.files?.peek?.(path);
+  const got = await (kind === 'picture' ? lookAt(path, SIZE[0]) : window.mobius.files?.peek?.(path));
   if (kind === 'pdf') return got?.kind === 'pdf' ? firstPage(got.src) : null;
   return got?.kind === 'image' ? smaller(got.src) : null;
 }

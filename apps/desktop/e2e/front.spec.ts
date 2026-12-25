@@ -16,21 +16,32 @@ function type(keys: string): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
 }
 
+/** The window that took the last press: said when a test fails, since a window left over by another program can lie there. */
+let pressed = '';
+test.afterEach(() => { if (test.info().errors.length) console.log(`[front] the last press went to ${pressed}`); });
+
 /** Presses the left button at a point of the screen, in pixels, with the computer's own mouse; `right` drags it that far first. */
 function press(at: { x: number; y: number }, right = 0): void {
-  execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
+  pressed = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
 Add-Type -TypeDefinition @'
-using System;using System.Threading;using System.Runtime.InteropServices;
+using System;using System.Text;using System.Threading;using System.Runtime.InteropServices;
 public static class Mouse{
+ [StructLayout(LayoutKind.Sequential)]struct Point{public int X,Y;}
+ [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(Point p);
+ [DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr w,uint f);
+ [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr w,out uint id);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr w,StringBuilder s,int n);
  [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
  [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")]static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);
- public static void Press(int x,int y,int right){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);
+ public static string Press(int x,int y,int right){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);
+  Point p;p.X=x;p.Y=y;IntPtr w=GetAncestor(WindowFromPoint(p),2);uint id;GetWindowThreadProcessId(w,out id);StringBuilder s=new StringBuilder(200);GetWindowText(w,s,200);
+  mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);
   if(right!=0){Thread.Sleep(140);for(int i=1;i<=20;i++){SetCursorPos(x+right*i/20,y);mouse_event(1,0,0,0,UIntPtr.Zero);Thread.Sleep(20);}Thread.Sleep(100);}
-  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);}
+  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);return "["+s+"] of "+(id==0?"nothing":System.Diagnostics.Process.GetProcessById((int)id).ProcessName);}
 }
 '@
-[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)})`]);
+[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)})`]).toString().trim();
 }
 
 // CI's screens are 1024 by 768 pixels and Mobius's window is 1440 wide. The mouse stops at the screen's edge, so the

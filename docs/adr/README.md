@@ -15,6 +15,7 @@ kept as written; a later ADR that changes an earlier one says so at the top of b
 | [0008](0008-shared-controls-on-base-ui.md) | Shared controls on Base UI, styled with tokens | Accepted |
 | [0009](0009-chromium-draws-the-window.md) | Chromium draws Mobius's own window; Tauri goes later | Accepted |
 | [0010](0010-a-server-people-run-themselves.md) | A server people run themselves, and optional accounts | Accepted |
+| [0011](0011-apps-describe-themselves.md) | Apps describe themselves once, on a card | Accepted; not built yet |
 
 For how these fit together today, read [Architecture](../developers/architecture.md).
 

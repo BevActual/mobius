@@ -196,3 +196,68 @@ test('feeds come in from another reader\'s OPML file and go out as one', async (
   expect(out).toContain(`xmlUrl="${fixture.origin}/feed.xml"`);
   expect(out).toContain('text="Slow Travel"');
 });
+
+/** A page as an earlier version left it on disk, saved a while ago. */
+function savedBefore(list: string, title: string, daysAgo: number): void {
+  const dir = path.join(userData, 'workspace', 'reading', list);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${title}.md`);
+  fs.writeFileSync(file, `# ${title}\n\n[example.com](https://example.com/${encodeURIComponent(title)}) · saved 2026-12-01 · 1 min read\n\n---\n\nThe words of ${title}.\n`);
+  const then = new Date(Date.now() - daysAgo * 86_400_000);
+  fs.utimesSync(file, then, then);
+}
+
+test('pages saved in an earlier version are found by name before the Browser is opened, whatever list they are in', async () => {
+  savedBefore('Reading list', 'Harbour ferries', 3);
+  savedBefore('Reading', 'Made-up reading', 5);
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  const shell = mobius.shell;
+  // Started again in Notes, so nothing of the Browser's has been read: its list loads when it is first opened.
+  await shell.evaluate(() => localStorage.setItem('mobius.split.panes', JSON.stringify(['notes', null])));
+  await shell.reload();
+  await expect(shell.locator('[data-platform][data-app="notes"]')).toBeVisible();
+  const find = shell.getByRole('combobox', { name: 'Find apps, pages and commands' });
+  for (const title of ['Harbour ferries', 'Made-up reading']) {
+    await shell.keyboard.press('Control+k');
+    await find.fill(title);
+    await expect(shell.getByRole('option', { name: new RegExp(`^${title}`) }).first()).toBeVisible();
+    await shell.keyboard.press('Escape');
+    await expect(find).toBeHidden();
+  }
+  await shell.keyboard.press('Control+k');
+  await find.fill('Made-up reading');
+  await shell.getByRole('option', { name: /^Made-up reading/ }).first().click();
+  await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Made-up reading.');
+});
+
+test('Read later lists every page saved in an earlier version, and leaves out the finished ones', async () => {
+  for (let n = 1; n <= 13; n++) savedBefore('Reading list', `Saved page ${n}`, n);
+  savedBefore('Reading', 'Made-up reading', 30);
+  savedBefore('Archive', 'Finished page', 1);
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  const shell = mobius.shell;
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
+  await shell.keyboard.press('Enter');
+  // The newest opens by itself, and the panel lists the rest: twelve at first, then all of them.
+  await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Saved page 1.');
+  const later = shell.getByRole('list', { name: 'Read later' });
+  await expect(later.getByRole('listitem')).toHaveCount(12);
+  await shell.getByRole('button', { name: 'Show all 14' }).click();
+  await expect(later.getByRole('listitem')).toHaveCount(14);
+  await expect(later).not.toContainText('Finished page');
+  await later.getByRole('button', { name: 'Made-up reading' }).click();
+  await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Made-up reading.');
+  if (process.env.MOBIUS_SCREENS) await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'read-later-all.png') });
+});
+
+test('with nothing left in the Reading list, a page saved in another list still opens', async () => {
+  savedBefore('Reading', 'Made-up reading', 5);
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  const shell = mobius.shell;
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
+  await shell.keyboard.press('Enter');
+  await expect(shell.getByRole('list', { name: 'Read later' })).toContainText('Made-up reading');
+  await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Made-up reading.');
+});

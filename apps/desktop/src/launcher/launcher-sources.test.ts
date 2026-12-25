@@ -61,4 +61,11 @@ describe('commands that read the line', () => {
     off();
     expect((found as readonly FoundItem[]).map((f) => f.id)).toEqual(['e', 'x']);
   });
+
+  it('lists a thing found twice once, where it came first', () => {
+    const off = registerLauncherSource({ app: 'files', find: () => [{ id: 's:Beds', app: 'sheets', label: 'Beds', detail: 'by its file', run: () => {} }, { id: 's:Other', app: 'sheets', label: 'Other', run: () => {} }] });
+    const found = findInSources('beds', [{ id: 's:Beds', app: 'sheets', label: 'Beds', detail: 'by its app', run: () => {} }]);
+    off();
+    expect((found as readonly FoundItem[]).map((f) => f.detail ?? f.id)).toEqual(['by its app', 's:Other']);
+  });
 });

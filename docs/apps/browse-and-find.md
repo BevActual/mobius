@@ -189,8 +189,9 @@ back to the page. Reader in Ctrl+K opens the same thing.
 
 ![The Reader app in Mobius](../readme/apps/reader.png)
 
-- **Read later**, in the Browser's Tabs panel, lists the articles you kept, newest first. The article you are reading
-  shows as the current row.
+- **Read later**, in the Browser's Tabs panel, lists the articles you kept, newest first: twelve, then **Show all**. The
+  article you are reading shows as the current row. Ctrl+K finds any of them by name, and searching the panel also
+  finds the finished ones.
 - **The article** is set in a serif at reading width. Above its title, a quiet line says when you saved it and how many
   minutes are left; it opens where you stopped. The toolbar shows its title and the site it came from (click the site
   to open the original in the Browser).
@@ -238,7 +239,10 @@ Your whole workspace as a drive.
 - **Into other work.** Copy a file (Ctrl+C), here or in Recents, and paste it into a slide, a document or a message.
   **Email…** in the right-click menu puts it on a new message in Mail, and nothing is sent until you press Send. A
   document or a note goes as Word, a workbook as Excel, a deck as PowerPoint and anything else as it is; no copy is left
-  in Exports. A photo with edits has to be exported from Photo first, and a locked note stays where it is.
+  in Exports. A photo goes with its edits, and a locked note stays where it is.
+- **Files no app keeps**, such as one in Downloads or one opened from a drive: a Word, Excel or PowerPoint file opens
+  as a copy in Docs, Sheets or Slides, and a picture, a PDF or a text shows first, with **Open in Photo** or **Open in
+  PDF**. The copy goes in a folder named From Files, and the file itself stays as it is. Opened again, the same copy opens.
 - **New folder** (Ctrl+Shift+N) is named in place; **F2** renames; **Delete** moves to the Trash, with Undo in a toast
   at the foot of the page. **Ctrl+Z** takes back a delete, rename, move or copy too, one step at a time. The Trash is
   `workspace/.trash/`, hidden from Files' folders and from Mobius.
