@@ -27,7 +27,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
     publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
-    setAskingResearch, research, songs, photos, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
+    setAskingResearch, research, songs, photos, paint, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
     following, setFocused, windowForward, setToast,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
@@ -127,6 +127,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
     else if (top === 'photos') openTarget({ app: 'photo', path: inner.replace(/\.edits\.json$/i, '') });
+    else if (top === 'canvas') { openApp('canvas'); void paint.openPicture(inner.replace(/\.ora$/i, '')); }
     else if (top === 'recordings') openTarget({ app: 'recorder', name: rest[0] ?? '' });
     else if (top === 'video') openTarget({ app: 'video', project: rest[0] ?? '' });
     else if (top === 'databases') openTarget({ app: 'database', name: title });

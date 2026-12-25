@@ -176,6 +176,8 @@ interface LauncherSource {
 }
 ```
 
+Every app's work is also found by its file's name, whether or not that app has been opened (`fileRows` in app-launcher.ts, through Files' own search of the workspace). It opens in its app, and a file no app opens is shown in its folder in Files. A thing its app has found already is listed once.
+
 The Apps lead's apps view uses the same registry: it lets you jump to any item in any app and run any app's commands.
 
 ## Build order

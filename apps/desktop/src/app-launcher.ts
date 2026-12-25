@@ -1,5 +1,8 @@
+import { appName, type AppId } from './apps';
+import { shownName } from './files-view';
 import { showPiece } from './pieces';
-import { isNotesFailure, type CalendarEvent, type ChatChannel, type Contact, type MailMessage, type NoteHit, type Notebook } from '@mobius/shared';
+import { ownerOf } from './review-view';
+import { isNotesFailure, type FoundEntry, type CalendarEvent, type ChatChannel, type Contact, type MailMessage, type NoteHit, type Notebook } from '@mobius/shared';
 import type { FoundItem, LauncherPreview } from './Launcher';
 import { useLauncherSource } from './launcher-sources';
 import { pagesFound, type HubTarget } from './search-hub';
@@ -117,7 +120,68 @@ export function quickTaskDetail(task: { due: string | null; time?: string; repea
   return `Tasks, to ${list}, due ${shortDay(task.due)}${task.time ? ` at ${timeWords(task.time)}` : ''}${task.repeat ? `, ${lowerFirst(repeatWords(task.repeat))}` : ''}`;
 }
 
+/** Apps whose work is one folder each: `sheets/P2 budget` is the workbook. */
+const FOLDER_IS_WORK: ReadonlySet<AppId> = new Set<AppId>(['sheets', 'video', 'code', 'recorder']);
+/** What an app keeps beside its work ("Beach.jpg.edits.json", "Shop.links.json"): never something to open. */
+const BESIDE_WORK = /\.[a-z]+\.json$/i;
+/** The files each app opens as its own work; Photo and PDF open what they are for. */
+const APP_WORK = /\.(md|json|ipynb|sqlite|ora)$/i;
+const PICTURE = /\.(png|jpe?g|gif|webp|bmp|avif|tiff?)$/i;
+/** These answer for themselves, by more than a file's name. */
+const ASKED_ELSEWHERE: ReadonlySet<AppId> = new Set<AppId>(['calendar', 'contacts', 'wiki', 'views', 'skills']);
+
+export interface FileRow {
+  /** The same as search-hub.ts gives the thing, so what the open apps found already isn't listed twice. */
+  id: string;
+  app: AppId;
+  label: string;
+  detail: string;
+  path: string;
+  /** Opens in its app; otherwise it is shown in its folder in Files. */
+  opens: boolean;
+}
+
+function fileRow(e: FoundEntry): FileRow | null {
+  const parts = e.path.split('/');
+  if (parts.some((p) => p.startsWith('.')) || BESIDE_WORK.test(e.name)) return null;
+  const owner = ownerOf(e.path), inner = parts.slice(1).join('/');
+  if (e.type === 'folder') {
+    if (!owner || !FOLDER_IS_WORK.has(owner) || parts.length !== 2) return null;
+    return { id: `${owner === 'sheets' ? 's' : owner}:${inner}`, app: owner, label: e.name, detail: appName(owner), path: e.path, opens: true };
+  }
+  // Code finds a project's files itself, and a workbook's or a film's folder stands for what is kept in it.
+  if (owner === 'code' || (owner && ASKED_ELSEWHERE.has(owner))) return null;
+  if (owner === 'sheets' && /\.csv$/i.test(e.name)) {
+    const label = shownName(e);
+    return label === parts[1] ? null : { id: `s:${inner}`, app: owner, label, detail: appName(owner), path: e.path, opens: true };
+  }
+  if (owner === 'video' && e.name === 'cut.json') return null;
+  const opens = parts.length > 1 && owner !== null && !FOLDER_IS_WORK.has(owner)
+    && (owner === 'photo' ? PICTURE.test(e.name) : owner === 'pdf' ? /\.pdf$/i.test(e.name) : APP_WORK.test(e.name));
+  if (!opens || !owner) return { id: `file:${e.path}`, app: 'files', label: e.name, detail: ['Files', ...parts.slice(0, -1)].join(' › '), path: e.path, opens: false };
+  const folder = parts.slice(1, -1).join(' › ');
+  const id = owner === 'notes' ? 'n' : owner;
+  return {
+    id: `${id}:${owner === 'database' ? inner.replace(/\.sqlite$/i, '') : inner}`, app: owner, label: owner === 'photo' || owner === 'pdf' ? e.name : shownName(e),
+    detail: folder && folder.toLowerCase() !== appName(owner).toLowerCase() ? `${appName(owner)} › ${folder}` : appName(owner), path: e.path, opens: true,
+  };
+}
+
+/** Files found by name, as launcher rows: the very name first, then names that start with it, the latest first. */
+export function fileRows(entries: readonly FoundEntry[], query: string, limit = 6): FileRow[] {
+  const q = query.trim().toLowerCase();
+  const fit = (e: FoundEntry) => {
+    const name = e.name.toLowerCase();
+    return name === q || (e.type === 'file' && name.replace(/\.[a-z0-9]+$/, '') === q) ? 0 : name.startsWith(q) ? 1 : 2;
+  };
+  return [...entries].sort((a, b) => fit(a) - fit(b) || (b.modified ?? 0) - (a.modified ?? 0)).flatMap((e) => fileRow(e) ?? []).slice(0, limit);
+}
+
 interface Daily {
+  /** A file found by its name, opened in its app. */
+  openPath: (path: string) => void;
+  /** A file no app opens, shown in its folder in Files. */
+  showPath: (path: string) => void;
   openTarget: (target: HubTarget, label?: string) => void;
   /** A new message to this address. */
   composeTo: (email: string) => void;
@@ -240,7 +304,18 @@ export function useDailyLauncherSources(d: Daily): void {
       return pagesFound(marks.slice(0, 40), seen.entries.slice(0, 40), ws).slice(0, 5).map((p) => ({ id: p.key, app: 'browser' as const, label: p.title, detail: `${marked.has(p.key.slice(2)) ? 'Bookmark' : 'Browser'}, ${p.where}`, run: () => d.openTarget(p.target, p.title) }));
     },
   });
-  useLauncherSource({ app: 'files', commands: () => [{ id: 'trash', label: 'Trash', detail: 'Files', run: d.filesTrash }] });
+  // Any app's work by its name, whether or not the app has been opened: the lists each app holds load only when it is.
+  useLauncherSource({
+    app: 'files',
+    find: async (query, signal) => {
+      const find = window.mobius.files?.find;
+      if (!find || query.trim().length < 2 || !(await after(signal, 150))) return [];
+      const got = await find(query, 200).catch(() => null);
+      if (!got || 'error' in got || signal.aborted) return [];
+      return fileRows(got.entries, query).map((r) => ({ id: r.id, app: r.app, label: r.label, detail: r.detail, run: () => (r.opens ? d.openPath(r.path) : d.showPath(r.path)) }));
+    },
+    commands: () => [{ id: 'trash', label: 'Trash', detail: 'Files', run: d.filesTrash }],
+  });
 }
 
 /** Channels and direct messages whose name has every word, the busiest first. */
