@@ -3,7 +3,8 @@
 //! keeps a place: `find` only reads, and `apply` writes one place, refused when it no longer says what was found.
 //!
 //! Whether a place is about the same thing is judged by the words around it: it has to share a word with the line that
-//! was changed ("Crash test on Thursday" and an event called "Crash test"). The same date with no word in common is
+//! was changed ("Crash test on Thursday" and an event called "Crash test"). A row counts by its own words, not by the
+//! name of its sheet. The same date with no word in common is
 //! listed as left alone, so the person can still say it belongs.
 use std::collections::BTreeSet;
 use std::fs;
@@ -255,8 +256,11 @@ enum Fit {
 }
 
 impl Changed {
-    /// The lines around, in words: the line that changed, then its heading and the page's title.
-    fn about(&self, here: &BTreeSet<String>) -> bool {
+    /// Whether a place is about what changed: it shares a word with the line that changed, or two with its heading and
+    /// the page's title. `within` is what the place is in (a page's title and heading, a letter's subject), which says
+    /// less: one word of it is enough only for a line with no words of its own, since "Paint, Jan 15" on a page called
+    /// "Shed budget" is not about raising the shed.
+    fn about(&self, here: &BTreeSet<String>, within: &BTreeSet<String>) -> bool {
         let own: BTreeSet<String> = {
             let mut own = subject(&self.text);
             for w in subject(&self.new) {
@@ -264,7 +268,10 @@ impl Changed {
             }
             own
         };
-        own.intersection(here).next().is_some() || self.near.intersection(here).count() >= if own.is_empty() { 1 } else { 2 }
+        let from = if here.is_empty() { 1 } else { 2 };
+        own.intersection(here).next().is_some()
+            || own.intersection(within).count() >= from
+            || self.near.iter().filter(|w| here.contains(*w) || within.contains(*w)).count() >= if own.is_empty() { from } else { 2 }
     }
 
     /// Whether the old value could be in `text` at all: a quick look, so a large workspace is read in well under a
@@ -282,9 +289,9 @@ impl Changed {
         }
     }
 
-    /// `text` read for the old value. `around` are the other words that say what it is about; `fresh` that it was
+    /// `text` read for the old value. `around` gives the other words beside it, and those of what it is in; `fresh` that it was
     /// touched lately enough for a lone weekday to be this one; `written` the day it was written, when that is known.
-    fn fit(&self, text: &str, around: impl Fn() -> String, fresh: bool, written: Option<NaiveDate>, today: NaiveDate) -> Option<Fit> {
+    fn fit(&self, text: &str, around: impl Fn() -> (String, String), fresh: bool, written: Option<NaiveDate>, today: NaiveDate) -> Option<Fit> {
         if !self.may_be_in(text) {
             return None;
         }
@@ -321,12 +328,13 @@ impl Changed {
         for (r, n) in swaps.iter().rev() {
             changed.replace_range(r.clone(), n);
         }
-        let mut here = subject(text);
-        here.extend(subject(&around()));
+        let (beside, within) = around();
+        let (mut here, mut within) = (subject(&format!("{text} {beside}")), subject(&within));
         for w in subject(&self.old) {
             here.remove(&w);
+            within.remove(&w);
         }
-        let belongs = matches!(self.change, Change::Name { spelling: true }) || self.about(&here);
+        let belongs = matches!(self.change, Change::Name { spelling: true }) || self.about(&here, &within);
         // A lone weekday with nothing in common is any Thursday at all: not worth even a mention outside a letter.
         if !belongs && lone && !fresh {
             return None;
@@ -455,7 +463,7 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
                 if fenced || line.trim().is_empty() || (own && n == c.line) {
                     continue;
                 }
-                if let Some(fit) = c.fit(line, || format!("{title} {}", heading_above(&lines, n)), fresh(when), None, all.today) {
+                if let Some(fit) = c.fit(line, || (String::new(), format!("{title} {}", heading_above(&lines, n))), fresh(when), None, all.today) {
                     let name = if folder == "slides" { format!("{title}, slide {slide}") } else { title.clone() };
                     out.add(fit, |changed| json!({ "in": "page", "folder": folder, "path": path, "line": n, "expect": line, "changed": changed }), app, &name, line);
                 }
@@ -477,7 +485,12 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
                     continue;
                 }
                 let words = |cells: &[String]| cells.iter().filter(|x| !x.starts_with('=')).cloned().collect::<Vec<_>>().join(" ");
-                let around = || format!("{} {} {workbook} {sheet}", words(row), rows.first().and_then(|h| h.get(col)).cloned().unwrap_or_default());
+                // A row says itself what it is about; the sheet's name is asked only when it doesn't.
+                let around = || {
+                    let row = format!("{} {}", words(row), rows.first().and_then(|h| h.get(col)).cloned().unwrap_or_default());
+                    let named = if subject(&row).is_empty() { format!("{workbook} {sheet}") } else { String::new() };
+                    (row, named)
+                };
                 // A cell holds an amount as a bare number: read with the sign the page gave it.
                 let bare = matches!(&c.change, Change::Price { .. }) && cell.starts_with(|ch: char| ch.is_ascii_digit());
                 let read = match (&c.change, bare) { (Change::Price { symbol, .. }, true) => format!("{symbol}{cell}"), _ => cell.clone() };
@@ -498,7 +511,7 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
     in_calendar(all, c, &mut out);
     for d in all.drafts {
         for (n, line) in d.body.lines().enumerate().filter(|(_, l)| !l.starts_with('>')) {
-            if let Some(fit) = c.fit(line, || d.subject.clone(), true, None, all.today) {
+            if let Some(fit) = c.fit(line, || (String::new(), d.subject.clone()), true, None, all.today) {
                 let title = if d.subject.is_empty() { "Draft".to_owned() } else { format!("Draft: {}", d.subject) };
                 out.add(fit, |changed| json!({ "in": "draft", "id": d.id, "line": n, "expect": line, "changed": changed }), "mail", &title, line);
             }
@@ -518,11 +531,12 @@ fn in_tasks(all: &Everything<'_>, c: &Changed, out: &mut Found) {
         for t in read["tasks"].as_array().into_iter().flatten().filter(|t| t["done"] != true && t["repeat"].is_null()) {
             let words = t["text"].as_str().unwrap_or("");
             let (due, start) = (t["due"].as_str(), t["when"].as_str());
-            let around = format!("{list} {words}");
+            // The list's name, as a sheet's, only for a task whose words say nothing.
+            let named = if subject(words).is_empty() { list } else { "" };
             let mut to = json!({ "text": words, "due": due, "when": start });
             let mut found: Option<(bool, String, String)> = None;
             let mut take = |key: &str, text: &str| {
-                if let Some(fit) = c.fit(text, || around.clone(), true, None, all.today) {
+                if let Some(fit) = c.fit(text, || (words.to_owned(), named.to_owned()), true, None, all.today) {
                     let (same, (changed, old, new)) = match fit { Fit::Same { changed, old, new } => (true, (changed, old, new)), Fit::Other { changed, old, new } => (false, (changed, old, new)) };
                     to[key] = json!(changed);
                     found.get_or_insert((same, old, new));
@@ -552,8 +566,9 @@ fn in_calendar(all: &Everything<'_>, c: &Changed, out: &mut Found) {
         if e["readOnly"] == true || e["repeats"] == true || !start.starts_with(&day) {
             continue;
         }
-        let here = subject(&format!("{title} {} {}", e["location"].as_str().unwrap_or(""), e["calendar"].as_str().unwrap_or("")));
-        if !c.about(&here) {
+        let here = subject(&format!("{title} {}", e["location"].as_str().unwrap_or("")));
+        let within = if here.is_empty() { subject(e["calendar"].as_str().unwrap_or("")) } else { BTreeSet::new() };
+        if !c.about(&here, &within) {
             continue;
         }
         let days = (*new - *old).num_days();
@@ -582,11 +597,11 @@ fn told(all: &Everything<'_>, c: &Changed) -> Vec<Value> {
         let lines = m.body.lines().take_while(|l| !l.trim_start().starts_with('>')).filter(|l| !l.trim().is_empty());
         let mut said = None;
         for line in lines {
-            if line.contains(&c.new) && c.about(&{ let mut s = subject(line); s.extend(subject(&m.subject)); s }) {
+            if line.contains(&c.new) && c.about(&subject(line), &subject(&m.subject)) {
                 knows.extend(m.to.iter().map(String::as_str));
             }
             if said.is_none()
-                && let Some(Fit::Same { old, .. }) = c.fit(line, || m.subject.clone(), false, m.day, all.today)
+                && let Some(Fit::Same { old, .. }) = c.fit(line, || (String::new(), m.subject.clone()), false, m.day, all.today)
             {
                 said = Some(old);
             }

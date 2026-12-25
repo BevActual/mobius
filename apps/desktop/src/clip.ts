@@ -1,4 +1,5 @@
 import { isNotesFailure, type ContextItem } from '@mobius/shared';
+import { isoDay } from './calendar-view';
 
 /** The page web clippings are kept on. */
 export const CLIPPINGS = 'Clippings';
@@ -7,13 +8,13 @@ export const CLIPPINGS = 'Clippings';
 export function withClipping(page: string, item: ContextItem, when: Date = new Date()): string {
   const quote = item.text.trim().split(/\r?\n/).map((line) => `> ${line}`.trimEnd()).join('\n');
   const title = item.title.replace(/^Selected on /, '').replace(/[[\]]/g, '');
-  const day = when.toISOString().slice(0, 10);
+  const day = isoDay(when);
   const source = /^https?:\/\//.test(item.source) ? `[${title}](${item.source})` : title;
   return `${page.trimEnd()}\n\n${quote}\n\n— ${source}, ${day}\n`;
 }
 
 /** Keep a selection on the chosen page (`target`, a page path), or on the Clippings page, making that page (and a notebook, if there is none) the first time. */
-export async function clipToNotes(item: ContextItem, target = ''): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+export async function clipToNotes(item: ContextItem, target = '', /** The day it is from; today without one. */ when: Date = new Date()): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
   const api = window.mobius.notes;
   if (!api) return { ok: false, error: 'Notes is not available.' };
   const listed = await api.list();
@@ -35,6 +36,6 @@ export async function clipToNotes(item: ContextItem, target = ''): Promise<{ ok:
   }
   const current = await api.read(path);
   if (isNotesFailure(current)) return { ok: false, error: current.message };
-  const saved = await api.save(path, withClipping(current.content, item), current.modified);
+  const saved = await api.save(path, withClipping(current.content, item, when), current.modified);
   return isNotesFailure(saved) ? { ok: false, error: saved.message } : { ok: true, path };
 }

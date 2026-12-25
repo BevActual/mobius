@@ -28,10 +28,10 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
   fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ installedApps: ['notes', 'tasks', 'calendar', 'mail', 'docs', 'browser', 'messages'] }));
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
 }
 const openMessages = async () => {
@@ -398,7 +398,7 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   expect(await shell().evaluate(() => (window as unknown as { chatCalls: string[] }).chatCalls)).toEqual(['edit m3 Fixed the build', 'delete m3']);
 });
 
-test('a Matrix room: a file sent from the paperclip, a picture shown in the log, and a file saved to Files', async () => {
+test('a Matrix room: a file sent from the paperclip, a picture shown in the log, and a file saved to Downloads', async () => {
   const matrix = await startMatrix([
     { id: '$1', sender: '@sam:x', name: 'Sam', body: 'The board from today', at: 1_000 },
     { id: '$2', sender: '@sam:x', name: 'Sam', body: 'whiteboard.png', at: 2_000, file: { kind: 'm.image', media: 'pic', mime: 'image/png', size: 70 } },
@@ -408,7 +408,8 @@ test('a Matrix room: a file sent from the paperclip, a picture shown in the log,
   matrix.media.set('pic', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
   matrix.media.set('doc', Buffer.from('Minutes: ship.\n'));
   try {
-    await start();
+    const downloads = path.join(userData, 'Downloads');
+    await start([], { MOBIUS_DOWNLOADS_DIR: downloads });
     const signedIn = await shell().evaluate((server) => window.mobius.messages!.matrixSignIn!(server, 'ana', 'pw'), matrix.origin);
     expect(signedIn).toMatchObject({ service: 'matrix' });
     await openMessages();
@@ -419,9 +420,21 @@ test('a Matrix room: a file sent from the paperclip, a picture shown in the log,
     await expect.poll(() => log.getByRole('img', { name: 'whiteboard.png' }).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
     const card = log.getByRole('group', { name: 'minutes.txt' });
     await expect(card).toContainText('15 B');
-    await card.getByRole('button', { name: 'Save to Files' }).click();
-    await expect(shell().getByRole('status').filter({ hasText: 'Saved to Downloads/minutes.txt in Files.' })).toBeVisible();
-    expect(fs.readFileSync(path.join(userData, 'workspace', 'Downloads', 'minutes.txt'), 'utf8')).toBe('Minutes: ship.\n');
+    await card.getByRole('button', { name: 'Save minutes.txt' }).click();
+    const saved = shell().getByRole('status').filter({ hasText: 'Saved minutes.txt to Downloads' });
+    await expect(saved.getByRole('button', { name: 'Open' })).toBeVisible();
+    expect(fs.readFileSync(path.join(downloads, 'minutes.txt'), 'utf8')).toBe('Minutes: ship.\n');
+    // With the Browser's downloads, so it opens as they do; saved again, it goes beside the first.
+    expect(await shell().evaluate(() => window.mobius.downloads.get())).toMatchObject([{ name: 'minutes.txt', state: 'done' }]);
+    // The line stands between the conversation and the box to write in, inside the box's width, and covers no message.
+    const [line, box] = [(await saved.boundingBox())!, (await shell().locator('.messages-page .messages-box').boundingBox())!];
+    expect(line.x).toBeGreaterThanOrEqual(box.x);
+    expect(line.x + line.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(line.y + line.height).toBeLessThanOrEqual(box.y);
+    await expect.poll(async () => { const c = (await card.boundingBox())!; return c.y + c.height; }).toBeLessThanOrEqual(line.y);
+    if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-saved.png') });
+    await card.getByRole('button', { name: 'Save minutes.txt' }).click();
+    await expect.poll(() => fs.readdirSync(downloads).length).toBe(2);
     // The paperclip sends a file the person chose: uploaded, then posted as a file.
     await shell().getByRole('button', { name: 'Send a file' }).isVisible();
     await shell().locator('input[aria-label="Files to send"]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF plan') });
@@ -590,4 +603,56 @@ test('a team conversation starts or joins a call, sealed with a key per person, 
   expect(asked[1]).toEqual(['connect', 'wss://calls.team.example', 'pass']);
   expect(asked.filter((a) => a[0] === 'callKey')).toHaveLength(2);
   expect(asked.slice(-2)).toEqual([['disconnect'], ['callLeave', 'm', '!general:team.example']]);
+});
+
+test('right-click on a message: save its words to Notes and see them there, and forward them to another conversation, unsent', async () => {
+  await start();
+  await shell().evaluate(() => {
+    const at = Date.now() - 3_600_000;
+    const sent: string[] = [];
+    (window as unknown as { sentMessages: string[] }).sentMessages = sent;
+    window.mobius.messages = {
+      accounts: async () => [{ id: 'w', service: 'slack', name: 'Northway', status: 'ready' }],
+      channels: async () => [
+        { id: 'ops', account: 'w', name: 'ops', kind: 'channel', unread: 0, mentions: 0, last: at },
+        { id: 'ruth', account: 'w', name: 'Ruth Ellis', kind: 'direct', unread: 0, mentions: 0, last: at },
+        { id: 'sealed', account: 'w', name: 'sealed', kind: 'channel', unread: 0, mentions: 0, encrypted: true },
+      ],
+      history: async (_a, c) => (c === 'ops' ? [{ id: 'm1', channel: 'ops', author: { id: 'mia', name: 'Mia Hart' }, text: 'Can you send me the plate drawing for the cafe by Tuesday?', at }] : []),
+      send: async (_a, channel, text) => { sent.push(text); return { id: `s${sent.length}`, channel, author: { id: 'me', name: 'Me', me: true }, text, at: Date.now() }; },
+      markRead: async () => undefined,
+      onChanged: () => () => undefined,
+    };
+  });
+  await openMessages();
+  const side = shell().getByRole('complementary', { name: 'Conversations' });
+  await side.getByRole('button', { name: /^ops/ }).click();
+  const said = shell().getByRole('log', { name: '#ops' }).getByText('Can you send me the plate drawing');
+  await said.click({ button: 'right' });
+  const menu = shell().getByRole('menu', { name: 'Message' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Reply in thread', 'Copy text', 'Save to Notes', 'Forward…']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-menu.png') }); }
+
+  // Forward: its words wait in the other conversation's box. Nothing is sent until Send.
+  await menu.getByRole('menuitem', { name: 'Forward…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Forward to' });
+  await expect(dialog.getByRole('list', { name: 'Conversations' }).getByRole('button')).toHaveText([/Ruth Ellis/]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-forward.png') }); }
+  await dialog.getByRole('textbox', { name: 'Find a conversation' }).press('Enter');
+  const box = shell().getByRole('textbox', { name: 'Message Ruth Ellis' });
+  await expect(box).toHaveValue('Mia Hart wrote:\n> Can you send me the plate drawing for the cafe by Tuesday?\n');
+  const sent = () => shell().evaluate(() => (window as unknown as { sentMessages: string[] }).sentMessages);
+  expect(await sent()).toEqual([]);
+  await box.press('Enter');
+  await expect.poll(sent).toEqual(['Mia Hart wrote:\n> Can you send me the plate drawing for the cafe by Tuesday?']);
+
+  // Save to Notes, from the same menu, and Open goes to the page.
+  await side.getByRole('button', { name: /^ops/ }).click();
+  await said.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Save to Notes' }).click();
+  const saved = shell().getByRole('status').filter({ hasText: 'Saved to Clippings in Notes' });
+  await expect(saved).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-to-notes.png') }); }
+  await saved.getByRole('button', { name: 'Open' }).click();
+  await expect(shell().getByText('Mia Hart in #ops')).toBeVisible();
 });

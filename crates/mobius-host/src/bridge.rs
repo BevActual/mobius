@@ -194,7 +194,7 @@ fn edits_files(namespace: &str, method: &str) -> bool {
     match (namespace, method) {
         // The Trash's list only looks; a query may change rows, and says so only in its words.
         ("files", "trashList") => false,
-        ("databases", "query") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
+        ("databases", "query" | "linkNames" | "unlinkNames" | "linkBack") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
         _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
     }
 }
@@ -936,7 +936,8 @@ impl Bridge {
         // keeps every app it had.
         // The end-to-end tests start fresh every time and use every app, unless one asks for a new install's.
         let testing = std::env::var_os("MOBIUS_TEST").is_some() && std::env::var_os("MOBIUS_TEST_NEW_INSTALL").is_none();
-        let fresh = !testing && !data_dir.join("preferences.json").exists() && !data_dir.join("workspace").exists();
+        let nothing_chosen = !data_dir.join("preferences.json").exists();
+        let fresh = !testing && nothing_chosen && !data_dir.join("workspace").exists();
         let chatgpt = Arc::new(Mutex::new(Arc::new(crate::chatgpt::ChatGpt::new(crate::chatgpt::ISSUER, crate::chatgpt::API, secrets.clone()))));
         let calendar_accounts = Arc::new(crate::calendar_accounts::Accounts::new(&data_dir, secrets.clone()));
         let agent = AgentService::new(core.clone(), data_dir.join("agent-settings.json"), secrets.clone());
@@ -1021,7 +1022,7 @@ impl Bridge {
                 if let Some(page) = path.replace('\\', "/").strip_prefix("wiki/") {
                     notes_emit("mobius:wiki-changed", json!({ "path": page, "by": "another app" }));
                 }
-                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").filter(|p| !p.split('/').any(|part| part.starts_with('.'))).and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").or(n.strip_suffix(".list.json")).unwrap_or(n).to_owned())) {
+                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").filter(|p| !p.split('/').any(|part| part.starts_with('.'))).and_then(|p| p.split(".sqlite").next().map(|n| [".choices.json", ".links.json", ".works.json", ".views.json", ".list.json"].iter().find_map(|s| n.strip_suffix(s)).unwrap_or(n).to_owned())) {
                     notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
                 }
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
@@ -1275,6 +1276,12 @@ impl Bridge {
         // computer), and until then with the chat model's server, as before. One already in use keeps what it had.
         if fresh {
             lock(&bridge.preferences).set(&first_preferences(crate::voice_local::available()));
+        } else if !testing {
+            let address = bridge.agent.settings()["baseUrl"].as_str().unwrap_or("").to_owned();
+            let mut preferences = lock(&bridge.preferences);
+            if let Some(better) = listening_that_works(&preferences.get(), nothing_chosen, &address, crate::voice_local::available()) {
+                preferences.set(&better);
+            }
         }
         let _ = bridge.restore_quick();
         // A Mobius update can bring a newer voice program: it is fetched now, so voice keeps working as it was.
@@ -2703,6 +2710,16 @@ pub fn first_preferences(on_device: bool) -> Value {
     start
 }
 
+/// Listening for someone who never chose who listens, whose computer can do it while their chat model's server can't
+/// (or none is set up): on this computer, as a new install starts, with the chat's server still next in case one that
+/// can is added. A server that may listen is kept, and so is anything but the old starting choice. Nothing is
+/// downloaded: listening here still waits for its Set up.
+#[must_use]
+pub fn listening_that_works(preferences: &Value, nothing_chosen: bool, chat_address: &str, on_device: bool) -> Option<Value> {
+    let as_it_was = preferences["listenWith"] == "chat" && preferences["listenFallback"] == "off";
+    (on_device && as_it_was && (nothing_chosen || !crate::voice::chat_may_listen(chat_address))).then(|| json!({ "listenWith": "device", "listenFallback": "chat" }))
+}
+
 /// Writes `body` to `Exports/<name>.<ext>` in the workspace, numbering the name when one is already there; returns
 /// the path inside the workspace.
 fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) -> Result<String, String> {
@@ -2776,10 +2793,10 @@ mod tool_schema_tests {
 mod edits_files_tests {
     #[test]
     fn a_change_to_a_file_is_told_from_a_look_at_one() {
-        for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
+        for (app, method) in [("docs", "save"), ("notes", "createPage"), ("sheets", "set"), ("sheets", "charts"), ("databases", "query"), ("databases", "linkNames"), ("databases", "importCsv"), ("tasks", "update"), ("files", "putBack"), ("forms", "setAnswers"), ("wiki", "save")] {
             assert!(super::edits_files(app, method), "{app}.{method}");
         }
-        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
+        for (app, method) in [("docs", "read"), ("docs", "list"), ("docs", "export"), ("sheets", "read"), ("databases", "read"), ("databases", "readTable"), ("databases", "rowsNamed"), ("databases", "tables"), ("files", "trashList"), ("mail", "save"), ("preferences", "set"), ("changes", "undoFile")] {
             assert!(!super::edits_files(app, method), "{app}.{method}");
         }
     }

@@ -5381,6 +5381,7 @@ dependencies = [
  "cairo-rs",
  "cef",
  "cef-dll-sys",
+ "chrono",
  "getrandom 0.3.4",
  "gtk",
  "javascriptcore-rs",

@@ -108,7 +108,7 @@ impl Bridge {
         }
         if crate::database::is_db_tool(tool) {
             let result = self.databases.run(tool, &args);
-            if result.is_ok() && tool == "db.execute" {
+            if result.is_ok() && matches!(tool, "db.execute" | "db.column") {
                 (self.emit)("mobius:databases-changed", json!({ "name": args.get("database"), "by": "assistant" }));
             }
             return result.map(Value::String);
@@ -118,7 +118,15 @@ impl Bridge {
         }
         if crate::web::is_web_tool(tool) {
             let allow_private = self.preference("agentPrivateUrls") == Value::Bool(true);
-            return crate::web::run(tool, &args, allow_private).map(Value::String);
+            let result = crate::web::run(tool, &args, allow_private);
+            // The core says when this turn may read the notes: a small model looks on the web for what a note holds.
+            if tool == "web.search"
+                && params.get("notes") == Some(&Value::Bool(true))
+                && let Some(note) = args.get("query").and_then(Value::as_str).and_then(|q| self.notes.answering(q))
+            {
+                return Ok(Value::String(crate::web::with_note(result, &note).to_string()));
+            }
+            return result.map(Value::String);
         }
         if mobius_workspace::skills::is_skill_tool(tool) {
             // `app:<name>` is one of Mobius's own guides to an app's files, not one of the person's skills.

@@ -18,16 +18,13 @@ import { assignEntries, pageAssignment } from './assign';
 import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch, UndoToast } from './ui';
 import { NoteAttachments } from './NoteAttachments';
 import { foldersWith, makeGuest, type Guest, type ListedPage } from './guest-pages';
+import { FIRST_ROWS, MORE_ROWS, MoreRows } from './MoreRows';
 import { fitsSmart, loadSmart, parseSmart, saveSmart, smartSummary, withSmart, type SmartFolder } from './notes-smart';
 
 /** Notebooks and their pages, newest first, with search. Creating asks for a name inline, never in a dialog. */
 /** `changed`: pages the agent's last turn changed, marked until it is undone or another turn ends. */
 /** The words for Notes; Docs passes its own, since it keeps documents in folders the same way. */
 export interface SidebarWords { app: string; group: string; groups: string; item: string; items: string; about: string; /** Made when something is created before any group exists. */ defaultGroup?: string }
-/** How many of a notebook's pages are drawn at first, and how many more each time the list is scrolled near its end.
- *  A notebook of thousands of pages then opens as fast as a short one (docs/developers/speed.md). */
-export const FIRST_ROWS = 100;
-const MORE_ROWS = 200;
 /** What the first frame of a visit draws: a screenful, as many rows as the window is tall. The rest of FIRST_ROWS
  *  follows a moment later (FILL_LATER), so opening Notes on a long notebook draws one screenful as the page shows, not a
  *  hundred rows. Notes' rows are two lines (56 px), the other apps' one (32 px at the least); thirty two-line rows were
@@ -38,19 +35,6 @@ export function firstFrameRows(twoLines: boolean, tall = typeof window === 'unde
 /** When the rest of FIRST_ROWS is drawn: once the switch to the app has played (--dur-med), so its rows don't land in
  *  the frames the switch is drawn in. Scrolled to sooner, they come at once. */
 const FILL_LATER = 350;
-
-/** The end of a list drawn in part: when it scrolls into view, more rows are drawn. */
-function MoreRows({ onMore }: { onMore: () => void }) {
-  const end = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    const el = end.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const seen = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) onMore(); }, { rootMargin: '400px 0px' });
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, [onMore]);
-  return <li ref={end} className="side-more" aria-hidden="true" />;
-}
 
 /** A new page in `group`, or the first folder, or a folder made with the default name when there is none. */
 export function newItemIn(notes: NotesState, group: string | null | undefined, fallback?: string): void {

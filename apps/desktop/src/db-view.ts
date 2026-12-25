@@ -59,9 +59,9 @@ export function databaseLabel(name: string): string {
 /** The file a database is kept in, in the workspace. */
 export const databaseFile = (name: string, list?: boolean): string => `databases/${name}.${list ? 'list.json' : 'sqlite'}`;
 
-/** A database's name from its file's path inside databases/ (`Trips.sqlite`, `Team/Leads.list.json`), or null for another file. */
+/** A database's name from its file's path inside databases/ (`Trips.sqlite`, `Team/Leads.list.json`, or its links or worked-out columns, kept beside it), or null for another file. */
 export function databaseOfFile(rest: string): string | null {
-  const m = /^((?:[^/.][^/]*\/)?[^/.][^/]*?)\.(?:sqlite|list\.json)$/i.exec(rest);
+  const m = /^((?:[^/.][^/]*\/)?[^/.][^/]*?)\.(?:sqlite|(?:list|links|works)\.json)$/i.exec(rest);
   return m ? m[1]! : null;
 }
 

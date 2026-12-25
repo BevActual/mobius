@@ -10,9 +10,9 @@ import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
-import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
+import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
-import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
+import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
 import { AccountIcon, CategoryTile, MoneyGlance, groupColor } from './MoneyGlance';
 import { isReceipt, keepReceipt, ReceiptCard, type DroppedReceipt } from './ReceiptCard';
 import './money-app.css';
@@ -588,16 +588,18 @@ function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: {
   const [period, setPeriod] = useState<string>('last');
   const [choosingTax, setChoosingTax] = useState(false);
   const year = years.includes(period) ? period : null;
-  const months = year ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : monthsTo(month, 12);
-  const totals = monthlyTotals(book, txns, months);
-  const worth = worthByMonth({ accounts: account ? book.accounts.filter((a) => a.id === account) : book.accounts }, txns, months);
-  const change = worth.length > 1 ? worth[worth.length - 1]!.worth - worth[0]!.worth : 0;
-  const groups = spendingByGroup(book, txns, months);
+  const every = period === 'all' && years.length > 1;
+  const recent = monthsTo(month, 12);
+  // Every year at once is drawn a year at a time: a year's text starts all its dates, as a month's does.
+  const months = every ? [...years].sort() : year ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : recent;
+  const plain = { categories: book.categories };
+  const totals = monthlyTotals(plain, txns, months);
+  const groups = spendingByGroup(plain, txns, months);
   const most = Math.max(1, ...groups.map((g) => g.spent));
   const fmt = (v: number) => money(Math.round(v * 100), book.currency, { whole: true });
-  const short = (m: string) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  const short = (m: string) => m.length === 4 ? m : new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
   const latest = txns.reduce((m, t) => (t.date > m ? t.date : m), '');
-  const odd = oddCharges(book, txns, latest || month + '-28').filter((o) => months.includes(o.txn.date.slice(0, 7)));
+  const odd = oddCharges(book, txns, latest || month + '-28').filter((o) => (every ? recent : months).includes(o.txn.date.slice(0, 7)));
   const report = year ? yearReport(book, txns, year) : null;
   const saveCsv = async () => {
     if (!report) return;
@@ -610,10 +612,11 @@ function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: {
   return (
     <div className="money-pane">
       <div className="money-month">
-        <h2 className="sr-only">{year ? `The year ${year}` : 'The last 12 months'}</h2>
-        <span className="money-period-pick"><select className="money-period" aria-label="Period" value={year ?? 'last'} onChange={(e) => setPeriod(e.target.value)}>
+        <h2 className="sr-only">{every ? 'All years' : year ? `The year ${year}` : 'The last 12 months'}</h2>
+        <span className="money-period-pick"><select className="money-period" aria-label="Period" value={every ? 'all' : year ?? 'last'} onChange={(e) => setPeriod(e.target.value)}>
           <option value="last">The last 12 months</option>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          {years.length > 1 && <option value="all">All years</option>}
         </select><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg></span>
         {report && <Button kind="quiet" onClick={() => void saveCsv()} title="A line a category, a column a month, then what counts for taxes: for a spreadsheet or an accountant">Save as CSV</Button>}
       </div>
@@ -638,15 +641,9 @@ function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: {
           <Stat label="Left over" value={money(report.income - report.spent, book.currency)} low={report.income - report.spent < 0} />
         </div>
       )}
-      <Chart label="Money in and spent by month" kind="column" categories={months.map(short)} format={fmt} height={260}
+      <Chart label={`Money in and spent by ${every ? 'year' : 'month'}`} kind="column" categories={months.map(short)} format={fmt} height={260}
         series={[{ name: 'Came in', values: totals.map((t) => t.income / 100), color: 'teal' }, { name: 'Spent', values: totals.map((t) => t.spent / 100), color: 'coral' }]} />
-      {worth.length > 1 && (
-        <section className="money-group" aria-label="What you have">
-          <h3>What you have</h3>
-          <p className="money-none">{account ? 'In this account' : 'All accounts together, less what is owed on cards'}, at the end of each month: <b>{money(worth[worth.length - 1]!.worth, book.currency, { whole: true })}</b>{change === 0 ? ', the same as' : `, ${money(Math.abs(change), book.currency, { whole: true })} ${change > 0 ? 'more' : 'less'} than`} at the end of {monthName(worth[0]!.month)}.</p>
-          <Chart label="What you have by month" kind="area" categories={worth.map((w) => short(w.month))} format={fmt} height={200} series={[{ name: 'What you have', values: worth.map((w) => w.worth / 100), color: 'blue' }]} />
-        </section>
-      )}
+      <NetWorth book={book} account={account} txns={txns} months={every || year ? months : null} month={month} onBook={onBook} />
       <section className="money-group" aria-label="Spending by group">
         <h3>Where it went</h3>
         {groups.length === 0 ? <p className="money-none">Nothing filed in these months yet.</p> : groups.map((g) => (
@@ -683,6 +680,94 @@ function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: {
       )}
       {choosingTax && <TaxDialog book={book} onClose={() => setChoosingTax(false)} onSave={(b) => { setChoosingTax(false); onBook(b); }} />}
     </div>
+  );
+}
+
+/**
+ * Net worth by month: the accounts together with what the person owns and owes besides. One account shows its own balance.
+ * `months` is the period shown (years when it is every year), or null for the last twelve months.
+ */
+function NetWorth({ book, account, txns, months, month, onBook }: { book: Book; account: string | null; txns: readonly Txn[]; months: readonly string[] | null; month: string; onBook: (b: Book) => void }) {
+  const [editing, setEditing] = useState<Thing | null>(null);
+  const things = account ? [] : book.things ?? [];
+  const known = [...txns.map((t) => t.date.slice(0, 7)), ...things.flatMap((t) => t.worth.map((w) => w.on.slice(0, 7)))].sort();
+  const latest = known.at(-1) ?? month;
+  const every = months?.[0]?.length === 4;
+  const spanOf = (from: string, to: string) => (+to.slice(0, 4) - +from.slice(0, 4)) * 12 + +to.slice(5, 7) - +from.slice(5, 7) + 1;
+  // A worth said this month shows although the newest transaction is older.
+  const newest = things.flatMap((t) => t.worth.map((w) => w.on.slice(0, 7))).reduce((a, b) => (b > a ? b : a), month);
+  const shown = every ? monthsTo(latest, spanOf(known[0]!, latest)) : months ?? monthsTo(newest, 12);
+  const worth = worthByMonth({ accounts: account ? book.accounts.filter((a) => a.id === account) : book.accounts, things }, txns, shown);
+  const last = worth.at(-1);
+  if (!last || (account && worth.length < 2)) return null;
+  const change = last.worth - worth[0]!.worth;
+  const whole = (v: number) => money(v, book.currency, { whole: true });
+  const now = things.flatMap((t) => { const w = thingWorth(t, last.month); return w ? [{ thing: t, ...w }] : []; });
+  // A thing first said within the months shown makes a step in the line, which is no gain: say so.
+  const joined = now.filter((n) => n.thing.worth[0]!.on.slice(0, 7) > worth[0]!.month);
+  const label = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', ...(every ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+  const title = account ? 'What you have' : 'Net worth';
+  const save = (t: Thing | null, id: string) => {
+    const old = book.things ?? [];
+    const { things: _things, ...rest } = book;
+    const next = !t ? old.filter((x) => x.id !== id) : old.some((x) => x.id === id) ? old.map((x) => (x.id === id ? t : x)) : [...old, t];
+    onBook(next.length ? { ...rest, things: next } : rest);
+    setEditing(null);
+  };
+  return (
+    <section className="money-group" aria-label={title}>
+      <h3>{title}</h3>
+      <p className="money-none">{account ? 'In this account' : things.length ? 'Everything you have, less what you owe' : 'All accounts together, less what is owed on cards'}, at the end of {worth.length > 1 ? 'each month' : monthName(last.month)}: <b>{whole(last.worth)}</b>{worth.length < 2 ? '' : change === 0 ? `, the same as at the end of ${monthName(worth[0]!.month)}` : `, ${whole(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than at the end of ${monthName(worth[0]!.month)}`}.{joined.map((n) => ` ${n.thing.name} counts from ${monthName(n.thing.worth[0]!.on.slice(0, 7))}.`).join('')}</p>
+      {worth.length > 1 && <Chart label={`${title} by month`} kind="area" categories={worth.map((w) => label(w.month))} format={(v) => whole(Math.round(v * 100))} height={200} series={[{ name: title, values: worth.map((w) => w.worth / 100), color: 'blue' }]} />}
+      {!account && (
+        <div className="money-worth">
+          {now.length > 0 && <div className="money-worth-row"><span>Accounts</span><span>{whole(last.worth - now.reduce((n, t) => n + t.amount, 0))}</span></div>}
+          {now.map((n) => (
+            <button key={n.thing.id} type="button" className="money-worth-row" title={`Change what ${n.thing.name} is worth`} onClick={() => setEditing(n.thing)}>
+              <span>{n.thing.name}<small>{n.thing.owe ? 'Owed' : 'Worth'} on {shortDay(n.on)}</small></span><span>{whole(n.amount)}</span>
+            </button>
+          ))}
+          <Button kind="quiet" onClick={() => setEditing({ id: newId('w'), name: '', worth: [{ on: todayText(), amount: 0 }] })}>+ Something you own or owe</Button>
+        </div>
+      )}
+      {editing && <ThingDialog thing={editing} currency={book.currency} onClose={() => setEditing(null)} onSave={(t) => save(t, editing.id)} />}
+    </section>
+  );
+}
+
+/** What something owned or owed is worth, on each day the person says. */
+function ThingDialog({ thing, currency, onClose, onSave }: { thing: Thing; currency: string; onClose: () => void; onSave: (t: Thing | null) => void }) {
+  const today = todayText();
+  const [name, setName] = useState(thing.name);
+  const [owe, setOwe] = useState(!!thing.owe);
+  const [worth, setWorth] = useState(() => [...thing.worth].reverse().map((w, key) => ({ ...w, key })));
+  const next = useRef(worth.length);
+  const set = (key: number, w: Partial<Thing['worth'][number]>) => setWorth((l) => l.map((x) => (x.key === key ? { ...x, ...w } : x)));
+  const days = worth.map((w) => w.on);
+  const twice = new Set(days).size < days.length;
+  const late = days.some((d) => d > today);
+  const ok = !!name.trim() && worth.length > 0 && !twice && !late && days.every(Boolean) && worth.some((w) => w.amount > 0);
+  const save = () => { if (ok) onSave({ id: thing.id, name: name.trim(), ...(owe ? { owe: true } : {}), worth: worth.map(({ on, amount }) => ({ on, amount })).sort((a, b) => a.on.localeCompare(b.on)) }); };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={thing.name ? `Change ${thing.name}` : 'Something you own or owe'} description="A house, a car, a pension, a loan: anything your accounts here don't hold. It counts towards your net worth from its first date."
+      actions={<>{thing.name && <Button kind="quiet" danger onClick={() => onSave(null)}>Remove</Button>}<Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!ok} onClick={save}>Save</Button></>}>
+      <div className="money-form">
+        <label><span>Name</span><input value={name} autoFocus placeholder="House" onChange={(e) => setName(e.target.value)} /></label>
+        <Segmented<'own' | 'owe'> label="Own or owe" value={owe ? 'owe' : 'own'} onChange={(v) => setOwe(v === 'owe')} choices={[{ value: 'own', label: 'I own it' }, { value: 'owe', label: 'I owe it' }]} />
+        <div className="money-splits">
+          <h3>{owe ? 'What you owed' : 'What it was worth'}</h3>
+          {worth.map((w, i) => (
+            <div key={w.key} className="money-form-row money-split-row">
+              <input type="date" aria-label={`Date ${i + 1}`} max={today} value={w.on} onChange={(e) => set(w.key, { on: e.target.value })} />
+              <AmountField label={`Amount ${i + 1}`} value={w.amount} currency={currency} onChange={(amount) => set(w.key, { amount })} />
+              {worth.length > 1 && <button type="button" className="money-x" aria-label={`Remove date ${i + 1}`} onClick={() => setWorth((l) => l.filter((x) => x.key !== w.key))}>×</button>}
+            </div>
+          ))}
+          <Button kind="quiet" onClick={() => setWorth((l) => [{ key: next.current++, on: days.includes(today) ? '' : today, amount: 0 }, ...l])}>+ Another date</Button>
+          {(twice || late) && <p className="money-faint" role="status">{twice ? 'Two of these are the same day.' : 'A date can’t be after today.'}</p>}
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

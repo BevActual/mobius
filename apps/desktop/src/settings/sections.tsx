@@ -8,6 +8,7 @@ import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WID
 import { APP_ICONS } from '../Rail';
 import { t } from '../i18n';
 import { appName } from '../apps';
+import { FIRST_ROWS, MORE_ROWS, MoreRows } from '../MoreRows';
 import { relativeTime } from '../relative-time';
 import { openWebLink } from '../web-link';
 import { bringSearch, openBroughtTabs } from '../browser-import';
@@ -1038,6 +1039,8 @@ function ConversationRow({ conversation, active, onOpen, onDelete }: { conversat
 
 export function SessionsSection({ subpage, highlight, conversations, activeConversation, onOpenConversation, onDeleteConversation, onRefreshConversations }: SectionProps) {
   useEffect(() => void onRefreshConversations(), [onRefreshConversations]);
+  const [drawn, setDrawn] = useState(FIRST_ROWS);
+  const more = useCallback(() => setDrawn((n) => n + MORE_ROWS), []);
   const loadAbout = useCallback(() => window.mobius.app.about(), []);
   const about = useLoaded<AboutInfo | null>(loadAbout, null).value;
   return (
@@ -1047,9 +1050,10 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
           <Empty>No saved conversations yet.</Empty>
         ) : (
           <ul className="slist" aria-label="Saved conversations">
-            {conversations.map((conversation) => (
+            {conversations.slice(0, drawn).map((conversation) => (
               <ConversationRow key={conversation.id} conversation={conversation} active={conversation.id === activeConversation} onOpen={() => onOpenConversation(conversation.id)} onDelete={() => onDeleteConversation(conversation.id)} />
             ))}
+            {conversations.length > drawn && <MoreRows onMore={more} />}
           </ul>
         )}
       </Row>

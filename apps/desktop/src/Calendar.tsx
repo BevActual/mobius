@@ -3,7 +3,7 @@ import { DAY_ALERTS, TIMED_ALERTS, alertLabel } from './calendar-alerts';
 import { BIRTHDAYS } from './birthday-events';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboard, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { CalendarDraft, CalendarEvent, CalendarMeeting, CalendarPerson, CalendarSuggestion, RepeatScope } from '@mobius/shared';
+import type { CalendarDraft, CalendarEvent, CalendarMeeting, CalendarPerson, CalendarSuggestion, CalendarWith, RepeatScope } from '@mobius/shared';
 import { meetingKey, meetingOfKey, roomLabel, roomName, teamCallChoices, useTeamRooms, type TeamRoom } from './calendar-meeting';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
@@ -13,7 +13,7 @@ import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
 import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from './calendar-view';
-import { parseWhen } from './tasks-view';
+import { DEFAULT_LIST_NAME, parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import { landing, newIn, useArrivals } from './arrive';
 import './calendar.css';
@@ -52,6 +52,8 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { onPrintKey } from './ui/find-box';
 import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from './ui';
 import { GoesWith } from './GoesWith';
+import { taskId } from './goes-with';
+import { guestsOf, prepareWords, type EventFor } from './calendar-view';
 import { EventCard, type EventField } from './EventCard';
 import type { HubTarget } from './search-hub';
 import { isMeeting } from './meeting-start';
@@ -299,6 +301,10 @@ function EventSearch({ calendar, query }: { calendar: CalendarState; query: stri
 type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay: boolean }) & {
   /** Whom a new event starts with invited ("Mei Tanaka <mei@...>"). */
   invite?: string;
+  /** What a new event is called, word for word, when something else in Mobius named it ("Send the invoice", a task). */
+  title?: string;
+  /** What a new event goes with: the task its time is for. */
+  goesWith?: CalendarWith[];
   /** What was already said in the quick event: the form's title reads the time and place out of it, as it does typed there. */
   said?: { title: string; into: string };
   /** Where it was opened from: the editor opens beside it, as Calendar's popover does. Without it, a sheet in the middle. */
@@ -994,7 +1000,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
   // An all-day event's end is shown as its last day, the way people say it.
   const endText = original ? draftEnd(original) : ('end' in editing && editing.end ? editing.end : initialAllDay ? startText.slice(0, 10) : isoTime(new Date(localDate(startText).getTime() + eventLengthMs())));
-  const [title, setTitle] = useState(original?.title ?? editing.said?.title ?? '');
+  const [title, setTitle] = useState(original?.title ?? editing.title ?? editing.said?.title ?? '');
   const [allDay, setAllDay] = useState(initialAllDay);
   const [startDay, setStartDay] = useState(startText.slice(0, 10));
   const [startTime, setStartTime] = useState(initialAllDay ? '09:00' : startText.slice(11, 16));
@@ -1004,7 +1010,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const [notes, setNotes] = useState(original?.notes ?? '');
   // A new event's title can say when, as Quick add does ("Coffee with Ana tomorrow 10-10:30"): the fields below follow it
   // while it is typed, and it is kept without those words. The chip under it leaves the words in the title instead.
-  const [asWords, setAsWords] = useState(false);
+  const [asWords, setAsWords] = useState(editing.title !== undefined);
   // Words that only name a day keep the box's own time; words that only name a time keep its day.
   const said = original || asWords ? null : parseEventWithPlace(title, new Date(), parseWhen, startText.slice(0, 10));
   const saidKey = said ? [said.start, said.end, said.allDay, said.repeat ?? '', said.location ?? ''].join('|') : '';
@@ -1106,7 +1112,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
       done = Object.keys(change).length === 0 ? true : await calendar.update(original, change);
     } else {
       setBusy(true);
-      done = await calendar.add(into, draft);
+      done = await calendar.add(into, editing.goesWith?.length ? { ...draft, with: editing.goesWith } : draft);
     }
     setBusy(false);
     if (!done) return;
@@ -1230,7 +1236,8 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
       </div>
     </>
   );
-  const goesWith = original?.with && original.with.length > 0 && onOpen ? <GoesWith list={original.with} onOpen={(t) => { if (autosave) closeKeeping(); else onClose(); onOpen(t); }} /> : null;
+  const withThis = original ? original.with : editing.goesWith;
+  const goesWith = withThis && withThis.length > 0 && (!original || onOpen) ? <GoesWith list={withThis} onOpen={!original ? undefined : (t) => { if (autosave) closeKeeping(); else onClose(); onOpen?.(t); }} /> : null;
   const form = (
       <form
         ref={sheet} className="cal-editor" data-pop={at ? true : undefined} data-side={place?.side ?? undefined}
@@ -1329,6 +1336,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
           )}
         </div>
         <textarea aria-label="Notes" placeholder="Notes" value={notes} maxLength={4000} rows={3} onChange={(e) => setNotes(e.target.value)} />
+        {!original && goesWith}
         </fieldset>
         )}
         {!reading && goesWith}
@@ -1585,7 +1593,7 @@ let metFor = 0;
 /** The same for New event (Ctrl+N): its box opens once for each press. */
 let madeFor = 0;
 
-export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen }: { /** Someone to invite to a new event, from Contacts. */ meetWith?: { who: string; n: number }; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
+export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen, onEmail }: { /** A new event asked for elsewhere: someone to invite, from Contacts, or time for a task. */ meetWith?: EventFor; /** Starts an email to these addresses. */ onEmail?: (to: string) => void; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -1596,6 +1604,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   useEffect(() => { if (person) showPerson('person'); }, [person, showPerson]);
   useEffect(() => { if (!editing) setPerson(null); }, [editing]);
   const [undoable, setUndoable] = useState<Undoable | null>(null);
+  const [problem, setProblem] = useState('');
   useEffect(() => { if (!undoable) return undefined; const t = window.setTimeout(() => setUndoable(null), 10_000); return () => window.clearTimeout(t); }, [undoable]);
   const takeBack = async () => { const u = undoable; setUndoable(null); await u?.undo(); };
   const [askScope, scopeDialog] = useScopeAsk();
@@ -1644,8 +1653,15 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   }, [calendar.mode, firstDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => setEditing({ start: newStart(calendar.anchor), allDay: false });
   useEffect(() => { if (newToken && madeFor !== newToken) { madeFor = newToken; create(); } }, [newToken]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Meet, pressed in Contacts: a new event with them already invited.
-  useEffect(() => { if (meetWith?.who && metFor !== meetWith.n) { metFor = meetWith.n; setEditing({ start: newStart(calendar.anchor), allDay: false, invite: meetWith.who }); } }, [meetWith?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Meet, pressed in Contacts: a new event with them already invited. Or time for something else in Mobius: named, on its
+  // day, going with it.
+  useEffect(() => {
+    if (!meetWith || (!meetWith.who && !meetWith.title) || metFor === meetWith.n) return;
+    metFor = meetWith.n;
+    const on = meetWith.day ? localDate(meetWith.day) : calendar.anchor;
+    if (meetWith.day) calendar.setAnchor(on);
+    setEditing({ start: newStart(on), allDay: false, ...(meetWith.who ? { invite: meetWith.who } : {}), ...(meetWith.title ? { title: meetWith.title } : {}), ...(meetWith.with ? { goesWith: meetWith.with } : {}) });
+  }, [meetWith?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Open the event asked for once its day has been read.
   const shownFor = useRef(0);
   useEffect(() => {
@@ -1688,8 +1704,28 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     setSelected(keyOf(made));
     setUndoable({ text: `Moved “${event.title}” to ${to}.`, undo: async () => { if (await calendar.add(event.calendar, draft)) await calendar.remove(made); } });
   };
+  /** A task to get ready for an event, due that day and kept beside it. */
+  const prepare = async (event: Shown) => {
+    const tasks = window.mobius.tasks;
+    if (!tasks) return;
+    const text = prepareWords(event.title);
+    const made = await tasks.add(DEFAULT_LIST_NAME, text, event.start.slice(0, 10)).catch(() => null);
+    if (!made || isNotesFailure(made)) { setUndoable(null); setProblem(made ? made.message : 'The task could not be added.'); return; }
+    setProblem('');
+    // The event keeps its task where that tells no one: an account's server may email the guests about any change.
+    const kept = event.with ?? [];
+    const linked = movable(calendar, event) && !event.repeats && !calendar.sources.some((s) => s.name === event.calendar && s.account)
+      ? await calendar.update(event, { with: [...kept, { kind: 'task', id: taskId(DEFAULT_LIST_NAME, text), title: text }] }) : null;
+    setUndoable({ text: `Added “${text}” to Tasks.`, undo: async () => {
+      const now = await tasks.read(DEFAULT_LIST_NAME);
+      const task = isNotesFailure(now) ? null : now.tasks.filter((t) => t.text === text && !t.done).at(-1);
+      if (task) await tasks.remove(DEFAULT_LIST_NAME, task.line, task.text);
+      if (linked) await calendar.update(event, { with: kept });
+    } });
+  };
   const eventMenu = (event: Shown, x: number, y: number) => {
     setSelected(keyOf(event));
+    const guests = guestsOf(event, me);
     const items: ContextMenuItem[] = event.suggestion
       ? [
         { label: 'Edit', run: () => open(event, rectOf(keyOf(event)), true) },
@@ -1701,6 +1737,8 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
         { action: 'duplicate', keys: 'Ctrl+D', run: () => void duplicate(event) },
         ...(event.meeting && onJoinCall ? [{ label: 'Join call', run: () => onJoinCall(event.meeting!, roomName(rooms, event.meeting!)) }] : []),
         ...(onMeeting ? [{ label: 'Record meeting', run: () => onMeeting(event) }] : []),
+        ...(onEmail && guests.length > 0 ? [{ label: guests.length === 1 ? `Email ${guests[0]!.name || guests[0]!.email}` : `Email all ${guests.length} guests`, run: () => onEmail(guests.map((p) => p.email).join(', ')) }] : []),
+        ...(window.mobius.tasks && event.start.slice(0, 10) >= isoDay(new Date()) && !event.with?.some((w) => w.kind === 'task' && w.id === taskId(DEFAULT_LIST_NAME, prepareWords(event.title))) ? [{ label: 'Make a task to prepare', run: () => void prepare(event) }] : []),
         { label: 'Show day beside', run: () => showPiece('calendar.day', event.start.slice(0, 10) === isoDay(new Date()) ? 'today' : event.start.slice(0, 10)) },
         ...(movable(calendar, event) && !event.repeats
           ? writable.filter((c) => c !== event.calendar).map((c, i) => ({ action: 'move' as const, label: `Move to ${c}`, separated: i === 0, run: () => void moveTo(event, c) }))
@@ -1852,7 +1890,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
           {proposal.problem && <span className="review-problem" role="alert">{proposal.problem}</span>}
         </div>
       )}
-      {calendar.message && !editing && <p className="tasks-message" role="alert">{calendar.message}</p>}
+      {(calendar.message || problem) && !editing && <p className="tasks-message" role="alert">{calendar.message || problem}</p>}
       {calendar.mode === 'year'
         ? <YearGrid calendar={calendar} />
         : calendar.mode === 'agenda'

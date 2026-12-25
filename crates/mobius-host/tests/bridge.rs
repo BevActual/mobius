@@ -2896,6 +2896,22 @@ fn a_new_install_listens_and_speaks_on_this_computer_where_it_can() {
 }
 
 #[test]
+fn listening_that_was_never_chosen_and_cannot_work_moves_to_this_computer() {
+    use mobius_host::bridge::listening_that_works as better;
+    let prefs = |with: &str, next: &str| json!({ "listenWith": with, "listenFallback": next });
+    let here = Some(json!({ "listenWith": "device", "listenFallback": "chat" }));
+    for address in ["", "claude-code://subscription", "https://api.anthropic.com/v1"] {
+        assert_eq!(better(&prefs("chat", "off"), false, address, true), here, "{address}");
+    }
+    assert_eq!(better(&prefs("chat", "off"), true, "https://api.openai.com/v1", true), here, "no preferences yet: as a new install");
+    assert_eq!(better(&prefs("chat", "off"), false, "https://api.openai.com/v1", true), None, "a server that may listen is kept");
+    assert_eq!(better(&prefs("chat", "off"), false, "", false), None, "there is no voice program for this computer");
+    for (with, next) in [("off", "off"), ("local", "off"), ("elevenlabs", "chat"), ("chat", "elevenlabs"), ("device", "off")] {
+        assert_eq!(better(&prefs(with, next), false, "", true), None, "{with}, then {next}, was chosen");
+    }
+}
+
+#[test]
 fn making_sounds_on_this_computer_says_what_it_would_download_and_make_still_asks_for_a_server() {
     let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     let status = call(&b, "sound", "status", json!([]));

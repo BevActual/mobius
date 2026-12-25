@@ -377,7 +377,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
 
 /** A database as the agent sees it attached: where it is and its tables with their columns. */
 export function databaseOutline(name: string, tables: { name: string; rows: number; columns: { name: string; type: string; works?: { sql?: string } }[] }[], list = false): string {
-  const lines = tables.map((t) => `- ${t.name} (${t.rows} rows): ${t.columns.map((c) => `${c.name}${c.type ? ` ${c.type}` : ''}${c.works ? ' (worked out, not stored: db.list has its SQL)' : ''}`).join(', ')}`);
+  const lines = tables.map((t) => `- ${t.name} (${t.rows} rows): ${t.columns.map((c) => `${c.name}${c.type ? ` ${c.type}` : ''}${c.works ? ' (worked out, not stored)' : ''}`).join(', ')}`);
   if (list) return `The list "${name}" (databases/${name}.list.json, shared rows that merge; never edit the file itself), read with db.query and changed with db.execute as SQLite. It keeps plain tables only: no views, triggers or indexes.\nTables:\n${lines.join('\n') || '(none yet)'}`;
   return `The SQLite database "${name}" (databases/${name}.sqlite), read with db.query and changed with db.execute.\nTables:\n${lines.join('\n') || '(none yet)'}`;
 }
@@ -396,7 +396,7 @@ export const isStarter = (s: Suggestion) => s.prompt.endsWith(' ');
 export function tasksContext(tasks: Pick<TasksState, 'view' | 'all'>): { title: string; text: string } {
   const { view, all } = tasks;
   if (view.kind === 'list') {
-    const lines = (all[view.name] ?? []).map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}${t.due ? ` (due ${t.due}${t.time ? ` ${t.time}` : ''})` : ''}${t.repeat ? ` (every ${t.repeat})` : ''}`);
+    const lines = (all[view.name] ?? []).map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}${t.due ? ` (due ${t.due}${t.time ? ` ${t.time}` : ''})` : ''}${t.repeat ? ` (every ${t.repeat})` : ''}${(t.after ?? []).map((a) => ` (after "${a}")`).join('')}`);
     return { title: view.name, text: `# ${view.name}\n${lines.join('\n')}` };
   }
   const title = smartName(view.id);
