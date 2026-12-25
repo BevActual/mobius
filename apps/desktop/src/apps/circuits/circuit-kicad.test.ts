@@ -73,6 +73,13 @@ describe('KiCad files', () => {
     expect(notes).toEqual(['U1 came in as a plain chip: drawn, but not worked out in Try it.']);
   });
 
+  it('keeps a ground, wired or not', () => {
+    const c: Circuit = { parts: [{ id: 'J1', kind: 'supply', at: [0, 0], turn: 0, value: 5 }, { id: 'R1', kind: 'resistor', at: [8, -4], turn: 0 }, { id: 'GND1', kind: 'ground', at: [0, 6], turn: 0 }, { id: 'GND2', kind: 'ground', at: [12, 6], turn: 0 }], joints: [], wires: [{ id: 'w1', from: 'J1.-', to: 'GND1.1' }], rest: {} };
+    const back = brought(kicadProject(c, lookOf(c), null, 'Grounds').find((f) => f.name.endsWith('.kicad_sch'))!.text).c;
+    expect(back.parts.filter((p) => p.kind === 'ground')).toHaveLength(2);
+    expect(back.wires).toHaveLength(1);
+  });
+
   it('says what a file it cannot open is', () => {
     const says = (t: string) => { const got = fromKicad(t); return 'problem' in got ? got.problem : null; };
     expect(says('EESchema Schematic File Version 4')).toContain('KiCad 5');

@@ -251,7 +251,8 @@ export function fromKicad(text: string): Brought | { problem: string } {
 
   // ---- Side by side, and round nothing ----
   const names = new Set(wires.flatMap((w) => [w.from, w.to].map((e) => e.split('.')[0]!)));
-  const circuit: Circuit = { parts: parts.filter((p) => names.has(p.id) || !(kindOf(p.kind)?.quiet || bare.has(p.id))), joints, wires, rest: through > 0 ? { board: { by_hand: true } } : {} };
+  // A ground stands where it was put, wired yet or not; a name on nothing is one that was on a bus.
+  const circuit: Circuit = { parts: parts.filter((p) => names.has(p.id) || !(p.kind === 'label' || bare.has(p.id))), joints, wires, rest: through > 0 ? { board: { by_hand: true } } : {} };
   apart(circuit);
   for (const [k, end] of became) if (bare.has(end.split('.')[0]!) && !names.has(end.split('.')[0]!)) became.delete(k);
   if (chips.length) notes.push(`${listed(chips)} came in as ${chips.length === 1 ? 'a plain chip' : 'plain chips'}: drawn, but not worked out in Try it.`);
