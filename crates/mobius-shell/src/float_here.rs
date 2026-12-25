@@ -2,7 +2,7 @@
 //! they had selected, which go with what they ask, and whether they were in a box an answer can be put into.
 //!
 //! Looked at only as the field opens, and only with "Let Mobius use this computer" on, as pointing is. A password field
-//! is never read or written, nor is one that shows its letters or is named like one (`mobius_host::computer::secret`);
+//! is never read or written, nor is one that shows its letters or is named like one (`mobius_host::computer_use::computer::secret`);
 //! what such a field holds is taken out of a selection that runs over it. Nothing leaves this computer until the person
 //! asks something with it still attached, and it is forgotten when the field opens again.
 //!
@@ -191,7 +191,7 @@ mod on_windows {
             let read_only = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|value| value.CurrentIsReadOnly()).is_ok_and(|r| r.as_bool());
             // A web page as a whole says it is read only; a word processor's page does not. A page may have any title.
             let page = control.role == "document" && read_only;
-            if !page && mobius_host::computer::secret(&control) {
+            if !page && mobius_host::computer_use::computer::secret(&control) {
                 return Err("a password field");
             }
             let text = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).ok();
@@ -235,7 +235,7 @@ mod on_windows {
             let mut secrets = Vec::new();
             for i in 0..found.Length()? {
                 let control = described(&found.GetElement(i)?, 0);
-                if mobius_host::computer::secret(&control) {
+                if mobius_host::computer_use::computer::secret(&control) {
                     secrets.extend(control.value);
                 }
             }
