@@ -3,6 +3,7 @@ import { dayLabel } from './dates';
 import type { DbWork } from '@mobius/shared';
 import { databaseOfFile } from './db-view';
 import { saysOf } from './db-works';
+import { hearsHere } from './hearing-here';
 
 /** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */
 const byPattern = (from: unknown): boolean => typeof from === 'string' && /[*?]/.test(from);
@@ -223,8 +224,12 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'drives.delete': return `delete ${s('path') ? quote(s('path')) : 'something'} ${onDrive()}`;
     case 'audio.analyze': return s('path') ? `listen to ${quote(s('path').split('/').pop()!)}` : 'listen to a recording';
     case 'audio.picture': return s('path') ? `look at ${quote(s('path').split('/').pop()!)} as a picture of its sound` : 'look at a recording as a picture';
-    case 'audio.listen': return s('path') ? `send part of ${quote(s('path').split('/').pop()!)} to your hearing model to listen to` : 'send a recording to your hearing model';
-    case 'audio.compare': return s('a') && s('b') ? `send ${quote(s('a').split('/').pop()!)} and ${quote(s('b').split('/').pop()!)} to your hearing model to compare` : 'send two recordings to your hearing model';
+    case 'audio.listen':
+      if (hearsHere()) return s('path') ? `listen closely to ${quote(s('path').split('/').pop()!)} on this computer (the sound is not sent anywhere)` : 'listen closely to a recording on this computer';
+      return s('path') ? `send part of ${quote(s('path').split('/').pop()!)} to your hearing model to listen to` : 'send a recording to your hearing model';
+    case 'audio.compare':
+      if (hearsHere()) return s('a') && s('b') ? `listen to ${quote(s('a').split('/').pop()!)} and ${quote(s('b').split('/').pop()!)} on this computer and compare them (the sound is not sent anywhere)` : 'compare two recordings on this computer';
+      return s('a') && s('b') ? `send ${quote(s('a').split('/').pop()!)} and ${quote(s('b').split('/').pop()!)} to your hearing model to compare` : 'send two recordings to your hearing model';
     case 'video.clips': return s('project') ? `see the clips in the Video project ${quote(s('project'))}` : 'see your Video projects and clips';
     // The design by its name, not its path ("designs/Charging.design" reads "Charging").
     case 'design.edit': { const n = (s('design').split('/').pop() ?? '').replace(/\.[^.]+$/, ''); return n ? `change the design ${quote(n)}` : 'change a design'; }

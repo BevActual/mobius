@@ -33,6 +33,7 @@ import { useShownOnce } from './shown-once';
 import { setLive, useLiveStatus } from './live-state';
 import { createPortal } from 'react-dom';
 import { WorkingIndicator } from './Working';
+import { useListeningSlow } from './hearing-here';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from './settings/ProviderKeys';
 import { SignInForTask } from './SignIn';
@@ -751,6 +752,7 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
 }
 
 export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+  useListeningSlow();
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);

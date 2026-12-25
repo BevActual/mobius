@@ -31,10 +31,10 @@ fn correlate(a: &[f64; 12], b: &[f64; 12]) -> f64 {
 }
 
 /// The pitch classes over `range` of frames, weighted by how loud each frame is.
-fn profile(frames: &Frames, range: std::ops::Range<usize>) -> [f64; 12] {
+fn profile(chroma: &[[f32; 12]], level: &[f32], range: std::ops::Range<usize>) -> [f64; 12] {
     let mut sum = [0f64; 12];
     for f in range {
-        let (Some(c), Some(&l)) = (frames.chroma.get(f), frames.level.get(f)) else { continue };
+        let (Some(c), Some(&l)) = (chroma.get(f), level.get(f)) else { continue };
         let w = 10f64.powf(f64::from(l) / 20.0);
         for i in 0..12 {
             sum[i] += f64::from(c[i]) * w;
@@ -45,7 +45,7 @@ fn profile(frames: &Frames, range: std::ops::Range<usize>) -> [f64; 12] {
 
 #[must_use]
 pub fn key(frames: &Frames) -> Option<Key> {
-    let p = profile(frames, 0..frames.len());
+    let p = profile(&frames.chroma, &frames.level, 0..frames.len());
     let total = p.iter().sum::<f64>();
     // A flat spread of pitch classes (speech, noise, drums alone) has no key: the strongest must stand out.
     if total <= 0.0 || p.iter().copied().fold(0.0, f64::max) / total < 0.13 {
@@ -68,6 +68,27 @@ pub struct Chord {
     pub to: f64,
     /// Such as "Am", "F", or "N" where nothing chord-like plays.
     pub chord: String,
+}
+
+/// What a chord outside the key has to be better by: a borrowed chord still reads, a beat of passing notes doesn't
+/// make one.
+const OUT_OF_KEY: f64 = 0.08;
+/// What a change of chord has to be better by, over all the beats it lasts.
+const STAY: f64 = 0.1;
+
+/// Which of the 24 triads belong to the key: made of its scale's notes, and in minor also the major chord on the
+/// fifth. All of them where the key is unclear.
+fn in_key(frames: &Frames) -> [bool; 24] {
+    let Some(k) = key(frames).filter(|k| k.confidence >= 0.1) else { return [true; 24] };
+    let minor = k.key.ends_with("minor");
+    let tonic = NAMES.iter().position(|n| k.key.split(' ').next() == Some(*n)).unwrap_or(0);
+    // The major scale these notes are in: a minor key's is three semitones up.
+    let major = if minor { (tonic + 3) % 12 } else { tonic };
+    std::array::from_fn(|i| {
+        let (root, is_minor) = (i / 2, i % 2 == 1);
+        let step = (root + 12 - major) % 12;
+        if is_minor { matches!(step, 2 | 4 | 9) } else { matches!(step, 0 | 5 | 7) || (minor && step == 4) }
+    })
 }
 
 /// The 24 triads, then "no chord".
@@ -104,17 +125,19 @@ pub fn chords(frames: &Frames, marks: &[f64]) -> Vec<Chord> {
     }
     let loud = frames.level.iter().copied().fold(f32::MIN, f32::max);
     let t = templates();
+    let home = in_key(frames);
     // Each span's fit to each chord (cosine), and to no chord when it is quiet or flat.
     let fits: Vec<Vec<f64>> = spans
         .iter()
         .map(|&(a, z)| {
             let range = super::frames::Frames::at(a)..super::frames::Frames::at(z).max(super::frames::Frames::at(a) + 1).min(frames.len());
             let level = frames.level.get(range.clone()).map_or(-100.0, |l| l.iter().copied().fold(f32::MIN, f32::max));
-            let p = profile(frames, range);
+            let p = profile(&frames.notes, &frames.level, range);
             let norm = p.iter().map(|v| v * v).sum::<f64>().sqrt();
             let mut row: Vec<f64> = t
                 .iter()
-                .map(|(_, tpl)| if norm > 0.0 { tpl.iter().zip(&p).map(|(a, b)| a * b).sum::<f64>() / (norm * 3f64.sqrt()) } else { 0.0 })
+                .enumerate()
+                .map(|(i, (_, tpl))| if norm > 0.0 { tpl.iter().zip(&p).map(|(a, b)| a * b).sum::<f64>() / (norm * 3f64.sqrt()) - if home[i] { 0.0 } else { OUT_OF_KEY } } else { 0.0 })
                 .collect();
             // Flat chroma (noise, drums) fits no triad well; nor does near silence.
             let quiet = level < loud - 35.0;
@@ -123,7 +146,7 @@ pub fn chords(frames: &Frames, marks: &[f64]) -> Vec<Chord> {
         })
         .collect();
     let states = t.len() + 1;
-    let stay = 0.06;
+    let stay = STAY;
     let mut score: Vec<f64> = fits[0].clone();
     let mut back: Vec<Vec<usize>> = vec![vec![0; states]; fits.len()];
     for (i, row) in fits.iter().enumerate().skip(1) {
@@ -161,7 +184,10 @@ pub fn chords(frames: &Frames, marks: &[f64]) -> Vec<Chord> {
 /// The chord loop that repeats most (four chords in a row), if one repeats at least twice.
 #[must_use]
 pub fn progression(chords: &[Chord]) -> Option<(Vec<String>, usize)> {
-    let names: Vec<&str> = chords.iter().map(|c| c.chord.as_str()).filter(|c| *c != "N").collect();
+    // A chord a third as long as the longest or less is more often a passing note than a step of the loop.
+    let longest = chords.iter().filter(|c| c.chord != "N").map(|c| c.to - c.from).fold(0.0, f64::max);
+    let mut names: Vec<&str> = chords.iter().filter(|c| c.chord != "N" && c.to - c.from > longest / 3.0).map(|c| c.chord.as_str()).collect();
+    names.dedup();
     if names.len() < 8 {
         return None;
     }
@@ -207,6 +233,44 @@ mod tests {
         let (loop_, n) = progression(&c).unwrap();
         assert_eq!(loop_.len(), 4);
         assert!(n >= 2);
+    }
+
+    #[test]
+    fn a_loud_walking_bass_does_not_make_up_chords() {
+        // C G Am F at 120, held softly over a bass twice as loud that walks a new note each half second.
+        let bass = [[36.0, 40.0, 43.0, 45.0], [43.0, 47.0, 50.0, 47.0], [45.0, 48.0, 52.0, 48.0], [41.0, 45.0, 48.0, 45.0]];
+        let mut x = progression_of(&[(60.0, false), (55.0, false), (57.0, true), (53.0, false)], 2.0, 3);
+        for (i, note) in bass.iter().flatten().cycle().take(48).enumerate() {
+            let line = tone(&[hz(*note), 2.0 * hz(*note)], 0.5, RATE, 0.8);
+            for (k, v) in line.iter().enumerate() {
+                if let Some(s) = x.get_mut((i as f64 * 0.5 * RATE) as usize + k) {
+                    *s = *s * 0.5 + v * 0.5;
+                }
+            }
+        }
+        let c = chords(&read(&x), &[]);
+        let right: f64 = c
+            .iter()
+            .flat_map(|c| ["C", "G", "Am", "F"].iter().enumerate().flat_map(move |(k, want)| (0..3).map(move |r| (c, *want, (r * 4 + k) as f64 * 2.0))))
+            .map(|(c, want, at)| if c.chord == want { (c.to.min(at + 2.0) - c.from.max(at)).max(0.0) } else { 0.0 })
+            .sum();
+        assert!(right / 24.0 > 0.85, "{right}: {c:?}");
+        assert!(c.iter().all(|c| ["C", "Dm", "Em", "F", "G", "Am", "N"].contains(&c.chord.as_str())), "{c:?}");
+    }
+
+    #[test]
+    fn a_passing_beat_is_no_part_of_the_loop() {
+        let mut at = 0.0;
+        let list: Vec<Chord> = [("C", 2.2), ("G", 1.7), ("Am", 0.5), ("Am", 2.0), ("F", 1.7), ("Bb", 0.5)]
+            .iter()
+            .cycle()
+            .take(12)
+            .map(|(name, long)| {
+                at += long;
+                Chord { from: at - long, to: at, chord: (*name).to_owned() }
+            })
+            .collect();
+        assert_eq!(progression(&list).unwrap().0, ["C", "G", "Am", "F"]);
     }
 
     #[test]

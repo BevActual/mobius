@@ -503,6 +503,8 @@ export interface MediaBridge {
      * `singer` (a voice as `speakVoice` names it, with its voice box) or the example singer. `octaves` is how far the part was moved to where that singer sings easily, or is to be moved when given.
      * `again` sings only the notes between `from` and `to` (seconds) of the take `file` again, to `line` (the pitch drawn for them, as the take sounds) when given; the rest stays as it was. */
     sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number; singer?: { voice: string; tune?: SpeakTune }; octaves?: number; again?: { file: string; from: number; to: number; line?: { at: number; pitch: number }[] } }): Promise<{ ok: true; file: string; octaves?: number } | { ok: false; message: string }>;
+    /** Listening on this computer began or ended; `slow` while it runs on the processor, the graphics card being short of room. */
+    onListeningNow?(listener: (now: { slow: boolean }) => void): () => void;
     onSingProgress?(listener: (progress: { done: number }) => void): () => void;
     /** Listens to the song and says what to turn each track's fader by so it is as loud as `parts` asks (LU against each other). */
     balance?(path: string, song: unknown, parts: Record<string, number>): Promise<{ ok: true; tracks: { id: string; by: number; before: number; after: number }[] } | { ok: false; message: string }>;

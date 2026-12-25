@@ -174,7 +174,7 @@ const ASKED: Record<string, string> = {
   'calendar.update': 'change your calendar', 'files.read': 'read files', 'files.write': 'change files', 'files.edit': 'change files', 'files.move': 'move files', 'files.rename': 'rename files',
   'files.delete': 'delete files', 'fs.delete': 'delete files', 'code.run': 'run commands', 'code.push': 'push code',
   'code.commit': 'commit code', 'db.write': 'change a database', 'db.execute': 'change a database', 'db.column': 'change a database', 'payments.pay': 'pay',
-  'memory.remember': 'remember things', 'memory.write': 'remember things', 'images.generate': 'make pictures', 'video.generate': 'make shots', 'music.generate': 'make songs', 'audio.listen': 'send recordings to your hearing model',
+  'memory.remember': 'remember things', 'memory.write': 'remember things', 'images.generate': 'make pictures', 'video.generate': 'make shots', 'music.generate': 'make songs', 'audio.listen': 'have recordings listened to',
   'drives.read': 'look on your drives', 'drives.write': 'change files on your drive',
 };
 function about(capability: string | null, tool: string | null): string {
