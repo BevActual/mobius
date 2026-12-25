@@ -45,8 +45,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # On Windows as it is shipped, so that Bevy is built once for the tests and the program.
       - name: Test, playing Lantern Island to its end
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace ${{ runner.os == 'Windows' && '--release' || '' }}
       - name: Build the program
         if: runner.os == 'Windows'
         run: cargo build --locked --release
