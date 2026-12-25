@@ -93,13 +93,13 @@ export function Phones({ highlight }: { highlight: boolean }) {
   };
   return (
     <>
-      <Row path={settingPath('sync', 'server', 'phones')} title="Phones" description="See what waits, ask Mobius, and send it a photo or a voice note from your phone. It needs no account and no server, only this computer on." highlight={highlight}>
+      <Row path={settingPath('sync', 'computers', 'phones')} title="Phones" description="See what waits, ask Mobius, and send it a photo or a voice note from your phone. It needs no account and no server, only this computer on." highlight={highlight}>
         <button type="button" className="btn" onClick={() => { setSaid(''); setConnecting(true); }}>Connect a phone…</button>
         {problem && <p className="field-error" role="alert">{problem}</p>}
         {connecting && <ConnectPhone known={known} onClose={close} />}
       </Row>
       {phones.map((p) => (
-        <Row key={p.id} path={`${settingPath('sync', 'server', 'phones')}/${p.id}`} title={p.name} description={`Connected ${day(p.added)}`}>
+        <Row key={p.id} path={`${settingPath('sync', 'computers', 'phones')}/${p.id}`} title={p.name} description={`Connected ${day(p.added)}`}>
           {removing === p.id ? (
             <div className="inline-form">
               <button type="button" className="btn danger" onClick={() => void remove(p)}>Remove</button>

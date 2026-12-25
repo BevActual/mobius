@@ -850,3 +850,44 @@ fn start_with(listen: &str, certs: Option<Arc<tls::Certs>>, store: Store, config
     }
     Ok(addr)
 }
+
+/// A server running inside Mobius (docs/design/one-switch.md), for this computer only: the other computers reach it
+/// through `mobius-computers`. It stops when this is dropped.
+#[derive(Debug)]
+pub struct Running {
+    pub addr: std::net::SocketAddr,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// Starts a server on this computer's own address, on a free port.
+pub fn run_here(store: Store, config: Config) -> std::io::Result<Running> {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("mobius-server").enable_all().build()?;
+    let listener = rt.block_on(tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)))?;
+    let addr = listener.local_addr()?;
+    let app = router(store, config);
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let thread = std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
+        rt.block_on(async move {
+            // Devices keep a line open for news, so waiting for every connection to end would take minutes.
+            tokio::select! {
+                _ = async { axum::serve(listener, app).await } => {}
+                _ = stopped => {}
+            }
+        });
+        rt.shutdown_timeout(std::time::Duration::from_secs(2));
+    })?;
+    Ok(Running { addr, stop: Some(stop), thread: Some(thread) })
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(s) = self.stop.take() {
+            let _ = s.send(());
+        }
+        // The database file is closed once the thread ends, so whoever dropped this may delete it.
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}

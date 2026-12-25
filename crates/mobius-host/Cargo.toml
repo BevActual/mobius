@@ -12,6 +12,11 @@ serde_json.workspace = true
 serde.workspace = true
 mobius-store = { path = "../mobius-store" }
 mobius-sync = { path = "../mobius-sync" }
+# The switch that keeps a person's computers in step (docs/design/one-switch.md): the server, and the line to it.
+mobius-server = { path = "../mobius-server" }
+mobius-computers = { path = "../mobius-computers" }
+# What this computer is called. Apache-2.0.
+gethostname = "1"
 mobius-phone = { path = "../mobius-phone" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
@@ -84,7 +89,6 @@ dev-bridge = []
 [dev-dependencies]
 tempfile = "3"
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
-mobius-server = { path = "../mobius-server" }
 
 [[bin]]
 name = "fake-core"
