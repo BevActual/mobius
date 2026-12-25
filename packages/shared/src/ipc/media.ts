@@ -119,6 +119,8 @@ export interface VideoProject { name: string; clips: { name: string; bytes: numb
 export interface ShotAsk { words: string; seconds: number; shape: string; sound: boolean; first?: string; last?: string }
 /** A shot asked for: being made, made (its `clip` is with the footage) or failed. Costs are in US dollars; `cost` only when the service said. */
 export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; service: string; model: string; seconds: number; shape: string; sound: boolean; about: number; at: number; clip?: string; cost?: number | null; message?: string; /** Kept in the film, so no longer one to choose from. */ kept?: boolean; /** The 3D scene it was made from, and the camera's id there. */ from?: { scene: string; camera: string } }
+/** A 3D model asked for from pictures: being made on this computer, made (its `clip`, a `.glb`, is with the scene's files) or failed. `words` is its name. */
+export interface ModelTake { kind: 'model'; id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; detail: string; few: boolean; bones: boolean; at: number; clip?: string; message?: string }
 /**
  * A whole film from one ask: what each part would be, for the person to look over before anything is made or spent
  * (crates/mobius-host/src/film_plan.rs). Shots come in the film's order, then the song, what is read and the sounds.
@@ -559,6 +561,8 @@ export interface MediaBridge {
     letters?(ask: { text: string; style: string; height: number; depth: number; round?: number }): Promise<{ positions: number[]; indices: number[] } | NotesFailure>;
     /** Where what falls is at every frame: seven numbers a frame (a place, and a turn as a quaternion) for each thing that falls, in their order. */
     fall?(ask: { fps: number; frames: number; floor: number; things: unknown[] }): Promise<{ paths: number[][] } | NotesFailure>;
+    /** A place made by rule, worked out: its ground's heights and picture, and where everything on it stands (scene-worlds.ts). */
+    place?(rules: unknown): Promise<Record<string, unknown> | NotesFailure>;
     /** Mobius wants to see a scene (its `scene.look`): the window draws it and answers with `looked`. */
     onLook?(listener: (ask: { id: string; path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }) => void): () => void;
     looked?(id: string, seen: { picture: string; notes: string[] } | { message: string }): Promise<unknown>;
@@ -566,8 +570,12 @@ export interface MediaBridge {
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
     /** Sends a film of the scene to a model (`gateway|model`) that keeps its camera, shapes and timing and makes the look. Costs money. Answers as soon as it is being made. */
     finish?(path: string, model: string, ask: { words: string; /** `data:video/mp4;base64,…` */ film: string; seconds: number; camera: string; pictures: string[] }): Promise<{ ok: true; take: ShotTake } | NotesFailure>;
-    /** The scene's finished shots, the newest first. They are kept with its files. */
-    takes?(path: string): Promise<{ ok: true; takes: ShotTake[] } | NotesFailure>;
+    /** The scene's finished shots and the models made for it, the newest first. They are kept with its files. */
+    takes?(path: string): Promise<{ ok: true; takes: (ShotTake | ModelTake)[] } | NotesFailure>;
+    /** Makes a 3D model on this computer from a picture (`data:`), or up to four sides of one thing. Answers as soon as it is being made; `takes` and `onShots` say how it goes. */
+    makeModel?(path: string, ask: { pictures: { dataUrl: string; side: string }[]; name: string; detail: string; few: boolean; bones: boolean }): Promise<{ ok: true; take: ModelTake } | NotesFailure>;
+    /** A made model's file, a `.glb`. */
+    modelFile?(path: string, clip: string): Promise<{ ok: true; base64: string } | NotesFailure>;
     forgetTake?(path: string, id: string): Promise<{ ok: true } | NotesFailure>;
     /** Copies one into a Video project's footage; the take as it is there. */
     takeTo?(path: string, id: string, project: string): Promise<{ ok: true; take: ShotTake } | NotesFailure>;

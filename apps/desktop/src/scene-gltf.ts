@@ -9,6 +9,7 @@
  * stands, with bones here where its own are.
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
+import type { Baked } from './scene-bake';
 import { BONE_NAMES, BONE_ON, characterAt, jointsNamed, rigOf, type Character } from './scene-character';
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
@@ -170,7 +171,7 @@ function bonesInGl(doc: SceneDoc, c: Character, frame: number | null): { t: Vec3
 }
 
 /** The scene as one binary glTF file. Characters stand in it as they were built. Hidden objects are left out. */
-export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene', pictures: (ref: string) => PictureBytes | null = () => null): Uint8Array {
+export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene', pictures: (ref: string) => PictureBytes | null = () => null, /** Surfaces painted into pictures (scene-bake.ts), by the object's id. */ baked: ReadonlyMap<string, Baked> = new Map()): Uint8Array {
   const w: Writer = { bin: [], offset: 0, bufferViews: [], accessors: [] };
   // Pictures on materials go inside the file, each once.
   const images: unknown[] = [], textures: unknown[] = [];
@@ -187,6 +188,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
     textureOf.set(ref, index);
     return index;
   };
+  const painted = (name: string, bytes: Uint8Array): number => { images.push({ name, mimeType: bytes[0] === 0xff ? 'image/jpeg' : 'image/png', bufferView: addBytes(w, bytes) }); textures.push({ sampler: 0, source: images.length - 1 }); return textures.length - 1; };
   const meshes: unknown[] = [], materials: unknown[] = [], nodes: unknown[] = [], cameras: unknown[] = [], lights: unknown[] = [];
   const meshOf = new Map<Geometry, number>(), materialOf = new Map<string, number>();
   const animated: { o: SceneObject; node: number }[] = [];
@@ -227,15 +229,16 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       node.rotation = m3ToQuat(mul(r, LOOK));
       node.camera = cameras.length - 1;
     } else {
-      const g = geometry(o);
+      const paint = baked.get(o.id), g = paint?.geometry ?? geometry(o);
       if (!g) continue;
       let mesh = meshOf.get(g);
       const mat = o.material ?? DEFAULT_MATERIAL;
-      const key = JSON.stringify(mat);
+      const key = JSON.stringify(mat) + (paint ? o.id : '');
       let material = materialOf.get(key);
       const texture = mat.texture ? textureFor(mat.texture) : null;
       if (material === undefined) {
-        materials.push({ name: `${o.name} material`, pbrMetallicRoughness: { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
+        materials.push({ name: `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true } : {}), ...(paint?.normal ? { normalTexture: { index: painted(`${o.name} relief`, paint.normal) } } : {}),
+          pbrMetallicRoughness: paint ? { baseColorTexture: { index: painted(`${o.name} color`, paint.colour) }, metallicRoughnessTexture: { index: painted(`${o.name} finish`, paint.finish) } } : { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
           ...(mat.emit ? { KHR_materials_emissive_strength: { emissiveStrength: mat.emit } } : {}),
           ...(mat.glass ? { KHR_materials_transmission: { transmissionFactor: mat.glass }, KHR_materials_volume: { thicknessFactor: 1 } } : {}),
           ...(mat.coat ? { KHR_materials_clearcoat: { clearcoatFactor: mat.coat, clearcoatRoughnessFactor: 0.1 } } : {}),
@@ -251,7 +254,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         }
         const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, Uint32Array.from(g.indices), 'SCALAR', 34963);
         const attributes: Record<string, number> = { POSITION: pos, NORMAL: nor };
-        if (texture !== null) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
+        if (texture !== null || paint) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
         if (rig && 'holds' in rig) {
           const js: number[] = [], ws: number[] = [];
           for (let i = 0; i < g.positions.length; i += 3) { const h = rig.holds(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!); js.push(...h.bones); ws.push(...h.holds); }
@@ -262,7 +265,12 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         mesh = meshes.length - 1;
         meshOf.set(g, mesh);
       }
-      node.mesh = mesh;
+      if (o.copies) {
+        // What stands in many places is one mesh, with a node for each place: every app that reads glTF knows that.
+        const D = o.copies.data, first = nodes.length;
+        for (let i = 0; i < o.copies.count; i++) { const [x, y, z, t, a, b, c, size] = D.subarray(i * 8, i * 8 + 8) as unknown as number[]; nodes.push({ mesh, translation: toGl([a!, b!, c!]).map(short), rotation: [x!, z!, -y!, t!].map(short), scale: [size!, size!, size!].map(short) }); }
+        node.children = Array.from({ length: o.copies.count }, (_, i) => first + i);
+      } else node.mesh = mesh;
       if (person && rig && 'holds' in rig) node.skin = person.skin;
       node.rotation = m3ToQuat(r);
       node.scale = [sx, sz, sy];
@@ -314,7 +322,7 @@ interface GltfJson {
   nodes?: { name?: string; children?: number[]; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; mesh?: number; skin?: number; camera?: number; extensions?: { KHR_lights_punctual?: { light?: number } } }[];
   skins?: { joints?: number[]; inverseBindMatrices?: number }[];
   meshes?: { name?: string; primitives?: { attributes?: Record<string, number>; indices?: number; material?: number; mode?: number }[] }[];
-  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
+  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number }; metallicRoughnessTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }[];
   textures?: { source?: number }[];
   images?: { name?: string; mimeType?: string; bufferView?: number; uri?: string }[];
@@ -438,6 +446,10 @@ function onTheWay(a: Key, k: Key, b: Key): boolean {
   return near(a.at, k.at, b.at, 1e-4) && near(a.turn, k.turn, b.turn, 0.01) && near(a.scale, k.scale, b.scale, 1e-4);
 }
 
+/** A number of a copy's place as the file has it: a tenth of a millimetre is enough. */
+const short = (v: number) => Math.round(v * 1e4) / 1e4;
+/** Most things a file may bring in: a forest's every tree would be an object of its own. */
+const MOST_THINGS = 4000;
 /** Keys at every frame thinned to those a straight line between them does not already give, at most MAX_KEYS. */
 export function thinKeys(keys: Key[]): Key[] {
   if (keys.length < 3) return keys;
@@ -470,27 +482,27 @@ function nearTurn(t: Vec3, before: Vec3 | null): Vec3 {
 export interface GltfPicture extends PictureBytes { name: string }
 export const GLTF_PICTURE = 'gltf-picture:';
 
-export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[]; animation: Animation | null; characters: Character[] } {
+export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[]; animation: Animation | null; characters: Character[]; /** Objects whose roughness (green) and metal (blue) are a picture in the file, which an object here has one of each for. */ finishes: { id: string; picture: PictureBytes }[] } {
   const { json, buffers } = readGltfFile(bytes);
-  const pictures: GltfPicture[] = [];
+  const pictures: GltfPicture[] = [], finishes: { id: string; picture: PictureBytes }[] = [];
   const pictureOf = new Map<number, number | null>();
+  const bytesOf = (source: number): PictureBytes | null => {
+    const img = json.images?.[source];
+    try {
+      if (img?.bufferView !== undefined) {
+        const v = json.bufferViews![img.bufferView]!, b = buffers[v.buffer]!;
+        return { mime: img.mimeType ?? '', bytes: b.slice(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength) };
+      }
+      const m = img?.uri && /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(img.uri);
+      return m ? { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) } : null;
+    } catch { return null; }
+  };
   /** The picture a material's base colour texture shows, as a `gltf-picture:` name, or undefined. */
   const pictureFor = (textureIndex: number | undefined): string | undefined => {
     const source = textureIndex === undefined ? undefined : json.textures?.[textureIndex]?.source;
     if (source === undefined) return undefined;
     if (!pictureOf.has(source)) {
-      const img = json.images?.[source];
-      let got: GltfPicture | null = null;
-      try {
-        if (img?.bufferView !== undefined) {
-          const v = json.bufferViews![img.bufferView]!;
-          const b = buffers[v.buffer]!;
-          got = { name: '', mime: img.mimeType ?? '', bytes: b.slice(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength) };
-        } else if (img?.uri) {
-          const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(img.uri);
-          if (m) got = { name: '', mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) };
-        }
-      } catch { got = null; }
+      const img = json.images?.[source], got = bytesOf(source);
       if (got && (got.mime === 'image/png' || got.mime === 'image/jpeg')) {
         const ext = got.mime === 'image/png' ? 'png' : 'jpg';
         const base = (img?.name || `Picture ${pictures.length + 1}`).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\.(png|jpe?g)$/i, '').trim().slice(0, 60) || 'Picture';
@@ -573,9 +585,11 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
     }
     return out;
   };
+  let over = false;
   const visit = (index: number, parent: M4, depth: number) => {
     const n = json.nodes?.[index];
     if (!n || depth > 64) return;
+    if (made.length >= MOST_THINGS) { over ||= !!skipped.push(`all after the first ${MOST_THINGS.toLocaleString()} things`); return; }
     const track = tracks.get(index);
     const m = mul4(parent, trs(n));
     // An animated node's mesh keeps its own corners, moved by its keys; any other's has its place baked in.
@@ -626,6 +640,8 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
         const pose = meshKeys?.[0];
         add({ kind: 'mesh', at: pose?.at ?? mid, turn: pose?.turn ?? [0, 0, 0], scale: pose?.scale ?? [1, 1, 1], ...(meshKeys && meshKeys.length > 1 ? { keys: meshKeys } : {}), material, smooth: true, mesh: { positions, indices: indices.map((i) => Math.min(Math.max(0, i), raw.length / 3 - 1)), ...(uvs ? { uvs } : {}) } }, label);
         if (bent) skinned.set(made.at(-1)!.id, n.skin!);
+        const finish = pbr?.metallicRoughnessTexture?.index, from = finish === undefined ? undefined : json.textures?.[finish]?.source, bytesIn = from === undefined ? null : bytesOf(from);
+        if (bytesIn) finishes.push({ id: made.at(-1)!.id, picture: bytesIn });
       });
     }
     const lightIndex = n.extensions?.KHR_lights_punctual?.light;
@@ -667,5 +683,5 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
     for (const o of made) if (joints && o.group === group) delete o.keys;
   }
   const moving = made.some((o) => o.keys?.length);
-  return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null, characters };
+  return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null, characters, finishes };
 }

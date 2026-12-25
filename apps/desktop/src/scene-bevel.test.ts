@@ -48,6 +48,21 @@ describe('Scene bevel', () => {
     expect(volume(out)).toBeCloseTo(size ** 3 - (0.1 * 0.1 / 2) * size, 6);
   });
 
+  it('rounds a whole box as a ball would: its corners too, with nothing sunk in or sticking out', () => {
+    const m = cube(), size = volume(m) ** (1 / 3);
+    for (const width of [0.1, 0.35, 0.45]) {
+      const w = width * size, out = bevelAt(m, cubeEdges(m), w, 8)!, in_ = size - 2 * w;
+      expect(closed(out)).toBe(true);
+      expect(noFlat(out)).toBe(true);
+      const exact = in_ ** 3 + 6 * in_ * in_ * w + 3 * Math.PI * w * w * in_ + (4 / 3) * Math.PI * w ** 3;
+      // Eight flat faces across each edge take a little off the true round.
+      expect(volume(out) / exact).toBeGreaterThan(0.985);
+      expect(volume(out) / exact).toBeLessThan(1.0001);
+      // Every corner lies as far from the smaller box inside as the edge is wide.
+      for (let i = 0; i < out.positions.length / 3; i++) expect(Math.hypot(...at(out, i).map((v) => Math.max(0, Math.abs(v) - in_ / 2)))).toBeCloseTo(w, 5);
+    }
+  });
+
   it('rounds one edge with more segments, its ends staying flat with the faces they lie in', () => {
     const m = cube();
     const size = volume(m) ** (1 / 3);

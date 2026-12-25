@@ -54,7 +54,7 @@ export function SceneRendered({ doc, cam, fov, camera, pictures, picturesIn, bus
       try {
         if (T.lost) throw new Error('The graphics card stopped the Rendered look. Choose it again to go on.');
         if (n.busy) { say(false); return; }
-        if (n.paused || !render.ready) return;
+        if (n.paused) return;
         const moving = t - Math.max(since.current.eye, since.current.doc) < 160;
         if (!moving) slow = false;
         // A quick picture that is begun is finished before the next change is taken up: begun anew at every change, one that takes longer than a frame would never be there while the view is turned.
@@ -62,6 +62,8 @@ export function SceneRendered({ doc, cam, fov, camera, pictures, picturesIn, bus
           // Shapes are prepared beside the window; colors and light are put in at once. What changed is first shown quickly.
           if (!since.current.put || render.news) { settled = render.put(n.doc, geometry, n.pictures); since.current.put = true; since.current.doc = performance.now(); shown = 0; quick = true; }
           if (!settled && !(n.keep && render.has)) { if (t - since.current.doc > PATIENCE) say(false); return; }
+          // What draws is prepared for the surfaces the scene has, so it comes after the scene.
+          if (!render.ready) return;
           const w0 = Math.max(1, el.clientWidth), h0 = Math.max(1, el.clientHeight), dpr = window.devicePixelRatio || 1, k = Math.min(dpr, Math.sqrt(MOST / (w0 * h0)));
           w = Math.max(1, Math.round(w0 * k)); h = Math.max(1, Math.round(h0 * k));
           const key = JSON.stringify([n.cam, n.fov, n.camera, w, h]);

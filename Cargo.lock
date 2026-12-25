@@ -5535,6 +5535,7 @@ dependencies = [
  "manifold3d",
  "mobius-occt",
  "mobius-stress",
+ "mobius-worlds",
  "pdf-extract",
  "pulldown-cmark",
  "quick-xml 0.38.4",
@@ -5549,6 +5550,15 @@ dependencies = [
  "windows 0.61.3",
  "zip 2.6.1",
  "zune-jpeg",
+]
+
+[[package]]
+name = "mobius-worlds"
+version = "0.0.0"
+dependencies = [
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -44,7 +44,7 @@ fn why(body: &Value) -> String {
 }
 
 /// Something for a seed: two of the same words are two pictures.
-fn seed() -> u32 {
+pub(crate) fn seed() -> u32 {
     use std::hash::{BuildHasher, Hasher};
     (std::collections::hash_map::RandomState::new().build_hasher().finish() >> 33) as u32
 }

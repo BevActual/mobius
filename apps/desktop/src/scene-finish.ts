@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type ShotTake, type VideoFollower } from '@mobius/shared';
+import { isNotesFailure, type ModelTake, type ShotTake, type VideoFollower } from '@mobius/shared';
 import { mediaUrl } from './cut-format';
 import type { Reference } from './photo-make';
 
@@ -15,6 +15,8 @@ const MODEL_KEY = 'mobius.scene.finish-with';
 /** What was typed for each scene, for as long as Mobius is open. */
 const FORMS = new Map<string, FinishForm>();
 
+/** A finished shot, and not a model made for the scene: both are kept with it. */
+export const isShot = (t: ShotTake | ModelTake): t is ShotTake => !('kind' in t);
 export const followerKey = (m: Pick<VideoFollower, 'gateway' | 'model'>): string => `${m.gateway}|${m.model}`;
 export const secondsWords = (s: number): string => `${Math.round(s * 10) / 10} s`;
 /** Why this model cannot follow a film this long, or null when it can. */
@@ -48,7 +50,7 @@ export function useFinish(path: string | null) {
     const of = now.current;
     const got = of ? await api?.takes?.(of).catch(() => null) : null;
     if (of !== now.current) return;
-    const list = got && !isNotesFailure(got) ? got.takes : [];
+    const list = got && !isNotesFailure(got) ? got.takes.filter(isShot) : [];
     setTakes(list);
     // One that was seen being made is shown as it arrives.
     const done = list.find((t) => t.state === 'made' && waiting.current.has(t.id));

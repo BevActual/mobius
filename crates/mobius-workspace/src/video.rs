@@ -257,6 +257,18 @@ impl Video {
         Ok(file)
     }
 
+    /// Where something Mobius made is: a clip, or a 3D model.
+    pub fn made_path(&self, project: &str, name: &str) -> Res<PathBuf> {
+        if !name.to_ascii_lowercase().ends_with(".glb") {
+            return self.clip_path(project, name);
+        }
+        let file = self.project(project)?.join(name);
+        if !name_ok(name) || !file.is_file() || fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("that model is not there".into());
+        }
+        Ok(file)
+    }
+
     pub fn projects(&self) -> Res<Value> {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let mut dirs: Vec<_> = fs::read_dir(&self.root).map_err(|e| e.to_string())?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).collect();
@@ -383,7 +395,7 @@ impl Video {
 
     /// Takes a clip Mobius made out of the footage, into the project's `Discarded` folder.
     pub fn discard_clip(&self, project: &str, clip: &str) -> Res<()> {
-        let Ok(file) = self.clip_path(project, clip) else { return Ok(()) };
+        let Ok(file) = self.made_path(project, clip) else { return Ok(()) };
         let dir = self.project(project)?.join(DISCARDED);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let mut to = dir.join(clip);

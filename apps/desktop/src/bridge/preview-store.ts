@@ -4,7 +4,7 @@
  * memory for as long as the preview is open, so the apps can be used, not only looked at. Nothing is saved.
  */
 import { sampleContacts, sampleFiles, sampleMedia, samplePdfs, SAMPLE_CHECKS, SAMPLE_ENTRIES, SAMPLE_GROUPS, SAMPLE_MEDIA_FOLDERS, SAMPLE_SECRETS, SAMPLE_VAULT } from './preview-samples';
-import type { Contact, ContactDraft, ContactValue, ShotTake } from '@mobius/shared';
+import type { Contact, ContactDraft, ContactValue, ModelTake, ShotTake } from '@mobius/shared';
 
 type Answers = Record<string, (...args: never[]) => unknown>;
 const now = Date.now();
@@ -160,7 +160,7 @@ const MEDIA: Answers = {
 
 // ---- 3D's Finish this shot: the preview's "model" films the scene itself in warmer light, and says it is done --------
 
-const SCENE_TAKES = new Map<string, { takes: ShotTake[]; film: Map<string, Blob> }>();
+const SCENE_TAKES = new Map<string, { takes: (ShotTake | ModelTake)[]; film: Map<string, Blob> }>();
 let tellScene: (change: { path: string }) => void = () => undefined;
 const takesOf = (path: string) => { let got = SCENE_TAKES.get(path); if (!got) { got = { takes: [], film: new Map() }; SCENE_TAKES.set(path, got); } return got; };
 async function filmWarm(text: string): Promise<Blob> {
@@ -182,6 +182,21 @@ const FINISHING: Answers = {
     void Promise.resolve((STORES['scene.read'] as (p: string) => { content: string })(path)).then((page) => filmWarm(page.content)).then((film) => { take.state = 'made'; take.clip = `Finished ${n}.mp4`; kept.film.set(take.clip, film); tellScene({ path }); })
       .catch((e: Error) => { take.state = 'failed'; take.message = e.message; tellScene({ path }); });
     return { ok: true, take };
+  }) as never,
+  // A model made from a picture: 3D's own explorer, a moment later.
+  'scene.makeModel': ((path: string, ask: { name: string; detail: string; few: boolean; bones: boolean }) => {
+    const kept = takesOf(path), n = kept.takes.length + 1;
+    const take: ModelTake = { kind: 'model', id: `t${n}`, state: 'making', words: ask.name, label: 'TRELLIS.2', detail: ask.detail, few: ask.few, bones: ask.bones, at: Date.now() };
+    kept.takes.unshift(take);
+    window.setTimeout(() => { take.state = 'made'; take.clip = `Model ${n}.glb`; tellScene({ path }); }, 1500);
+    return { ok: true, take };
+  }) as never,
+  'scene.modelFile': (async () => {
+    const [{ newFigure }, { toGlb }, { shapeOf }, { geometryCache }] = await Promise.all([import('../scene-figure'), import('../scene-gltf'), import('../scene-modifiers'), import('../scene-view')]);
+    const bytes = toGlb({ version: 1, world: { colour: '#30343c', strength: 1 }, objects: newFigure([]).objects }, geometryCache(shapeOf), 'Model');
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { ok: true, base64: btoa(bin) };
   }) as never,
   'scene.forgetTake': ((path: string, id: string) => { const kept = takesOf(path); kept.takes = kept.takes.filter((t) => t.id !== id); return { ok: true }; }) as never,
   'scene.clipUrl': ((path: string, clip: string) => { const film = takesOf(path).film.get(clip); return film ? URL.createObjectURL(film) : null; }) as never,

@@ -25,6 +25,10 @@ export const SCENE_ICONS = {
   choose: barIcon('M4.500 6.500 10 4l5.500 2.500V13L10 16l-5.500-3zM10 9.500V16M4.500 6.500 10 9.500l5.500-3'),
   extrude: barIcon('M4 13l6 3 6-3M4 13l6-3 6 3M10 8V3.500M7.500 6 10 3.500 12.500 6'),
   inset: barIcon('', <><rect x="3.500" y="3.500" width="13" height="13" rx="1" /><rect x="7" y="7" width="6" height="6" rx=".6" /></>),
+  soft: barIcon('M3 14.500c4 0 4-9 7-9s3 9 7 9', <circle cx="10" cy="5.500" r="1.700" />),
+  knife: barIcon('M4 16 14.500 3.500c1.500 2 1.500 5-1 7.500l-4 1.500z'),
+  fill: barIcon('M4 7.500 10 4l6 3.500v6L10 17l-6-3.500zM7 10.500l3 2 3.500-4'),
+  dissolve: barIcon('M10 4v2M10 9v2M10 14v2', <rect x="3.500" y="4" width="13" height="12" rx="1" />),
   loop: barIcon('M10 3.500v13', <rect x="3.500" y="5" width="13" height="10" rx="1" />),
   bevel: barIcon('M4 16V8.500a4.500 4.500 0 0 1 4.500-4.500H16'),
   merge: barIcon('M3.500 5 8 9M3.500 15 8 11M16.500 5 12 9M16.500 15 12 11', <circle cx="10" cy="10" r="2" />),
@@ -34,6 +38,7 @@ export const SCENE_ICONS = {
   rendered: barIcon('M7.500 7.800a3.600 3.600 0 0 1 2.700-1.200', <><circle cx="10" cy="9.300" r="5.300" /><path d="M4 16.800h12" /></>),
   light: barIcon('M8 14.500h4M8.500 17h3M7.500 12.200a4.500 4.500 0 1 1 5 0v.8h-5z'),
   smooth: barIcon('M10 3.500a6.500 6.500 0 0 1 0 13c3-2.500 3-10.500 0-13z', <circle cx="10" cy="10" r="6.500" />),
+  model: barIcon('M11.500 3.500H4.300a.8.8 0 0 0-.8.8v11.400c0 .4.4.8.8.8h3M3.500 12l3-3 2 2M12.800 9.300l3.700 2v4l-3.700 2-3.700-2v-4zM9.100 11.300l3.700 2 3.700-2M12.800 13.300v4'),
   tree: barIcon('M10 2.800 14 8h-2.200l3.200 4.500H5L8.200 8H6zM10 12.500v4.700'),
   bones: barIcon('M10 7v5M5.500 9 10 7.500 14.500 9M10 12l-3 4.500M10 12l3 4.500', <circle cx="10" cy="4.800" r="1.900" />),
   fall: barIcon('M10 3.500v9M6.500 9 10 12.500 13.500 9M4 16.500h12'),
@@ -48,8 +53,8 @@ export const SCENE_ICONS = {
 export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
-export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'fall' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video' | 'finish';
-export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, grow, choose, brushes, lights, add, name, share, more }: {
+export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'soft' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'fall' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video' | 'finish';
+export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, grow, choose, cuts, brushes, lights, add, name, share, more }: {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
   /** Null while sculpting: the brush is in the hand. */
@@ -65,6 +70,8 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, sol
   grow: readonly MenuEntry[];
   /** Corners, edges or faces, and the brushes: each a menu with the one in use ticked. */
   choose: readonly MenuEntry[];
+  /** The rest of what cuts and joins corners, edges and faces. */
+  cuts: readonly MenuEntry[];
   brushes: readonly MenuEntry[];
   lights: readonly MenuEntry[];
   add: readonly MenuEntry[];
@@ -81,16 +88,17 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, sol
   ];
   const edit = does('edit', 'Edit', act.edit.on ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)', SCENE_ICONS.edit);
   const sculpt = does('sculpt', 'Sculpt', act.sculpt.on ? 'Stop sculpting (Tab)' : 'Sculpt the chosen shape with brushes, as clay', SCENE_ICONS.sculpt);
-  const modifier: BarTool = { label: 'Add modifier', title: 'Add a modifier: mirror, array, subdivision, solidify, bevel', icon: SCENE_ICONS.modifier, menu: modifiers, disabled: modifiers.every((m) => m.disabled) };
+  const modifier: BarTool = { label: 'Add modifier', title: 'Add a modifier: copies, rounding, bending, bumps and more', icon: SCENE_ICONS.modifier, menu: modifiers, disabled: modifiers.every((m) => m.disabled) };
   const mesh = [
     { label: 'Choose', title: 'Choose corners (1), edges (2) or faces (3)', icon: SCENE_ICONS.choose, menu: choose },
     does('extrude', 'Extrude', 'Extrude: pull the chosen faces out (E)', SCENE_ICONS.extrude), does('inset', 'Inset', 'Inset: draw the chosen faces in, with a ring round them (I)', SCENE_ICONS.inset),
-    { label: 'Cut and join', title: 'Cut and join: a loop cut, a bevel, corners merged', icon: SCENE_ICONS.loop, menu: [
+    { label: 'Cut and join', title: 'Cut and join: a loop, a bevel, the knife, holes filled', icon: SCENE_ICONS.loop, menu: [
       { label: 'Loop cut', detail: 'Round the shape, across the chosen edge', keys: 'Ctrl+R', icon: SCENE_ICONS.loop, run: act.loop.run }, { label: 'Bevel', detail: 'The chosen edges cut off, rounder with the wheel', keys: 'Ctrl+B', icon: SCENE_ICONS.bevel, run: act.bevel.run },
-      { label: 'Merge', detail: 'The chosen corners made one, at their middle', keys: 'M', icon: SCENE_ICONS.merge, run: act.merge.run },
+      { label: 'Merge', detail: 'The chosen corners made one, at their middle', keys: 'M', icon: SCENE_ICONS.merge, run: act.merge.run }, ...cuts.map((e, i) => (i ? e : { ...e, separated: true })),
     ] },
+    does('soft', 'Soft area', 'Soft area: what is near follows what you move, the wheel changes how far (O)', SCENE_ICONS.soft),
   ];
-  const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: SCENE_ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', SCENE_ICONS.finer)];
+  const clay = [{ label: 'Brush', title: 'The brush', icon: SCENE_ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', SCENE_ICONS.finer)];
   const groups: Record<ScenePart, BarTool[][]> = {
     build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier, { label: 'Join and cut', title: 'Join and cut: the chosen shapes made one, or cut out of each other', icon: SCENE_ICONS.solids, menu: solids, disabled: solids.every((m) => m.disabled) }, { label: 'Grow', title: 'Grow: trees, grass, stones or what is chosen, over the ground', icon: SCENE_ICONS.tree, menu: grow }],
       [does('group', act.group.on ? 'Ungroup' : 'Group', act.group.on ? 'Ungroup: each shape on its own again (Ctrl+Shift+G)' : 'Group: the chosen things move as one (Ctrl+G)', SCENE_ICONS.group)]],

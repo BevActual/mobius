@@ -174,10 +174,10 @@ const LISTEN_WITHIN: Duration = Duration::from_secs(20 * 60);
 const LISTEN_WORDS: u32 = 700;
 
 /// The program that makes pictures and shots: its own zip from the Pictures workflow (`.github/workflows/pictures.yml`),
-/// signed. None until that build is published, and with it None nothing offers it.
+/// signed (published 2026-12-25). With it None nothing offers it.
 const PICTURE_VERSION: &str = "0.1.0";
 const PICTURE_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/pictures-0.1.0/";
-const PICTURE_PROGRAM: Option<(&str, u64, &str)> = None;
+const PICTURE_PROGRAM: Option<(&str, u64, &str)> = Some(("mobius-pictures-0.1.0-windows-x64.zip", 30_690_888, "99ac28cb15b76de6bffdf9aeaddfb95cf8d7bd6d6b940a0b40c48bd1c3fbab60"));
 /// FLUX.2 klein 4B at Q8_0, from revision a09d5bb51ac4000ccd9643d10e9db3ed14200508, with the text encoder it reads with
 /// (Qwen3 4B, Apache-2.0) and its VAE, each pinned to its commit. Sizes and SHA-256s as Hugging Face gives them.
 const PICTURE_REPO: &str = "unsloth/FLUX.2-klein-4B-GGUF";
@@ -196,6 +196,29 @@ const CLIP_FILES: [(&str, &str, u64, &str); 2] = [
     ("vae.safetensors", "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors", 1_409_400_960, "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"),
 ];
 pub const CLIP_NEEDS: &str = "a graphics card with 12 GB or more, and 16 GB of memory";
+
+/// The program that makes 3D models: its own zip from the Models workflow (`.github/workflows/models.yml`), signed. None
+/// until that build is published, and with it None nothing offers it.
+const MODEL_MAKER_VERSION: &str = "0.1.0";
+const MODEL_MAKER_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/models-0.1.0/";
+const MODEL_MAKER_PROGRAM: Option<(&str, u64, &str)> = None;
+/// TRELLIS.2 (Microsoft, MIT) as trellis.cpp's author keeps it, at Q4, from revision
+/// b351a711f70feb136c98297c501a69b28586e594. Two parts are others': `birefnet` (MIT) finds the thing in its picture, and
+/// `dinov3` (Meta, under the DINOv3 License, which is shown where this is set up) sees what it is.
+const MODEL_MAKER_REPO: &str = "ilintar/trellis2-gguf";
+const MODEL_MAKER_FILES: [(&str, u64, &str); 10] = [
+    ("q4/birefnet.gguf", 882_749_024, "10c5dd4dcac904cf81c9a16180eb66f167dd52ab55867f54a44567b0b2babbc1"),
+    ("q4/dinov3.gguf", 172_662_976, "6473cf96fd275bf84f5cc0556975a2abaa10b641e4a07101dcad561df1917ef2"),
+    ("q4/shape_dec.gguf", 845_423_552, "79a52ddfed3454f724683940c11cfbfcf76c427ab3b7fdeb4c3cfc6d26647de4"),
+    ("q4/shape_flow_1024.gguf", 730_520_576, "54e49e3408b9f77bdc85c3f5a400a58a1d9fc091e111986eda7caeaea621b305"),
+    ("q4/shape_flow_512.gguf", 730_520_576, "de7b87a92280035258c94314258e3b8314de39e5f001eac1ada0b4087785fb63"),
+    ("q4/ss_dec.gguf", 147_379_392, "2790b5eecb261cc877d9bf175ce2bd6dd48cd65be8c042c5f5bc023dfca01cf7"),
+    ("q4/ss_flow.gguf", 730_496_672, "a43c6393ee4a763a03e382de750d4f62752bacf969940442fd856230e62b88c2"),
+    ("q4/tex_dec.gguf", 845_414_272, "20b208e402db907c6800dd4ad486a0d6e927e4511a6ff87fb51049794988927b"),
+    ("q4/tex_flow_1024.gguf", 730_548_224, "028d3be82075f8a4d8b4bd08985e1215ac3783ed332dbf7e8fd6535fcdd3d5a8"),
+    ("q4/tex_flow_512.gguf", 730_548_224, "fff7bca6418ad607b8b9ff24034ff63f591d0a9b72f308960bffd6f5cd17390b"),
+];
+pub const MODEL_MAKER_NEEDS: &str = "a graphics card with 12 GB or more";
 
 /// Which of the add-on's parts a [`DeviceSound`] sets up and runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,6 +241,8 @@ pub enum Kind {
     Picture,
     /// FastWan through the same `sd-server`: a few seconds of film.
     Clip,
+    /// TRELLIS.2 through `trellis-server`: a 3D model from pictures.
+    Model,
 }
 
 impl Kind {
@@ -230,6 +255,7 @@ impl Kind {
             Kind::Voice | Kind::Sing => format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX),
             Kind::Listen => format!("listen/mobius-listen{}", std::env::consts::EXE_SUFFIX),
             Kind::Picture | Kind::Clip => format!("sd/sd-server{}", std::env::consts::EXE_SUFFIX),
+            Kind::Model => format!("trellis/trellis-server{}", std::env::consts::EXE_SUFFIX),
         }
     }
 
@@ -244,6 +270,7 @@ impl Kind {
             Kind::Listen => "mobius:listening-device",
             Kind::Picture => "mobius:picture-device",
             Kind::Clip => "mobius:clip-device",
+            Kind::Model => "mobius:model-device",
         }
     }
 
@@ -257,6 +284,7 @@ impl Kind {
             Kind::Listen => LISTEN_NEEDS,
             Kind::Picture => PICTURE_NEEDS,
             Kind::Clip => CLIP_NEEDS,
+            Kind::Model => MODEL_MAKER_NEEDS,
         }
     }
 
@@ -272,6 +300,16 @@ impl Kind {
             Kind::Listen => "listening",
             Kind::Picture => "picture",
             Kind::Clip => "shot",
+            Kind::Model => "3D model",
+        }
+    }
+
+    /// What the add-on is called when something goes wrong with it.
+    fn add_on(self) -> &'static str {
+        match self {
+            Kind::Picture | Kind::Clip => "picture add-on",
+            Kind::Model => "3D model add-on",
+            _ => "sound add-on",
         }
     }
 }
@@ -436,6 +474,21 @@ impl Sources {
         }
     }
 
+    /// The pinned files for 3D models: the program, and TRELLIS.2 with the two it sees with.
+    #[must_use]
+    pub fn pinned_models() -> Sources {
+        Sources {
+            kind: Kind::Model,
+            backend: Backend::Vulkan,
+            program: MODEL_MAKER_PROGRAM.filter(|_| cfg!(windows)).map(|(name, size, sha)| Asset { name: name.to_owned(), url: format!("{MODEL_MAKER_RELEASE}{name}"), size, sha256: sha.to_owned() }),
+            runtime: None,
+            hub: "https://huggingface.co".into(),
+            repo: MODEL_MAKER_REPO.into(),
+            models: MODEL_MAKER_FILES.iter().map(|(p, s, h)| RepoFile { path: (*p).to_owned(), size: *s, sha256: Some((*h).to_owned()) }).collect(),
+            extras: Vec::new(),
+        }
+    }
+
     fn bytes(&self) -> u64 {
         self.program.iter().chain(self.runtime.iter()).chain(self.extras.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
     }
@@ -546,12 +599,18 @@ impl DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_pictures(Kind::Clip))
     }
 
-    /// The server a test names for pictures (`MOBIUS_PICTURE_URL`) or shots (`MOBIUS_CLIP_URL`): with it, the part
-    /// counts as set up.
+    /// Making 3D models on this computer, kept in `dir` (Mobius's data folder `/models-made`).
+    pub fn models(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_models())
+    }
+
+    /// The server a test names for pictures (`MOBIUS_PICTURE_URL`), shots (`MOBIUS_CLIP_URL`) or 3D models
+    /// (`MOBIUS_MODEL_URL`): with it, the part counts as set up.
     fn stand_in_url(&self) -> Option<String> {
         let name = match self.sources.kind {
             Kind::Picture => "MOBIUS_PICTURE_URL",
             Kind::Clip => "MOBIUS_CLIP_URL",
+            Kind::Model => "MOBIUS_MODEL_URL",
             _ => return None,
         };
         std::env::var(name).ok().filter(|u| !u.is_empty())
@@ -633,11 +692,14 @@ impl DeviceSound {
     /// What it holds on the graphics card once loaded: the model and some working space (the Studio voice's 4.9 GB
     /// takes 5.3 GB).
     fn needed(&self) -> u64 {
-        // One part of these is on the card at a time (`--offload-to-cpu`): the largest, and what it works in. Reckoned
-        // from the cards they are said to need, not measured.
+        // One part of these is on the card at a time (`--offload-to-cpu`): the largest, and what it works in.
+        // Measured on a 12 GB card: 6.3 GB for a picture made from another, 6.1 GB for a shot of 3 seconds. A shot of 5
+        // seconds and a picture made from four others work in more, so both have room to spare.
         match self.sources.kind {
             Kind::Picture => return PICTURE_MODEL.1 + 2 * GIB,
-            Kind::Clip => return CLIP_MODEL.1 + 4 * GIB,
+            Kind::Clip => return CLIP_MODEL.1 + 2 * GIB,
+            // It keeps all its parts, and a fine shape takes a good deal more to work in.
+            Kind::Model => return self.weights() + 3 * GIB,
             _ => {}
         }
         let weights = self.weights();
@@ -679,6 +741,7 @@ impl DeviceSound {
             Kind::Studio => self.dir.join(format!("{STUDIO_VERSION}-{}", self.sources.backend.id())),
             Kind::Listen => self.dir.join(format!("{LISTEN_VERSION}-listen")),
             Kind::Picture | Kind::Clip => self.dir.join(format!("{PICTURE_VERSION}-pictures")),
+            Kind::Model => self.dir.join(format!("{MODEL_MAKER_VERSION}-trellis")),
             _ => self.dir.join(format!("{VERSION}-{}", self.sources.backend.id())),
         }
     }
@@ -767,7 +830,11 @@ impl DeviceSound {
     /// again while on its way, it does nothing; after a failure it tries again, carrying on where the model stopped.
     pub fn setup(self: &Arc<Self>) -> Value {
         if !self.available() {
-            return failed(if matches!(self.sources.kind, Kind::Picture | Kind::Clip) { "Making pictures and shots isn't available for this computer yet." } else { "Making sounds on this computer isn't available for this computer yet." });
+            return failed(match self.sources.kind {
+                Kind::Picture | Kind::Clip => "Making pictures and shots isn't available for this computer yet.",
+                Kind::Model => "Making 3D models isn't available for this computer yet.",
+                _ => "Making sounds on this computer isn't available for this computer yet.",
+            });
         }
         if self.ready() {
             self.set(State::Ready);
@@ -784,7 +851,7 @@ impl DeviceSound {
         let spawned = std::thread::Builder::new().name("mobius-sound-setup".into()).spawn(move || {
             let state = match me.fetch_all() {
                 Ok(()) => State::Ready,
-                Err((message, offline)) => State::Failed { message: if matches!(me.sources.kind, Kind::Picture | Kind::Clip) { message.replace("sound add-on", "picture add-on") } else { message }, offline },
+                Err((message, offline)) => State::Failed { message: message.replace("sound add-on", me.sources.kind.add_on()), offline },
             };
             me.set(state);
             me.busy.store(false, Ordering::Release);
@@ -878,10 +945,10 @@ impl DeviceSound {
         let gone = |path: &Path| match std::fs::remove_dir_all(path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(failed(format!("The sound add-on could not be removed: {e}"))),
+            Err(e) => Err(failed(format!("The {} could not be removed: {e}", self.sources.kind.add_on()))),
         };
-        // These two have a folder to themselves.
-        if matches!(self.sources.kind, Kind::Studio | Kind::Listen) {
+        // These have a folder to themselves.
+        if matches!(self.sources.kind, Kind::Studio | Kind::Listen | Kind::Model) {
             if let Err(e) = gone(&self.dir) {
                 return e;
             }
@@ -979,6 +1046,10 @@ impl DeviceSound {
                 // Each part of the model is on the card only while it works, so cards with less memory manage.
                 command.arg("--offload-to-cpu").args(["--flash-attn", "off,diffusion=on"]).arg("--no-media-view");
             }
+            Kind::Model => {
+                let model = self.model_path(&self.sources.models[0]);
+                command.arg("--models").arg(model.parent().unwrap_or(&self.dir));
+            }
             Kind::Studio => {
                 command.arg("--model").arg(self.extra_path(STUDIO_MODEL.0)).args(["--no-webui", "--n-ctx", "512", "--n-batch", "64"]).arg("--voice-dir").arg(self.dir.join(Kind::Studio.what()));
             }
@@ -1019,7 +1090,7 @@ impl DeviceSound {
             }
             // moss-tts-server says it is ready at /health; ace-server is ready once it answers at all.
             let up = match self.sources.kind {
-                Kind::Sound | Kind::Studio => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
+                Kind::Sound | Kind::Studio | Kind::Model => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
                 Kind::Loop | Kind::Stems | Kind::Voice | Kind::Sing | Kind::Listen => http.get(&format!("{url}/")).call().is_ok(),
                 Kind::Picture | Kind::Clip => http.get(&format!("{url}/sdcpp/v1/capabilities")).call().is_ok_and(|r| r.status().as_u16() == 200),
             };
@@ -1338,7 +1409,7 @@ impl Loads for DeviceSound {
             // On the processor.
             Kind::Stems => None,
             Kind::Voice | Kind::Sing | Kind::Listen => working.then(|| held(None)).flatten(),
-            Kind::Sound | Kind::Loop | Kind::Studio | Kind::Picture | Kind::Clip => match self.server.try_lock() {
+            Kind::Sound | Kind::Loop | Kind::Studio | Kind::Picture | Kind::Clip | Kind::Model => match self.server.try_lock() {
                 // One that stopped by itself holds nothing.
                 Ok(mut slot) => slot.as_mut().and_then(|s| (!matches!(s.child.try_wait(), Ok(Some(_)))).then_some(s)).and_then(|s| held((!working).then(|| s.used.elapsed()))),
                 Err(std::sync::TryLockError::Poisoned(_)) => None,
@@ -1536,6 +1607,24 @@ mod tests {
         let studio = DeviceSound::serving(dir.path().to_path_buf(), quiet(), s);
         assert_eq!(studio.status()["model"], "studio");
         assert!(!studio.ready() && !studio.running());
+    }
+
+    #[test]
+    fn models_are_made_by_a_part_of_their_own() {
+        let s = Sources::pinned_models();
+        assert_eq!(s.complete(), MODEL_MAKER_PROGRAM.is_some() && cfg!(windows));
+        #[allow(clippy::cast_precision_loss)]
+        let gb = s.bytes() as f64 / 1e9;
+        assert!((gb - 6.5).abs() < 0.1, "{gb}");
+        let dir = tempfile::tempdir().unwrap();
+        let d = DeviceSound::models(dir.path().into(), quiet());
+        assert!(d.server_path().ends_with(format!("0.1.0-trellis/trellis/trellis-server{}", std::env::consts::EXE_SUFFIX)));
+        // All its files in one folder, as the program wants them.
+        let folders: std::collections::HashSet<_> = s.models.iter().map(|f| d.model_path(f).parent().unwrap().to_owned()).collect();
+        assert_eq!(folders.len(), 1);
+        if !d.available() {
+            assert!(Arc::new(d).setup()["message"].as_str().is_some_and(|m| m.contains("3D models")));
+        }
     }
 
     #[test]
