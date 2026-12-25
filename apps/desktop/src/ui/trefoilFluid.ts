@@ -60,6 +60,14 @@ export function fluidStep(s: FluidState, mode: TrefoilMode, voice: number, dt: n
   };
 }
 
+/** Whether the mark has settled: nothing in it moves until its mode or the voice changes, so it need not be drawn again. */
+export function fluidRests(s: FluidState, voice: number): boolean {
+  const a = AIMS[s.mode];
+  const heard = s.mode === 'listening' ? Math.min(1, Math.max(0, voice)) : 0;
+  const near = (x: number, y: number) => Math.abs(x - y) < 0.004;
+  return a.light === 0 && !(s.mode === 'done' && s.since < 0.9) && near(s.light, 0) && near(s.color, a.color) && near(s.base, a.base) && near(s.voice, heard);
+}
+
 /** The light on the band: a round head with a long soft tail behind it. */
 export function fluidLight(u: number, at: number): number {
   const behind = (((at - u) % 1) + 1) % 1;
@@ -67,12 +75,20 @@ export function fluidLight(u: number, at: number): number {
   return behind < 0.5 ? Math.exp(-((behind / 0.17) ** 2) * 1.2) : Math.exp(-((ahead / 0.05) ** 2));
 }
 
+const SHAPES = new Map<number, ReturnType<typeof knotAt>[]>();
+/** The logo's own shape, worked out once: it never moves. */
+function shape(count: number): ReturnType<typeof knotAt>[] {
+  let made = SHAPES.get(count);
+  if (!made) { made = Array.from({ length: count }, (_, i) => knotAt(i / count)); SHAPES.set(count, made); }
+  return made;
+}
+
 /** The band, in order round the loop: always the logo's own shape, lit as the state says. */
 export function fluidDots(s: FluidState, count = 180): TrefoilDot[] {
-  return Array.from({ length: count }, (_, i) => {
+  return shape(count).map((place, i) => {
     const u = i / count;
     const lit = Math.max(s.light * fluidLight(u, s.at), s.voice);
-    return { ...knotAt(u), size: 1, width: 1, level: Math.min(1, s.base + (1 - s.base) * lit), u };
+    return { ...place, size: 1, width: 1, level: Math.min(1, s.base + (1 - s.base) * lit), u };
   });
 }
 

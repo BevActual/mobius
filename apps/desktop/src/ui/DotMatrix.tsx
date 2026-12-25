@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { BAND, type TrefoilDot, type TrefoilMode } from './trefoil';
-import { fluidColor, fluidDots, fluidStart, fluidStep, type FluidState } from './trefoilFluid';
-import { drawFluidBand, inkAt, lightnessOf, pageBehind, rgbOf } from './trefoilDraw';
+import { fluidColor, fluidDots, fluidRests, fluidStart, fluidStep, type FluidState } from './trefoilFluid';
+import { drawFluidBand, inkAt, lightnessOf, pageBehind, rgbOf, ribbonLayout, type Rgb, type RibbonLayout } from './trefoilDraw';
 import { CHARACTER_SIZE, bodyOf, colourOf, dotLevel, faceDots, showsFace, type CharacterColour, type CharacterState, type MatrixMode } from './dotPatterns';
 
 /*
@@ -11,8 +11,16 @@ import { CHARACTER_SIZE, bodyOf, colourOf, dotLevel, faceDots, showsFace, type C
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
-/** Runs `draw(t)` every frame from mount, or once at `at` (or a still moment under reduced motion). */
-function useFrames(canvas: React.RefObject<HTMLCanvasElement | null>, draw: (ctx: CanvasRenderingContext2D, t: number, el: HTMLCanvasElement) => void, at: number | undefined, deps: unknown[]) {
+/** How long one picture stays while something moves: 30 a second. The light moves less than a dot's width in that time, and the screen's full rate would keep a processor core busy for nothing you can see. */
+const FRAME_MS = 1000 / 30;
+
+/**
+ * Runs `draw(t)` while something moves, from mount, or once at `at` (or a still moment under reduced motion). `draw`
+ * says `true` when nothing will move any more; then nothing is drawn until the returned function is called, or the
+ * canvas's size or the appearance changes.
+ */
+function useFrames(canvas: React.RefObject<HTMLCanvasElement | null>, draw: (ctx: CanvasRenderingContext2D, t: number, el: HTMLCanvasElement) => boolean | void, at: number | undefined, deps: unknown[]): () => void {
+  const wake = useRef<(() => void) | null>(null);
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext('2d');
@@ -30,16 +38,36 @@ function useFrames(canvas: React.RefObject<HTMLCanvasElement | null>, draw: (ctx
       return;
     }
     let frame = 0;
+    let timer = 0;
     const start = performance.now();
+    const next = () => { timer = 0; frame = requestAnimationFrame(tick); };
     const tick = (now: number) => {
+      frame = 0;
       fit();
-      draw(ctx, (now - start) / 1000, el);
-      frame = requestAnimationFrame(tick);
+      // The wait is a little short of a picture's time, so the screen's own beat after it is the right one.
+      if (!draw(ctx, (now - start) / 1000, el)) timer = window.setTimeout(next, FRAME_MS - 8);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    const again = () => { if (!frame && !timer) next(); };
+    wake.current = again;
+    next();
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again);
+    sized?.observe(el);
+    const looks = onAppearance(again);
+    return () => { wake.current = null; cancelAnimationFrame(frame); window.clearTimeout(timer); sized?.disconnect(); looks(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, ...deps]);
+  return () => wake.current?.();
+}
+
+/** Calls `changed` when the theme does, at once and again when its colors have finished changing. */
+function onAppearance(changed: () => void): () => void {
+  let late = 0;
+  const now = () => { changed(); window.clearTimeout(late); late = window.setTimeout(changed, 600); };
+  const root = new MutationObserver(now);
+  root.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-tint', 'class', 'style'] });
+  const system = window.matchMedia?.('(prefers-color-scheme: dark)');
+  system?.addEventListener?.('change', now);
+  return () => { root.disconnect(); window.clearTimeout(late); system?.removeEventListener?.('change', now); };
 }
 
 function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number) {
@@ -152,28 +180,40 @@ export function LivingTrefoil({ mode, voice, at, className }: LivingTrefoilProps
   now.current = { mode, voice: voice ?? 0 };
   const ref = useRef<HTMLCanvasElement>(null);
   const body = useRef<{ s: FluidState; t: number } | null>(null);
+  // Where the band lies depends only on the size, and the colors round it change seldom: neither is worked out for every picture.
+  const lies = useRef<{ w: number; h: number; layout: RibbonLayout } | null>(null);
+  const seen = useRef<{ t: number; page: Rgb; ink: Rgb; dark: boolean } | null>(null);
   // With Reduce Motion or a fixed time there is one frame, so it is drawn again when the mode changes.
   const still = at !== undefined || reduced();
-  useFrames(ref, (ctx, t, el) => {
+  const wake = useFrames(ref, (ctx, t, el) => {
     const { mode: doing, voice: loud } = now.current;
     if (still || !body.current) body.current = { s: fluidStart(doing), t };
     else body.current = { s: fluidStep(body.current.s, doing, loud, t - body.current.t), t };
     const s = body.current.s;
+    const rests = fluidRests(s, loud);
     const w = el.clientWidth;
     const h = el.clientHeight;
-    const styles = getComputedStyle(el);
-    const page = pageBehind(el);
-    const ink = rgbOf(styles.color) ?? [0, 0, 0, 1];
-    const dark = lightnessOf(page) < 0.5;
+    if (!seen.current || rests || still || Math.abs(t - seen.current.t) > 0.25) {
+      const page = pageBehind(el);
+      const [r, g, b] = rgbOf(getComputedStyle(el).color) ?? [0, 0, 0, 1];
+      seen.current = { t, page, ink: [r, g, b], dark: lightnessOf(page) < 0.5 };
+    }
+    const { page, ink, dark } = seen.current;
     const half = Math.min(w, h) / 2;
+    const box = { cx: w / 2, cy: h / 2, scale: half * 0.8, band: half * 0.8 * BAND };
+    const dots = fluidDots(s);
+    if (lies.current?.w !== w || lies.current.h !== h) lies.current = { w, h, layout: ribbonLayout(dots, box) };
     ctx.clearRect(0, 0, w, h);
     const colorOf = (d: TrefoilDot) => {
-      const flat = inkAt([ink[0], ink[1], ink[2]], page, d.level);
+      const flat = inkAt(ink, page, d.level);
       if (s.color < 0.01) return flat;
       const lit = fluidColor(d.u, d.level, dark);
       return s.color > 0.99 ? lit : `color-mix(in oklab, ${lit} ${(s.color * 100).toFixed(1)}%, ${flat})`;
     };
-    drawFluidBand(ctx, fluidDots(s), { cx: w / 2, cy: h / 2, scale: half * 0.8, band: half * 0.8 * BAND }, colorOf, { gloss: s.color, glow: s.color * (dark ? 0.5 : 0.34) * (0.6 + 0.6 * s.voice) });
+    drawFluidBand(ctx, dots, box, colorOf, { gloss: s.color, glow: s.color * (dark ? 0.5 : 0.34) * (0.6 + 0.6 * s.voice) }, lies.current.layout);
+    return rests;
   }, at, still ? [mode] : []);
+  // At rest nothing is drawn until what it shows changes, or what is round it does.
+  useEffect(() => { wake(); });
   return <canvas ref={ref} className={className ? `ui-trefoil ${className}` : 'ui-trefoil'} data-mode={mode} aria-hidden="true" />;
 }

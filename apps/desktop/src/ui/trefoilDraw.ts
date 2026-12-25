@@ -1,18 +1,36 @@
 import type { TrefoilDot } from './trefoil';
 
+export type Rgb = [number, number, number];
+
+/** Where a band lies at one size: its places in pixels, how wide it is there, which are under a crossing, and its pieces with the far ones first. */
+export interface RibbonLayout { px: number[]; py: number[]; w: number[]; hidden: boolean[]; pieces: { i: number; k: number; z: number }[] }
+
 /**
  * Draws the living trefoil as one band, the way the mark is drawn: where the loop passes under itself it stops short
  * with a rounded end, leaving a small gap either side of the pass on top. Which places are under is worked out each
  * frame from depth (z), so the crossings stay right as the knot tilts and turns over. The loop is many short pieces,
  * far ones first, each opaque with round ends so neighbours meet without a seam: how lit a piece is comes in its
- * colour (`colourOf`), mixed toward the page, never as see-through strokes. Says which places are under a crossing.
+ * colour (`colourOf`), mixed toward the page, never as see-through strokes.
  */
 export function drawTrefoilRibbon(
   ctx: CanvasRenderingContext2D,
   path: readonly TrefoilDot[],
-  box: { cx: number; cy: number; scale: number; band: number },
+  { px, py, w, pieces }: RibbonLayout,
   colourOf: (dot: TrefoilDot, level: number) => string,
-): boolean[] {
+): void {
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  for (const { i, k } of pieces) {
+    const a = path[i]!, b = path[k]!;
+    ctx.strokeStyle = colourOf(a, Math.max(0.12, Math.min(1, (a.level + b.level) / 2)));
+    ctx.lineWidth = (w[i]! + w[k]!) / 2;
+    ctx.beginPath(); ctx.moveTo(px[i]!, py[i]!); ctx.lineTo(px[k]!, py[k]!); ctx.stroke();
+  }
+}
+
+/** Works out where the band lies in `box`. It compares every place with every other, so keep it and use it again. */
+export function ribbonLayout(path: readonly TrefoilDot[], box: { cx: number; cy: number; scale: number; band: number }): RibbonLayout {
   const n = path.length;
   const px = path.map((d) => box.cx + d.x * box.scale);
   const py = path.map((d) => box.cy + d.y * box.scale);
@@ -36,16 +54,7 @@ export function drawTrefoilRibbon(
     if (!hidden[i] && !hidden[k]) pieces.push({ i, k, z: (path[i]!.z + path[k]!.z) / 2 });
   }
   pieces.sort((p, q) => p.z - q.z);
-  ctx.lineCap = 'round';
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  for (const { i, k } of pieces) {
-    const a = path[i]!, b = path[k]!;
-    ctx.strokeStyle = colourOf(a, Math.max(0.12, Math.min(1, (a.level + b.level) / 2)));
-    ctx.lineWidth = (w[i]! + w[k]!) / 2;
-    ctx.beginPath(); ctx.moveTo(px[i]!, py[i]!); ctx.lineTo(px[k]!, py[k]!); ctx.stroke();
-  }
-  return hidden;
+  return { px, py, w, hidden, pieces };
 }
 
 /** "rgb(r, g, b)" or "rgba(…)" as numbers; null for anything else. */
@@ -88,8 +97,10 @@ export function drawFluidBand(
   box: { cx: number; cy: number; scale: number; band: number },
   colorOf: (dot: TrefoilDot) => string,
   look: { gloss: number; glow: number },
+  layout: RibbonLayout,
 ): void {
-  const hidden = drawTrefoilRibbon(ctx, path, box, colorOf);
+  drawTrefoilRibbon(ctx, path, layout, colorOf);
+  const { hidden } = layout;
   if (look.gloss > 0.02) {
     // Only over the band already drawn, so the highlight never leaves it or fills a gap.
     ctx.globalCompositeOperation = 'source-atop';

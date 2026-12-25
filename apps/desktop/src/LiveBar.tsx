@@ -229,7 +229,7 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
     <div ref={root} className="live-bar" role="region" aria-label="Mobius Live" data-state={view.state.toLowerCase().replace(/ /g, '-')} data-asking={ask ? 'true' : undefined}
       style={held && !ask ? { minWidth: held } : undefined}
       onPointerEnter={() => setHeld(root.current?.offsetWidth ?? null)} onPointerLeave={() => setHeld(null)}>
-      <span className="live-glass" aria-hidden="true"><span className="live-light" data-on={reach > 0 || undefined} style={{ '--reach': reach } as CSSProperties} /></span>
+      <span className="live-glass" aria-hidden="true"><span className="live-light" data-on={reach > 0 || undefined} style={{ '--reach': reach } as CSSProperties}><span className="live-light-reach"><span className="live-light-colors" /></span></span></span>
       {logo}
       {ask ? (
         <>

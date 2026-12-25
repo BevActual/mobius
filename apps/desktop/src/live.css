@@ -31,12 +31,18 @@
 /* Mobius's light, caught in the edge of the glass and never behind the words: it starts at the mark and reaches as far as
    you are loud, or as far as the work is (lightReach). None at rest, so color still means that something is happening. */
 :is(.live-light, .meant-ring) { --live-colors: linear-gradient(90deg, oklch(0.64 0.22 258), oklch(0.64 0.25 295) 15%, oklch(0.68 0.24 330) 29%, oklch(0.7 0.21 15) 43%, oklch(0.77 0.17 50) 56%, oklch(0.85 0.17 85) 69%, oklch(0.82 0.18 145) 84%, oklch(0.79 0.14 195)); }
-.live-light { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-med) var(--ease), --live-reach var(--dur-slow) var(--ease); --live-reach: calc(var(--reach) * 100%); -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--live-reach) - 36px), transparent calc(var(--live-reach) + 12px)); mask-image: linear-gradient(90deg, #000 calc(var(--live-reach) - 36px), transparent calc(var(--live-reach) + 12px)); }
-@property --live-reach { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.live-light { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-med) var(--ease); }
+/* How far it reaches is a soft-ended window that slides along the bar, while the colors inside slide back as much and so
+   stay where they are. Both only move, which the graphics card does by itself: a mask that changed was painted again,
+   with its blur, for every picture while you spoke. The window is 12 px wider than the bar, for its soft end, and
+   has square corners, for a mask is cut to the corners of its box. The colors have the bar's (an ask, which has others, has no light). */
+.live-light-reach, .live-light-colors { position: absolute; inset: 0; transition: transform var(--dur-slow) var(--ease); will-change: transform; }
+.live-light-reach { left: -12px; transform: translateX(calc((var(--reach) - 1) * 100% + (2 - var(--reach)) * 12px)); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+.live-light-colors { left: 12px; border-radius: 26px; transform: translateX(calc((1 - var(--reach)) * 100% - 12px)); }
 .live-light[data-on] { opacity: 1; }
-.live-light::before { content: ''; position: absolute; inset: 0; padding: 2px; border-radius: inherit; background: var(--live-colors); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-.live-light::after { content: ''; position: absolute; inset: auto 0 -9px; height: 16px; background: var(--live-colors); filter: blur(8px); opacity: var(--live-light); }
-.live-bar[data-state="hearing-you"] .live-light { transition-duration: var(--dur-med), var(--dur-fast); }
+.live-light-colors::before { content: ''; position: absolute; inset: 0; padding: 2px; border-radius: inherit; background: var(--live-colors); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.live-light-colors::after { content: ''; position: absolute; inset: auto 0 -9px; height: 16px; background: var(--live-colors); filter: blur(8px); opacity: var(--live-light); }
+.live-bar[data-state="hearing-you"] :is(.live-light-reach, .live-light-colors) { transition-duration: var(--dur-fast); }
 
 .live-bar-mark { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .live-bar-mark:hover, .live-bar-mark:focus-visible { background: var(--live-hover); }
@@ -118,14 +124,14 @@
 .float-live .live-bar-actions { display: contents; }
 .float-live .live-bar-text { flex: 1 1 40%; }
 .float-live .live-bar-word { order: 1; flex: 1 0 40%; }
-.float-live .live-light::before { inset: auto 0 0; height: 2px; padding: 0; border-radius: 0; -webkit-mask: none; mask: none; }
+.float-live .live-light-colors::before { inset: auto 0 0; height: 2px; padding: 0; border-radius: 0; -webkit-mask: none; mask: none; }
 
 /* Solid for anyone who asks for less see-through, and where there is no graphics card. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .live-bar.live-bar { --live-glass: var(--raised); --live-blur: none; } }
 :root:is([data-transparency="reduced"], [data-drawing="software"]) .live-bar.live-bar { --live-glass: var(--raised); --live-blur: none; }
 @supports not (backdrop-filter: blur(1px)) { .live-bar.live-bar { --live-glass: var(--raised); } }
 @media (prefers-contrast: more) { .live-bar.live-bar { --live-edge: inset 0 0 0 1px var(--ink); --live-light: 0; } }
-@media (prefers-reduced-motion: reduce) { .live-light { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.live-light, .live-light-reach, .live-light-colors) { transition: none; } }
 @media (forced-colors: active) { .live-bar, .live-bar-icon, .live-bar-word { border: 1px solid ButtonText; } .live-light { display: none; } }
 
 /* What the person meant by "this", inside Mobius (PointRing.tsx): the bar's colors round it for a moment, what came

@@ -29,7 +29,8 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void, wo
   busy.current = working;
   /**
    * `peek`: what the stretch so far was turned into during its pause, by the moment the speech before it ended, so it
-   * is used only while nothing more was said; `peeking`: that moment, while its words are on their way.
+   * is used only while nothing more was said; `peeking`: that moment, from when its words are asked for, so a pause
+   * is written down once.
    */
   const session = useRef<{ stream: MediaStream; context: AudioContext; processor: ScriptProcessorNode; timer: number; blocks: Float32Array[]; talk: TalkState; peek: { lastLoud: number; text: string } | null; peeking: number | null; muted?: boolean } | null>(null);
   // Words come back in the order the stretches were spoken, however long each takes to turn into text.
@@ -96,6 +97,7 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void, wo
       };
       const data = new Uint8Array(analyser.fftSize);
       const begun = Date.now();
+      let ticks = 0;
       const tick = () => {
         const now = session.current;
         // Muted, nothing is heard, and the quiet that would end Talk is not counted.
@@ -104,7 +106,10 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void, wo
         let sum = 0;
         for (const v of data) sum += ((v - 128) / 128) ** 2;
         const loudness = Math.min(1, Math.sqrt(sum / data.length) * 3);
-        setLevel(loudness);
+        // For what shows it, every other time is often enough (the meters ease between), in steps none shows less than:
+        // the small sounds of a quiet room redraw nothing.
+        ticks += 1;
+        if (ticks % 2 === 0) setLevel(Math.round(loudness * 20) / 20);
         const at = Date.now();
         const wasQuiet = now.talk.began === null;
         const step = talkStep(now.talk, loudness, at, busy.current);
@@ -127,14 +132,14 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void, wo
         // A pause has begun: write down what was said so far now, while it goes on. The words decide how long the
         // pause has to be, and are sent as they are if nothing more is said.
         const pausedFor = at - step.state.lastLoud;
-        if (step.state.began !== null && pausedFor >= PEEK_MS && now.peeking !== step.state.lastLoud && now.peek?.lastLoud !== step.state.lastLoud) {
+        if (step.state.began !== null && pausedFor >= PEEK_MS && now.peeking !== step.state.lastLoud) {
           const moment = step.state.lastLoud;
           now.peeking = moment;
           const wav = wavOf(now.blocks, now.context.sampleRate);
           void window.mobius.agent.transcribe(wav, 'audio/wav').then((result) => {
             const live = session.current;
             if (!live || live.peeking !== moment) return;
-            live.peeking = null;
+            // `peeking` stays: one peek for each pause, also when its words could not be had.
             if (!result.ok || live.talk.lastLoud !== moment || live.talk.began === null) return;
             live.peek = { lastLoud: moment, text: result.text };
             live.talk = { ...live.talk, wait: pauseFor(result.text) };
