@@ -10,6 +10,10 @@ export interface PersonMet {
   name: string; email?: string;
   /** A number they gave, such as the one in their signature. */
   phone?: ContactValue | null;
+  /** The company they are with. A company that is the customer itself goes in `name`. */
+  org?: string;
+  /** One postal address, its lines as they are written. */
+  address?: string;
 }
 
 /**
@@ -48,12 +52,18 @@ export async function findPerson(met: PersonMet): Promise<Known> {
   } catch { return { state: 'unavailable' }; }
 }
 
-/** What a card gains from them: only what it does not have, after what it has. */
+/** The same address, whatever its line breaks and commas. */
+const sameAddress = (a: string, b: string) => { const plain = (s: string) => s.toLowerCase().split(/[\s,]+/).filter(Boolean).join(' '); return plain(a) === plain(b); };
+
+/** What a card gains from them: only what it does not have, after what it has. A company there stays as it is. */
 export function gained(card: Contact, met: PersonMet): ContactDraft {
   const { email, phone } = met;
+  const org = met.org?.trim(), address = met.address?.trim();
   return {
     ...(email && !card.emails.some((e) => same(e.value, email)) ? { emails: [...card.emails, { value: email.trim(), label: '' }] } : {}),
     ...(phone?.value && !card.phones.some((p) => samePhone(p.value, phone.value)) ? { phones: [...card.phones, phone] } : {}),
+    ...(org && !card.org.trim() ? { org } : {}),
+    ...(address && !card.addresses.some((a) => sameAddress(a.value, address)) ? { addresses: [...card.addresses, { value: address, label: '' }] } : {}),
   };
 }
 
@@ -70,12 +80,12 @@ export async function addPerson(met: PersonMet, onto?: Contact): Promise<Added |
       const has = await book.byEmail(met.email);
       if (has && !isNotesFailure(has) && !(onto && has.book === onto.book && has.id === onto.id)) return `${met.email} is on ${has.name}’s card already.`;
     }
-    const draft: ContactDraft = onto ? gained(onto, met) : { name: nameOf(met), ...(met.email ? { emails: [met.email.trim()] } : {}), ...(met.phone?.value ? { phones: [met.phone] } : {}) };
+    const draft: ContactDraft = onto ? gained(onto, met) : { name: nameOf(met), ...(met.email ? { emails: [met.email.trim()] } : {}), ...(met.phone?.value ? { phones: [met.phone] } : {}), ...(met.org?.trim() ? { org: met.org.trim() } : {}), ...(met.address?.trim() ? { addresses: [met.address.trim()] } : {}) };
     const saved = onto ? await book.save(onto.book, onto.id, draft, onto.version) : await book.save('', null, draft);
     if (isNotesFailure(saved)) return saved.message;
     const undo = async () => {
       const back = await (onto
-        ? book.save(saved.book, saved.id, { ...(draft.emails ? { emails: onto.emails } : {}), ...(draft.phones ? { phones: onto.phones } : {}) }, saved.version)
+        ? book.save(saved.book, saved.id, { ...(draft.emails ? { emails: onto.emails } : {}), ...(draft.phones ? { phones: onto.phones } : {}), ...(draft.org ? { org: onto.org } : {}), ...(draft.addresses ? { addresses: onto.addresses } : {}) }, saved.version)
         : book.remove(saved.book, saved.id, saved.version)).catch(() => null);
       return !back ? 'That could not be undone.' : isNotesFailure(back) ? back.message : null;
     };
