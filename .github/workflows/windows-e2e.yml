@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       spec:
-        description: 'Only these test files (for example e2e/mobius2.spec.ts); empty runs everything'
+        description: 'Only these test files (for example e2e/window/mobius2.spec.ts); empty runs everything'
         required: false
         default: ''
 
@@ -51,13 +51,19 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # Mobius itself, built once for all six machines.
+  build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/windows-build.yml
+
   # The suite is split by file across six machines that run at once, so a full run takes about a sixth as long.
   # (Three until 15 December 2026, four until 16 December: on slow runners the fullest shard still reached the
   # 45-minute globalTimeout, with 22 to 27 tests not run. Shared out by time, not by count, since 25 December: Music's
   # tests alone take 26 minutes, and their shard had reached 42.)
   shard:
     name: e2e shard ${{ matrix.shard }}/6
-    needs: changes
+    needs: [changes, build]
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     timeout-minutes: 90
@@ -91,35 +97,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      # Chromium (CEF) for the Browser's tabs: its wrapper builds with CMake and Ninja (both ship with Visual Studio, off
-      # PATH), and its files (about 1 GB unpacked) download once per CEF version into a cached folder (CEF_PATH).
-      - name: Chromium's build tools and files
-        id: cef
+      - run: npm ci
+      # The programs and the interface, built once by the job above. One tar file, so a program keeps its time of
+      # making (e2e/stale-build.ts compares it with the interface's).
+      - uses: actions/download-artifact@v5
+        with:
+          name: windows-programs
+          path: ${{ runner.temp }}\programs
+      - name: Put the programs in place
         shell: pwsh
         run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          $ext = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake'
-          foreach ($dir in (Join-Path $ext 'CMake\bin'), (Join-Path $ext 'Ninja')) {
-            if (-not (Test-Path $dir)) { throw "Not found: $dir" }
-            $dir >> $env:GITHUB_PATH
-          }
-          $version = (Select-String -Path Cargo.lock -Pattern '^name = "cef-dll-sys"' -Context 0,1).Context.PostContext[0] -replace '^version = "(.+)"$', '$1'
-          if (-not $version) { throw 'No cef-dll-sys in Cargo.lock' }
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "CEF_PATH=$(Join-Path $env:RUNNER_TEMP 'cef')" >> $env:GITHUB_ENV
-      - uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}\cef
-          key: cef-windows-${{ steps.cef.outputs.version }}
-      - run: npm ci
-      # First: the shell builds the interface's files into itself when it is compiled.
-      - name: Build the interface
-        run: npm run build -w @mobius/desktop
-      # Every program: the core, the shell, and the stand-ins the tests use (a fake model engine, Claude, an MCP server).
-      - name: Build the core, the shell and the test stand-ins
-        run: cargo build --workspace --bins
+          $tar = Join-Path $env:RUNNER_TEMP 'programs\programs.tar'
+          & "$env:SystemRoot\System32\tar.exe" -xf $tar
+          if ($LASTEXITCODE) { throw 'The programs could not be unpacked' }
+          Remove-Item $tar
       - name: Check the shell starts and opens its debugging port
         shell: pwsh
         run: |
@@ -152,6 +143,7 @@ jobs:
         working-directory: apps/desktop
         env:
           MOBIUS_SHELL: tauri
+          MOBIUS_E2E_BUILT: '1'
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
           SPEC: ${{ inputs.spec }}
@@ -187,7 +179,7 @@ jobs:
             apps/desktop/test-results
             shell.log
           retention-days: 7
-      # Screenshots of every app, light and dark, from e2e/screens.spec.ts (on whichever machine ran it), for design review.
+      # Screenshots of every app, light and dark, from e2e/window/screens.spec.ts (on whichever machine ran it), for design review.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v5
         with:
@@ -200,12 +192,12 @@ jobs:
   # nothing, rather than a failure for code that was never tested.
   e2e:
     if: ${{ !cancelled() }}
-    needs: [changes, shard]
+    needs: [changes, build, shard]
     runs-on: ubuntu-latest
     steps:
       - name: Every shard passed
         run: |
-          echo "changes: ${{ needs.changes.result }} (code: ${{ needs.changes.outputs.code }}); shards: ${{ needs.shard.result }}"
+          echo "changes: ${{ needs.changes.result }} (code: ${{ needs.changes.outputs.code }}); build: ${{ needs.build.result }}; shards: ${{ needs.shard.result }}"
           test "${{ needs.changes.result }}" = "success"
           if [ "${{ needs.changes.outputs.code }}" = "false" ]; then echo "Only docs changed; nothing to test."; exit 0; fi
           test "${{ needs.shard.result }}" = "success"

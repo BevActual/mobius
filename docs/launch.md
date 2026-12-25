@@ -6,7 +6,7 @@ the steps. Tick a box in the same pull request that makes it true. Nothing is po
 ## In order
 
 1. - [ ] **Launch workflow end to end on real accounts.** Mail to Tasks to Calendar: the Kestrel P2 supplier email
-       becomes tasks and a calendar event, as changes you keep or discard. `e2e/demo-workflow.spec.ts` green on
+       becomes tasks and a calendar event, as changes you keep or discard. `e2e/mobius/demo-workflow.spec.ts` green on
        Windows, then the same on a real mail and calendar account. *Builder, Apps lead (Mail round), Launch checks*
 2. - [ ] **README with every app.** *Launch*
      - [x] Every app's picture retaken in the Instrument style, light and dark.

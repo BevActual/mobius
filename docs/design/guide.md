@@ -715,7 +715,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 8. Is any word, line or button there that could go?
 9. Is it as calm as before with every app added and a busy day ([Keeping it calm](#keeping-it-calm))?
 
-Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
+Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/window/a11y.spec.ts`.
 A rule that a test can check should get one.
 
 ## What changed and why

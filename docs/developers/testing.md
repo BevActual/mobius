@@ -37,7 +37,7 @@ Run one spec. The shell carries the interface inside it, so build in this order:
 npm run build -w @mobius/desktop
 cargo build --workspace --bins
 cd apps/desktop
-npx playwright test e2e/notes.spec.ts
+npx playwright test e2e/apps/notes/notes.spec.ts
 ```
 
 The suite refuses to run against a shell built before the interface, since it would test old screens. Set
@@ -51,7 +51,7 @@ The shell is built for Windows CI, but the same specs run on Linux or macOS (a c
 command, from `apps/desktop`:
 
 ```
-npm run e2e:local -- e2e/notes.spec.ts --trace off
+npm run e2e:local -- e2e/apps/notes/notes.spec.ts --trace off
 ```
 
 It builds the programs (all but the shell) and `mobius-dev-bridge`, builds the interface and serves it on 127.0.0.1:5199, and for each test
@@ -78,7 +78,7 @@ an event or reminder a time relative to now (an hour from now) or the whole day,
 stops being "coming" late in the evening. The interface and the shell both read the real clock, so the e2e page clock
 is not frozen: freezing only the page would put it out of step with the shell's own times.
 
-`e2e/speed.spec.ts` measures start, switching apps, a long list and memory after long use against budgets; see
+`e2e/window/speed.spec.ts` measures start, switching apps, a long list and memory after long use against budgets; see
 [Speed](speed.md).
 
 ## How quick the studio apps are
@@ -93,7 +93,7 @@ continuous integration. The results are printed and kept as JSON.
 | Workflow | When | What |
 | --- | --- | --- |
 | **Checks** ([`ci.yml`](../../.github/workflows/ci.yml)) | Each pull request (on its merge with `main`) and each commit on `main` | Type checking, TypeScript tests, every Rust test, and a check that the generated types match the Rust ones, on Linux |
-| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards, with one summary check named `e2e` |
+| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards, with one summary check named `e2e`. Mobius is built once, by [`windows-build.yml`](../../.github/workflows/windows-build.yml), for all six |
 | **macOS build** ([`macos-build.yml`](../../.github/workflows/macos-build.yml)) | Pull requests and pushes to `main` that change something macOS compiles | Compiles the shell on macOS so macOS-only code is checked. Nothing runs the app there yet |
 | **Release** ([`release.yml`](../../.github/workflows/release.yml)) | A `v*` tag | Builds, signs and drafts a release; see [Releases and updates](releasing.md) |
 | **Branch cleanup** ([`branch-cleanup.yml`](../../.github/workflows/branch-cleanup.yml)) | A pull request closes; Mondays, and by hand | On close, deletes the branch (merged or not) and its screenshot branches. The weekly sweep deletes screenshot branches whose pull request is not open, and any branch with no open pull request whose last commit is over a week old, listing each in the run's summary. Keeps `main`, `shell/demo-recording` and `claude/` branches |
@@ -105,11 +105,11 @@ run the suite by hand on the commits it covered to find which merge broke it. Ch
 open one, even as a draft.
 
 To run the Windows suite by hand for one branch or a few files: **Actions › Windows end-to-end › Run workflow**, and
-give the spec paths (for example `e2e/mobius2.spec.ts`).
+give the spec paths (for example `e2e/window/mobius2.spec.ts`).
 
 ### Screenshots for design review
 
-`e2e/screens.spec.ts` captures every app in light and dark. Each Windows run uploads them as artifacts and publishes
+`e2e/window/screens.spec.ts` captures every app in light and dark. Each Windows run uploads them as artifacts and publishes
 them as one commit on the branch `ci-screens/<branch>`, replaced on every run, so reviewers can open them at
 `https://raw.githubusercontent.com/BevActual/mobius/ci-screens/<branch>/<App>-light.png`.
 
@@ -121,6 +121,13 @@ restored from its pull request page.
 
 Re-run only what failed while you fix it, then run the whole suite once. Don't skip or disable a test to get green;
 fix the cause or the test.
+
+### Where the app tests are
+
+`apps/desktop/e2e/apps/<app>/` holds an app's tests, named as its folder in `src/apps`. Beside it: `mobius` (talking to
+Mobius and what it may do), `models`, `spaces`, `sync` (several windows, computers or people) and `window` (tabs, panels,
+settings, looks, start and speed). What they share, `harness.ts` with the stand-in services and `fixtures/`, is at the top
+of `e2e`. A file's name is unique across the folders, because its time goes by it.
 
 ### How the app tests are shared out
 

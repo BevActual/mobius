@@ -117,7 +117,7 @@ React takes the whole window away when anything in it fails to draw and nothing 
 error where it happened: each app, Settings and the Mobius panel show a page in their own place with a way to open them
 again, and the launcher, All apps, comments and Learn close. An error in `App` itself, which reads every app's data,
 shows a page for the whole window with Reload window. Each is logged as `[mobius] <name> could not draw`.
-`e2e/app-boundary.spec.ts` breaks Sheets on purpose to check it. A new part of the window that `App` draws beside the
+`e2e/window/app-boundary.spec.ts` breaks Sheets on purpose to check it. A new part of the window that `App` draws beside the
 apps goes in a `Boundary` too.
 
 ## Text from outside (prompt injection)
@@ -146,7 +146,7 @@ every model and every Permission setting, so no app needs its own fix.
    new tools for what they do.
 
 The tests are `crates/mobius-agent/tests/injection.rs` (each rule, in every Permission setting) and, end to end, a
-planted file, page and email in `apps/desktop/e2e/injection.spec.ts` and `mail.spec.ts`.
+planted file, page and email in `apps/desktop/e2e/mobius/injection.spec.ts` and `mail.spec.ts`.
 
 ## Design
 

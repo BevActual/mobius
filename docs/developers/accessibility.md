@@ -6,7 +6,7 @@ themes: Light, Mid grey, Dark and Cool dark.
 
 ## The axe check
 
-`apps/desktop/e2e/a11y.spec.ts` runs [axe](https://github.com/dequelabs/axe-core) (`axe-core`, a dev dependency) on
+`apps/desktop/e2e/window/a11y.spec.ts` runs [axe](https://github.com/dequelabs/axe-core) (`axe-core`, a dev dependency) on
 every pull request. It opens Home, the default apps (Notes, Tasks, Calendar, Mail, Docs, Files, Browser) and Settings,
 with Mobius open beside them. It checks each against the WCAG 2.1 A and AA rules in Light, then checks colour contrast
 again in Mid grey, Dark and Cool dark.
