@@ -324,7 +324,7 @@ export function useMenus(w: WithAsking) {
     openPage: (path, title) => { opener.current = null; closeSettings(); setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); },
     howIWork: () => { opener.current = null; openRemembered(); },
     lookAcross: (kind) => { opener.current = null; closeSettings(); setWikiPlace({ kind }); openApp('wiki'); },
-    loaded: (id) => used(id),
+    loaded: (id) => used(id) || (id === 'reader' && used('browser')),
     openMade: (id, path, title) => { opener.current = null; closeSettings(); openTarget({ app: id, path, title }, title); },
   });
   // And what each app registered with the launcher (launcher-sources.ts).

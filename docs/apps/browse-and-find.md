@@ -189,8 +189,9 @@ back to the page. Reader in Ctrl+K opens the same thing.
 
 ![The Reader app in Mobius](../readme/apps/reader.png)
 
-- **Read later**, in the Browser's Tabs panel, lists the articles you kept, newest first. The article you are reading
-  shows as the current row.
+- **Read later**, in the Browser's Tabs panel, lists the articles you kept, newest first: twelve, then **Show all**. The
+  article you are reading shows as the current row. Ctrl+K finds any of them by name, and searching the panel also
+  finds the finished ones.
 - **The article** is set in a serif at reading width. Above its title, a quiet line says when you saved it and how many
   minutes are left; it opens where you stopped. The toolbar shows its title and the site it came from (click the site
   to open the original in the Browser).

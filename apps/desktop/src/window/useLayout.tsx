@@ -10,6 +10,7 @@ import { fitDocks } from '../dock-fit';
 import type { AppMenuState, PanelSpec } from '../ui';
 import { loadBar, BAR_CHANGED } from '../ui/toolbarTabs';
 import { nest, smartView } from '../tasks-view';
+import { toRead } from '../reader-format';
 import { appOfTurn, appOfTool } from '../activity';
 import { asksForSheet } from '../shortcut-sheet';
 import { useWorkingLook } from '../working-look';
@@ -69,7 +70,7 @@ export function useLayout(w: WithWorkTabs) {
     database: some(databases.list.length, 'database'),
     terminal: terminal.processes.some((p) => p.running) ? `${plural(terminal.processes.filter((p) => p.running).length, 'command')} running` : 'Your workspace',
     research: some(research.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'report'),
-    reader: some(reading.notebooks.filter((nb) => nb.name !== 'Archive').reduce((sum, nb) => sum + nb.pages.length, 0), 'article', ' to read'),
+    reader: some(toRead(reading.notebooks).length, 'article', ' to read'),
     mail: mail.accounts.length === 0 ? 'Add an account' : mail.counts.all > 0 ? `${mail.counts.all} unread` : 'All read',
     tasks: dueToday > 0 ? `${dueToday} due today` : openTasks > 0 ? `${openTasks} to do` : 'All done',
     calendar: eventsToday > 0 ? `${plural(eventsToday, 'event')} today` : 'Nothing today',
