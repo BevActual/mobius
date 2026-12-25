@@ -35,6 +35,15 @@ pub struct SavedConversation {
     pub compaction: Option<Compaction>,
 }
 
+/// A question whose turn failed: what was asked, whole, and why no answer came. Kept so it is still there to send again
+/// after a restart. The next turn, taking it back or deleting the conversation forgets it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unanswered {
+    pub asked: String,
+    pub why: String,
+    pub at_ms: u64,
+}
+
 /// A saved compaction is used only if it still fits the transcript it was made for.
 fn fits(compaction: Option<Compaction>, messages: &[Message]) -> Option<Compaction> {
     compaction.filter(|c| c.covers < messages.len() && !matches!(messages[c.covers], Message::Tool { .. }) && c.summary.len() <= 64 * 1024)
@@ -61,12 +70,23 @@ pub trait ConversationStore: Send {
         let _ = (id, compaction);
         Ok(())
     }
+    /// The questions that got no answer, by conversation.
+    fn unanswered(&self) -> Result<Vec<(String, Unanswered)>, StoreError> {
+        Ok(Vec::new())
+    }
+    /// Remember (or forget, with `None`) the question a conversation got no answer to. The conversation itself may not
+    /// be saved yet: its first question can be the one.
+    fn save_unanswered(&mut self, id: &str, question: Option<&Unanswered>) -> Result<(), StoreError> {
+        let _ = (id, question);
+        Ok(())
+    }
 }
 
 #[derive(Default)]
 pub struct MemoryStore {
     rows: HashMap<String, (Vec<Message>, u64)>,
     compactions: HashMap<String, Compaction>,
+    unanswered: HashMap<String, Unanswered>,
 }
 
 impl ConversationStore for MemoryStore {
@@ -92,6 +112,7 @@ impl ConversationStore for MemoryStore {
     fn delete(&mut self, id: &str) -> Result<(), StoreError> {
         self.rows.remove(id);
         self.compactions.remove(id);
+        self.unanswered.remove(id);
         Ok(())
     }
 
@@ -99,6 +120,18 @@ impl ConversationStore for MemoryStore {
         match compaction {
             Some(c) => self.compactions.insert(id.to_owned(), c.clone()),
             None => self.compactions.remove(id),
+        };
+        Ok(())
+    }
+
+    fn unanswered(&self) -> Result<Vec<(String, Unanswered)>, StoreError> {
+        Ok(self.unanswered.iter().map(|(id, q)| (id.clone(), q.clone())).collect())
+    }
+
+    fn save_unanswered(&mut self, id: &str, question: Option<&Unanswered>) -> Result<(), StoreError> {
+        match question {
+            Some(q) => self.unanswered.insert(id.to_owned(), q.clone()),
+            None => self.unanswered.remove(id),
         };
         Ok(())
     }
@@ -141,6 +174,8 @@ impl SqliteStore {
             conn.execute_batch("ALTER TABLE conversations ADD COLUMN compaction TEXT;")?;
             conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
+        // Beside the versions above on purpose: an earlier Mobius does not know this table and still opens the file.
+        conn.execute_batch("CREATE TABLE IF NOT EXISTS unanswered (id TEXT PRIMARY KEY, asked TEXT NOT NULL, why TEXT NOT NULL, at_ms INTEGER NOT NULL);")?;
         Ok(SqliteStore { conn })
     }
 }
@@ -212,12 +247,32 @@ impl ConversationStore for SqliteStore {
 
     fn delete(&mut self, id: &str) -> Result<(), StoreError> {
         self.conn.execute("DELETE FROM conversations WHERE id = ?1", params![id])?;
+        self.conn.execute("DELETE FROM unanswered WHERE id = ?1", params![id])?;
         Ok(())
     }
 
     fn save_compaction(&mut self, id: &str, compaction: Option<&Compaction>) -> Result<(), StoreError> {
         let json = compaction.map(serde_json::to_string).transpose().map_err(|_| StoreError::Encode)?;
         self.conn.execute("UPDATE conversations SET compaction = ?2 WHERE id = ?1", params![id, json])?;
+        Ok(())
+    }
+
+    fn unanswered(&self) -> Result<Vec<(String, Unanswered)>, StoreError> {
+        let mut statement = self.conn.prepare("SELECT id, asked, why, at_ms FROM unanswered")?;
+        let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, Unanswered { asked: row.get(1)?, why: row.get(2)?, at_ms: u64::try_from(row.get::<_, i64>(3)?).unwrap_or(0) })))?;
+        let mut found = rows.collect::<Result<Vec<_>, _>>()?;
+        found.retain(|(id, _)| valid_conversation_id(id));
+        Ok(found)
+    }
+
+    fn save_unanswered(&mut self, id: &str, question: Option<&Unanswered>) -> Result<(), StoreError> {
+        if !valid_conversation_id(id) {
+            return Err(StoreError::InvalidId);
+        }
+        match question {
+            Some(q) => self.conn.execute("INSERT OR REPLACE INTO unanswered (id, asked, why, at_ms) VALUES (?1, ?2, ?3, ?4)", params![id, q.asked, q.why, i64::try_from(q.at_ms).unwrap_or(i64::MAX)])?,
+            None => self.conn.execute("DELETE FROM unanswered WHERE id = ?1", params![id])?,
+        };
         Ok(())
     }
 }

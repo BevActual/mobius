@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent, Message } from '@mobius/shared';
-import { STOPPED_NOTE, dataOf, MAX_RESULT_SHOWN, findToolArguments, findToolResult, appsSeen, initialConversation, replySources, proposedPlan, ranSince, reduce, type ConversationState } from './conversation';
+import { STOPPED_NOTE, dataOf, MAX_RESULT_SHOWN, findToolArguments, findToolResult, appsSeen, initialConversation, replySources, proposedPlan, ranSince, reduce, type ConversationState, unansweredIn } from './conversation';
 
 const note = (event: AgentEvent, turn = 1) => ({ type: 'notification' as const, notification: { method: 'agent.event' as const, params: { conversation: 'main', turn, event } } });
 const delta = (text: string, turn = 1) => ({ type: 'notification' as const, notification: { method: 'agent.delta' as const, params: { conversation: 'main', turn, text } } });
@@ -211,6 +211,24 @@ describe('actions that can only be allowed once', () => {
     expect(plain.items.find((i) => i.kind === 'tool')).toMatchObject({ onceOnly: false });
     const reloaded = run({ type: 'pending', requests: [{ requestId: 4, callId: 'c3', tool: 'browser.type', arguments: {}, onceOnly: true }] });
     expect(reloaded.items.find((i) => i.kind === 'tool')).toMatchObject({ status: 'waiting', onceOnly: true });
+  });
+});
+
+describe('a question that got no answer', () => {
+  const row = { id: 'main', title: 'Plan', updated_ms: 1, messages: 2, activity: 'failed' as const, waiting: 0, retry: 'Plan the trip', why: 'qwen isn\'t answering' };
+  const messages = [{ role: 'user', text: 'one' }, { role: 'assistant', text: 'a', tool_calls: [] }] as never;
+
+  it('is shown with its reason when its chat is opened again, and only it is taken back', () => {
+    const opened = reduce(initialConversation('main'), { type: 'loaded', messages, onOpen: true, conversation: 'main', ...unansweredIn([row], 'main') });
+    expect(opened.items.map((i) => ('text' in i ? i.text : ''))).toEqual(['one', 'a', 'Plan the trip', "qwen isn't answering"]);
+    expect(opened.items.at(-1)).toMatchObject({ kind: 'error', failed: true });
+    expect(opened).toMatchObject({ busy: false, ended: 'failed' });
+    expect(reduce(opened, { type: 'rewound' }).items).toHaveLength(2);
+  });
+
+  it('is not added to a chat that has none', () => {
+    expect(unansweredIn([row], 'other')).toEqual({});
+    expect(unansweredIn([{ ...row, activity: 'idle', retry: undefined }], 'main')).toEqual({});
   });
 });
 
