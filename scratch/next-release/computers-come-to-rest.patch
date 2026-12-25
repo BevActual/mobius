@@ -1,0 +1,625 @@
+From d291c7e51322689d0119a1c87013855ec7fb4e4f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 07:47:25 +0000
+Subject: [PATCH] Computers in step come to rest: whole numbers stay whole, and
+ a first round of many files is not refused
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Every date in milliseconds came back from the merge as 1798184257897.0. Mobius couldn't read it, wrote its own again,
+and the two never settled: rounds without end, until the server inside Mobius said there were too many requests.
+
+- A whole number past 31 bits is written back as a whole number, and one laid out with a point is no change.
+- The server inside Mobius has no request limit; with any other server a round waits, longer each time, and goes on.
+- More than 600 rounds in a minute run at most once a second, and the log says so.
+- The log hears when syncing starts, fails and works again. It heard nothing before.
+- Settings says Turning on… while it does, and on Windows what Windows will ask.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRGwoA85zrJz86Tkwg831i
+---
+ apps/desktop/e2e/working-together.spec.ts   |  14 ++-
+ apps/desktop/src/settings/YourComputers.tsx |   7 +-
+ crates/mobius-host/src/server_sync.rs       | 128 +++++++++++++++++++-
+ crates/mobius-server/src/lib.rs             |  13 +-
+ crates/mobius-server/tests/two_devices.rs   |  18 ++-
+ crates/mobius-sync/src/doc.rs               |  19 ++-
+ crates/mobius-sync/src/json.rs              |  12 ++
+ crates/mobius-sync/src/remote.rs            |  56 ++++++---
+ docs/design/one-switch.md                   |   4 +
+ docs/developers/mobius-server.md            |   9 +-
+ 10 files changed, 247 insertions(+), 33 deletions(-)
+
+diff --git a/apps/desktop/e2e/working-together.spec.ts b/apps/desktop/e2e/working-together.spec.ts
+index 3e5dfa05..980c2f1d 100644
+--- a/apps/desktop/e2e/working-together.spec.ts
++++ b/apps/desktop/e2e/working-together.spec.ts
+@@ -41,7 +41,7 @@ async function startServer(): Promise<string> {
+ }
+ 
+ /** A copy of Mobius whose workspace holds `files` before it starts. */
+-async function copy(name: string, files: Record<string, string> = {}): Promise<{ page: Page; read: (p: string) => string }> {
++async function copy(name: string, files: Record<string, string> = {}): Promise<{ page: Page; read: (p: string) => string; write: (p: string, text: string) => void; saved: (p: string) => number }> {
+   const userData = folder(name);
+   for (const [p, text] of Object.entries(files)) {
+     fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
+@@ -49,7 +49,8 @@ async function copy(name: string, files: Record<string, string> = {}): Promise<{
+   }
+   const mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', openMobius: false });
+   copies.push(mobius);
+-  return { page: mobius.shell, read: (p) => { try { return fs.readFileSync(path.join(userData, 'workspace', p), 'utf8'); } catch { return ''; } } };
++  const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true }); fs.writeFileSync(path.join(userData, 'workspace', p), text); };
++  return { page: mobius.shell, write, saved: (p) => fs.statSync(path.join(userData, 'workspace', p)).mtimeMs, read: (p) => { try { return fs.readFileSync(path.join(userData, 'workspace', p), 'utf8'); } catch { return ''; } } };
+ }
+ 
+ /** Ann's copy with these files and Ben's, which has nothing yet, joined through one server. */
+@@ -164,7 +165,8 @@ test('one switch and a code keep two computers in step, with no server and no ad
+     return r;
+   };
+   const here = await settings(studio.page);
+-  await here.getByRole('switch', { name: 'Keep my computers in step' }).click();
++  // Near its edge, as well as on its name: all of the switch turns it on.
++  await here.getByRole('switch', { name: 'Keep my computers in step' }).click({ position: { x: 4, y: 4 } });
+   await expect(here.locator('[data-home-state="upToDate"]')).toHaveText('Up to date');
+   // A server and the switch are two ways to do one thing: asking for the other says so.
+   await here.getByRole('button', { name: 'Set up…' }).click();
+@@ -188,6 +190,12 @@ test('one switch and a code keep two computers in step, with no server and no ad
+   await expect(here.getByText('Connected', { exact: true })).toBeVisible();
+   await expect.poll(() => laptop.read(at)).toBe('First.\n');
+   await expect.poll(() => studio.read('docs/Mine.md')).toBe('Only here.\n');
++  // Then both come to rest: the dates each keeps beside its files don't go back and forth for ever.
++  const beside = () => [studio, laptop].map((c) => c.saved('docs/.created.json'));
++  await studio.page.waitForTimeout(2500);
++  const rested = beside();
++  await studio.page.waitForTimeout(2500);
++  expect(beside(), 'nothing is written while nothing changes').toEqual(rested);
+ 
+   await here.getByRole('button', { name: /^Remove / }).click();
+   await here.getByRole('button', { name: 'Remove', exact: true }).click();
+diff --git a/apps/desktop/src/settings/YourComputers.tsx b/apps/desktop/src/settings/YourComputers.tsx
+index 02cc190b..70f25eb3 100644
+--- a/apps/desktop/src/settings/YourComputers.tsx
++++ b/apps/desktop/src/settings/YourComputers.tsx
+@@ -127,6 +127,9 @@ function Sure({ label, sure, name, onYes }: { label: string; sure: string; name?
+ 
+ const FIRST = 'This computer passes your changes to the others while Mobius is open on it. Your files are sealed first and stay on your own computers.';
+ 
++/** Windows asks the moment the switch goes on, in words of its own, so it is said here first. */
++const ASKS = ' Windows may then ask whether Mobius may use your network: allow private networks, so your other computers can reach this one.';
++
+ /** Settings › Sync and backup › Your computers: one switch, a code for each other computer, and the list of them (docs/design/one-switch.md). */
+ export function YourComputers({ highlight }: { highlight: string | null }) {
+   const api = window.mobius.serverSync;
+@@ -190,7 +193,7 @@ export function YourComputers({ highlight }: { highlight: string | null }) {
+   }
+   return (
+     <>
+-      <Row {...row('in-step')} title="Keep my computers in step" description={FIRST}>
++      <Row {...row('in-step')} title="Keep my computers in step" description={!on && window.mobius.platform === 'win32' ? FIRST + ASKS : FIRST}>
+         {asking ? (
+           <div className="inline-form">
+             <span className="srow-text">Every computer keeps its files.</span>
+@@ -199,7 +202,7 @@ export function YourComputers({ highlight }: { highlight: string | null }) {
+           </div>
+         ) : (
+           <div className="inline-form">
+-            {home && line}
++            {home ? line : turning && <span className="srow-text" role="status">Turning on…</span>}
+             <Toggle label="Keep my computers in step" checked={on} disabled={turning} onChange={(next) => void flip(next)} />
+           </div>
+         )}
+diff --git a/crates/mobius-host/src/server_sync.rs b/crates/mobius-host/src/server_sync.rs
+index 49a829ec..21c0af73 100644
+--- a/crates/mobius-host/src/server_sync.rs
++++ b/crates/mobius-host/src/server_sync.rs
+@@ -107,6 +107,9 @@ pub const BUSY_DAYS: i64 = 56;
+ const CHAT_EVERY: Duration = Duration::from_secs(5 * 60);
+ /// Waits after a round that could not reach the server: 1, 2, 5, then every 10 minutes.
+ const BACK_OFF_MIN: [u64; 4] = [1, 2, 5, 10];
++/// A person's edits never make this many rounds in a minute. Past it something here writes a file again each time it
++/// comes back, so rounds then run at most once a second: the computer stays calm, and what is really new still goes.
++const MOST_IN_A_MINUTE: u32 = 600;
+ 
+ fn testing() -> bool {
+     std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
+@@ -1398,6 +1401,9 @@ impl ServerSync {
+         let _ = std::thread::Builder::new().name("mobius-server-sync".into()).spawn(move || {
+             let _watch = me.upgrade().and_then(|s| s.watch_saves());
+             let mut last = std::time::Instant::now();
++            // The rounds in this minute, and what the log was last told.
++            let (mut minute, mut rounds) = (std::time::Instant::now(), 0u32);
++            let mut told: Option<Option<String>> = None;
+             loop {
+                 let Some(s) = me.upgrade() else { return };
+                 let every = if testing() { Duration::from_secs(2) } else { EVERY };
+@@ -1426,6 +1432,16 @@ impl ServerSync {
+                     }
+                 };
+                 let Some(config) = due else { continue };
++                if minute.elapsed() >= Duration::from_secs(60) {
++                    (minute, rounds) = (std::time::Instant::now(), 0);
++                }
++                rounds += 1;
++                if rounds > MOST_IN_A_MINUTE {
++                    if rounds == MOST_IN_A_MINUTE + 1 {
++                        eprintln!("[sync] {MOST_IN_A_MINUTE} rounds in {} seconds: something writes the same files again and again. Slowing down.", minute.elapsed().as_secs());
++                    }
++                    std::thread::sleep(Duration::from_secs(1));
++                }
+                 {
+                     let mut i = s.lock();
+                     i.now = false;
+@@ -1436,6 +1452,16 @@ impl ServerSync {
+                 last = std::time::Instant::now();
+                 let result = s.key().and_then(|k| s.run_round(&k, &config, None));
+                 s.listen_spaces();
++                // The log hears of the first round, and of each change from right to wrong and back: not of every round.
++                let trouble = result.as_ref().err().cloned();
++                if told.as_ref() != Some(&trouble) {
++                    match (&result, &trouble) {
++                        (Ok(r), _) => eprintln!("[sync] in step: sent {}, took {}, wrote {} files", r.sent, r.pulled, r.written),
++                        (_, Some(e)) => eprintln!("[sync] a round failed: {e}"),
++                        _ => {}
++                    }
++                    told = Some(trouble);
++                }
+                 let unsent = if result.is_err() { s.count_unsent() } else { 0 };
+                 s.note_home();
+                 {
+@@ -1459,7 +1485,7 @@ impl ServerSync {
+                             i.message = Some(e.clone());
+                             let wait = BACK_OFF_MIN[i.failures.min(BACK_OFF_MIN.len() - 1)];
+                             i.failures += 1;
+-                            i.next = now_ms() + if testing() { 2_000 } else { wait * 60_000 };
++                            i.next = now_ms() + if testing() { (2_000 << i.failures.min(5)) / 2 } else { wait * 60_000 };
+                         }
+                     }
+                 }
+@@ -1800,6 +1826,106 @@ mod tests {
+         wait_for("it to go from the list", || a.status()["home"]["computers"] == json!([]));
+     }
+ 
++    /// A workspace of many files goes over in one go: more files than a shared server lets one device send at once.
++    #[test]
++    fn two_computers_with_many_files_keep_in_step_from_the_first_minute() {
++        const FILES: usize = 1500;
++        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
++        for w in [&wa, &wb] {
++            std::fs::create_dir_all(w.path().join("notes")).unwrap();
++        }
++        for n in 0..FILES {
++            std::fs::write(wa.path().join(format!("notes/First {n}.md")), format!("from the first, {n}\n")).unwrap();
++            std::fs::write(wb.path().join(format!("notes/Second {n}.md")), format!("from the second, {n}\n")).unwrap();
++        }
++        let refused = Arc::new(Mutex::new(Vec::new()));
++        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), Arc::new(Told(wa.path().into(), refused.clone())));
++        a.keep_in_step("Desk").unwrap();
++        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
++        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(Told(wb.path().into(), refused.clone())));
++        b.join_computer(&code, "Desk").unwrap();
++        let count = |w: &tempfile::TempDir| std::fs::read_dir(w.path().join("notes")).unwrap().count();
++        wait_within(120, "every file to be on both", || count(&wa) == 2 * FILES && count(&wb) == 2 * FILES);
++        assert_eq!(*refused.lock().unwrap(), Vec::<String>::new(), "nothing was refused on the way");
++        // Two computers of the same name are still two.
++        let home = a.status()["home"].clone();
++        assert_eq!(home["computers"].as_array().unwrap().len(), 1);
++        assert_eq!((&home["me"], &home["computers"][0]["name"], &home["computers"][0]["here"]), (&json!("Desk"), &json!("Desk"), &json!(true)));
++    }
++
++    /// Apps keep dates as whole numbers and write a file again when they can't read one. With nothing changed, two
++    /// computers must come to rest.
++    #[test]
++    fn two_computers_with_nothing_to_say_come_to_rest() {
++        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
++        for (w, at) in [(&wa, 1_798_184_255_505u64), (&wb, 1_798_184_261_187)] {
++            std::fs::create_dir_all(w.path().join("docs")).unwrap();
++            std::fs::write(w.path().join("docs/.created.json"), format!("{{\"Plan.md\":{at}}}")).unwrap();
++        }
++        let hosts = [&wa, &wb].map(|w| Arc::new(Dates { root: w.path().into(), rounds: Mutex::new(0) }));
++        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), hosts[0].clone());
++        a.keep_in_step("Desk").unwrap();
++        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
++        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), hosts[1].clone());
++        b.join_computer(&code, "Laptop").unwrap();
++        wait_for("both to have met", || a.status()["home"]["computers"][0]["here"] == true && b.status()["state"] == "upToDate");
++        std::thread::sleep(Duration::from_secs(2));
++        let rounds = || hosts.iter().map(|h| *h.rounds.lock().unwrap()).sum::<u32>();
++        let before = rounds();
++        std::thread::sleep(Duration::from_secs(3));
++        let more = rounds() - before;
++        assert!(more <= 6, "{more} rounds in three seconds with nothing changed");
++        let dates = |w: &tempfile::TempDir| serde_json::from_slice::<Value>(&std::fs::read(w.path().join("docs/.created.json")).unwrap()).unwrap();
++        assert_eq!(dates(&wa), dates(&wb));
++    }
++
++    /// A host that, like Mobius itself, writes its dates again before a round when it can't read one as a whole number.
++    struct Dates {
++        root: PathBuf,
++        rounds: Mutex<u32>,
++    }
++    impl Host for Dates {
++        fn root(&self) -> Res<PathBuf> {
++            Ok(self.root.clone())
++        }
++        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
++            Ok(HashSet::new())
++        }
++        fn checkpoint(&self, _: &str) -> Res<()> {
++            Ok(())
++        }
++        fn changed(&self, _: &Value) {}
++        fn brought_in(&self, _: &[String]) {}
++        fn before_round(&self, root: &std::path::Path) {
++            *self.rounds.lock().unwrap() += 1;
++            let file = root.join("docs/.created.json");
++            let kept = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
++            if kept.is_none_or(|v| v["Plan.md"].as_u64().is_none()) {
++                std::fs::write(file, format!("{{\"Plan.md\":{}}}", now_ms())).unwrap();
++            }
++        }
++    }
++
++    /// A host that keeps the troubles it is told of.
++    struct Told(PathBuf, Arc<Mutex<Vec<String>>>);
++    impl Host for Told {
++        fn root(&self) -> Res<PathBuf> {
++            Ok(self.0.clone())
++        }
++        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
++            Ok(HashSet::new())
++        }
++        fn checkpoint(&self, _: &str) -> Res<()> {
++            Ok(())
++        }
++        fn changed(&self, s: &Value) {
++            if let Some(m) = s["message"].as_str() {
++                self.1.lock().unwrap().push(m.to_string());
++            }
++        }
++        fn brought_in(&self, _: &[String]) {}
++    }
++
+     /// Nobody asks for a round here and the timed ones are a minute apart: only the save itself can send it.
+     #[test]
+     fn a_saved_edit_reaches_another_computer_in_about_a_second() {
+diff --git a/crates/mobius-server/src/lib.rs b/crates/mobius-server/src/lib.rs
+index 4311d139..522708d3 100644
+--- a/crates/mobius-server/src/lib.rs
++++ b/crates/mobius-server/src/lib.rs
+@@ -62,6 +62,8 @@ type Waiting = (String, Vec<u8>, Instant);
+ struct App {
+     store: Store,
+     config: Config,
++    /// The person's own, inside their Mobius: only their computers reach it, and their first round sends every file.
++    own: bool,
+     /// "Vault v has a change at seq n", for the devices listening.
+     news: tokio::sync::broadcast::Sender<(String, News)>,
+     /// Each token's bucket: requests it may still make, and when it was last filled.
+@@ -93,6 +95,9 @@ const PRESENCE_BLOB: usize = 2048;
+ impl App {
+     /// Takes one request from the token's bucket, or says it is empty.
+     fn allow(&self, token: &str) -> Result<(), No> {
++        if self.own {
++            return Ok(());
++        }
+         self.allow_with(token, BURST, PER_SECOND)
+     }
+ 
+@@ -747,10 +752,14 @@ async fn hello() -> Json<serde_json::Value> {
+ 
+ /// The server's routes over a store.
+ pub fn router(store: Store, config: Config) -> Router {
++    routes(store, config, false)
++}
++
++fn routes(store: Store, config: Config, own: bool) -> Router {
+     let (news, _) = tokio::sync::broadcast::channel(1024);
+     let chat = config.chat.clone().map(chat::Link::new);
+     let relay = config.calls.as_ref().and_then(|c| c.here.as_ref()).map(|_| hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new()).build_http());
+-    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()), chat, relay });
++    let app = Arc::new(App { store, config, own, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()), chat, relay });
+     Router::new()
+         .route("/v1", get(hello))
+         .route("/v1/vaults", post(join))
+@@ -865,7 +874,7 @@ pub fn run_here(store: Store, config: Config) -> std::io::Result<Running> {
+     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("mobius-server").enable_all().build()?;
+     let listener = rt.block_on(tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)))?;
+     let addr = listener.local_addr()?;
+-    let app = router(store, config);
++    let app = routes(store, config, true);
+     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+     let thread = std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
+         rt.block_on(async move {
+diff --git a/crates/mobius-server/tests/two_devices.rs b/crates/mobius-server/tests/two_devices.rs
+index fd1e308b..24292d5e 100644
+--- a/crates/mobius-server/tests/two_devices.rs
++++ b/crates/mobius-server/tests/two_devices.rs
+@@ -17,6 +17,19 @@ fn remote(base: &str, k: &VaultKey) -> HttpRemote {
+     HttpRemote::new(base, &k.vault_id(), &k.token()).unwrap()
+ }
+ 
++#[test]
++fn more_files_than_the_server_takes_at_once_still_go_in_one_round() {
++    const FILES: usize = 700;
++    let k = VaultKey::generate().unwrap();
++    let (w, s) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
++    fs::create_dir_all(w.path().join("notes")).unwrap();
++    for n in 0..FILES {
++        fs::write(w.path().join(format!("notes/{n}.md")), format!("{n}\n")).unwrap();
++    }
++    let sent = Device::open(w.path(), s.path(), k.clone()).unwrap().round(&remote(&start(None), &k), &RoundOptions::default()).unwrap().sent;
++    assert!(sent >= FILES, "{sent} sent");
++}
++
+ #[test]
+ fn two_devices_sync_through_the_server_and_strangers_are_kept_out() {
+     let base = start(Some("let-me-in"));
+@@ -97,13 +110,16 @@ fn a_device_asking_too_fast_is_slowed_down() {
+     r.join(None).unwrap();
+     let mut slowed = false;
+     for _ in 0..2000 {
+-        if let Err(e) = r.changes(0) {
++        // A presence is news only now, so it never waits its turn.
++        if let Err(e) = r.send_presence(b"here") {
+             assert!(e.contains("Too many"), "{e}");
+             slowed = true;
+             break;
+         }
+     }
+     assert!(slowed, "never slowed");
++    // A round's question waits until it is let through.
++    r.changes(0).unwrap();
+ }
+ 
+ #[test]
+diff --git a/crates/mobius-sync/src/doc.rs b/crates/mobius-sync/src/doc.rs
+index bba2b40c..7043a763 100644
+--- a/crates/mobius-sync/src/doc.rs
++++ b/crates/mobius-sync/src/doc.rs
+@@ -153,7 +153,7 @@ impl TextDoc {
+             Content::Json => match serde_json::from_slice::<serde_json::Value>(bytes) {
+                 Ok(v) => {
+                     let txn = self.doc.transact();
+-                    self.json.get(&txn, "v").is_some_and(|now| crate::json::read(&now, &txn) == v)
++                    self.json.get(&txn, "v").is_some_and(|now| crate::json::read(&now, &txn) == crate::json::as_kept(&v))
+                 }
+                 Err(_) => false,
+             },
+@@ -179,7 +179,7 @@ impl TextDoc {
+                     return Ok(None);
+                 }
+                 let mut txn = self.doc.transact_mut();
+-                crate::json::merge(&self.json, &mut txn, "v", &v);
++                crate::json::merge(&self.json, &mut txn, "v", &crate::json::as_kept(&v));
+                 Ok(Some(txn.encode_update_v1()))
+             }
+             Content::Table => {
+@@ -518,6 +518,21 @@ mod tests {
+         assert!(a.set_content(Content::Json, b"{ not json").is_err());
+     }
+ 
++    #[test]
++    fn a_whole_number_stays_one_however_big() {
++        // A date in milliseconds, money, an id near the limit, a fraction, and a fraction that happens to be whole.
++        let file = br#"{"at":1798184257897,"back":-1798184257897,"cents":5000000000,"id":9007199254740993,"share":0.5,"size":2.0,"small":7}"#;
++        let a = TextDoc::new();
++        a.set_content(Content::Json, file).unwrap();
++        let b = TextDoc::load(&a.state()).unwrap();
++        for d in [&a, &b] {
++            assert_eq!(serde_json::to_string(&json(d)).unwrap().as_bytes(), file);
++            assert!(d.set_content(Content::Json, file).unwrap().is_none(), "the same file is no change");
++        }
++        // Written with a point by an older version, or by an app that keeps fractions: the same number still.
++        assert!(b.same(Content::Json, String::from_utf8_lossy(file).replace("897,", "897.0,").as_bytes()));
++    }
++
+     #[test]
+     fn lists_with_ids_merge_item_by_item() {
+         let a = TextDoc::new();
+diff --git a/crates/mobius-sync/src/json.rs b/crates/mobius-sync/src/json.rs
+index f75ddd2e..69dd19db 100644
+--- a/crates/mobius-sync/src/json.rs
++++ b/crates/mobius-sync/src/json.rs
+@@ -42,11 +42,23 @@ fn any_of(v: &Value) -> Any {
+     }
+ }
+ 
++/// Whether this is a whole number the CRDT sends as a float, as it does with every one past 31 bits. Every date kept in
++/// milliseconds is such a number: written back as `1798184257897.0`, an app that reads whole numbers can't read it.
++fn came_as_float(f: f64) -> bool {
++    f.fract() == 0.0 && f.abs() > f64::from(i32::MAX) && f.abs() < i64::MAX as f64
++}
++
++/// The value as it comes back from a document: what a file is compared as, so a number laid out another way is no change.
++pub fn as_kept(v: &Value) -> Value {
++    value_of_any(&any_of(v))
++}
++
+ fn value_of_any(a: &Any) -> Value {
+     match a {
+         Any::Null | Any::Undefined => Value::Null,
+         Any::Bool(b) => Value::Bool(*b),
+         Any::Number(YNumber::Int(i)) => Value::Number((*i).into()),
++        Any::Number(YNumber::Float(f)) if came_as_float(*f) => Value::Number((*f as i64).into()),
+         Any::Number(YNumber::Float(f)) => Number::from_f64(*f).map_or(Value::Null, Value::Number),
+         Any::String(s) => Value::String(s.to_string()),
+         Any::Buffer(_) => Value::Null,
+diff --git a/crates/mobius-sync/src/remote.rs b/crates/mobius-sync/src/remote.rs
+index 86f001f5..2d4eb428 100644
+--- a/crates/mobius-sync/src/remote.rs
++++ b/crates/mobius-sync/src/remote.rs
+@@ -275,6 +275,9 @@ pub const NO_VERSIONS: &str = "This Mobius server keeps no version history: upda
+ 
+ // ---- HTTP -----------------------------------------------------------------------------------------------------------
+ 
++/// How long to wait each time the server says a device asks too much. It takes 50 more a second.
++const SLOWER: [Duration; 6] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(16), Duration::from_secs(30)];
++
+ /// The Mobius server over HTTPS (or HTTP to this computer or the local network).
+ pub struct HttpRemote {
+     base: String,
+@@ -497,6 +500,19 @@ impl HttpRemote {
+         answer(r)
+     }
+ 
++    /// Asks, and asks again after a while when the server says this device asks too much: a round with many files goes
++    /// on where it was, slower, instead of failing. Waits longer each time, about a minute in all.
++    fn patient(&self, ask: impl Fn() -> Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
++        for wait in SLOWER {
++            let r = ask()?;
++            if r.status().as_u16() != 429 {
++                return Ok(r);
++            }
++            std::thread::sleep(wait);
++        }
++        ask()
++    }
++
+     fn bearer(&self) -> String {
+         format!("Bearer {}", self.token)
+     }
+@@ -508,13 +524,13 @@ fn json<T: Serialize>(body: &T) -> Res<String> {
+ 
+ impl Remote for HttpRemote {
+     fn join(&self, invite: Option<&str>) -> Res<()> {
+-        let body = CreateVault { vault: self.vault.clone(), token: self.token.clone(), invite: invite.map(str::to_string) };
+-        let r = self.http.post(format!("{}/v1/vaults", self.base)).header("Content-Type", "application/json").send(json(&body)?);
++        let body = json(&CreateVault { vault: self.vault.clone(), token: self.token.clone(), invite: invite.map(str::to_string) })?;
++        let r = self.patient(|| self.http.post(format!("{}/v1/vaults", self.base)).header("Content-Type", "application/json").send(&body));
+         self.answer::<serde_json::Value>(r).map(|_| ())
+     }
+ 
+     fn changes(&self, after: u64) -> Res<Page> {
+-        let r = self.http.get(self.url(&format!("/changes?after={after}"))).header("Authorization", self.bearer()).call();
++        let r = self.patient(|| self.http.get(self.url(&format!("/changes?after={after}"))).header("Authorization", self.bearer()).call());
+         let a: ChangesAnswer = self.answer(r)?;
+         let changes = a
+             .changes
+@@ -525,24 +541,24 @@ impl Remote for HttpRemote {
+     }
+ 
+     fn push(&self, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>> {
+-        let body = PushBody { blobs: blobs.iter().map(|b| B64.encode(b)).collect() };
+-        let r = self.http.post(self.url(&format!("/docs/{doc}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
++        let body = json(&PushBody { blobs: blobs.iter().map(|b| B64.encode(b)).collect() })?;
++        let r = self.patient(|| self.http.post(self.url(&format!("/docs/{doc}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
+         Ok(self.answer::<PushAnswer>(r)?.seqs)
+     }
+ 
+     fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64> {
+-        let body = SnapshotBody { through, blob: B64.encode(blob) };
+-        let r = self.http.put(self.url(&format!("/docs/{doc}/snapshot"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
++        let body = json(&SnapshotBody { through, blob: B64.encode(blob) })?;
++        let r = self.patient(|| self.http.put(self.url(&format!("/docs/{doc}/snapshot"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
+         Ok(self.answer::<SnapshotAnswer>(r)?.seq)
+     }
+ 
+     fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()> {
+-        let r = self.http.put(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).header("Content-Type", "application/octet-stream").send(blob);
++        let r = self.patient(|| self.http.put(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).header("Content-Type", "application/octet-stream").send(blob));
+         self.answer::<serde_json::Value>(r).map(|_| ())
+     }
+ 
+     fn get_chunk(&self, id: &str) -> Res<Vec<u8>> {
+-        let mut r = self.http.get(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).call().map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
++        let mut r = self.patient(|| self.http.get(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).call()).map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
+         let status = r.status().as_u16();
+         if status != 200 {
+             let body = r.body_mut().read_to_string().unwrap_or_default();
+@@ -553,41 +569,41 @@ impl Remote for HttpRemote {
+     }
+ 
+     fn held_chunks(&self, ids: &[String]) -> Res<Vec<String>> {
+-        let body = PiecesBody { ids: ids.to_vec() };
+-        let r = self.http.post(self.url("/held")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
++        let body = json(&PiecesBody { ids: ids.to_vec() })?;
++        let r = self.patient(|| self.http.post(self.url("/held")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
+         Ok(self.answer::<PiecesBody>(r)?.ids)
+     }
+ 
+     fn sweep_chunks(&self, keep: &[String]) -> Res<u64> {
+-        let body = PiecesBody { ids: keep.to_vec() };
+-        let r = self.http.post(self.url("/sweep")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
++        let body = json(&PiecesBody { ids: keep.to_vec() })?;
++        let r = self.patient(|| self.http.post(self.url("/sweep")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
+         Ok(self.answer::<SweepAnswer>(r)?.removed)
+     }
+ 
+     fn claim(&self, name: &str, by: &str) -> Res<String> {
+-        let body = ClaimBody { name: name.to_string(), by: by.to_string() };
+-        let r = self.http.post(self.url("/claims")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
++        let body = json(&ClaimBody { name: name.to_string(), by: by.to_string() })?;
++        let r = self.patient(|| self.http.post(self.url("/claims")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
+         Ok(self.answer::<ClaimBody>(r)?.by)
+     }
+ 
+     fn put_version(&self, doc: &str, blob: &[u8]) -> Res<u64> {
+-        let body = VersionBody { blob: B64.encode(blob) };
+-        let r = self.http.post(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
++        let body = json(&VersionBody { blob: B64.encode(blob) })?;
++        let r = self.patient(|| self.http.post(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
+         Ok(self.answer::<Version>(r)?.n)
+     }
+ 
+     fn versions(&self, doc: &str) -> Res<Vec<Version>> {
+-        let r = self.http.get(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).call();
++        let r = self.patient(|| self.http.get(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).call());
+         Ok(self.answer::<VersionsAnswer>(r)?.versions)
+     }
+ 
+     fn version(&self, doc: &str, n: u64) -> Res<Vec<u8>> {
+-        let r = self.http.get(self.url(&format!("/docs/{doc}/versions/{n}"))).header("Authorization", self.bearer()).call();
++        let r = self.patient(|| self.http.get(self.url(&format!("/docs/{doc}/versions/{n}"))).header("Authorization", self.bearer()).call());
+         B64.decode(self.answer::<VersionBody>(r)?.blob).map_err(|e| format!("bad blob: {e}"))
+     }
+ 
+     fn activity(&self, since: u64) -> Res<Vec<Version>> {
+-        let r = self.http.get(self.url(&format!("/versions?since={since}"))).header("Authorization", self.bearer()).call();
++        let r = self.patient(|| self.http.get(self.url(&format!("/versions?since={since}"))).header("Authorization", self.bearer()).call());
+         Ok(self.answer::<VersionsAnswer>(r)?.versions)
+     }
+ }
+diff --git a/docs/design/one-switch.md b/docs/design/one-switch.md
+index 02ee5e39..fcefed9b 100644
+--- a/docs/design/one-switch.md
++++ b/docs/design/one-switch.md
+@@ -46,4 +46,8 @@ The first computer is announced under its public key while the switch is on. The
+ 
+ - The first computer must have Mobius open. Changes made elsewhere wait, and Settings counts them.
+ - A network that keeps its devices apart (some guest and office Wi-Fi) hides the computers from each other.
++- The server inside Mobius has no limit on requests: only the person's own computers reach it, and a first round sends
++  every file.
++- Windows asks about the network the moment the switch goes on, in its own words. Settings says so beforehand. While it
++  isn't allowed there, other computers may not find this one.
+ - To replace the first computer: turn the switch off there, turn it on at another, and join again with new codes.
+diff --git a/docs/developers/mobius-server.md b/docs/developers/mobius-server.md
+index e2fdbd17..a2d8599f 100644
+--- a/docs/developers/mobius-server.md
++++ b/docs/developers/mobius-server.md
+@@ -15,8 +15,9 @@ cargo build --release -p mobius-server
+ - `--invite` (or `MOBIUS_SERVER_INVITE`) is the code a new vault needs; give it to the people you set up. `--open`
+   lets anyone who can reach the server make one instead.
+ - `--quota-gb` caps each vault (10 GB unless set).
+-- Each device may make 600 requests at once and 50 a second after that; past it the server answers 429 and the device
+-  tries again shortly.
++- Each device may make 600 requests at once and 50 a second after that; past it the server answers 429, and the
++  device waits (1, 2, 4 up to 30 seconds) and goes on where it was. A person's computers share one token, so they share
++  this. The server inside Mobius (the one switch) has no such limit.
+ - `GET /v1/vaults/{vault}/events` is a server-sent events stream (`event: seq`, `data: <n>`) that tells listening
+   computers of each new change. A stream lasts five minutes, with a keep-alive every 15 seconds; then the computer
+   opens another.
+@@ -78,6 +79,10 @@ Each file is kept by what it is (`Content` in `doc.rs`):
+ | Sheet | `.csv` | Cell by cell (`table.rs`): a cell stays in its row and column while others fill in the ones beside it or insert rows and columns. The same cell changed by both: one of the two stays, the same on every computer. Above 200,000 cells it is kept as text |
+ | Whole | everything else (pictures, recordings, video, models) | Both copies are kept: the other computer's at the name, this one's beside it as "Sky (2).png" |
+ 
++The CRDT sends whole numbers past 31 bits as floats; Mobius writes them back as whole numbers (`came_as_float` in
++`json.rs`), since apps that read dates in milliseconds can't read `1798184257897.0`. A computer that runs more than 600
++rounds in a minute slows to one a second and says so in the log: something there writes the same files again and again.
++
+ A JSON file or sheet the app wrote its own way (key order, spacing, quotes) is left as it is when it says the same values; a JSON file
+ that doesn't parse (half written) is left alone and read again next round.
+ 
+-- 
+2.43.0
+
