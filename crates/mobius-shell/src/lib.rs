@@ -1015,8 +1015,10 @@ pub fn run() {
                     "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
                     // The launcher from anywhere, as its key opens it over another program.
+                    // On the main thread, as the key's news comes: what is asked there must not wait for that thread.
                     "launcher" => {
-                        float::toggle(probe_window.app_handle());
+                        let app = probe_window.app_handle().clone();
+                        let _ = probe_window.run_on_main_thread(move || float::toggle(&app));
                         serde_json::Value::Null
                     }
                     // What happens to its window once it has gone unused for a while.
