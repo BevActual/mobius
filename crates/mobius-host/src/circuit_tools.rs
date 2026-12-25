@@ -1,6 +1,7 @@
 //! Mobius checking and trying the circuits it draws: after writing `circuits/<folder>/<name>.json` with the file tools,
 //! `circuit.check` says what is joined to what and what is wrong, and `circuit.run` switches it on and says what every
-//! wire and part did, so an answer about a circuit is worked out and not guessed. `circuit.board` lays it out on a board.
+//! wire and part did, so an answer about a circuit is worked out and not guessed. `circuit.board` lays it out on a board,
+//! and `circuit.case` makes a case for that board: a part in CAD.
 use base64::Engine as _;
 use mobius_circuit::board::{self, Again};
 use mobius_circuit::{Circuit, Nets, PATIENT, State};
@@ -10,11 +11,14 @@ use std::io::Write as _;
 pub const CHECK: &str = "circuit.check";
 pub const RUN: &str = "circuit.run";
 pub const BOARD: &str = "circuit.board";
+pub const CASE: &str = "circuit.case";
+/// Where the window keeps the cases it makes, in CAD's folder.
+pub const CASES: &str = "Cases";
 /// The steps one stretch for the window may take: it asks for the next one while this is shown.
 const STRETCH: usize = 6_000;
 
 pub fn is_circuit_tool(name: &str) -> bool {
-    name == CHECK || name == RUN || name == BOARD
+    name == CHECK || name == RUN || name == BOARD || name == CASE
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -33,6 +37,9 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": BOARD, "capability": "files.read",
             "description": "Lay a circuit out on a board and say how it came out: its size, where each part stands and in which package, what could not be laid, and what is wrong. Parts are placed and copper is laid by itself, here and in the window alike, from the circuit and from what the file's `board` says (its size, parts' places and packages, by_hand, words). Use it after changing any of those, and before saying a board is ready to make. It changes nothing.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
+        json!({ "name": CASE, "capability": "files.write", "resource_arg": "to",
+            "description": "Make a case for a circuit's board, to print: a new part in CAD with a base, a lid, posts for the board's screws, and holes where wires, lights, buttons and knobs have to be reached. The board has to be ready first (circuit.board). It is an ordinary part: change its parameters (the wall, the room round the board) in its file, then use cad.check. It never replaces a file.",
+            "input_schema": { "type": "object", "properties": { "path": path, "to": { "type": "string", "description": "The part to make: cad/Cases/<name> case.json." } }, "required": ["path", "to"] } }),
     ]
 }
 
@@ -49,14 +56,32 @@ pub fn make(text: &str, name: &str, values: &Value) -> Result<Value, String> {
     // Makers' sites take plain names.
     let name: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(40).collect();
     let files = board::files(&done, if name.is_empty() { "Board" } else { &name }, |id| values[id].as_str().unwrap_or_default().to_owned());
+    Ok(json!({ "files": files.iter().map(|f| &f.name).collect::<Vec<_>>(), "zip": zipped(files.iter().map(|f| (f.name.as_str(), f.text.as_str())))? }))
+}
+
+fn zipped<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> Result<String, String> {
     let mut out = std::io::Cursor::new(Vec::new());
     let mut zip = zip::ZipWriter::new(&mut out);
-    for f in &files {
-        zip.start_file(f.name.as_str(), zip::write::SimpleFileOptions::default()).map_err(|e| e.to_string())?;
-        zip.write_all(f.text.as_bytes()).map_err(|e| e.to_string())?;
+    for (name, text) in files {
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        zip.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     }
     zip.finish().map_err(|e| e.to_string())?;
-    Ok(json!({ "files": files.iter().map(|f| &f.name).collect::<Vec<_>>(), "zip": base64::engine::general_purpose::STANDARD.encode(out.into_inner()) }))
+    Ok(base64::engine::general_purpose::STANDARD.encode(out.into_inner()))
+}
+
+/// The files the window wrote for another program (KiCad's), in one zip.
+pub fn pack(files: &Value) -> Result<Value, String> {
+    let list: Vec<(&str, &str)> = files.as_array().into_iter().flatten().filter_map(|f| f["name"].as_str().zip(f["text"].as_str())).collect();
+    if list.is_empty() { return Err("There is nothing to save.".to_owned()); }
+    Ok(json!({ "zip": zipped(list.into_iter())? }))
+}
+
+/// A case for the circuit's board: the text of a part in CAD.
+pub fn case(text: &str, name: &str) -> Result<String, String> {
+    let c = mobius_circuit::read(text)?;
+    let board = board::complete(text, &c, Again::No)?.solid(name)?;
+    mobius_workspace::cad_case::case_from_json(&board.to_string())
 }
 
 /// The circuit's path inside its folder: the workspace path less its `circuits/`.
@@ -144,6 +169,24 @@ mod tests {
     fn a_circuit_is_found_by_its_workspace_path() {
         assert_eq!(circuit_path(&json!({ "path": "circuits/Bench/Blinker.json" })).as_deref(), Ok("Bench/Blinker.json"));
         assert!(circuit_path(&json!({ "path": "circuits/Blinker.json" })).is_err() && circuit_path(&json!({})).is_err());
+    }
+
+    #[test]
+    fn files_for_another_program_go_in_one_zip() {
+        let got = pack(&json!([{ "name": "Lamp.kicad_sch", "text": "(kicad_sch)" }, { "name": "Mobius.pretty/led.kicad_mod", "text": "(footprint)" }])).unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(got["zip"].as_str().unwrap()).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        assert_eq!(std::io::read_to_string(zip.by_name("Mobius.pretty/led.kicad_mod").unwrap()).unwrap(), "(footprint)");
+        assert!(pack(&json!([])).is_err());
+    }
+
+    #[test]
+    fn a_case_is_a_part_in_cad_and_an_unready_board_has_none() {
+        let whole = json!({ "version": 1, "parts": [{ "id": "J1", "kind": "supply", "value": 5 }, { "id": "R1", "kind": "resistor", "value": 330 }, { "id": "D1", "kind": "led" }, { "id": "GND1", "kind": "ground" }],
+            "wires": [{ "from": "J1.+", "to": "R1.1" }, { "from": "R1.2", "to": "D1.A" }, { "from": "D1.K", "to": "GND1.1" }, { "from": "J1.-", "to": "GND1.1" }] }).to_string();
+        let made: Value = serde_json::from_str(&case(&whole, "Lamp").unwrap()).unwrap();
+        assert!(made.is_object());
+        assert!(case(&json!({ "version": 1, "parts": [], "wires": [] }).to_string(), "Nothing").is_err());
     }
 
     #[test]

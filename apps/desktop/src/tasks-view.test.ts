@@ -106,6 +106,7 @@ describe('what a list had before a turn', () => {
 it('reads a task by its words without what it waits for', () => {
   expect([...tasksIn('- [ ] Paint (due 2026-11-12) (after "Buy paint (blue)") (after "Sand") (id a@x)\n- [ ] Walk (after lunch)\n- [ ] Cook (when someday) (after "Shop")')]).toContain('Cook');
   expect([...tasksIn('- [ ] Paint (after "Buy paint (blue)") (after "Sand")')]).toEqual(['Paint']);
+  expect([...tasksIn('- [ ] Call (due 2026-11-12) (from [Kick-off (May)](note:Work/Kick%20off.md)) (done 2026-11-12)')]).toEqual(['Call']);
   expect([...tasksIn('- [ ] Walk (after lunch)')]).toEqual(['Walk (after lunch)']);
 });
 

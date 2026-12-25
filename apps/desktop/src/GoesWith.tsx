@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { isNotesFailure, type CalendarWith, type TaskItem } from '@mobius/shared';
+import { isNotesFailure, type CalendarWith, type TaskFrom, type TaskItem } from '@mobius/shared';
 import { APP_ICONS } from './Rail';
 import { targetOf, taskNow, taskOf } from './goes-with';
 import type { HubTarget } from './search-hub';
 import { dueLabel } from './tasks-view';
 import './goes-with.css';
 
-const APP = { mail: 'mail', task: 'tasks', doc: 'docs', note: 'notes', page: 'browser' } as const;
-const WHAT = { mail: 'Email', task: 'Task', doc: 'Document', note: 'Note', page: 'Web page' } as const;
+const APP = { mail: 'mail', task: 'tasks', doc: 'docs', note: 'notes', page: 'browser', message: 'messages', board: 'board', event: 'calendar' } as const;
+const WHAT = { mail: 'Email', task: 'Task', doc: 'Document', note: 'Note', page: 'Web page', message: 'Message', board: 'Whiteboard', event: 'Event' } as const;
 
 /** One thing that goes with another: its app's tile, its name and a few words, opening it. */
 export function WithRow({ app, title, line, done, onOpen, children }: { app: string; title: string; line: string; done?: boolean; onOpen?: (() => void) | undefined; children?: ReactNode }) {
@@ -48,6 +48,12 @@ export function taskLine(id: string, task: TaskItem | null | undefined): string 
 function TaskRow({ w, onOpen }: { w: CalendarWith; onOpen?: (() => void) | undefined }) {
   const task = useTaskNow(w.id);
   return <WithRow app="tasks" title={w.title || taskOf(w.id).text} line={taskLine(w.id, task)} done={task?.done === true} onOpen={task === null ? undefined : onOpen} />;
+}
+
+/** What a task was made from, opening it there. */
+export function FromRow({ from, onOpen }: { from: TaskFrom; onOpen?: ((target: HubTarget) => void) | undefined }) {
+  const target = targetOf(from);
+  return <WithRow app={APP[from.kind]} title={from.title || WHAT[from.kind]} line={WHAT[from.kind]} onOpen={target && onOpen ? () => onOpen(target) : undefined} />;
 }
 
 /** What an event goes with (goes-with.ts), each opening where it lives. */

@@ -3,7 +3,8 @@ import { isNotesFailure, type CalendarEvent, type CalendarSource, type CalendarW
 import { calendarColor, clock, eventsOn, isoDay, localDate } from './calendar-view';
 import { DaySlice } from './DaySlice';
 import { formatWith, longDateLabel } from './dates';
-import { eventNameFor, eventNameFrom, saidTimes, type SaidTime } from './said-times';
+import { eventNameFor, eventNameFrom, type SaidTime } from './said-times';
+import { askedBy, marksIn, type MailMark } from './mail-days';
 import { meetingSaid, placeFor } from './said-places';
 import { AnchoredPopover, Button } from './ui';
 import './mail-times.css';
@@ -11,19 +12,23 @@ import './mail-times.css';
 /** A time in the open email that was picked, the text it stands in, and where its words are on screen now. */
 export interface PickedTime { time: SaidTime; text: string; where: () => DOMRect }
 type Pick = (picked: PickedTime) => void;
+/** A deadline in the open email that was picked: what it asks for, and the day. */
+export interface PickedDay { words: string; due: string; where: () => DOMRect }
+type PickDay = (picked: PickedDay) => void;
 
 const title = (t: SaidTime) => `${formatWith(localDate(t.start), { weekday: 'long', month: 'long', day: 'numeric' })}, ${clock(t.start)}: see your day`;
+const markTitle = (m: MailMark) => ('time' in m ? title(m.time) : `${formatWith(localDate(m.day.due), { weekday: 'long', month: 'long', day: 'numeric' })}: make a task`);
 
-/** Plain mail's words, its times underlined; one opens that day. */
-export function TimedText({ text, sent, onPick }: { text: string; sent: number; onPick: Pick }) {
-  const times = useMemo(() => saidTimes(text, new Date(sent)), [text, sent]);
+/** Plain mail's words, its times and deadlines underlined; a time opens that day, a deadline offers a task. */
+export function TimedText({ text, sent, onPick, onDay }: { text: string; sent: number; onPick: Pick; onDay: PickDay }) {
+  const marks = useMemo(() => marksIn(text, new Date(sent)), [text, sent]);
   let at = 0;
   return (
     <pre className="mail-text">
-      {times.map((t) => {
+      {marks.map((t) => {
         const before = text.slice(at, t.from);
         at = t.to;
-        return <span key={t.from}>{before}<button type="button" className="mail-time" title={title(t)} onClick={(e) => { const el = e.currentTarget; onPick({ time: t, text, where: () => el.getBoundingClientRect() }); }}>{text.slice(t.from, t.to)}</button></span>;
+        return <span key={t.from}>{before}<button type="button" className="mail-time" title={markTitle(t)} onClick={(e) => { const el = e.currentTarget; const where = () => el.getBoundingClientRect(); if ('time' in t) onPick({ time: t.time, text, where }); else onDay({ words: askedBy(text, t.day, new Date(sent)), due: t.day.due, where }); }}>{text.slice(t.from, t.to)}</button></span>;
       })}
       {text.slice(at)}
     </pre>
@@ -37,7 +42,7 @@ const SKIP = 'a, style, script, title, blockquote, .gmail_quote, .mobius-time';
  * The same in an email's own HTML: `d` is its frame's page, which runs no script, so the window listens for it. A time
  * whose words are in several pieces ("<b>Thursday</b> at 10:00") is underlined in each.
  */
-export function underlineTimes(d: Document, frame: HTMLIFrameElement, sent: number, onPick: Pick): void {
+export function underlineTimes(d: Document, frame: HTMLIFrameElement, sent: number, onPick: Pick, onDay: PickDay): void {
   const pieces: { node: Text; from: number }[] = [];
   let text = '';
   const read = (el: Node) => {
@@ -52,15 +57,15 @@ export function underlineTimes(d: Document, frame: HTMLIFrameElement, sent: numb
     }
   };
   read(d.body);
-  for (const time of saidTimes(text, new Date(sent)).reverse()) {
+  for (const mark of marksIn(text, new Date(sent)).reverse()) {
     const spans: HTMLElement[] = [];
     for (const { node, from } of [...pieces].reverse()) {
-      const a = Math.max(0, time.from - from), b = Math.min((node.nodeValue ?? '').length, time.to - from);
+      const a = Math.max(0, mark.from - from), b = Math.min((node.nodeValue ?? '').length, mark.to - from);
       if (a >= b) continue;
       const span = d.createElement('span');
       span.className = 'mobius-time';
       span.style.cssText = 'cursor:pointer;background:linear-gradient(90deg,#5b8cff,#9b6bff) 0 100%/100% 1.5px no-repeat;padding-bottom:1px;border-radius:2px';
-      span.title = title(time);
+      span.title = markTitle(mark);
       const range = d.createRange();
       range.setStart(node, a);
       range.setEnd(node, b);
@@ -69,7 +74,8 @@ export function underlineTimes(d: Document, frame: HTMLIFrameElement, sent: numb
     }
     const first = spans[0];
     if (!first) continue;
-    const pick = () => onPick({ time, text, where: () => { const f = frame.getBoundingClientRect(), r = first.getBoundingClientRect(); return new DOMRect(f.left + r.left, f.top + r.top, r.width, r.height); } });
+    const where = () => { const f = frame.getBoundingClientRect(), r = first.getBoundingClientRect(); return new DOMRect(f.left + r.left, f.top + r.top, r.width, r.height); };
+    const pick = () => { if ('time' in mark) onPick({ time: mark.time, text, where }); else onDay({ words: askedBy(text, mark.day, new Date(sent)), due: mark.day.due, where }); };
     first.setAttribute('role', 'button');
     first.tabIndex = 0;
     first.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pick(); } });

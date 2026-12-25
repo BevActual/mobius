@@ -5,6 +5,7 @@ import { arrive, arriveGap } from './arrive';
 import { GROW_MS } from './motion';
 import { pptxDeck } from './slides-pptx';
 import { picturesForOffice } from './drawn-picture';
+import { pickFromMobius } from './PickFromMobius';
 import { KeptSteps } from './kept-steps';
 import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -19,7 +20,7 @@ import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
-import type { NotesState } from './useNotes';
+import { pageKey, type NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
@@ -92,6 +93,12 @@ const barText = (label: string, title: string, onClick: () => void, extra: { pre
     {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onClick={onClick}>{label}</button>
 );
 
+/** Where a picture goes: on the slide (in a box of its own when the slide has its picture), in the place of the slide's
+ *  picture, or behind the whole slide. */
+type PicturePlace = 'on' | 'replace' | 'behind';
+/** The most a picture or clip on a slide may weigh. */
+const MOST_ADDED = 20 * 1024 * 1024;
+
 /** The open deck's path, so a slide's picture is read from the files kept beside it. */
 const DeckPath = createContext<string | null>(null);
 /** Whether the slides drawn are playing (Play and the presenter view): a clip there can be played. */
@@ -137,13 +144,13 @@ function SlideGlow({ slide }: { slide: Slide }) {
 }
 
 /** A deck's first slide as its cover, read once it is on the page. */
-export function DeckCover({ path, modified }: { path: string; modified: number }) {
+export function DeckCover({ path, modified, way }: { path: string; modified: number; /** Of the other way being tried (`NotePage.way`). */ way?: string | undefined }) {
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void window.mobius.slides?.read(path).then((got) => { if (live && 'content' in got) setText(got.content); }).catch(() => undefined);
     return () => { live = false; };
-  }, [path, modified]);
+  }, [path, modified, way]);
   const first = text === null ? undefined : parseDeck(text)[0];
   if (text === null || !first) return <span className="wall-cover" />;
   return <span className="wall-cover"><DeckPath.Provider value={path}><ThemeVars.Provider value={themeVars(parseTheme(text))}><SlideFace slide={first} /></ThemeVars.Provider></DeckPath.Provider></span>;
@@ -745,10 +752,10 @@ function ThemeSection({ theme, setTheme }: { theme: DeckTheme; setTheme: (patch:
  * The Format inspector, as Keynote's: one segmented control at the top (Slide | Deck), and only what belongs to that
  * choice below it. It is a tab in the right panel, before Mobius.
  */
-function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onReplace, onPlay, onTool, busy, deckTheme, setTheme }: {
+function SlidesFormat({ slides, at, current, change, toggleSkip, adding, replace, onPlay, onTool, busy, deckTheme, setTheme }: {
   slides: readonly Slide[]; at: number; current: Slide; change: (patch: Partial<Slide>) => void; toggleSkip: () => void;
   deckTheme: DeckTheme; setTheme: (patch: Partial<DeckTheme>) => void;
-  adding: boolean; onReplace: () => void; onPlay: (from: number) => void; onTool?: ((tool: SlidesTool, slide: number) => void) | undefined; busy: boolean;
+  adding: boolean; replace: readonly MenuEntry[]; onPlay: (from: number) => void; onTool?: ((tool: SlidesTool, slide: number) => void) | undefined; busy: boolean;
 }) {
   const theme = useContext(ThemeVars);
   const [pane, setPane] = useState<Pane>(() => { try { return localStorage.getItem(PANE_KEY) === 'deck' ? 'deck' : 'slide'; } catch { return 'slide'; } });
@@ -786,7 +793,7 @@ function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onRepla
             <section className="slides-section" aria-label="Picture">
               <div className="slides-section-title">Picture</div>
               <div className="slides-pair">
-                <button type="button" className="btn" disabled={adding} onClick={() => onReplace()}>Replace…</button>
+                <Menu label="Replace picture" entries={replace} trigger={<button type="button" className="btn" disabled={adding}>Replace…</button>} />
                 <button type="button" className="btn" onClick={() => change({ picture: '' })}>Remove</button>
               </div>
             </section>
@@ -839,6 +846,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const one = useOneBar();
   const inspector = useInspector();
   const path = deck.page?.path ?? null;
+  /** The deck as undo knows it: tried another way (useWays.ts), it is another deck with steps of its own.
+   *  The slide's fields are made anew with it too, or the browser's own undo in one brings back the words of the last. */
+  const key = pageKey(deck.page);
   const slides = useMemo(() => parseDeck(deck.text), [deck.text]);
   const deckTheme = useMemo(() => parseTheme(deck.text), [deck.text]);
   const vars = useMemo(() => themeVars(deckTheme), [deckTheme]);
@@ -853,9 +863,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const saved = slides[Math.min(at, slides.length - 1)]!;
   // The slide being typed in, as typed: an empty new bullet line stays until the person leaves the slide.
   // It belongs to one slide of one deck: once another slide is shown, it no longer stands in for that one.
-  const [drafted, setDrafted] = useState<{ path: string | null; at: number; slide: Slide } | null>(null);
-  const draft = drafted && drafted.path === path && drafted.at === at ? drafted.slide : null;
-  const setDraft = (slide: Slide | null) => setDrafted(slide ? { path, at, slide } : null);
+  const [drafted, setDrafted] = useState<{ key: string | null; at: number; slide: Slide } | null>(null);
+  const draft = drafted && drafted.key === key && drafted.at === at ? drafted.slide : null;
+  const setDraft = (slide: Slide | null) => setDrafted(slide ? { key, at, slide } : null);
   const current = draft ?? saved;
   const navRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -877,7 +887,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         {showingDecks ? <div onClick={(e) => { if ((e.target as Element).closest('[aria-current]')) setDecksAt(null); }}>{p.render()}</div> : navView.current}
       </div>) })), ...NOTES_PANEL]
     : [...listPanels.map((p) => ({ ...p, shown: false, reveal: showDecks })), ...NOTES_PANEL]), [one, showingDecks, path, listPanels, NOTES_PANEL, showDecks]);
-  useEffect(() => { setDraft(null); }, [at, path]);
+  useEffect(() => { setDraft(null); }, [at, key]);
   useEffect(() => setAt(0), [path]);
   // Opened from Ctrl+K on words inside the deck: show the slide that has them, once the deck has been read.
   const [askedFor, setAskedFor] = useState(0);
@@ -886,27 +896,27 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
 
   // Undo and redo for the whole deck; a run of typing in one field undoes together. Kept by deck while Mobius is open,
   // so a deck's work tab brings its history back (unless the deck changed meanwhile).
-  const steps = () => DECK_STEPS.get(path ?? '', () => ({ undo: [], redo: [], tag: '', when: 0 }));
-  const deckNow = useRef<{ path: string; text: string } | null>(null);
+  const steps = () => DECK_STEPS.get(key ?? '', () => ({ undo: [], redo: [], tag: '', when: 0 }));
+  const deckNow = useRef<{ key: string; text: string } | null>(null);
   useEffect(() => {
-    if (!path) return undefined;
-    DECK_STEPS.arrived(path, deck.text);
-    return () => { const was = deckNow.current; if (was?.path === path) DECK_STEPS.left(path, was.text); };
-  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!key) return undefined;
+    DECK_STEPS.arrived(key, deck.text);
+    return () => { const was = deckNow.current; if (was?.key === key) DECK_STEPS.left(key, was.text); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!path) return;
+    if (!key) return;
     // Changed in another window (live-text.ts): the steps take that change in too, so undo here takes back only what
     // was done here.
     const was = deckNow.current;
-    if (was?.path === path && was.text !== deck.text && cameFrom(deck.text) === was.text) {
+    if (was?.key === key && was.text !== deck.text && cameFrom(deck.text) === was.text) {
       const s = steps();
       const undo = carriedAll(s.undo, was.text, deck.text);
       const redo = undo && carriedAll(s.redo, was.text, deck.text);
       s.undo = redo ? undo! : [];
       s.redo = redo ?? [];
     }
-    deckNow.current = { path, text: deck.text };
-  }, [path, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
+    deckNow.current = { key, text: deck.text };
+  }, [key, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (next: Slide[], tag = '', theme: DeckTheme = deckTheme) => {
     const text = writeDeck(next, theme);
     if (text === deck.text) return;
@@ -1015,28 +1025,23 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const [adding, setAdding] = useState(false);
   const [pictureProblem, setPictureProblem] = useState<string | null>(null);
   const canPicture = !!window.mobius.slides?.attach;
-  // Replace… puts the next picture chosen in the slide's own place; otherwise a slide that has its picture takes
-  // another one in a box of its own, to move and size.
-  const replacing = useRef(false);
-  // Background picture… puts the next picture chosen behind the whole slide.
-  const backing = useRef(false);
-  const addPicture = async (file: File | undefined) => {
+  // Where the picture being chosen goes. Only a chosen file uses it: one pasted or dropped after the file dialog was
+  // closed with nothing chosen goes on the slide as always.
+  const placing = useRef<PicturePlace>('on');
+  const choosePicture = (place: PicturePlace) => { placing.current = place; picker.current?.click(); };
+  const addPicture = async (file: File | undefined, place: PicturePlace = 'on') => {
     const attach = window.mobius.slides?.attach;
-    const replace = replacing.current;
-    const behind = backing.current;
-    replacing.current = false;
-    backing.current = false;
     if (!file || !path || !attach) return;
     setPictureProblem(null);
     if (!file.type.startsWith('image/')) { setPictureProblem(`${file.name} is not a picture.`); return; }
-    if (file.size > 20 * 1024 * 1024) { setPictureProblem(`${file.name} is too big to add (20 MB at most).`); return; }
+    if (file.size > MOST_ADDED) { setPictureProblem(`${file.name} is too big to add (20 MB at most).`); return; }
     setAdding(true);
     try {
       const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
       const got = await attach(path, file.name || 'Pasted.png', data);
       if (!('ref' in got)) setPictureProblem(`${file.name} could not be added: ${got.message}.`);
-      else if (behind) change({ background: got.ref });
-      else if (replace || !current.picture) change({ picture: got.ref });
+      else if (place === 'behind') change({ background: got.ref });
+      else if (place === 'replace' || !current.picture) change({ picture: got.ref });
       else {
         const next = [...current.boxes, { ...NEW_BOX.picture, src: got.ref }];
         setBoxes(next);
@@ -1056,7 +1061,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (!file || !path || !attach) return;
     setPictureProblem(null);
     if (!VIDEO_TYPES.includes(file.type) && !/\.(mp4|m4v|webm|mov)$/i.test(file.name)) { setPictureProblem(`${file.name} is not a video Slides can play (MP4, WebM or QuickTime).`); return; }
-    if (file.size > 20 * 1024 * 1024) { setPictureProblem(`${file.name} is too big to add (20 MB at most).`); return; }
+    if (file.size > MOST_ADDED) { setPictureProblem(`${file.name} is too big to add (20 MB at most).`); return; }
     setAddingVideo(true);
     try {
       const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
@@ -1069,6 +1074,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     } catch { setPictureProblem(`${file.name} could not be read.`); }
     finally { setAddingVideo(false); }
   };
+  // The deck may have changed while the person was picking (Mobius at work on it), so it is added by what is here then.
+  const addNow = useRef(addPicture); addNow.current = addPicture;
+  const pictureFrom = (what: string, place: PicturePlace): MenuEntry[] => [
+    { label: `${what} from this computer…`, disabled: adding, run: () => choosePicture(place) },
+    { label: `${what} from Mobius…`, disabled: adding, run: () => { void pickFromMobius({ accept: 'picture', most: MOST_ADDED }).then(([file]) => { if (file) void addNow.current(file, place); }); } },
+  ];
   const pictureIn = (list: DataTransferItemList | FileList | null | undefined) => {
     const files = list instanceof FileList ? [...list] : [...(list ?? [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter((f): f is File => !!f);
     return files.find((f) => f.type.startsWith('image/'));
@@ -1211,7 +1222,6 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return () => window.removeEventListener('keydown', key);
   }, []);
   // A picture pasted with nothing to type in at hand goes on the slide too, without clicking the slide first.
-  const pasteRef = useRef(addPicture); pasteRef.current = addPicture;
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
       const t = e.target;
@@ -1221,7 +1231,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'));
       if (!f) return;
       e.preventDefault();
-      void pasteRef.current(f);
+      void addNow.current(f);
     };
     window.addEventListener('paste', paste);
     return () => window.removeEventListener('paste', paste);
@@ -1253,7 +1263,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return (
       <PanelLayout app="slides" panels={deck.page ? slidesPanels.filter((p) => !NOTES_PANEL.includes(p)) : listPanels}>
         <section className="slides-page empty" data-wall={made || undefined} aria-label="Deck">
-          {made ? <WorkWall notes={deck} app="slides" item="deck" items="decks" onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} cover={(d) => <DeckCover path={d.path} modified={d.modified} />} />
+          {made ? <WorkWall notes={deck} app="slides" item="deck" items="decks" onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} cover={(d) => <DeckCover path={d.path} modified={d.modified} way={d.way} />} />
             : <EmptyState app="slides" label="No deck open" title="No decks yet" line="Start a new one." action={{ label: 'New deck', run: startNew }} starts={starts} />}
         </section>
       </PanelLayout>
@@ -1270,7 +1280,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     { action: 'delete', label: 'Delete slide', keys: 'Delete', danger: true, disabled: slides.length <= 1, run: () => remove(i), separated: true },
   ];
   // The presenter notes sit in the bottom detail area under the slide, as in Keynote; the panel draws what is here.
-  notesView.current = <textarea className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What to say on this slide" onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
+  notesView.current = <textarea key={`notes ${key}`} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What to say on this slide" onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
 
   // The picked box's tools in the one-row bar (SlidesBar.tsx).
   const pickedTools: BoxTools | null = one && pickedBox !== null && current.boxes[pickedBox] ? (() => {
@@ -1388,9 +1398,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <ToolbarUndoFrom canUndo={can.undo} canRedo={can.redo} />
       {one && <SlidesBar layouts={[{ label: 'New slide', run: () => insert({ ...blankSlide(), style: current.style }) }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))]}
         boxes={(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => ({ kind: k, label: BOX_NAMES[k], run: () => addBox(k) }))}
-        picture={canPicture ? [{ label: adding ? 'Adding…' : current.picture ? 'Replace the picture…' : 'Picture…', disabled: adding, run: () => { if (current.picture) replacing.current = true; picker.current?.click(); } }, ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
+        picture={canPicture ? [...(current.picture ? pictureFrom('Replace picture', 'replace') : pictureFrom('Picture', 'on')), ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
         video={canPicture ? { label: 'Video…', disabled: addingVideo, run: () => { videoFor.current = null; videoPicker.current?.click(); } } : null}
-        background={canPicture ? [{ label: 'Background picture…', disabled: adding, run: () => { backing.current = true; picker.current?.click(); } }, ...(current.background ? [{ label: 'Remove the background', run: () => change({ background: undefined }) }] : [])] : []}
+        background={canPicture ? [...pictureFrom('Background', 'behind'), ...(current.background ? [{ label: 'Remove the background', run: () => change({ background: undefined }) }] : [])] : []}
         format={{ open: inspector.open && inspector.active === 'format', toggle: () => (inspector.open && inspector.active === 'format' ? inspector.setOpen(false) : inspector.show('format')) }}
         box={pickedTools} onPlay={() => setPlaying(at)}
         name={[{ label: 'Play from the start', run: () => setPlaying(0) }]} share={share}
@@ -1437,8 +1447,8 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       {/* Insert: a picture, and a slide from each layout. */}
       {canPicture && (
         <ToolbarControls label="Picture" tab="insert">
-          {barText(adding ? 'Adding…' : 'Picture…', 'Put a picture on this slide', () => picker.current?.click(), { disabled: adding })}
-          <ToolbarItem>{barText('Background picture…', 'Put a picture behind this whole slide', () => { backing.current = true; picker.current?.click(); }, { disabled: adding })}</ToolbarItem>
+          <Menu label="Picture" entries={pictureFrom('Picture', 'on')} trigger={barText(adding ? 'Adding…' : 'Picture…', 'Put a picture on this slide', () => undefined, { disabled: adding })} />
+          <ToolbarItem><Menu label="Background picture" entries={pictureFrom('Background', 'behind')} trigger={barText('Background picture…', 'Put a picture behind this whole slide', () => undefined, { disabled: adding })} /></ToolbarItem>
           {current.background && <ToolbarItem>{barText('Remove background', 'Take the picture from behind this slide', () => change({ background: undefined }), { danger: true })}</ToolbarItem>}
         </ToolbarControls>
       )}
@@ -1563,12 +1573,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       {/* The Picture tab, while this slide has a picture. */}
       {current.picture && (
         <ToolbarControls label="Picture" tab="picture">
-          {canPicture && barText('Replace…', 'Put another picture here', () => { replacing.current = true; picker.current?.click(); }, { disabled: adding })}
+          {canPicture && <Menu label="Replace picture" entries={pictureFrom('Replace picture', 'replace')} trigger={barText('Replace…', 'Put another picture here', () => undefined, { disabled: adding })} />}
           {barText('Remove picture', 'Take the picture off this slide', () => change({ picture: '' }), { danger: true })}
         </ToolbarControls>
       )}
       </>}
-      <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void addPicture(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void addPicture(e.target.files?.[0], placing.current); e.target.value = ''; }} />
       <input ref={videoPicker} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden aria-label="Video file" onChange={(e) => { void addVideo(e.target.files?.[0]); e.target.value = ''; }} />
       <div className="slides-body">
         <PanelLayout app="slides" mode="edit" panels={slidesPanels}>
@@ -1586,15 +1596,15 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
               <SlideGlow slide={current} />
               <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
-                <input className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
-                <textarea ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
+                <input key={`kicker ${key}`} className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
+                <textarea key={`title ${key}`} ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}
                 <div className="slide-bullets-field" data-empty={current.bullets.length === 0 || undefined}>
                   <ul className="slide-bullets" aria-hidden="true">{current.bullets.map((b, i) => <li key={i}><span>{b || '\u200b'}</span></li>)}</ul>
-                  <textarea className="slide-bullets-edit" aria-label="Bullets, one a line" placeholder="Bullets, one a line" rows={1} value={current.bullets.join('\n')} onChange={(e) => change({ bullets: e.target.value === '' ? [] : e.target.value.split('\n') }, 'bullets')}
+                  <textarea key={`bullets ${key}`} className="slide-bullets-edit" aria-label="Bullets, one a line" placeholder="Bullets, one a line" rows={1} value={current.bullets.join('\n')} onChange={(e) => change({ bullets: e.target.value === '' ? [] : e.target.value.split('\n') }, 'bullets')}
                     onKeyDown={(e) => markKeys(e, (v) => change({ bullets: v === '' ? [] : v.split('\n') }, 'bullets'))} />
                 </div>
-                <textarea className="slide-text-edit" aria-label="Body text" placeholder="Body text" rows={Math.max(1, current.text.split('\n').length)} value={current.text} onChange={(e) => change({ text: e.target.value }, 'text')}
+                <textarea key={`text ${key}`} className="slide-text-edit" aria-label="Body text" placeholder="Body text" rows={Math.max(1, current.text.split('\n').length)} value={current.text} onChange={(e) => change({ text: e.target.value }, 'text')}
                   onKeyDown={(e) => markKeys(e, (v) => change({ text: v }, 'text'))} />
               </SlideFace>
             </div>
@@ -1602,7 +1612,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </main>
         </div>
         </PanelLayout>
-        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => { replacing.current = true; picker.current?.click(); }} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
+        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} replace={pictureFrom('Replace picture', 'replace')} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
       {tablePasting !== null && current.boxes[tablePasting]?.table && (

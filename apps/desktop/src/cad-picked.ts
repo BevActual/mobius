@@ -40,6 +40,7 @@ function surfaceOf(s: Shape, near: number): ((p: Vec3) => boolean) | null {
   switch (s.kind) {
     case 'box': {
       const half = max.map((v, i) => (v - min[i]!) / 2);
+      if (s.round && s.edges === 'upright') return ([x, y, z]) => { const out = toRounded([x, y], half.slice(0, 2), s.round!); return between(z) && out < near && (out > -near || atEnd(z)); };
       return (p) => Math.abs(toRounded(p.map((v, i) => v - (min[i]! + max[i]!) / 2), half, s.round ?? 0)) < near;
     }
     case 'cylinder': {

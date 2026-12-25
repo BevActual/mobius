@@ -17,7 +17,7 @@ import type { MailState } from './useMail';
 type Many = Parameters<MailState['many']>[0];
 type Format = 'bold' | 'italic' | 'link' | 'bullets' | 'numbers';
 
-export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onRules, onAway, rowFor }: {
+export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onTask, onRules, onAway, rowFor }: {
   mail: MailState;
   /** How many conversations are ticked in the list. */
   chosen: number;
@@ -26,6 +26,8 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   moveItems: (id: string, now: MailCategory | undefined, then: () => void) => MenuEntry[];
   outOfList: (id: string, work: () => Promise<unknown>) => void;
   onLater: (id: string) => void;
+  /** Offers a task about the open email. */
+  onTask: () => void;
   onRules: (start?: Partial<RuleDraft>) => void;
   onAway: () => void;
   rowFor: (id: string) => HTMLElement | null | undefined;
@@ -93,7 +95,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     { label: 'Read aloud', run: () => setReading(id) },
     { label: 'Show beside other apps', run: () => showPiece('mail.thread', id, 'you', open.subject || '(no subject)') },
     ...line(move), ...line(remind),
-    ...line([...(sent ? [] : assignEntries(() => mailAssignment(open), () => rowFor(id)).map(({ separated: _line, ...e }) => e)),
+    ...line([...(window.mobius.tasks ? [{ label: 'Make a task…', run: onTask }] : []), ...(sent ? [] : assignEntries(() => mailAssignment(open), () => rowFor(id)).map(({ separated: _line, ...e }) => e)),
       ...(open.from.email ? [{ label: 'Make a rule for mail like this…', run: () => onRules({ from: open.from.email }) }] : [])]),
   ];
   const tools: ToolList[] = [{ label: THIS_EMAIL, entries: email }, { label: 'Message', entries: groups[0]!.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run! })) }];
@@ -113,14 +115,14 @@ export function EmailMore() {
 }
 
 /** The bar while a message is being written: its formatting. Send, Attach and Snippets stand at the message's own foot. */
-export function MailDraftBar({ marks, format, saved, canSend, onSend, onClose, onDiscard, onAttach, onSnippet }: {
+export function MailDraftBar({ marks, format, saved, canSend, onSend, onClose, onDiscard, onAttach, onAttachWork, onSnippet }: {
   marks: MailMarks; format: (how: Format) => void; saved: boolean; canSend: boolean;
-  onSend: () => void; onClose: () => void; onDiscard: () => void; onAttach?: () => void; onSnippet: () => void;
+  onSend: () => void; onClose: () => void; onDiscard: () => void; onAttach?: () => void; /** Attach something made in Mobius. */ onAttachWork?: () => void; onSnippet: () => void;
 }) {
   const f = (how: Format, label: string, icon: BarTool['icon'], keys: string, name = label): BarTool => ({ label, name, title: `${name} (${keys})`, icon, pressed: Boolean(marks[how]), run: () => format(how) });
   const words = [f('bold', 'Bold', I.bold, 'Ctrl+B'), f('italic', 'Italic', I.italic, 'Ctrl+I'), f('link', 'Link', I.link, 'Ctrl+Shift+K')];
   const lists = [f('bullets', 'List', I.list, 'Ctrl+Shift+8', 'Bulleted list'), f('numbers', 'Numbers', I.ordered, 'Ctrl+Shift+7', 'Numbered list')];
-  const put: BarTool[] = [...(onAttach ? [{ label: 'Attach', name: 'Attach files', icon: I.attach, run: onAttach }] : []), { label: 'Snippet', name: 'Put in a snippet', title: 'Put in a snippet (Ctrl+;)', icon: I.snippet, run: onSnippet }];
+  const put: BarTool[] = [...(onAttach ? [{ label: 'Attach', name: 'Attach files', icon: I.attach, run: onAttach }] : []), ...(onAttachWork ? [{ label: 'Attach from Mobius', name: 'Attach from Mobius…', icon: I.attach, run: onAttachWork }] : []), { label: 'Snippet', name: 'Put in a snippet', title: 'Put in a snippet (Ctrl+;)', icon: I.snippet, run: onSnippet }];
   const entry = (t: BarTool): MenuEntry => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.pressed === undefined ? {} : { checked: t.pressed }) });
   const away = saved ? 'Delete draft' : 'Discard';
   return <OneBarTools app="mail" groups={[words, lists, [{ label: saved ? 'Delete' : 'Discard', name: away, title: 'Throw this message away', icon: I.trash, run: onDiscard }]]}

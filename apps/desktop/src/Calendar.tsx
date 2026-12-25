@@ -1336,7 +1336,6 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
           )}
         </div>
         <textarea aria-label="Notes" placeholder="Notes" value={notes} maxLength={4000} rows={3} onChange={(e) => setNotes(e.target.value)} />
-        {!original && goesWith}
         </fieldset>
         )}
         {!reading && goesWith}

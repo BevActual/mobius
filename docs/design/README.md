@@ -92,7 +92,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Contacts](contacts-app.md), [PDF](pdf-app.md), [Paint](paint.md), [Page layout (Publish before)](publish.md), [Motion](motion.md), [Recorder](recorder.md) | The plan each app was built from | In |
 | [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
 | [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
-| [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing and Try it; the board is next |
+| [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing, Try it, the board, a case for it in CAD, and KiCad files |
 | [Play](play.md) | The game engine, and its first game | Partly: the engine and one game; the app is next |
 | [New apps](new-apps.md) | Rooms, Notebook, Money, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |

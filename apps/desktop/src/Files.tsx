@@ -8,7 +8,7 @@ import { useUndoKeys } from './undo-keys';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
-import { appOf } from './review-view';
+import { appOf, ownerOf } from './review-view';
 import { useArrivals } from './arrive';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
 import { appName } from './apps';
@@ -28,6 +28,9 @@ import { useFolderSharing } from './folder-sharing';
 import { RenameManyDialog } from './FilesRenameMany';
 import { useBoxSelect } from './files-box-select';
 import { discardFiles } from './discard-file';
+import { copyForPaste } from './file-paste';
+import { emailFile } from './email-file';
+import { fileAsBase64, goesOut } from './file-out';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
@@ -385,7 +388,7 @@ export function useFiles(conversation: string, busy: boolean) {
   const addFiles = async (list: readonly File[], into: string): Promise<string[]> => {
     const made: string[] = [];
     for (const file of list) {
-      const data = await readBase64(file).catch(() => null);
+      const data = await fileAsBase64(file).catch(() => null);
       if (data === null) { setNotice(`“${file.name}” could not be read.`); continue; }
       const path = await after(window.mobius.files?.addFile?.(into, file.name, data));
       if (path) made.push(path);
@@ -413,13 +416,6 @@ const FAVOURITES_KEY = 'mobius.files.favourites';
 const readFavourites = (): string[] => {
   try { const v: unknown = JSON.parse(localStorage.getItem(FAVOURITES_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : []; } catch { return []; }
 };
-/** A file's bytes as base64, for the host. */
-const readBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => { const url = String(reader.result ?? ''); resolve(url.slice(url.indexOf(',') + 1)); };
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(file);
-});
 export type FilesState = ReturnType<typeof useFiles>;
 
 /** Things acted on, in a toast: “Plan.md” for one, “3 items” for more. */
@@ -649,7 +645,7 @@ function FileTile({ path, type, modified }: { path: string; type: FileEntry['typ
 }
 
 /** Space's look at a file, over the list: Markdown drawn, other text as it is, a picture fitted; Space or Esc closes. */
-function FilePeekView({ path, onClose, onOpen }: { path: string; onClose: () => void; onOpen: () => void }) {
+function FilePeekView({ path, onClose, onOpen }: { path: string; onClose: () => void; /** Left out when no app of Mobius's opens it: the preview is all there is. */ onOpen?: () => void }) {
   const [peek, setPeek] = useState<FilePeek | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -663,11 +659,11 @@ function FilePeekView({ path, onClose, onOpen }: { path: string; onClose: () => 
   return (
     <div className="files-peek-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={box} className="files-peek" role="dialog" aria-label={`Preview of ${name}`} tabIndex={-1}
-        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } else if (e.key === 'Enter') { e.preventDefault(); onOpen(); } }}>
+        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } else if (e.key === 'Enter') { e.preventDefault(); onOpen?.(); } }}>
         <header className="files-peek-head">
           <FileIcon path={path} type="file" />
           <span className="files-peek-name">{name}</span>
-          <Button kind="quiet" onClick={onOpen}>Open</Button>
+          {onOpen && <Button kind="quiet" onClick={onOpen}>Open</Button>}
           <IconButton label="Close preview" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>} onClick={onClose} />
         </header>
         <div className="files-peek-body"><PeekBody peek={peek} name={name} rest="The rest is in the file. Press Enter to open it." /></div>
@@ -690,7 +686,7 @@ function FirstPage({ pdf, name }: { pdf: string; name: string }) {
 }
 
 /** A file as Space shows it: Markdown drawn, other text as it is, a picture fitted, or why there is nothing to show. */
-function PeekBody({ peek, name, rest }: { peek: FilePeek | null; name: string; rest: string }) {
+export function PeekBody({ peek, name, rest }: { peek: FilePeek | null; name: string; rest: string }) {
   if (peek === null) return null;
   return (
     <>
@@ -923,7 +919,13 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const [stopping, setStopping] = useState<string | null>(null);
   if (!files.available) return <section className="skills-page empty" aria-label="Files"><p className="note-empty">Files are not available here.</p></section>;
   const proposed = new Set(files.made.files);
-  const open = (path: string, type: FileEntry['type']) => (type === 'folder' ? files.setPlace({ kind: 'folder', path }) : onOpenFile(path));
+  const open = (path: string, type: FileEntry['type']) => {
+    if (type === 'folder') files.setPlace({ kind: 'folder', path });
+    // A picture or a PDF beside an app's work (a render in CAD's folder) is shown itself: its folder's app can't open it.
+    else if (appOf(path) && !ownerOf(path) && window.mobius.files?.peek) setPeeking(path);
+    else onOpenFile(path);
+  };
+  const peekView = peeking && <FilePeekView path={peeking} onClose={() => { setPeeking(null); listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }} {...(appOf(peeking) && !ownerOf(peeking) ? {} : { onOpen: () => { setPeeking(null); onOpenFile(peeking); } })} />;
   // An app's own folder (notes/, docs/...) holds that app: it can be opened, never renamed or thrown away from here.
   const fixed = (path: string) => !path.includes('/') && appOf(path) !== null;
   const changeable = (path: string) => files.can.change && !fixed(path);
@@ -933,7 +935,10 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const chosenWith = (path: string): string[] => (picked.has(path) && picked.size > 1 ? rows.filter((r) => picked.has(r.path)).map((r) => r.path) : [path]);
   const trash = (paths: string[]) => { const ok = paths.filter(changeable); if (ok.length === 0) return; setSelected(null); void files.trash(ok); };
   const cutAll = (paths: string[]) => { const ok = paths.filter(movable); if (ok.length > 0) files.setClip({ paths: ok, mode: 'cut' }); };
-  const copyAll = (paths: string[]) => { if (files.can.copy && paths.length > 0) files.setClip({ paths, mode: 'copy' }); };
+  const copyAll = (paths: string[]) => { if (files.can.copy && paths.length > 0) { files.setClip({ paths, mode: 'copy' }); copyForPaste(paths); } };
+  /** Email…: a new message in Mail with them on it, as other people can open them. Nothing is sent. */
+  const emailEntry = (items: readonly { path: string; folder: boolean }[]): MenuEntry[] => (window.mobius.files?.copyOut && window.mobius.mail?.attach && items.every((i) => !i.folder && goesOut(i.path))
+    ? [{ label: 'Email…', run: () => emailFile({ files: items.map((i) => i.path), file: '', title: '' }) }] : []);
   /** After Paste or Duplicate, what was made is picked, the keyboard on the first of it. */
   const pickMade = (made: string[]) => {
     const inHere = made.filter((p) => parentOf(p) === here);
@@ -962,6 +967,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     ...(!many && type === 'file' && files.place.kind === 'folder' && window.mobius.files?.peek ? [{ label: 'Show beside', run: () => showPiece('files.file', path) }] : []),
     // A copy of a drive's file goes back over it, as long as no one has changed it there since.
     ...(!many && type !== 'folder' && files.drives.canSaveBack && linkOf(path) ? [{ label: `Save back to ${files.drives.nameOfDrive(linkOf(path)!.drive)}`, run: () => void files.drives.saveBack(path) }] : []),
+    ...emailEntry(typed),
     ...(!many && files.can.show ? [{ label: SHOW_IN, run: () => files.show(path) }] : []),
     ...tagEntries(typed),
     ...(onAsk ? [{ label: 'Ask Mobius about this', separated: true, run: () => onAsk(many ? `Tell me about these: ${all.join(', ')}.` : type === 'folder' ? `What is in the folder ${path}/?` : `Tell me about ${path}.`) }] : []),
@@ -1105,6 +1111,8 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     const foundMenu = (e: FoundEntry): MenuEntry[] => [
       { label: 'Open', keys: 'Enter', run: () => open(e.path, e.type) },
       { label: 'Show in folder', run: () => files.reveal(e.path) },
+      ...(files.can.copy ? [{ label: 'Copy', keys: 'Ctrl+C', run: () => copyAll([e.path]) }] : []),
+      ...emailEntry([{ path: e.path, folder: e.type === 'folder' }]),
       { label: 'Copy path', run: () => copyPath(e.path) },
       ...(files.can.show ? [{ label: SHOW_IN, run: () => files.show(e.path) }] : []),
       ...tagEntries([{ path: e.path, folder: e.type === 'folder' }]),
@@ -1143,6 +1151,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
               else if (ev.key === 'ArrowUp') { ev.preventDefault(); step(-across()); }
               else if (grid && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { ev.preventDefault(); step(ev.key === 'ArrowRight' ? 1 : -1); }
               else if (ev.key === 'Enter') { const e = list.find((x) => x.path === selected); if (e) { ev.preventDefault(); open(e.path, e.type); } }
+              else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'c' && selected) { ev.preventDefault(); copyAll([selected]); }
             }}>
               {list.map((e, i) => (
                 <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={called(e)}
@@ -1158,6 +1167,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
             </div>
           </div>
         )}
+        {peekView}
         {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={called(foundAt.entry)} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
       </section>
     );
@@ -1343,7 +1353,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       {!one && trail}
       {fileMenu}
       {boxing.box}
-      {peeking && <FilePeekView path={peeking} onClose={() => { setPeeking(null); listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }} onOpen={() => { setPeeking(null); onOpenFile(peeking); }} />}
+      {peekView}
       <PanelTab id="info" name="Info">{(() => {
         if (picked.size > 1) return <PickedInfo rows={rows.filter((r) => picked.has(r.path))} />;
         // The one row picked (Ctrl+click can leave the keyboard on a row it took out), or none: the folder itself.

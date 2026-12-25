@@ -75,6 +75,10 @@ Leave `size` out for a board just large enough. `by_hand` takes parts with legs.
 for a board maker themselves, in Board. Say that parts with one name can have their legs in another order, so the data
 sheets have to be checked before ordering.
 
+`circuit.case` with `to: "cad/Cases/<name> case.json"` makes a case for a board that is ready: a new part in CAD with a base, a
+lid and holes for wires, lights, buttons and knobs. It never replaces a file. Then read skills.read app:cad to change it, and
+look at it with `cad.check`.
+
 ## Drawing it well
 
 - **Laying it out**: supply at the left, what it does from left to right, plus rail along the top, ground at the bottom.

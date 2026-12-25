@@ -5,6 +5,8 @@
 //! - describe: count, blanks, mean, sd, min, quartiles, median, max and sum of each number column; distinct values and
 //!   the most common ones of each text column.
 //! - group: one or more columns' values as groups, with sum, mean, count, median, min, max or sd of other columns.
+//! - compare: whether the averages of groups really differ: Welch's or a paired t-test for two, one-way analysis of
+//!   variance for more, each with its p value (mobius_workspace::stats, as T.TEST in a sheet).
 //! - correlation: Pearson (or Spearman, by rank) between number columns, with the strongest pairs first.
 //! - trend: a straight line through y against x (or row order), with r², the slope's standard error and p value.
 //! - forecast: the next periods of a series by exponential smoothing (Holt's linear trend, damped or not, or additive
@@ -331,11 +333,12 @@ pub fn run(table: &Table, op: &Value) -> Result<Value, String> {
     let mut out = match name {
         "describe" => describe(table, op),
         "group" => group(table, op),
+        "compare" => compare(table, op),
         "correlation" => correlation(table, op),
         "trend" => trend(table, op),
         "forecast" => forecast_op(table, op),
         "outliers" => outliers(table, op),
-        other => Err(format!("There is no operation called {other}: use describe, group, correlation, trend, forecast or outliers.")),
+        other => Err(format!("There is no operation called {other}: use describe, group, compare, correlation, trend, forecast or outliers.")),
     }?;
     out["op"] = json!(name);
     Ok(out)
@@ -454,6 +457,73 @@ fn group(table: &Table, op: &Value) -> Result<Value, String> {
     }
     let listed: Vec<Value> = out.into_iter().take(MAX_GROUPS).map(|(_, g)| g).collect();
     Ok(json!({ "groups": total_groups, "shown": listed.len(), "result": listed }))
+}
+
+/// The most groups one `compare` takes.
+const MAX_COMPARED: usize = 50;
+
+/// Whether groups' averages differ: the groups a column names (`by`, with their numbers in `value`), or `columns`, one
+/// a group (`paired` when each row is the same thing measured twice).
+fn compare(table: &Table, op: &Value) -> Result<Value, String> {
+    use mobius_workspace::stats;
+    let columns = columns_of(table, op, "columns")?;
+    let by = columns_of(table, op, "by")?;
+    let paired = op.get("paired").and_then(Value::as_bool).unwrap_or(false);
+    let mut groups: Vec<(String, Vec<f64>)> = Vec::new();
+    if let [by] = by[..] {
+        let value = one_column(table, op, "value")?.ok_or("Say which column has the numbers, in value.")?;
+        if paired {
+            return Err("paired needs each measurement in a column of its own, in columns.".into());
+        }
+        // Names that differ only in their capitals are one group, as in a sheet.
+        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for (name, n) in table.texts(by).iter().zip(table.numbers(value)) {
+            let (name, Some(n)) = (name.trim(), n) else { continue };
+            if name.is_empty() {
+                continue;
+            }
+            let i = *at.entry(name.to_lowercase()).or_insert_with(|| {
+                groups.push((name.to_owned(), Vec::new()));
+                groups.len() - 1
+            });
+            groups[i].1.push(n);
+        }
+    } else if columns.len() >= 2 {
+        groups = columns.iter().map(|&c| (table.columns[c].clone(), table.numbers(c).into_iter().flatten().collect())).collect();
+    } else {
+        return Err("Give the one column that names the groups in by and the column of numbers in value, or two or more columns of numbers in columns.".into());
+    }
+    if groups.len() < 2 || groups.len() > MAX_COMPARED {
+        return Err(format!("compare takes from 2 to {MAX_COMPARED} groups with numbers in them, and there are {}.", groups.len()));
+    }
+    let too_few = || "There are too few numbers to compare, or they are all the same.".to_owned();
+    let mut out = json!({ "groups": groups.iter().map(|(name, v)| json!({ "group": name, "count": v.len(), "mean": r6(mean(v)), "sd": r6(sd(v)) })).collect::<Vec<_>>() });
+    let p = if let [(first, a), (second, b)] = &groups[..] {
+        let found = if paired {
+            let (b, a) = pairs(&table.numbers(columns[1]), &table.numbers(columns[0]));
+            stats::paired(&b.into_iter().zip(a).collect::<Vec<_>>())
+        } else {
+            stats::welch(b, a)
+        }
+        .ok_or_else(too_few)?;
+        out["test"] = json!(if paired { "paired t-test" } else { "Welch's t-test" });
+        out["difference"] = json!({ "of": format!("{second} less {first}"), "mean": r6(found.difference), "ci95": [r6(found.difference - found.margin), r6(found.difference + found.margin)] });
+        out["t"] = r6(found.t);
+        out["df"] = r6(found.df);
+        found.p
+    } else {
+        if paired {
+            return Err("paired compares two columns.".into());
+        }
+        let found = stats::several(&groups.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>()).ok_or_else(too_few)?;
+        out["test"] = json!("one-way ANOVA");
+        out["f"] = r6(found.f);
+        out["df"] = json!([found.df_between, found.df_within]);
+        found.p
+    };
+    out["p_value"] = r6(p);
+    out["unlikely_to_be_chance"] = json!(p < 0.05);
+    Ok(out)
 }
 
 fn pairs(a: &[Option<f64>], b: &[Option<f64>]) -> (Vec<f64>, Vec<f64>) {
@@ -965,6 +1035,27 @@ mod tests {
         assert_eq!(got["result"][0], json!({ "Kind": "Fun", "rows": 1, "Cost sum": 2000, "Cost count": 1 }));
         assert_eq!(got["result"][1]["Cost sum"], json!(1510.5));
         assert!(run(&t, &json!({ "op": "group", "by": "Nope" })).unwrap_err().contains("Kind, Cost"));
+    }
+
+    #[test]
+    fn compare_tells_a_real_difference_from_chance() {
+        let a = [24.0, 19.0, 31.0, 28.0, 22.0, 27.0];
+        let b = [30.0, 35.0, 29.0, 38.0, 33.0, 41.0, 36.0];
+        let c = [25.0, 30.0, 26.0, 33.0, 29.0];
+        let named = |groups: &[(&str, &[f64])]| table(&["Plan", "Score"], groups.iter().flat_map(|(n, v)| v.iter().map(move |x| vec![json!(n), json!(x)])).collect());
+        let two = run(&named(&[("Old", &a), ("New", &b[..3]), ("new ", &b[3..]), ("", &[900.0])]), &json!({ "op": "compare", "by": "Plan", "value": "Score" })).unwrap();
+        close(&two["p_value"], 0.002_577_91, 1e-7);
+        close(&two["difference"]["mean"], 9.404_76, 1e-4);
+        close(&two["difference"]["ci95"][0], 4.093_69, 1e-4);
+        assert_eq!((two["groups"][1]["count"].clone(), two["unlikely_to_be_chance"].clone(), two["difference"]["of"].clone()), (json!(7), json!(true), json!("New less Old")));
+        let three = run(&named(&[("Old", &a), ("New", &b), ("Mid", &c)]), &json!({ "op": "compare", "by": "Plan", "value": "Score" })).unwrap();
+        close(&three["f"], 9.014_23, 1e-4);
+        close(&three["p_value"], 0.002_685_48, 1e-7);
+        let twice = table(&["Before", "After"], a.iter().zip(b).map(|(x, y)| vec![json!(x), json!(y)]).chain([vec![json!(3), Value::Null]]).collect());
+        let t = run(&twice, &json!({ "op": "compare", "columns": ["Before", "After"], "paired": true })).unwrap();
+        close(&t["p_value"], 0.017_766_4, 1e-6);
+        assert!(run(&twice, &json!({ "op": "compare", "columns": ["Before"] })).is_err());
+        assert!(run(&named(&[("Old", &[1.0]), ("New", &[2.0])]), &json!({ "op": "compare", "by": "Plan", "value": "Score" })).unwrap_err().contains("too few"));
     }
 
     #[test]

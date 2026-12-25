@@ -49,7 +49,7 @@ export interface SyncChanged { pair: string; status: SyncStatus }
 /** Settings > Advanced > Other apps. */
 export interface FileEntry { name: string; type: 'file' | 'folder'; bytes?: number; /** When it last changed, ms since 1970 (Files only). */ modified?: number; /** A folder: how many things it holds (Files only). */ items?: number }
 /** Something found anywhere in the workspace (Recents, Search everywhere): a FileEntry with its whole path. */
-export interface FoundEntry extends FileEntry { path: string; /** A document or a note: its title, which its file name may not say. */ title?: string }
+export interface FoundEntry extends FileEntry { path: string; /** A document, a note or a person's card: its title or name, which its file name may not say. */ title?: string }
 export type FilesActionResult = { ok: true; path: string } | { ok: false; error: string };
 /** Something in Files' Trash: `held` is where it is kept, `from` where it was (empty when not known). */
 export interface TrashEntry { held: string; name: string; from: string; trashed: number; type: 'file' | 'folder'; bytes?: number }
@@ -84,6 +84,12 @@ export interface FilesBridge {
     find?(query: string, most?: number): Promise<{ entries: FoundEntry[]; truncated: boolean } | { error: string }>;
     /** A file from this computer (its bytes as base64) added to `folder`; a taken name gets a number. */
     addFile?(folder: string, name: string, base64: string): Promise<FilesActionResult>;
+    /**
+     * A file as other people and programs take it, its bytes as base64, to attach, send or paste: a document or a note as
+     * Word, a workbook as Excel, a deck as PowerPoint (`deck` is the JSON deckForPowerPoint makes), anything else as it
+     * is. One over `most` bytes is refused. Use `workspaceFile` (file-out.ts), which draws the deck.
+     */
+    copyOut?(path: string, most: number, deck?: string): Promise<{ ok: true; name: string; base64: string } | { ok: false; error: string }>;
     /** Files and folders packed into one .zip in `folder`: "Name.zip" for one, "Archive.zip" for several. */
     compress?(paths: string[], folder: string): Promise<FilesActionResult>;
     /** A .zip unpacked beside itself, into a folder of its name. */

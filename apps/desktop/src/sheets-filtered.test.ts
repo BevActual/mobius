@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetData } from '@mobius/shared';
-import { laidOver, runsOf } from './sheets-filtered';
+import { FILTERS_KEY, filtersFollow, laidOver, otherFilters, readKept, runsOf, writeKept } from './sheets-filtered';
 
 const sheet: SheetData = { workbook: 'W', sheet: 'S', sheets: ['S'], cells: [['1'], ['2'], ['=SUBTOTAL(9,A1:A2)', '=A3*2']], values: [['1', ''], ['2', ''], ['3', '6']], version: 'a' };
 
@@ -21,5 +21,28 @@ describe('a sheet as its filter leaves it', () => {
     expect(laidOver(sheet, over)).toEqual(sheet.values);
     expect(laidOver({ ...sheet, sheet: 'T' }, over)).toBe(sheet.values);
     expect(laidOver(sheet, null)).toBe(sheet.values);
+  });
+});
+
+describe('filters kept on this device', () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) } });
+    writeKept(FILTERS_KEY, 'W/S', { 0: ['1'] });
+    writeKept(FILTERS_KEY, 'W/T', { 1: ['x'], 2: [] });
+    writeKept(FILTERS_KEY, 'W/U', { 0: [] });
+    writeKept(FILTERS_KEY, 'W 2/T', { 1: ['y'] });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  it('tells a sheet of the other sheets of its workbook that hide something', () => {
+    expect(otherFilters({ workbook: 'W', sheet: 'S', sheets: ['S', 'T', 'U'] })).toEqual({ T: { 1: ['x'] } });
+    expect(otherFilters({ workbook: 'W', sheet: 'T', sheets: ['S', 'T', 'U'] })).toEqual({ S: { 0: ['1'] } });
+  });
+  it('go along with a sheet or workbook that is renamed, and go with one taken away', () => {
+    filtersFollow({ workbook: 'W', sheet: 'T' }, { workbook: 'W', sheet: 'Sales' });
+    filtersFollow({ workbook: 'W', sheet: 'S' }, null);
+    filtersFollow({ workbook: 'W' }, { workbook: 'V' });
+    expect(readKept(FILTERS_KEY)).toEqual({ 'V/Sales': { 1: ['x'], 2: [] }, 'V/U': { 0: [] }, 'W 2/T': { 1: ['y'] } });
   });
 });
