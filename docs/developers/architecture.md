@@ -34,6 +34,9 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 - **The host** (`crates/mobius-host`) sits between the two. It validates every request from the window, runs the
   services that need the operating system, and supervises the core: starts it, restarts it within a budget, and passes
   calls and notifications both ways.
+  An app's own part is in `src/apps/<app>/`, named as the app's folder in the interface (3D is `three_d`); what several
+  apps use is beside it (`assistant`, `model`, `sound`, `sign_in`, `sync` and so on). `Bridge::call` sends a call to its
+  area in `src/bridge/calls/`, one file for each.
 - **The core** (`crates/mobius-cored`) runs as a separate process. It cannot outlive the app: it exits when its input
   closes. Models are called on other threads, so a slow model never makes it unresponsive.
 
@@ -77,6 +80,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `apps/phone` | The page a phone opens, and its end of the link (`link/`, a separate workspace built for browsers) |
 | `crates/mobius-runtime` | Local models: finding and ranking them, downloads, supervising `llama-server` |
 | `crates/mobius-host` | What the window may ask for: validation, the bridge, services (mail, calendar accounts, voice, images, projects, schedules, memory, MCP, updates, secrets) |
+| `crates/mobius-worlds` | Places made by rule: land, water, paths and what grows, the same on every computer; used by 3D and Play |
 | `crates/mobius-store` | Small JSON stores (settings, history, bookmarks, bots), written atomically and read defensively |
 | `crates/mobius-workspace` | The apps' files (notes, docs, tasks, calendars, sheets and formulas, photos, comments) and checkpoints |
 | `crates/mobius-browser` | The browser app: tabs, addresses, downloads, find, page tools, behind an `Engine` trait |
