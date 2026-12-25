@@ -290,11 +290,11 @@ impl Bridge {
     /// A tool of a chat that is trying another way. None: it only looks at something the copy does not hold, and runs
     /// as it always does.
     pub(super) fn tool_in_way(&self, tool: &str, args: &Value, conversation: &str, heard: Option<&Heard>) -> Option<Result<Value, String>> {
-        if tool == crate::ways_tools::START {
+        if tool == crate::spaces::ways_tools::START {
             return Some(self.start_way(args, conversation));
         }
         let way = self.way_of_turn(conversation);
-        if tool == crate::ways_tools::SAY {
+        if tool == crate::spaces::ways_tools::SAY {
             let Some(way) = way else { return Some(Err("No other way is being tried in this chat. ways.start starts one.".into())) };
             return Some(self.say_facts(&way, args));
         }
@@ -374,13 +374,13 @@ impl Bridge {
                     return None;
                 }
                 let sheets = self.sheets_of_way(id);
-                let done = if crate::data_tools::is_data_tool(tool) { crate::data_tools::run(tool, args, &sheets, &self.databases) } else { sheets.run(tool, args) };
+                let done = if crate::data::data_tools::is_data_tool(tool) { crate::data::data_tools::run(tool, args, &sheets, &self.databases) } else { sheets.run(tool, args) };
                 if done.is_ok() && tool == "sheets.write" {
                     self.changed_here(&thing);
                 }
                 said(done)
             }
-            _ if crate::ways_tools::refused(tool, may_change_workspace(tool)) => Some(Err(only_these(&way))),
+            _ if crate::spaces::ways_tools::refused(tool, may_change_workspace(tool)) => Some(Err(only_these(&way))),
             _ => None,
         }
     }

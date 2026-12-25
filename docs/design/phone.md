@@ -49,7 +49,7 @@ voice note, and the presses Home has.
 The person turns it on with a press on the phone. When something new waits and Mobius isn't in front on the computer, the
 computer sends an empty message through the service of the phone's own maker (Apple, Google, Mozilla or Microsoft, and no
 other address), at most once a minute. The page shows the same words each time: "Something needs your answer". The service
-learns that Mobius sent something and when, never what (`crates/mobius-host/src/phone_push.rs`).
+learns that Mobius sent something and when, never what (`crates/mobius-host/src/sync/phone_push.rs`).
 
 ## Limits of a web page on an iPhone
 
@@ -61,7 +61,7 @@ the store would have these.
 | Path | What |
 | --- | --- |
 | `crates/mobius-phone` | The computer's side of the link: the code, the list of phones, answering |
-| `crates/mobius-host/src/phone.rs` | Opens it once a phone is wanted, and hands each question to the window |
+| `crates/mobius-host/src/sync/phone.rs` | Opens it once a phone is wanted, and hands each question to the window |
 | `apps/desktop/src/mobius/phone-answers.ts` | What Mobius answers |
 | `apps/desktop/src/settings/Phones.tsx` | Settings › Sync and backup › Phones |
 | `apps/phone` | The page. `link/` is its end of the link, in Rust, built for browsers |

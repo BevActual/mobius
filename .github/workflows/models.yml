@@ -6,7 +6,7 @@
 # on Windows. No model is made here: on a processor one takes hours. Run it by hand (Actions > Models > Run workflow) to
 # sign the Windows build and publish it as a prerelease that is never Latest. Each publish waits for Andrew's word, as
 # pictures-x.y.z does. The models are not included: Mobius downloads them from Hugging Face, pinned by size and SHA-256
-# (crates/mobius-host/src/sound_local.rs).
+# (crates/mobius-host/src/sound/sound_local.rs).
 name: Models
 
 on:

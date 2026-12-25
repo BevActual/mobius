@@ -33,7 +33,7 @@ pub fn decide_notice(notification: &Value, prefs: &Value, focused: bool) -> Opti
     let conversation = params.get("conversation").and_then(Value::as_str).map(str::to_owned);
     let event = params.get("event")?;
     let silent = flag(prefs, "muteSounds");
-    let scheduled = conversation.as_deref().is_some_and(crate::schedules::is_scheduled_run);
+    let scheduled = conversation.as_deref().is_some_and(crate::assistant::schedules::is_scheduled_run);
     match event.get("kind").and_then(Value::as_str)? {
         "needs_approval" if flag(prefs, "notifyNeedsYou") => {
             let tool = event.get("tool").and_then(Value::as_str)?;
@@ -159,11 +159,11 @@ mod tests {
     #[test]
     fn a_scheduled_run_that_finished_says_it_is_ready_to_review() {
         let mut n = event("done", json!({}));
-        n["params"]["conversation"] = json!(crate::schedules::conversation_for_run(None));
+        n["params"]["conversation"] = json!(crate::assistant::schedules::conversation_for_run(None));
         let done = decide_notice(&n, &prefs(), false).unwrap();
         assert_eq!((done.title.as_str(), done.body.as_str()), ("A scheduled request is ready", "Open Mobius to review what it did."));
         assert_eq!(done.conversation, n["params"]["conversation"].as_str().map(str::to_owned));
-        n["params"]["conversation"] = json!(crate::schedules::conversation_for_run(Some("ab12cd")));
+        n["params"]["conversation"] = json!(crate::assistant::schedules::conversation_for_run(Some("ab12cd")));
         n["params"]["event"] = json!({ "kind": "failed", "message": "m" });
         assert_eq!(decide_notice(&n, &prefs(), false).unwrap().title, "A scheduled request stopped");
     }

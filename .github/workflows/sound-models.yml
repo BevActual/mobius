@@ -1,6 +1,6 @@
 # The model files Mobius downloads for making sounds (docs/design/sample-generation.md, step 3), read from Hugging
 # Face: the revision, and each file's size and SHA-256 as the Hub records them. Mobius pins those
-# (crates/mobius-host/src/sound_local.rs) and fetches each file at that revision, so a file changed upstream is never
+# (crates/mobius-host/src/sound/sound_local.rs) and fetches each file at that revision, so a file changed upstream is never
 # used. MOSS-SoundEffect v2.0 is OpenMOSS's (Apache-2.0); these GGUFs are the conversion openmoss's README links to.
 # ACE-Step 1.5 (MIT) for loops: the GGUFs acestep.cpp's own author publishes, which ace-server reads. Demucs v4 (MIT)
 # for stems: the GGML files demucs.cpp's README links to. SoulX-Singer (Apache-2.0) for singing and changing a voice:

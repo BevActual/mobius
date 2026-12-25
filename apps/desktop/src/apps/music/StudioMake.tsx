@@ -36,7 +36,7 @@ export function newestFirst(files: readonly string[]): string[] {
 const isUrl = (s: string) => /^https?:\/\/\S{3,}$/.test(s.trim());
 const gigabytes = (bytes: number) => `${Math.max(0.1, Math.round(bytes / 100_000_000) / 10)} GB`;
 
-/** Mobius's own sound add-on (crates/mobius-host/src/sound_local.rs): a one-time download of the sound program and
+/** Mobius's own sound add-on (crates/mobius-host/src/sound/sound_local.rs): a one-time download of the sound program and
  *  model (or, for loops, ACE-Step's models beside the same program), its progress, and Stop. Says nothing when this
  *  computer has no build of it. */
 export function SoundSetup({ kind, what = kind === 'loop' ? 'loops' : 'sounds', onReady }: { kind: 'sound' | 'loop'; /** What it is wanted for, in words. */ what?: string; onReady: () => void }) {

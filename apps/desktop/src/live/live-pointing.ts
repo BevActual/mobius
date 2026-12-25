@@ -3,7 +3,7 @@ import { nameOf } from './point-at';
 
 /**
  * "This" and "that" (docs/design/mobius-live.md): what the person's pointer rests on while they speak to Mobius Live is
- * what they mean. Over other programs the shell follows the pointer (crates/mobius-host/src/computer.rs, `pointing`);
+ * what they mean. Over other programs the shell follows the pointer (crates/mobius-host/src/computer_use/computer.rs, `pointing`);
  * here it is followed inside Mobius's own window. Only while they speak, only where it was, and forgotten once sent.
  */
 

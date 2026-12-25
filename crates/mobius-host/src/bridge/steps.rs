@@ -4,7 +4,7 @@ use super::*;
 impl Bridge {
     /// Let Mobius use the computer through the window system. Its tools are offered only while the person has
     /// "Let Mobius use this computer" on.
-    pub fn set_computer(self: &Arc<Self>, computer: Arc<dyn crate::computer::Computer>) {
+    pub fn set_computer(self: &Arc<Self>, computer: Arc<dyn crate::computer_use::computer::Computer>) {
         if self.computer.set(computer.clone()).is_ok() {
             self.offer_computer(self.preference("computerUse") == Value::Bool(true));
             let bridge = Arc::downgrade(self);
@@ -18,7 +18,7 @@ impl Bridge {
 
     /// The person used their own mouse or keyboard while Mobius was acting in another program: the turn that was
     /// acting pauses (they took over), or stops (Esc twice). Input long after Mobius last acted is theirs alone.
-    pub(super) fn person_acted(&self, person: crate::computer::Person) {
+    pub(super) fn person_acted(&self, person: crate::computer_use::computer::Person) {
         let conversation = {
             let mut acting = lock(&self.computer_acting);
             let Some((conversation, at, paused)) = acting.as_mut() else { return };
@@ -27,12 +27,12 @@ impl Bridge {
                 return;
             }
             match person {
-                crate::computer::Person::TookOver if *paused => return,
-                crate::computer::Person::TookOver => *paused = true,
-                crate::computer::Person::Stopped => {}
+                crate::computer_use::computer::Person::TookOver if *paused => return,
+                crate::computer_use::computer::Person::TookOver => *paused = true,
+                crate::computer_use::computer::Person::Stopped => {}
             }
             let conversation = conversation.clone();
-            if person == crate::computer::Person::Stopped {
+            if person == crate::computer_use::computer::Person::Stopped {
                 *acting = None;
             }
             conversation
@@ -41,10 +41,10 @@ impl Bridge {
             computer.show(None);
         }
         match person {
-            crate::computer::Person::TookOver => {
+            crate::computer_use::computer::Person::TookOver => {
                 let _ = self.agent.control(&conversation, true, None);
             }
-            crate::computer::Person::Stopped => self.agent.cancel(&conversation),
+            crate::computer_use::computer::Person::Stopped => self.agent.cancel(&conversation),
         }
     }
 
@@ -53,7 +53,7 @@ impl Bridge {
         if self.computer.get().is_none() {
             return;
         }
-        for tool in crate::computer::tool_descriptions() {
+        for tool in crate::computer_use::computer::tool_descriptions() {
             if on {
                 let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
             } else {
@@ -308,13 +308,13 @@ impl Bridge {
         let started = std::time::Instant::now();
         // Putting something back writes files here; in a remote project (code_remote.rs) they go to its remote too.
         let writes = matches!(method, "undo" | "undoFile" | "undoFiles" | "undoStep" | "undoTurnFile" | "rewind" | "undoRewind");
-        let before = if writes && crate::code_remote::any(self.workspace.root()) { self.workspace.mark("before putting back").ok().flatten() } else { None };
+        let before = if writes && crate::apps::code::code_remote::any(self.workspace.root()) { self.workspace.mark("before putting back").ok().flatten() } else { None };
         let out = self.changes_answer(method, conversation, args);
         if let Some(before) = before
             && let Ok(Some(after)) = self.workspace.mark("after putting back")
             && let Ok(changed) = self.workspace.changed_between(&before, &after)
         {
-            crate::code_remote::send_changes(self.workspace.root(), &changed);
+            crate::apps::code::code_remote::send_changes(self.workspace.root(), &changed);
         }
         slow("changes", method, started);
         out

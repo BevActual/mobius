@@ -90,7 +90,7 @@ A page that asks to use the camera, microphone, screen, location or notification
 - **Allow this time.** The site may use it while the tab stays on that site. Leaving the site or closing the tab takes it back. Chromium keeps every grant it is given, so the engine sets the grant back to asking.
 - **Don't allow.** Refuses this once.
 
-The host decides (`crates/mobius-host/src/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (macOS and Linux) still refuses everything.
+The host decides (`crates/mobius-host/src/apps/browser/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (macOS and Linux) still refuses everything.
 
 ## Tabs that rest (2026-12-23)
 

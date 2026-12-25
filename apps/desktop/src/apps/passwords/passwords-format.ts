@@ -1,6 +1,6 @@
 /**
  * Passwords (docs/design/new-apps.md, docs/apps/browse-and-find.md#passwords): what the window works out itself.
- * The vault is opened and kept by the host (crates/mobius-host/src/passwords.rs); the window is given entries
+ * The vault is opened and kept by the host (crates/mobius-host/src/apps/passwords/passwords.rs); the window is given entries
  * without their passwords, and asks for one only when the person wants to see it.
  */
 

@@ -39,7 +39,7 @@ seen) and leaves out links, fields and pop-ups. Deleting a mark takes what answe
 
 `pdf-fill.ts` reads each field with pdf.js (widget annotations) and the words printed just left of it or on the line
 above, and sends that list with the PDF's words. Mobius answers with the agent tool `pdf.fill` (path + values by field
-name; `crates/mobius-host/src/pdf_tools.rs`), which only hands the answers to the window (`pdf.takeFill`, event
+name; `crates/mobius-host/src/apps/docs/pdf_tools.rs`), which only hands the answers to the window (`pdf.takeFill`, event
 `mobius:pdf-fill`): the window puts them in with pdf-lib as one Undo step and marks the fields dashed until Keep;
 Discard is that Undo step. A choice the field does not have, or text over its length, is left out and listed.
 

@@ -1,9 +1,9 @@
 # Drives
 
 A drive is a folder on a server the person already runs or pays for, opened from Files beside the workspace. Mobius
-needs no account or server of its own for it. The code is `crates/mobius-host/src/drives.rs` (WebDAV),
-`crates/mobius-host/src/s3.rs` (S3-style storage), `crates/mobius-host/src/dropbox.rs` (Dropbox) and
-`crates/mobius-host/src/onedrive.rs` (OneDrive and SharePoint).
+needs no account or server of its own for it. The code is `crates/mobius-host/src/apps/files/drives.rs` (WebDAV),
+`crates/mobius-host/src/apps/files/s3.rs` (S3-style storage), `crates/mobius-host/src/apps/files/dropbox.rs` (Dropbox) and
+`crates/mobius-host/src/apps/files/onedrive.rs` (OneDrive and SharePoint).
 
 ## How it works
 
@@ -142,7 +142,7 @@ pastes an access key; nothing is registered with anyone.
 
 Mobius asks Google only for `drive.file`: the files the person picks, and the ones Mobius makes. So Google Drive isn't a
 drive in the list above, and has no browsing or sync. Files has **Open from Google Drive** instead
-(`crates/mobius-host/src/google_drive.rs`, bridge namespace `googleDrive`):
+(`crates/mobius-host/src/apps/files/google_drive.rs`, bridge namespace `googleDrive`):
 
 1. **Sign in** on Google's page, with PKCE, back to a one-time page on `127.0.0.1` (`loopback.rs`). Google lets people
    untick the file access; a sign-in without it is refused with a sentence saying so.
@@ -161,7 +161,7 @@ a pretend Google. Files bigger than 32 MB aren't opened or saved back yet.
 
 ## This computer (folders on the PC)
 
-A folder on the person's own computer is a drive of kind `local` (`crates/mobius-host/src/local_drive.rs`), so Files
+A folder on the person's own computer is a drive of kind `local` (`crates/mobius-host/src/apps/files/local_drive.rs`), so Files
 shows it under **This computer** and opens, saves, moves and deletes in it as on any drive. Desktop, Documents and
 Downloads are added the first time Mobius runs with places (`Bridge::seed_places`, called by the app, not in tests).
 The person adds others with `drives.addPlace()`, which opens the system's folder picker. Removing a place takes it off
@@ -203,7 +203,7 @@ the list and leaves its files alone.
 ## Two-way sync (design)
 
 Andrew chose to start sync on 2026-11-15. This is the design for the first version. The code will be
-`crates/mobius-host/src/drive_sync.rs`.
+`crates/mobius-host/src/apps/files/drive_sync.rs`.
 
 ### Built on the `Drive` trait, for every kind of drive
 
