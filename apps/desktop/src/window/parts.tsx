@@ -4,7 +4,7 @@ import { MenuBar } from '../MenuBar';
 import { type MenuItem, type Menu, type MenuContext, ZOOM_STEPS, nextZoom } from '../menus';
 import { describeCombo } from '@mobius/shared';
 import type { AppId } from '../apps';
-import { parseNotebook, notebookOutline } from '../code-notebook';
+import { parseNotebook, notebookOutline } from '../apps/code/code-notebook';
 import { APP_ICONS } from '../Rail';
 import { workWindow } from '../work-window';
 import { useMobiusStepAside } from '../ui/PanelTabs';

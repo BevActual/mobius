@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { plainUse } from './actions';
-import { toolLabel } from './activity';
+import { toolLabel } from './mobius/activity';
 
 describe('an approval card says what a tool would do, never its code name', () => {
   it('in a sentence where there is one', () => {

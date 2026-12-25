@@ -1,5 +1,5 @@
 //! Control devices: a Workbench device that moves a track's settings, as a modulator of kind `device` with
-//! `"for": "control"` (apps/desktop/src/device-format.ts has the format and its checks). Its parts make slow signals
+//! `"for": "control"` (apps/desktop/src/apps/music/device-format.ts has the format and its checks). Its parts make slow signals
 //! (a cycle along the beats, steps, a drift, the track's level) and shape them (adjust, smooth); each `map` part moves
 //! one setting by its `amount`, in that setting's units, as a modulator does. The song expands each map into a
 //! modulator of its own ([`expand`]), so the rest of the engine moves settings as it always has.

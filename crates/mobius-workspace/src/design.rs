@@ -1,5 +1,5 @@
 //! The agent's Design tool: layers added to, changed in and taken from a design, in one call, without rewriting the
-//! whole file. A design is `designs/<folder>/<design>.json` (see `apps/desktop/src/design-format.ts`); it is written
+//! whole file. A design is `designs/<folder>/<design>.json` (see `apps/desktop/src/apps/design/design-format.ts`); it is written
 //! back as the Design app writes it, one layer to a line, so a change shows as the lines of the layers it touched and
 //! the turn's checkpoint puts it back.
 use std::fs;

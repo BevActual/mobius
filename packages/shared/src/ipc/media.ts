@@ -56,7 +56,7 @@ export interface MusicPosition {
   session?: Record<string, { slot: number | null; start: number | null; queued: number | 'stop' | null }>;
 }
 
-/** A file Media found in its folders, with what its own tags say (see apps/desktop/src/media-format.ts). */
+/** A file Media found in its folders, with what its own tags say (see apps/desktop/src/apps/media/media-format.ts). */
 export interface MediaFound {
   key: string;
   kind: 'video' | 'audio';

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundEntry } from '@mobius/shared';
 import { goesAs, goesOut, offered, typeOfFile, workspaceFile } from './file-out';
-import { eventsIn, personIn } from './file-cards';
-import { ownerOf } from './review-view';
+import { eventsIn, personIn } from './apps/files/file-cards';
+import { ownerOf } from './review/review-view';
 
 const file = (path: string): FoundEntry => ({ path, name: path.split('/').pop()!, type: 'file' });
 

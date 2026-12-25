@@ -1,4 +1,4 @@
-import { writeDesign, type DesignDoc } from '../design-format';
+import { writeDesign, type DesignDoc } from '../apps/design/design-format';
 
 /** The preview's Design app: designs kept in memory while the preview is open, so the canvas can be used without the core. */
 const now = Date.now();

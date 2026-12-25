@@ -14,12 +14,12 @@ import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, Voic
 import { AppSidebar, IconButton, KeyCaps, ONE_BAR, OneTool, SidebarRow, SidebarSection, ToolbarControls, useOneBar } from '../ui';
 import { SectionIcon } from './icons';
 import { GLYPH } from '../file-icons';
-import '../settings.css';
-import { MailAccountsSettings } from '../MailAccounts';
+import './settings.css';
+import { MailAccountsSettings } from '../apps/mail/MailAccounts';
 import { ConnectionsList } from './AccountsPage';
-import { CalendarAccountsSettings } from '../CalendarAccounts';
-import { ContactsAccountsSettings } from '../ContactsAccounts';
-import { MessagesAccountsSettings } from '../MessagesAccounts';
+import { CalendarAccountsSettings } from '../apps/calendar/CalendarAccounts';
+import { ContactsAccountsSettings } from '../apps/contacts/ContactsAccounts';
+import { MessagesAccountsSettings } from '../apps/messages/MessagesAccounts';
 import { AppsSettings } from './AppsPage';
 import { LauncherSection } from './LauncherSettings';
 import { Phones } from './Phones';

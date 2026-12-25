@@ -1,5 +1,5 @@
-import type { NotesState } from './useNotes';
-import { startPage } from './NotesSidebar';
+import type { NotesState } from './apps/notes/useNotes';
+import { startPage } from './apps/notes/NotesSidebar';
 import { createElement } from 'react';
 import { PicturePreview, type Start } from './StartChoices';
 import camera from './examples/rangefinder-camera.webp';

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { RichText } from './RichText';
+import { RichText } from './mobius/RichText';
 import { appName, isAvailable, type AppId } from './apps';
 import { TOPICS, editUrl, searchLessons, type LearnTopic, type Lesson } from './learn';
 import { GUIDE_TASKS, searchTasks, settingAt } from './guide-tasks';

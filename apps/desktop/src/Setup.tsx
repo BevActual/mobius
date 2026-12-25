@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import type { AccountInfo, AgentConfigureRequest, AgentResult, AgentSettings, ImportSource, ThemeChoice } from '@mobius/shared';
-import { MODES, modeOf } from './approval-modes';
+import { MODES, modeOf } from './mobius/approval-modes';
 import { MobiusMark } from './MobiusMark';
 import { APP_ICONS } from './Rail';
 import { FirstRunModels } from './settings/ProviderKeys';

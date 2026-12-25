@@ -1,5 +1,5 @@
 import type { TaskItem, TaskRepeat } from '@mobius/shared';
-import { parseWhenAndTime } from './tasks-view';
+import { parseWhenAndTime } from './apps/tasks/tasks-view';
 
 /** One thing to do, read from a line of someone's words. */
 export interface SaidTask { text: string; due: string | null; time?: string; repeat?: TaskRepeat }

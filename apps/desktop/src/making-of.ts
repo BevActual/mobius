@@ -1,13 +1,13 @@
 /** The making of: a space's files read as they grew, each made into a piece of the film, and the film kept in Video. */
 import { isNotesFailure, type NotesFailure, type ProjectInfo } from '@mobius/shared';
 import type { AppId } from './apps';
-import { freshShotId, parseCut, writeCut } from './cut-format';
+import { freshShotId, parseCut, writeCut } from './apps/video/cut-format';
 import { drawFilm, FILM_FPS, shotsOf, type Film, type Piece, type Shape } from './making-film';
 import { pagePiece, picturePiece, sheetPiece, slidesPiece, withoutAmounts, type Step } from './making-pieces';
-import { recordDrawn } from './motion-render';
+import { recordDrawn } from './apps/video/motion/motion-render';
 import { madeTitle } from './Projects';
 import { pathOfRef } from './projects-view';
-import { toBase64 } from './video-export';
+import { toBase64 } from './apps/video/video-export';
 import type { CoverKind } from './work-cover';
 
 /** The app each folder of the workspace is, of those the film can show. */

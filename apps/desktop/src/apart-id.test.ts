@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { apartId, keepIdsApart } from './apart-id';
-import { freshItemId, type Board } from './board-format';
+import { freshItemId, type Board } from './apps/whiteboard/board-format';
 
 afterEach(() => keepIdsApart(false));
 

@@ -10,20 +10,20 @@
  */
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { Contact, MediaFound, PasswordCheck, PasswordListed } from '@mobius/shared';
-import { STARTER_CATEGORIES, writeBook, writeYear, byYear, type Book, type Txn } from '../money-format';
-import { columnsOf, rowOf, writeCsv, writeForm, type Answers, type Form } from '../forms-format';
-import { writeDeck, writeReviews, type Deck, type Review } from '../cards-format';
-import { review, type Memory, type Rating } from '../fsrs';
-import { starterFace, writeFace, type Face, type Glyph } from '../type-format';
-import { serializeNotebook, withChart, type NbCell, type Notebook } from '../code-notebook';
-import { TEMPLATES } from '../publish-templates';
-import { writePublication } from '../publish-format';
-import { writeBoard, type Board, type BoardItem } from '../board-format';
-import { DOOR, WINDOW, WALL_THICKNESS, writeHome, type Home } from '../rooms-format';
-import { writeComposition, type Composition } from '../motion-format';
-import { writePart, type Part } from '../cad-format';
-import { DEFAULT_MATERIAL, writeScene, type SceneDoc } from '../scene-format';
-import { writeLibrary, type Library } from '../media-format';
+import { STARTER_CATEGORIES, writeBook, writeYear, byYear, type Book, type Txn } from '../apps/money/money-format';
+import { columnsOf, rowOf, writeCsv, writeForm, type Answers, type Form } from '../apps/database/forms/forms-format';
+import { writeDeck, writeReviews, type Deck, type Review } from '../apps/notes/cards/cards-format';
+import { review, type Memory, type Rating } from '../apps/notes/cards/fsrs';
+import { starterFace, writeFace, type Face, type Glyph } from '../apps/design/type/type-format';
+import { serializeNotebook, withChart, type NbCell, type Notebook } from '../apps/code/code-notebook';
+import { TEMPLATES } from '../apps/docs/publish/publish-templates';
+import { writePublication } from '../apps/docs/publish/publish-format';
+import { writeBoard, type Board, type BoardItem } from '../apps/whiteboard/board-format';
+import { DOOR, WINDOW, WALL_THICKNESS, writeHome, type Home } from '../apps/rooms/rooms-format';
+import { writeComposition, type Composition } from '../apps/video/motion/motion-format';
+import { writePart, type Part } from '../apps/cad/cad-format';
+import { DEFAULT_MATERIAL, writeScene, type SceneDoc } from '../apps/3d/scene-format';
+import { writeLibrary, type Library } from '../apps/media/media-format';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
