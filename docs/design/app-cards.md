@@ -100,6 +100,37 @@ What the agent's measurements ask of the card (Qwen3.5 9B on Andrew's PC; other 
 In Circuits, CAD, 3D, Motion and Page layout the check starts to run by itself when the app gets its card (Andrew, 25 December
 2026: "Yes, as each app gets its card"). Writing checks for apps that have none is new work and waits for Andrew's yes.
 
+## Mobius's tools
+
+Putting Mobius's tools in order is a goal of this plan of its own (Andrew, 25 December 2026: "So organizing this should be one of
+our goals as well").
+
+**Today.** 118 built-in tools are kept in three places in the host, by hand: one line that joins 48 lists together (`host_tools` in
+`bridge.rs`), one line that asks each of them whether a name is theirs, and about 600 lines that find the one to run (both in
+`run_host_tool`, `bridge/tools.rs`). Nothing says which app a tool belongs to. Music's are under `music`, `studio` and `audio`.
+
+**Where it ends up.**
+
+- Every tool has one owner: an app, or the center. The center's are those every app uses: files, web, memory, settings, showing
+  things, looking, checking facts, skills and the computer.
+- An app's tools are described and run in the app's own folder. The center joins them into one list and asks the permission gate
+  before each one, as now. No app can skip the gate.
+- Tools from outside, through MCP, join the same list and pass the same gate, marked with the connector they came from. They never
+  go on a card: a card is only for what is built in.
+- Names and their order stay as they are. People's permission rules and skills use the names, and a changed order makes a
+  model on this computer read its request again. A better name is a change of its own, with the old one still working.
+
+**When.** Step 1: a test that every tool has an owner, and Circuits' and Tasks' tools in their folders. Step 2: each app's tools move
+with its card. Step 4: what is left in `run_host_tool` is the center's own. `agent-tools.txt` shows at each step that
+no tool was lost, renamed or moved in the list.
+
+**Apps with few tools.** Few is not the same as poor: Docs, Slides, Design and many others are files, and Mobius writes those well with the file tools.
+What to look for is an app where Mobius works on files with neither a tool nor a check of the app's own to catch a mistake.
+Read from the code, those are Rooms, Money, Whiteboard, Forms, Cards and Type. Step 2 notes for each app what a tool or a check would add. That list goes
+to Andrew; building from it is new work.
+
+Offering the apps' tools to other agents over MCP is not part of this plan. Today they can be given Mobius's files only.
+
 ## What reads it
 
 | Today | Reads instead |
