@@ -23,9 +23,15 @@ const send=t=>ui.ev(t=>{ const b=[...document.querySelectorAll('.composer textar
 const card=()=>ui.ev(()=>{ const c=[...document.querySelectorAll('.approval:not(.tool-countdown)')].find(c=>c.querySelector('.approval-go')); return c?{label:c.getAttribute('aria-label'),text:c.innerText.replace(/\s+/g,' ').slice(0,260),off:c.querySelector('.approval-go').disabled}:null; });
 const calls=()=>{ try{ return fs.readFileSync(ud+'/turn-timings.jsonl','utf8').split('\n').filter(l=>/"step":"model"/.test(l)).length; }catch{ return 0; } };
 await until(()=>ui.ev(()=>!!document.querySelector('.composer textarea, .composer [role=textbox]')),8000)||await ui.ev(()=>{ [...document.querySelectorAll('button')].find(b=>/^Show Mobius$/.test(b.getAttribute('aria-label')||b.textContent.trim()))?.click(); return 1; });
+// A fresh profile opens in the Browser, with Mobius's panel closed.
+const press=name=>ui.ev(name=>{ const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent).trim()===name); b?.click(); return !!b; },name);
+if(!await ui.ev(()=>!!document.querySelector('.composer-talk'))){ for(const name of ['Open the side panel','Ask Mobius']){ await press(name); if(await until(()=>ui.ev(()=>!!document.querySelector('.composer-talk')),4000)) break; } }
 const s=await until(async()=>{ const s=await ui.ev(()=>window.mobius.agent.getSettings()); return s?.configured&&s; },15000); const pr=await ui.ev(()=>window.mobius.preferences.get());
 log(`model ${s?.model} at ${s?.baseUrl}; computer control ${pr.computerUse}; permission mode ${pr.approvalMode}; speak ${pr.speakWith}; watcher ${ready}; composer ${await ui.ev(()=>document.querySelectorAll('.composer textarea, .composer [role=textbox]').length)}`);
-await toggle(); const lv=await until(live,8000); log(`Live on: ${!!lv}; pretend mic used ${await ui.ev(()=>window.__mic)}; game page: ${(await st()).title}`);
+await toggle();
+// The first press on Talk shows a card that explains it.
+if(!await until(live,3000)) await until(()=>press('Start talking'),5000);
+const lv=await until(live,8000); log(`Live on: ${!!lv}; pretend mic used ${await ui.ev(()=>window.__mic)}; game page: ${(await st()).title}`);
 if(!s||!/qwen.?3\.5.*9b/i.test(s.model)||!/127\.0\.0\.1|localhost|^$/.test(s.baseUrl??'')||!pr.computerUse||!ready||!lv||dry){ log(dry?'dry run ends':'NOT READY'); w.kill(); process.exit(dry?0:4); }
 armed=true; const CAP=1000, G=[['lights','Lights'],['lights-drawn','Lights, drawn'],['sums','Sums'],['maze','Maze'],['menus','Menus'],['inventory','Inventory']]; const sum=[]; let relit=0;
 for(const [id,name] of G){ if(halt) break; const c0=calls(), e0=await ui.ev(()=>window.__e.length), t=Date.now(); let seen=e0, asks=[], started=null, ended=null, got=null, tools={}, errs=0; const taps=[];
