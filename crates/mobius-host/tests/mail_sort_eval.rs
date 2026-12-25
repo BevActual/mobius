@@ -28,7 +28,7 @@ use mobius_agent::openai::OpenAiProvider;
 use mobius_agent::provider::{ChatRequest, NO_REASONING, OutputFormat, Provider};
 use mobius_agent::schema::check_answer;
 use mobius_claude::provider::ClaudeCodeProvider;
-use mobius_host::mail::store::{self, Person, SORT_SYSTEM, categorize, sort_format, sort_group, sort_needs_chat, sort_prompt};
+use mobius_host::apps::mail::store::{self, Person, SORT_SYSTEM, categorize, sort_format, sort_group, sort_needs_chat, sort_prompt};
 
 /// (from, subject, text, bulk headers, the group it ends in, whether it asks the person something).
 const SAMPLES: &[(&str, &str, &str, bool, &str, bool)] = &[

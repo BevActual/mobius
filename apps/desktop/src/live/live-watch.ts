@@ -4,7 +4,7 @@ import { nameOf } from './point-at';
 
 /**
  * "Show it once" (docs/design/mobius-live.md): "watch me do this", then the person does it as they always do, and
- * Mobius writes it down as an Ability. Other programs are followed by the shell (crates/mobius-host/src/watching.rs);
+ * Mobius writes it down as an Ability. Other programs are followed by the shell (crates/mobius-host/src/computer_use/watching.rs);
  * here, what is done in Mobius's own window is told to it. Only from when they ask until they say that's it, with the
  * Live bar saying so the whole time. Steps in words are kept, never a picture, and never what is in a password field.
  */

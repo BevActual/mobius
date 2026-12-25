@@ -32,12 +32,12 @@ Slack only returns to an address registered with it.
    no Slack review unless you list the app in the Slack Marketplace.
 
 **Done** (18 November 2026): the app is registered in Andrew's BevingtonSystems workspace with PKCE on, and its
-Client ID is built into Mobius (`CLIENT_ID` in `crates/mobius-host/src/slack.rs`). Public distribution (step 5) is not
+Client ID is built into Mobius (`CLIENT_ID` in `crates/mobius-host/src/apps/messages/slack.rs`). Public distribution (step 5) is not
 turned on yet, so for now only people in that workspace can sign in.
 
 **Still to do:** add the `reactions:write` user scope to the registered app (step 2), so the Messages hover tools can
 react. Mobius doesn't ask for it until the app lists it, because asking for a scope the app doesn't have breaks sign-in.
-Once it's added, the Builder adds it to `USER_SCOPES` in `crates/mobius-host/src/slack.rs`, and anyone already signed in
+Once it's added, the Builder adds it to `USER_SCOPES` in `crates/mobius-host/src/apps/messages/slack.rs`, and anyone already signed in
 signs in to Slack once more.
 
 What it unlocks: Settings › Messages › **Sign in to Slack**, then that workspace's channels, direct messages, groups and

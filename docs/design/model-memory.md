@@ -8,9 +8,9 @@ another. On a 12 GB card, the 9B model (6.8 GB) and the Studio voice (5.3 GB) al
 
 | Part | Where |
 | --- | --- |
-| The manager: who is loaded, who rests, who comes back | `crates/mobius-host/src/model_memory.rs` |
+| The manager: who is loaded, who rests, who comes back | `crates/mobius-host/src/model/model_memory.rs` |
 | The local AI model: rests, and loads when it is asked something | `crates/mobius-cored/src/local_server.rs` |
-| Songs, sounds, voices, listening, pictures, shots | `crates/mobius-host/src/sound_local.rs` |
+| Songs, sounds, voices, listening, pictures, shots | `crates/mobius-host/src/sound/sound_local.rs` |
 | The sums: does it fit as usual, has another program come | `crates/mobius-runtime/src/room.rs` |
 
 The everyday voices run on the processor and aren't managed here.

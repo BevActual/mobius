@@ -50,9 +50,9 @@ chart kept, and it asks like any change.
 
 ## Code
 
-- `crates/mobius-host/src/data_stats.rs`: the arithmetic.
-- `crates/mobius-host/src/data_chart.rs`: the drawing.
-- `crates/mobius-host/src/data_tools.rs`: the tools, reading sources (`sheet_sql::query`, `Databases::query`).
+- `crates/mobius-host/src/data/data_stats.rs`: the arithmetic.
+- `crates/mobius-host/src/data/data_chart.rs`: the drawing.
+- `crates/mobius-host/src/data/data_tools.rs`: the tools, reading sources (`sheet_sql::query`, `Databases::query`).
 
 ## Next
 

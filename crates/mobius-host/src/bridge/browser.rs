@@ -18,13 +18,13 @@ impl Bridge {
     }
 
     /// The Browser's settings as they are now.
-    pub fn browser_settings(&self) -> crate::browser_settings::BrowserSettings {
+    pub fn browser_settings(&self) -> crate::apps::browser::browser_settings::BrowserSettings {
         lock(&self.browser_settings).clone()
     }
 
     /// Changes the settings, one change at a time (two at once each keep what the other changed), applies them everywhere
     /// they matter, and tells the windows.
-    pub(super) fn change_browser_settings(&self, change: impl FnOnce(crate::browser_settings::BrowserSettings) -> Result<crate::browser_settings::BrowserSettings, String>) -> Result<Value, String> {
+    pub(super) fn change_browser_settings(&self, change: impl FnOnce(crate::apps::browser::browser_settings::BrowserSettings) -> Result<crate::apps::browser::browser_settings::BrowserSettings, String>) -> Result<Value, String> {
         let _turn = lock(&self.browser_settings_turn);
         let next = change(self.browser_settings())?;
         next.save(&self.browser_settings_file);
@@ -45,7 +45,7 @@ impl Bridge {
 
     /// Whether the page open in `tab` may not load `url`: an advert or a tracker, while the person has them blocked. The
     /// page engine asks on the thread requests start on, so this never waits; see ad_block.rs.
-    pub fn blocks_request(&self, tab: &str, page: &str, url: &str, kind: crate::ad_block::Kind) -> bool {
+    pub fn blocks_request(&self, tab: &str, page: &str, url: &str, kind: crate::apps::browser::ad_block::Kind) -> bool {
         self.ad_block.blocks(tab, self.browser.get().is_some_and(|b| b.is_private(tab)), page, url, kind)
     }
 
@@ -53,7 +53,7 @@ impl Bridge {
     /// call it on a thread of its own.
     pub fn hide_ads(&self, tab: &str, page: &str, loaded: bool) {
         if let Some(browser) = self.browser.get().filter(|_| self.blocks_ads()) {
-            crate::ad_hide::hide(&self.ad_block, browser, tab, page, loaded);
+            crate::apps::browser::ad_hide::hide(&self.ad_block, browser, tab, page, loaded);
         }
     }
 
@@ -71,7 +71,7 @@ impl Bridge {
     /// Blocks ads on the site a tab shows, or leaves the site alone. Said in a private tab, it is not written down.
     pub(super) fn block_here(&self, tab: &str, block: bool) -> Value {
         if let Some((page, private)) = self.page_of(tab)
-            && let Some(site) = crate::ad_block::site_of(&page)
+            && let Some(site) = crate::apps::browser::ad_block::site_of(&page)
         {
             if private {
                 self.ad_block.set_private(&site, !block);
@@ -175,7 +175,7 @@ impl Bridge {
     /// A page in `tab` at `url` asks to use `kinds` (camera, microphone, screen, location, notifications). `answer` is
     /// called with what it may use: at once when the person chose before for its site, otherwise once they answer the
     /// prompt the Browser shows for the tab.
-    pub fn site_permission_requested(&self, tab: &str, url: &str, kinds: Vec<String>, answer: crate::site_permissions::Answer) {
+    pub fn site_permission_requested(&self, tab: &str, url: &str, kinds: Vec<String>, answer: crate::apps::browser::site_permissions::Answer) {
         let asked = lock(&self.site_permissions).ask(tab, url, kinds, answer);
         if asked.is_some() {
             self.site_permissions_changed();
@@ -203,7 +203,7 @@ impl Bridge {
     /// A page in `tab` asks the person something in a box of its own (an alert, a confirm, a prompt, whether to leave,
     /// a sign-in). `answer` gets the reply once the person answers on the Browser's strip, or Cancel when the ask goes
     /// away first; at once for a page the person quietened.
-    pub fn page_asked(&self, tab: &str, request: &crate::page_asks::Request<'_>, answer: crate::page_asks::Answer) {
+    pub fn page_asked(&self, tab: &str, request: &crate::apps::browser::page_asks::Request<'_>, answer: crate::apps::browser::page_asks::Answer) {
         let asked = lock(&self.page_asks).ask(tab, request, answer);
         if asked.is_some() {
             self.page_asks_changed();
@@ -219,7 +219,7 @@ impl Bridge {
 
     /// A page in `tab` was right-clicked: its menu shows as Mobius's own, and `pick` runs what the person chose (or
     /// nothing, when the menu closes unpicked or the page moves on first).
-    pub fn page_menu(&self, menu: crate::page_menus::Menu, pick: crate::page_menus::Pick) {
+    pub fn page_menu(&self, menu: crate::apps::browser::page_menus::Menu, pick: crate::apps::browser::page_menus::Pick) {
         lock(&self.page_menus).open(menu, pick);
         self.page_menu_changed();
     }
@@ -230,7 +230,7 @@ impl Bridge {
     }
 
     pub(super) fn page_asks_changed(&self) {
-        let waiting: Vec<Value> = lock(&self.page_asks).waiting().iter().map(crate::page_asks::Asked::to_json).collect();
+        let waiting: Vec<Value> = lock(&self.page_asks).waiting().iter().map(crate::apps::browser::page_asks::Asked::to_json).collect();
         (self.emit)("mobius:page-asks-waiting", Value::Array(waiting));
     }
 
@@ -246,7 +246,7 @@ impl Bridge {
         let _ = self.grant_taker.set(take);
     }
 
-    pub(super) fn take_back_grants(&self, undo: Vec<crate::site_permissions::Undo>) {
+    pub(super) fn take_back_grants(&self, undo: Vec<crate::apps::browser::site_permissions::Undo>) {
         if let Some(take) = self.grant_taker.get() {
             for (origin, kinds) in undo {
                 take(&origin, &kinds);
@@ -255,7 +255,7 @@ impl Bridge {
     }
 
     pub(super) fn site_permissions_changed(&self) {
-        let waiting: Vec<Value> = lock(&self.site_permissions).waiting().iter().map(crate::site_permissions::Asked::to_json).collect();
+        let waiting: Vec<Value> = lock(&self.site_permissions).waiting().iter().map(crate::apps::browser::site_permissions::Asked::to_json).collect();
         (self.emit)("mobius:site-permissions-waiting", Value::Array(waiting));
         (self.emit)("mobius:site-permissions-kept", lock(&self.site_permissions).list());
     }
@@ -348,7 +348,7 @@ impl Bridge {
     /// announced as `mobius:drives-changed` by "another app".
     pub(super) fn watch_places(&self) {
         let emit = self.emit.clone();
-        let watcher = crate::local_drive::watch(self.drives.places(), Arc::new(move |drive: &str, path: &str| {
+        let watcher = crate::apps::files::local_drive::watch(self.drives.places(), Arc::new(move |drive: &str, path: &str| {
             emit("mobius:drives-changed", json!({ "drive": drive, "path": path, "by": "another app" }));
         }));
         *self.place_watcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = watcher;
@@ -462,7 +462,7 @@ impl Bridge {
             // Open in your usual browser: the tab's page, in the browser the computer uses for links.
             "openElsewhere" => {
                 let url = tab().and_then(|t| b.state()["tabs"].as_array().and_then(|tabs| tabs.iter().find(|x| x["id"] == t)).and_then(|x| x["url"].as_str().map(str::to_owned)));
-                match url.as_deref().map(crate::open_elsewhere::open) {
+                match url.as_deref().map(crate::apps::browser::open_elsewhere::open) {
                     Some(Ok(())) => json!({ "ok": true }),
                     Some(Err(message)) => json!({ "ok": false, "message": message }),
                     None => json!({ "ok": false, "message": "That tab is gone." }),
@@ -594,7 +594,7 @@ impl Bridge {
         }
         let title: String = if title.is_empty() { if tab_title.is_empty() { url.clone() } else { tab_title } } else { title }.chars().take(120).collect();
         let source: String = page_url.chars().take(500).collect();
-        json!({ "ok": true, "item": { "kind": "page", "title": title, "source": source, "text": crate::context_file::cut(&text) } })
+        json!({ "ok": true, "item": { "kind": "page", "title": title, "source": source, "text": crate::assistant::context_file::cut(&text) } })
     }
 
     /// The text selected on the page that is showing, as something to attach: on-canvas actions for the web.
@@ -612,7 +612,7 @@ impl Bridge {
         let name = if title.is_empty() { if tab_title.is_empty() { url.clone() } else { tab_title } } else { title };
         let title: String = format!("Selected on {name}").chars().take(120).collect();
         let source: String = page_url.chars().take(500).collect();
-        json!({ "ok": true, "item": { "kind": "page", "title": title, "source": source, "text": crate::context_file::cut(&text) } })
+        json!({ "ok": true, "item": { "kind": "page", "title": title, "source": source, "text": crate::assistant::context_file::cut(&text) } })
     }
 
     pub(super) fn context_file(&self) -> Value {
@@ -620,7 +620,7 @@ impl Bridge {
         let chosen = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1").then(|| std::env::var("MOBIUS_TEST_PICK_FILE").ok()).flatten().map(PathBuf::from);
         let file = chosen.or_else(|| self.dialogs.get().and_then(|d| d.pick_text_file()));
         match file {
-            Some(f) => crate::context_file::read_text_file(&f),
+            Some(f) => crate::assistant::context_file::read_text_file(&f),
             None => json!({ "ok": true, "item": null }),
         }
     }
@@ -639,7 +639,7 @@ impl Bridge {
         let project = args.get("project").and_then(Value::as_str).unwrap_or("");
         let base = self.serve_preview(project)?;
         let page = args.get("page").and_then(Value::as_str).filter(|p| !p.trim().is_empty());
-        let url = crate::code_preview::page_url(&base, page)?;
+        let url = crate::apps::code::code_preview::page_url(&base, page)?;
         let browser = self.browser.get().ok_or("no window is open")?.clone();
         let mark = self.code_previews.mark(project).unwrap_or(0);
         let same = |a: &str| a.split(['?', '#']).next() == url.split(['?', '#']).next() || (a.trim_end_matches("index.html") == url.trim_end_matches("index.html"));
@@ -659,8 +659,8 @@ impl Bridge {
         let (title, text) = browser.read(&tab).map(|(_, title, text)| (title, text)).unwrap_or_default();
         self.mark_driver(&browser, "browser.read", &json!({ "tabId": tab }), "", conversation);
         let shown = page.map_or("index.html", |p| p.trim().trim_start_matches('/'));
-        (self.emit)("mobius:code-preview", json!({ "project": project, "kind": "checked", "url": base, "page": shown, "errors": crate::code_preview::error_count(&reports) }));
-        Ok(crate::code_preview::check_text(shown, loaded, &reports, &title, &text))
+        (self.emit)("mobius:code-preview", json!({ "project": project, "kind": "checked", "url": base, "page": shown, "errors": crate::apps::code::code_preview::error_count(&reports) }));
+        Ok(crate::apps::code::code_preview::check_text(shown, loaded, &reports, &title, &text))
     }
 
     /// A task's tabs change hands: Take over makes the tabs Mobius drives the person's, Hand back gives them back, and
@@ -687,7 +687,7 @@ impl Bridge {
     /// Reads the chosen profile's bookmarks and/or history and adds them, and reads its search engines and open tabs
     /// for the window. A part that fails is reported, the other parts still come over.
     pub(super) fn import_from_browser(&self, browser: &str, folder: &str, what: &Value) -> Value {
-        let dir = match crate::browser_import::profile_dir(browser, folder) {
+        let dir = match crate::apps::browser::browser_import::profile_dir(browser, folder) {
             Ok(dir) => dir,
             Err(message) => return json!({ "ok": false, "message": message }),
         };
@@ -695,7 +695,7 @@ impl Bridge {
         let mut out = json!({ "ok": true });
         let mut problems = Vec::new();
         if wants("bookmarks") {
-            match crate::browser_import::read_bookmarks(&dir.join("Bookmarks")) {
+            match crate::apps::browser::browser_import::read_bookmarks(&dir.join("Bookmarks")) {
                 Ok(rows) => {
                     out["found"]["bookmarks"] = json!(rows.len());
                     out["bookmarks"] = json!(lock(&self.bookmarks).import(&rows));
@@ -705,7 +705,7 @@ impl Bridge {
             }
         }
         if wants("history") {
-            match crate::browser_import::read_history(&dir.join("History"), &self.data_dir.join("import")) {
+            match crate::apps::browser::browser_import::read_history(&dir.join("History"), &self.data_dir.join("import")) {
                 Ok(rows) => {
                     out["found"]["history"] = json!(rows.len());
                     out["history"] = json!(lock(&self.history).import(&rows));
@@ -716,13 +716,13 @@ impl Bridge {
         }
         // Search engines and open tabs are handed to the window, which keeps the engine and opens the tabs.
         if wants("search") {
-            match crate::browser_import::read_search_engines(&dir, &self.data_dir.join("import")) {
+            match crate::apps::browser::browser_import::read_search_engines(&dir, &self.data_dir.join("import")) {
                 Ok(rows) => out["search"] = json!(rows.iter().map(|e| json!({ "name": e.name, "keyword": e.keyword, "url": e.url, "default": e.default })).collect::<Vec<_>>()),
                 Err(e) => problems.push(e),
             }
         }
         if wants("tabs") {
-            match crate::browser_import::read_open_tabs(&dir) {
+            match crate::apps::browser::browser_import::read_open_tabs(&dir) {
                 Ok(rows) => out["tabs"] = json!(rows.iter().map(|t| json!({ "url": t.url, "title": t.title, "pinned": t.pinned, "window": t.window })).collect::<Vec<_>>()),
                 Err(e) => problems.push(e),
             }

@@ -4,7 +4,7 @@ Status: building (Nov 25, 2026). PR A is in two parts: A1 adds `crates/mobius-vo
 writes down a recording with Whisper and Silero VAD, and `.github/workflows/voice.yml`, which builds, signs and
 publishes it. A2 pins what A1's workflow publishes and adds the `device` listener, the downloads and Settings.
 
-A2 (`crates/mobius-host/src/voice_local.rs`): the host downloads the program and the chosen model (base.en, about
+A2 (`crates/mobius-host/src/sound/voice_local.rs`): the host downloads the program and the chosen model (base.en, about
 161 MB, or small.en, about 376 MB) from the `voice-0.1.0` prerelease, checks each against its pinned SHA-256, runs the
 program while it's used and stops it after five idle minutes. The window converts recordings to 16 kHz WAV when the
 host asks for one. A new install listens with `device` first and the chat model's server as its fallback; an install
@@ -17,7 +17,7 @@ cloud service add their own key. Meetings hear both sides of a call and say who 
 
 ## Where things stand (main at 5ad86f5)
 
-- `crates/mobius-host/src/voice.rs`: listening through a speech server the person runs themselves (OpenAI audio
+- `crates/mobius-host/src/sound/voice.rs`: listening through a speech server the person runs themselves (OpenAI audio
   format, e.g. faster-whisper/Speaches at `127.0.0.1:8000`) or ElevenLabs Scribe (`scribe_v1`, no speaker labels asked
   for). Speaking through a local Kokoro server (`127.0.0.1:8880`) or ElevenLabs.
 - `crates/mobius-host/src/bridge.rs` `listen()`: tries `listenWith`, then `listenFallback` (chat | local | elevenlabs | off).
@@ -38,7 +38,7 @@ others), speaker diarization, and text-to-speech (Piper) in one library.
 
 - A small program, `crates/mobius-voice`, its own workspace (sherpa-onnx's Windows library uses the static C runtime,
   and a crash in the speech code can't take Mobius down). Mobius downloads it like the homeserver: from its own
-  prerelease, checked against a pinned SHA-256. `crates/mobius-host/src/voice_local.rs` runs it,
+  prerelease, checked against a pinned SHA-256. `crates/mobius-host/src/sound/voice_local.rs` runs it,
   behind a new `listenWith` value `device`. Runs off the UI thread; one model loaded at a time, dropped after a few idle
   minutes so it doesn't hold memory.
 - Words: Whisper models run through sherpa-onnx (see "Whisper's part" below). Exact models are picked in PR A after

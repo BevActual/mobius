@@ -1,4 +1,4 @@
-// A stand-in language server for tests (crates/mobius-host/src/code_lsp.rs and e2e/code.spec.ts): it speaks the
+// A stand-in language server for tests (crates/mobius-host/src/apps/code/code_lsp.rs and e2e/code.spec.ts): it speaks the
 // protocol over its input and output and answers from the text it was sent, without knowing any language.
 // Problems: each line with TODO. Completion: toFixed and toString. Hover: `const <word>: number`. Definition: the
 // word's first place. References and rename: every place of the word. Formatting: trailing spaces removed. Quick

@@ -154,7 +154,7 @@ export interface AccountsBridge {
   /**
    * The Passwords app: KeePass vaults kept outside the workspace, opened in the host. Entries come without their
    * passwords; `reveal` gives one when the person asks to see it, and `copy` puts one on the clipboard from the host.
-   * Only the Tauri shell has it. Results are JSON as crates/mobius-host/src/passwords.rs makes them.
+   * Only the Tauri shell has it. Results are JSON as crates/mobius-host/src/apps/passwords/passwords.rs makes them.
    */
   /**
    * Sync with a Mobius server the person runs. The vault key stays in the system's secret store; `setUp` without a

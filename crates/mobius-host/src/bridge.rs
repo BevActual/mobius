@@ -6,6 +6,7 @@
 mod accounts;
 mod assistants;
 mod browser;
+mod calls;
 mod code;
 mod conversations;
 mod documents;
@@ -40,9 +41,9 @@ use mobius_store::settings::Settings;
 use mobius_store::{appearance, preferences};
 use serde_json::{Value, json};
 
-use crate::agent::{self, AgentService, QuickModel, is_conversation_id, is_model_name};
+use crate::assistant::agent::{self, AgentService, QuickModel, is_conversation_id, is_model_name};
 use crate::process::{CoreProcess, Status};
-use crate::secrets::Secrets;
+use crate::sign_in::secrets::Secrets;
 
 #[derive(Debug, PartialEq)]
 pub enum BridgeError {
@@ -87,6 +88,11 @@ pub fn system_locale() -> Option<String> {
 pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 type Out = Result<Value, BridgeError>;
+
+/// What an unlisted call gets.
+fn not_listed(namespace: &str, method: &str) -> Out {
+    Err(BridgeError::NotAvailable(format!("{namespace}.{method} is not available in this build yet.")))
+}
 
 /// Two conversations' messages as one, turn by turn: each turn starts at a person's message and goes by when it
 /// was asked. Each list is already in order; a turn with no time goes with the turn before it.
@@ -223,16 +229,16 @@ struct SyncHost {
     ended_turns: Mutex<std::collections::HashMap<(String, String), Vec<String>>>,
     browser_pages: BrowserPages,
     data_dir: PathBuf,
-    drives: Arc<crate::drives::Drives>,
-    contact_accounts: Arc<crate::contact_accounts::ContactAccounts>,
-    turn_history: Arc<crate::turn_history::TurnHistory>,
+    drives: Arc<crate::apps::files::drives::Drives>,
+    contact_accounts: Arc<crate::apps::contacts::contact_accounts::ContactAccounts>,
+    turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
     emit: Emit,
-    changed_outside: crate::mcp_server::Changed,
+    changed_outside: crate::assistant::mcp_server::Changed,
     /// The bridge, once this computer runs agent jobs (`mobius-runner`): jobs start through it.
     runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>>,
-    calendar_accounts: Arc<crate::calendar_accounts::Accounts>,
+    calendar_accounts: Arc<crate::apps::calendar::calendar_accounts::Accounts>,
     /// Messages' accounts, for the team's chat that each sync round keeps.
-    messages: Arc<crate::messages::Accounts>,
+    messages: Arc<crate::apps::messages::messages::Accounts>,
 }
 
 impl SyncHost {
@@ -245,16 +251,16 @@ impl SyncHost {
 struct HearingSource<'a> {
     workspace: &'a mobius_workspace::files::Workspace,
     songs: &'a mobius_workspace::notes::Notes,
-    music: &'a crate::music::Music,
+    music: &'a crate::apps::music::music::Music,
     /// The listening model chosen in Settings (its address, key and model), when one is.
     listener: Option<(String, Option<String>, String)>,
     /// The listening model on this computer, when that is the one chosen.
-    here: Option<Arc<crate::sound_local::DeviceSound>>,
+    here: Option<Arc<crate::sound::sound_local::DeviceSound>>,
     /// The voice print model, when Speaker labels are set up.
     speaker_print: Option<std::path::PathBuf>,
 }
 
-impl crate::hearing::Source for HearingSource<'_> {
+impl crate::sound::hearing::Source for HearingSource<'_> {
     fn bytes(&self, path: &str, limit: u64) -> Result<Vec<u8>, String> {
         let file = self.workspace.locate(path).map_err(|_| format!("There is no file at {path}."))?;
         let size = std::fs::metadata(&file).map_err(|e| e.to_string())?.len();
@@ -271,30 +277,30 @@ impl crate::hearing::Source for HearingSource<'_> {
     }
 
     fn listen(&self, body: Value) -> Result<String, String> {
-        let (address, key, model) = self.listener.as_ref().ok_or(crate::hearing::NO_LISTENER)?;
-        crate::hearing::ask(address, key.as_deref(), model, body)
+        let (address, key, model) = self.listener.as_ref().ok_or(crate::sound::hearing::NO_LISTENER)?;
+        crate::sound::hearing::ask(address, key.as_deref(), model, body)
     }
     fn here(&self) -> bool {
         self.here.is_some()
     }
     fn listen_here(&self, asks: &[(Vec<u8>, String)]) -> Result<Vec<String>, String> {
-        self.here.as_ref().ok_or(crate::hearing::NO_LISTENER)?.listen(asks)
+        self.here.as_ref().ok_or(crate::sound::hearing::NO_LISTENER)?.listen(asks)
     }
     fn speaker_print(&self) -> Option<std::path::PathBuf> {
         self.speaker_print.clone()
     }
 }
 
-impl crate::sync_pairs::SyncHost for SyncHost {
-    fn drive(&self, id: &str) -> Result<Box<dyn crate::drives::Drive>, String> {
+impl crate::apps::files::sync_pairs::SyncHost for SyncHost {
+    fn drive(&self, id: &str) -> Result<Box<dyn crate::apps::files::drives::Drive>, String> {
         // A CardDAV address book syncs like a drive folder.
-        if id.starts_with(crate::contact_accounts::PREFIX) {
+        if id.starts_with(crate::apps::contacts::contact_accounts::PREFIX) {
             return self.contact_accounts.drive(id);
         }
         self.drives.open(id)
     }
     fn drive_name(&self, id: &str) -> Option<String> {
-        if id.starts_with(crate::contact_accounts::PREFIX) {
+        if id.starts_with(crate::apps::contacts::contact_accounts::PREFIX) {
             return self.contact_accounts.name(id);
         }
         self.drives.name(id)
@@ -306,8 +312,8 @@ impl crate::sync_pairs::SyncHost for SyncHost {
     }
     fn held(&self, folder: &str, since: u64) -> Result<std::collections::HashSet<String>, String> {
         let workspace = self.workspace();
-        let waiting: Vec<crate::turn_history::Turn> = self.turn_history.waiting(since).into_iter().map(|(_, t)| t).collect();
-        crate::drive_sync::held_paths(&waiting, folder, &|t| match &t.end {
+        let waiting: Vec<crate::assistant::turn_history::Turn> = self.turn_history.waiting(since).into_iter().map(|(_, t)| t).collect();
+        crate::apps::files::drive_sync::held_paths(&waiting, folder, &|t| match &t.end {
             Some(end) => workspace.changed_between(&t.start, end),
             None => workspace.changed_since(&t.start),
         })
@@ -315,7 +321,7 @@ impl crate::sync_pairs::SyncHost for SyncHost {
     fn checkpoint(&self, reason: &str) -> Result<(), String> {
         self.workspace().mark(reason).map(|_| ())
     }
-    fn changed(&self, pair: &crate::sync_pairs::SyncPair, status: &crate::sync_pairs::Status) {
+    fn changed(&self, pair: &crate::apps::files::sync_pairs::SyncPair, status: &crate::apps::files::sync_pairs::Status) {
         (self.emit)("mobius:drive-sync", json!({ "pair": pair.id, "status": status }));
     }
     fn brought_in(&self, paths: &[String]) {
@@ -347,17 +353,17 @@ mod calendar_path_tests {
     }
 }
 
-impl crate::server_sync::Host for SyncHost {
+impl crate::sync::server_sync::Host for SyncHost {
     fn root(&self) -> Result<PathBuf, String> {
-        crate::sync_pairs::SyncHost::root(self)
+        crate::apps::files::sync_pairs::SyncHost::root(self)
     }
     fn held(&self, folder: &str, since: u64) -> Result<std::collections::HashSet<String>, String> {
-        crate::sync_pairs::SyncHost::held(self, folder, since)
+        crate::apps::files::sync_pairs::SyncHost::held(self, folder, since)
     }
     /// Reads what each waiting turn changed once, not once for each folder: a round runs at every save.
     fn held_everywhere(&self, since: u64) -> Result<std::collections::HashSet<String>, String> {
         let workspace = self.workspace();
-        let waiting: Vec<crate::turn_history::Turn> = self.turn_history.waiting(since).into_iter().map(|(_, t)| t).collect();
+        let waiting: Vec<crate::assistant::turn_history::Turn> = self.turn_history.waiting(since).into_iter().map(|(_, t)| t).collect();
         let mut ended = lock(&self.ended_turns);
         ended.retain(|(start, end), _| waiting.iter().any(|t| t.start == *start && t.end.as_ref() == Some(end)));
         let mut held = std::collections::HashSet::new();
@@ -378,13 +384,13 @@ impl crate::server_sync::Host for SyncHost {
         Ok(held)
     }
     fn checkpoint(&self, reason: &str) -> Result<(), String> {
-        crate::sync_pairs::SyncHost::checkpoint(self, reason)
+        crate::apps::files::sync_pairs::SyncHost::checkpoint(self, reason)
     }
     fn changed(&self, status: &Value) {
         (self.emit)("mobius:server-sync", status.clone());
     }
     fn brought_in(&self, paths: &[String]) {
-        crate::sync_pairs::SyncHost::brought_in(self, paths);
+        crate::apps::files::sync_pairs::SyncHost::brought_in(self, paths);
     }
     fn present(&self, presence: &Value) {
         (self.emit)("mobius:presence", presence.clone());
@@ -394,9 +400,9 @@ impl crate::server_sync::Host for SyncHost {
         let bookmarks = lock(&p.bookmarks).list(usize::MAX);
         let history = { let h = lock(&p.history); h.enabled().then(|| h.list(usize::MAX)) };
         let tabs: Vec<(String, String)> = p.browser.get().map(|b| b.list().into_iter().map(|(_, url, title, _)| (url, title)).collect()).unwrap_or_default();
-        let sync = crate::browser_sync::Sync::new(root, &self.data_dir);
-        let device = crate::browser_sync::device_id(&self.data_dir);
-        match sync.send(&bookmarks, history.as_deref(), &device, &crate::browser_sync::device_name(), &tabs, now_ms()) {
+        let sync = crate::apps::browser::browser_sync::Sync::new(root, &self.data_dir);
+        let device = crate::apps::browser::browser_sync::device_id(&self.data_dir);
+        match sync.send(&bookmarks, history.as_deref(), &device, &crate::apps::browser::browser_sync::device_name(), &tabs, now_ms()) {
             Ok(()) => *lock(&p.started) = Some((bookmarks, history)),
             Err(e) => eprintln!("[sync] the Browser's pages weren't written for the round: {e}"),
         }
@@ -404,7 +410,7 @@ impl crate::server_sync::Host for SyncHost {
     fn after_round(&self, root: &std::path::Path) {
         let p = &self.browser_pages;
         let Some((bookmarks_then, history_then)) = lock(&p.started).take() else { return };
-        let sync = crate::browser_sync::Sync::new(root, &self.data_dir);
+        let sync = crate::apps::browser::browser_sync::Sync::new(root, &self.data_dir);
         let Ok((bookmarks, history)) = sync.take(&bookmarks_then, history_then.as_deref()) else { return };
         // A store changed while the round ran keeps its change; the next round sends it and brings the rest.
         {
@@ -424,9 +430,9 @@ impl crate::server_sync::Host for SyncHost {
     fn busy_times(&self, name: &str, account: &str) -> Option<String> {
         let calendar = mobius_workspace::calendar::Calendar::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
         calendar.set_mirrors(self.calendar_accounts.mirrors(&calendar.local_calendars()));
-        calendar.busy_ics(name, account, crate::server_sync::BUSY_DAYS, chrono::Local::now().date_naive()).ok()
+        calendar.busy_ics(name, account, crate::sync::server_sync::BUSY_DAYS, chrono::Local::now().date_naive()).ok()
     }
-    fn team_chat(&self, chat: &crate::team_chat::TeamChat) -> Result<Option<String>, String> {
+    fn team_chat(&self, chat: &crate::apps::messages::team_chat::TeamChat) -> Result<Option<String>, String> {
         self.messages.team_chat(chat)
     }
     fn left_team_chat(&self, user: &str) {
@@ -656,14 +662,14 @@ struct RoomTurn {
 
 pub struct Bridge {
     engine: std::sync::OnceLock<String>,
-    endpoints: Mutex<crate::endpoints::Endpoints>,
+    endpoints: Mutex<crate::model::endpoints::Endpoints>,
     archive: Mutex<mobius_store::archive::Archive>,
     last_notice: Mutex<Option<(String, std::time::Instant)>>,
     /// The words of the newest letters, which never change, so Second look reads each file once and not at every pause.
     letters: Mutex<std::collections::HashMap<String, String>>,
-    models: OnceLock<Arc<crate::models::Models>>,
+    models: OnceLock<Arc<crate::model::models::Models>>,
     /// The memory AI models hold on the graphics card (model_memory.rs).
-    model_memory: Arc<crate::model_memory::ModelMemory>,
+    model_memory: Arc<crate::model::model_memory::ModelMemory>,
     quick: Mutex<Option<QuickEntry>>,
     /// The launcher's key that works from anywhere on the computer (Ctrl+Space unless changed).
     launcher_key: Mutex<Option<QuickEntry>>,
@@ -676,9 +682,9 @@ pub struct Bridge {
     last_downloads: Mutex<Value>,
     quit: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     /// The window system's side of Mobius using the computer (computer.rs). Set by the shell where it can.
-    computer: OnceLock<Arc<dyn crate::computer::Computer>>,
+    computer: OnceLock<Arc<dyn crate::computer_use::computer::Computer>>,
     /// A job the person shows Mobius Live once.
-    watching: crate::watching::Watching,
+    watching: crate::computer_use::watching::Watching,
     /// The conversation whose turn last acted in another program, and when: the person's own mouse or keys pause it.
     /// Also whether they already took over since, so a stream of mouse moves pauses it once.
     computer_acting: Mutex<Option<(String, std::time::Instant, bool)>>,
@@ -694,7 +700,7 @@ pub struct Bridge {
     /// The folder of real files the assistant's file tools work in.
     workspace: mobius_workspace::files::Workspace,
     /// The workspace's web pages, served to the Browser on this computer.
-    pages: Arc<crate::pages::Pages>,
+    pages: Arc<crate::apps::browser::pages::Pages>,
     /// For each conversation, the checkpoint taken when its last turn began: what that turn changed, and the way back.
     turn_marks: Arc<Mutex<std::collections::HashMap<String, String>>>,
     /// Agent jobs running here, by conversation (a runner only).
@@ -718,13 +724,13 @@ pub struct Bridge {
     /// in the moment after a turn would be counted as the turn's, and its Discard would lose it.
     end_marks: Arc<(Mutex<u32>, std::sync::Condvar)>,
     /// Every turn's checkpoints, not only the last, so older turns can be looked at and put back too.
-    turn_history: Arc<crate::turn_history::TurnHistory>,
+    turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone: its conversation, the checkpoint before it, and the turns it took out.
-    rewound: Mutex<Option<(String, String, Vec<crate::turn_history::Turn>)>>,
+    rewound: Mutex<Option<(String, String, Vec<crate::assistant::turn_history::Turn>)>>,
     /// The tabs a running task uses, and the conversation each belongs to.
     tab_drivers: Mutex<std::collections::HashMap<String, String>>,
     /// Tools from other programs the person set up (MCP servers).
-    mcp: Arc<crate::mcp::McpState>,
+    mcp: Arc<crate::assistant::mcp::McpState>,
     notes: mobius_workspace::notes::Notes,
     docs: mobius_workspace::notes::Notes,
     papers: mobius_workspace::papers::Papers,
@@ -761,17 +767,17 @@ pub struct Bridge {
     /// Pictures of scenes Mobius asked for (`scene.look`) that the window is drawing, each with who waits for it.
     scene_looks: Mutex<std::collections::HashMap<String, std::sync::mpsc::Sender<Value>>>,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
-    media: crate::media_lib::MediaLib,
+    media: crate::apps::media::media_lib::MediaLib,
     /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.
-    passwords: Arc<crate::passwords::Passwords>,
+    passwords: Arc<crate::apps::passwords::passwords::Passwords>,
     /// The Views app's dashboards: JSON files of tiles in `views/<folder>/<view>.json`.
     views: mobius_workspace::notes::Notes,
     research: mobius_workspace::notes::Notes,
     reading: mobius_workspace::notes::Notes,
     /// The Wiki app's pages, and the changes offered to it that wait.
     wiki: mobius_workspace::notes::Notes,
-    wiki_incoming: crate::wiki::Incoming,
-    projects: crate::projects::Projects,
+    wiki_incoming: crate::apps::notes::wiki::Incoming,
+    projects: crate::spaces::projects::Projects,
     /// Second copies of what a space holds, being tried (Try it both ways): the one the window shows, the one each
     /// chat's turn works in, and the workbooks of the last one used.
     ways: mobius_workspace::ways::Ways,
@@ -779,37 +785,37 @@ pub struct Bridge {
     turn_ways: Mutex<std::collections::HashMap<String, String>>,
     way_sheets: Mutex<Option<(String, Arc<mobius_workspace::sheets::Sheets>)>>,
     /// One live copy of each document open in some tab or window (live_docs.rs).
-    live: crate::live_docs::LiveDocs,
-    databases: crate::database::Databases,
+    live: crate::sync::live_docs::LiveDocs,
+    databases: crate::apps::database::database::Databases,
     songs: mobius_workspace::notes::Notes,
     /// Music's own sound engine.
-    music: crate::music::Music,
+    music: crate::apps::music::music::Music,
     /// The local Mobius space's homeserver, fetched and started the first time the space opens.
-    homeserver: Arc<crate::homeserver::Homeserver>,
+    homeserver: Arc<crate::apps::messages::homeserver::Homeserver>,
     /// Listening on this computer with Whisper, downloaded the first time it is set up in Settings, Voice.
-    device_voice: Arc<crate::voice_local::DeviceVoice>,
+    device_voice: Arc<crate::sound::voice_local::DeviceVoice>,
     /// The clip Video is writing captions from.
-    clip_sound: crate::video_listen::ClipSound,
+    clip_sound: crate::apps::video::video_listen::ClipSound,
     /// Making sounds on this computer: the sound program and model, downloaded on request (sound_local.rs).
-    device_sound: Arc<crate::sound_local::DeviceSound>,
+    device_sound: Arc<crate::sound::sound_local::DeviceSound>,
     /// Loops on this computer: the same add-on's ace-server and ACE-Step's models (sound_local.rs).
-    device_loop: Arc<crate::sound_local::DeviceSound>,
+    device_loop: Arc<crate::sound::sound_local::DeviceSound>,
     /// Stems on this computer: the add-on's stem splitter and Demucs's weights (sound_local.rs, stems.rs).
-    device_stems: Arc<crate::sound_local::DeviceSound>,
-    device_singer: Arc<crate::sound_local::DeviceSound>,
-    device_sing: Arc<crate::sound_local::DeviceSound>,
+    device_stems: Arc<crate::sound::sound_local::DeviceSound>,
+    device_singer: Arc<crate::sound::sound_local::DeviceSound>,
+    device_sing: Arc<crate::sound::sound_local::DeviceSound>,
     /// The Studio voice: MOSS reading aloud on this computer's NVIDIA card.
-    device_studio: Arc<crate::sound_local::DeviceSound>,
+    device_studio: Arc<crate::sound::sound_local::DeviceSound>,
     /// The listening model on this computer (Settings, AI model, Hearing).
-    device_listener: Arc<crate::sound_local::DeviceSound>,
+    device_listener: Arc<crate::sound::sound_local::DeviceSound>,
     /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
-    device_pictures: Arc<crate::sound_local::DeviceSound>,
-    device_clips: Arc<crate::sound_local::DeviceSound>,
-    device_models: Arc<crate::sound_local::DeviceSound>,
+    device_pictures: Arc<crate::sound::sound_local::DeviceSound>,
+    device_clips: Arc<crate::sound::sound_local::DeviceSound>,
+    device_models: Arc<crate::sound::sound_local::DeviceSound>,
     /// While the Studio voice loads in the background.
     studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
-    meetings: crate::meeting::Meetings,
+    meetings: crate::apps::notes::meeting::Meetings,
     photos: mobius_workspace::photos::Photos,
     paint: mobius_workspace::paint::Paint,
     skills: mobius_workspace::skills::Skills,
@@ -818,57 +824,57 @@ pub struct Bridge {
     sheets: mobius_workspace::sheets::Sheets,
     code: mobius_workspace::code::Code,
     /// Commands left running in Code projects.
-    processes: crate::code_processes::Processes,
+    processes: crate::apps::code::code_processes::Processes,
     /// The Terminal app's real terminals (terminal_pty.rs): the person's own, never the agent's.
-    terminals: crate::terminal_pty::Terminals,
+    terminals: crate::apps::code::terminal_pty::Terminals,
     /// Language servers on this computer, one per Code project and language.
-    languages: crate::code_lsp::Languages,
+    languages: crate::apps::code::code_lsp::Languages,
     /// Each Code project's debugging session (code_debug.rs).
-    debugger: crate::code_debug::Debugger,
-    notebooks: crate::code_notebook::Notebooks,
+    debugger: crate::apps::code::code_debug::Debugger,
+    notebooks: crate::apps::code::code_notebook::Notebooks,
     /// The person's own language servers and debuggers (code_tools.rs).
-    code_tools: Arc<crate::code_tools::Tools>,
+    code_tools: Arc<crate::apps::code::code_tools::Tools>,
     /// Snippets (and later colours and themes) from Open VSX extensions (code_extensions.rs).
-    code_extensions: Arc<crate::code_extensions::Extensions>,
+    code_extensions: Arc<crate::apps::code::code_extensions::Extensions>,
     /// The test command of each Code project, which only the person sets.
-    code_tests: crate::code_tests::TestCommands,
+    code_tests: crate::apps::code::code_tests::TestCommands,
     /// Code's preview servers: a project's folder on this computer only (code_preview.rs).
-    code_previews: crate::code_preview::Previews,
+    code_previews: crate::apps::code::code_preview::Previews,
     tasks: mobius_workspace::tasks::Tasks,
     contacts: mobius_workspace::contacts::Contacts,
     calendar: mobius_workspace::calendar::Calendar,
-    calendar_accounts: Arc<crate::calendar_accounts::Accounts>,
+    calendar_accounts: Arc<crate::apps::calendar::calendar_accounts::Accounts>,
     /// The Messages app's accounts (Slack), read and sent through as the person.
-    messages: Arc<crate::messages::Accounts>,
+    messages: Arc<crate::apps::messages::messages::Accounts>,
     /// Folders on the person's own servers (WebDAV), opened from Files.
-    drives: Arc<crate::drives::Drives>,
+    drives: Arc<crate::apps::files::drives::Drives>,
     /// Watches the "This computer" folders so Files refreshes when another app changes them.
     place_watcher: Mutex<Option<::notify::RecommendedWatcher>>,
     /// The Code app's projects, watched for changes other apps make (another editor, git).
-    code_watcher: Mutex<Option<crate::code_watch::CodeWatch>>,
+    code_watcher: Mutex<Option<crate::apps::code::code_watch::CodeWatch>>,
     /// Linked Code folders (outside the workspace), each watched on its own: name -> (folder, watch).
-    code_linked_watchers: Mutex<std::collections::BTreeMap<String, (PathBuf, Option<crate::code_watch::CodeWatch>)>>,
+    code_linked_watchers: Mutex<std::collections::BTreeMap<String, (PathBuf, Option<crate::apps::code::code_watch::CodeWatch>)>>,
     /// Files picked on Google Drive, opened from Files (`drive.file` only).
-    google_drive: Mutex<Arc<crate::google_drive::GoogleDrive>>,
+    google_drive: Mutex<Arc<crate::apps::files::google_drive::GoogleDrive>>,
     /// Google and Microsoft accounts signed in to once for several apps (Settings › Accounts).
-    identities: Arc<crate::identities::Identities>,
+    identities: Arc<crate::sign_in::identities::Identities>,
     /// Workspace folders synced with a folder on a drive.
-    syncs: Arc<crate::sync_pairs::Syncs>,
+    syncs: Arc<crate::apps::files::sync_pairs::Syncs>,
     /// Docs and Notes kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
-    server_sync: Arc<crate::server_sync::ServerSync>,
+    server_sync: Arc<crate::sync::server_sync::ServerSync>,
     /// The phones the person connected (docs/design/phone.md).
-    phone: Arc<crate::phone::PhoneLink>,
+    phone: Arc<crate::sync::phone::PhoneLink>,
     /// Address books on CardDAV servers, each synced with its folder under `contacts/`.
-    contact_accounts: Arc<crate::contact_accounts::ContactAccounts>,
-    mail: Arc<crate::mail::store::Mail>,
+    contact_accounts: Arc<crate::apps::contacts::contact_accounts::ContactAccounts>,
+    mail: Arc<crate::apps::mail::store::Mail>,
     /// What Mobius remembers about the person between conversations.
-    memory: crate::memory::Memory,
+    memory: crate::assistant::memory::Memory,
     /// Requests to make at times of day.
-    schedules: crate::schedules::Schedules,
-    providers: Arc<crate::providers::Providers>,
+    schedules: crate::assistant::schedules::Schedules,
+    providers: Arc<crate::model::providers::Providers>,
     /// Settings, Usage: the tokens each model call used, and the price list that estimates what they cost.
-    usage: Arc<crate::usage::UsageBook>,
-    prices: Arc<crate::usage::PriceList>,
+    usage: Arc<crate::model::usage::UsageBook>,
+    prices: Arc<crate::model::usage::PriceList>,
     /// Off in the tests, which must not reach the internet.
     fetch_prices: bool,
     /// For each conversation, the app its last message was sent from ("mail"), so its use is counted there.
@@ -877,22 +883,22 @@ pub struct Bridge {
     space_turns: Arc<Mutex<std::collections::HashMap<String, SpaceTurn>>>,
     room_turns: Arc<Mutex<std::collections::HashMap<String, RoomTurn>>>,
     /// Small questions a tool is asking the model all at once (`ask_each`), waiting for their answers.
-    asks: crate::ask_each::Asks,
+    asks: crate::assistant::ask_each::Asks,
     /// Signing in to a gateway that hands out a key (OpenRouter); tests point it at a pretend site.
-    key_sign_in: Mutex<Arc<crate::key_sign_in::KeySignIn>>,
-    hf_sign_in: Mutex<Arc<crate::device_sign_in::DeviceSignIn>>,
-    copilot: Arc<crate::copilot_account::CopilotAccount>,
+    key_sign_in: Mutex<Arc<crate::sign_in::key_sign_in::KeySignIn>>,
+    hf_sign_in: Mutex<Arc<crate::sign_in::device_sign_in::DeviceSignIn>>,
+    copilot: Arc<crate::sign_in::copilot_account::CopilotAccount>,
     copilot_command: Mutex<Option<PathBuf>>,
     /// Conversations with Google Antigravity, the second agent.
-    antigravity: Arc<crate::antigravity::Antigravity>,
+    antigravity: Arc<crate::model::antigravity::Antigravity>,
     /// This bridge, once it is shared: Antigravity's turns run on threads of their own and report back through it.
     me: OnceLock<std::sync::Weak<Bridge>>,
     /// The Claude Code CLI to use; tests set a fake one.
     claude_command: Mutex<Option<PathBuf>>,
     /// Other apps using Mobius's tools over MCP.
-    mcp_server: crate::mcp_server::McpServer,
+    mcp_server: crate::assistant::mcp_server::McpServer,
     /// The ChatGPT sign-in; tests point it at a pretend OpenAI.
-    chatgpt: Arc<Mutex<Arc<crate::chatgpt::ChatGpt>>>,
+    chatgpt: Arc<Mutex<Arc<crate::sign_in::chatgpt::ChatGpt>>>,
     secrets: Arc<dyn Secrets>,
     /// For tests: what a sign-in would have opened, instead of opening a window.
     signed_in_with: Mutex<Vec<String>>,
@@ -903,19 +909,19 @@ pub struct Bridge {
     history: Arc<Mutex<History>>,
     bookmarks: Arc<Mutex<Bookmarks>>,
     /// What web pages may use (camera, microphone, screen, location, notifications), per site.
-    site_permissions: Mutex<crate::site_permissions::SitePermissions>,
+    site_permissions: Mutex<crate::apps::browser::site_permissions::SitePermissions>,
     grant_taker: OnceLock<Box<dyn Fn(&str, &[String]) + Send + Sync>>,
     /// What pages ask the person in a box (alert, confirm, prompt, leave this page, sign in), waiting on the strip.
-    page_asks: Mutex<crate::page_asks::PageAsks>,
+    page_asks: Mutex<crate::apps::browser::page_asks::PageAsks>,
     /// A web page's right-click menu, shown as Mobius's own.
-    page_menus: Mutex<crate::page_menus::PageMenus>,
+    page_menus: Mutex<crate::apps::browser::page_menus::PageMenus>,
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
-    browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
+    browser_settings: Mutex<crate::apps::browser::browser_settings::BrowserSettings>,
     browser_settings_file: PathBuf,
     /// Held while they are changed and applied.
     browser_settings_turn: Mutex<()>,
     /// Ads and trackers in the Browser's tabs, blocked when the person asks for it.
-    ad_block: Arc<crate::ad_block::AdBlock>,
+    ad_block: Arc<crate::apps::browser::ad_block::AdBlock>,
     /// The computer's Downloads folder, for when no folder of the person's is chosen.
     default_downloads_dir: Mutex<Option<PathBuf>>,
     browser_hooks: OnceLock<BrowserHooks>,
@@ -925,7 +931,7 @@ pub struct Bridge {
 /// shell also writes them before Chromium starts), and `clear` clears cookies and site data or cached files now.
 pub struct BrowserHooks {
     pub apply: Box<dyn Fn(Vec<(String, Value)>) + Send + Sync>,
-    pub clear: Box<dyn Fn(crate::browser_settings::Clear) -> Result<(), String> + Send + Sync>,
+    pub clear: Box<dyn Fn(crate::apps::browser::browser_settings::Clear) -> Result<(), String> + Send + Sync>,
 }
 
 /// At most this many agent runs start from one look at new mail, so a flood of mail cannot start a flood of runs.
@@ -939,18 +945,18 @@ impl Bridge {
         let testing = std::env::var_os("MOBIUS_TEST").is_some() && std::env::var_os("MOBIUS_TEST_NEW_INSTALL").is_none();
         let nothing_chosen = !data_dir.join("preferences.json").exists();
         let fresh = !testing && nothing_chosen && !data_dir.join("workspace").exists();
-        let chatgpt = Arc::new(Mutex::new(Arc::new(crate::chatgpt::ChatGpt::new(crate::chatgpt::ISSUER, crate::chatgpt::API, secrets.clone()))));
-        let calendar_accounts = Arc::new(crate::calendar_accounts::Accounts::new(&data_dir, secrets.clone()));
+        let chatgpt = Arc::new(Mutex::new(Arc::new(crate::sign_in::chatgpt::ChatGpt::new(crate::sign_in::chatgpt::ISSUER, crate::sign_in::chatgpt::API, secrets.clone()))));
+        let calendar_accounts = Arc::new(crate::apps::calendar::calendar_accounts::Accounts::new(&data_dir, secrets.clone()));
         let agent = AgentService::new(core.clone(), data_dir.join("agent-settings.json"), secrets.clone());
         let source = chatgpt.clone();
-        agent.add_token_source(crate::providers::CHATGPT_ADDRESS, Arc::new(move || lock(&source).clone().access_token()));
-        let copilot = Arc::new(crate::copilot_account::CopilotAccount::new(secrets.clone()));
+        agent.add_token_source(crate::model::providers::CHATGPT_ADDRESS, Arc::new(move || lock(&source).clone().access_token()));
+        let copilot = Arc::new(crate::sign_in::copilot_account::CopilotAccount::new(secrets.clone()));
         let account = copilot.clone();
-        agent.add_token_source(crate::providers::COPILOT_ADDRESS, Arc::new(move || Ok(account.token())));
+        agent.add_token_source(crate::model::providers::COPILOT_ADDRESS, Arc::new(move || Ok(account.token())));
         let notes_emit = emit.clone();
         // A workspace file changed outside the apps (through Mobius's MCP server, or brought in by sync): the app
         // showing it reads it again.
-        let changed_outside: crate::mcp_server::Changed = Arc::new(move |path: &str| {
+        let changed_outside: crate::assistant::mcp_server::Changed = Arc::new(move |path: &str| {
                 if let Some(page) = path.replace('\\', "/").strip_prefix("notes/") {
                     notes_emit("mobius:notes-changed", json!({ "path": page, "by": "another app" }));
                 }
@@ -1048,39 +1054,39 @@ impl Bridge {
                     notes_emit("mobius:calendar-changed", json!({ "calendar": name, "by": "another app" }));
                 }
             });
-        let mcp_server = crate::mcp_server::McpServer::open(
+        let mcp_server = crate::assistant::mcp_server::McpServer::open(
             data_dir.join("mcp-server.json"),
             data_dir.join("workspace"),
             data_dir.join("checkpoints"),
             secrets.clone(),
             changed_outside.clone(),
         );
-        let turn_history = Arc::new(crate::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
-        let drives = Arc::new(crate::drives::Drives::new(&data_dir, secrets.clone()));
-        let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
-        let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
+        let turn_history = Arc::new(crate::assistant::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
+        let drives = Arc::new(crate::apps::files::drives::Drives::new(&data_dir, secrets.clone()));
+        let contact_accounts = Arc::new(crate::apps::contacts::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
+        let messages = Arc::new(crate::apps::messages::messages::Accounts::new(&data_dir, secrets.clone()));
         let runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>> = Arc::new(std::sync::OnceLock::new());
         let history = Arc::new(Mutex::new(History::open(data_dir.join("history.json"), Box::new(now_ms))));
         let bookmarks = Arc::new(Mutex::new(Bookmarks::open(data_dir.join("bookmarks.json"), Box::new(now_ms))));
         let browser_slot: Arc<OnceLock<Arc<Browser>>> = Arc::new(OnceLock::new());
         let sync_host = Arc::new(SyncHost { ended_turns: Mutex::default(), browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
-        let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
-        let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
-        let phone = crate::phone::PhoneLink::new(&data_dir, secrets.clone(), emit.clone());
+        let syncs = crate::apps::files::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
+        let server_sync = crate::sync::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
+        let phone = crate::sync::phone::PhoneLink::new(&data_dir, secrets.clone(), emit.clone());
         phone.start();
-        let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
-        let code_extensions = Arc::new(crate::code_extensions::Extensions::new(data_dir.join("code-extensions")));
+        let code_tools = Arc::new(crate::apps::code::code_tools::Tools::new(data_dir.join("code-tools.json")));
+        let code_extensions = Arc::new(crate::apps::code::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
             mcp_server,
             chatgpt,
             secrets: secrets.clone(),
-            endpoints: Mutex::new(crate::endpoints::Endpoints::open(data_dir.join("endpoints.json"), secrets.clone())),
+            endpoints: Mutex::new(crate::model::endpoints::Endpoints::open(data_dir.join("endpoints.json"), secrets.clone())),
             engine: std::sync::OnceLock::new(),
             archive: Mutex::new(mobius_store::archive::Archive::open(data_dir.join("archive.json"))),
             last_notice: Mutex::new(None),
             letters: Mutex::default(),
             models: OnceLock::new(),
-            model_memory: crate::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect)),
+            model_memory: crate::model::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect)),
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
@@ -1091,7 +1097,7 @@ impl Bridge {
             last_downloads: Mutex::new(json!([])),
             quit: OnceLock::new(),
             computer: OnceLock::new(),
-            watching: crate::watching::Watching::default(),
+            watching: crate::computer_use::watching::Watching::default(),
             computer_acting: Mutex::new(None),
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
@@ -1106,17 +1112,17 @@ impl Bridge {
             preferences: Mutex::new(preferences::open(data_dir.join("preferences.json"))),
             bots: Mutex::new(Bots::open(data_dir.join("bots.json"), Box::new(now_ms))),
             history,
-            site_permissions: Mutex::new(crate::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
+            site_permissions: Mutex::new(crate::apps::browser::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
             grant_taker: OnceLock::new(),
-            page_asks: Mutex::new(crate::page_asks::PageAsks::new()),
-            page_menus: Mutex::new(crate::page_menus::PageMenus::new()),
+            page_asks: Mutex::new(crate::apps::browser::page_asks::PageAsks::new()),
+            page_menus: Mutex::new(crate::apps::browser::page_menus::PageMenus::new()),
             ad_block: {
-                let settings = crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"));
-                let ads = crate::ad_block::AdBlock::new(data_dir.join("ad-lists"), Box::new(crate::ad_block::fetch_list));
+                let settings = crate::apps::browser::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"));
+                let ads = crate::apps::browser::ad_block::AdBlock::new(data_dir.join("ad-lists"), Box::new(crate::apps::browser::ad_block::fetch_list));
                 ads.set(settings.block_ads, &settings.ads_allowed_on);
                 Arc::new(ads)
             },
-            browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
+            browser_settings: Mutex::new(crate::apps::browser::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
             browser_settings_file: data_dir.join("browser-settings.json"),
             browser_settings_turn: Mutex::new(()),
             default_downloads_dir: Mutex::new(None),
@@ -1124,7 +1130,7 @@ impl Bridge {
             bookmarks,
             core,
             workspace: mobius_workspace::files::Workspace::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
-            pages: Arc::new(crate::pages::Pages::kept_in(data_dir.join("workspace").join(crate::pages::FOLDER), data_dir.join("pages-address.json"))),
+            pages: Arc::new(crate::apps::browser::pages::Pages::kept_in(data_dir.join("workspace").join(crate::apps::browser::pages::FOLDER), data_dir.join("pages-address.json"))),
             // Kept on disk, so a turn's changes can still be reviewed, kept or put back after a restart.
             turn_history,
             rewound: Mutex::new(None),
@@ -1147,29 +1153,29 @@ impl Bridge {
             ending: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             end_marks: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             mcp: {
-                let mcp = Arc::new(crate::mcp::McpState::default());
+                let mcp = Arc::new(crate::assistant::mcp::McpState::default());
                 mcp.use_secrets(secrets.clone());
                 mcp
             },
-            providers: Arc::new(crate::providers::Providers::new(secrets.clone())),
-            usage: Arc::new(crate::usage::UsageBook::open(data_dir.join("usage.json"))),
-            prices: Arc::new(crate::usage::PriceList::new(data_dir.join("usage-prices.json"))),
+            providers: Arc::new(crate::model::providers::Providers::new(secrets.clone())),
+            usage: Arc::new(crate::model::usage::UsageBook::open(data_dir.join("usage.json"))),
+            prices: Arc::new(crate::model::usage::PriceList::new(data_dir.join("usage-prices.json"))),
             fetch_prices: std::env::var_os("MOBIUS_TEST").is_none(),
             sent_from: Mutex::new(std::collections::HashMap::new()),
             space_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             room_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
-            asks: crate::ask_each::Asks::default(),
-            key_sign_in: Mutex::new(Arc::new(crate::key_sign_in::KeySignIn::new(crate::key_sign_in::OPENROUTER))),
-            hf_sign_in: Mutex::new(Arc::new(crate::device_sign_in::DeviceSignIn::hugging_face())),
+            asks: crate::assistant::ask_each::Asks::default(),
+            key_sign_in: Mutex::new(Arc::new(crate::sign_in::key_sign_in::KeySignIn::new(crate::sign_in::key_sign_in::OPENROUTER))),
+            hf_sign_in: Mutex::new(Arc::new(crate::sign_in::device_sign_in::DeviceSignIn::hugging_face())),
             copilot,
             copilot_command: Mutex::new(None),
-            antigravity: Arc::new(crate::antigravity::Antigravity::new(data_dir.join("workspace"), data_dir.join("antigravity"))),
+            antigravity: Arc::new(crate::model::antigravity::Antigravity::new(data_dir.join("workspace"), data_dir.join("antigravity"))),
             me: OnceLock::new(),
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             papers: {
-                mobius_workspace::papers::fetch_styles_with(crate::papers_web::style_file);
+                mobius_workspace::papers::fetch_styles_with(crate::apps::docs::papers_web::style_file);
                 mobius_workspace::papers::Papers::new(&data_dir.join("workspace"))
             },
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
@@ -1179,22 +1185,22 @@ impl Bridge {
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             video: mobius_workspace::video::Video::new(data_dir.join("workspace")),
             recordings: mobius_workspace::recordings::Recordings::new(data_dir.join("workspace")),
-            music: crate::music::Music::new(emit.clone()),
-            homeserver: Arc::new(crate::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
-            device_voice: Arc::new(crate::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
-            clip_sound: crate::video_listen::ClipSound::default(),
-            device_sound: Arc::new(crate::sound_local::DeviceSound::new(data_dir.join("sound"), emit.clone())),
-            device_loop: Arc::new(crate::sound_local::DeviceSound::loops(data_dir.join("sound"), emit.clone())),
-            device_stems: Arc::new(crate::sound_local::DeviceSound::stems(data_dir.join("sound"), emit.clone())),
-            device_singer: Arc::new(crate::sound_local::DeviceSound::voice(data_dir.join("sound"), emit.clone())),
-            device_sing: Arc::new(crate::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
-            device_studio: Arc::new(crate::sound_local::DeviceSound::studio(data_dir.join("studio-voice"), emit.clone())),
-            device_listener: Arc::new(crate::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
-            device_pictures: Arc::new(crate::sound_local::DeviceSound::pictures(data_dir.join("pictures"), emit.clone())),
-            device_clips: Arc::new(crate::sound_local::DeviceSound::clips(data_dir.join("pictures"), emit.clone())),
-            device_models: Arc::new(crate::sound_local::DeviceSound::models(data_dir.join("models-made"), emit.clone())),
+            music: crate::apps::music::music::Music::new(emit.clone()),
+            homeserver: Arc::new(crate::apps::messages::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
+            device_voice: Arc::new(crate::sound::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
+            clip_sound: crate::apps::video::video_listen::ClipSound::default(),
+            device_sound: Arc::new(crate::sound::sound_local::DeviceSound::new(data_dir.join("sound"), emit.clone())),
+            device_loop: Arc::new(crate::sound::sound_local::DeviceSound::loops(data_dir.join("sound"), emit.clone())),
+            device_stems: Arc::new(crate::sound::sound_local::DeviceSound::stems(data_dir.join("sound"), emit.clone())),
+            device_singer: Arc::new(crate::sound::sound_local::DeviceSound::voice(data_dir.join("sound"), emit.clone())),
+            device_sing: Arc::new(crate::sound::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
+            device_studio: Arc::new(crate::sound::sound_local::DeviceSound::studio(data_dir.join("studio-voice"), emit.clone())),
+            device_listener: Arc::new(crate::sound::sound_local::DeviceSound::listening(data_dir.join("listening"), emit.clone())),
+            device_pictures: Arc::new(crate::sound::sound_local::DeviceSound::pictures(data_dir.join("pictures"), emit.clone())),
+            device_clips: Arc::new(crate::sound::sound_local::DeviceSound::clips(data_dir.join("pictures"), emit.clone())),
+            device_models: Arc::new(crate::sound::sound_local::DeviceSound::models(data_dir.join("models-made"), emit.clone())),
             studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
+            meetings: crate::apps::notes::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
             designs: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs"),
             boards: mobius_workspace::notes::Notes::of_app(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards"),
@@ -1212,34 +1218,34 @@ impl Bridge {
             pdf_fills: Mutex::new(std::collections::HashMap::new()),
             scene_looks: Mutex::new(std::collections::HashMap::new()),
             pdfs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "pdf").of_files("pdf", mobius_workspace::notes::pdf_starter).without_kept_versions().with_files(),
-            media: crate::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
+            media: crate::apps::media::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
             passwords: {
                 let emit = emit.clone();
-                crate::passwords::Passwords::new(&data_dir, Box::new(move || emit("mobius:passwords-locked", json!({ "by": "time" }))))
+                crate::apps::passwords::passwords::Passwords::new(&data_dir, Box::new(move || emit("mobius:passwords-locked", json!({ "by": "time" }))))
             },
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
             research: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "research"),
             reading: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "reading"),
             wiki: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "wiki").without_kept_versions(),
-            wiki_incoming: crate::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
-            projects: crate::projects::Projects::new(data_dir.join("projects.json")),
+            wiki_incoming: crate::apps::notes::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
+            projects: crate::spaces::projects::Projects::new(data_dir.join("projects.json")),
             ways: Bridge::ways_in(&data_dir),
             way_showing: Mutex::new(None),
             turn_ways: Mutex::new(std::collections::HashMap::new()),
             way_sheets: Mutex::new(None),
-            live: crate::live_docs::LiveDocs::new(),
-            databases: crate::database::Databases::new(&data_dir.join("workspace")),
+            live: crate::sync::live_docs::LiveDocs::new(),
+            databases: crate::apps::database::database::Databases::new(&data_dir.join("workspace")),
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
-            processes: crate::code_processes::Processes::default(),
-            terminals: crate::terminal_pty::Terminals::new(Arc::clone(&emit)),
-            languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools), Arc::clone(&code_extensions)),
-            debugger: crate::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
-            notebooks: crate::code_notebook::Notebooks::default(),
+            processes: crate::apps::code::code_processes::Processes::default(),
+            terminals: crate::apps::code::terminal_pty::Terminals::new(Arc::clone(&emit)),
+            languages: crate::apps::code::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools), Arc::clone(&code_extensions)),
+            debugger: crate::apps::code::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
+            notebooks: crate::apps::code::code_notebook::Notebooks::default(),
             code_tools,
             code_extensions,
-            code_tests: crate::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
-            code_previews: crate::code_preview::Previews::default(),
+            code_tests: crate::apps::code::code_tests::TestCommands::new(data_dir.join("code-tests.json")),
+            code_previews: crate::apps::code::code_preview::Previews::default(),
             tasks: {
                 // A CalDAV account's task lists show in Tasks beside the person's own.
                 let tasks = mobius_workspace::tasks::Tasks::new(data_dir.join("workspace"), data_dir.join("checkpoints"));
@@ -1257,15 +1263,15 @@ impl Bridge {
             calendar_accounts,
             messages,
             drives,
-            google_drive: Mutex::new(Arc::new(crate::google_drive::GoogleDrive::new(crate::google_drive::App::built_in(), crate::google_drive::Endpoints::default(), secrets.clone(), &data_dir.join("google-drive.json")))),
-            identities: Arc::new(crate::identities::Identities::new(&data_dir)),
+            google_drive: Mutex::new(Arc::new(crate::apps::files::google_drive::GoogleDrive::new(crate::apps::files::google_drive::App::built_in(), crate::apps::files::google_drive::Endpoints::default(), secrets.clone(), &data_dir.join("google-drive.json")))),
+            identities: Arc::new(crate::sign_in::identities::Identities::new(&data_dir)),
             contact_accounts,
             syncs,
             server_sync,
             phone,
-            mail: Arc::new(crate::mail::store::Mail::new(&data_dir, secrets.clone())),
-            memory: crate::memory::Memory::new(data_dir.join("memory.md")),
-            schedules: crate::schedules::Schedules::open(data_dir.join("schedules.json")),
+            mail: Arc::new(crate::apps::mail::store::Mail::new(&data_dir, secrets.clone())),
+            memory: crate::assistant::memory::Memory::new(data_dir.join("memory.md")),
+            schedules: crate::assistant::schedules::Schedules::open(data_dir.join("schedules.json")),
             data_dir,
             emit,
         };
@@ -1277,11 +1283,11 @@ impl Bridge {
         // A new install listens on this computer for free once that is set up (where there's a build of it for this
         // computer), and until then with the chat model's server, as before. One already in use keeps what it had.
         if fresh {
-            lock(&bridge.preferences).set(&first_preferences(crate::voice_local::available()));
+            lock(&bridge.preferences).set(&first_preferences(crate::sound::voice_local::available()));
         } else if !testing {
             let address = bridge.agent.settings()["baseUrl"].as_str().unwrap_or("").to_owned();
             let mut preferences = lock(&bridge.preferences);
-            if let Some(better) = listening_that_works(&preferences.get(), nothing_chosen, &address, crate::voice_local::available()) {
+            if let Some(better) = listening_that_works(&preferences.get(), nothing_chosen, &address, crate::sound::voice_local::available()) {
                 preferences.set(&better);
             }
         }
@@ -1298,7 +1304,7 @@ impl Bridge {
         bridge.homeserver.on_ready(Box::new(move |url, token| {
             let url_owned = url.to_owned();
             let token = token.to_owned();
-            let register = move |user: &str, password: &str| crate::homeserver::register(&url_owned, &token, user, password);
+            let register = move |user: &str, password: &str| crate::apps::messages::homeserver::register(&url_owned, &token, user, password);
             let account = accounts.local_space(url, &register)?;
             let bots: Vec<(String, String)> = Bots::open(bots_file.clone(), Box::new(now_ms)).all().iter().map(|b| (b.id.clone(), b.name.clone())).collect();
             if let Err(error) = accounts.sync_space_members(&bots, &register) {
@@ -1343,405 +1349,17 @@ impl Bridge {
             slow("changes", "a change waiting for the turn's end to be saved", waited);
         }
         match (namespace, method) {
-            ("core", "getStatus") => Ok(json!(self.core.status().word())),
-            ("window", "quickEntryActive") => Ok(json!(lock(&self.quick).as_ref().is_some_and(QuickEntry::active))),
-            ("window", "launcherKeyActive") => Ok(json!(lock(&self.launcher_key).as_ref().is_some_and(QuickEntry::active))),
-            ("app", "about") => Ok(self.about()),
-            // The computer's regional format ("en-GB"), which dates and times follow; the web view only knows its language.
-            ("app", "locale") => Ok(system_locale().map_or(Value::Null, Value::String)),
-            ("app", "openDataFolder") => {
-                if let Some(d) = self.dialogs.get() {
-                    d.open_path(&self.data_dir);
-                }
-                Ok(Value::Null)
-            }
-            ("app", "removeData") => Ok(self.remove_data()),
-            ("window", _) => Ok(Value::Null),
-            // A step in the chat where Mobius used another program: Show window brings that window forward.
-            ("computer", "focus") => {
-                let computer = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)).ok_or_else(|| BridgeError::NotAvailable("Using the computer is off.".into()))?;
-                let window = arg(1).as_u64().ok_or_else(|| BridgeError::Invalid("window is needed".into()))?;
-                crate::computer::run(computer.as_ref(), crate::computer::FOCUS, &json!({ "app": arg(0).as_str().unwrap_or_default(), "window": window })).map(|_| Value::Null).map_err(BridgeError::Invalid)
-            }
-
-            // The person started (true) or stopped (false) speaking to Mobius Live: what they point at meanwhile is what
-            // "this" and "that" mean (computer.front).
-            ("computer", "pointing") => {
-                match self.computer.get().filter(|_| arg(0) == &json!(true) && self.preference("computerUse") == Value::Bool(true)) {
-                    Some(computer) => crate::computer::pointing::start(computer.clone()),
-                    None => crate::computer::pointing::stop(),
-                }
-                Ok(Value::Null)
-            }
-
-            // "Watch me do this": what the person does is kept as steps until they say that's it (watching.rs). Answers
-            // whether other programs are seen too, or only Mobius.
-            ("computer", "watch") => {
-                let computer = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)).cloned();
-                let everywhere = computer.is_some();
-                let emit = self.emit.clone();
-                self.watching.start(computer, move |steps| emit("mobius:watching", json!({ "steps": steps })));
-                Ok(json!({ "everywhere": everywhere }))
-            }
-            ("computer", "watched") => {
-                self.watching.told(arg(0).as_str().unwrap_or_default(), arg(1).as_str().unwrap_or_default());
-                Ok(Value::Null)
-            }
-            ("computer", "stopWatching") => Ok(json!(self.watching.stop())),
-
-            // A reflex (docs/design/instant.md): what the person said to Mobius Live, done at once on this computer when
-            // it is one plain, safe command in the program in front; `done: false` sends it to the model as before.
-            ("computer", "reflex") => {
-                let Some(computer) = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)) else { return Ok(json!({ "done": false })) };
-                let said: String = arg(0).as_str().unwrap_or_default().chars().take(crate::computer::MAX_TYPED).collect();
-                let started = std::time::Instant::now();
-                let _ = crate::computer::take_spent();
-                let result = crate::computer::reflex(computer.as_ref(), &said);
-                let spent = crate::computer::take_spent();
-                let miss = crate::computer::take_reflex_miss();
-                if let Some(result) = &result {
-                    self.note_timing(json!({ "step": "reflex", "ms": started.elapsed().as_millis() as u64, "ok": result.is_ok(), "read_ms": spent.read_ms, "act_ms": spent.act_ms, "wait_ms": spent.wait_ms }));
-                } else if let Some(why) = &miss {
-                    // A command that looked like a reflex and went to the model after all: why, and what trying cost.
-                    self.note_timing(json!({ "step": "reflex", "ms": started.elapsed().as_millis() as u64, "ok": false, "handed_on": why, "read_ms": spent.read_ms, "act_ms": spent.act_ms, "wait_ms": spent.wait_ms }));
-                }
-                Ok(match result {
-                    None => json!({ "done": false }),
-                    Some(Ok(what)) => json!({ "done": true, "what": what }),
-                    // It was meant for this program, but didn't go: the model tries, with the reason it failed.
-                    Some(Err(why)) => json!({ "done": false, "why": why }),
-                })
-            }
-
-            ("appearance", "get") => Ok(lock(&self.appearance).get()),
-            ("appearance", "set") => Ok(self.change(&self.appearance, "appearance", arg(0))),
-            ("schedules", "list") => Ok(json!(self.schedules.list())),
-            ("schedules", "add") => Ok(match self.schedules.add(arg(0)) {
-                Ok(s) => {
-                    (self.emit)("mobius:schedules-changed", Value::Null);
-                    json!({ "ok": true, "schedule": s })
-                }
-                Err(e) => failed(e),
-            }),
-            ("schedules", "update") => Ok(match arg(0).as_str().map(|id| self.schedules.update(id, arg(1))) {
-                Some(Ok(s)) => {
-                    (self.emit)("mobius:schedules-changed", Value::Null);
-                    json!({ "ok": true, "schedule": s })
-                }
-                Some(Err(e)) => failed(e),
-                None => failed("That schedule is gone."),
-            }),
-            ("schedules", "remove") => {
-                if arg(0).as_str().is_some_and(|id| self.schedules.remove(id)) {
-                    (self.emit)("mobius:schedules-changed", Value::Null);
-                }
-                Ok(Value::Null)
-            }
-            ("schedules", "runNow") => Ok(match arg(0).as_str().and_then(|id| self.schedules.get_for_run(id)) {
-                Some(schedule) => {
-                    (self.emit)("mobius:schedules-changed", Value::Null);
-                    self.run_schedule(&schedule)
-                }
-                None => failed("That schedule is gone."),
-            }),
-            ("memory", "list") => Ok(json!(self.memory.list())),
-            ("memory", "items") => Ok(json!(self.memory.items().iter().map(crate::memory::Item::to_json).collect::<Vec<_>>())),
-            ("memory", "add" | "edit") => {
-                let s = |i: usize| arg(i).as_str().unwrap_or("");
-                let done = if method == "add" { self.memory.remember_with(s(0), s(1), "you added it") } else { self.memory.edit(s(0), s(1), s(2)) };
-                Ok(match done {
-                    Ok(_) => {
-                        (self.emit)("mobius:memory-changed", Value::Null);
-                        json!({ "ok": true })
-                    }
-                    Err(e) => failed(e),
-                })
-            }
-            ("memory", "keep") => Ok(match arg(0).as_str().map(|t| self.memory.keep(t, arg(1).as_bool().unwrap_or(true))) {
-                Some(Ok(_)) => {
-                    (self.emit)("mobius:memory-changed", Value::Null);
-                    json!({ "ok": true })
-                }
-                Some(Err(e)) => failed(e),
-                None => failed("That is not something Mobius remembers."),
-            }),
-            ("memory", "restore" | "learn") => {
-                // Undo of Not true: the fact comes back as it was, still Mobius's. Learn: what the person said when they
-                // discarded a change, kept as something Mobius learned (shown as learned until they keep it).
-                let s = |i: usize| arg(i).as_str().unwrap_or("");
-                Ok(match self.memory.remember_with(s(0), s(1), s(2)) {
-                    Ok(_) => {
-                        (self.emit)("mobius:memory-changed", Value::Null);
-                        json!({ "ok": true })
-                    }
-                    Err(e) => failed(e),
-                })
-            }
-            ("memory", "forget") => Ok(match arg(0).as_str().map(|t| self.memory.forget(t)) {
-                Some(Ok(_)) => {
-                    (self.emit)("mobius:memory-changed", Value::Null);
-                    json!({ "ok": true })
-                }
-                Some(Err(e)) => failed(e),
-                None => failed("That is not something Mobius remembers."),
-            }),
-            ("preferences", "get") => Ok(lock(&self.preferences).get()),
-            ("preferences", "set") => Ok(self.change(&self.preferences, "preferences", arg(0))),
-            // A backup of the settings (Settings > Advanced), saved in Exports. Only a Mobius settings file is written: a
-            // JSON object that says what it is, under 1 MB. It never holds keys or passwords (those stay in the keychain).
-            ("preferences", "saveBackup") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
-                (Some(text), name) if text.len() <= 1_000_000 && serde_json::from_str::<Value>(text).ok().is_some_and(|v| v.get("format").and_then(Value::as_str) == Some("mobius-settings")) => {
-                    match save_export(&self.data_dir.join("workspace"), name.unwrap_or("Mobius settings"), "json", text.as_bytes()) {
-                        Ok(path) => json!({ "ok": true, "path": path }),
-                        Err(e) => json!({ "ok": false, "message": e }),
-                    }
-                }
-                _ => json!({ "ok": false, "message": "that is not a Mobius settings file" }),
-            }),
-
-            ("history", "get") => {
-                let query: String = arg(0).as_str().unwrap_or("").chars().take(200).collect();
-                let h = lock(&self.history);
-                let rows = if query.trim().is_empty() { h.list(200) } else { h.search(&query, 200) };
-                Ok(json!({ "enabled": h.enabled(), "entries": rows.iter().map(|e| e.to_json()).collect::<Vec<_>>() }))
-            }
-            ("history", "remove") => Ok(self.with_url(arg(0), |url| lock(&self.history).remove(url), "history-changed")),
-            ("history", "clear") => {
-                lock(&self.history).clear();
-                (self.emit)("mobius:history-changed", Value::Null);
-                Ok(Value::Null)
-            }
-            ("history", "setEnabled") => {
-                if let Some(on) = arg(0).as_bool() {
-                    lock(&self.history).set_enabled(on);
-                    (self.emit)("mobius:history-changed", Value::Null);
-                }
-                Ok(Value::Null)
-            }
-            ("sitePermissions", "waiting") => Ok(Value::Array(lock(&self.site_permissions).waiting().iter().map(crate::site_permissions::Asked::to_json).collect())),
-            ("sitePermissions", "answer") => {
-                let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which request?".into()))?;
-                let answered = lock(&self.site_permissions).answer(id, arg(1).as_bool().unwrap_or(false), arg(2).as_bool().unwrap_or(false));
-                self.site_permissions_changed();
-                Ok(json!(answered))
-            }
-            ("sitePermissions", "pageMenu") => Ok(lock(&self.page_menus).to_json()),
-            ("sitePermissions", "answerMenu") => {
-                let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which menu?".into()))?;
-                let command = arg(1).as_i64().and_then(|c| i32::try_from(c).ok());
-                let answered = lock(&self.page_menus).answer(id, command);
-                self.page_menu_changed();
-                Ok(json!(answered))
-            }
-            ("sitePermissions", "pageAsks") => Ok(Value::Array(lock(&self.page_asks).waiting().iter().map(crate::page_asks::Asked::to_json).collect())),
-            ("sitePermissions", "answerPage") => {
-                let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which ask?".into()))?;
-                let text = |v: &Value| v.as_str().unwrap_or("").to_owned();
-                let reply = crate::page_asks::Reply { ok: arg(1).as_bool().unwrap_or(false), text: text(&arg(2)["text"]), user: text(&arg(2)["user"]), password: text(&arg(2)["password"]) };
-                let answered = lock(&self.page_asks).answer(id, reply, arg(2)["quiet"].as_bool().unwrap_or(false));
-                self.page_asks_changed();
-                Ok(json!(answered))
-            }
-            ("browserSettings", "get") => Ok(json!(*lock(&self.browser_settings))),
-            ("browserSettings", "set") => {
-                self.change_browser_settings(|s| s.patched(&arg(0))).map_err(BridgeError::Invalid)
-            }
-            // Ads and trackers on the page a tab shows, and allowing or blocking them on its site.
-            ("browserSettings", "blocking") => Ok(self.blocking_on(arg(0).as_str().unwrap_or(""))),
-            ("browserSettings", "blockHere") => Ok(self.block_here(arg(0).as_str().unwrap_or(""), arg(1).as_bool().unwrap_or(true))),
-            // The folder downloads go to, from the system's folder picker (the end-to-end tests name theirs instead).
-            ("browserSettings", "chooseFolder") => {
-                let named = std::env::var_os("MOBIUS_TEST_DOWNLOAD_FOLDER").filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).map(PathBuf::from);
-                Ok(match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
-                    Some(folder) => json!(folder.to_string_lossy()),
-                    None => Value::Null,
-                })
-            }
-            ("browserSettings", "clear") => {
-                let what = crate::browser_settings::Clear::from_json(&arg(0));
-                if what.history {
-                    lock(&self.history).clear();
-                    (self.emit)("mobius:history-changed", Value::Null);
-                }
-                if what.cookies || what.cache {
-                    match self.browser_hooks.get() {
-                        Some(hooks) => (hooks.clear)(what).map_err(BridgeError::Invalid)?,
-                        None => return Err(BridgeError::NotAvailable("Pages are not shown by Chromium here.".into())),
-                    }
-                }
-                Ok(Value::Bool(true))
-            }
-            ("sitePermissions", "list") => Ok(lock(&self.site_permissions).list()),
-            ("sitePermissions", "forget") => {
-                let forgot = lock(&self.site_permissions).forget(arg(0).as_str().unwrap_or(""));
-                (self.emit)("mobius:site-permissions-kept", lock(&self.site_permissions).list());
-                let had = forgot.is_some();
-                self.take_back_grants(forgot.into_iter().collect());
-                Ok(json!(had))
-            }
-            ("bookmarks", "get") => {
-                let query: String = arg(0).as_str().unwrap_or("").chars().take(200).collect();
-                let b = lock(&self.bookmarks);
-                let rows = if query.trim().is_empty() { b.list(mobius_store::bookmarks::MAX_BOOKMARKS) } else { b.search(&query, 500) };
-                Ok(Value::Array(rows.iter().map(|e| e.to_json()).collect()))
-            }
-            // The bookmarks manager and the bookmarks bar: folders, a page's place and name.
-            ("bookmarks", "folders") => Ok(json!(lock(&self.bookmarks).folders())),
-            ("bookmarks", "place") => {
-                let (url, folder) = (arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
-                let placed = lock(&self.bookmarks).place(url, folder, arg(2).as_str());
-                (self.emit)("mobius:bookmarks-changed", Value::Null);
-                Ok(json!(placed))
-            }
-            ("bookmarks", "rename") => {
-                let renamed = lock(&self.bookmarks).rename(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
-                (self.emit)("mobius:bookmarks-changed", Value::Null);
-                Ok(json!(renamed))
-            }
-            ("bookmarks", "renameFolder") => {
-                let moved = lock(&self.bookmarks).rename_folder(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
-                (self.emit)("mobius:bookmarks-changed", Value::Null);
-                Ok(json!(moved))
-            }
-            ("bookmarks", "removeFolder") => {
-                let gone = lock(&self.bookmarks).remove_folder(arg(0).as_str().unwrap_or(""));
-                (self.emit)("mobius:bookmarks-changed", Value::Null);
-                Ok(json!(gone))
-            }
-            ("bookmarks", "remove") => Ok(self.with_url(arg(0), |url| lock(&self.bookmarks).remove(url), "bookmarks-changed")),
-            // Settings > Browser > Bring over: bookmarks and history from Chrome, Edge or Brave on this computer.
-            ("browserImport", "sources") => Ok(crate::browser_import::sources_json()),
-            ("browserImport", "run") => Ok(self.import_from_browser(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""), arg(2))),
-
+            ("core" | "window" | "app" | "appearance" | "preferences" | "notices" | "usage" | "share" | "context" | "surface", _) => self.window_calls(namespace, method, args),
+            ("computer", _) => self.computer_calls(namespace, method, args),
+            ("schedules" | "memory" | "bots" | "extensions" | "providers", _) => self.assistant_calls(namespace, method, args),
+            ("history" | "sitePermissions" | "browserSettings" | "bookmarks" | "browserImport" | "reading", _) => self.browser_calls(namespace, method, args),
             ("notes", _) => Ok(self.pages_call("notes", method, args)),
             ("docs", _) => Ok(self.pages_call("docs", method, args)),
             ("ways", _) => Ok(self.ways_call(method, args)),
             ("slides", _) => Ok(self.pages_call("slides", method, args)),
-            // Music saves a song rendered in the window as WAV in the workspace's Exports folder, and shows that folder.
-            ("songs", "saveExport") => Ok(match (arg(0).as_str(), arg(1).as_str(), arg(2).as_str()) {
-                (Some(path), Some(name), Some(data)) => self.songs.save_sound_export(path, name, data),
-                _ => Err("a song, a name and the sound are needed".to_owned()),
-            }
-            .unwrap_or_else(|e| json!({ "ok": false, "message": e }))),
-            // Music's library of Workbench devices: the Devices folder beside the songs' folders.
-            ("songs", "devices") => Ok(self.songs.devices().map_or_else(|e| json!({ "ok": false, "message": e }), |list| json!({ "ok": true, "devices": list }))),
-            ("songs", "saveDevice") => Ok(match arg(0).as_str() {
-                Some(text) => self.songs.save_device(text),
-                None => Err("a device is needed".to_owned()),
-            }
-            .map_or_else(|e| json!({ "ok": false, "message": e }), |v| json!({ "ok": true, "file": v["file"], "saved": v["saved"] }))),
-            ("songs", "removeDevice") => Ok(self.songs.remove_device(arg(0).as_str().unwrap_or("")).unwrap_or_else(|e| json!({ "ok": false, "message": e }))),
-            ("songs", "showExports") => Ok(match self.songs.exports() {
-                Ok(dir) => {
-                    if let Some(d) = self.dialogs.get() {
-                        d.open_path(&dir);
-                    }
-                    json!({ "ok": true })
-                }
-                Err(e) => json!({ "ok": false, "message": e }),
-            }),
-            // Music's Make place: takes from a sound server, saved in the song's Samples/Made (sound_make.rs).
-            ("music", "makeSound") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
-                Some(Ok(folder)) => match crate::sound_make::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => {
-                        let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
-                        let _at_work = self.device_sound.at_work();
-                        match crate::sound_local::address(&self.device_sound, &preference) {
-                            Ok(url) => {
-                                let done = crate::sound_make::make(&url, &folder, &ask);
-                                self.device_sound.touch();
-                                done
-                            }
-                            Err(e) => failed(e),
-                        }
-                    }
-                    Err(e) => failed(e),
-                },
-                Some(Err(e)) => failed(e),
-                None => failed("a song is needed"),
-            }),
-            // Music's Make place, loops: takes from a loop server in the song's time, saved beside sounds (sound_loop.rs).
-            ("music", "makeLoop") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
-                Some(Ok(folder)) => match crate::sound_loop::LoopAsk::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => {
-                        let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
-                        let _at_work = self.device_loop.at_work();
-                        match crate::sound_local::loop_address(&self.device_loop, &preference) {
-                            Ok(url) => {
-                                let done = crate::sound_loop::make(&url, &folder, &ask);
-                                self.device_loop.touch();
-                                done
-                            }
-                            Err(e) => failed(e),
-                        }
-                    }
-                    Err(e) => failed(e),
-                },
-                Some(Err(e)) => failed(e),
-                None => failed("a song is needed"),
-            }),
-            // Make, on a clip: a stretch of its sound made again, or carried on past its end (sound_loop.rs `rework`).
-            ("music", "reworkClip") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
-                Some(Ok(folder)) => match crate::sound_loop::ReworkAsk::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => {
-                        let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
-                        let _at_work = self.device_loop.at_work();
-                        match crate::sound_local::loop_address(&self.device_loop, &preference) {
-                            Ok(url) => {
-                                let done = crate::sound_loop::rework(&url, &folder, &ask);
-                                self.device_loop.touch();
-                                done
-                            }
-                            Err(e) => failed(e),
-                        }
-                    }
-                    Err(e) => failed(e),
-                },
-                Some(Err(e)) => failed(e),
-                None => failed("a song is needed"),
-            }),
-            // Make, a whole song with singing, and one part of it sung again with other words (bridge/songs.rs).
-            ("music", "songMakers" | "makeSong" | "singAgain") => Ok(self.songs_call(method, args)),
-            // Separate Stems to New Audio Tracks (Live 12 manual, ch. 22): a clip's stretch of its file, split (stems.rs).
-            ("music", "separateStems") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
-                Some(Ok(folder)) => match crate::stems::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => crate::stems::separate(&self.device_stems, &folder, &ask),
-                    Err(e) => failed(e),
-                },
-                Some(Err(e)) => failed(e),
-                None => failed("a song is needed"),
-            }),
-            // Change Voice (docs/design/voice-designer.md): a clip's take sung in another voice (change_voice.rs).
-            ("music", "changeVoice") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
-                Some(Ok(folder)) => match crate::change_voice::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => crate::change_voice::change(&self.device_singer, &folder, &ask),
-                    Err(e) => failed(e),
-                },
-                Some(Err(e)) => failed(e),
-                None => failed("a song is needed"),
-            }),
-            // Sing (docs/design/voice-designer.md): a MIDI clip's notes sung to a line of lyrics (sing.rs).
-            ("music", "sing") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
-                Some(Ok(folder)) => match crate::sing::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
-                    Ok(ask) => crate::sing::sing(&self.device_sing, &folder, &ask, |voice, line| self.device_voice.say(line, &voice.name, &voice.tune)),
-                    Err(e) => failed(e),
-                },
-                Some(Err(e)) => failed(e),
-                None => failed("a song is needed"),
-            }),
-            ("music", _) => Ok(self.music.call(method, args, &self.songs)),
+            ("songs" | "music", _) => self.music_calls(namespace, method, args),
             ("space", _) => self.homeserver.call(method).map_err(BridgeError::Invalid),
-            ("songs", _) => Ok(self.notes_call(&self.songs, "mobius:songs-changed", method, args)),
-            // A design saved as a website, in the person's own web pages, where the Browser opens it.
-            ("designs", "saveSite") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
-                (Some(path), _) if let Some(not) = self.site_not_here(path) => not,
-                (Some(path), Some(name)) => crate::design_site::read_files(args.get(2).unwrap_or(&Value::Null))
-                    .and_then(|files| crate::design_site::save(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path, name, &files))
-                    .unwrap_or_else(|message| json!({ "ok": false, "message": message })),
-                _ => json!({ "ok": false, "message": "a design, a name and its pages are needed" }),
-            }),
-            ("designs", "site") => Ok(args.first().and_then(Value::as_str).map_or(Value::Null, |path| crate::design_site::site_of(&self.data_dir.join("workspace").join(crate::pages::FOLDER), path))),
-            ("designs", _) => Ok(self.pages_call("designs", method, args)),
+            ("designs" | "type", _) => self.design_calls(namespace, method, args),
             ("boards", _) => Ok(self.pages_call("boards", method, args)),
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
@@ -1757,349 +1375,28 @@ impl Bridge {
                 }
                 _ => cad_failed("a scene or home, a file name and its data are needed"),
             }),
-            // Shapes joined, or cut out of each other, for the scene the window shows.
-            ("scene", "combine") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_array)) {
-                (Some(op), Some(shapes)) => mobius_workspace::solids::combine(op, shapes).unwrap_or_else(cad_failed),
-                _ => cad_failed("what to do and the shapes are needed"),
-            }),
-            // Where what falls in the scene the window shows is at every frame.
-            ("scene", "fall") => Ok(match args.first() {
-                Some(ask) => mobius_workspace::falls::fall(ask).unwrap_or_else(cad_failed),
-                None => cad_failed("what falls is needed"),
-            }),
-            // A place made by rule: its ground, its water and where everything stands, for the scene the window shows.
-            ("scene", "place") => Ok(match args.first() {
-                Some(ask) => mobius_workspace::grounds::place(ask).unwrap_or_else(cad_failed),
-                None => cad_failed("the place's rules are needed"),
-            }),
-            // Words as a solid shape, for the scene the window shows.
-            ("scene", "letters") => Ok(match args.first() {
-                Some(ask) => mobius_workspace::letters::make(ask).unwrap_or_else(cad_failed),
-                None => cad_failed("the words are needed"),
-            }),
-            // The picture of a scene that `scene.look` waits for. The first window to draw it answers.
-            ("scene", "looked") => {
-                if let (Some(id), Some(seen)) = (args.first().and_then(Value::as_str), args.get(1))
-                    && let Some(waiting) = lock(&self.scene_looks).remove(id)
-                {
-                    let _ = waiting.send(seen.clone());
-                }
-                Ok(Value::Null)
-            }
-            ("scene", "finish" | "takes" | "forgetTake" | "takeTo" | "makeModel" | "modelFile") => Ok(self.scene_shots(method, args)),
-            ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
-            // A circuit from the window's text (it may not be saved yet): what is joined to what and what is wrong, how
-            // fast it goes round, and what it does over the next stretch of time.
-            ("circuits", "look") => Ok(circuit_said(mobius_circuit::look(args.first().and_then(Value::as_str).unwrap_or_default()))),
-            ("circuits", "pace") => Ok(circuit_said(mobius_circuit::read(args.first().and_then(Value::as_str).unwrap_or_default()).map(|c| json!({ "period": mobius_circuit::pace(&c, &mobius_circuit::nets(&c)) })))),
-            ("circuits", "run") => Ok(circuit_said(crate::circuit_tools::stretch(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1), arg(2).as_f64().unwrap_or(0.0), arg(3).as_u64().unwrap_or(0)))),
-            // The board it is made on, completed (`again`: "copper" lays the copper anew, "all" places the parts anew too),
-            // and what a board maker takes, in one zip.
-            ("circuits", "board") => Ok(circuit_said(mobius_circuit::board::look(args.first().and_then(Value::as_str).unwrap_or_default(), crate::circuit_tools::again(arg(1).as_str())))),
-            ("circuits", "make") => Ok(circuit_said(crate::circuit_tools::make(args.first().and_then(Value::as_str).unwrap_or_default(), arg(1).as_str().unwrap_or("Board"), arg(2)))),
-            ("circuits", "pack") => Ok(circuit_said(crate::circuit_tools::pack(arg(0)))),
-            // A case for it: a new part in CAD, in a folder of cases, never in the place of one the person has changed.
-            ("circuits", "case") => {
-                let title = arg(1).as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Board").to_owned();
-                let made = crate::circuit_tools::case(args.first().and_then(Value::as_str).unwrap_or_default(), &title)
-                    .and_then(|part| self.cad.create_page_text(&self.cad.ensure_notebook(crate::circuit_tools::CASES)?, &format!("{title} case"), &part));
-                Ok(match made {
-                    Ok(page) => {
-                        (self.emit)("mobius:cad-changed", json!({ "path": page["path"], "by": "person" }));
-                        json!({ "ok": true, "path": page["path"] })
-                    }
-                    Err(message) => json!({ "ok": false, "message": message }),
-                })
-            }
-            ("circuits", _) => Ok(self.notes_call(&self.circuits, "mobius:circuits-changed", method, args)),
-            ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
-            // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.
-            ("notebooks", "run") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(path), Some(lang), Some(code)) => match self.notebook_pages.folder_of(path) {
-                    Ok(dir) => self.notebooks.run_in(&dir, &format!("notebooks/{path}"), crate::code_notebook::Lang::of(lang), code),
-                    Err(e) => json!({ "ok": false, "message": e.to_string() }),
-                },
-                _ => json!({ "ok": false, "message": "a notebook, its language and a cell are needed" }),
-            }),
-            ("notebooks", "vars") => Ok(match args.first().and_then(Value::as_str) {
-                Some(path) => self.notebooks.vars(&format!("notebooks/{path}")),
-                None => json!({ "ok": false, "message": "which notebook?" }),
-            }),
-            ("notebooks", "stop") => Ok(match args.first().and_then(Value::as_str) {
-                Some(path) => self.notebooks.stop(&format!("notebooks/{path}")),
-                None => json!({ "ok": false, "message": "which notebook?" }),
-            }),
-            ("notebooks", _) => Ok(self.notes_call(&self.notebook_pages, "mobius:notebooks-changed", method, args)),
-            // Money: a book's transactions, one CSV a year beside it (`<book> files/<year>.csv`), read and written whole.
-            ("money", "years") => Ok(match args.first().and_then(Value::as_str) {
-                Some(path) => match self.money.texts_beside(path, "csv") {
-                    Ok(years) => Value::Array(years.into_iter().filter(|(y, _)| y.len() == 4 && y.bytes().all(|b| b.is_ascii_digit())).map(|(year, text)| json!({ "year": year, "text": text })).collect()),
-                    Err(message) => json!({ "ok": false, "message": message }),
-                },
-                None => json!({ "ok": false, "message": "which book?" }),
-            }),
-            ("money", "setYear") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(path), Some(year), Some(text)) if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) => match self.money.put_text_beside(path, &format!("{year}.csv"), text) {
-                    Ok(value) => {
-                        (self.emit)("mobius:money-changed", json!({ "path": path, "by": "person" }));
-                        value
-                    }
-                    Err(message) => json!({ "ok": false, "message": message }),
-                },
-                _ => json!({ "ok": false, "message": "a book, a year and its transactions are needed" }),
-            }),
-            // A receipt dropped on Money: its words, read on this computer, before anything is kept.
-            ("money", "readReceipt") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
-                (Some(name), Some(data)) => match mobius_workspace::photos::base64_decode(data).map_err(|e| e.to_string()).and_then(|bytes| mobius_workspace::reading::read_bytes(name, &bytes, None)) {
-                    Ok(read) => json!({ "lines": read.lines.iter().take(400).map(|l| l.text()).collect::<Vec<_>>() }),
-                    Err(message) => json!({ "ok": false, "message": message }),
-                },
-                _ => json!({ "ok": false, "message": "a file's name and its data are needed" }),
-            }),
-            ("money", _) => Ok(self.notes_call(&self.money, "mobius:money-changed", method, args)),
-            // Forms: the answers, one CSV beside the form (`<form> files/answers.csv`), read and written whole.
-            ("forms", "answers") => Ok(match args.first().and_then(Value::as_str) {
-                Some(path) => match self.forms.texts_beside(path, "csv") {
-                    Ok(files) => json!({ "text": files.into_iter().find(|(name, _)| name == "answers").map(|(_, text)| text).unwrap_or_default() }),
-                    Err(message) => json!({ "ok": false, "message": message }),
-                },
-                None => json!({ "ok": false, "message": "which form?" }),
-            }),
-            ("forms", "setAnswers") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
-                (Some(path), Some(text)) => match self.forms.put_text_beside(path, "answers.csv", text) {
-                    Ok(value) => {
-                        (self.emit)("mobius:forms-changed", json!({ "path": path, "by": "person" }));
-                        value
-                    }
-                    Err(message) => json!({ "ok": false, "message": message }),
-                },
-                _ => json!({ "ok": false, "message": "a form and its answers are needed" }),
-            }),
-            // A file someone attached to an answer: kept with the form's files under a name of its own.
-            ("forms", "keep") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(path), Some(file), Some(data)) if !file.is_empty() && !file.contains(['/', '\\']) && !file.starts_with('.') && !file.eq_ignore_ascii_case("answers.csv") => {
-                    self.notes_call(&self.forms, "mobius:forms-changed", "attach", &[json!(path), json!(file), json!(data)])
-                }
-                _ => json!({ "ok": false, "message": "a form, a file name and its data are needed" }),
-            }),
-            ("forms", _) => Ok(self.notes_call(&self.forms, "mobius:forms-changed", method, args)),
-            // Cards: every review one row of a CSV beside the deck (`<deck> files/reviews.csv`), read and written whole.
-            ("cards", "reviews") => Ok(match args.first().and_then(Value::as_str) {
-                Some(path) => match self.cards.texts_beside(path, "csv") {
-                    Ok(files) => json!({ "text": files.into_iter().find(|(name, _)| name == "reviews").map(|(_, text)| text).unwrap_or_default() }),
-                    Err(message) => json!({ "ok": false, "message": message }),
-                },
-                None => json!({ "ok": false, "message": "which deck?" }),
-            }),
-            ("cards", "setReviews") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
-                (Some(path), Some(text)) => match self.cards.put_text_beside(path, "reviews.csv", text) {
-                    Ok(value) => {
-                        (self.emit)("mobius:cards-changed", json!({ "path": path, "by": "person" }));
-                        value
-                    }
-                    Err(message) => json!({ "ok": false, "message": message }),
-                },
-                _ => json!({ "ok": false, "message": "a deck and its reviews are needed" }),
-            }),
-            // An Anki package (base64), each of its decks made a deck of its own in `folder` (Anki when not given).
-            ("cards", "bringAnki") => Ok(match args.first().and_then(Value::as_str) {
-                Some(data) if data.len() <= 400 * 1024 * 1024 => {
-                    let folder = args.get(1).and_then(Value::as_str).filter(|f| !f.trim().is_empty()).unwrap_or("Anki");
-                    match base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data) {
-                        Ok(bytes) => self.bring_anki(&bytes, folder),
-                        Err(_) => json!({ "ok": false, "message": "that file could not be read" }),
-                    }
-                }
-                Some(_) => json!({ "ok": false, "message": "that package is too big (300 MB at most)" }),
-                None => json!({ "ok": false, "message": "an Anki package is needed" }),
-            }),
-            ("cards", _) => Ok(self.notes_call(&self.cards, "mobius:cards-changed", method, args)),
-            // Type: an exported font (base64) or UFO folder (path -> text) written beside the typeface, taking the place
-            // of the last one; a UFO the person picks, read for the window to bring in.
-            ("type", "exportFont") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(path), Some(file), Some(data)) if file.ends_with(".ttf") || file.ends_with(".otf") => match mobius_workspace::notes::from_base64(data) {
-                    Some(bytes) => match self.typefaces.put_bytes_beside(path, file, &bytes) {
-                        Ok(v) => {
-                            (self.emit)("mobius:type-changed", json!({ "path": path, "by": "person" }));
-                            v
-                        }
-                        Err(message) => json!({ "ok": false, "message": message }),
-                    },
-                    None => json!({ "ok": false, "message": "that font could not be read" }),
-                },
-                _ => json!({ "ok": false, "message": "a typeface, a font file name and the font are needed" }),
-            }),
-            ("type", "exportUfo") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_object)) {
-                (Some(path), Some(folder), Some(files)) if folder.ends_with(".ufo") => {
-                    let files: Vec<(String, String)> = files.iter().filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.to_owned()))).collect();
-                    match self.typefaces.put_folder_beside(path, folder, &files) {
-                        Ok(v) => {
-                            (self.emit)("mobius:type-changed", json!({ "path": path, "by": "person" }));
-                            v
-                        }
-                        Err(message) => json!({ "ok": false, "message": message }),
-                    }
-                }
-                _ => json!({ "ok": false, "message": "a typeface, a .ufo folder name and its files are needed" }),
-            }),
-            // A UFO is only ever read from the person's own pick (the end-to-end tests name theirs instead).
-            ("type", "readUfo") => Ok({
-                let named = std::env::var_os("MOBIUS_TEST_UFO").map(PathBuf::from);
-                match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
-                    Some(folder) => crate::type_files::read_ufo(&folder).unwrap_or_else(|message| json!({ "ok": false, "message": message })),
-                    None => json!({ "ok": false, "cancelled": true }),
-                }
-            }),
-            ("type", _) => Ok(self.notes_call(&self.typefaces, "mobius:type-changed", method, args)),
-            // PDF: files kept as bytes in `pdf/<folder>/<file>.pdf`; the window reads and writes them whole (pdf.js shows
-            // them, pdf-lib changes them). Saving is refused when the file changed since it was read.
-            ("pdf", "readBytes") => Ok(match args.first().and_then(Value::as_str) {
-                Some(path) => self.pdfs.read_bytes(path).unwrap_or_else(|message| json!({ "ok": false, "message": message })),
-                None => json!({ "ok": false, "message": "a PDF is needed" }),
-            }),
-            ("pdf", "saveBytes") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
-                (Some(path), Some(data)) => match mobius_workspace::notes::from_base64(data) {
-                    Some(bytes) => match self.pdfs.save_bytes(path, &bytes, args.get(2).and_then(Value::as_u64)) {
-                        Ok(v) => {
-                            (self.emit)("mobius:pdf-changed", json!({ "path": path, "by": "person" }));
-                            v
-                        }
-                        Err(message) => json!({ "ok": false, "message": message }),
-                    },
-                    None => json!({ "ok": false, "message": "that PDF could not be read" }),
-                },
-                _ => json!({ "ok": false, "message": "a PDF and its bytes are needed" }),
-            }),
-            ("pdf", "addBytes") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(folder), Some(name), Some(data)) => match mobius_workspace::notes::from_base64(data) {
-                    Some(bytes) if bytes.starts_with(b"%PDF") || bytes.windows(4).take(1024).any(|w| w == b"%PDF") => match self.pdfs.add_bytes(folder, name, &bytes) {
-                        Ok(v) => {
-                            (self.emit)("mobius:pdf-changed", json!({ "path": v["path"], "by": "person" }));
-                            v
-                        }
-                        Err(message) => json!({ "ok": false, "message": message }),
-                    },
-                    Some(_) => json!({ "ok": false, "message": format!("{name} is not a PDF.") }),
-                    None => json!({ "ok": false, "message": "that PDF could not be read" }),
-                },
-                _ => json!({ "ok": false, "message": "a folder, a name and the PDF are needed" }),
-            }),
-            // Mobius's answers for a PDF's fields (pdf.fill), handed over once: the window shows them dashed.
-            // Save as PDF from Docs, Notes, Sheets and Slides: the window's page as printed, kept in the PDF app's Saved folder.
-            ("pdf", "fromWindow") => Ok(self.pdf_from_window(args.first().and_then(Value::as_str).unwrap_or(""))),
-            ("pdf", "takeFill") => Ok(match args.first().and_then(Value::as_str) {
-                Some(path) => self.pdf_fills.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(path).map_or(Value::Null, |values| json!({ "path": path, "values": values })),
-                None => Value::Null,
-            }),
-            ("pdf", _) => Ok(self.notes_call(&self.pdfs, "mobius:pdf-changed", method, args)),
+            ("scene" | "rooms", _) => self.three_d_calls(namespace, method, args),
+            ("circuits", _) => self.circuits_calls(namespace, method, args),
+            ("notebooks", _) => self.notebooks_calls(namespace, method, args),
+            ("money", _) => self.money_calls(namespace, method, args),
+            ("forms", _) => self.forms_calls(namespace, method, args),
+            ("cards", _) => self.cards_calls(namespace, method, args),
+            ("pdf", _) => self.pdf_calls(namespace, method, args),
             // Papers to cite in Docs (documents.rs): the library, what citations say, and finding out what a paper is.
             ("papers", _) => Ok(self.papers_call(method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
             ("passwords", _) => Ok(self.passwords_call(method, args)),
             // The tabs open on the person's other computers, from the last sync round (browser_sync.rs).
             ("serverSync", "tabsElsewhere") => {
-                let sync = crate::browser_sync::Sync::new(&self.data_dir.join("workspace"), &self.data_dir);
-                let device = crate::browser_sync::device_id(&self.data_dir);
+                let sync = crate::apps::browser::browser_sync::Sync::new(&self.data_dir.join("workspace"), &self.data_dir);
+                let device = crate::apps::browser::browser_sync::device_id(&self.data_dir);
                 Ok(json!(sync.elsewhere(&device).iter().map(|e| json!({ "device": e.device, "name": e.name, "at": e.at, "tabs": e.tabs.iter().map(|(url, title)| json!({ "url": url, "title": title })).collect::<Vec<_>>() })).collect::<Vec<_>>()))
             }
             ("serverSync", _) => Ok(self.server_sync_call(method, args)),
             ("phone", _) => self.phone.call(method, args).ok_or_else(|| BridgeError::NotAvailable(format!("phone.{method} is not available in this build yet."))),
-            // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
-            // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
-            ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => {
-                    let load = self.cad_files(args.get(1).and_then(Value::as_str));
-                    mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
-                }
-                None => cad_failed("a part is needed"),
-            }),
-            // What there is to print: an assembly's components each by itself, lying as the export for a printer has them.
-            ("cad", "prints") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::prints(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |all| {
-                    json!({ "ok": true, "prints": all.iter().map(|p| json!({ "ids": p.ids, "name": p.name, "mesh": mobius_workspace::cad::mesh_json(&p.built) })).collect::<Vec<_>>() })
-                }),
-                None => cad_failed("a part is needed"),
-            }),
-            // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
-            ("cad", "stepSolids") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
-                (Some(path), Some(file)) => match self.cad_files(Some(path))(file) {
-                    Some(bytes) => mobius_workspace::cad::step_json(&bytes).unwrap_or_else(cad_failed),
-                    None => cad_failed("that file is not in the part’s files, or is too big (64 MB at most)"),
-                },
-                _ => cad_failed("a part and one of its files are needed"),
-            }),
-            // The stress check the part's text sets up: seconds of sums, away from the window.
-            ("cad", "stress") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::stress_json(text, &self.cad_files(args.get(1).and_then(Value::as_str))).unwrap_or_else(cad_failed),
-                None => cad_failed("a part is needed"),
-            }),
-            // The toolpaths the part's text sets up, and their G-code: seconds too.
-            ("cad", "toolpaths") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => {
-                    let path = args.get(1).and_then(Value::as_str);
-                    let name = path.map_or("Part", |p| p.rsplit('/').next().unwrap_or(p).trim_end_matches(".json"));
-                    mobius_workspace::cad::mill(text, &self.cad_files(path)).map_or_else(cad_failed, |job| job.json(name))
-                }
-                None => cad_failed("a part is needed"),
-            }),
-            ("cad", "saveToolpaths") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_array)) {
-                (Some(path), Some(files)) if !files.is_empty() && files.len() <= 100 => {
-                    let files: Vec<(String, String)> = files.iter().filter_map(|f| Some((f.get("name")?.as_str()?.to_owned(), f.get("text")?.as_str()?.to_owned()))).collect();
-                    self.save_gcode(path, &files)
-                }
-                _ => cad_failed("a part and its G-code files are needed"),
-            }),
-            // A drawing's views (front, top, right, from a corner) on CAD's exact kernel.
-            ("cad", "drawing") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::drawing(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
-                None => cad_failed("a part is needed"),
-            }),
-            // A drawing laid out on its sheet, saved beside the part as `<name> drawing.dxf` or `.svg` (the new one
-            // taking the old one's place).
-            ("cad", "saveDrawing") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(path), Some(kind @ ("dxf" | "svg")), Some(content)) if content.len() <= 32 << 20 => {
-                    let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
-                    let file = format!("{name} drawing.{kind}");
-                    if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
-                        let _ = std::fs::remove_file(old);
-                    }
-                    self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(content.as_bytes()))])
-                }
-                _ => cad_failed("a part, a kind (dxf or svg) and the drawing are needed"),
-            }),
-            ("cad", "export") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(path), Some(kind), Some(text)) => self.cad_export(path, kind, text),
-                _ => cad_failed("a part, a kind (stl, obj, 3mf or step) and its text are needed"),
-            }),
-            ("cad", _) => Ok(self.notes_call(&self.cad, "mobius:cad-changed", method, args)),
+            ("cad", _) => self.cad_calls(namespace, method, args),
             ("views", _) => Ok(self.notes_call(&self.views, "mobius:views-changed", method, args)),
             ("research", _) => Ok(self.notes_call(&self.research, "mobius:research-changed", method, args)),
-            // Reader keeps pages the person chose to read later; fetching one is their request, not the agent's.
-            ("reading", "fetch") => Ok(crate::web::fetch_article(arg(0).as_str().unwrap_or("")).unwrap_or_else(|e| json!({ "ok": false, "message": e }))),
-            // Reader's feeds (RSS, Atom, newsletters): one JSON file beside the lists, `reading/feeds.json`, read and
-            // written whole by the window. At the folder's top, outside every list, so never listed as an article; not hidden, so it syncs.
-            ("reading", "feeds") => Ok(json!({ "text": std::fs::read_to_string(self.data_dir.join("workspace").join("reading").join("feeds.json")).unwrap_or_default() })),
-            ("reading", "setFeeds") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) if text.len() > 4_000_000 => json!({ "ok": false, "message": "too many feeds to keep" }),
-                Some(text) if serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_object()) => {
-                    let dir = self.data_dir.join("workspace").join("reading");
-                    let tmp = dir.join(".feeds.json.part");
-                    match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&tmp, text)).and_then(|()| std::fs::rename(&tmp, dir.join("feeds.json"))) {
-                        Ok(()) => json!({ "ok": true }),
-                        Err(e) => json!({ "ok": false, "message": e.to_string() }),
-                    }
-                }
-                _ => json!({ "ok": false, "message": "the feeds must be a JSON object" }),
-            }),
-            // The feeds as OPML (the list every feed reader brings in), saved in Exports for another reader.
-            ("reading", "exportFeeds") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) if text.len() <= 4_000_000 && text.trim_start().starts_with("<?xml") && text.contains("<opml") => match save_export(&self.data_dir.join("workspace"), "Feeds", "opml", text.as_bytes()) {
-                    Ok(path) => json!({ "ok": true, "path": path }),
-                    Err(e) => json!({ "ok": false, "message": e }),
-                },
-                _ => json!({ "ok": false, "message": "that is not an OPML list" }),
-            }),
-            ("reading", _) => Ok(self.notes_call(&self.reading, "mobius:reading-changed", method, args)),
             ("projects", _) => Ok(self.projects_call(method, args)),
             ("wiki", "versions" | "incoming" | "offer" | "keepChange" | "declineChange" | "undoChange") => Ok(self.wiki_call(method, args)),
             ("wiki", _) => Ok(self.notes_call(&self.wiki, "mobius:wiki-changed", method, args)),
@@ -2111,7 +1408,7 @@ impl Bridge {
             ("paint", _) => Ok(self.paint_call(method, args)),
             ("skills", _) => Ok(self.skills_call(method, args)),
             // A clip this window cannot play, opened in the computer's own player (same files the `media` address serves).
-            ("video", "openElsewhere") => Ok(match self.media_file(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")).and_then(|f| crate::open_elsewhere::open_media(&f)) {
+            ("video", "openElsewhere") => Ok(match self.media_file(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")).and_then(|f| crate::apps::browser::open_elsewhere::open_media(&f)) {
                 Ok(()) => json!({ "ok": true }),
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
@@ -2127,7 +1424,7 @@ impl Bridge {
             ("tasks", _) => Ok(self.task_lists_call(method, args)),
             ("follow", _) => Ok(self.follow_call(method, args)),
             // A call to someone, started in the computer's own app for calls.
-            ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
+            ("contacts", "call") => Ok(match crate::apps::browser::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
                 Ok(()) => json!({ "ok": true }),
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
@@ -2137,386 +1434,18 @@ impl Bridge {
             ("drives", _) => Ok(self.drives_call(method, args)),
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
             ("accounts", _) => Ok(self.accounts_call(method, args)),
-            // Pictures, shots and 3D models on this computer: `pictures`, `clips` or `models` first.
-            ("providers", "deviceStatus" | "deviceSetup" | "deviceCancel" | "deviceRemove") => {
-                let device = match arg(0).as_str() {
-                    Some("clips") => &self.device_clips,
-                    Some("models") => &self.device_models,
-                    _ => &self.device_pictures,
-                };
-                Ok(match method {
-                    "deviceStatus" => device.status(),
-                    "deviceSetup" => device.setup(),
-                    "deviceCancel" => device.cancel(),
-                    _ => device.remove(),
-                })
-            }
-            ("providers", _) => Ok(self.providers_call(method, args)),
-            // A reminder the person set (a task's time, an event's alert): told by the system while Mobius is in the
-            // background; the window shows its own pill while it has the focus.
-            ("notices", "remind") => {
-                let words = |i: usize, most: usize| arg(i).as_str().unwrap_or("").trim().chars().take(most).collect::<String>();
-                let (title, body) = (words(0, 120), words(1, 200));
-                if title.is_empty() {
-                    return Ok(failed("a reminder needs words"));
-                }
-                if self.focused() {
-                    return Ok(json!({ "ok": true, "shown": false }));
-                }
-                let silent = lock(&self.preferences).get().get("muteSounds").and_then(Value::as_bool).unwrap_or(false);
-                self.tell(&Notice { kind: "reminder", title, body, conversation: None, silent });
-                Ok(json!({ "ok": true, "shown": true }))
-            }
-            ("share", "status") => Ok(self.mcp_server.status()),
-            ("share", "token") => Ok(self.mcp_server.reveal_token().map_or(Value::Null, Value::String)),
-            ("share", "renewToken") => Ok(self.mcp_server.renew_token()),
-            ("share", "set") => {
-                let v = arg(0);
-                let flag = |k: &str| v.get(k).and_then(Value::as_bool);
-                let port = match v.get("port") {
-                    None | Some(Value::Null) => None,
-                    Some(p) => match p.as_u64().and_then(|p| u16::try_from(p).ok()) {
-                        Some(p) => Some(p),
-                        None => return Ok(failed("Use a port from 1024 to 65535.")),
-                    },
-                };
-                Ok(self.mcp_server.set(flag("enabled"), flag("allowChanges"), port))
-            }
             ("agent", _) => self.agent_call(method, args),
             ("foresight", _) => self.foresight_call(method, args),
-            ("usage", "query") => {
-                let range = arg(0);
-                let day = |k: &str| range.get(k).and_then(Value::as_str).filter(|d| crate::usage::is_day(d)).map(str::to_owned);
-                let (Some(from), Some(to)) = (day("from"), day("to")) else { return Ok(failed("Give the days as YYYY-MM-DD.")) };
-                if self.fetch_prices && self.prices.stale() {
-                    let (prices, emit) = (Arc::clone(&self.prices), self.emit.clone());
-                    std::thread::spawn(move || {
-                        if prices.refresh() {
-                            emit("mobius:usage-changed", json!({}));
-                        }
-                    });
-                }
-                Ok(self.usage.query(&from, &to, &self.prices.prices()))
-            }
-            ("usage", "exportCsv") => {
-                let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-                Ok(match crate::usage::export_csv(&self.data_dir.join("workspace"), arg(0).as_str().unwrap_or(""), &today) {
-                    Ok(path) => json!({ "ok": true, "path": path }),
-                    Err(error) => json!({ "ok": false, "error": error }),
-                })
-            }
-            ("usage", "clear") => {
-                self.usage.clear();
-                (self.emit)("mobius:usage-changed", json!({}));
-                Ok(ok(json!({})))
-            }
             ("changes", _) => self.changes_call(method, args),
             ("signins", _) => Ok(self.signins_call(method, args)),
-            ("extensions", "connectors") => Ok(self.mcp_status()),
-            // Abilities: start a connector from mcp.json now (again, if it runs or failed), or stop one that runs.
-            ("extensions", "startConnector") => Ok(match self.mcp.start_one(&self.data_dir.join("mcp.json"), arg(0).as_str().unwrap_or(""), &self.core) {
-                Ok(()) => json!({ "ok": true, "status": self.mcp_status() }),
-                Err(error) => json!({ "ok": false, "error": error, "status": self.mcp_status() }),
-            }),
-            // Abilities › Add a Connector: written to mcp.json and started at once.
-            ("extensions", "addConnector") => {
-                let draft = arg(0);
-                let text = |k: &str| draft.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
-                let words: Vec<String> = draft.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
-                let env = draft.get("env").and_then(Value::as_object).cloned().unwrap_or_default();
-                if env.values().any(|v| !v.is_string()) {
-                    return Ok(json!({ "ok": false, "error": "Every key's value must be text." }));
-                }
-                Ok(match crate::mcp::add_server(&self.data_dir.join("mcp.json"), &text("name"), &text("command"), &words, &env) {
-                    // Saved either way: one that cannot start yet is listed with why, to fix and start again.
-                    Ok(()) => {
-                        let started = self.mcp.start_one(&self.data_dir.join("mcp.json"), &text("name"), &self.core);
-                        json!({ "ok": true, "started": started.is_ok(), "status": self.mcp_status() })
-                    }
-                    Err(error) => json!({ "ok": false, "error": error }),
-                })
-            }
-            // Abilities: sign in to a connector at an address that asked for it, in the browser; it starts once signed in.
-            ("extensions", "connectorSignIn") => Ok(self.connector_sign_in(arg(0).as_str().unwrap_or(""))),
-            ("extensions", "connectorSignInCancel") => {
-                self.mcp.sign_ins.cancel(arg(0).as_str().unwrap_or(""));
-                Ok(json!({ "ok": true }))
-            }
-            ("extensions", "removeConnector") => Ok(match crate::mcp::remove_server(&self.data_dir.join("mcp.json"), arg(0).as_str().unwrap_or("")) {
-                Ok(entry) => {
-                    self.mcp.stop_one(arg(0).as_str().unwrap_or(""), &self.core);
-                    // Its sign-in goes with it.
-                    self.mcp.sign_ins.cancel(arg(0).as_str().unwrap_or(""));
-                    self.secrets.delete(&crate::mcp_sign_in::secret_name(arg(0).as_str().unwrap_or("")));
-                    json!({ "ok": true, "status": self.mcp_status(), "removed": entry })
-                }
-                Err(error) => json!({ "ok": false, "error": error }),
-            }),
-            // Settings, Voice: try the server chosen for listening or speaking, as it is set now.
-            ("voice", "test") => Ok(self.voice_test(arg(0).as_str().unwrap_or(""))),
-            // Settings, Voice, this computer: whether a speech server answers at the saved address. Nothing is installed.
-            ("voice", "local") => Ok(self.voice_local(arg(0).as_str().unwrap_or(""))),
-            // Settings, Voice, this computer (free): the program and the chosen model, downloaded and checked against
-            // their pinned SHA-256s. Remove takes them all off again.
-            // Making sounds on this computer (sound_local.rs): set up from Music's Make place.
-            ("sound", "status") => Ok(self.device_sound.status()),
-            ("sound", "setup") => Ok(self.device_sound.setup()),
-            ("sound", "cancel") => Ok(self.device_sound.cancel()),
-            ("sound", "remove") => Ok(self.device_sound.remove()),
-            ("sound", "loopStatus") => Ok(self.device_loop.status()),
-            ("sound", "loopSetup") => Ok(self.device_loop.setup()),
-            ("sound", "loopCancel") => Ok(self.device_loop.cancel()),
-            ("sound", "loopRemove") => Ok(self.device_loop.remove()),
-            ("sound", "stemsStatus") => Ok(self.device_stems.status()),
-            ("sound", "stemsSetup") => Ok(self.device_stems.setup()),
-            ("sound", "stemsCancel") => Ok(self.device_stems.cancel()),
-            ("sound", "stemsRemove") => Ok(self.device_stems.remove()),
-            ("sound", "voiceStatus") => Ok(self.device_singer.status()),
-            ("sound", "voiceSetup") => Ok(self.device_singer.setup()),
-            ("sound", "voiceCancel") => Ok(self.device_singer.cancel()),
-            ("sound", "voiceRemove") => Ok(self.device_singer.remove()),
-            ("sound", "singStatus") => Ok(self.device_sing.status()),
-            ("sound", "singSetup") => Ok(self.device_sing.setup()),
-            ("sound", "singCancel") => Ok(self.device_sing.cancel()),
-            ("sound", "singRemove") => Ok(self.device_sing.remove()),
-            // Settings, AI model, Hearing, on this computer (docs/design/audio-understanding.md).
-            ("sound", "listeningStatus") => Ok(self.device_listener.status()),
-            ("sound", "listeningSetup") => Ok(self.device_listener.setup()),
-            ("sound", "listeningCancel") => Ok(self.device_listener.cancel()),
-            ("sound", "listeningRemove") => Ok(self.device_listener.remove()),
-            ("voice", "deviceStatus") if arg(0) == "studio" => Ok(self.device_studio.status()),
-            ("voice", "deviceSetup") if arg(0) == "studio" => Ok(self.device_studio.setup()),
-            ("voice", "deviceRemove") if arg(0) == "studio" => Ok(self.device_studio.remove()),
-            ("voice", "deviceCancel") if arg(0) == "studio" => Ok(self.device_studio.cancel()),
-            ("voice", "deviceStatus") => Ok(self.device_voice.status(&self.listen_model(arg(0).as_str()))),
-            ("voice", "deviceSetup") => Ok(self.device_voice.setup(&self.listen_model(arg(0).as_str()))),
-            ("voice", "deviceRemove") => Ok(self.device_voice.remove(&self.listen_model(arg(0).as_str()))),
-            // Notes, Record a meeting: the microphone heard here, in parts. Each part is written down with whoever is
-            // chosen for listening when the window asks, and its file deleted then.
-            ("meeting", "available") => Ok(self.meetings.available()),
-            ("meeting", "start") => Ok(self.meetings.start(arg(0).as_u64())),
-            ("meeting", "stop") => Ok(self.meetings.stop()),
-            ("meeting", "cancel") => Ok(self.meetings.cancel()),
-            ("meeting", "transcribe") => Ok(match self.meetings.take(arg(0).as_u64().unwrap_or(u64::MAX)) {
-                Ok((wav, start, seconds)) => crate::meeting::in_meeting(self.listen(&wav, "audio/wav", Some(&self.meetings.number().to_string())), start, seconds),
-                Err(error) => json!({ "ok": false, "error": error }),
-            }),
-            // Read words aloud with the service chosen for speaking: the window gets the sound, never a key.
-            ("voice", "speak") => Ok(self.speak(arg(0).as_str().unwrap_or(""))),
-            // Talk was turned on: the models on this computer load now, so the first answer isn't kept waiting for them.
-            ("voice", "warm") => Ok(self.warm_voice()),
-            // Settings, Voice box: a voice from a description, as settings for the window to save (nothing is saved here).
-            ("voice", "design") => Ok(crate::voice_design::design(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>())),
-            // The voice in use, changed by saying so: its voice box and speed now, and the new ones back.
-            ("voice", "change") => Ok(crate::voice_design::change(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>(), &arg(1), arg(2).as_f64().unwrap_or(1.0))),
-            // A new voice made from a description by the voice designer.
-            ("voice", "make") => Ok(self.device_voice.make_voice(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>())),
-            // A voice from the person's own recording, and forgetting one made here.
-            ("voice", "fromRecording") => Ok(match base64::Engine::decode(&base64::engine::general_purpose::STANDARD, arg(0).as_str().unwrap_or("")) {
-                Ok(wav) => self.device_voice.voice_from(&wav),
-                Err(_) => json!({ "ok": false, "error": "The recording did not arrive whole." }),
-            }),
-            // A line heard in a voice that isn't kept yet, such as a blend for a new singer.
-            ("voice", "say") => Ok(match self.device_voice.say(&arg(0).as_str().unwrap_or("").chars().take(300).collect::<String>(), arg(1).as_str().unwrap_or(""), &arg(2)) {
-                Ok(wav) => json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, wav)) }),
-                Err(e) => json!({ "ok": false, "error": e }),
-            }),
-            ("voice", "forget") => Ok(self.device_voice.forget_voice(arg(0).as_str().unwrap_or(""))),
-            // Comments on anything in the workspace, kept per document in `.comments/` (see mobius_workspace::comments).
-            ("comments", "list" | "all" | "set") => {
-                let store = mobius_workspace::comments::Comments::new(self.data_dir.join("workspace"));
-                let s = |i: usize| arg(i).as_str().unwrap_or("");
-                let done = match method {
-                    "list" => store.list(s(0), s(1)),
-                    "all" => store.all(s(0)),
-                    _ => store.set(s(0), s(1), arg(2)),
-                };
-                Ok(match done {
-                    Ok(value) => {
-                        if method == "set" {
-                            (self.emit)("mobius:comments-changed", json!({ "app": s(0) }));
-                        }
-                        value
-                    }
-                    Err(e) => failed(e),
-                })
-            }
-            // The live copy of a document open in tabs and windows (live_docs.rs): each window's editor syncs through it.
-            ("live", "join" | "seed" | "push" | "since" | "compact" | "leave" | "alive") => {
-                let now = std::time::Instant::now();
-                let s = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
-                let n = |i: usize| arg(i).as_u64().unwrap_or(0);
-                let tell = |said: Option<crate::live_docs::Said>| if let Some((name, payload)) = said { (self.emit)(name, payload) };
-                Ok(match method {
-                    "join" => self.live.join(&s(0), now),
-                    "seed" => self.live.seed(&s(0), &s(1), n(2), arg(3).clone(), now),
-                    "push" => {
-                        let steps = arg(3).as_array().cloned().unwrap_or_default();
-                        let (answer, said) = self.live.push(&s(0), &s(1), n(2), steps, now);
-                        tell(said);
-                        answer
-                    }
-                    "since" => self.live.since(&s(0), n(1)),
-                    "compact" => self.live.compact(&s(0), &s(1), n(2), arg(3).clone(), now),
-                    "leave" => {
-                        tell(self.live.leave(&s(0), &s(1)));
-                        json!({ "ok": true })
-                    }
-                    _ => {
-                        let clients: Vec<String> = arg(0).as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_owned)).collect()).unwrap_or_default();
-                        for said in self.live.alive(&clients, now) {
-                            tell(Some(said));
-                        }
-                        json!({ "ok": true })
-                    }
-                })
-            }
-            // The person looking through their own workspace: read only, and inside it.
-            ("files", "list") => Ok(self.workspace.browse(arg(0).as_str().unwrap_or("")).unwrap_or_else(|error| json!({ "error": error }))),
-            // The person's own actions in Files. The agent has none of these: it only reads, writes and edits.
-            ("files", "newFolder" | "rename" | "move" | "copy" | "trash" | "putBack") => {
-                let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
-                let done = match method {
-                    "newFolder" => self.workspace.new_folder(&text(0), &text(1)),
-                    "rename" => self.workspace.rename(&text(0), &text(1)),
-                    "move" => self.workspace.move_to(&text(0), &text(1)),
-                    "copy" => self.workspace.copy_to(&text(0), &text(1)),
-                    "trash" => self.workspace.trash(&text(0)),
-                    _ => self.workspace.put_back(&text(0), &text(1)),
-                };
-                // A file opened from Google Drive keeps its way back there when it moves.
-                if let (Ok(path), "rename" | "move") = (&done, method) {
-                    let _ = lock(&self.google_drive).moved(&text(0), path);
-                }
-                Ok(match done {
-                    Ok(path) => json!({ "ok": true, "path": path }),
-                    Err(error) => json!({ "ok": false, "error": error }),
-                })
-            }
-            // Recents and Search everywhere: across the whole workspace, newest first or by name.
-            ("files", "recent") => Ok(self.workspace.recent(arg(0).as_u64().map_or(100, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
-            ("files", "find") => Ok(self.workspace.find_named(arg(0).as_str().unwrap_or(""), arg(1).as_u64().map_or(200, |n| n as usize)).unwrap_or_else(|error| json!({ "error": error }))),
-            // A file as other people and programs take it, for the person to attach, send or paste: a document or a note
-            // as Word, a workbook as Excel, a deck as PowerPoint (drawn by the window, in `deck`), anything else as it is.
-            ("files", "copyOut") => {
-                let path = arg(0).as_str().unwrap_or("").to_owned();
-                let most = arg(1).as_u64().unwrap_or(200 * 1024 * 1024).min(200 * 1024 * 1024);
-                let (top, inner) = path.split_once('/').unwrap_or(("", &path));
-                let made = match top {
-                    "docs" if inner.ends_with(".md") => self.docs.word_copy(inner),
-                    "notes" if inner.ends_with(".md") => self.notes.word_copy(inner),
-                    "sheets" if inner.ends_with(".csv") && inner.matches('/').count() == 1 => self.sheets.excel_copy(inner.split('/').next().unwrap_or("")),
-                    "slides" if inner.ends_with(".md") => match arg(2).as_str() {
-                        Some(deck) => self.slides.powerpoint_copy(inner, deck),
-                        None => Err("a deck has to be drawn first".to_owned()),
-                    },
-                    _ => self.workspace.file_copy(&path, most),
-                };
-                Ok(match made {
-                    Ok((name, bytes)) if bytes.len() as u64 <= most => json!({ "ok": true, "name": name, "base64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes) }),
-                    Ok(_) => json!({ "ok": false, "error": format!("it is bigger than {} MB", most / (1024 * 1024)) }),
-                    Err(error) => json!({ "ok": false, "error": error }),
-                })
-            }
-            // The person's own: files from this computer added to a folder, and .zip archives made and unpacked.
-            ("files", "addFile" | "compress" | "extract") => {
-                let text = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
-                let done = match method {
-                    "addFile" => {
-                        let data = arg(2).as_str().unwrap_or("");
-                        if data.len() > 280 * 1024 * 1024 {
-                            Err("that file is too big to add here (limit 200 MB)".to_owned())
-                        } else {
-                            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data)
-                                .map_err(|_| "that file could not be read".to_owned())
-                                .and_then(|bytes| self.workspace.add_file(&text(0), &text(1), &bytes))
-                        }
-                    }
-                    "compress" => {
-                        let paths: Vec<String> = arg(0).as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
-                        self.workspace.compress(&paths, &text(1))
-                    }
-                    _ => self.workspace.extract(&text(0)),
-                };
-                Ok(match done {
-                    Ok(path) => json!({ "ok": true, "path": path }),
-                    Err(error) => json!({ "ok": false, "error": error }),
-                })
-            }
-            ("files", "trashList") => Ok(self.workspace.trash_list().unwrap_or_else(|error| json!({ "error": error }))),
-            // Deleting for good: only ever from the person's own Empty Trash or Delete Immediately, after they confirm.
-            ("files", "emptyTrash") => Ok(match self.workspace.empty_trash(arg(0).as_str().unwrap_or("")) {
-                Ok(gone) => json!({ "ok": true, "gone": gone }),
-                Err(error) => json!({ "ok": false, "error": error }),
-            }),
-            // Space in Files: a look at the file, read only (the person's own, not the agent's).
-            ("files", "peek") => Ok(match self.workspace.locate(arg(0).as_str().unwrap_or("")) {
-                Ok(path) => crate::peek::peek(&path),
-                Err(error) => json!({ "kind": "none", "reason": error }),
-            }),
-            ("files", "show") => {
-                if let (Ok(path), Some(d)) = (self.workspace.locate(arg(0).as_str().unwrap_or("")), self.dialogs.get()) {
-                    d.show_path(&path);
-                }
-                Ok(Value::Null)
-            }
+            ("sound" | "voice" | "meeting", _) => self.sound_calls(namespace, method, args),
+            ("comments" | "live", _) => self.open_documents_calls(namespace, method, args),
+            ("files", _) => self.files_calls(namespace, method, args),
             ("browser", _) => self.browser_call(method, args),
-            ("surface", "setBounds") => {
-                if let Some(b) = self.browser.get() {
-                    b.set_bounds(parse_bounds(arg(0)));
-                }
-                Ok(Value::Null)
-            }
-            // Peek: where the card over the pages is.
-            ("surface", "setPeekBounds") => {
-                if let Some(b) = self.browser.get() {
-                    b.set_peek_bounds(parse_bounds(arg(0)));
-                }
-                Ok(Value::Null)
-            }
-            // Split view: where the page beside goes.
-            ("surface", "setBesideBounds") => {
-                if let Some(b) = self.browser.get() {
-                    b.set_beside_bounds(parse_bounds(arg(0)));
-                }
-                Ok(Value::Null)
-            }
             ("models", _) => self.models_call(method, args),
             ("test", _) => self.test_call(method, args),
             ("downloads", _) => self.downloads_call(method, arg(0)),
-            ("bookmarks", "toggle") => Ok(self.toggle_bookmark()),
-            ("context", "page") => Ok(self.context_page()),
-            ("context", "file") => Ok(self.context_file()),
-            ("context", "selection") => Ok(self.context_selection()),
-
-            ("bots", "get") => Ok(self.bots_state()),
-            ("bots", "create") => {
-                let result = lock(&self.bots).create(arg(0));
-                Ok(self.bot_result(result))
-            }
-            ("bots", "update") => {
-                let id = arg(0).get("id").and_then(Value::as_str).unwrap_or("");
-                let draft = arg(0).get("draft").unwrap_or(&Value::Null);
-                let result = lock(&self.bots).update(id, draft);
-                Ok(self.bot_result(result))
-            }
-            ("bots", "move") => {
-                let id = arg(0).get("id").and_then(Value::as_str).unwrap_or("");
-                let direction = arg(0).get("direction").and_then(Value::as_str).unwrap_or("");
-                let result = lock(&self.bots).move_bot(id, direction);
-                Ok(match result {
-                    Ok(()) => {
-                        self.announce_bots();
-                        ok(json!({}))
-                    }
-                    Err(e) => failed(e),
-                })
-            }
-            ("bots", "remove") => Ok(self.remove_bot(arg(0).as_str().unwrap_or(""))),
-
-            _ => {
-                Err(BridgeError::NotAvailable(format!("{namespace}.{method} is not available in this build yet.")))
-            }
+            _ => not_listed(namespace, method),
         }
     }
 
@@ -2682,7 +1611,7 @@ impl Bridge {
                     self.offer_computer(value["computerUse"] == Value::Bool(true));
                 }
                 if before["appAccess"] != value["appAccess"] || before["computerUse"] != value["computerUse"] {
-                    let _ = self.core.call("permissions.set_rules", crate::access::rules_of(&value), Duration::from_secs(5));
+                    let _ = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5));
                 }
                 if before["stayAwake"] != value["stayAwake"]
                     && let Some(awake) = lock(&self.keep_awake).as_mut()
@@ -2773,7 +1702,7 @@ pub fn first_preferences(on_device: bool) -> Value {
 #[must_use]
 pub fn listening_that_works(preferences: &Value, nothing_chosen: bool, chat_address: &str, on_device: bool) -> Option<Value> {
     let as_it_was = preferences["listenWith"] == "chat" && preferences["listenFallback"] == "off";
-    (on_device && as_it_was && (nothing_chosen || !crate::voice::chat_may_listen(chat_address))).then(|| json!({ "listenWith": "device", "listenFallback": "chat" }))
+    (on_device && as_it_was && (nothing_chosen || !crate::sound::voice::chat_may_listen(chat_address))).then(|| json!({ "listenWith": "device", "listenFallback": "chat" }))
 }
 
 /// Writes `body` to `Exports/<name>.<ext>` in the workspace, numbering the name when one is already there; returns
@@ -2809,7 +1738,7 @@ fn circuit_said(said: Result<Value, String>) -> Value {
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(crate::shots::tool_descriptions()).chain(crate::song_make::tool_descriptions()).chain(crate::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::circuit_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::papers_web::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::assistant::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::calendar::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

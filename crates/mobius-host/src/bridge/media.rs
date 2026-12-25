@@ -10,7 +10,7 @@ impl Bridge {
             Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
             None => mobius_workspace::video::read_whole(&file)?,
         };
-        let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
+        let kind = if project == "@media" { crate::apps::media::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
         Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
     }
 
@@ -67,7 +67,7 @@ impl Bridge {
             "cover" => text(0).ok_or_else(need).and_then(|k| m.cover(k)),
             "subtitles" => text(0).ok_or_else(need).and_then(|k| m.subtitles(k)),
             "chapters" => text(0).ok_or_else(need).and_then(|k| m.chapters(k)),
-            "fetchFeed" => text(0).ok_or_else(|| "a feed address is needed".to_owned()).and_then(crate::media_lib::MediaLib::fetch_feed),
+            "fetchFeed" => text(0).ok_or_else(|| "a feed address is needed".to_owned()).and_then(crate::apps::media::media_lib::MediaLib::fetch_feed),
             "download" => match (text(0), text(1), text(2)) {
                 (Some(url), Some(show), Some(name)) => m.download(url, show, name),
                 _ => Err("an episode, its show and a name are needed".to_owned()),
@@ -85,7 +85,7 @@ impl Bridge {
             ("makeShot", Some(project)) => {
                 let ask = &args.get(1).cloned().unwrap_or(Value::Null);
                 let field = |k: &str| ask[k].as_str().filter(|t| !t.is_empty()).map(str::to_owned);
-                let ask = crate::shots::Ask {
+                let ask = crate::making::shots::Ask {
                     words: field("words").unwrap_or_default(),
                     seconds: ask["seconds"].as_u64().and_then(|s| u32::try_from(s).ok()).unwrap_or(0),
                     shape: field("shape").unwrap_or_else(|| "16:9".to_owned()),
@@ -97,7 +97,7 @@ impl Bridge {
             }
             ("takes", Some(project)) => self.shot_takes(project),
             ("keepTake" | "forgetTake", Some(project)) => match text(1) {
-                Some(id) => (if method == "keepTake" { crate::shots::keep(&self.video, project, id) } else { crate::shots::forget(&self.video, project, id) }).map(|()| {
+                Some(id) => (if method == "keepTake" { crate::making::shots::keep(&self.video, project, id) } else { crate::making::shots::forget(&self.video, project, id) }).map(|()| {
                     (self.emit)("mobius:shots-changed", json!({ "project": project }));
                     (self.emit)("mobius:video-changed", json!({ "project": project, "by": "person" }));
                     json!({ "ok": true })
@@ -105,8 +105,8 @@ impl Bridge {
                 None => Err("which shot?".to_owned()),
             },
             // A whole film from one ask (film_plan.rs): what is planned, and the sounds made for it.
-            ("plan", Some(project)) => crate::film_plan::read(&self.video, project).map(|plan| json!({ "ok": true, "plan": plan })),
-            ("savePlan", Some(project)) => crate::film_plan::save(&self.video, project, args.get(1).unwrap_or(&Value::Null)).map(|()| {
+            ("plan", Some(project)) => crate::apps::video::film_plan::read(&self.video, project).map(|plan| json!({ "ok": true, "plan": plan })),
+            ("savePlan", Some(project)) => crate::apps::video::film_plan::save(&self.video, project, args.get(1).unwrap_or(&Value::Null)).map(|()| {
                 (self.emit)("mobius:film-plan", json!({ "project": project }));
                 json!({ "ok": true })
             }),
@@ -120,10 +120,10 @@ impl Bridge {
     /// A sound for a film, made on this computer from words and put with the project's footage.
     fn film_sound(&self, project: &str, ask: &Value) -> Result<Value, String> {
         let folder = self.video.project(project)?;
-        let ask = crate::sound_make::Ask::of(ask)?;
+        let ask = crate::apps::music::sound_make::Ask::of(ask)?;
         let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
-        let url = crate::sound_local::address(&self.device_sound, &preference)?;
-        let done = crate::sound_make::make(&url, &folder, &ask);
+        let url = crate::sound::sound_local::address(&self.device_sound, &preference)?;
+        let done = crate::apps::music::sound_make::make(&url, &folder, &ask);
         self.device_sound.touch();
         let file = done["files"][0].as_str().ok_or_else(|| done["message"].as_str().unwrap_or("The sound could not be made.").to_owned())?;
         // Sounds are made into Samples/Made, as in a song. A film's stands with its footage.
@@ -159,10 +159,10 @@ impl Bridge {
             ("finish", Some(path), Some(model)) => {
                 let ask = args.get(2).cloned().unwrap_or(Value::Null);
                 let field = |k: &str| ask[k].as_str().unwrap_or("").to_owned();
-                let film = crate::shots::Film { words: field("words"), film: field("film"), seconds: ask["seconds"].as_f64().unwrap_or(0.0), pictures: ask["pictures"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect() };
+                let film = crate::making::shots::Film { words: field("words"), film: field("film"), seconds: ask["seconds"].as_f64().unwrap_or(0.0), pictures: ask["pictures"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect() };
                 self.finish_shot(path, model, &film, &json!({ "scene": path, "camera": field("camera") })).map(|take| json!({ "ok": true, "take": take }))
             }
-            ("makeModel", Some(path), _) => crate::model_make::Ask::read(args.get(1).unwrap_or(&Value::Null)).and_then(|ask| self.make_model(path, &ask)).map(|take| json!({ "ok": true, "take": take })),
+            ("makeModel", Some(path), _) => crate::apps::three_d::model_make::Ask::read(args.get(1).unwrap_or(&Value::Null)).and_then(|ask| self.make_model(path, &ask)).map(|take| json!({ "ok": true, "take": take })),
             ("modelFile", Some(path), Some(file)) => self.model_file(path, file),
             ("takes", Some(path), _) => self.scene_takes(path),
             ("forgetTake", Some(path), Some(id)) => self.forget_scene_take(path, id),
@@ -419,7 +419,7 @@ impl Bridge {
             "fill" => match (text(0), text(1), text(2), text(3).unwrap_or("")) {
                 (Some(picture), Some(mask), Some(marked), prompt) if prompt.len() <= 4000 => self
                     .image_model()
-                    .and_then(|to| crate::images::fill(&to, picture, mask, marked, prompt))
+                    .and_then(|to| crate::making::images::fill(&to, picture, mask, marked, prompt))
                     .map(|data| json!({ "ok": true, "data": data })),
                 _ => Err("a picture, the part to fill and a short description are needed".to_owned()),
             },
@@ -444,14 +444,14 @@ impl Bridge {
             // People: faces found on this computer by the built-in face model; the picture never leaves it.
             "faces" => match (text(0), args.get(1).and_then(Value::as_u64), args.get(2).and_then(Value::as_u64)) {
                 (Some(data), Some(w), Some(h)) => mobius_workspace::photos::base64_decode(data)
-                    .and_then(|rgb| crate::faces::find(&rgb, w as usize, h as usize))
+                    .and_then(|rgb| crate::apps::photo::faces::find(&rgb, w as usize, h as usize))
                     .map(|faces| json!({ "ok": true, "faces": faces.iter().map(|f| json!({ "x": f.x, "y": f.y, "w": f.w, "h": f.h, "score": f.score })).collect::<Vec<_>>() })),
                 _ => Err("a picture and its size are needed".to_owned()),
             },
             // Select subject: the main subject of a picture, found on this computer by the built-in model.
             "subject" => match (text(0), args.get(1).and_then(Value::as_u64), args.get(2).and_then(Value::as_u64)) {
                 (Some(data), Some(w), Some(h)) => mobius_workspace::photos::base64_decode(data)
-                    .and_then(|rgb| crate::subject::find(&rgb, w as usize, h as usize))
+                    .and_then(|rgb| crate::apps::photo::subject::find(&rgb, w as usize, h as usize))
                     .map(|mask| json!({ "ok": true, "mask": mobius_workspace::photos::base64_encode(&mask) })),
                 _ => Err("a picture and its size are needed".to_owned()),
             },

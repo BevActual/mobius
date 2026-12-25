@@ -1,11 +1,11 @@
-//! The window system's side of Mobius using the computer (mobius_host::computer, docs/design/computer-control.md).
+//! The window system's side of Mobius using the computer (mobius_host::computer_use::computer, docs/design/computer-control.md).
 //!
 //! On Windows: the windows are the top-level ones a person could switch to (visible, not cloaked, not tool windows),
 //! and a window's controls come from UI Automation's control view, read one element at a time with the properties
 //! cached, so a huge window (a spreadsheet's grid) costs no more than the controls asked for. Password fields are
 //! never asked for their value. Windows only for now (main.rs builds this module there alone): elsewhere the
 //! computer tools are not offered.
-use mobius_host::computer::{Action, Computer, Control, Mark, Person, Shot, Target, Window};
+use mobius_host::computer_use::computer::{Action, Computer, Control, Mark, Person, Shot, Target, Window};
 
 pub struct SystemComputer;
 
@@ -24,7 +24,7 @@ impl Computer for SystemComputer {
     }
     fn open(&self, app: &str) -> Result<(), String> {
         // Already running: its front window comes forward rather than a second copy starting.
-        if let Some(open) = win::windows()?.into_iter().find(|w| mobius_host::computer::same_app(&w.app, app)) {
+        if let Some(open) = win::windows()?.into_iter().find(|w| mobius_host::computer_use::computer::same_app(&w.app, app)) {
             return win::focus(open.id);
         }
         win::open(app)
@@ -53,7 +53,7 @@ impl Computer for SystemComputer {
     fn watch(&self, on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {
         crate::computer_act::watch(on_person);
     }
-    fn record(&self, on_hand: Option<std::sync::Arc<dyn Fn(mobius_host::computer::Hand) + Send + Sync>>) {
+    fn record(&self, on_hand: Option<std::sync::Arc<dyn Fn(mobius_host::computer_use::computer::Hand) + Send + Sync>>) {
         crate::computer_act::record(on_hand);
     }
     fn focused(&self, window: u64) -> Option<Control> {
@@ -75,7 +75,7 @@ impl Computer for SystemComputer {
 
 pub(crate) mod win {
     use super::{Control, MAX_DEPTH, Shot, Window};
-    use mobius_host::computer::{NOT_TICKED, TICKED};
+    use mobius_host::computer_use::computer::{NOT_TICKED, TICKED};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};

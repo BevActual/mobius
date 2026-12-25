@@ -366,7 +366,7 @@ This is `server_sync/runner_chat.rs`.
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
 - `crates/mobius-sync`: what each computer runs. `round.rs` is the sync round, `key.rs` the keys, `seal.rs` the
   sealing, `doc.rs` the documents, `json.rs` how JSON is kept, `table.rs` how a sheet is, `chunk.rs` big files in pieces, `share.rs` shared folders.
-- `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when a file is saved here or the server says another computer changed
+- `crates/mobius-host/src/sync/server_sync.rs`: the worker (a round at once when a file is saved here or the server says another computer changed
   something, every minute besides, at once on Sync now, backing off 1, 2, 5, then 10 minutes when the server can't be
   reached), the key in the system's secret store, and the bridge's
   `serverSync` calls behind Settings › Sync.

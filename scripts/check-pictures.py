@@ -3,8 +3,8 @@
 
     check-pictures.py picture|shot <sd-server> <folder for the models> <where to put what was made>
 
-The files are read out of crates/mobius-host/src/sound_local.rs, so what is checked here is what Mobius downloads. The
-program is started and asked as crates/mobius-host/src/on_card.rs does it, only smaller, since this runs on the CPU.
+The files are read out of crates/mobius-host/src/sound/sound_local.rs, so what is checked here is what Mobius downloads. The
+program is started and asked as crates/mobius-host/src/making/on_card.rs does it, only smaller, since this runs on the CPU.
 Used by .github/workflows/pictures.yml. Python's own library only.
 """
 import base64, hashlib, json, pathlib, re, subprocess, sys, time, urllib.error, urllib.request
@@ -15,7 +15,7 @@ PORT = 18342
 
 def pinned(kind):
     """(name kept as, address, size, SHA-256) of each file for `PICTURE` or `CLIP`."""
-    source = (ROOT / 'crates/mobius-host/src/sound_local.rs').read_text()
+    source = (ROOT / 'crates/mobius-host/src/sound/sound_local.rs').read_text()
     repo = re.search(rf'const {kind}_REPO: &str = "([^"]+)"', source)[1]
     commit = re.findall(r'from revision ([0-9a-f]{40})', source[:source.index(f'const {kind}_REPO')])[-1]
     name, size, sha = re.search(rf'const {kind}_MODEL: .*?= \("([^"]+)", ([\d_]+), "([0-9a-f]{{64}})"\)', source).groups()

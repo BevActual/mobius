@@ -127,7 +127,7 @@ fn pictures(of: Vec<watch::Source>) -> Vec<Option<String>> {
     let started = std::thread::Builder::new().name("recorder-pictures".into()).spawn(move || {
         for (i, source) in of.into_iter().enumerate() {
             let picture = watch::small_picture(source, 320, 200)
-                .and_then(|(w, h, rgba)| mobius_host::computer::png(&rgba, w, h).ok())
+                .and_then(|(w, h, rgba)| mobius_host::computer_use::computer::png(&rgba, w, h).ok())
                 .map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)));
             // Nobody waits any more: the rest need not be drawn.
             if Instant::now() > until || send.send((i, picture)).is_err() {

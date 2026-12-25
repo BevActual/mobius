@@ -99,7 +99,7 @@ fn main() {
         })),
         log: Arc::new(|line| eprintln!("[core] {line}")),
     }));
-    let secrets = Arc::new(mobius_host::secrets::FileSecrets::new(secrets_file(&data)));
+    let secrets = Arc::new(mobius_host::sign_in::secrets::FileSecrets::new(secrets_file(&data)));
     // Nothing shows: what the host would tell a window is logged when it matters.
     let emit: Arc<dyn Fn(&str, Value) + Send + Sync> = Arc::new(|event: &str, payload: Value| {
         if matches!(event, "mobius:server-sync" | "mobius:agent-started" | "mobius:schedule-ran") {

@@ -3,7 +3,7 @@ import type { CodeAnswer, CodeAsk, CodeCompletion, CodeLanguage, CodePlace, Code
 import type { CodeState } from './useCode';
 
 /**
- * Language smarts for the Code app, from a language server on this computer (crates/mobius-host/src/code_lsp.rs):
+ * Language smarts for the Code app, from a language server on this computer (crates/mobius-host/src/apps/code/code_lsp.rs):
  * the open file's text is sent as it changes, problems come back for every file, and the editor asks about a place
  * (completions, hover, go to definition, references, quick fixes, rename, format). Places are lines and UTF-16 columns, which is how
  * JavaScript counts a string, so an offset is the line's start plus the column.
