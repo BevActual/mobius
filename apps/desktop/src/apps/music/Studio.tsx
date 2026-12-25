@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { meterOf, METRONOME_VOLUME, MAIN_VOLUME, heard as isHeard, instrumentName as playedName, type ArrangeClip, type ClipAudio, INSTRUMENT_NAMES, parseSong } from './song-format';
 import { useState, useEffect, type CSSProperties, type ReactNode, useMemo } from 'react';
-import { type SidebarWords, newItemIn } from '../notes/NotesSidebar';
+import { type SidebarWords, newItemIn } from '../../common/library/NotesSidebar';
 import { StudioStart } from './StudioStart';
 import { lineTint, LineShapes } from './StudioLines';
 import { Sections } from './StudioSections';
@@ -30,12 +30,12 @@ import { tempoChanges, setTempoLine, tempoLine, TEMPO_MIN, TEMPO_MAX } from './s
 import { toLane, fromLane, autoChoices, reEnable, laneEmpty } from './studio-auto';
 import { playedBy, Mark, markOf } from './StudioMarks';
 import { PanelLayout, ToolbarUndoFrom, ToolbarControls, ViewSwitch, ToolbarItem, Transport, IconButton, TOOL_ICONS, Menu, AutomationLane, Button, UndoToast, type PanelSpec, useToolbarTabs, AppSidebar, SidebarSearch, SidebarSection, SidebarRow, Confirm } from '../../ui';
-import { SideNew } from '../../SideNew';
+import { SideNew } from '../../common/library/SideNew';
 import { StudioBar, SONG_ICONS } from './StudioBar';
-import { statusText } from '../notes/notes-state';
-import { timeLabel, weekdayLabel, dayLabel } from '../../dates';
-import type { NotesState } from '../notes/useNotes';
-import { ContextMenu } from '../../ContextMenu';
+import { statusText } from '../../common/library/notes-state';
+import { timeLabel, weekdayLabel, dayLabel } from '../../common/time/dates';
+import type { NotesState } from '../../common/library/useNotes';
+import { ContextMenu } from '../../common/basics/ContextMenu';
 import { Icon, ICONS, HEAD_W, COUNT_IN_KEY, KNOBS_KEY, SOUNDS, askToAddTrack } from './editor/parts';
 import { Clips, TakeLane } from './editor/Clips';
 import './studio.css';
@@ -76,7 +76,7 @@ function MusicTabs() {
   return null;
 }
 
-export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
   const [confirming, setConfirming] = useState<{ path: string; title: string } | null>(null);

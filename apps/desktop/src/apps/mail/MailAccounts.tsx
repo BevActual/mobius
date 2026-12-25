@@ -1,4 +1,4 @@
-import { usePreferences } from '../../usePreferences';
+import { usePreferences } from '../../common/basics/usePreferences';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type MailAccount } from '@mobius/shared';

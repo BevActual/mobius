@@ -3,7 +3,7 @@
  * from the versions Mobius already keeps. This file is the film itself: when each piece is on screen, where the camera
  * is, and the picture at any moment, so the same film plays in the window and is written out frame by frame.
  */
-import type { AppId } from './apps';
+import type { AppId } from '../../apps';
 
 export type Shape = 'wide' | 'tall' | 'square';
 export const SHAPES: Record<Shape, readonly [number, number]> = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080] };

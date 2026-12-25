@@ -1,5 +1,5 @@
-import type { AppId } from './apps';
-import { SETTINGS, type SearchHit } from './settings/manifest';
+import type { AppId } from '../../apps';
+import { SETTINGS, type SearchHit } from '../../settings/manifest';
 
 /**
  * The Guide's tasks (docs/design/ease.md): how to set Mobius up and change it, a few short steps each. A step opens the

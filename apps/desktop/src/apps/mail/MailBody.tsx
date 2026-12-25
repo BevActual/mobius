@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { Placeholder } from '@tiptap/extensions';
 import { swapWords } from '../../mobius/second-look-edit';
-import { ownMarked } from '../notes/note-files';
+import { ownMarked } from '../../common/library/note-files';
 import { Button, Dialog, TextField } from '../../ui';
 
 /** What the draft asks of the message box: formatting, a snippet at the caret, the caret to the start. */

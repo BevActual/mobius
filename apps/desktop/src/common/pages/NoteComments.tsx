@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NoteComment } from '@mobius/shared';
-import { relativeTime } from '../../relative-time';
+import { relativeTime } from '../time/relative-time';
 
 const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 

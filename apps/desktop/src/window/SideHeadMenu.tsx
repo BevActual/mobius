@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PointMenu, type MenuEntry } from './ui';
+import { PointMenu, type MenuEntry } from '../ui';
 
 /**
  * A sidebar section header keeps its tools (float, refresh, +) out of sight until it is hovered or focused. So they are

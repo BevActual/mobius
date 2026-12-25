@@ -1,7 +1,7 @@
 import type { EqBand } from '../../ui';
 import { PART_KINDS, type Device, type PartSetting } from './device-format';
 import { BEATS_PER_BAR, noteWord, EFFECT_NAMES, SHAPER_LANES, EFFECT_PARAMS, KIT_DEFAULTS, kitOf, soundOf, type Effect, type EffectKind, type KitSound, type SongNote, type Sound, type Track, trackNotes, type ArrangeClip, fitFades, withFades } from './song-format';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /**
  * The piano roll's editing, kept apart from the screen so it can be tested: notes picked by their place in the track,

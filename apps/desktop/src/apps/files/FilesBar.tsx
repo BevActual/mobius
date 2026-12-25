@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { FilesState } from './Files';
-import { SORT_ENDS, SORTS } from './files-view';
+import { SORT_ENDS, SORTS } from '../../common/library/files-view';
 import { GoToFolderDialog } from './FilesGoTo';
 import { BAR_ICONS as I, Menu, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 

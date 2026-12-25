@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Dialog, TextField } from './ui';
+import { Button, Checkbox, Dialog, TextField } from '../../ui';
 import './find-replace.css';
 
 /** One place a word was found: its name, where it is, and how many times it is there. */

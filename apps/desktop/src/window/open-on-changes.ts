@@ -1,7 +1,7 @@
-import type { AppId } from './apps';
-import { changeTarget } from './actions';
-import { scopeOf } from './review/ReviewStrip';
-import type { HubTarget } from './search-hub';
+import type { AppId } from '../apps';
+import { changeTarget } from '../common/work/actions';
+import { scopeOf } from '../review/ReviewStrip';
+import type { HubTarget } from '../common/work/search-hub';
 
 /**
  * Where an app opens when the last turn changed something in it that is still waiting for Keep: on that change, not

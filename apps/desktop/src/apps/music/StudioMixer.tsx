@@ -4,7 +4,7 @@ import { MAIN_VOLUME, METRONOME_VOLUME, MAX_RETURNS, heard, returnName, type Gro
 import { groupRows } from './studio-groups';
 import { override } from './studio-auto';
 import { stoppedMeter, type Player } from './studio-engine';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /** A track's volume (0 to 1, as kept in the song) in dB for the fader, and back. The fader stops at 0 dB, the most a track's volume can be. */
 export const gainToDb = (v: number): number => (v <= 0.001 ? -60 : Math.max(-60, Math.round(20 * Math.log10(v) * 10) / 10));

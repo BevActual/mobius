@@ -2,7 +2,7 @@
  * What changed from one version of a page to the next: which words came in, which went, and where, block by block, so
  * the page itself can show it as you slide back through time. Works on the text of the page's blocks.
  */
-import { diffLines } from './editor/line-diff';
+import { diffLines } from '../../editor/line-diff';
 
 /** One block of the later version that is not as it was. */
 export interface BlockChange {

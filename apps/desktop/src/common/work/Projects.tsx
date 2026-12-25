@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo, type WikiChange } from '@mobius/shared';
-import { appName, isInstalled, type AppId } from './apps';
-import { APP_ICONS } from './Rail';
-import { ContextMenu } from './ContextMenu';
-import { PointMenu, ToolbarControls, useOneBar } from './ui';
+import { appName, isInstalled, type AppId } from '../../apps';
+import { APP_ICONS } from '../basics/Rail';
+import { ContextMenu } from '../basics/ContextMenu';
+import { PointMenu, ToolbarControls, useOneBar } from '../../ui';
 import { progressOf, projectThreads, ruleApps, threadLine } from './projects-view';
 import './projects.css';
-import type { WikiIncoming } from './apps/notes/knowledge/Wiki';
+import type { WikiIncoming } from '../../apps/notes/knowledge/Wiki';
 import { changeTarget } from './actions';
-import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from './pieces';
+import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from '../between/pieces';
 
 
 /** The apps a project can set a level for, as Settings lists them. Levels use the composer's Permission names. */

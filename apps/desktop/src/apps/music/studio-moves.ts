@@ -2,7 +2,7 @@ import { BEATS_PER_BAR, MAX_SCENES, barBeats, playedNotes, sceneCount, type Arra
 import { insertSceneSettings } from './studio-scenes';
 import { recordOver } from './studio-view';
 import { layMoves, Played } from './studio-perform';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /**
  * Moving clips between the Session and Arrange views, as Live does (Live 12 manual, 7.5 "Recording Sessions into the

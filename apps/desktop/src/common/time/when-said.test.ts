@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
-import { eventRepeat, parseEventWithPlace, parseEventWords } from './apps/calendar/calendar-view';
-import { parseWhen, parseWhenAndTime } from './apps/tasks/tasks-view';
+import { eventRepeat, parseEventWithPlace, parseEventWords } from './calendar-view';
+import { parseWhen, parseWhenAndTime } from './tasks-view';
 
 const now = new Date(2026, 11, 23, 15, 0); // Wednesday 23 December 2026, afternoon
 beforeAll(() => setLocaleForTests('en-US'));

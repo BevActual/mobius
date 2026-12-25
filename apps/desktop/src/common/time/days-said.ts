@@ -1,7 +1,7 @@
 import { quotedIn } from './said-times';
 import { tasksSaid, type SaidTask } from './said-tasks';
-import { parseWhenAndTime } from './apps/tasks/tasks-view';
-import { isoDay, localDate } from './apps/calendar/calendar-view';
+import { parseWhenAndTime } from './tasks-view';
+import { isoDay, localDate } from './calendar-view';
 
 /** A deadline said in running text, and where its words stand ("by Tuesday"). */
 export interface SaidDay { from: number; to: number; /** `YYYY-MM-DD`. */ due: string; time?: string }

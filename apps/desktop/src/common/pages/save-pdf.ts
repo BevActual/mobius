@@ -4,7 +4,7 @@
  * system without it, the web build), the system's print dialog opens instead, whose printers include Save as PDF.
  */
 
-import { emailFile } from './email-file';
+import { emailFile } from '../between/email-file';
 
 /** Asks the main window to open a PDF in the PDF app: `detail` is `{ path, title }`, the path inside `pdf/`. */
 export const OPEN_PDF_EVENT = 'mobius:open-pdf';

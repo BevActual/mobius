@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Way } from '@mobius/shared';
-import { saveTyped } from './saveBeforeQuit';
-import { workWindow } from './work-window';
+import { saveTyped } from '../../common/basics/saveBeforeQuit';
+import { workWindow } from '../../common/work/work-window';
 
 /** A window for one piece of work shows what the main window does, and never changes it. */
 const FOLLOWS = workWindow() !== null;

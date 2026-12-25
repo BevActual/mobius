@@ -1,6 +1,6 @@
-import { NOTE_SORTS, type NoteSort } from './apps/notes/note-sort';
-import type { AppId } from './apps';
-import { templateName } from './apps/docs/docs-view';
+import { NOTE_SORTS, type NoteSort } from '../common/library/note-sort';
+import type { AppId } from '../apps';
+import { templateName } from '../common/pages/docs-view';
 
 /**
  * Mobius's menus as plain data: File, Edit, View, Go, the open app's own menu, Window and Help. One definition, shown as

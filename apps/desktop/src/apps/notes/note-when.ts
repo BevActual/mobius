@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { saidTimes, type SaidTime } from '../../said-times';
+import { saidTimes, type SaidTime } from '../../common/time/said-times';
 
 /**
  * Times and phone numbers in a note, underlined where they stand as Mail does in an email: a time opens its day with the

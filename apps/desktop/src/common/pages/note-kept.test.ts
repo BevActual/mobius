@@ -4,7 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { TableKit } from '@tiptap/extension-table';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { MarkdownManager } from '@tiptap/markdown';
-import { noteImage, ownMarked } from './note-files';
+import { noteImage, ownMarked } from '../library/note-files';
 import { KeptLink, keptMarkdown, linkTarget } from './note-kept';
 
 // The editor's own extensions, as NoteEditor has them, reading and writing Markdown.

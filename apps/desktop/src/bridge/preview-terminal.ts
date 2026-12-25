@@ -9,7 +9,7 @@ const PRINTED: Record<number, string> = {
     `${E}1m RUN ${E}0m vitest`, '',
     ` ${E}32m✓${E}0m src/cart.test.ts ${E}2m(12 tests)${E}0m 41ms`,
     ` ${E}32m✓${E}0m src/prices.test.ts ${E}2m(8 tests)${E}0m 22ms`,
-    ` ${E}31m✗${E}0m src/dates.test.ts ${E}2m(5 tests | 1 failed)${E}0m 18ms`, '',
+    ` ${E}31m✗${E}0m src/common/time/dates.test.ts ${E}2m(5 tests | 1 failed)${E}0m 18ms`, '',
     ` Tests  ${E}31m1 failed${E}0m | ${E}32m24 passed${E}0m`, '',
     `${E}38;5;105m~/code/site${E}0m ${E}32mmain${E}0m $ `,
   ].join('\r\n'),
@@ -21,7 +21,7 @@ const sessions: TerminalSession[] = [
 ];
 
 /** Commands typed at the prompt: what a few print, at once. */
-const ANSWERS: Record<string, string> = { ls: 'code\ndocs\nnotes\nREADME.md', 'git status': `On branch main\nChanges not staged for commit:\n\n  ${E}31mmodified:   src/dates.ts${E}0m` };
+const ANSWERS: Record<string, string> = { ls: 'code\ndocs\nnotes\nREADME.md', 'git status': `On branch main\nChanges not staged for commit:\n\n  ${E}31mmodified:   src/common/time/dates.ts${E}0m` };
 const ran: CodeProcess[] = [];
 
 export const PREVIEW_TERMINAL: Record<string, (...args: never[]) => unknown> = {

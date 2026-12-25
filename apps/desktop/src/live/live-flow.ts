@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { EXIT_MS, FADE_MS } from '../motion';
+import { EXIT_MS, FADE_MS } from '../common/basics/motion';
 
 /**
  * How the Live bar goes from one thing to the next (docs/design/mobius-live.md, How it moves): it is one body that

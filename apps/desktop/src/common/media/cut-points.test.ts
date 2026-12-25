@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { framed, framingAt, pointNear, readPoints, setFraming } from './cut-points';
 import { moveAt, moveToPoints, parseCut, writeCut, type Shot } from './cut-format';
-import { splitAt } from './video-view';
+import { splitAt } from '../../apps/video/video-view';
 
 const A = { at: 1, zoom: 1, x: 0.5, y: 0.5 }, B = { at: 3, zoom: 2, x: 0.75, y: 0.25 };
 const shot: Shot = { id: 's1', clip: 'a.mp4', in: 1, out: 5, title: '' };

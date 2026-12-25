@@ -3,7 +3,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import { type CalendarMeeting, isNotesFailure } from '@mobius/shared';
 import { type AppId, findApp, isAvailable, noteOpened } from '../apps';
 import { openStoreItem } from '../apps/store/Extensions';
-import { type WorkState, restored as workRestored, kept as workKept } from '../work-tabs';
+import { type WorkState, restored as workRestored, kept as workKept } from './work-tabs';
 import { joinCall } from '../apps/messages/messages-call';
 import { WORK_WINDOW, WORK_KEY, SPACE_KEY, ALONE } from './parts';
 import type { WithPanes } from './usePanes';

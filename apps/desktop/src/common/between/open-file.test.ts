@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { canLook, lookOf, separatorOf } from './apps/mail/attachment-look';
+import { canLook, lookOf, separatorOf } from '../../apps/mail/attachment-look';
 import { appForFile, bringIn, textOf, type OpenFile } from './open-file';
 
 const b64 = (s: string, how: BufferEncoding = 'utf8') => Buffer.from(s, how).toString('base64');

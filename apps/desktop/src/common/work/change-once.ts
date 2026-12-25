@@ -4,7 +4,7 @@
  * it. The host does the finding and the writing (crates/mobius-workspace/src/follow.rs).
  */
 import type { FollowChange, FollowPlace, FollowTold } from '@mobius/shared';
-import { dayLabel, longDateLabel } from './dates';
+import { dayLabel, longDateLabel } from '../time/dates';
 import type { HubTarget } from './search-hub';
 
 /** A change on the page `path` ("docs/Kestrel/Build brief.md") that other places can follow. */

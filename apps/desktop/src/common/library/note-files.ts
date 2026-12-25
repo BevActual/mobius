@@ -1,6 +1,6 @@
 import Image from '@tiptap/extension-image';
 import { Marked, marked } from 'marked';
-import { linkTarget } from './note-kept';
+import { linkTarget } from '../pages/note-kept';
 
 /** A link in a page that points beside it (`Battery%20files/cell.png`), not to the web or another place. */
 export const isPageFile = (src: string) => !!src && !/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('/') && !src.startsWith('#');

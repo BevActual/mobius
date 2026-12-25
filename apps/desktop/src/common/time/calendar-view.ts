@@ -1,8 +1,8 @@
-import { formatWith, timeLabel as timeOf, weekStart as computerWeekStart } from '../../dates';
+import { formatWith, timeLabel as timeOf, weekStart as computerWeekStart } from './dates';
 import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, CalendarWith, RepeatScope } from '@mobius/shared';
-import { readRepeat } from '../tasks/task-repeat';
+import { readRepeat } from './task-repeat';
 import { isRule, ruleWords, writeRule } from './calendar-rule';
-import type { WhenSaid } from '../../when-said';
+import type { WhenSaid } from './when-said';
 
 /** What the Calendar app shows: one day, a week (Monday first), or a month as whole weeks. */
 /** `agenda`: the coming weeks as a list, day by day, as Google's Schedule and Fantastical's list. */

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { pageIn } from '../motion';
+import { pageIn } from '../common/basics/motion';
 import { createPortal } from 'react-dom';
 import { SETTINGS, findSection, placeOf, searchSettings, sectionsUnder, type SectionId, type SettingsSubpage } from './manifest';
 import { isInstalled } from '../apps';
@@ -13,7 +13,7 @@ import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
 import { AppSidebar, IconButton, KeyCaps, ONE_BAR, OneTool, SidebarRow, SidebarSection, ToolbarControls, useOneBar } from '../ui';
 import { SectionIcon } from './icons';
-import { GLYPH } from '../file-icons';
+import { GLYPH } from '../common/library/file-icons';
 import './settings.css';
 import { MailAccountsSettings } from '../apps/mail/MailAccounts';
 import { ConnectionsList } from './AccountsPage';

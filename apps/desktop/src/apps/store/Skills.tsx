@@ -1,4 +1,4 @@
-import { dateTimeLabel } from '../../dates';
+import { dateTimeLabel } from '../../common/time/dates';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { lineDiff } from '../code/code-view';

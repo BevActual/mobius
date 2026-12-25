@@ -1,14 +1,14 @@
 /** The making of: a space's files read as they grew, each made into a piece of the film, and the film kept in Video. */
 import { isNotesFailure, type NotesFailure, type ProjectInfo } from '@mobius/shared';
-import type { AppId } from './apps';
-import { freshShotId, parseCut, writeCut } from './apps/video/cut-format';
+import type { AppId } from '../../apps';
+import { freshShotId, parseCut, writeCut } from '../../common/media/cut-format';
 import { drawFilm, FILM_FPS, shotsOf, type Film, type Piece, type Shape } from './making-film';
 import { pagePiece, picturePiece, sheetPiece, slidesPiece, withoutAmounts, type Step } from './making-pieces';
-import { recordDrawn } from './apps/video/motion/motion-render';
-import { madeTitle } from './Projects';
-import { pathOfRef } from './projects-view';
-import { toBase64 } from './apps/video/video-export';
-import type { CoverKind } from './work-cover';
+import { recordDrawn } from '../../apps/video/motion/motion-render';
+import { madeTitle } from '../../common/work/Projects';
+import { pathOfRef } from '../../common/work/projects-view';
+import { toBase64 } from '../../common/media/video-export';
+import type { CoverKind } from '../../common/library/work-cover';
 
 /** The app each folder of the workspace is, of those the film can show. */
 const APPS: Partial<Record<string, AppId>> = { docs: 'docs', notes: 'notes', slides: 'slides', sheets: 'sheets', designs: 'design', boards: 'board', scene: 'scene', cad: 'cad', research: 'research', reading: 'reader', photos: 'photo' };
@@ -51,7 +51,7 @@ export async function pieceOf(file: Grown, hide: boolean): Promise<Piece | null>
     }
     case 'slides': return slidesPiece(file, steps);
     case 'design': case 'board': case 'scene': case 'cad': {
-      const { drawGrowth } = await import('./work-cover-draw');
+      const { drawGrowth } = await import('../../common/library/work-cover-draw');
       return picturePiece(file, await drawGrowth(file.path.split('/')[0] as CoverKind, inside, steps));
     }
     case 'photo': {

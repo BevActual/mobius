@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ColourWheel } from '../../ColourWheel';
+import { ColourWheel } from '../../common/media/ColourWheel';
 import { VideoRange } from './VideoRange';
-import { LOOKS, lookFilter, type Adjust, type Look, type Shot } from './cut-format';
-import { FILM_LOOKS, ZONES, colourfulness, matchGrade, matchTarget, tones, type Grade, type Zone } from './video-grade';
+import { LOOKS, lookFilter, type Adjust, type Look, type Shot } from '../../common/media/cut-format';
+import { FILM_LOOKS, ZONES, colourfulness, matchGrade, matchTarget, tones, type Grade, type Zone } from '../../common/media/video-grade';
 
 /** A picture drawn by a canvas as large as its box, drawn again whenever what it shows or its size changes. */
 export function Painted({ className, paint, scale = 1 }: { className: string; paint: (g: CanvasRenderingContext2D, w: number, h: number) => void; scale?: number }) {

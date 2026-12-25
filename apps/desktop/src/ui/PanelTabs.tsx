@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SIDEBAR_WIDTH } from '@mobius/shared';
-import { Resizer } from '../Resizer';
+import { Resizer } from '../common/basics/Resizer';
 import { afterPaint } from './frame';
 
 /**

@@ -1,6 +1,6 @@
 import { isNotesFailure, type TaskAt, type TaskFrom } from '@mobius/shared';
 import { addedIn, type SaidTask } from './said-tasks';
-import { DEFAULT_LIST_NAME, dueLabel, timeWords } from './apps/tasks/tasks-view';
+import { DEFAULT_LIST_NAME, dueLabel, timeWords } from './tasks-view';
 
 /**
  * Tasks made from words in any app: read them with tasksSaid (a line each) or taskSaid (a message), then

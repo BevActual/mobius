@@ -2,7 +2,7 @@ import type { MakeArrange } from './studio-make';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Confirm, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSearch, type TagPicks } from '../../ui';
-import { ContextMenu } from '../../ContextMenu';
+import { ContextMenu } from '../../common/basics/ContextMenu';
 import { CATEGORIES, collect, DEVICE_KIND, DEVICES_CHANGED, LIBRARY, loadSavedDevices, previewShape, savedDevices, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './studio-library';
 import { previewSound } from './studio-engine';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';

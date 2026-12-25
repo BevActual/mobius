@@ -1,16 +1,16 @@
-import { changeOnce } from '../../change-once';
+import { changeOnce } from '../work/change-once';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook, type WayHere } from '@mobius/shared';
 import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveStatus } from './notes-state';
-import { NOTE_ADDED_EVENT } from '../../pieces';
-import { saveBeforeQuit, saveTypedOnHandBack } from '../../saveBeforeQuit';
+import { NOTE_ADDED_EVENT } from '../between/pieces';
+import { saveBeforeQuit, saveTypedOnHandBack } from '../basics/saveBeforeQuit';
 import { LiveText, cameFromElsewhere, parsesAsJson } from '../../editor/live-text';
-import { mergeFile } from '../../text-merge';
-import { pointerFree } from '../../pointer-free';
-import { syncing } from '../../apart-id';
+import { mergeFile } from '../pages/text-merge';
+import { pointerFree } from '../basics/pointer-free';
+import { syncing } from '../basics/apart-id';
 import { flushSync } from 'react-dom';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
-import { workWindow } from '../../work-window';
+import { workWindow } from '../work/work-window';
 
 const SAVE_DELAY_MS = 500;
 /** While syncing, someone who keeps typing still saves this often, so the others see it come in. */

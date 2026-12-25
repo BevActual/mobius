@@ -8,7 +8,7 @@ import { type SessionTake, recordsIntoSlots, recordsAudio, startSessionTake, tak
 import { withPlayed } from '../studio-played-expression';
 import { type Jam, startJam, hearJam, writeJam } from '../studio-moves';
 import { type Cycle, cycleOf, recordOver, followScroll } from '../studio-view';
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 import { HEAD_W } from './parts';
 import type { WithSongChanges } from './useSongChanges';
 import type { Later } from './later';

@@ -1,5 +1,5 @@
 import { MAIN_BOT_ID, type ContextItem } from '@mobius/shared';
-import type { MenuEntry } from './ui/Menu';
+import type { MenuEntry } from '../../ui/Menu';
 
 /**
  * Assign to Mobius (docs/design/mobius-agent.md, "Hand it off, it comes back to the Inbox"): an item in an app is

@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { initialsOf } from './apps/contacts/contacts-logic';
+import { initialsOf } from './contacts-logic';
 
 /** The colour someone keeps everywhere, from their name. */
 export const hueOf = (name: string) => [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);

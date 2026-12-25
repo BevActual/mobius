@@ -11,7 +11,7 @@ import { PresetPicker } from '../StudioPresets';
 import { EFFECT_DETAILS, type SideSource, EffectCard, SidechainSection } from '../StudioEffect';
 import { IconButton, DeviceFrame, Select, AutomationLane, Segmented, ParamGrid, Knob, Button, type DeviceEdit, type Moved, Menu, NumberField } from '../../../ui';
 import { PluginBlock } from '../StudioPlugin';
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 import { Icon } from './parts';
 import { INSTRUMENT_CHOICES } from './StudioDevice';
 

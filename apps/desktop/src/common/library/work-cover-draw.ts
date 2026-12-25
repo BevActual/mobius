@@ -1,17 +1,17 @@
 import { isNotesFailure } from '@mobius/shared';
 import type { CoverKind } from './work-cover';
-import { parseBoard } from './apps/whiteboard/board-format';
-import { boardSvg } from './apps/whiteboard/canvas-export';
-import { parsePart, readMesh } from './apps/cad/cad-format';
-import { lookOfComponent } from './apps/cad/cad-assembly';
-import { PartView, VIEWS, framing, hex } from './apps/cad/cad-view';
-import { parseCircuit } from './apps/circuits/circuit-format';
-import { circuitSvg } from './apps/circuits/circuit-picture';
-import { drawFrame, loadPictures } from './apps/design/design-export';
-import { parseDesign } from './apps/design/design-format';
-import { parseScene } from './apps/3d/scene-format';
-import { drawScene, sceneCamera } from './apps/3d/scene-look';
-import { PICTURE } from './apps/3d/scene-view';
+import { parseBoard } from '../../apps/whiteboard/board-format';
+import { boardSvg } from '../../apps/whiteboard/canvas-export';
+import { parsePart, readMesh } from '../../apps/cad/cad-format';
+import { lookOfComponent } from '../../apps/cad/cad-assembly';
+import { PartView, VIEWS, framing, hex } from '../../apps/cad/cad-view';
+import { parseCircuit } from '../../apps/circuits/circuit-format';
+import { circuitSvg } from '../../apps/circuits/circuit-picture';
+import { drawFrame, loadPictures } from '../../apps/design/design-export';
+import { parseDesign } from '../../apps/design/design-format';
+import { parseScene } from '../../apps/3d/scene-format';
+import { drawScene, sceneCamera } from '../../apps/3d/scene-look';
+import { PICTURE } from '../../apps/3d/scene-view';
 
 /** A cover's longest sides, twice what a tile shows it at. */
 type Size = readonly [number, number];
@@ -160,7 +160,7 @@ async function part(path: string, text: string, size: Size): Promise<string | nu
 
 /** A scene through its own camera, lit; from its corner when it has none. */
 async function scene(path: string, text: string, most: Size, within: string): Promise<string | null> {
-  await (await import('./apps/3d/scene-people')).peopleIn(text);
+  await (await import('../../apps/3d/scene-people')).peopleIn(text);
   const doc = parseScene(text);
   const size: [number, number] = [most[0], Math.round((most[0] * PICTURE[1]) / PICTURE[0])];
   const canvas = await drawScene(path, doc, size, [sceneCamera(doc) ? 'camera' : '3d'], 'lit', undefined, within === text ? doc : parseScene(within));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeviceVoiceStatus, PreferencesSettings } from '@mobius/shared';
 import type { AppId } from '../apps';
-import { APP_ICONS } from '../Rail';
+import { APP_ICONS } from '../common/basics/Rail';
 import { liveNeeds, meetLive } from './live-start';
 import { deviceText, megabytes } from '../settings/voice-status';
 import { Button } from '../ui/Button';

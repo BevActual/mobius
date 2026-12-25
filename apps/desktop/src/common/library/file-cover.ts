@@ -1,7 +1,7 @@
-import type { FileCover } from '../../work-cover';
-import { windowPlays } from '../../clip-play';
+import type { FileCover } from './work-cover';
+import { windowPlays } from '../media/clip-play';
 import { isNotesFailure, type FilePeek } from '@mobius/shared';
-import { mediaUrl, parseCut } from '../video/cut-format';
+import { mediaUrl, parseCut } from '../media/cut-format';
 
 /** A cover's longest sides, twice what a tile shows it at. */
 const SIZE: [number, number] = [480, 360];
@@ -20,7 +20,7 @@ export async function lookAt(path: string, max = 1600): Promise<FilePeek | null>
   const photo = /^photos\/(.+\.(?:png|jpe?g|webp|bmp))$/i.exec(path)?.[1];
   if (photo) {
     // One Photo can't read is shown as the file it is.
-    const src = await import('../photo/photo-file').then(({ drawPhoto }) => drawPhoto(photo, max, (p, small) => window.mobius.photos?.read(p, small), max <= SIZE[0])).then((c) => c.toDataURL('image/webp', 0.92)).catch(() => null);
+    const src = await import('../../apps/photo/photo-file').then(({ drawPhoto }) => drawPhoto(photo, max, (p, small) => window.mobius.photos?.read(p, small), max <= SIZE[0])).then((c) => c.toDataURL('image/webp', 0.92)).catch(() => null);
     if (src) return { kind: 'image', src };
   }
   return (await window.mobius.files?.peek?.(path)) ?? null;

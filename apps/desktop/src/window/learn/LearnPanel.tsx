@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { RichText } from './mobius/RichText';
-import { appName, isAvailable, type AppId } from './apps';
+import { RichText } from '../../mobius/RichText';
+import { appName, isAvailable, type AppId } from '../../apps';
 import { TOPICS, editUrl, searchLessons, type LearnTopic, type Lesson } from './learn';
 import { GUIDE_TASKS, searchTasks, settingAt } from './guide-tasks';
-import type { SearchHit } from './settings/manifest';
+import type { SearchHit } from '../../settings/manifest';
 import './learn.css';
-import { afterPaint } from './ui/frame';
+import { afterPaint } from '../../ui/frame';
 
 const Chevron = ({ back = false }: { back?: boolean }) => (
   <svg viewBox="0 0 20 20" aria-hidden="true"><path d={back ? 'M12 4l-6 6 6 6' : 'M8 4l6 6-6 6'} /></svg>

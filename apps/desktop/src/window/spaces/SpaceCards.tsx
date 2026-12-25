@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { ConversationInfo, ProjectInfo } from '@mobius/shared';
-import { changeTarget } from './actions';
-import { appName, type AppId } from './apps';
-import { Look } from './apps/files/FilesRecent';
-import { madeTitle, useMade } from './Projects';
-import { pathOfRef } from './projects-view';
-import { APP_ICONS } from './Rail';
+import { changeTarget } from '../../common/work/actions';
+import { appName, type AppId } from '../../apps';
+import { Look } from '../../common/library/FilesRecent';
+import { madeTitle, useMade } from '../../common/work/Projects';
+import { pathOfRef } from '../../common/work/projects-view';
+import { APP_ICONS } from '../../common/basics/Rail';
 
 /** Shown before the rest wait behind "Show all": one row in a wide window, two in a small one. */
 const FIRST = 4;

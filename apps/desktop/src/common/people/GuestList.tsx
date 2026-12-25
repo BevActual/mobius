@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ContextMenu } from './ContextMenu';
+import { ContextMenu } from '../basics/ContextMenu';
 import { makeGuest, type Guest } from './guest-pages';
 
 /** Whether a page answers what is searched for: by its title, its folder, or the words in it (`found`). */

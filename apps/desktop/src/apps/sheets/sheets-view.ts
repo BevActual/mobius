@@ -1,5 +1,5 @@
 import { hoursText, whenIn, type When } from './sheets-when';
-import { systemLocale } from '../../dates';
+import { systemLocale } from '../../common/time/dates';
 import type { CellStyle } from '@mobius/shared';
 /** Column letters as spreadsheets name them: A..Z, AA..AZ, and on. */
 export function columnName(col: number): string {

@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { EmptyState } from './EmptyState';
-import { WindowButtons } from './ui/WindowButtons';
+import { EmptyState } from '../common/basics/EmptyState';
+import { WindowButtons } from '../ui/WindowButtons';
 
 interface Failed { failed: boolean; resetKey: unknown }
 

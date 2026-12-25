@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { MobiusMark } from './MobiusMark';
-import { SidebarRow } from './ui';
+import { MobiusMark } from '../basics/MobiusMark';
+import { SidebarRow } from '../../ui';
 
 export interface FromMobiusItem {
   key: string;

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_STARTS, DECK_STARTS, DOC_STARTS, NOTE_STARTS, SHEET_STARTS, TASK_STARTS, freeName, previewLines, workedOut } from './starts';
-import { parseDeck, parseTheme } from './apps/slides/slides-format';
-import { itemsOf, parseDeck as parseCards, startedDeck, writeDeck } from './apps/notes/cards/cards-format';
-import { chartOf, parseNotebook, serializeNotebook } from './apps/code/code-notebook';
-import { HOME_STARTS } from './apps/rooms/home-starts';
-import { NOTEBOOK_STARTS } from './apps/code/notebook/notebook-starts';
-import { parseHome, writeHome } from './apps/rooms/rooms-format';
-import { onPiece } from './apps/rooms/rooms-furniture';
-import { roomsOf } from './apps/rooms/rooms-walls';
-import { fillTemplate } from './apps/docs/docs-view';
+import { parseDeck, parseTheme } from '../../apps/slides/slides-format';
+import { itemsOf, parseDeck as parseCards, startedDeck, writeDeck } from '../../apps/notes/cards/cards-format';
+import { chartOf, parseNotebook, serializeNotebook } from '../../apps/code/code-notebook';
+import { HOME_STARTS } from '../../apps/rooms/home-starts';
+import { NOTEBOOK_STARTS } from '../../apps/code/notebook/notebook-starts';
+import { parseHome, writeHome } from '../../apps/rooms/rooms-format';
+import { onPiece } from '../../apps/rooms/rooms-furniture';
+import { roomsOf } from '../../apps/rooms/rooms-walls';
+import { fillTemplate } from '../pages/docs-view';
 
 describe('what a first one can start from', () => {
   it('has three of each, named apart, a page starting with its own title', () => {

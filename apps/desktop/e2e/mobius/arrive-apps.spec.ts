@@ -5,7 +5,7 @@ import path from 'node:path';
 import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
-/** What Mobius makes in a list or a week is seen arriving there (src/arrive.ts), and what the person makes is not. */
+/** What Mobius makes in a list or a week is seen arriving there (src/common/basics/arrive.ts), and what the person makes is not. */
 let fixture: Fixture;
 let model: ModelFixture | undefined;
 let mobius: Launched | undefined;

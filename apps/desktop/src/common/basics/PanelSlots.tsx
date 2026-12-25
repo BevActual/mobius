@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Button } from './ui/Button';
+import { Button } from '../../ui/Button';
 
 /**
  * The Glance and Result slots of the Mobius panel (Instrument, "The Mobius panel: slots"). Like the Actions slot, the

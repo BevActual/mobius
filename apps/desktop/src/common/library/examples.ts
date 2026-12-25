@@ -1,12 +1,12 @@
-import type { NotesState } from './apps/notes/useNotes';
-import { startPage } from './apps/notes/NotesSidebar';
+import type { NotesState } from './useNotes';
+import { startPage } from './NotesSidebar';
 import { createElement } from 'react';
 import { PicturePreview, type Start } from './StartChoices';
-import camera from './examples/rangefinder-camera.webp';
-import gearbox from './examples/planetary-gearbox.webp';
-import song from './examples/first-light.webp';
-import house from './examples/house-above-the-bay.webp';
-import clouds from './examples/above-the-clouds.webp';
+import camera from '../../examples/rangefinder-camera.webp';
+import gearbox from '../../examples/planetary-gearbox.webp';
+import song from '../../examples/first-light.webp';
+import house from '../../examples/house-above-the-bay.webp';
+import clouds from '../../examples/above-the-clouds.webp';
 
 /**
  * A finished piece of work in each app that makes something, to open where there is none yet: to look at, turn, play
@@ -17,10 +17,10 @@ export interface Example { id: string; name: string; /** A picture of it, 4 by 3
 const text = (file: Promise<{ default: string }>) => file.then((m) => m.default);
 
 export const EXAMPLES = {
-  scene: { id: 'camera', name: 'Rangefinder camera', picture: camera, content: () => text(import('./examples/rangefinder-camera.json?raw')) },
-  cad: { id: 'gearbox', name: 'Planetary gearbox', picture: gearbox, content: () => text(import('./examples/planetary-gearbox.json?raw')) },
-  studio: { id: 'first-light', name: 'First Light', picture: song, content: () => text(import('./examples/first-light.json?raw')) },
-  rooms: { id: 'house', name: 'House above the bay', picture: house, content: () => text(import('./examples/house-above-the-bay.json?raw')) },
+  scene: { id: 'camera', name: 'Rangefinder camera', picture: camera, content: () => text(import('../../examples/rangefinder-camera.json?raw')) },
+  cad: { id: 'gearbox', name: 'Planetary gearbox', picture: gearbox, content: () => text(import('../../examples/planetary-gearbox.json?raw')) },
+  studio: { id: 'first-light', name: 'First Light', picture: song, content: () => text(import('../../examples/first-light.json?raw')) },
+  rooms: { id: 'house', name: 'House above the bay', picture: house, content: () => text(import('../../examples/house-above-the-bay.json?raw')) },
 } as const satisfies Record<string, Example>;
 
 /** What stands over an example where it is the only thing to start from. */
@@ -45,7 +45,7 @@ export const PHOTO_EXAMPLE = {
   name: 'Above the clouds',
   picture: clouds,
   async open(): Promise<{ file: File; edits: string }> {
-    const [{ default: url }, edits] = await Promise.all([import('./examples/above-the-clouds.jpg'), text(import('./examples/above-the-clouds.edits.json?raw'))]);
+    const [{ default: url }, edits] = await Promise.all([import('../../examples/above-the-clouds.jpg'), text(import('../../examples/above-the-clouds.edits.json?raw'))]);
     return { file: new File([await (await fetch(url)).blob()], 'Above the clouds.jpg', { type: 'image/jpeg' }), edits };
   },
 };

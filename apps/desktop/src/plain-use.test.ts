@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { plainUse } from './actions';
+import { plainUse } from './common/work/actions';
 import { toolLabel } from './mobius/activity';
 
 describe('an approval card says what a tool would do, never its code name', () => {

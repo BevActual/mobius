@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pageBody, withLine } from './NotePiece';
-import { pieceName, pieceOfTarget } from '../../pieces';
+import { pieceName, pieceOfTarget } from '../../common/between/pieces';
 
 describe('a note beside', () => {
   it('reads without its front matter or its title line, which the header shows', () => {

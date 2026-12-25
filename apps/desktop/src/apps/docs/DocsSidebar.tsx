@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import type { NotesState } from '../notes/useNotes';
-import type { Guest } from '../../guest-pages';
-import type { Start } from '../../SideNew';
-import { NotesSidebar, type SidebarWords, type ListSpace } from '../notes/NotesSidebar';
+import type { NotesState } from '../../common/library/useNotes';
+import type { Guest } from '../../common/people/guest-pages';
+import type { Start } from '../../common/library/SideNew';
+import { NotesSidebar, type SidebarWords, type ListSpace } from '../../common/library/NotesSidebar';
 
 /** What the Documents panel calls things: folders of documents, made in Documents when there is no folder yet. */
 export const DOCS_WORDS: SidebarWords = { app: 'Docs', group: 'folder', groups: 'Folders', item: 'document', items: 'documents', about: 'Documents are kept as Markdown files in your workspace, so other apps and the agent can open them too.', defaultGroup: 'Documents' };

@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { NotesSidebar, type SidebarWords } from '../../notes/NotesSidebar';
+import { NotesSidebar, type SidebarWords } from '../../../common/library/NotesSidebar';
 import { Citations, RichText } from '../../../mobius/RichText';
 import { useFileReview } from '../../../review/useFileReview';
 import { DEPTHS, citeOf, claimCounts, followUpPrompt, isWaiting, nextQuestions, researchPrompt, sourcesOf, startingPage, titleFor, type Depth, type ResearchStep } from './research-format';
-import type { NotesState } from '../../notes/useNotes';
+import type { NotesState } from '../../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
 import { DotMatrix, PanelLayout, ToolbarControls, type PanelSpec } from '../../../ui';
 
 export const RESEARCH_WORDS: SidebarWords = { app: 'Research', group: 'folder', groups: 'Folders', item: 'report', items: 'reports', about: 'Reports are kept as Markdown files in your workspace, with their sources, so Docs and the agent can open them too.', defaultGroup: 'Research' };
 export const RESEARCH_FOLDER = 'Research';
 
-export function ResearchSidebar(props: { research: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function ResearchSidebar(props: { research: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { research, ...rest } = props;
   return <NotesSidebar notes={research} words={RESEARCH_WORDS} {...rest} />;
 }

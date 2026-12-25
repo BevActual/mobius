@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from '../../../commands';
-import { newItemIn } from '../../notes/NotesSidebar';
-import { MOTION_WORDS } from '../../../guest-words';
-import { EmptyState } from '../../../EmptyState';
-import { useUndo } from '../../../useUndo';
-import type { NotesState } from '../../notes/useNotes';
+import { onCommand } from '../../../common/basics/commands';
+import { newItemIn } from '../../../common/library/NotesSidebar';
+import { MOTION_WORDS } from '../../../common/people/guest-words';
+import { EmptyState } from '../../../common/basics/EmptyState';
+import { useUndo } from '../../../common/basics/useUndo';
+import type { NotesState } from '../../../common/library/useNotes';
 import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type MenuEntry } from '../../../ui';
 import {
   MAX_LAYERS, PRESETS, SIZES, applyPreset, boxOf, frameAt, newLayer, parseComposition, setValue, toFrame, toggleKey, valueAt, writeComposition,
   type Composition, type Drawn, type Layer, type LayerKind, type PropName, type Stage,
 } from './motion-format';
-import { VideoDialog } from '../VideoDialog';
+import { VideoDialog } from '../../../common/media/VideoDialog';
 import './motion-app.css';
 import { fromLottie, reId, toLottie } from './motion-lottie';
 import { MotionPanel, usePanelPage } from './MotionPanel';

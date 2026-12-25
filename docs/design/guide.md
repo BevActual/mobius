@@ -619,7 +619,7 @@ moved on to [the new look](#the-new-look).
   written one way. Names keep their capitals: apps, products, and places in Mobius (Trash, Inbox, Recently Deleted). So do
   the names of devices, presets and settings on them in Music. `ui/wording.test.ts` checks the commands.
 - An action that opens a dialog ends in one ellipsis character, "…", never three dots.
-- Dates and times go through `apps/desktop/src/dates.ts` and follow the computer's regional format. A screen never
+- Dates and times go through `apps/desktop/src/common/time/dates.ts` and follow the computer's regional format. A screen never
   mixes 13:00 with 1:00 PM.
 - Don't show file formats or storage details where a person's word will do.
 

@@ -1,7 +1,7 @@
 import { ABILITY_ITEM, jobSteps, savedJobs } from '../apps/store/ability-offer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
-import { setJob } from '../goes-with';
+import { setJob } from '../common/between/goes-with';
 import { KEPT_EVENT, fileKept, keepTurn, keptTurns, reviewable, turnId } from '../review/ReviewStrip';
 
 /**

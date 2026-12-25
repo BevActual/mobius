@@ -1,44 +1,44 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { openElsewhere, windowPlays } from '../../clip-play';
+import { openElsewhere, windowPlays } from '../../common/media/clip-play';
 import { createPortal } from 'react-dom';
-import { arrive, arriveGap } from '../../arrive';
-import { GROW_MS } from '../../motion';
+import { arrive, arriveGap } from '../../common/basics/arrive';
+import { GROW_MS } from '../../common/basics/motion';
 import { pptxDeck } from './slides-pptx';
-import { picturesForOffice } from '../../drawn-picture';
-import { pickFromMobius } from '../../PickFromMobius';
+import { picturesForOffice } from '../../common/media/drawn-picture';
+import { pickFromMobius } from '../../common/between/PickFromMobius';
 import { KeptSteps } from '../../review/kept-steps';
-import { mediaUrl } from '../video/cut-format';
-import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
+import { mediaUrl } from '../../common/media/cut-format';
+import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { listBack } from '../../review/put-back';
 import { readAfter, readBefore } from '../../review/readBefore';
-import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../notes/NotesSidebar';
-import { EmptyState } from '../../EmptyState';
-import { type Start } from '../../StartChoices';
-import { WorkWall } from '../../WorkWall';
-import { fillTemplate } from '../docs/docs-view';
-import { DECK_STARTS } from '../../starts';
+import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../../common/library/NotesSidebar';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { type Start } from '../../common/library/StartChoices';
+import { WorkWall } from '../../common/library/WorkWall';
+import { fillTemplate } from '../../common/pages/docs-view';
+import { DECK_STARTS } from '../../common/library/starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
-import { pageKey, type NotesState } from '../notes/useNotes';
+import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { onCommand } from '../../commands';
+import { onCommand } from '../../common/basics/commands';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
-import { FindReplaceDialog } from '../../FindReplace';
+import { FindReplaceDialog } from '../../common/pages/FindReplace';
 import { countOnSlide, replaceInSlides } from './slides-find';
 import { onFindKey } from '../../ui/find-box';
 import { CHART_ORDER, chartTicks } from '../../ui/Chart';
 import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } from './slides-theme';
 import { SlideCrop, uncropped } from './SlideCrop';
 import './slides.css';
-import { saveToPdfs } from '../../save-pdf';
+import { saveToPdfs } from '../../common/pages/save-pdf';
 import { toggleMark, wordRuns } from './slides-marks';
 import { cameFrom, carriedAll } from '../../editor/live-text';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
 
-export function SlidesSidebar(props: { /** The space the window is in: the list can be narrowed to its decks. */ space?: import('../notes/NotesSidebar').ListSpace | null; slides: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function SlidesSidebar(props: { /** The space the window is in: the list can be narrowed to its decks. */ space?: import('../../common/library/NotesSidebar').ListSpace | null; slides: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { slides, ...rest } = props;
   return <NotesSidebar notes={slides} words={SLIDES_WORDS} {...rest} />;
 }

@@ -1,4 +1,4 @@
-import { MobiusMark } from '../MobiusMark';
+import { MobiusMark } from '../common/basics/MobiusMark';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 /**

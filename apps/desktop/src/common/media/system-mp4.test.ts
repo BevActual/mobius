@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { avcCodec, encodeFrames, encoderSize, h264Config, Mp4Recorder, mp4Pictures, pcm16, systemMp4 } from './system-mp4';
-import { exportFormat, picturesMissed, recordFilm, wholeFilm, RecorderFailed, SYSTEM_MP4 } from './apps/video/video-export';
+import { exportFormat, picturesMissed, recordFilm, wholeFilm, RecorderFailed, SYSTEM_MP4 } from './video-export';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -85,7 +85,7 @@ describe('frames encoded in the window', () => {
     fakeWebCodecs();
     // A new run: once the system's writer has failed, it is not tried again.
     vi.resetModules();
-    const { recordFilm } = await import('./apps/video/video-export');
+    const { recordFilm } = await import('./video-export');
     const { format } = await recordFilm((mime) => mime !== 'video/mp4', async () => 'film');
     expect(format.mime).toBe(SYSTEM_MP4);
     fakeWebCodecs(false);

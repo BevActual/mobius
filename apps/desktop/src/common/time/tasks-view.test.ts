@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setLocaleForTests } from '../../dates';
+import { setLocaleForTests } from './dates';
 import type { TaskItem } from '@mobius/shared';
 import { canWaitFor, freedBy, isWaiting, waitsWords, arrange, byDay, byDone, byList, upcomingDay, whenLabel, dueLabel, LIST_COLORS, listColor, nest, parseWhen, parseWhenAndTime, searchTasks, smartView, splitDone, tasksGlance, tasksIn, timeWords, tagSearched, tasksTagged, withTags } from './tasks-view';
 

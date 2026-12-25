@@ -5,7 +5,7 @@ import { forEngine, loopPasses, keepTake } from '../studio-takes';
 import { engineReady, loadSong, armKeys, armInputs, onTake, takeClip } from '../studio-engine';
 import { audioTakeClip } from '../studio-session-record';
 import { recordOver } from '../studio-view';
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 import type { WithPlayback } from './usePlayback';
 
 export function useRecordingInputs(w: WithPlayback) {

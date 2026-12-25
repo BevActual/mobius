@@ -1,4 +1,4 @@
-import type { SidebarWords } from './apps/notes/NotesSidebar';
+import type { SidebarWords } from '../library/NotesSidebar';
 
 /** The words of the apps that live in another's list. Apart from the apps themselves, so the list does not load them. */
 export const CARDS_WORDS: SidebarWords = {

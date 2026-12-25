@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Cut } from './cut-format';
+import type { Cut } from '../../common/media/cut-format';
 import { filmLines, hearPhrases, paragraphs, putBack, readWords, stretchOf, takeOutLines, toHear, withHeard, writeWords, type ClipWords, type Line } from './film-words';
 
 const shot = (id: string, clip: string, from: number, to: number, more = {}) => ({ id, clip, in: from, out: to, title: '', ...more });

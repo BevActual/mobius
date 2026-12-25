@@ -7,7 +7,7 @@
  * (anything else, given how to read and write it). Keep the words short; the label and description are searched.
  */
 import type { AppId } from '../apps';
-import { EVENT_LENGTHS, PREFS_DEFAULT as CALENDAR_DEFAULT, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../apps/calendar/calendar-view';
+import { EVENT_LENGTHS, PREFS_DEFAULT as CALENDAR_DEFAULT, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../common/time/calendar-view';
 import { DAY_ALERTS } from '../apps/calendar/calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../apps/calendar/birthday-events';
 import { CODE_FONT_KEY, CODE_FONT_SIZES } from '../apps/code/code-font';

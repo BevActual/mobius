@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import type { ImageModelChoice, NotesFailure, PhotoContent, PhotoInfo } from '@mobius/shared';
 import { PHOTO_ACCEPT, photoFile, photoName } from './photo-view';
-import { COUNTS, HERE, readPicture, shrunk, MADE_ALBUM, modelKey, money, SHAPES, spentWords, STYLES, type Reference, type Take } from './photo-make';
+import { COUNTS, HERE, readPicture, shrunk, MADE_ALBUM, modelKey, money, SHAPES, spentWords, STYLES, type Reference, type Take } from '../../common/media/photo-make';
 import { PhotoMakeBar, PhotoOver } from './PhotoBar';
-import { SetUpHere } from '../../OnThisComputer';
+import { SetUpHere } from '../../common/media/OnThisComputer';
 import type { PhotosState } from './usePhotos';
 import { Button, PanelTab, Popover, PopoverTitle, Select, useShowPanelTab } from '../../ui';
 import './photo-make.css';

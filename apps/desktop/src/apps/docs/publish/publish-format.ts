@@ -2,7 +2,7 @@
  * A Publish publication (docs/design/publish.md): fixed pages with frames on them, the words in stories that flow from
  * one text frame to the next. One JSON file in `workspace/publish/<folder>/<name>.json`; lengths in millimetres.
  */
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 
 export type ItemKind = 'text' | 'picture' | 'shape' | 'line' | 'number';
 export type Fit = 'fill' | 'fit';

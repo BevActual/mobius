@@ -1,5 +1,5 @@
 import type { CalendarWith, Message, TaskFrom, TaskItem } from '@mobius/shared';
-import type { HubTarget } from './search-hub';
+import type { HubTarget } from '../work/search-hub';
 
 /**
  * Things that go together: an event keeps the email it came from and the task and document made for it (`with`, in the

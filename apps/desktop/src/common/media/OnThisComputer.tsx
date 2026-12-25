@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeviceMaker, DeviceSoundStatus } from '@mobius/shared';
-import { megabytes } from './settings/voice-status';
-import { Button } from './ui';
+import { megabytes } from '../../settings/voice-status';
+import { Button } from '../../ui';
 import './on-this-computer.css';
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeAction, groupSummary, pastAction, toolTarget } from './actions';
+import { describeAction, groupSummary, pastAction, toolTarget } from './common/work/actions';
 
 describe('a finished tool row names what it acted on', () => {
   it('in the past tense, with the item', () => {
@@ -26,7 +26,7 @@ describe('a finished tool row names what it acted on', () => {
   });
 });
 
-import { changeTarget } from './actions';
+import { changeTarget } from './common/work/actions';
 describe('each change a turn made opens where it is', () => {
   it('notes, lists, sheets and the calendar', () => {
     expect(changeTarget('notes/Work/Ideas.md')).toEqual({ app: 'notes', path: 'Work/Ideas.md', title: 'Ideas' });

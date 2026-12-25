@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { goBackPlan, projectTurns, type ProjectTurn } from './code-checkpoints';
 import { dayOf, gatherTurns, type ReviewTurn } from '../../review/review-view';
-import { timeLabel } from '../../dates';
+import { timeLabel } from '../../common/time/dates';
 import { UndoToast } from '../../ui';
 import type { CodeState } from './useCode';
 

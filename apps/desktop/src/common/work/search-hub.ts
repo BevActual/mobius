@@ -1,4 +1,4 @@
-import type { AppId } from './apps';
+import type { AppId } from '../../apps';
 import type { BookmarkEntry, ConversationInfo, HistoryEntry, MailMessage, NoteHit, Notebook, Recording, TaskItem, WorkbookInfo } from '@mobius/shared';
 
 /** Everything Mobius keeps, found in one place: conversations, notes, documents and decks, sheets, mail, tasks and pages. */

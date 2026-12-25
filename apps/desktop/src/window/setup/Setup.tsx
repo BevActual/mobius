@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import type { AccountInfo, AgentConfigureRequest, AgentResult, AgentSettings, ImportSource, ThemeChoice } from '@mobius/shared';
-import { MODES, modeOf } from './mobius/approval-modes';
-import { MobiusMark } from './MobiusMark';
-import { APP_ICONS } from './Rail';
-import { FirstRunModels } from './settings/ProviderKeys';
-import { useFreeModel } from './settings/LocalModels';
-import { ThemePicture, broughtOverLine } from './settings/sections';
+import { MODES, modeOf } from '../../mobius/approval-modes';
+import { MobiusMark } from '../../common/basics/MobiusMark';
+import { APP_ICONS } from '../../common/basics/Rail';
+import { FirstRunModels } from '../../settings/ProviderKeys';
+import { useFreeModel } from '../../settings/LocalModels';
+import { ThemePicture, broughtOverLine } from '../../settings/sections';
 import { SETUP_STEPS, freeModelLine, planName } from './setup-steps';
-import { useAppearance } from './useAppearance';
-import { usePreferences } from './usePreferences';
-import { Button, WindowButtons } from './ui';
+import { useAppearance } from '../../common/basics/useAppearance';
+import { usePreferences } from '../../common/basics/usePreferences';
+import { Button, WindowButtons } from '../../ui';
 import './setup.css';
 
 /** One row of a choice: a whole card to press, the chosen one ringed in ink. */

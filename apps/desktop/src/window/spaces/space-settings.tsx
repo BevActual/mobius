@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { ProjectInfo } from '@mobius/shared';
-import { ProjectAbout, ProjectLinks, ProjectRules, useTaskLists, type ProjectsState } from './Projects';
-import { Button, Confirm, Dialog } from './ui';
+import { ProjectAbout, ProjectLinks, ProjectRules, useTaskLists, type ProjectsState } from '../../common/work/Projects';
+import { Button, Confirm, Dialog } from '../../ui';
 
 /**
  * A space made and kept from the switcher at the head of the list of open work (docs/design/spaces.md), so that a

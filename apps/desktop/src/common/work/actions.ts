@@ -1,9 +1,9 @@
 import type { HubTarget } from './search-hub';
-import { dayLabel } from './dates';
+import { dayLabel } from '../time/dates';
 import type { DbWork } from '@mobius/shared';
-import { databaseOfFile } from './apps/database/db-view';
-import { saysOf } from './apps/database/db-works';
-import { hearsHere } from './hearing-here';
+import { databaseOfFile } from '../../apps/database/db-view';
+import { saysOf } from '../../apps/database/db-works';
+import { hearsHere } from '../basics/hearing-here';
 
 /** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */
 const byPattern = (from: unknown): boolean => typeof from === 'string' && /[*?]/.test(from);

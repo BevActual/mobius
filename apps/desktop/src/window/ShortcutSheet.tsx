@@ -1,4 +1,4 @@
-import { Button, Dialog, KeyCaps } from './ui';
+import { Button, Dialog, KeyCaps } from '../ui';
 import type { SheetGroup } from './shortcut-sheet';
 
 /** The "?" sheet: the open app's shortcuts in columns, read from its menus, with a way on to change them. */

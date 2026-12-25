@@ -4,13 +4,13 @@
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNotesFailure, type CalendarEvent } from '@mobius/shared';
-import { calendarColor, clock, eventsOn, isoDay, localDate, sameDay } from './apps/calendar/calendar-view';
-import { DaySlice } from './DaySlice';
-import { daysSaid, taskSaid } from './days-said';
-import { formatWith } from './dates';
-import { roomFor, saidAsks, type SaidAsk } from './said-asks';
-import { AnchoredPopover, Button } from './ui';
-import './apps/mail/mail-times.css';
+import { calendarColor, clock, eventsOn, isoDay, localDate, sameDay } from '../../common/time/calendar-view';
+import { DaySlice } from '../../common/time/DaySlice';
+import { daysSaid, taskSaid } from '../../common/time/days-said';
+import { formatWith } from '../../common/time/dates';
+import { roomFor, saidAsks, type SaidAsk } from '../../common/time/said-asks';
+import { AnchoredPopover, Button } from '../../ui';
+import '../mail/mail-times.css';
 
 export interface PickedAsk { ask: SaidAsk; who: string; where: () => DOMRect }
 

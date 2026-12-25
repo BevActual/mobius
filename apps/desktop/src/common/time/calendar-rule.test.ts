@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setLocaleForTests } from '../../dates';
+import { setLocaleForTests } from './dates';
 import { isRule, readRule, ruleWords, writeRule } from './calendar-rule';
 
 describe('custom event repeats', () => {

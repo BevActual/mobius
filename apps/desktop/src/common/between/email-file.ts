@@ -1,4 +1,4 @@
-import type { MenuEntry } from './ui';
+import type { MenuEntry } from '../../ui';
 
 /** Email from Share: a file just made of a document, workbook, deck or board, put on a new message in Mail. Nothing is sent. */
 export const EMAIL_FILE_EVENT = 'mobius:email-file';

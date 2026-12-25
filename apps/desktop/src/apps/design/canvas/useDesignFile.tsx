@@ -1,9 +1,9 @@
 /** The design as it is kept: its pages, its history, the libraries it uses, and every change to it. */
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { pageKey } from '../../notes/useNotes';
+import { pageKey } from '../../../common/library/useNotes';
 import { changedIds, pagesOf, type DesignFrame, pageOf, parseDesign, type DesignDoc, pinned, typeOf, fontStack, tidyGroups, layoutFrame, writeDesign } from '../design-format';
-import { onCommand } from '../../../commands';
-import { useUndo } from '../../../useUndo';
+import { onCommand } from '../../../common/basics/commands';
+import { useUndo } from '../../../common/basics/useUndo';
 import { wrapText } from '../design-export';
 import { shiftRuns, fitText } from '../design-text';
 import { useDesignReview, type Library, textMeasure, sameType } from './parts';

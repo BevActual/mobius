@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
-import { ownMarked } from './note-files';
+import { ownMarked } from '../library/note-files';
 import { KeptLink, keptMarkdown } from './note-kept';
 import { Highlight } from './note-highlight';
 

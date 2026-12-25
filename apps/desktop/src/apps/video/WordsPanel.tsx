@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { timecode, type Cut } from './cut-format';
+import { timecode, type Cut } from '../../common/media/cut-format';
 import { filmLines, paragraphs, stretchOf, toHear, type Line } from './film-words';
 import type { FilmWords } from './useFilmWords';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VideoModelChoice } from '@mobius/shared';
-import { parseCut, writeCut, type Cut } from './cut-format';
+import { parseCut, writeCut, type Cut } from '../../common/media/cut-format';
 import { draftOf, joined, keepDraft, nearestSeconds, shotsCost, shotShape, tryTake } from './video-shots';
 
 const cut: Cut = { version: 1, shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 3, title: '', look: 'warm' }, { id: 's2', clip: 'b.mp4', in: 1, out: 4, title: '' }, { id: 'c1', clip: '', card: '#1d2b53', in: 0, out: 2, title: 'End' }] };

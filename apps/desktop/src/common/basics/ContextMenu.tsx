@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PointMenu, type MenuEntry } from './ui';
+import { PointMenu, type MenuEntry } from '../../ui';
 
 /** The standard actions, each with one icon used everywhere: a row's hover buttons, its context menu, toolbars. */
 export type ActionName = 'copy' | 'cut' | 'paste' | 'delete' | 'duplicate' | 'rename' | 'share' | 'pin' | 'unpin' | 'move' | 'open' | 'reveal' | 'undo';

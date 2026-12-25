@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { BACKGROUNDS, backgroundCss, type BackgroundId } from '../video/cut-format';
+import { BACKGROUNDS, backgroundCss, type BackgroundId } from '../../common/media/cut-format';
 import { MARK_ICONS, REDO, UNDO } from './recorder-icons';
 import {
   boxOf, cropIn, drawMarkedUp, isLong, drawMarks, freshMarkId, lineOf, MARK_COLORS, MARK_TOOLS, markAt, measureWords, movedMark, stepOf, unitOf, wordsOf,

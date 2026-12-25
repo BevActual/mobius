@@ -15,8 +15,8 @@ import { KnobRecorder } from '../studio-auto';
 import type { RollFold } from '../studio-fold';
 import { useOneBar, type AutomationPoint } from '../../../ui';
 import { useFileReview } from '../../../review/useFileReview';
-import { useTurnFileChanged } from '../../../liveMarks';
-import type { ContextMenuItem } from '../../../ContextMenu';
+import { useTurnFileChanged } from '../../../common/work/liveMarks';
+import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
 import { COUNT_IN_KEY, savedExportFormat, KNOBS_KEY, type Gesture, HEAD_W } from './parts';
 import type { StudioEditorGiven } from './later';
 

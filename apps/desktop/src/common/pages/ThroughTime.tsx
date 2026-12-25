@@ -10,11 +10,11 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { NoteVersion } from '@mobius/shared';
-import { timeLabel } from './dates';
-import { dayOf } from './apps/notes/NoteHistory';
-import { copyText } from './apps/notes/note-share';
+import { timeLabel } from '../time/dates';
+import { dayOf } from './NoteHistory';
+import { copyText } from './note-share';
 import { changeWords, pageChange, type PageBlock, type PageChange } from './through-time';
-import { Button } from './ui';
+import { Button } from '../../ui';
 import './through-time.css';
 
 const pastKey = new PluginKey<DecorationSet>('doc-past');

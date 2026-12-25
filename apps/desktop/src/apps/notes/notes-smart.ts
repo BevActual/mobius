@@ -1,4 +1,4 @@
-import { hasTag } from './note-tags';
+import { hasTag } from '../../common/pages/note-tags';
 
 /**
  * A smart folder, as Apple Notes has them: a saved search that fills itself. Words are looked for in the notes' text,

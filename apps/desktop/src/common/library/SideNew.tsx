@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { describeCombo } from '@mobius/shared';
-import { PointMenu } from './ui';
+import { PointMenu } from '../../ui';
 
 /** New's shortcut, as this computer writes it: shown beside every sidebar's New. */
 export const newKeys = (): string => describeCombo('mod+n', window.mobius?.platform ?? '');

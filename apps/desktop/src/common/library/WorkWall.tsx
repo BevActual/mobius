@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { APP_ICONS } from './Rail';
+import { APP_ICONS } from '../basics/Rail';
 import { Starts, type Start } from './StartChoices';
-import { relativeTime } from './relative-time';
-import type { NotesState } from './apps/notes/useNotes';
+import { relativeTime } from '../time/relative-time';
+import type { NotesState } from './useNotes';
 import { useCover, type CoverKind } from './work-cover';
 import './work-wall.css';
 

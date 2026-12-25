@@ -1,5 +1,5 @@
 import type { SheetStyles, SheetView } from '@mobius/shared';
-import type { SheetStart } from '../../starts';
+import type { SheetStart } from '../../common/library/starts';
 import { columnName, hasFooter, numberIn, type Range } from './sheets-view';
 import { dataRef, pivotFields, pivotLabels } from './sheets-pivot';
 

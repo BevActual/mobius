@@ -3,7 +3,7 @@
  * for someone who has one. The button and the card are ContactPanel.tsx.
  */
 import { isNotesFailure, type Contact, type ContactDraft, type ContactValue } from '@mobius/shared';
-import { nameFromEmail } from './apps/contacts/contacts-logic';
+import { nameFromEmail } from './contacts-logic';
 
 /** Someone as another app knows them. A chat often gives a name alone; an email gives a name and an address. */
 export interface PersonMet {

@@ -1,4 +1,4 @@
-import { APPS, type AppId } from './apps';
+import { APPS, type AppId } from '../../apps';
 
 /**
  * Learn: Mobius's guide, read from the same pages as the repository's docs/ folder. Nothing here is written twice: a
@@ -139,5 +139,5 @@ export function searchLessons(lessons: readonly Lesson[], topic: LearnTopic | 'a
 export const editUrl = (lesson: Lesson): string => `https://github.com/BevActual/mobius/edit/main/${lesson.source.replace(/#.*$/, '')}`;
 
 /** The docs pages themselves, bundled with the app: user-facing folders only. */
-const bundled = import.meta.glob(['../../../docs/getting-started/*.md', '../../../docs/guide/*.md', '../../../docs/apps/*.md'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const bundled = import.meta.glob(['../../../../../docs/getting-started/*.md', '../../../../../docs/guide/*.md', '../../../../../docs/apps/*.md'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 export const LESSONS: readonly Lesson[] = buildLessons(bundled);

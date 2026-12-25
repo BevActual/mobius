@@ -8,7 +8,7 @@ import { isNotesFailure, type MailContent } from '@mobius/shared';
 import { canLook, lookOf, type Look } from './attachment-look';
 import { PeekBody } from '../files/Files';
 import { fileKind, sizeWords } from './mail-threads';
-import { appForFile, openFile } from '../../open-file';
+import { appForFile, openFile } from '../../common/between/open-file';
 import { isNumeric } from '../sheets/sheets-view';
 import { Button, Dialog, IconButton, PointMenu, type MenuEntry } from '../../ui';
 

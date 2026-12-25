@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { isNotesFailure, type CalendarEvent, type CalendarSource, type CalendarWith, type MailContent } from '@mobius/shared';
-import { calendarColor, clock, eventsOn, isoDay, localDate } from '../calendar/calendar-view';
-import { DaySlice } from '../../DaySlice';
-import { formatWith, longDateLabel } from '../../dates';
-import { eventNameFor, eventNameFrom, type SaidTime } from '../../said-times';
+import { calendarColor, clock, eventsOn, isoDay, localDate } from '../../common/time/calendar-view';
+import { DaySlice } from '../../common/time/DaySlice';
+import { formatWith, longDateLabel } from '../../common/time/dates';
+import { eventNameFor, eventNameFrom, type SaidTime } from '../../common/time/said-times';
 import { askedBy, marksIn, type MailMark } from './mail-days';
-import { meetingSaid, placeFor } from '../../said-places';
+import { meetingSaid, placeFor } from '../../common/time/said-places';
 import { AnchoredPopover, Button } from '../../ui';
 import './mail-times.css';
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CalendarEvent } from '@mobius/shared';
 import { isNotesFailure } from '@mobius/shared';
-import { addDays, changedSince, isoDay } from './calendar-view';
+import { addDays, changedSince, isoDay } from '../../common/time/calendar-view';
 import { KEPT_EVENT, fileKept, keepTurn, turnId } from '../../review/ReviewStrip';
 
 /** Mobius's last turn changed these calendars, and the change waits to be kept. */

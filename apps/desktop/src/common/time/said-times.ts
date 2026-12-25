@@ -1,4 +1,4 @@
-import { calendarPrefs, isoTime } from './apps/calendar/calendar-view';
+import { calendarPrefs, isoTime } from './calendar-view';
 import { dayMonthOrder } from './dates';
 
 /**

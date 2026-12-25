@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { MailContent } from '@mobius/shared';
-import { addPerson, type Added } from '../../add-person';
-import { useKnownPerson } from '../contacts/ContactPanel';
-import { Face } from '../../Face';
+import { addPerson, type Added } from '../../common/people/add-person';
+import { useKnownPerson } from '../../common/people/ContactPanel';
+import { Face } from '../../common/people/Face';
 import { newNumber } from './signature-news';
 import { Button } from '../../ui';
 import './signature-news.css';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeptSteps } from './review/kept-steps';
-import { cameFrom, carriedAll } from './editor/live-text';
+import { KeptSteps } from '../../review/kept-steps';
+import { cameFrom, carriedAll } from '../../editor/live-text';
 
 const LIMIT = 100;
 

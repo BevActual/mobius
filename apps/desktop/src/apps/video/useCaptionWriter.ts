@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Caption, Cut } from './cut-format';
+import type { Caption, Cut } from '../../common/media/cut-format';
 import { CannotListen, captionsFrom, listensAway, listenTo, partsHeard } from './video-words';
 
 export interface CaptionWriter {

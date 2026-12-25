@@ -6,11 +6,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type Contact, type MailMessage } from '@mobius/shared';
-import { clock, localDate, sameDay } from './apps/calendar/calendar-view';
-import { useMeetingsWith } from './apps/contacts/ContactPanel';
-import { callThem, timeThere } from './apps/contacts/contacts-logic';
-import { formatWith } from './dates';
-import { Face, hueOf } from './Face';
+import { clock, localDate, sameDay } from '../common/time/calendar-view';
+import { useMeetingsWith } from '../common/people/ContactPanel';
+import { callThem, timeThere } from '../common/people/contacts-logic';
+import { formatWith } from '../common/time/dates';
+import { Face, hueOf } from '../common/people/Face';
 import { nameAt } from './peek-name';
 import './who-peek.css';
 

@@ -2,7 +2,7 @@ import type { PreferencesSettings } from '@mobius/shared';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Toggle } from './sections';
-import { useUpdates } from '../useUpdates';
+import { useUpdates } from './useUpdates';
 
 /** Settings › About › Software update: the version running, what the updater is doing, Check for updates, and the switch. */
 export function SoftwareUpdate({ highlight, preferences, onPreferences }: { highlight: string | null; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {

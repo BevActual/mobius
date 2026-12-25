@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Way, WayPlan, WayRow } from '@mobius/shared';
-import { appName, type AppId } from './apps';
-import { APP_ICONS } from './Rail';
-import { Button, Dialog, Segmented } from './ui';
+import { appName, type AppId } from '../../apps';
+import { APP_ICONS } from '../../common/basics/Rail';
+import { Button, Dialog, Segmented } from '../../ui';
 import { shortWay, wayBack, type WaysHere } from './useWays';
 import './ways.css';
 

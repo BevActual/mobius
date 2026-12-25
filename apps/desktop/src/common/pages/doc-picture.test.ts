@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
-import { AlignedHeading, AlignedParagraph, DocAlignment } from './doc-align';
+import { AlignedHeading, AlignedParagraph, DocAlignment } from '../../apps/docs/doc-align';
 import { docImage, DocPictureInLine, DocPictureLook, dragWidth, pictureLookText, placedLook, readPictureLook } from './doc-picture';
-import { DocTableKit, DocTableLook } from './doc-table';
-import { ownMarked } from '../notes/note-files';
-import { dragCrop, fitted, keptOf, wholeAround } from '../../picture-crop';
+import { DocTableKit, DocTableLook } from '../../apps/docs/doc-table';
+import { ownMarked } from '../library/note-files';
+import { dragCrop, fitted, keptOf, wholeAround } from '../media/picture-crop';
 
 const extensions = [StarterKit.configure({ paragraph: false, heading: false }), AlignedParagraph, AlignedHeading, DocAlignment, docImage(() => undefined), DocPictureLook, DocPictureInLine, ...DocTableKit, DocTableLook];
 getSchema(extensions);

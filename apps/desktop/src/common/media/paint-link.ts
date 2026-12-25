@@ -1,4 +1,4 @@
-import type { Cut } from '../video/cut-format';
+import type { Cut } from './cut-format';
 
 /**
  * A Paint animation in a film (docs/design/paint.md, "Into Video"): the cut names the picture itself, as

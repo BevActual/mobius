@@ -15,7 +15,7 @@ import { paintMarks } from './paint-replay';
 import { POSES, isPose, laidIn, nearestDrawn, placeFaces, placeMouths, rowNameOf, timeWords, type Pose } from './paint-mouths';
 import { alphaBounds } from './paint-select';
 import { createSoundPlayer } from './paint-sound-player';
-import { tellPaint } from './paint-link';
+import { tellPaint } from '../../common/media/paint-link';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
 import { changeGroup, moveGroup as moveGroupIn, moveInStack, placeGroup, placeLayer, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
 

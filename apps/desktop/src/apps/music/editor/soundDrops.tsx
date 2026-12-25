@@ -9,7 +9,7 @@ import type { LibraryItem } from '../studio-library';
 import { makeClipOf, type MakeArrange, putPart, putRework } from '../studio-make';
 import { recordOver } from '../studio-view';
 import { type FoundPlugin, isInstrument, newPluginEffect, freshPluginId, newPluginInstrument, putPluginInstrument, PLUGIN_DRAG, draggedPlugin } from '../StudioPlugin';
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 import type { WithLaneActions } from './laneActions';
 
 export function soundDrops(w: WithLaneActions) {

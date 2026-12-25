@@ -6,24 +6,24 @@
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { NotebookVar } from '@mobius/shared';
-import { NotesSidebar, newItemIn, startPage } from '../../notes/NotesSidebar';
-import { NOTEBOOK_WORDS } from '../../../guest-words';
-import { EmptyState } from '../../../EmptyState';
-import { BarsPreview } from '../../../StartChoices';
+import { NotesSidebar, newItemIn, startPage } from '../../../common/library/NotesSidebar';
+import { NOTEBOOK_WORDS } from '../../../common/people/guest-words';
+import { EmptyState } from '../../../common/basics/EmptyState';
+import { BarsPreview } from '../../../common/library/StartChoices';
 import { NOTEBOOK_STARTS } from './notebook-starts';
-import { useUndo } from '../../../useUndo';
-import { useUndoKeys } from '../../../undo-keys';
-import type { NotesState } from '../../notes/useNotes';
+import { useUndo } from '../../../common/basics/useUndo';
+import { useUndoKeys } from '../../../common/basics/undo-keys';
+import type { NotesState } from '../../../common/library/useNotes';
 import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from '../../../ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
 import { notebookFind, notebookHeadings, notebookOutline, notebookReplace, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from '../code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';
-import { FindReplaceDialog } from '../../../FindReplace';
+import { FindReplaceDialog } from '../../../common/pages/FindReplace';
 import { onFindKey } from '../../../ui/find-box';
 import '../code.css';
 import './notebook-app.css';
 
-export function NotebookSidebar(props: { notebooks: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function NotebookSidebar(props: { notebooks: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { notebooks, ...rest } = props;
   return <NotesSidebar notes={notebooks} words={NOTEBOOK_WORDS} {...rest} />;
 }

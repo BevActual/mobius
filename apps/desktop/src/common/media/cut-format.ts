@@ -43,7 +43,7 @@ import { framingAt, readPoints, type MovePoint } from './cut-points';
 import { gradeFilter, readGrade, type Grade } from './video-grade';
 import type { TitleIn, TitleStyle } from './video-title';
 import type { Between } from './video-between';
-import { apartId } from '../../apart-id';
+import { apartId } from '../basics/apart-id';
 
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }

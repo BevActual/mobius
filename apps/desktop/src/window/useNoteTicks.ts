@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { isLockedNote } from './apps/notes/note-lock';
-import { boxesTicked, noteTaskKey, noteTasks, tasksTicked, withBox, type Ticked } from './apps/notes/note-ticks';
-import type { NotesState } from './apps/notes/useNotes';
-import type { TasksState } from './apps/tasks/useTasks';
+import { isLockedNote } from '../common/library/note-lock';
+import { boxesTicked, noteTaskKey, noteTasks, tasksTicked, withBox, type Ticked } from '../apps/notes/note-ticks';
+import type { NotesState } from '../common/library/useNotes';
+import type { TasksState } from '../apps/tasks/useTasks';
 
 /** Ticks one box of a note that is not open, in its file. Read again when it changed in between; a locked one is left. */
 async function tickInFile(path: string, { words, done }: Ticked): Promise<void> {

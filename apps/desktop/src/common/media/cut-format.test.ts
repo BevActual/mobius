@@ -53,7 +53,7 @@ describe('title cards', () => {
   });
   it('puts a card in after a shot', async () => {
     const { parseCut } = await import('./cut-format');
-    const { insertCard } = await import('./video-view');
+    const { insertCard } = await import('../../apps/video/video-view');
     const cut = parseCut(JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 2 }, { id: 's2', clip: 'b.mp4', in: 0, out: 2 }] }));
     const got = insertCard(cut, 1);
     expect(got.cut.shots.map((s) => s.id)).toEqual(['s1', got.id, 's2']);
@@ -61,7 +61,7 @@ describe('title cards', () => {
   });
   it('keeps a cross dissolve, capped at two seconds, and fades the shot before out over it', async () => {
     const { parseCut, writeCut, dissolveAt } = await import('./cut-format');
-    const { splitAt } = await import('./video-view');
+    const { splitAt } = await import('../../apps/video/video-view');
     const cut = parseCut(JSON.stringify({ version: 1, shots: [
       { id: 's1', clip: 'a.mp4', in: 0, out: 4, dissolve: 1 },
       { id: 's2', clip: 'b.mp4', in: 0, out: 4, dissolve: 9 },

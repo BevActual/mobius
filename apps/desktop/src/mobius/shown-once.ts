@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LiveAsk } from '@mobius/shared';
-import type { LiveAskHandle } from './live/LiveBar';
-import { KEPT_EVENT, fileKept, keepTurn, turnId } from './review/ReviewStrip';
-import { parseSkill } from './apps/store/skill-format';
+import type { LiveAskHandle } from '../live/LiveBar';
+import { KEPT_EVENT, fileKept, keepTurn, turnId } from '../review/ReviewStrip';
+import { parseSkill } from '../apps/store/skill-format';
 
 /**
  * The card at the end of "Show it once" (live-watch.ts): the Ability Mobius wrote from what it was shown, with its steps,

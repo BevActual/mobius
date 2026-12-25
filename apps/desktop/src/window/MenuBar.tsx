@@ -1,4 +1,4 @@
-import { KeyCaps } from './ui';
+import { KeyCaps } from '../ui';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { describeCombo } from '@mobius/shared';
 import type { Menu, MenuItem } from './menus';

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectInfo } from '@mobius/shared';
-import { appName, type AppId } from './apps';
+import { appName, type AppId } from '../../apps';
 import { gather, keepFilm, pieceOf, type Grown } from './making-of';
 import { chosen, drawFilm, LENGTHS, planFilm, type Film, type Length, type Piece, type Shape } from './making-film';
-import { Button, Dialog, Segmented } from './ui';
+import { Button, Dialog, Segmented } from '../../ui';
 import './making-of.css';
 
 const LENGTH_NAMES: Record<Length, string> = { 15: '15 seconds', 30: '30 seconds', 60: '1 minute', 120: '2 minutes' };

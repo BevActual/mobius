@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addOverlay, changeDrawn, drawnRect, parseCut, pullCorner, writeCut, type Cut, type Overlay } from './cut-format';
 import { frameOf, soundsUnder, type ClipPicture } from './clip-picture';
-import { movingLayers } from '../paint/paint-clip';
-import { clipLabel, paintClip, paintOf, renamedIn } from '../paint/paint-link';
+import { movingLayers } from '../../apps/paint/paint-clip';
+import { clipLabel, paintClip, paintOf, renamedIn } from './paint-link';
 
 const film: Cut = { version: 1, shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 10, title: '' }] };
 const over = (more: Partial<Overlay> = {}): Overlay => ({ id: 'v1', clip: '@paint/Fox', at: 0, in: 0, out: 2, place: 'full', volume: 0, ...more });

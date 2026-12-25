@@ -2,7 +2,7 @@
 import type { Track } from '../song-format';
 import type { AutoChoice } from '../studio-auto';
 import type { PanelSpec } from '../../../ui';
-import type { NotesState } from '../../notes/useNotes';
+import type { NotesState } from '../../../common/library/useNotes';
 import type { Dispatch, SetStateAction } from 'react';
 
 export interface StudioEditorGiven {

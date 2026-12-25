@@ -3,8 +3,8 @@ import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { Step } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
-import { arriveInPage } from '../arrive';
-import { listHunks, type Hunk } from '../text-merge';
+import { arriveInPage } from '../common/basics/arrive';
+import { listHunks, type Hunk } from '../common/pages/text-merge';
 
 /**
  * Each document's editor state while another is shown in the same editor (docs/design/work-tabs.md), so going back

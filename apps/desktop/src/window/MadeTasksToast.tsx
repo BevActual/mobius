@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { TASKS_MADE, type MadeTasks } from './make-tasks';
-import { UndoToast } from './ui';
+import { TASKS_MADE, type MadeTasks } from '../common/time/make-tasks';
+import { UndoToast } from '../ui';
 
 const SHOWN_MS = 8000;
 

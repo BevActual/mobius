@@ -6,7 +6,7 @@ import { endLive, endWatching, lastWords, toggleLiveMute, useLive, type LiveStat
 import { useWatching, type Watching } from './live-watch';
 import { SpeakerIcon } from '../ui/SpeakerIcon';
 import { LivingTrefoil } from '../ui/DotMatrix';
-import { APP_ICONS } from '../Rail';
+import { APP_ICONS } from '../common/basics/Rail';
 import type { AppId } from '../apps';
 
 /** A step that goes ahead by itself unless stopped (Auto's countdown before send or delete). */

@@ -4,7 +4,7 @@
  * to PDF and pictures to Photo. Opened again, the copy made the first time opens, with whatever was changed in it.
  */
 import { isNotesFailure, type MobiusBridge, type NotesFailure } from '@mobius/shared';
-import type { HubTarget } from './search-hub';
+import type { HubTarget } from '../work/search-hub';
 
 export type FileApp = 'docs' | 'sheets' | 'slides' | 'pdf' | 'photo';
 const APP_NAMES: Record<FileApp, string> = { docs: 'Docs', sheets: 'Sheets', slides: 'Slides', pdf: 'PDF', photo: 'Photo' };

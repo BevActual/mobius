@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isNotesFailure, type FollowPlace, type FollowTarget } from '@mobius/shared';
-import { changeOnce, editable, namesOf, noteTo, offerWords, said, slideWords, targetOfPlace, whereShown, type Offer } from './change-once';
-import { dayLabel, daysFrom, weekdayLabel } from './dates';
-import { boxesOf, findOnScreen, paint, wholeAt, type Found } from './on-screen';
-import { MobiusMark } from './MobiusMark';
-import { APP_ICONS } from './Rail';
-import { showSlideWith } from './apps/slides/slides-view';
-import type { HubTarget } from './search-hub';
-import './change-once.css';
+import { changeOnce, editable, namesOf, noteTo, offerWords, said, slideWords, targetOfPlace, whereShown, type Offer } from '../common/work/change-once';
+import { dayLabel, daysFrom, weekdayLabel } from '../common/time/dates';
+import { boxesOf, findOnScreen, paint, wholeAt, type Found } from '../common/pages/on-screen';
+import { MobiusMark } from '../common/basics/MobiusMark';
+import { APP_ICONS } from '../common/basics/Rail';
+import { showSlideWith } from '../apps/slides/slides-view';
+import type { HubTarget } from '../common/work/search-hub';
+import '../common/work/change-once.css';
 
 /** Undecided, kept (with what puts it back), or discarded. */
 type Fate = { kept: FollowTarget } | 'discarded' | undefined;

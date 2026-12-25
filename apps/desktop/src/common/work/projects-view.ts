@@ -1,6 +1,6 @@
 import type { CalendarEvent, ConversationInfo, ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus, ProjectUpdate, TaskItem } from '@mobius/shared';
-import { relativeTime } from './relative-time';
-import { localDate } from './apps/calendar/calendar-view';
+import { relativeTime } from '../time/relative-time';
+import { localDate } from '../time/calendar-view';
 import type { HubTarget } from './search-hub';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -1,10 +1,10 @@
-import { useOneBar } from './ui';
+import { useOneBar } from '../ui';
 import { Reorder } from 'motion/react';
 import { useRef, useState, type ReactNode } from 'react';
 import { describeCombo, type Favourite } from '@mobius/shared';
-import { APP_ICONS } from './Rail';
-import { newKeys } from './SideNew';
-import { afterPaint } from './ui/frame';
+import { APP_ICONS } from '../common/basics/Rail';
+import { newKeys } from '../common/library/SideNew';
+import { afterPaint } from '../ui/frame';
 
 interface Props {
   /** What the sidebar belongs to: the open app's name, or Settings. Left out in an app's own list panel, whose header

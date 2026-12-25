@@ -1,5 +1,5 @@
-import { appOf } from './review/review-view';
-import { deckTitle } from './apps/notes/notes-state';
+import { appOf } from '../../review/review-view';
+import { deckTitle } from '../library/notes-state';
 import type { FoundEntry } from '@mobius/shared';
 
 /**
@@ -73,7 +73,7 @@ export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?
   if (appOf(path) === 'photo') {
     const beside = await api.list(path.slice(0, path.lastIndexOf('/'))).catch(() => null);
     if (beside && 'entries' in beside && beside.entries.some((e) => e.name === `${named}.edits.json`)) {
-      const { editedPhoto } = await import('./apps/photo/photo-file');
+      const { editedPhoto } = await import('../../apps/photo/photo-file');
       const photo = await editedPhoto(path.slice(path.indexOf('/') + 1)).catch((why: unknown) => { throw failed(why instanceof Error ? why.message : 'it could not be drawn'); });
       if (photo.size > most) throw failed(`it is bigger than ${Math.floor(most / (1024 * 1024))} MB`);
       return photo;
@@ -85,7 +85,7 @@ export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?
     const inner = path.slice(path.indexOf('/') + 1);
     const page = await window.mobius.slides?.read(inner).catch(() => null);
     if (!page || !('content' in page)) throw failed('the deck could not be read');
-    const { deckForPowerPoint } = await import('./apps/slides/Slides');
+    const { deckForPowerPoint } = await import('../../apps/slides/Slides');
     title = deckTitle(page.content, inner, named.replace(/\.md$/i, ''));
     deck = await deckForPowerPoint(page.content, title, inner);
   }

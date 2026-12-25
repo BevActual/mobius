@@ -1,4 +1,4 @@
-import { diffLines } from './editor/line-diff';
+import { diffLines } from '../../editor/line-diff';
 
 /** Words of one block of a page that are not in the real one: from and to, in characters. */
 export interface WordMark { block: number; from: number; to: number }

@@ -48,7 +48,7 @@ export function useCover(kind: CoverKind | FileCover, path: string, modified: nu
         const now = drawn.get(key);
         if (!live || (now?.modified === modified && now.way === way)) return;
         const draw = kind === 'picture' || kind === 'pdf' || kind === 'video'
-          ? import('./apps/files/file-cover').then((m) => m.drawFile(kind, path))
+          ? import('./file-cover').then((m) => m.drawFile(kind, path))
           : import('./work-cover-draw').then((m) => m.drawCover(kind, path));
         keep(key, { modified, way, url: await draw.catch(() => null) });
       }).then(() => { if (live) again((n) => n + 1); });

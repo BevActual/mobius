@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { DOC_COLOURS } from './doc-look';
-import { chosenPicture, croppingNow, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from './doc-picture';
-import { MobiusMark } from '../../MobiusMark';
+import { chosenPicture, croppingNow, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from '../../common/pages/doc-picture';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { BAR_ICONS as I, Menu, Popover, type MenuEntry } from '../../ui';
 
 /**

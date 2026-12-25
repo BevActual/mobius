@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { CONTEXT_SIZES, DEFAULT_CONTEXT, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
-import { usePreferences } from '../usePreferences';
+import { usePreferences } from '../common/basics/usePreferences';
 import { Empty, Row } from './primitives';
 import { Select } from '../ui';
 import { compactCount, fitText, formatBytes, hardwareSummary, modelTitle, paramsText, percent } from './models-format';

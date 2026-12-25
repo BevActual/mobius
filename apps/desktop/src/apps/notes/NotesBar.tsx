@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { BAR_ICONS as I, OneBarEnd, OneBarTools, OneTool, ToolbarUndoFrom, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 // Style's panel is Docs' (DocStylePanel): the same look, with what a note has.
-import '../docs/docs-one.css';
+import '../../common/pages/docs-one.css';
 
 /**
  * Notes' tools in the one-row bar (docs/design/guide.md, The top bar): Add, Style and Checklist, as a note needs, and

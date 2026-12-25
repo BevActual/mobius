@@ -5,7 +5,7 @@ import path from 'node:path';
 import { launch, removeTestData, startFixture, type Fixture, type Launched } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
-/** What Mobius has just made is seen arriving (src/arrive.ts), in the page it is writing. */
+/** What Mobius has just made is seen arriving (src/common/basics/arrive.ts), in the page it is writing. */
 
 let fixture: Fixture;
 let model: ModelFixture;

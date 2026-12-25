@@ -1,8 +1,8 @@
 import type { CalendarEvent, MailMessage, Notebook, TaskItem } from '@mobius/shared';
-import { localDate } from '../calendar/calendar-view';
-import { timeLabel } from '../../dates';
-import { agoLabel } from './desk-view';
-import type { HubTarget } from '../../search-hub';
+import { localDate } from '../../common/time/calendar-view';
+import { timeLabel } from '../../common/time/dates';
+import { agoLabel } from '../../common/time/desk-view';
+import type { HubTarget } from '../../common/work/search-hub';
 import type { AppId } from '../../apps';
 
 /** One row of In your apps: the app, the one thing in it worth a look, a short detail, and where a press goes. */

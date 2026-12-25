@@ -1,6 +1,6 @@
 /** The doors and windows of a home as a list, for Sheets: what each is, where, and its size, to order or price them. */
 import type { Home, Opening, RoomsUnits } from './rooms-format';
-import type { SheetStart } from '../../starts';
+import type { SheetStart } from '../../common/library/starts';
 import { FOOT, roomsUnits } from './rooms-plan';
 import { along, frameOf, inside, roomsOf } from './rooms-walls';
 

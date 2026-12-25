@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { isNotesFailure, type CalendarWith, type TaskFrom, type TaskItem } from '@mobius/shared';
-import { APP_ICONS } from './Rail';
+import { APP_ICONS } from '../basics/Rail';
 import { targetOf, taskNow, taskOf } from './goes-with';
-import type { HubTarget } from './search-hub';
-import { dueLabel } from './apps/tasks/tasks-view';
+import type { HubTarget } from '../work/search-hub';
+import { dueLabel } from '../time/tasks-view';
 import './goes-with.css';
 
 const APP = { mail: 'mail', task: 'tasks', doc: 'docs', note: 'notes', page: 'browser', message: 'messages', board: 'board', event: 'calendar' } as const;

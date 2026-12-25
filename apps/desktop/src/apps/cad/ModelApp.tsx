@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { canvasPicture, copyPicture } from './copy-picture';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from '../../commands';
-import { NotesSidebar, newItemIn, type SidebarWords } from '../notes/NotesSidebar';
-import { EmptyState } from '../../EmptyState';
-import { EXAMPLE_LABEL, exampleStart } from '../../examples';
-import { RowCover, WorkWall, hasWork, useWall } from '../../WorkWall';
-import { useUndo } from '../../useUndo';
-import type { NotesState } from '../notes/useNotes';
+import { onCommand } from '../../common/basics/commands';
+import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { EXAMPLE_LABEL, exampleStart } from '../../common/library/examples';
+import { RowCover, WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
+import { useUndo } from '../../common/basics/useUndo';
+import type { NotesState } from '../../common/library/useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
 import {
   MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, parsePart, partColour, pickShape, readMesh, writePart,
@@ -24,7 +24,7 @@ import { MillPanel, MillStrip } from './CadMill';
 import { StressPanel, type StressPick } from './CadStress';
 import { Block, doneAt, newMill, pathLines, readMill, toolAt, type MillJob } from './cad-mill';
 import { bendScale, checkedOf, checkedPart, faceOf, facesFrom, newStress, oneSolid, pushOf, readStress, stressMesh, three, type StressAnswer } from './cad-stress';
-import type { SheetStart } from '../../starts';
+import type { SheetStart } from '../../common/library/starts';
 import { CadBar, type CadPart } from './CadBar';
 import { drawDims, onScreen, type DimId } from './cad-dims';
 import { alongLine, drawPulls, keepThrough, levelsFor, pulledTo, pullTo, type DrawnPull, type Pull } from './cad-pull';
@@ -41,7 +41,7 @@ export const MODEL_WORDS: SidebarWords = {
   about: 'Parts are kept as JSON files in your workspace: the shapes that add, cut and keep, in millimeters, so Mobius can read and change them too.',
 };
 
-export function ModelSidebar(props: { cad: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function ModelSidebar(props: { cad: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { cad, ...rest } = props;
   return <NotesSidebar notes={cad} words={MODEL_WORDS} picture={(p) => <RowCover kind="cad" app="cad" path={p.path} modified={p.modified} />} {...rest} />;
 }

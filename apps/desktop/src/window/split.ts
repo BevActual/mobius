@@ -1,4 +1,4 @@
-import { findApp, type AppId } from './apps';
+import { findApp, type AppId } from '../apps';
 
 /** Where split view puts its divider, as a share of the work area. Kept within reach of both panes. */
 export const MIN_SHARE = 0.25;

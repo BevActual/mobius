@@ -1,6 +1,6 @@
-import { shotStart, speedOf, type Cut } from './cut-format';
+import { shotStart, speedOf, type Cut } from '../../common/media/cut-format';
 import type { Piece } from './film-cuts';
-import { GROW_MS } from '../../motion';
+import { GROW_MS } from '../../common/basics/motion';
 
 /** The timeline closing up after something is cut out of it, so the eye sees what went. */
 

@@ -2,11 +2,11 @@
 import { useMemo, useRef, useEffect, useState } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { appName, type AppId } from '../apps';
-import { type PagesMoved, PAGES_MOVED } from '../apps/notes/useNotes';
-import { type PageMoved, followed as spaceFollowed } from '../space-follow';
+import { type PagesMoved, PAGES_MOVED } from '../common/library/useNotes';
+import { type PageMoved, followed as spaceFollowed } from './spaces/space-follow';
 import { keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
-import { type WorkProject, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from '../work-tabs';
-import { useWays } from '../useWays';
+import { type WorkProject, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
+import { useWays } from './spaces/useWays';
 import { loadBar } from '../ui/toolbarTabs';
 import { MOVED_KEY, SPACE_KEY } from './parts';
 import type { WithHandedWork } from './useHandedWork';

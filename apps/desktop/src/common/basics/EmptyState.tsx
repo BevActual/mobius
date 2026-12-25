@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { APP_ICONS } from './Rail';
-import { Starts, type Start } from './StartChoices';
-import { KeyCaps } from './ui/Tooltip';
+import { Starts, type Start } from '../library/StartChoices';
+import { KeyCaps } from '../../ui/Tooltip';
 
 export interface EmptyStateProps {
   /** The app whose icon and colour it shows (an app id, such as `docs`), or an icon of its own. */

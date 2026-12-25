@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { CalendarEvent } from '@mobius/shared';
-import { clock, hourLabel, localDate, placeDay } from './apps/calendar/calendar-view';
-import { arrive } from './arrive';
+import { clock, hourLabel, localDate, placeDay } from './calendar-view';
+import { arrive } from '../basics/arrive';
 import './day-slice.css';
 
 const PX = 0.8; // A minute's height: an hour is 48px.

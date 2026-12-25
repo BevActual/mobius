@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useResultSlot } from '../PanelSlots';
-import { PIECE_APP, pieceKey, pieceName, type OpenPiece } from '../pieces';
+import { useResultSlot } from '../common/basics/PanelSlots';
+import { PIECE_APP, pieceKey, pieceName, type OpenPiece } from '../common/between/pieces';
 import { Button } from '../ui/Button';
 
 /**

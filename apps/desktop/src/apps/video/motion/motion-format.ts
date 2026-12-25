@@ -2,7 +2,7 @@
  * A Motion composition (docs/design/motion.md): layers on a stage whose properties change over time, as keyframes
  * with eases. One JSON file in `workspace/motion/<folder>/<name>.json`; lengths in stage pixels, times in seconds.
  */
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 
 export type LayerKind = 'rect' | 'ellipse' | 'text' | 'picture';
 export type Ease = 'linear' | 'in' | 'out' | 'inout' | 'hold';

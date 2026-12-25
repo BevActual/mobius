@@ -1,7 +1,7 @@
 // Grooves (Live 12 manual, 14 "Using Grooves"): the Groove Pool's grooves, how a clip's notes play with one (as the
 // engine's crates/mobius-audio/src/groove.rs moves them), Commit (14.1.2) and Extract groove (14.2.1).
 import { GROOVE_BASES, MAX_GROOVES, MAX_GROOVE_AMOUNT, MAX_HITS, type Groove, type Song, type SongNote } from './song-format';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /** The grooves Music comes with: swing at a few amounts, on eighths and sixteenths, each with its quiet off-beats. */
 export interface GrooveTemplate { name: string; base: number; swing: number }
