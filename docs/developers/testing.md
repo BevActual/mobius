@@ -122,6 +122,14 @@ restored from its pull request page.
 Re-run only what failed while you fix it, then run the whole suite once. Don't skip or disable a test to get green;
 fix the cause or the test.
 
+### How the app tests are shared out
+
+[`scripts/e2e-share.mjs`](../../scripts/e2e-share.mjs) gives each of the six machines files that take about as long
+together, by the times in `scripts/e2e-times.json`. A new file counts as 7 seconds a test until it has a time. When one
+machine takes much longer than the others, or a run nears its 45 minutes, write the times anew from the logs of one whole
+run: `node scripts/e2e-share.mjs --times shard1.log … shard6.log`. `node scripts/e2e-share.mjs 1 6 --list` says what the
+first machine gets.
+
 ### Unstable tests
 
 In CI a failed e2e test gets one more try by itself (`retries: 1`). Each shard's run summary lists the tests that
