@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::message::{Message, ToolCall};
 use crate::openai::{from_wire_name, to_wire_name};
-use crate::provider::{ChatRequest, Completion, NO_REASONING, Provider, ProviderError, StopReason};
+use crate::provider::{ChatRequest, Completion, NO_REASONING, Provider, ProviderError, StopReason, unsent};
 use crate::sse::SseParser;
 
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
@@ -239,7 +239,7 @@ impl Provider for ResponsesProvider {
         for (name, value) in &self.headers {
             call = call.header(name, value);
         }
-        let mut response = call.send(body.as_bytes()).map_err(|e| ProviderError::Network(e.to_string()))?;
+        let mut response = call.send(body.as_bytes()).map_err(|e| unsent(&e, &request.model, &self.url))?;
         let status = response.status().as_u16();
         let mut reader = response.body_mut().as_reader();
         if !(200..300).contains(&status) {

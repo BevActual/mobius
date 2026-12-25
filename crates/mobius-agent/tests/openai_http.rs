@@ -228,10 +228,14 @@ fn an_error_page_is_trimmed() {
 }
 
 #[test]
-fn a_server_that_is_not_there_is_a_network_error() {
+fn a_server_that_is_not_there_is_named_with_what_to_do() {
     let addr = { TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap() };
     let provider = OpenAiProvider::new(&format!("http://{addr}/v1"), None).unwrap();
-    assert!(matches!(run(&provider).0, Err(ProviderError::Network(_))));
+    let error = run(&provider).0.unwrap_err();
+    assert!(matches!(&error, ProviderError::NotThere { here: true, address, .. } if *address == addr.to_string()), "{error:?}");
+    let said = error.to_string();
+    assert!(said.contains(&format!("nothing is running at {addr} on this computer")) && said.contains("Settings, AI model"), "{said}");
+    assert!(!said.contains("os error") && !said.contains("provider"), "{said}");
 }
 
 #[test]

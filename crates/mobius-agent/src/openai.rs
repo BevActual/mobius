@@ -8,7 +8,7 @@ use crate::message::{Message, ToolCall};
 use std::io::Read;
 use std::time::Duration;
 
-use crate::provider::{ChatRequest, Completion, Provider, ProviderError, StopReason};
+use crate::provider::{ChatRequest, Completion, Provider, ProviderError, StopReason, unsent};
 use crate::sse::SseParser;
 
 /// Tool names contain dots (`browser.open`); the wire format allows only letters, digits, `_` and `-`.
@@ -397,12 +397,13 @@ impl Provider for OpenAiProvider {
 
 impl OpenAiProvider {
     fn complete_body(&self, body: &Value, on_text: &mut dyn FnMut(&str) -> bool) -> Result<Completion, ProviderError> {
+        let model = body["model"].as_str().unwrap_or("The model");
         let body = body.to_string();
         let mut call = self.agent.post(&format!("{}/chat/completions", self.base_url)).header("Content-Type", "application/json").header("Accept", "text/event-stream, application/json");
         if let Some(key) = &self.api_key {
             call = call.header("Authorization", &format!("Bearer {key}"));
         }
-        let mut response = call.send(body.as_bytes()).map_err(|e| ProviderError::Network(e.to_string()))?;
+        let mut response = call.send(body.as_bytes()).map_err(|e| unsent(&e, model, &self.base_url))?;
         let status = response.status().as_u16();
         let content_type = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
         let mut reader = response.body_mut().as_reader();
