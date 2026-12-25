@@ -19,7 +19,7 @@ import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar,
 import { newView } from '../Views';
 import { ResearchSidebar } from '../Research';
 import { feeds as readerFeeds, FeedsSection } from '../ReaderFeeds';
-import { READING_LIST } from '../reader-format';
+import { ARCHIVE } from '../reader-format';
 import { DatabaseSidebar } from '../Database';
 import { TerminalSidebar } from '../Terminal';
 import { ReviewSidebar } from '../Review';
@@ -50,9 +50,9 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
   } = w;
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
-  // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
+  // Read later (Reader folded into the Browser): the articles in every list, newest first.
   // Finished ones (the Archive) are found by searching the panel.
-  const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name !== READING_LIST })))
+  const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name === ARCHIVE })))
     .sort((x, y) => Number(x.done) - Number(y.done) || y.modified - x.modified).map(({ path, title, done }) => ({ path, title, done }));
   const ownListBody = (id: AppId): ReactNode => {
     const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => later.current.togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} beside={workBeside && !newLook} one={newLook} />;

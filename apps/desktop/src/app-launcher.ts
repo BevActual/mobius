@@ -259,6 +259,8 @@ export function pagesMatching(notebooks: readonly Notebook[], query: string, lim
   return out;
 }
 
+type MadeApp = 'board' | 'design' | 'reader';
+
 interface More {
   /** Messages at this channel. */
   openChannel: (account: string, channel: string) => void;
@@ -269,9 +271,9 @@ interface More {
   /** A place that looks across the pages: what changed last, their graph, the ones Mobius drafted. */
   lookAcross: (kind: 'recent' | 'graph' | 'drafts') => void;
   /** Whether an app's list is loaded already (it then finds its own by name); until it is opened, it is read here. */
-  loaded: (app: 'board' | 'design') => boolean;
-  /** A board or design, opened. */
-  openMade: (app: 'board' | 'design', path: string, title: string) => void;
+  loaded: (app: MadeApp) => boolean;
+  /** A board, design or saved page, opened. */
+  openMade: (app: MadeApp, path: string, title: string) => void;
 }
 
 /** Registers Messages and Knowledge with the launcher. */
@@ -298,13 +300,14 @@ export function useMoreLauncherSources(m: More): void {
       { id: 'pages-drafts', label: 'New pages from Mobius', detail: 'Notes', also: 'Knowledge wiki Wikipedia Suggest pages', run: () => m.lookAcross('drafts') },
     ],
   });
-  // Boards and designs not opened yet this session are found by name too (their lists load only when the app opens).
+  // Boards, designs and pages saved to read, not opened yet this session are found by name too (their lists load only when the app opens).
   useLauncherSource(madeByName('board', 'boards', 'Whiteboard', m));
   useLauncherSource(madeByName('design', 'designs', 'Design', m));
+  useLauncherSource(madeByName('reader', 'reading', 'Reader', m));
 }
 
-/** Boards or designs whose name has every word, read from disk while the app has not been opened. */
-function madeByName(app: 'board' | 'design', kind: 'boards' | 'designs', label: string, m: More) {
+/** Boards, designs or saved pages whose name has every word, read from disk while the app has not been opened. */
+function madeByName(app: MadeApp, kind: 'boards' | 'designs' | 'reading', label: string, m: More) {
   return {
     app,
     find: async (query: string, signal: AbortSignal): Promise<FoundItem[]> => {
