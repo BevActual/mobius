@@ -86,12 +86,41 @@ impl Usage {
 pub enum ProviderError {
     #[error("the provider answered with HTTP {status}: {message}")]
     Http { status: u16, message: String },
-    #[error("cannot reach the provider: {0}")]
+    #[error("the model could not be reached: {0}")]
     Network(String),
+    /// Nothing answers at the model's address: the server there is off, or this computer is offline. `here` when the
+    /// address is on this computer.
+    #[error("{}", not_there(.model, .address, *.here))]
+    NotThere { model: String, address: String, here: bool },
     #[error("the provider sent something unexpected: {0}")]
     Protocol(String),
     #[error("cancelled")]
     Cancelled,
+}
+
+fn not_there(model: &str, address: &str, here: bool) -> String {
+    if here {
+        format!("{model} isn't answering: nothing is running at {address} on this computer. Start the program that runs it and try again, or choose another model in Settings, AI model.")
+    } else {
+        format!("{model} isn't answering: {address} can't be reached. Check your connection and try again, or choose another model in Settings, AI model.")
+    }
+}
+
+/// Why a request to the model at `url` could not be sent.
+pub(crate) fn unsent(error: &ureq::Error, model: &str, url: &str) -> ProviderError {
+    use std::io::ErrorKind::{ConnectionRefused, HostUnreachable, NetworkUnreachable};
+    let nobody = match error {
+        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Timeout(ureq::Timeout::Resolve | ureq::Timeout::Connect) => true,
+        ureq::Error::Io(e) => matches!(e.kind(), ConnectionRefused | HostUnreachable | NetworkUnreachable),
+        _ => false,
+    };
+    if !nobody {
+        return ProviderError::Network(error.to_string());
+    }
+    let address = url.split_once("://").map_or(url, |(_, rest)| rest).split(['/', '?', '#']).next().unwrap_or(url).to_owned();
+    let host = address.rsplit_once(':').map_or(address.as_str(), |(host, _)| host).trim_matches(['[', ']']);
+    let here = host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    ProviderError::NotThere { model: model.to_owned(), address, here }
 }
 
 /// Blocking by design: it runs on a worker thread so the core's event loop stays responsive.

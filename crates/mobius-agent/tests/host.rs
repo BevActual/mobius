@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use std::sync::{Arc, Mutex};
 
-use mobius_agent::conversations::{ConversationStore, MemoryStore, SavedConversation, SqliteStore, StoreError};
+use mobius_agent::conversations::{ConversationStore, MemoryStore, SavedConversation, SqliteStore, StoreError, Unanswered};
 use mobius_agent::engine::TurnSetup;
 use mobius_agent::host::{Activity, ConversationInfo, Host, HostError, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, Out, Waiting};
 use mobius_agent::message::{Message, ToolCall};
@@ -220,14 +220,66 @@ fn a_run_whose_last_turn_failed_says_so_until_the_next_turn() {
     host.model_result(&mut core, t3, Err(ProviderError::Http { status: 400, message: "boom".into() }));
     assert_eq!(by_id(&host, "run1").activity, Activity::Failed);
     assert_eq!(by_id(&host, "run1").title, "Try again");
-    // Taking the last exchange back clears it too (here the one before the failure, so the run is still listed).
+    // Taking the last message back takes the question that failed, and only that: Try again and Edit send it, not the
+    // one before it, and what was answered stays.
     let (t4, _) = host.send(&core, "run1", "Next").unwrap();
     host.model_result(&mut core, t4, text("ok"));
     let (t5, _) = host.send(&core, "run1", "And again").unwrap();
     host.model_result(&mut core, t5, Err(ProviderError::Http { status: 400, message: "boom".into() }));
     assert_eq!(by_id(&host, "run1").activity, Activity::Failed);
-    host.rewind("run1").unwrap();
+    let before = host.history("run1");
+    assert_eq!(host.rewind("run1").unwrap(), "And again");
     assert_eq!(by_id(&host, "run1").activity, Activity::Idle);
+    assert_eq!(host.history("run1"), before);
+    // A first question that failed is taken back whole, and nothing is left of its conversation.
+    let (t6, _) = host.send(&core, "run2", "Only question").unwrap();
+    host.model_result(&mut core, t6, Err(ProviderError::Http { status: 400, message: "boom".into() }));
+    assert_eq!(host.rewind("run2").unwrap(), "Only question");
+    assert!(host.conversations().iter().all(|c| c.id != "run2"));
+}
+
+#[test]
+fn a_question_that_got_no_answer_is_still_there_after_a_restart() {
+    let refused = || Err(ProviderError::Http { status: 400, message: "boom".into() });
+    let dir = std::env::temp_dir().join(format!("mobius-unanswered-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("conversations.db");
+    let start = |at: u64| {
+        let core = Core::open_in_memory(Box::new(|| 1)).unwrap();
+        let mut host = Host::with_store(agent(), Box::new(SqliteStore::open(&path).unwrap()), Box::new(move || at));
+        host.configure("test-model", "You are a test.");
+        (core, host)
+    };
+    let by_id = |host: &Host, id: &str| host.conversations().into_iter().find(|c| c.id == id);
+    let (mut core, mut host) = start(10);
+    for (id, first) in [("new", None), ("old", Some("Hello"))] {
+        if let Some(first) = first {
+            let (t, _) = host.send(&core, id, first).unwrap();
+            host.model_result(&mut core, t, text("Hi."));
+        }
+        let (t, _) = host.send(&core, id, "Plan the trip\nto Lisbon").unwrap();
+        host.model_result(&mut core, t, refused());
+    }
+    drop(host);
+
+    let (mut core, mut host) = start(20);
+    let new = by_id(&host, "new").unwrap();
+    assert_eq!((new.title.as_str(), new.messages, new.activity, new.retry.as_deref()), ("Plan the trip", 0, Activity::Failed, Some("Plan the trip\nto Lisbon")));
+    assert!(new.why.unwrap().contains("boom"));
+    let old = by_id(&host, "old").unwrap();
+    assert_eq!((old.title.as_str(), old.messages, old.activity), ("Hello", 2, Activity::Failed));
+    // Sent again and answered, or deleted, it is dealt with for good.
+    assert_eq!(host.rewind("old").unwrap(), "Plan the trip\nto Lisbon");
+    let (t, _) = host.send(&core, "old", "Plan the trip\nto Lisbon").unwrap();
+    host.model_result(&mut core, t, text("Here is a plan."));
+    host.delete("new").unwrap();
+    drop(host);
+    let (_, host) = start(30);
+    assert!(by_id(&host, "new").is_none());
+    let old = by_id(&host, "old").unwrap();
+    assert_eq!((old.messages, old.activity, old.retry), (4, Activity::Idle, None));
+    drop(host);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -409,6 +461,12 @@ impl ConversationStore for SharedStore {
     fn save_compaction(&mut self, id: &str, compaction: Option<&mobius_agent::compaction::Compaction>) -> Result<(), StoreError> {
         self.0.lock().unwrap().save_compaction(id, compaction)
     }
+    fn unanswered(&self) -> Result<Vec<(String, Unanswered)>, StoreError> {
+        self.0.lock().unwrap().unanswered()
+    }
+    fn save_unanswered(&mut self, id: &str, question: Option<&Unanswered>) -> Result<(), StoreError> {
+        self.0.lock().unwrap().save_unanswered(id, question)
+    }
 }
 
 struct BrokenStore;
@@ -491,7 +549,7 @@ fn conversations_are_listed_newest_first_with_a_title_from_the_first_message() {
     say_and_finish(&mut core, &mut host, "mid", "Short");
     let list = host.conversations();
     assert_eq!(list.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["new", "mid", "old"]);
-    assert_eq!(list[2], ConversationInfo { id: "old".into(), title: "Plan the trip".into(), updated_ms: 100, messages: 2, activity: Activity::Idle, waiting: 0, retry: None });
+    assert_eq!(list[2], ConversationInfo { id: "old".into(), title: "Plan the trip".into(), updated_ms: 100, messages: 2, activity: Activity::Idle, waiting: 0, retry: None, why: None });
     assert!(list[0].title.chars().count() <= 61 && list[0].title.ends_with('\u{2026}'), "long titles are shortened: {}", list[0].title);
     assert_eq!(list[1].title, "Short");
 }

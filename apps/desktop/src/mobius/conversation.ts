@@ -1,5 +1,5 @@
 import { attachmentApp } from './surface';
-import { splitContext, splitReads, type AgentNotification, type AgentWaiting, type ContextItem, type Message, type TodoItem } from '@mobius/shared';
+import { splitContext, splitReads, type AgentNotification, type AgentWaiting, type ContextItem, type ConversationInfo, type Message, type TodoItem } from '@mobius/shared';
 
 /** Tools the agent answers itself: shown as a plan or a question, never as tool steps. */
 export const TODO_TOOL = 'todo.write';
@@ -67,7 +67,7 @@ export type ConversationAction =
    * `conversation`: the one it was read for. A read started for the conversation shown before a switch can come back
    * after it, and must not fill the new one (it once kept a blank start showing the last conversation).
    */
-  | { type: 'loaded'; messages: Message[]; onOpen?: boolean; conversation?: string }
+  | { type: 'loaded'; messages: Message[]; onOpen?: boolean; conversation?: string; unanswered?: Unanswered }
   | { type: 'pending'; requests: AgentWaiting[] }
   | { type: 'answer-failed'; requestId: number }
   | { type: 'question-open'; question: { callId: string; question: string; choices: string[] } | null }
@@ -134,6 +134,23 @@ const cancelOpenTools = (items: Item[]): Item[] =>
 
 const finished = (state: ConversationState, ended: 'done' | 'failed' | 'cancelled'): ConversationState => ({ ...state, busy: false, turn: null, control: null, ended, over: (state.over ?? 0) + 1, items: settleStreaming(state.items) });
 
+/** A question whose turn failed: what was asked, whole, and why no answer came. */
+export interface Unanswered { asked: string; why?: string }
+
+/** The question the list says this conversation got no answer to: it is not in what was said, so it is read from there. */
+export function unansweredIn(list: readonly ConversationInfo[] | undefined, id: string): { unanswered?: Unanswered } {
+  const open = list?.find((c) => c.id === id);
+  return open?.activity === 'failed' && open.retry ? { unanswered: { asked: open.retry, ...(open.why ? { why: open.why } : {}) } } : {};
+}
+
+/** The question that got no answer, below what was said, with the reason, so Try again and Edit work on it as when it failed. */
+function withUnanswered(state: ConversationState, unanswered: Unanswered | undefined): ConversationState {
+  if (!unanswered) return state;
+  const parts = splitContext(splitReads(unanswered.asked));
+  const asked = withItem(state, (id) => ({ kind: 'user', id, text: parts.text, ...(parts.items.length > 0 ? { attachments: parts.items } : {}) }));
+  return { ...withItem(asked, (id) => ({ kind: 'error', id, text: unanswered.why ?? 'No answer came to this.', failed: true })), ended: 'failed' };
+}
+
 function fromHistory(state: ConversationState, messages: Message[]): ConversationState {
   let next: ConversationState = { ...state, items: [], nextId: 1 };
   for (const message of messages) {
@@ -197,7 +214,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
     case 'loaded':
       if (action.conversation !== undefined && action.conversation !== state.conversation) return state;
       // Busy only on the list's word (nothing heard yet): what was said so far is still read in.
-      return (state.busy && !(state.adopted && state.turn === null)) || (action.onOpen && state.nextId !== 1) ? state : fromHistory(state, action.messages);
+      return (state.busy && !(state.adopted && state.turn === null)) || (action.onOpen && state.nextId !== 1) ? state : withUnanswered(fromHistory(state, action.messages), action.unanswered);
     case 'answer-failed':
       return updateTool(
         state,
